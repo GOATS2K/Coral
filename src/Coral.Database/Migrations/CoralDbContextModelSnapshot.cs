@@ -270,7 +270,8 @@ namespace Coral.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AlbumId");
+                    b.HasIndex("AlbumId")
+                        .IsUnique();
 
                     b.ToTable("FavoriteAlbums");
                 });
@@ -292,7 +293,8 @@ namespace Coral.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ArtistId");
+                    b.HasIndex("ArtistId")
+                        .IsUnique();
 
                     b.ToTable("FavoriteArtists");
                 });
@@ -314,7 +316,8 @@ namespace Coral.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TrackId");
+                    b.HasIndex("TrackId")
+                        .IsUnique();
 
                     b.ToTable("FavoriteTracks");
                 });
@@ -643,8 +646,8 @@ namespace Coral.Database.Migrations
             modelBuilder.Entity("Coral.Database.Models.FavoriteAlbum", b =>
                 {
                     b.HasOne("Coral.Database.Models.Album", "Album")
-                        .WithMany()
-                        .HasForeignKey("AlbumId")
+                        .WithOne("Favorite")
+                        .HasForeignKey("Coral.Database.Models.FavoriteAlbum", "AlbumId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -654,8 +657,8 @@ namespace Coral.Database.Migrations
             modelBuilder.Entity("Coral.Database.Models.FavoriteArtist", b =>
                 {
                     b.HasOne("Coral.Database.Models.Artist", "Artist")
-                        .WithMany()
-                        .HasForeignKey("ArtistId")
+                        .WithOne("Favorite")
+                        .HasForeignKey("Coral.Database.Models.FavoriteArtist", "ArtistId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -665,8 +668,8 @@ namespace Coral.Database.Migrations
             modelBuilder.Entity("Coral.Database.Models.FavoriteTrack", b =>
                 {
                     b.HasOne("Coral.Database.Models.Track", "Track")
-                        .WithMany()
-                        .HasForeignKey("TrackId")
+                        .WithOne("Favorite")
+                        .HasForeignKey("Coral.Database.Models.FavoriteTrack", "TrackId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -747,11 +750,15 @@ namespace Coral.Database.Migrations
                 {
                     b.Navigation("Artworks");
 
+                    b.Navigation("Favorite");
+
                     b.Navigation("Tracks");
                 });
 
             modelBuilder.Entity("Coral.Database.Models.Artist", b =>
                 {
+                    b.Navigation("Favorite");
+
                     b.Navigation("Roles");
                 });
 
@@ -773,6 +780,11 @@ namespace Coral.Database.Migrations
             modelBuilder.Entity("Coral.Database.Models.RecordLabel", b =>
                 {
                     b.Navigation("Releases");
+                });
+
+            modelBuilder.Entity("Coral.Database.Models.Track", b =>
+                {
+                    b.Navigation("Favorite");
                 });
 #pragma warning restore 612, 618
         }

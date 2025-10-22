@@ -472,8 +472,8 @@ public class IndexerService : IIndexerService
             indexedTrack.UpdatedAt = DateTime.UtcNow;
             _context.Tracks.Update(indexedTrack);
         }
-        
-        await _embeddingChannel.GetWriter().WriteAsync(indexedTrack);
+
+        await _embeddingChannel.GetWriter().WriteAsync(new EmbeddingJob(indexedTrack, null));
         return indexedTrack;
     }
 

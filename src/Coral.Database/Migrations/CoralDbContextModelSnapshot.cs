@@ -508,32 +508,6 @@ namespace Coral.Database.Migrations
                     b.ToTable("Tracks");
                 });
 
-            modelBuilder.Entity("Coral.Database.Models.TrackEmbedding", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Embedding")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<Guid>("TrackId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("TrackId");
-
-                    b.ToTable("TrackEmbeddings");
-                });
-
             modelBuilder.Entity("KeywordTrack", b =>
                 {
                     b.Property<Guid>("KeywordsId")
@@ -704,17 +678,6 @@ namespace Coral.Database.Migrations
                     b.Navigation("AudioFile");
 
                     b.Navigation("Genre");
-                });
-
-            modelBuilder.Entity("Coral.Database.Models.TrackEmbedding", b =>
-                {
-                    b.HasOne("Coral.Database.Models.Track", "Track")
-                        .WithMany()
-                        .HasForeignKey("TrackId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Track");
                 });
 
             modelBuilder.Entity("KeywordTrack", b =>

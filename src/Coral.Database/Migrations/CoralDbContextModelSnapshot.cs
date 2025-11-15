@@ -15,7 +15,7 @@ namespace Coral.Database.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "9.0.8");
+            modelBuilder.HasAnnotation("ProductVersion", "9.0.9");
 
             modelBuilder.Entity("AlbumArtistWithRole", b =>
                 {
@@ -135,7 +135,7 @@ namespace Coral.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ArtistId");
+                    b.HasIndex("ArtistId", "Role");
 
                     b.ToTable("ArtistsWithRoles");
                 });
@@ -156,25 +156,13 @@ namespace Coral.Database.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("Height")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("Path")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("Size")
-                        .HasColumnType("INTEGER");
-
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("Width")
-                        .HasColumnType("INTEGER");
-
                     b.HasKey("Id");
 
-                    b.HasIndex("AlbumId");
+                    b.HasIndex("AlbumId")
+                        .IsUnique();
 
                     b.ToTable("Artworks");
                 });
@@ -499,11 +487,11 @@ namespace Coral.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AlbumId");
-
                     b.HasIndex("AudioFileId");
 
                     b.HasIndex("GenreId");
+
+                    b.HasIndex("AlbumId", "DiscNumber", "TrackNumber");
 
                     b.ToTable("Tracks");
                 });
@@ -576,12 +564,46 @@ namespace Coral.Database.Migrations
             modelBuilder.Entity("Coral.Database.Models.Artwork", b =>
                 {
                     b.HasOne("Coral.Database.Models.Album", "Album")
-                        .WithMany("Artworks")
-                        .HasForeignKey("AlbumId")
+                        .WithOne("Artwork")
+                        .HasForeignKey("Coral.Database.Models.Artwork", "AlbumId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.OwnsMany("Coral.Database.Models.ArtworkPath", "Paths", b1 =>
+                        {
+                            b1.Property<Guid>("ArtworkId")
+                                .HasColumnType("TEXT");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAddOrUpdate()
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int>("Height")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<string>("Path")
+                                .IsRequired()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<int>("Size")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int>("Width")
+                                .HasColumnType("INTEGER");
+
+                            b1.HasKey("ArtworkId", "__synthesizedOrdinal");
+
+                            b1.ToTable("Artworks");
+
+                            b1.ToJson("Paths");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ArtworkId");
+                        });
+
                     b.Navigation("Album");
+
+                    b.Navigation("Paths");
                 });
 
             modelBuilder.Entity("Coral.Database.Models.AudioFile", b =>
@@ -697,7 +719,7 @@ namespace Coral.Database.Migrations
 
             modelBuilder.Entity("Coral.Database.Models.Album", b =>
                 {
-                    b.Navigation("Artworks");
+                    b.Navigation("Artwork");
 
                     b.Navigation("Favorite");
 

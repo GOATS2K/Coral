@@ -15,7 +15,7 @@ namespace Coral.Database.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "9.0.9");
+            modelBuilder.HasAnnotation("ProductVersion", "9.0.8");
 
             modelBuilder.Entity("AlbumArtistWithRole", b =>
                 {
@@ -363,6 +363,9 @@ namespace Coral.Database.Migrations
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("WatchForChanges")
+                        .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 

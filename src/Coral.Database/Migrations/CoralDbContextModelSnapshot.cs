@@ -312,33 +312,6 @@ namespace Coral.Database.Migrations
                     b.ToTable("FavoriteArtists");
                 });
 
-            modelBuilder.Entity("Coral.Database.Models.FavoriteTrack", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("TEXT")
-                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-                    b.Property<Guid>("TrackId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("TEXT")
-                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("TrackId")
-                        .IsUnique();
-
-                    b.ToTable("FavoriteTracks");
-                });
-
             modelBuilder.Entity("Coral.Database.Models.Genre", b =>
                 {
                     b.Property<Guid>("Id")
@@ -438,6 +411,9 @@ namespace Coral.Database.Migrations
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTime>("UpdatedAt")
                         .ValueGeneratedOnAdd()
@@ -714,17 +690,6 @@ namespace Coral.Database.Migrations
                     b.Navigation("Artist");
                 });
 
-            modelBuilder.Entity("Coral.Database.Models.FavoriteTrack", b =>
-                {
-                    b.HasOne("Coral.Database.Models.Track", "Track")
-                        .WithOne("Favorite")
-                        .HasForeignKey("Coral.Database.Models.FavoriteTrack", "TrackId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Track");
-                });
-
             modelBuilder.Entity("Coral.Database.Models.PlaylistTrack", b =>
                 {
                     b.HasOne("Coral.Database.Models.Playlist", "Playlist")
@@ -818,11 +783,6 @@ namespace Coral.Database.Migrations
             modelBuilder.Entity("Coral.Database.Models.RecordLabel", b =>
                 {
                     b.Navigation("Releases");
-                });
-
-            modelBuilder.Entity("Coral.Database.Models.Track", b =>
-                {
-                    b.Navigation("Favorite");
                 });
 #pragma warning restore 612, 618
         }

@@ -77,6 +77,10 @@ namespace Coral.Database.Migrations
                     b.Property<int?>("ReleaseYear")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("TrackTotal")
                         .HasColumnType("INTEGER");
 
@@ -110,6 +114,10 @@ namespace Coral.Database.Migrations
                         .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
                     b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SearchText")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
@@ -382,31 +390,6 @@ namespace Coral.Database.Migrations
                     b.ToTable("Genres");
                 });
 
-            modelBuilder.Entity("Coral.Database.Models.Keyword", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("TEXT")
-                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("TEXT")
-                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-                    b.Property<string>("Value")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("Keywords");
-                });
-
             modelBuilder.Entity("Coral.Database.Models.MusicLibrary", b =>
                 {
                     b.Property<Guid>("Id")
@@ -561,6 +544,10 @@ namespace Coral.Database.Migrations
                     b.Property<string>("Isrc")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -617,21 +604,6 @@ namespace Coral.Database.Migrations
                         .IsUnique();
 
                     b.ToTable("Users");
-                });
-
-            modelBuilder.Entity("KeywordTrack", b =>
-                {
-                    b.Property<Guid>("KeywordsId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<Guid>("TracksId")
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("KeywordsId", "TracksId");
-
-                    b.HasIndex("TracksId");
-
-                    b.ToTable("KeywordTrack");
                 });
 
             modelBuilder.Entity("AlbumArtistWithRole", b =>
@@ -823,21 +795,6 @@ namespace Coral.Database.Migrations
                     b.Navigation("AudioFile");
 
                     b.Navigation("Genre");
-                });
-
-            modelBuilder.Entity("KeywordTrack", b =>
-                {
-                    b.HasOne("Coral.Database.Models.Keyword", null)
-                        .WithMany()
-                        .HasForeignKey("KeywordsId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Coral.Database.Models.Track", null)
-                        .WithMany()
-                        .HasForeignKey("TracksId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("Coral.Database.Models.Album", b =>

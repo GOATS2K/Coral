@@ -1,16 +1,17 @@
-import { useState } from 'react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import type { SimpleTrackDto } from '@/lib/client/schemas';
-import { playerStateAtom, playbackStateAtom, PlaybackInitializer } from '@/lib/state';
+import { playerStateAtom, playbackStateAtom, PlaybackInitializer, volumeAtom, eqSettingsAtom, EQAction } from '@/lib/state';
 import { usePlayerContext } from './player-context';
 import type { WebPlayerContext } from './player-provider.web';
+import { EQ_PRESETS, EQFrequency } from './equalizer-types';
 
 export function usePlayer() {
   const { player } = usePlayerContext() as WebPlayerContext;
   const [state, setState] = useAtom(playerStateAtom);
   const playbackState = useAtomValue(playbackStateAtom);
   const setPlaybackState = useSetAtom(playbackStateAtom);
-  const [isMuted, setIsMuted] = useState(false);
+  const [volumeState, setVolumeState] = useAtom(volumeAtom);
+  const [eqSettings, setEQSettings] = useAtom(eqSettingsAtom);
 
   // Derive current track
   const currentTrack = state.queue[state.currentIndex] || null;
@@ -58,16 +59,51 @@ export function usePlayer() {
     await player.playFromIndex(index);
   };
 
-  const setVolume = (volume: number) => {
+  const setVolume = (newVolume: number) => {
     if (!player) return;
-    player.setVolume(volume);
+    player.setVolume(newVolume);
+    setVolumeState({ ...volumeState, volume: newVolume, isMuted: false });
   };
 
   const toggleMute = () => {
     if (!player) return;
-    const newMutedState = !isMuted;
-    setIsMuted(newMutedState);
-    player.setVolume(newMutedState ? 0 : 1);
+    if (volumeState.isMuted) {
+      // Unmute: restore previous volume
+      player.setVolume(volumeState.preMuteVolume);
+      setVolumeState({ ...volumeState, isMuted: false });
+    } else {
+      // Mute: save current volume, set to 0
+      player.setVolume(0);
+      setVolumeState({ ...volumeState, isMuted: true, preMuteVolume: volumeState.volume });
+    }
+  };
+
+  // EQ controls
+  const setEQBandGain = (frequency: EQFrequency, gain: number) => {
+    if (!player?.setEQBandGain) return;
+    player.setEQBandGain(frequency, gain);
+    setEQSettings({ type: 'setBandGain', frequency, gain });
+  };
+
+  const setEQEnabled = (enabled: boolean) => {
+    if (!player?.setEQEnabled) return;
+    player.setEQEnabled(enabled);
+    setEQSettings({ type: 'setEnabled', enabled });
+  };
+
+  const applyEQPreset = (presetName: string) => {
+    if (!player?.applyEQSettings) return;
+    const preset = EQ_PRESETS.find((p) => p.name === presetName);
+    if (!preset) return;
+
+    player.applyEQSettings({ enabled: eqSettings.enabled, bands: preset.gains, activePreset: presetName });
+    setEQSettings({ type: 'applyPreset', presetName, bands: preset.gains });
+  };
+
+  const resetEQ = () => {
+    if (!player?.resetEQ) return;
+    player.resetEQ();
+    setEQSettings({ type: 'reset' });
   };
 
   return {
@@ -85,9 +121,12 @@ export function usePlayer() {
       duration: playbackState.duration
     },
 
-    // UI-only state
-    volume: player?.getVolume() || 1,
-    isMuted,
+    // Volume state (reactive)
+    volume: volumeState.volume,
+    isMuted: volumeState.isMuted,
+
+    // EQ state
+    eqSettings,
 
     // Actions
     play,
@@ -97,6 +136,12 @@ export function usePlayer() {
     setVolume,
     toggleMute,
     playFromIndex,
+
+    // EQ actions
+    setEQBandGain,
+    setEQEnabled,
+    applyEQPreset,
+    resetEQ,
   };
 }
 
@@ -105,6 +150,7 @@ export function usePlayerActions() {
   const { player } = usePlayerContext() as WebPlayerContext;
   const setState = useSetAtom(playerStateAtom);
   const setPlaybackState = useSetAtom(playbackStateAtom);
+  const setVolumeState = useSetAtom(volumeAtom);
 
   const play = async (tracks: SimpleTrackDto[], startIndex: number = 0, initializer?: PlaybackInitializer) => {
     if (!player) {
@@ -148,15 +194,23 @@ export function usePlayerActions() {
     await player.playFromIndex(index);
   };
 
-  const setVolume = (volume: number) => {
+  const setVolume = (newVolume: number) => {
     if (!player) return;
-    player.setVolume(volume);
+    player.setVolume(newVolume);
+    setVolumeState((prev) => ({ ...prev, volume: newVolume, isMuted: false }));
   };
 
   const toggleMute = () => {
     if (!player) return;
-    const currentVolume = player.getVolume();
-    player.setVolume(currentVolume > 0 ? 0 : 1);
+    setVolumeState((prev) => {
+      if (prev.isMuted) {
+        player.setVolume(prev.preMuteVolume);
+        return { ...prev, isMuted: false };
+      } else {
+        player.setVolume(0);
+        return { ...prev, isMuted: true, preMuteVolume: prev.volume };
+      }
+    });
   };
 
   return {

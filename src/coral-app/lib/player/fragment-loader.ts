@@ -1,6 +1,10 @@
-import { fetchStreamTrack } from '@/lib/client/components';
+import { fetchStreamTrack, fetchTranscodeTrack } from '@/lib/client/components';
 import M3U8Parser from '@/lib/vendor/hls.js/src/loader/m3u8-parser';
 import type { LevelDetails } from '@/lib/vendor/hls.js/src/loader/level-details';
+import type { StreamDto } from '@/lib/client/schemas';
+
+// Codecs supported by MSE - must match mse-audio-loader.ts codecMap
+const MSE_SUPPORTED_CODECS = new Set(['flac', 'aac', 'alac']);
 
 export interface StreamInfo {
   codec: string;
@@ -51,11 +55,39 @@ export class FragmentLoader {
   }
 
   /**
-   * Fetch stream information for a track from the API
+   * Fetch stream information for a track from the API.
+   * Tries remuxing first, falls back to 256kbps AAC transcode on error or unsupported codec.
    */
   async fetchStreamInfo(trackId: string): Promise<StreamInfo> {
-    const streamData = await fetchStreamTrack({ pathParams: { trackId } });
-    const codec = streamData.transcodeInfo?.codec;
+    let streamData: StreamDto;
+    let usedFallback = false;
+
+    try {
+      // Try remuxing first (preserves original quality)
+      streamData = await fetchStreamTrack({ pathParams: { trackId } });
+
+      // Check if codec is supported by MSE
+      const remuxCodec = streamData.transcodeInfo?.codec?.toLowerCase();
+      if (remuxCodec && !MSE_SUPPORTED_CODECS.has(remuxCodec)) {
+        console.info(`[HLS] Codec '${remuxCodec}' not supported by MSE, falling back to 256kbps AAC transcode`);
+        streamData = await fetchTranscodeTrack({
+          pathParams: { trackId },
+          queryParams: { bitrate: 256 }
+        });
+        usedFallback = true;
+      }
+    } catch (error) {
+      // Fall back to 256kbps AAC transcode on any error (including 500 from unsupported formats)
+      console.info('[HLS] Remux failed, falling back to 256kbps AAC transcode:', error);
+      streamData = await fetchTranscodeTrack({
+        pathParams: { trackId },
+        queryParams: { bitrate: 256 }
+      });
+      usedFallback = true;
+    }
+
+    // For AAC transcode, codec may not be returned - default to 'aac'
+    const codec = streamData.transcodeInfo?.codec || (usedFallback ? 'aac' : null);
 
     if (!codec) {
       throw new Error('Codec information not available from API');
@@ -77,7 +109,8 @@ export class FragmentLoader {
       type: levelDetails.type,
       endSN: levelDetails.endSN,
       startSN: levelDetails.startSN,
-      playlistUrl
+      playlistUrl,
+      usedFallback
     });
 
     return { codec, playlistUrl, levelDetails, mediaUrl, duration };

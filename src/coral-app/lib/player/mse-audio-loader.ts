@@ -4,6 +4,7 @@ import { FragmentLoader } from './fragment-loader';
 interface TrackInfo {
   trackId: string;
   mediaUrl: string;
+  playlistUrl: string;
   levelDetails: LevelDetails | null;
   initSegment: ArrayBuffer | null;
   currentFragmentIndex: number;
@@ -101,7 +102,7 @@ export class MSEAudioLoader {
   }
 
   async initialize(trackId: string): Promise<void> {
-    const { codec, levelDetails, mediaUrl, duration: trackDuration } = await this.fragmentLoader.fetchStreamInfo(trackId);
+    const { codec, levelDetails, mediaUrl, playlistUrl, duration: trackDuration } = await this.fragmentLoader.fetchStreamInfo(trackId);
 
     // Get MIME type for codec
     const mimeType = this.getCodecMimeType(codec);
@@ -115,6 +116,7 @@ export class MSEAudioLoader {
     this.tracks.set(trackId, {
       trackId,
       mediaUrl,
+      playlistUrl,
       levelDetails,
       initSegment: null,
       currentFragmentIndex: 0,
@@ -162,11 +164,12 @@ export class MSEAudioLoader {
   }
 
   async appendTrack(trackId: string): Promise<void> {
-    const { codec, levelDetails, mediaUrl, duration: trackDuration } = await this.fragmentLoader.fetchStreamInfo(trackId);
+    const { codec, levelDetails, mediaUrl, playlistUrl, duration: trackDuration } = await this.fragmentLoader.fetchStreamInfo(trackId);
 
     this.tracks.set(trackId, {
       trackId,
       mediaUrl,
+      playlistUrl,
       levelDetails,
       initSegment: null,
       currentFragmentIndex: 0,
@@ -390,9 +393,11 @@ export class MSEAudioLoader {
     if (!trackInfo?.levelDetails?.live) return;
 
     try {
-      const updatedInfo = await this.fragmentLoader.fetchStreamInfo(trackId);
+      // Only refresh the playlist, don't re-fetch stream info (which triggers remux/transcode)
+      const updatedLevelDetails = await this.fragmentLoader.fetchAndParsePlaylist(trackInfo.playlistUrl);
+
       const oldDuration = trackInfo.bufferEndTime - trackInfo.bufferStartTime;
-      const newDuration = updatedInfo.duration;
+      const newDuration = updatedLevelDetails.fragments.reduce((total, f) => total + f.duration, 0);
 
       if (newDuration > oldDuration) {
         const durationDelta = newDuration - oldDuration;
@@ -401,7 +406,7 @@ export class MSEAudioLoader {
         this.shiftQueuedTrackTimes(trackId, durationDelta);
       }
 
-      trackInfo.levelDetails = updatedInfo.levelDetails;
+      trackInfo.levelDetails = updatedLevelDetails;
     } catch (error) {
       console.error('[MSE] Failed to refresh playlist:', error);
     }

@@ -20,6 +20,36 @@ export interface StreamInfo {
  * - Fetching byte ranges for fMP4 segments
  */
 export class FragmentLoader {
+  private readonly maxRetries = 3;
+  private readonly baseRetryDelayMs = 500;
+
+  /**
+   * Fetch with exponential backoff retry logic
+   */
+  private async fetchWithRetry(
+    fetchFn: () => Promise<Response>
+  ): Promise<Response> {
+    let lastError: Error | null = null;
+
+    for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
+      try {
+        const response = await fetchFn();
+        if (response.ok || response.status === 206) {
+          return response;
+        }
+        throw new Error(`HTTP ${response.status}`);
+      } catch (error) {
+        lastError = error as Error;
+        if (attempt < this.maxRetries) {
+          const delay = this.baseRetryDelayMs * Math.pow(2, attempt);
+          await new Promise(r => setTimeout(r, delay));
+        }
+      }
+    }
+
+    throw lastError;
+  }
+
   /**
    * Fetch stream information for a track from the API
    */
@@ -57,11 +87,7 @@ export class FragmentLoader {
    * Fetch and parse an M3U8 playlist
    */
   async fetchAndParsePlaylist(url: string): Promise<LevelDetails> {
-    const response = await fetch(url);
-
-    if (!response.ok) {
-      throw new Error(`Failed to fetch playlist: ${response.status}`);
-    }
+    const response = await this.fetchWithRetry(() => fetch(url));
 
     const playlistText = await response.text();
 
@@ -80,15 +106,13 @@ export class FragmentLoader {
    */
   async fetchByteRange(url: string, start: number, length: number): Promise<ArrayBuffer> {
     const end = start + length - 1;
-    const response = await fetch(url, {
-      headers: {
-        'Range': `bytes=${start}-${end}`,
-      },
-    });
-
-    if (!response.ok) {
-      throw new Error(`Failed to fetch byte range: ${response.status}`);
-    }
+    const response = await this.fetchWithRetry(() =>
+      fetch(url, {
+        headers: {
+          'Range': `bytes=${start}-${end}`,
+        },
+      })
+    );
 
     return await response.arrayBuffer();
   }

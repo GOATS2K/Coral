@@ -25,39 +25,18 @@ export class MSEAudioLoader {
   private bufferBehindLimit = 30; // Remove data older than 30 seconds
   private nextBufferStartTime = 0; // Track where the next track should start in buffer timeline
   private fragmentLoader: FragmentLoader;
-  private debugLogging = true; // Enable buffer state logging
-  private lastBufferLogTime = 0; // Throttle checkBufferAndLoad logs
   private pendingSeekTime: number | null = null; // Track pending seek position for transcoding tracks
+
+  // Stall recovery
+  private stallRecoveryTimer: ReturnType<typeof setInterval> | null = null;
+  private stallRecoveryAttempts = 0;
+  private readonly maxStallRecoveryAttempts = 10;
+  private readonly stallRecoveryIntervalMs = 1000;
 
   constructor() {
     this.audioElement = new Audio();
     this.fragmentLoader = new FragmentLoader();
     this.setupAudioEventListeners();
-  }
-
-  private logBufferState(context: string): void {
-    if (!this.debugLogging || !this.sourceBuffer) return;
-
-    const currentTime = this.audioElement.currentTime;
-    const buffered = this.sourceBuffer.buffered;
-    const ranges: string[] = [];
-
-    for (let i = 0; i < buffered.length; i++) {
-      ranges.push(`[${buffered.start(i).toFixed(2)}-${buffered.end(i).toFixed(2)}]`);
-    }
-
-    const trackInfo = this.currentTrackId ? this.tracks.get(this.currentTrackId) : null;
-
-    console.info(
-      `[MSE Buffer] ${context}\n` +
-      `  currentTime: ${currentTime.toFixed(2)}s\n` +
-      `  buffered: ${ranges.length > 0 ? ranges.join(', ') : '(empty)'}\n` +
-      `  mediaSource.readyState: ${this.mediaSource?.readyState || 'null'}\n` +
-      `  sourceBuffer.updating: ${this.sourceBuffer.updating}\n` +
-      `  appendQueue.length: ${this.appendQueue.length}\n` +
-      `  currentTrackId: ${this.currentTrackId || 'null'}\n` +
-      `  trackInfo: ${trackInfo ? `fragmentIndex=${trackInfo.currentFragmentIndex}, bufferTime=${trackInfo.bufferStartTime.toFixed(2)}-${trackInfo.bufferEndTime.toFixed(2)}, isLoading=${trackInfo.isLoadingFragments}` : 'null'}`
-    );
   }
 
   private setupAudioEventListeners() {
@@ -68,26 +47,57 @@ export class MSEAudioLoader {
 
     // Also check buffer after seeking completes
     this.audioElement.addEventListener('seeked', () => {
-      if (this.debugLogging) {
-        console.info(`[MSE] Audio element 'seeked' event at ${this.audioElement.currentTime.toFixed(2)}s`);
-      }
       this.checkBufferAndLoad();
     });
 
-    // Log waiting/stalled events for debugging
+    // Handle buffer underrun - start recovery
     this.audioElement.addEventListener('waiting', () => {
-      if (this.debugLogging) {
-        console.info(`[MSE] Audio element 'waiting' - buffer underrun at ${this.audioElement.currentTime.toFixed(2)}s`);
-        this.logBufferState('Waiting/stalled');
-      }
+      console.info(`[MSE] Buffer underrun at ${this.audioElement.currentTime.toFixed(2)}s`);
+      this.startStallRecovery();
     });
 
     this.audioElement.addEventListener('stalled', () => {
-      if (this.debugLogging) {
-        console.info(`[MSE] Audio element 'stalled' at ${this.audioElement.currentTime.toFixed(2)}s`);
-        this.logBufferState('Stalled');
-      }
+      console.info(`[MSE] Stalled at ${this.audioElement.currentTime.toFixed(2)}s`);
+      this.startStallRecovery();
     });
+
+    // Stop recovery when playback resumes
+    this.audioElement.addEventListener('canplay', () => {
+      this.stopStallRecovery();
+    });
+
+    this.audioElement.addEventListener('playing', () => {
+      this.stopStallRecovery();
+    });
+  }
+
+  private startStallRecovery(): void {
+    if (this.stallRecoveryTimer) return;
+
+    this.stallRecoveryAttempts = 0;
+    this.stallRecoveryTimer = setInterval(() => {
+      this.attemptStallRecovery();
+    }, this.stallRecoveryIntervalMs);
+  }
+
+  private stopStallRecovery(): void {
+    if (!this.stallRecoveryTimer) return;
+
+    clearInterval(this.stallRecoveryTimer);
+    this.stallRecoveryTimer = null;
+    this.stallRecoveryAttempts = 0;
+  }
+
+  private async attemptStallRecovery(): Promise<void> {
+    this.stallRecoveryAttempts++;
+
+    if (this.stallRecoveryAttempts > this.maxStallRecoveryAttempts) {
+      console.warn('[MSE] Stall recovery failed after max attempts');
+      this.stopStallRecovery();
+      return;
+    }
+
+    await this.checkBufferAndLoad();
   }
 
   async initialize(trackId: string): Promise<void> {
@@ -144,15 +154,11 @@ export class MSEAudioLoader {
     // Use 'segments' mode to preserve timestamps from fMP4 container
     this.sourceBuffer.mode = 'segments';
 
-    console.info(`[MSE] Initialized SourceBuffer with codec: ${mimeType}`);
-
     // Load init segment
     await this.loadInitSegment(trackId);
 
     // Load first fragment only - start playback quickly, let checkBufferAndLoad() handle the rest
     await this.loadFragments(trackId, 1);
-
-    this.logBufferState('After initialize');
   }
 
   async appendTrack(trackId: string): Promise<void> {
@@ -208,11 +214,6 @@ export class MSEAudioLoader {
     const startIndex = trackInfo.currentFragmentIndex;
     const fragments = trackInfo.levelDetails.fragments;
 
-    if (this.debugLogging) {
-      console.info(`[MSE] loadFragments: trackId=${trackId}, startIndex=${startIndex}, count=${count}, totalFragments=${fragments.length}`);
-    }
-
-    // If still out of bounds after refetch, fragment doesn't exist yet
     if (startIndex >= fragments.length) {
       return;
     }
@@ -225,7 +226,6 @@ export class MSEAudioLoader {
 
     try {
       await this.loadFragmentRange(trackInfo, fragments, startIndex, endIndex);
-      this.logBufferState(`After loading fragments ${startIndex}-${endIndex} for track ${trackId}`);
     } catch (error) {
       console.error('[MSE] Error loading fragments:', error);
       trackInfo.currentFragmentIndex = originalIndex;
@@ -298,19 +298,6 @@ export class MSEAudioLoader {
 
     // Only load if buffer is getting low
     const needsData = !inBufferedRange || bufferedAhead < this.bufferAheadTarget;
-
-    // Throttle logging to every 2 seconds to avoid console spam
-    const now = Date.now();
-    if (this.debugLogging && (now - this.lastBufferLogTime > 2000 || needsData)) {
-      this.lastBufferLogTime = now;
-      console.info(
-        `[MSE Buffer] checkBufferAndLoad\n` +
-        `  currentTime: ${currentTime.toFixed(2)}s\n` +
-        `  inBufferedRange: ${inBufferedRange}\n` +
-        `  bufferedAhead: ${bufferedAhead.toFixed(2)}s\n` +
-        `  needsData: ${needsData}`
-      );
-    }
 
     // Refresh playlist if track is still transcoding (always, regardless of needsData)
     await this.refreshPlaylistAndUpdateDuration(this.currentTrackId);
@@ -412,17 +399,9 @@ export class MSEAudioLoader {
         trackInfo.bufferEndTime = trackInfo.bufferStartTime + newDuration;
         this.nextBufferStartTime += durationDelta;
         this.shiftQueuedTrackTimes(trackId, durationDelta);
-
-        if (this.debugLogging) {
-          console.info(`[MSE] Track duration updated: ${oldDuration.toFixed(2)}s -> ${newDuration.toFixed(2)}s`);
-        }
       }
 
       trackInfo.levelDetails = updatedInfo.levelDetails;
-
-      if (!updatedInfo.levelDetails.live && this.debugLogging) {
-        console.info(`[MSE] Transcoding complete, final duration: ${newDuration.toFixed(2)}s`);
-      }
     } catch (error) {
       console.error('[MSE] Failed to refresh playlist:', error);
     }
@@ -437,9 +416,6 @@ export class MSEAudioLoader {
       const end = buffered.end(i);
 
       if (end < currentTime - this.bufferBehindLimit) {
-        if (this.debugLogging) {
-          console.info(`[MSE Buffer] Removing old buffer: [${start.toFixed(2)}-${end.toFixed(2)}] (currentTime: ${currentTime.toFixed(2)})`);
-        }
         try {
           this.sourceBuffer.remove(start, end);
         } catch {
@@ -466,9 +442,6 @@ export class MSEAudioLoader {
 
       // Remove ranges that are completely outside our buffer window
       if (end < currentTime - this.bufferBehindLimit || start > currentTime + maxBufferRange) {
-        if (this.debugLogging) {
-          console.info(`[MSE Buffer] Cleaning distant buffer: [${start.toFixed(2)}-${end.toFixed(2)}] (currentTime: ${currentTime.toFixed(2)}, maxRange: ${maxBufferRange})`);
-        }
         try {
           this.sourceBuffer.remove(start, end);
           // Wait for remove operation to complete before continuing
@@ -508,17 +481,10 @@ export class MSEAudioLoader {
       }
 
       try {
-        if (this.debugLogging) {
-          console.info(`[MSE Buffer] Appending ${(data.byteLength / 1024).toFixed(1)}KB to SourceBuffer`);
-        }
         this.sourceBuffer.appendBuffer(data);
         await this.waitForUpdateEnd();
-        if (this.debugLogging) {
-          this.logBufferState('After append');
-        }
       } catch (error) {
-        console.error('[MSE] ❌ Error appending buffer:', error);
-        this.logBufferState('Append failed');
+        console.error('[MSE] Error appending buffer:', error);
       }
     }
 
@@ -574,16 +540,6 @@ export class MSEAudioLoader {
       relativeTime
     );
 
-    if (this.debugLogging) {
-      console.info(
-        `[MSE Buffer] resetToPosition\n` +
-        `  absoluteTime: ${absoluteTime.toFixed(2)}s\n` +
-        `  relativeTime: ${relativeTime.toFixed(2)}s\n` +
-        `  oldFragmentIndex: ${trackInfo.currentFragmentIndex}\n` +
-        `  newFragmentIndex: ${newFragmentIndex}`
-      );
-    }
-
     trackInfo.currentFragmentIndex = newFragmentIndex;
   }
 
@@ -615,16 +571,9 @@ export class MSEAudioLoader {
     this.pendingSeekTime = absoluteTime;
     const startTime = Date.now();
 
-    if (this.debugLogging) {
-      console.info(`[MSE] Waiting for seek position ${absoluteTime.toFixed(2)}s to become available`);
-    }
-
     while (Date.now() - startTime < maxWaitMs) {
       // Check if this wait was cancelled (e.g., user seeked elsewhere)
       if (this.pendingSeekTime !== absoluteTime) {
-        if (this.debugLogging) {
-          console.info(`[MSE] Seek wait cancelled (new seek requested)`);
-        }
         return false;
       }
 
@@ -642,9 +591,6 @@ export class MSEAudioLoader {
 
       // Check if the target fragment now exists
       if (fragmentIndex < trackInfo.levelDetails.fragments.length) {
-        if (this.debugLogging) {
-          console.info(`[MSE] Seek position now available at fragment ${fragmentIndex}`);
-        }
         this.pendingSeekTime = null;
         trackInfo.currentFragmentIndex = fragmentIndex;
         return true;
@@ -652,9 +598,6 @@ export class MSEAudioLoader {
 
       // If transcoding is complete and we still don't have the fragment, fail
       if (!trackInfo.levelDetails.live) {
-        if (this.debugLogging) {
-          console.info(`[MSE] Transcoding complete but seek position not available`);
-        }
         this.pendingSeekTime = null;
         return false;
       }
@@ -662,9 +605,6 @@ export class MSEAudioLoader {
       await new Promise(r => setTimeout(r, 500));
     }
 
-    if (this.debugLogging) {
-      console.info(`[MSE] Timeout waiting for seek position`);
-    }
     this.pendingSeekTime = null;
     return false;
   }
@@ -770,6 +710,7 @@ export class MSEAudioLoader {
   }
 
   destroy(): void {
+    this.stopStallRecovery();
     this.appendQueue = [];
 
     if (this.mediaSource?.readyState === 'open') {

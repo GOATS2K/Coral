@@ -28,7 +28,7 @@ public interface IEncoder
             configuration.GenerateHLSStream();
             job.OutputDirectory = Path.Combine(ApplicationConfiguration.HLSDirectory,
                 job.Id.ToString());
-            job.FinalOutputFile = "master.m3u8";
+            job.FinalOutputFile = "playlist.m3u8";
             job.PipeCommand = CommonEncoderMethods.GetHlsPipeCommand(job);
         }
 

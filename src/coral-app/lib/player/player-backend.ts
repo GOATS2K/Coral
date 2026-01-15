@@ -1,5 +1,6 @@
 import type { SimpleTrackDto } from '@/lib/client/schemas';
 import type { RepeatMode } from '@/lib/state';
+import type { EQFrequency, EQSettings } from './equalizer-types';
 
 /**
  * Events emitted by player backends
@@ -166,4 +167,35 @@ export interface PlayerBackend {
    * Set a callback for track changes (legacy support, prefer using 'on' with 'trackChanged')
    */
   setTrackChangeCallback(callback: (index: number) => void): void;
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // Equalizer (optional - only supported by MSE player)
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Set the gain for a specific EQ frequency band
+   * @param frequency Center frequency of the band
+   * @param gain Gain in dB (-12 to +12)
+   */
+  setEQBandGain?(frequency: EQFrequency, gain: number): void;
+
+  /**
+   * Enable or disable the equalizer
+   */
+  setEQEnabled?(enabled: boolean): void;
+
+  /**
+   * Apply complete EQ settings
+   */
+  applyEQSettings?(settings: EQSettings): void;
+
+  /**
+   * Get current EQ settings
+   */
+  getEQSettings?(): { enabled: boolean; bands: Record<EQFrequency, number> };
+
+  /**
+   * Reset EQ to flat response
+   */
+  resetEQ?(): void;
 }

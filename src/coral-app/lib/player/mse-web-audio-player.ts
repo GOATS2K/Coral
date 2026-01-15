@@ -4,6 +4,8 @@ import EventEmitter from 'eventemitter3';
 import { MSEAudioLoader } from './mse-audio-loader';
 import type { PlayerBackend, PlayerEvents } from './player-backend';
 import { PlayerEventNames } from './player-backend';
+import { Equalizer } from './equalizer';
+import type { EQFrequency, EQSettings } from './equalizer-types';
 
 // Re-export for backwards compatibility
 export type { PlayerEvents };
@@ -12,6 +14,7 @@ export { PlayerEventNames };
 export class MSEWebAudioPlayer extends EventEmitter<PlayerEvents> implements PlayerBackend {
   private audioContext: AudioContext;
   private gainNode: GainNode;
+  private equalizer: Equalizer;
   private mediaElementSource: MediaElementAudioSourceNode | null = null;
   private mseLoader: MSEAudioLoader;
   private audioElement: HTMLAudioElement;
@@ -28,6 +31,10 @@ export class MSEWebAudioPlayer extends EventEmitter<PlayerEvents> implements Pla
     super();
     this.audioContext = new AudioContext();
     this.gainNode = this.audioContext.createGain();
+    this.equalizer = new Equalizer(this.audioContext);
+
+    // Wire: EQ output → GainNode → destination
+    this.equalizer.getOutputNode().connect(this.gainNode);
     this.gainNode.connect(this.audioContext.destination);
 
     this.mseLoader = new MSEAudioLoader();
@@ -92,6 +99,7 @@ export class MSEWebAudioPlayer extends EventEmitter<PlayerEvents> implements Pla
       // Reconnect to Web Audio API
       if (this.mediaElementSource) {
         this.mediaElementSource.disconnect();
+        this.mediaElementSource = null;
       }
     }
 
@@ -106,10 +114,12 @@ export class MSEWebAudioPlayer extends EventEmitter<PlayerEvents> implements Pla
 
     await this.mseLoader.initialize(currentTrack.id);
 
-    // Connect audio element to Web Audio API
+    // Connect audio element to Web Audio API through equalizer
     if (!this.mediaElementSource) {
       this.mediaElementSource = this.audioContext.createMediaElementSource(this.audioElement);
-      this.mediaElementSource.connect(this.gainNode);
+      this.mediaElementSource.connect(this.equalizer.getInputNode());
+      // Set bypass node references so toggle works
+      this.equalizer.setBypassNodes(this.mediaElementSource, this.gainNode);
     }
 
     this.isInitialized = true;
@@ -402,6 +412,37 @@ export class MSEWebAudioPlayer extends EventEmitter<PlayerEvents> implements Pla
     this.repeatMode = mode;
   }
 
+  // ─────────────────────────────────────────────────────────────────────────────
+  // Equalizer
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  setEQBandGain(frequency: EQFrequency, gain: number): void {
+    this.equalizer.setBandGain(frequency, gain);
+  }
+
+  setEQEnabled(enabled: boolean): void {
+    this.equalizer.setEnabled(enabled);
+  }
+
+  applyEQSettings(settings: EQSettings): void {
+    this.equalizer.applySettings(settings);
+  }
+
+  getEQSettings(): { enabled: boolean; bands: Record<EQFrequency, number> } {
+    return {
+      enabled: this.equalizer.isEnabled(),
+      bands: this.equalizer.getAllBands(),
+    };
+  }
+
+  resetEQ(): void {
+    this.equalizer.reset();
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // Lifecycle
+  // ─────────────────────────────────────────────────────────────────────────────
+
   destroy() {
     this.audioElement.pause();
 
@@ -410,6 +451,7 @@ export class MSEWebAudioPlayer extends EventEmitter<PlayerEvents> implements Pla
       this.mediaElementSource = null;
     }
 
+    this.equalizer.disconnect();
     this.mseLoader.destroy();
     this.audioContext.close();
   }

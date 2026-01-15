@@ -1,10 +1,10 @@
 import { createContext, useContext, ReactNode, useState, useEffect } from 'react';
-import { useAtom, useSetAtom } from 'jotai';
+import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { MSEWebAudioPlayer } from './mse-web-audio-player';
 import { MpvIpcProxy } from './mpv-ipc-proxy';
 import type { PlayerBackend } from './player-backend';
 import { PlayerEventNames } from './player-backend';
-import { playerStateAtom, playbackStateAtom } from '@/lib/state';
+import { playerStateAtom, playbackStateAtom, volumeAtom, eqSettingsAtom } from '@/lib/state';
 import { Config } from '@/lib/config';
 
 export interface WebPlayerContext {
@@ -20,6 +20,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [player, setPlayer] = useState<PlayerBackend | null>(null);
   const [state, setState] = useAtom(playerStateAtom);
   const setPlaybackState = useSetAtom(playbackStateAtom);
+  const volumeState = useAtomValue(volumeAtom);
+  const eqSettings = useAtomValue(eqSettingsAtom);
 
   // Initialize player based on environment
   useEffect(() => {
@@ -88,6 +90,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (!player) return;
     player.setRepeatMode(state.repeat);
   }, [player, state.repeat]);
+
+  // Sync volume on player init
+  useEffect(() => {
+    if (!player) return;
+    player.setVolume(volumeState.isMuted ? 0 : volumeState.volume);
+  }, [player]); // Only run when player changes
+
+  // Sync EQ settings on player init
+  useEffect(() => {
+    if (!player?.applyEQSettings) return;
+    player.applyEQSettings(eqSettings);
+  }, [player]); // Only run when player changes
 
   // Player → Atom sync (via events)
   useEffect(() => {

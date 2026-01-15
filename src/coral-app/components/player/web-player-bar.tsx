@@ -6,6 +6,7 @@ import { PlayerControls } from './player-controls';
 import { PlayerProgress } from './player-progress';
 import { PlayerQueue } from './player-queue';
 import { PlayerVolume } from './player-volume';
+import { EQButton } from './eq-button';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { playerStateAtom, playbackStateAtom } from '@/lib/state';
 
@@ -70,13 +71,14 @@ export function WebPlayerBar() {
         />
       </View>
 
-      {/* Queue & Volume Controls */}
-      <View className="flex-row items-center gap-5 flex-1 justify-end">
+      {/* Queue, EQ & Volume Controls */}
+      <View className="flex-row items-center gap-3 flex-1 justify-end">
         <PlayerQueue
           queue={queue}
           reorderQueue={(fromIndex, toIndex) => setState({ type: 'reorder', from: fromIndex, to: toIndex })}
           playFromIndex={playFromIndex}
         />
+        <EQButton />
         <PlayerVolume volume={volume} isMuted={isMuted} setVolume={setVolume} toggleMute={toggleMute} />
       </View>
     </View>

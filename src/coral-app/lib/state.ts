@@ -2,6 +2,7 @@ import { atom } from 'jotai'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { SimpleTrackDto, UserDto } from './client/schemas'
 import { Appearance, Platform } from 'react-native'
+import { EQSettings, EQFrequency, EQ_FREQUENCIES, DEFAULT_EQ_SETTINGS } from './player/equalizer-types'
 
 export type ThemePreference = 'light' | 'dark' | 'system'
 export type ResolvedTheme = 'light' | 'dark'
@@ -344,3 +345,133 @@ export const deviceIdAtom = atom<string | null>(null)
 
 // Derived atom for auth status
 export const isAuthenticatedAtom = atom((get) => get(currentUserAtom) !== null)
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Volume State
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface VolumeState {
+  volume: number; // 0.0 to 1.0
+  isMuted: boolean;
+  preMuteVolume: number; // Remember volume before mute
+}
+
+const DEFAULT_VOLUME_STATE: VolumeState = {
+  volume: 1,
+  isMuted: false,
+  preMuteVolume: 1,
+};
+
+function getInitialVolumeState(): VolumeState {
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    try {
+      const stored = localStorage.getItem('volume-state');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (
+          typeof parsed.volume === 'number' &&
+          typeof parsed.isMuted === 'boolean' &&
+          typeof parsed.preMuteVolume === 'number'
+        ) {
+          return parsed;
+        }
+      }
+    } catch (e) {
+      console.error('[volumeAtom] Error reading initial value:', e);
+    }
+  }
+  return DEFAULT_VOLUME_STATE;
+}
+
+export const volumeAtom = atom<VolumeState>(
+  getInitialVolumeState(),
+  (get, set, newValue: VolumeState) => {
+    set(volumeAtom, newValue);
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      localStorage.setItem('volume-state', JSON.stringify(newValue));
+    }
+  }
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Equalizer State
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type EQAction =
+  | { type: 'setBandGain'; frequency: EQFrequency; gain: number }
+  | { type: 'setAllBands'; bands: Record<EQFrequency, number> }
+  | { type: 'setEnabled'; enabled: boolean }
+  | { type: 'applyPreset'; presetName: string; bands: Record<EQFrequency, number> }
+  | { type: 'reset' };
+
+function getInitialEQSettings(): EQSettings {
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    try {
+      const stored = localStorage.getItem('eq-settings');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (
+          typeof parsed.enabled === 'boolean' &&
+          typeof parsed.bands === 'object' &&
+          EQ_FREQUENCIES.every((freq) => typeof parsed.bands[freq] === 'number')
+        ) {
+          return parsed;
+        }
+      }
+    } catch (e) {
+      console.error('[eqSettingsAtom] Error reading initial value:', e);
+    }
+  }
+  return DEFAULT_EQ_SETTINGS;
+}
+
+export const eqSettingsAtom = atom(
+  getInitialEQSettings(),
+  (get, set, action: EQAction) => {
+    const state = get(eqSettingsAtom);
+    let newState: EQSettings;
+
+    switch (action.type) {
+      case 'setBandGain':
+        newState = {
+          ...state,
+          bands: { ...state.bands, [action.frequency]: action.gain },
+          activePreset: null, // Clear preset when manually adjusting
+        };
+        break;
+
+      case 'setAllBands':
+        newState = {
+          ...state,
+          bands: action.bands,
+          activePreset: null,
+        };
+        break;
+
+      case 'setEnabled':
+        newState = { ...state, enabled: action.enabled };
+        break;
+
+      case 'applyPreset':
+        newState = {
+          ...state,
+          bands: action.bands,
+          activePreset: action.presetName,
+        };
+        break;
+
+      case 'reset':
+        newState = DEFAULT_EQ_SETTINGS;
+        break;
+
+      default:
+        return;
+    }
+
+    set(eqSettingsAtom, newState);
+
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      localStorage.setItem('eq-settings', JSON.stringify(newState));
+    }
+  }
+)

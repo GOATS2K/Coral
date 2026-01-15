@@ -38,7 +38,7 @@ public static class CommonEncoderMethods
                 "-f",
                 "hls",
                 "-hls_time",
-                "2",
+                "5",
                 "-hls_playlist_type",
                 "event",
                 "-hls_segment_type",
@@ -47,9 +47,7 @@ public static class CommonEncoderMethods
                 "aac_adtstoasc",
                 "-hls_flags",
                 "single_file",
-                "-master_pl_name",
-                $"{job.FinalOutputFile}",
-                $"{Path.Combine(jobDir, "playlist.m3u8")}"
+                $"{Path.Combine(jobDir, job.FinalOutputFile)}"
             });
     }
 }

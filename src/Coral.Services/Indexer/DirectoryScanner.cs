@@ -22,7 +22,7 @@ public class DirectoryScanner : IDirectoryScanner
     private readonly ILogger<DirectoryScanner> _logger;
 
     private static readonly string[] AudioFileFormats =
-        [".flac", ".mp3", ".mp2", ".wav", ".m4a", ".ogg", ".alac", ".aif", ".opus"];
+        [".flac", ".mp3", ".mp2", ".wav", ".m4a", ".ogg", ".alac", ".aif", ".opus", ".aiff"];
 
     public DirectoryScanner(
         CoralDbContext context,

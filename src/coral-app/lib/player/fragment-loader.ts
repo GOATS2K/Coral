@@ -57,8 +57,11 @@ export class FragmentLoader {
   /**
    * Fetch stream information for a track from the API.
    * Tries remuxing first, falls back to 256kbps AAC transcode on error or unsupported codec.
+   * @param trackId - The track ID to fetch stream info for
+   * @param targetCodec - Optional codec to force. If provided and remux codec differs, forces AAC transcode.
+   *                      Used for browsers that don't support SourceBuffer.changeType().
    */
-  async fetchStreamInfo(trackId: string): Promise<StreamInfo> {
+  async fetchStreamInfo(trackId: string, targetCodec?: string): Promise<StreamInfo> {
     let streamData: StreamDto;
     let usedFallback = false;
 
@@ -70,6 +73,17 @@ export class FragmentLoader {
       const remuxCodec = streamData.transcodeInfo?.codec?.toLowerCase();
       if (remuxCodec && !MSE_SUPPORTED_CODECS.has(remuxCodec)) {
         console.info(`[HLS] Codec '${remuxCodec}' not supported by MSE, falling back to 256kbps AAC transcode`);
+        streamData = await fetchTranscodeTrack({
+          pathParams: { trackId },
+          queryParams: { bitrate: 256 }
+        });
+        usedFallback = true;
+      }
+
+      // If targetCodec is specified and differs from remux codec, force AAC transcode
+      // This is used for browsers that don't support SourceBuffer.changeType()
+      if (!usedFallback && targetCodec && remuxCodec && remuxCodec !== targetCodec.toLowerCase()) {
+        console.info(`[HLS] Codec mismatch (${remuxCodec} vs ${targetCodec}), forcing AAC transcode for compatibility`);
         streamData = await fetchTranscodeTrack({
           pathParams: { trackId },
           queryParams: { bitrate: 256 }

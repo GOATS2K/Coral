@@ -142,7 +142,10 @@ public class StreamController : ControllerBase
 
         var ffprobeResult = await Ffprobe.GetAudioMetadata(dbTrack.AudioFile.FilePath);
         var audioStream = ffprobeResult?.Streams.FirstOrDefault(s => s.CodecType == "audio");
-        var codec = audioStream?.CodecName;
+        var sourceCodec = audioStream?.CodecName;
+
+        // PCM formats (WAV, AIF) are transcoded to FLAC in the remux endpoint
+        var codec = sourceCodec != null && sourceCodec.StartsWith("pcm_") ? "flac" : sourceCodec;
 
         var streamData = new StreamDto()
         {

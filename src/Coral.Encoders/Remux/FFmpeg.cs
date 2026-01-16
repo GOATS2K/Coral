@@ -44,12 +44,15 @@ public class RemuxFFmpeg : IEncoder
             // Detect source codec from file extension
             var sourceCodec = GetSourceCodec(request.SourceTrack.AudioFile.FilePath);
 
+            // PCM formats (WAV, AIF) need transcoding to FLAC since browsers don't support PCM via MSE
+            var outputCodec = sourceCodec == "pcm" ? "flac" : "copy";
+
             // Build FFmpeg command arguments
             var args = new List<string>
             {
                 "-i", request.SourceTrack.AudioFile.FilePath,
                 "-map", "0:a",  // Select only audio stream (ignore embedded artwork)
-                "-c:a", "copy",
+                "-c:a", outputCodec,
                 "-movflags", "frag_keyframe+empty_moov+default_base_moof",
                 "-frag_duration", "5000000",
                 "-f", "hls",
@@ -94,8 +97,9 @@ public class RemuxFFmpeg : IEncoder
             "flac" => "flac",
             "m4a" or "aac" => "aac",
             "mp3" => "mp3",
+            "wav" or "aif" or "aiff" => "pcm",
             _ => throw new NotSupportedException(
-                $"RemuxFFmpeg only supports FLAC, AAC, and MP3 files. File extension: {ext}"
+                $"RemuxFFmpeg only supports FLAC, AAC, MP3, WAV, and AIF files. File extension: {ext}"
             )
         };
     }

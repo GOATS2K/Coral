@@ -119,14 +119,21 @@ export class MSEAudioLoader {
   }
 
   async initialize(trackId: string): Promise<void> {
-    const { codec, levelDetails, mediaUrl, playlistUrl, duration: trackDuration } = await this.fragmentLoader.fetchStreamInfo(trackId);
+    let { codec, levelDetails, mediaUrl, playlistUrl, duration: trackDuration } = await this.fragmentLoader.fetchStreamInfo(trackId);
 
-    // Get MIME type for codec
-    const mimeType = this.getCodecMimeType(codec);
+    // Get MIME type for codec - may be null if codec is unknown
+    let mimeType = this.tryGetCodecMimeType(codec);
 
-    // Validate browser support
-    if (!MediaSource.isTypeSupported(mimeType)) {
-      throw new Error(`Browser doesn't support ${mimeType}`);
+    // If codec is unsupported by browser or unknown, fall back to AAC transcode
+    if (!mimeType || !MediaSource.isTypeSupported(mimeType)) {
+      console.info(`[MSE] Codec '${codec}' not supported, falling back to AAC transcode`);
+      const fallback = await this.fragmentLoader.fetchStreamInfo(trackId, { forceAAC: true });
+      codec = fallback.codec;
+      levelDetails = fallback.levelDetails;
+      mediaUrl = fallback.mediaUrl;
+      playlistUrl = fallback.playlistUrl;
+      trackDuration = fallback.duration;
+      mimeType = this.getCodecMimeType(codec);
     }
 
     // Store track info
@@ -184,7 +191,22 @@ export class MSEAudioLoader {
   async appendTrack(trackId: string): Promise<void> {
     // If changeType() is not supported and we have a current codec, force same codec to avoid mismatch
     const targetCodec = !this.supportsChangeType() ? this.currentSourceBufferCodec : undefined;
-    const { codec, levelDetails, mediaUrl, playlistUrl, duration: trackDuration } = await this.fragmentLoader.fetchStreamInfo(trackId, targetCodec || undefined);
+    let { codec, levelDetails, mediaUrl, playlistUrl, duration: trackDuration } = await this.fragmentLoader.fetchStreamInfo(
+      trackId,
+      targetCodec ? { targetCodec } : undefined
+    );
+
+    // Check if codec is supported, fall back to AAC if not
+    const mimeType = this.tryGetCodecMimeType(codec);
+    if (!mimeType || !MediaSource.isTypeSupported(mimeType)) {
+      console.info(`[MSE] Codec '${codec}' not supported for queued track, falling back to AAC transcode`);
+      const fallback = await this.fragmentLoader.fetchStreamInfo(trackId, { forceAAC: true });
+      codec = fallback.codec;
+      levelDetails = fallback.levelDetails;
+      mediaUrl = fallback.mediaUrl;
+      playlistUrl = fallback.playlistUrl;
+      trackDuration = fallback.duration;
+    }
 
     this.tracks.set(trackId, {
       trackId,
@@ -727,20 +749,31 @@ export class MSEAudioLoader {
     return trackInfo?.levelDetails?.live ?? false;
   }
 
+  private static readonly CODEC_MIME_MAP: Record<string, string> = {
+    'flac': 'audio/mp4; codecs="flac"',
+    'aac': 'audio/mp4; codecs="mp4a.40.2"',
+    'alac': 'audio/mp4; codecs="alac"',
+    'mp3': 'audio/mp4; codecs="mp3"',
+  };
+
+  /**
+   * Get MIME type for codec, returns null if codec is unknown.
+   * Used to check browser support before committing to a codec.
+   */
+  private tryGetCodecMimeType(codec: string): string | null {
+    return MSEAudioLoader.CODEC_MIME_MAP[codec.toLowerCase()] ?? null;
+  }
+
+  /**
+   * Get MIME type for codec, throws if codec is unknown.
+   * Use only when codec is known to be supported.
+   */
   private getCodecMimeType(codec: string): string {
-    const normalizedCodec = codec.toLowerCase();
-
-    const codecMap: Record<string, string> = {
-      'flac': 'audio/mp4; codecs="flac"',
-      'aac': 'audio/mp4; codecs="mp4a.40.2"',
-      'alac': 'audio/mp4; codecs="alac"',
-    };
-
-    if (codecMap[normalizedCodec]) {
-      return codecMap[normalizedCodec];
+    const mimeType = this.tryGetCodecMimeType(codec);
+    if (!mimeType) {
+      throw new Error(`Unsupported codec for MSE: ${codec}`);
     }
-
-    throw new Error(`Unsupported codec for MSE: ${codec}`);
+    return mimeType;
   }
 
   destroy(): void {

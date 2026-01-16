@@ -3,9 +3,6 @@ import M3U8Parser from '@/lib/vendor/hls.js/src/loader/m3u8-parser';
 import type { LevelDetails } from '@/lib/vendor/hls.js/src/loader/level-details';
 import type { StreamDto } from '@/lib/client/schemas';
 
-// Codecs supported by MSE - must match mse-audio-loader.ts codecMap
-const MSE_SUPPORTED_CODECS = new Set(['flac', 'aac', 'alac']);
-
 export interface StreamInfo {
   codec: string;
   playlistUrl: string;
@@ -56,48 +53,51 @@ export class FragmentLoader {
 
   /**
    * Fetch stream information for a track from the API.
-   * Tries remuxing first, falls back to 256kbps AAC transcode on error or unsupported codec.
+   * Tries remuxing first, falls back to 256kbps AAC transcode on error.
    * @param trackId - The track ID to fetch stream info for
-   * @param targetCodec - Optional codec to force. If provided and remux codec differs, forces AAC transcode.
-   *                      Used for browsers that don't support SourceBuffer.changeType().
+   * @param options.targetCodec - If provided and remux codec differs, forces AAC transcode.
+   *                              Used for browsers that don't support SourceBuffer.changeType().
+   * @param options.forceAAC - If true, skip remux and go directly to AAC transcode.
+   *                           Used when browser rejects the remuxed codec.
    */
-  async fetchStreamInfo(trackId: string, targetCodec?: string): Promise<StreamInfo> {
+  async fetchStreamInfo(trackId: string, options?: { targetCodec?: string; forceAAC?: boolean }): Promise<StreamInfo> {
+    const { targetCodec, forceAAC } = options ?? {};
     let streamData: StreamDto;
     let usedFallback = false;
 
-    try {
-      // Try remuxing first (preserves original quality)
-      streamData = await fetchStreamTrack({ pathParams: { trackId } });
-
-      // Check if codec is supported by MSE
-      const remuxCodec = streamData.transcodeInfo?.codec?.toLowerCase();
-      if (remuxCodec && !MSE_SUPPORTED_CODECS.has(remuxCodec)) {
-        console.info(`[HLS] Codec '${remuxCodec}' not supported by MSE, falling back to 256kbps AAC transcode`);
-        streamData = await fetchTranscodeTrack({
-          pathParams: { trackId },
-          queryParams: { bitrate: 256 }
-        });
-        usedFallback = true;
-      }
-
-      // If targetCodec is specified and differs from remux codec, force AAC transcode
-      // This is used for browsers that don't support SourceBuffer.changeType()
-      if (!usedFallback && targetCodec && remuxCodec && remuxCodec !== targetCodec.toLowerCase()) {
-        console.info(`[HLS] Codec mismatch (${remuxCodec} vs ${targetCodec}), forcing AAC transcode for compatibility`);
-        streamData = await fetchTranscodeTrack({
-          pathParams: { trackId },
-          queryParams: { bitrate: 256 }
-        });
-        usedFallback = true;
-      }
-    } catch (error) {
-      // Fall back to 256kbps AAC transcode on any error (including 500 from unsupported formats)
-      console.info('[HLS] Remux failed, falling back to 256kbps AAC transcode:', error);
+    // If forceAAC is set, skip remux entirely
+    if (forceAAC) {
+      console.info('[HLS] Forcing AAC transcode as requested');
       streamData = await fetchTranscodeTrack({
         pathParams: { trackId },
         queryParams: { bitrate: 256 }
       });
       usedFallback = true;
+    } else {
+      try {
+        // Try remuxing first (preserves original quality)
+        streamData = await fetchStreamTrack({ pathParams: { trackId } });
+
+        // If targetCodec is specified and differs from remux codec, force AAC transcode
+        // This is used for browsers that don't support SourceBuffer.changeType()
+        const remuxCodec = streamData.transcodeInfo?.codec?.toLowerCase();
+        if (targetCodec && remuxCodec && remuxCodec !== targetCodec.toLowerCase()) {
+          console.info(`[HLS] Codec mismatch (${remuxCodec} vs ${targetCodec}), forcing AAC transcode for compatibility`);
+          streamData = await fetchTranscodeTrack({
+            pathParams: { trackId },
+            queryParams: { bitrate: 256 }
+          });
+          usedFallback = true;
+        }
+      } catch (error) {
+        // Fall back to 256kbps AAC transcode on any error (including 500 from unsupported formats)
+        console.info('[HLS] Remux failed, falling back to 256kbps AAC transcode:', error);
+        streamData = await fetchTranscodeTrack({
+          pathParams: { trackId },
+          queryParams: { bitrate: 256 }
+        });
+        usedFallback = true;
+      }
     }
 
     // For AAC transcode, codec may not be returned - default to 'aac'

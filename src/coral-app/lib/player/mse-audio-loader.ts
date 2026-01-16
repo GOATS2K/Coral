@@ -27,6 +27,7 @@ export class MSEAudioLoader {
   private nextBufferStartTime = 0; // Track where the next track should start in buffer timeline
   private fragmentLoader: FragmentLoader;
   private pendingSeekTime: number | null = null; // Track pending seek position for transcoding tracks
+  private currentSourceBufferCodec: string | null = null; // Track current SourceBuffer codec for changeType()
 
   // Stall recovery
   private stallRecoveryTimer: ReturnType<typeof setInterval> | null = null;
@@ -101,6 +102,22 @@ export class MSEAudioLoader {
     await this.checkBufferAndLoad();
   }
 
+  private supportsChangeType(): boolean {
+    return typeof SourceBuffer !== 'undefined'
+      && 'changeType' in SourceBuffer.prototype;
+  }
+
+  private async changeSourceBufferCodec(newMimeType: string): Promise<void> {
+    if (!this.sourceBuffer) return;
+
+    if (this.sourceBuffer.updating) {
+      await this.waitForUpdateEnd();
+    }
+
+    console.info(`[MSE] Changing SourceBuffer codec to: ${newMimeType}`);
+    this.sourceBuffer.changeType!(newMimeType);
+  }
+
   async initialize(trackId: string): Promise<void> {
     const { codec, levelDetails, mediaUrl, playlistUrl, duration: trackDuration } = await this.fragmentLoader.fetchStreamInfo(trackId);
 
@@ -152,6 +169,7 @@ export class MSEAudioLoader {
 
     // Create SourceBuffer with dynamic codec
     this.sourceBuffer = this.mediaSource!.addSourceBuffer(mimeType);
+    this.currentSourceBufferCodec = codec;
 
     // Use 'segments' mode to preserve timestamps from fMP4 container
     this.sourceBuffer.mode = 'segments';
@@ -164,7 +182,9 @@ export class MSEAudioLoader {
   }
 
   async appendTrack(trackId: string): Promise<void> {
-    const { codec, levelDetails, mediaUrl, playlistUrl, duration: trackDuration } = await this.fragmentLoader.fetchStreamInfo(trackId);
+    // If changeType() is not supported and we have a current codec, force same codec to avoid mismatch
+    const targetCodec = !this.supportsChangeType() ? this.currentSourceBufferCodec : undefined;
+    const { codec, levelDetails, mediaUrl, playlistUrl, duration: trackDuration } = await this.fragmentLoader.fetchStreamInfo(trackId, targetCodec || undefined);
 
     this.tracks.set(trackId, {
       trackId,
@@ -199,6 +219,15 @@ export class MSEAudioLoader {
       initSegmentEnd,
       trackInfo.codec
     );
+
+    // Handle codec change for queued tracks with different codec
+    if (this.currentSourceBufferCodec && this.currentSourceBufferCodec !== trackInfo.codec) {
+      if (this.supportsChangeType()) {
+        await this.changeSourceBufferCodec(this.getCodecMimeType(trackInfo.codec));
+        this.currentSourceBufferCodec = trackInfo.codec;
+      }
+      // If changeType() is not supported, the fallback should have been triggered in appendTrack()
+    }
 
     // Set timestamp offset for gapless playback
     // This offsets the entire track's timestamps to the correct position in the buffer timeline

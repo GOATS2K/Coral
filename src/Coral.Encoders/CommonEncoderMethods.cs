@@ -24,8 +24,10 @@ public static class CommonEncoderMethods
     {
         var jobDir = Path.Combine(ApplicationConfiguration.HLSDirectory, job.Id.ToString());
         Directory.CreateDirectory(jobDir);
+        // Use relative paths and set working directory so playlist URLs are relative
         return Cli.Wrap("ffmpeg")
             .WithValidation(CommandResultValidation.ZeroExitCode)
+            .WithWorkingDirectory(jobDir)
             .WithArguments(new[]
             {
                 "-i",
@@ -43,11 +45,11 @@ public static class CommonEncoderMethods
                 "event",
                 "-hls_segment_type",
                 "fmp4",
+                "-hls_fmp4_init_filename",
+                "init.mp4",
                 "-bsf:a",
                 "aac_adtstoasc",
-                "-hls_flags",
-                "single_file",
-                $"{Path.Combine(jobDir, job.FinalOutputFile)}"
+                job.FinalOutputFile
             });
     }
 }

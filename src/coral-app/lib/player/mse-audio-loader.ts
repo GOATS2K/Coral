@@ -231,16 +231,24 @@ export class MSEAudioLoader {
     const firstFragment = trackInfo.levelDetails.fragments[0];
     if (!firstFragment) return;
 
-    const initSegmentEnd = firstFragment.byteRangeStartOffset;
-    if (!initSegmentEnd) {
-      throw new Error('Init segment byte range not found');
+    // Check if we have an init segment reference (individual file mode)
+    // or byte range mode (single file with byte ranges)
+    const initSegment = firstFragment.initSegment;
+    if (initSegment?.url) {
+      // Individual file mode: fetch init.mp4 directly
+      trackInfo.initSegment = await this.fragmentLoader.fetchUrl(initSegment.url);
+    } else {
+      // Byte range mode: init segment is at the start of the media file
+      const initSegmentEnd = firstFragment.byteRangeStartOffset;
+      if (!initSegmentEnd) {
+        throw new Error('Init segment not found (no initSegment URL or byte range)');
+      }
+      trackInfo.initSegment = await this.fragmentLoader.fetchByteRange(
+        trackInfo.mediaUrl,
+        0,
+        initSegmentEnd
+      );
     }
-
-    trackInfo.initSegment = await this.fragmentLoader.fetchInitSegment(
-      trackInfo.mediaUrl,
-      initSegmentEnd,
-      trackInfo.codec
-    );
 
     // Handle codec change for queued tracks with different codec
     if (this.currentSourceBufferCodec && this.currentSourceBufferCodec !== trackInfo.codec) {
@@ -296,15 +304,25 @@ export class MSEAudioLoader {
   ): Promise<void> {
     for (let i = startIndex; i < endIndex; i++) {
       const fragment = fragments[i];
+
+      let fragmentData: ArrayBuffer;
+
+      // Check if fragment has byte range info (single file mode) or individual URL
       const start = fragment.byteRangeStartOffset;
       const end = fragment.byteRangeEndOffset;
 
-      const fragmentData = await this.fragmentLoader.fetchFragment(
-        trackInfo.mediaUrl,
-        start,
-        end,
-        trackInfo.codec
-      );
+      if (start !== undefined && end !== undefined) {
+        // Byte range mode: fetch from single media file
+        const size = end - start;
+        fragmentData = await this.fragmentLoader.fetchByteRange(
+          trackInfo.mediaUrl,
+          start,
+          size
+        );
+      } else {
+        // Individual file mode: fetch the fragment's URL directly
+        fragmentData = await this.fragmentLoader.fetchUrl(fragment.url);
+      }
 
       // For the very first fragment of this track, concatenate init segment
       if (i === 0 && trackInfo.initSegment) {

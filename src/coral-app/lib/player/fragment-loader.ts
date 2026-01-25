@@ -18,7 +18,7 @@ export interface StreamInfo {
  * Responsibilities:
  * - Fetching stream info from API
  * - Parsing M3U8 playlists
- * - Fetching byte ranges for fMP4 segments
+ * - Fetching fMP4 segments (individual files or byte ranges)
  */
 export class FragmentLoader {
   private readonly maxRetries = 3;
@@ -149,6 +149,14 @@ export class FragmentLoader {
   }
 
   /**
+   * Fetch a full URL (no byte range)
+   */
+  async fetchUrl(url: string): Promise<ArrayBuffer> {
+    const response = await this.fetchWithRetry(() => fetch(url));
+    return await response.arrayBuffer();
+  }
+
+  /**
    * Fetch a byte range from a media URL
    */
   async fetchByteRange(url: string, start: number, length: number): Promise<ArrayBuffer> {
@@ -162,25 +170,5 @@ export class FragmentLoader {
     );
 
     return await response.arrayBuffer();
-  }
-
-  /**
-   * Fetch init segment data
-   */
-  async fetchInitSegment(mediaUrl: string, byteRangeEnd: number, codec: string): Promise<ArrayBuffer> {
-    return await this.fetchByteRange(mediaUrl, 0, byteRangeEnd);
-  }
-
-  /**
-   * Fetch and process a fragment
-   */
-  async fetchFragment(
-    fragmentUrl: string,
-    byteRangeStart: number,
-    byteRangeEnd: number,
-    codec: string
-  ): Promise<ArrayBuffer> {
-    const size = byteRangeEnd - byteRangeStart;
-    return await this.fetchByteRange(fragmentUrl, byteRangeStart, size);
   }
 }

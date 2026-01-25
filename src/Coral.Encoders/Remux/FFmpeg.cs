@@ -48,18 +48,17 @@ public class RemuxFFmpeg : IEncoder
             var outputCodec = sourceCodec == "pcm" ? "flac" : "copy";
 
             // Build FFmpeg command arguments
+            // Use relative paths and set working directory so playlist URLs are relative
             var args = new List<string>
             {
                 "-i", request.SourceTrack.AudioFile.FilePath,
                 "-map", "0:a",  // Select only audio stream (ignore embedded artwork)
                 "-c:a", outputCodec,
-                "-movflags", "frag_keyframe+empty_moov+default_base_moof",
-                "-frag_duration", "5000000",
                 "-f", "hls",
                 "-hls_time", "5",
                 "-hls_playlist_type", "event",
                 "-hls_segment_type", "fmp4",
-                "-hls_flags", "single_file",
+                "-hls_fmp4_init_filename", "init.mp4",
             };
 
             // Add bitstream filter only for AAC
@@ -69,11 +68,12 @@ public class RemuxFFmpeg : IEncoder
                 args.Add("aac_adtstoasc");
             }
 
-            // Add playlist output path
-            args.Add(playlistPath);
+            // Add playlist output path (relative, since we set working directory)
+            args.Add(job.FinalOutputFile);
 
-            // Build single FFmpeg command (no pipe needed)
+            // Build single FFmpeg command with working directory set to output dir
             job.TranscodingCommand = Cli.Wrap(ExecutableName)
+                .WithWorkingDirectory(job.OutputDirectory)
                 .WithArguments(args);
 
             // No pipe command needed for remux

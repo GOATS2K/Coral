@@ -166,6 +166,7 @@ public class StreamController : ControllerBase
     {
         ".m3u8",
         ".m4s",
+        ".mp4",
         ".ts"
     };
 
@@ -188,7 +189,7 @@ public class StreamController : ControllerBase
         var contentType = extension.ToLowerInvariant() switch
         {
             ".m3u8" => "application/vnd.apple.mpegurl",
-            ".m4s" => "audio/mp4",
+            ".m4s" or ".mp4" => "audio/mp4",
             ".ts" => "video/mp2t",
             _ => "application/octet-stream"
         };

@@ -2248,6 +2248,610 @@ export const useRemoveFavoriteArtist = (
   });
 };
 
+export type GetIntegrationsError = Fetcher.ErrorWrapper<undefined>;
+
+export type GetIntegrationsResponse = Schemas.UserIntegrationDto[];
+
+export type GetIntegrationsVariables = Context["fetcherOptions"];
+
+export const fetchGetIntegrations = (
+  variables: GetIntegrationsVariables,
+  signal?: AbortSignal,
+) =>
+  fetch<GetIntegrationsResponse, GetIntegrationsError, undefined, {}, {}, {}>({
+    url: "/api/Integrations",
+    method: "get",
+    ...variables,
+    signal,
+  });
+
+export function getIntegrationsQuery(variables: GetIntegrationsVariables): {
+  queryKey: reactQuery.QueryKey;
+  queryFn: (options: QueryFnOptions) => Promise<GetIntegrationsResponse>;
+};
+
+export function getIntegrationsQuery(
+  variables: GetIntegrationsVariables | reactQuery.SkipToken,
+): {
+  queryKey: reactQuery.QueryKey;
+  queryFn:
+    | ((options: QueryFnOptions) => Promise<GetIntegrationsResponse>)
+    | reactQuery.SkipToken;
+};
+
+export function getIntegrationsQuery(
+  variables: GetIntegrationsVariables | reactQuery.SkipToken,
+) {
+  return {
+    queryKey: queryKeyFn({
+      path: "/api/Integrations",
+      operationId: "getIntegrations",
+      variables,
+    }),
+    queryFn:
+      variables === reactQuery.skipToken
+        ? reactQuery.skipToken
+        : ({ signal }: QueryFnOptions) =>
+            fetchGetIntegrations(variables, signal),
+  };
+}
+
+export const useSuspenseGetIntegrations = <TData = GetIntegrationsResponse,>(
+  variables: GetIntegrationsVariables,
+  options?: Omit<
+    reactQuery.UseQueryOptions<
+      GetIntegrationsResponse,
+      GetIntegrationsError,
+      TData
+    >,
+    "queryKey" | "queryFn" | "initialData"
+  >,
+) => {
+  const { queryOptions, fetcherOptions } = useContext(options);
+  return reactQuery.useSuspenseQuery<
+    GetIntegrationsResponse,
+    GetIntegrationsError,
+    TData
+  >({
+    ...getIntegrationsQuery(deepMerge(fetcherOptions, variables)),
+    ...options,
+    ...queryOptions,
+  });
+};
+
+export const useGetIntegrations = <TData = GetIntegrationsResponse,>(
+  variables: GetIntegrationsVariables | reactQuery.SkipToken,
+  options?: Omit<
+    reactQuery.UseQueryOptions<
+      GetIntegrationsResponse,
+      GetIntegrationsError,
+      TData
+    >,
+    "queryKey" | "queryFn" | "initialData"
+  >,
+) => {
+  const { queryOptions, fetcherOptions } = useContext(options);
+  return reactQuery.useQuery<
+    GetIntegrationsResponse,
+    GetIntegrationsError,
+    TData
+  >({
+    ...getIntegrationsQuery(
+      variables === reactQuery.skipToken
+        ? variables
+        : deepMerge(fetcherOptions, variables),
+    ),
+    ...options,
+    ...queryOptions,
+  });
+};
+
+export type GetAvailableIntegrationsError = Fetcher.ErrorWrapper<undefined>;
+
+export type GetAvailableIntegrationsResponse =
+  Schemas.AvailableIntegrationDto[];
+
+export type GetAvailableIntegrationsVariables = Context["fetcherOptions"];
+
+export const fetchGetAvailableIntegrations = (
+  variables: GetAvailableIntegrationsVariables,
+  signal?: AbortSignal,
+) =>
+  fetch<
+    GetAvailableIntegrationsResponse,
+    GetAvailableIntegrationsError,
+    undefined,
+    {},
+    {},
+    {}
+  >({
+    url: "/api/Integrations/available",
+    method: "get",
+    ...variables,
+    signal,
+  });
+
+export function getAvailableIntegrationsQuery(
+  variables: GetAvailableIntegrationsVariables,
+): {
+  queryKey: reactQuery.QueryKey;
+  queryFn: (
+    options: QueryFnOptions,
+  ) => Promise<GetAvailableIntegrationsResponse>;
+};
+
+export function getAvailableIntegrationsQuery(
+  variables: GetAvailableIntegrationsVariables | reactQuery.SkipToken,
+): {
+  queryKey: reactQuery.QueryKey;
+  queryFn:
+    | ((options: QueryFnOptions) => Promise<GetAvailableIntegrationsResponse>)
+    | reactQuery.SkipToken;
+};
+
+export function getAvailableIntegrationsQuery(
+  variables: GetAvailableIntegrationsVariables | reactQuery.SkipToken,
+) {
+  return {
+    queryKey: queryKeyFn({
+      path: "/api/Integrations/available",
+      operationId: "getAvailableIntegrations",
+      variables,
+    }),
+    queryFn:
+      variables === reactQuery.skipToken
+        ? reactQuery.skipToken
+        : ({ signal }: QueryFnOptions) =>
+            fetchGetAvailableIntegrations(variables, signal),
+  };
+}
+
+export const useSuspenseGetAvailableIntegrations = <
+  TData = GetAvailableIntegrationsResponse,
+>(
+  variables: GetAvailableIntegrationsVariables,
+  options?: Omit<
+    reactQuery.UseQueryOptions<
+      GetAvailableIntegrationsResponse,
+      GetAvailableIntegrationsError,
+      TData
+    >,
+    "queryKey" | "queryFn" | "initialData"
+  >,
+) => {
+  const { queryOptions, fetcherOptions } = useContext(options);
+  return reactQuery.useSuspenseQuery<
+    GetAvailableIntegrationsResponse,
+    GetAvailableIntegrationsError,
+    TData
+  >({
+    ...getAvailableIntegrationsQuery(deepMerge(fetcherOptions, variables)),
+    ...options,
+    ...queryOptions,
+  });
+};
+
+export const useGetAvailableIntegrations = <
+  TData = GetAvailableIntegrationsResponse,
+>(
+  variables: GetAvailableIntegrationsVariables | reactQuery.SkipToken,
+  options?: Omit<
+    reactQuery.UseQueryOptions<
+      GetAvailableIntegrationsResponse,
+      GetAvailableIntegrationsError,
+      TData
+    >,
+    "queryKey" | "queryFn" | "initialData"
+  >,
+) => {
+  const { queryOptions, fetcherOptions } = useContext(options);
+  return reactQuery.useQuery<
+    GetAvailableIntegrationsResponse,
+    GetAvailableIntegrationsError,
+    TData
+  >({
+    ...getAvailableIntegrationsQuery(
+      variables === reactQuery.skipToken
+        ? variables
+        : deepMerge(fetcherOptions, variables),
+    ),
+    ...options,
+    ...queryOptions,
+  });
+};
+
+export type GetLastFmConfigError = Fetcher.ErrorWrapper<undefined>;
+
+export type GetLastFmConfigVariables = Context["fetcherOptions"];
+
+export const fetchGetLastFmConfig = (
+  variables: GetLastFmConfigVariables,
+  signal?: AbortSignal,
+) =>
+  fetch<
+    Schemas.LastFmConfigResponse,
+    GetLastFmConfigError,
+    undefined,
+    {},
+    {},
+    {}
+  >({ url: "/api/integrations/lastfm", method: "get", ...variables, signal });
+
+export function getLastFmConfigQuery(variables: GetLastFmConfigVariables): {
+  queryKey: reactQuery.QueryKey;
+  queryFn: (options: QueryFnOptions) => Promise<Schemas.LastFmConfigResponse>;
+};
+
+export function getLastFmConfigQuery(
+  variables: GetLastFmConfigVariables | reactQuery.SkipToken,
+): {
+  queryKey: reactQuery.QueryKey;
+  queryFn:
+    | ((options: QueryFnOptions) => Promise<Schemas.LastFmConfigResponse>)
+    | reactQuery.SkipToken;
+};
+
+export function getLastFmConfigQuery(
+  variables: GetLastFmConfigVariables | reactQuery.SkipToken,
+) {
+  return {
+    queryKey: queryKeyFn({
+      path: "/api/integrations/lastfm",
+      operationId: "getLastFmConfig",
+      variables,
+    }),
+    queryFn:
+      variables === reactQuery.skipToken
+        ? reactQuery.skipToken
+        : ({ signal }: QueryFnOptions) =>
+            fetchGetLastFmConfig(variables, signal),
+  };
+}
+
+export const useSuspenseGetLastFmConfig = <
+  TData = Schemas.LastFmConfigResponse,
+>(
+  variables: GetLastFmConfigVariables,
+  options?: Omit<
+    reactQuery.UseQueryOptions<
+      Schemas.LastFmConfigResponse,
+      GetLastFmConfigError,
+      TData
+    >,
+    "queryKey" | "queryFn" | "initialData"
+  >,
+) => {
+  const { queryOptions, fetcherOptions } = useContext(options);
+  return reactQuery.useSuspenseQuery<
+    Schemas.LastFmConfigResponse,
+    GetLastFmConfigError,
+    TData
+  >({
+    ...getLastFmConfigQuery(deepMerge(fetcherOptions, variables)),
+    ...options,
+    ...queryOptions,
+  });
+};
+
+export const useGetLastFmConfig = <TData = Schemas.LastFmConfigResponse,>(
+  variables: GetLastFmConfigVariables | reactQuery.SkipToken,
+  options?: Omit<
+    reactQuery.UseQueryOptions<
+      Schemas.LastFmConfigResponse,
+      GetLastFmConfigError,
+      TData
+    >,
+    "queryKey" | "queryFn" | "initialData"
+  >,
+) => {
+  const { queryOptions, fetcherOptions } = useContext(options);
+  return reactQuery.useQuery<
+    Schemas.LastFmConfigResponse,
+    GetLastFmConfigError,
+    TData
+  >({
+    ...getLastFmConfigQuery(
+      variables === reactQuery.skipToken
+        ? variables
+        : deepMerge(fetcherOptions, variables),
+    ),
+    ...options,
+    ...queryOptions,
+  });
+};
+
+export type SaveLastFmConfigError = Fetcher.ErrorWrapper<undefined>;
+
+export type SaveLastFmConfigVariables = {
+  body: Schemas.LastFmConfigRequest;
+} & Context["fetcherOptions"];
+
+export const fetchSaveLastFmConfig = (
+  variables: SaveLastFmConfigVariables,
+  signal?: AbortSignal,
+) =>
+  fetch<
+    undefined,
+    SaveLastFmConfigError,
+    Schemas.LastFmConfigRequest,
+    {},
+    {},
+    {}
+  >({ url: "/api/integrations/lastfm", method: "post", ...variables, signal });
+
+export const useSaveLastFmConfig = (
+  options?: Omit<
+    reactQuery.UseMutationOptions<
+      undefined,
+      SaveLastFmConfigError,
+      SaveLastFmConfigVariables
+    >,
+    "mutationFn"
+  >,
+) => {
+  const { fetcherOptions } = useContext();
+  return reactQuery.useMutation<
+    undefined,
+    SaveLastFmConfigError,
+    SaveLastFmConfigVariables
+  >({
+    mutationFn: (variables: SaveLastFmConfigVariables) =>
+      fetchSaveLastFmConfig(deepMerge(fetcherOptions, variables)),
+    ...options,
+  });
+};
+
+export type DeleteLastFmConfigError = Fetcher.ErrorWrapper<undefined>;
+
+export type DeleteLastFmConfigVariables = Context["fetcherOptions"];
+
+export const fetchDeleteLastFmConfig = (
+  variables: DeleteLastFmConfigVariables,
+  signal?: AbortSignal,
+) =>
+  fetch<undefined, DeleteLastFmConfigError, undefined, {}, {}, {}>({
+    url: "/api/integrations/lastfm",
+    method: "delete",
+    ...variables,
+    signal,
+  });
+
+export const useDeleteLastFmConfig = (
+  options?: Omit<
+    reactQuery.UseMutationOptions<
+      undefined,
+      DeleteLastFmConfigError,
+      DeleteLastFmConfigVariables
+    >,
+    "mutationFn"
+  >,
+) => {
+  const { fetcherOptions } = useContext();
+  return reactQuery.useMutation<
+    undefined,
+    DeleteLastFmConfigError,
+    DeleteLastFmConfigVariables
+  >({
+    mutationFn: (variables: DeleteLastFmConfigVariables) =>
+      fetchDeleteLastFmConfig(deepMerge(fetcherOptions, variables)),
+    ...options,
+  });
+};
+
+export type AuthorizeError = Fetcher.ErrorWrapper<undefined>;
+
+export type AuthorizeVariables = Context["fetcherOptions"];
+
+export const fetchAuthorize = (
+  variables: AuthorizeVariables,
+  signal?: AbortSignal,
+) =>
+  fetch<undefined, AuthorizeError, undefined, {}, {}, {}>({
+    url: "/api/integrations/lastfm/authorize",
+    method: "get",
+    ...variables,
+    signal,
+  });
+
+export function authorizeQuery(variables: AuthorizeVariables): {
+  queryKey: reactQuery.QueryKey;
+  queryFn: (options: QueryFnOptions) => Promise<undefined>;
+};
+
+export function authorizeQuery(
+  variables: AuthorizeVariables | reactQuery.SkipToken,
+): {
+  queryKey: reactQuery.QueryKey;
+  queryFn:
+    | ((options: QueryFnOptions) => Promise<undefined>)
+    | reactQuery.SkipToken;
+};
+
+export function authorizeQuery(
+  variables: AuthorizeVariables | reactQuery.SkipToken,
+) {
+  return {
+    queryKey: queryKeyFn({
+      path: "/api/integrations/lastfm/authorize",
+      operationId: "authorize",
+      variables,
+    }),
+    queryFn:
+      variables === reactQuery.skipToken
+        ? reactQuery.skipToken
+        : ({ signal }: QueryFnOptions) => fetchAuthorize(variables, signal),
+  };
+}
+
+export const useSuspenseAuthorize = <TData = undefined,>(
+  variables: AuthorizeVariables,
+  options?: Omit<
+    reactQuery.UseQueryOptions<undefined, AuthorizeError, TData>,
+    "queryKey" | "queryFn" | "initialData"
+  >,
+) => {
+  const { queryOptions, fetcherOptions } = useContext(options);
+  return reactQuery.useSuspenseQuery<undefined, AuthorizeError, TData>({
+    ...authorizeQuery(deepMerge(fetcherOptions, variables)),
+    ...options,
+    ...queryOptions,
+  });
+};
+
+export const useAuthorize = <TData = undefined,>(
+  variables: AuthorizeVariables | reactQuery.SkipToken,
+  options?: Omit<
+    reactQuery.UseQueryOptions<undefined, AuthorizeError, TData>,
+    "queryKey" | "queryFn" | "initialData"
+  >,
+) => {
+  const { queryOptions, fetcherOptions } = useContext(options);
+  return reactQuery.useQuery<undefined, AuthorizeError, TData>({
+    ...authorizeQuery(
+      variables === reactQuery.skipToken
+        ? variables
+        : deepMerge(fetcherOptions, variables),
+    ),
+    ...options,
+    ...queryOptions,
+  });
+};
+
+export type CallbackPathParams = {
+  callbackToken: string;
+};
+
+export type CallbackQueryParams = {
+  token?: string;
+  returnUrl?: string;
+};
+
+export type CallbackError = Fetcher.ErrorWrapper<undefined>;
+
+export type CallbackVariables = {
+  pathParams: CallbackPathParams;
+  queryParams?: CallbackQueryParams;
+} & Context["fetcherOptions"];
+
+export const fetchCallback = (
+  variables: CallbackVariables,
+  signal?: AbortSignal,
+) =>
+  fetch<
+    undefined,
+    CallbackError,
+    undefined,
+    {},
+    CallbackQueryParams,
+    CallbackPathParams
+  >({
+    url: "/api/integrations/lastfm/callback/{callbackToken}",
+    method: "get",
+    ...variables,
+    signal,
+  });
+
+export function callbackQuery(variables: CallbackVariables): {
+  queryKey: reactQuery.QueryKey;
+  queryFn: (options: QueryFnOptions) => Promise<undefined>;
+};
+
+export function callbackQuery(
+  variables: CallbackVariables | reactQuery.SkipToken,
+): {
+  queryKey: reactQuery.QueryKey;
+  queryFn:
+    | ((options: QueryFnOptions) => Promise<undefined>)
+    | reactQuery.SkipToken;
+};
+
+export function callbackQuery(
+  variables: CallbackVariables | reactQuery.SkipToken,
+) {
+  return {
+    queryKey: queryKeyFn({
+      path: "/api/integrations/lastfm/callback/{callbackToken}",
+      operationId: "callback",
+      variables,
+    }),
+    queryFn:
+      variables === reactQuery.skipToken
+        ? reactQuery.skipToken
+        : ({ signal }: QueryFnOptions) => fetchCallback(variables, signal),
+  };
+}
+
+export const useSuspenseCallback = <TData = undefined,>(
+  variables: CallbackVariables,
+  options?: Omit<
+    reactQuery.UseQueryOptions<undefined, CallbackError, TData>,
+    "queryKey" | "queryFn" | "initialData"
+  >,
+) => {
+  const { queryOptions, fetcherOptions } = useContext(options);
+  return reactQuery.useSuspenseQuery<undefined, CallbackError, TData>({
+    ...callbackQuery(deepMerge(fetcherOptions, variables)),
+    ...options,
+    ...queryOptions,
+  });
+};
+
+export const useCallback = <TData = undefined,>(
+  variables: CallbackVariables | reactQuery.SkipToken,
+  options?: Omit<
+    reactQuery.UseQueryOptions<undefined, CallbackError, TData>,
+    "queryKey" | "queryFn" | "initialData"
+  >,
+) => {
+  const { queryOptions, fetcherOptions } = useContext(options);
+  return reactQuery.useQuery<undefined, CallbackError, TData>({
+    ...callbackQuery(
+      variables === reactQuery.skipToken
+        ? variables
+        : deepMerge(fetcherOptions, variables),
+    ),
+    ...options,
+    ...queryOptions,
+  });
+};
+
+export type DisconnectLastFmSessionError = Fetcher.ErrorWrapper<undefined>;
+
+export type DisconnectLastFmSessionVariables = Context["fetcherOptions"];
+
+export const fetchDisconnectLastFmSession = (
+  variables: DisconnectLastFmSessionVariables,
+  signal?: AbortSignal,
+) =>
+  fetch<undefined, DisconnectLastFmSessionError, undefined, {}, {}, {}>({
+    url: "/api/integrations/lastfm/session",
+    method: "delete",
+    ...variables,
+    signal,
+  });
+
+export const useDisconnectLastFmSession = (
+  options?: Omit<
+    reactQuery.UseMutationOptions<
+      undefined,
+      DisconnectLastFmSessionError,
+      DisconnectLastFmSessionVariables
+    >,
+    "mutationFn"
+  >,
+) => {
+  const { fetcherOptions } = useContext();
+  return reactQuery.useMutation<
+    undefined,
+    DisconnectLastFmSessionError,
+    DisconnectLastFmSessionVariables
+  >({
+    mutationFn: (variables: DisconnectLastFmSessionVariables) =>
+      fetchDisconnectLastFmSession(deepMerge(fetcherOptions, variables)),
+    ...options,
+  });
+};
+
 export type GetSystemInfoError = Fetcher.ErrorWrapper<undefined>;
 
 export type GetSystemInfoVariables = Context["fetcherOptions"];
@@ -4104,6 +4708,31 @@ export type QueryOperation =
       path: "/api/favorites/artists";
       operationId: "favoriteArtists";
       variables: FavoriteArtistsVariables | reactQuery.SkipToken;
+    }
+  | {
+      path: "/api/Integrations";
+      operationId: "getIntegrations";
+      variables: GetIntegrationsVariables | reactQuery.SkipToken;
+    }
+  | {
+      path: "/api/Integrations/available";
+      operationId: "getAvailableIntegrations";
+      variables: GetAvailableIntegrationsVariables | reactQuery.SkipToken;
+    }
+  | {
+      path: "/api/integrations/lastfm";
+      operationId: "getLastFmConfig";
+      variables: GetLastFmConfigVariables | reactQuery.SkipToken;
+    }
+  | {
+      path: "/api/integrations/lastfm/authorize";
+      operationId: "authorize";
+      variables: AuthorizeVariables | reactQuery.SkipToken;
+    }
+  | {
+      path: "/api/integrations/lastfm/callback/{callbackToken}";
+      operationId: "callback";
+      variables: CallbackVariables | reactQuery.SkipToken;
     }
   | {
       path: "/api/Onboarding/system-info";

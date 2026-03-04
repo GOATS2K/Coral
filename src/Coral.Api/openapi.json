@@ -1044,6 +1044,218 @@
         }
       }
     },
+    "/api/Integrations": {
+      "get": {
+        "tags": [
+          "Integrations"
+        ],
+        "operationId": "GetIntegrations",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserIntegrationDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserIntegrationDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserIntegrationDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/Integrations/available": {
+      "get": {
+        "tags": [
+          "Integrations"
+        ],
+        "operationId": "GetAvailableIntegrations",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AvailableIntegrationDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AvailableIntegrationDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AvailableIntegrationDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/integrations/lastfm": {
+      "get": {
+        "tags": [
+          "LastFm"
+        ],
+        "operationId": "GetLastFmConfig",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/LastFmConfigResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LastFmConfigResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LastFmConfigResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "LastFm"
+        ],
+        "operationId": "SaveLastFmConfig",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LastFmConfigRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LastFmConfigRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/LastFmConfigRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "LastFm"
+        ],
+        "operationId": "DeleteLastFmConfig",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/integrations/lastfm/authorize": {
+      "get": {
+        "tags": [
+          "LastFm"
+        ],
+        "operationId": "Authorize",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/integrations/lastfm/callback/{callbackToken}": {
+      "get": {
+        "tags": [
+          "LastFm"
+        ],
+        "operationId": "Callback",
+        "parameters": [
+          {
+            "name": "callbackToken",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "returnUrl",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/integrations/lastfm/session": {
+      "delete": {
+        "tags": [
+          "LastFm"
+        ],
+        "operationId": "DisconnectLastFmSession",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Onboarding/system-info": {
       "get": {
         "tags": [
@@ -2169,6 +2381,26 @@
         },
         "additionalProperties": false
       },
+      "AvailableIntegrationDto": {
+        "required": [
+          "description",
+          "displayName",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ChangePasswordRequest": {
         "required": [
           "currentPassword",
@@ -2320,6 +2552,42 @@
           "sessionExpirationDays": {
             "type": "integer",
             "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LastFmConfigRequest": {
+        "required": [
+          "apiKey",
+          "sharedSecret"
+        ],
+        "type": "object",
+        "properties": {
+          "apiKey": {
+            "type": "string"
+          },
+          "sharedSecret": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LastFmConfigResponse": {
+        "required": [
+          "hasCredentials",
+          "isConnected"
+        ],
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "nullable": true
+          },
+          "isConnected": {
+            "type": "boolean"
+          },
+          "hasCredentials": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -3081,6 +3349,26 @@
           },
           "role": {
             "$ref": "#/components/schemas/UserRole"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UserIntegrationDto": {
+        "required": [
+          "displayName",
+          "integrationName"
+        ],
+        "type": "object",
+        "properties": {
+          "integrationName": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "externalUsername": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

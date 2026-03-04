@@ -606,6 +606,45 @@ namespace Coral.Database.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("Coral.Database.Models.UserIntegration", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Config")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ConfigType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("IntegrationName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "IntegrationName")
+                        .IsUnique();
+
+                    b.ToTable("UserIntegrations");
+                });
+
             modelBuilder.Entity("AlbumArtistWithRole", b =>
                 {
                     b.HasOne("Coral.Database.Models.Album", null)
@@ -797,6 +836,17 @@ namespace Coral.Database.Migrations
                     b.Navigation("Genre");
                 });
 
+            modelBuilder.Entity("Coral.Database.Models.UserIntegration", b =>
+                {
+                    b.HasOne("Coral.Database.Models.User", "User")
+                        .WithMany("Integrations")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Coral.Database.Models.Album", b =>
                 {
                     b.Navigation("Artwork");
@@ -836,6 +886,8 @@ namespace Coral.Database.Migrations
             modelBuilder.Entity("Coral.Database.Models.User", b =>
                 {
                     b.Navigation("Devices");
+
+                    b.Navigation("Integrations");
                 });
 #pragma warning restore 612, 618
         }

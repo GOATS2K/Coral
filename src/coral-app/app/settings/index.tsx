@@ -2,7 +2,7 @@ import { Platform, ScrollView, View, Pressable } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useAtomValue } from 'jotai';
-import { UserIcon, FolderIcon, PaletteIcon } from 'lucide-react-native';
+import { UserIcon, FolderIcon, PaletteIcon, LinkIcon } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/ui/text';
@@ -11,6 +11,7 @@ import { SettingItem } from '@/components/settings/setting-item';
 import { AccountSettings } from '@/components/settings/account-settings';
 import { LibrariesSettings } from '@/components/settings/libraries-settings';
 import { AppearanceSettings } from '@/components/settings/appearance-settings';
+import { IntegrationsSettings } from '@/components/settings/integrations-settings';
 import { currentUserAtom } from '@/lib/state';
 import { cn } from '@/lib/utils';
 
@@ -21,7 +22,7 @@ export default function SettingsPage() {
   return <MobileSettingsPage />;
 }
 
-type SettingsSection = 'account' | 'libraries' | 'appearance';
+type SettingsSection = 'account' | 'libraries' | 'integrations' | 'appearance';
 
 interface NavButtonProps {
   active: boolean;
@@ -72,6 +73,11 @@ function WebSettingsPage() {
               label="Libraries"
             />
             <NavButton
+              active={activeSection === 'integrations'}
+              onPress={() => setActiveSection('integrations')}
+              label="Integrations"
+            />
+            <NavButton
               active={activeSection === 'appearance'}
               onPress={() => setActiveSection('appearance')}
               label="Appearance"
@@ -82,6 +88,7 @@ function WebSettingsPage() {
           <View>
             {activeSection === 'account' && <AccountSettings />}
             {activeSection === 'libraries' && <LibrariesSettings />}
+            {activeSection === 'integrations' && <IntegrationsSettings />}
             {activeSection === 'appearance' && <AppearanceSettings />}
           </View>
         </View>
@@ -116,6 +123,11 @@ function MobileSettingsPage() {
               icon={FolderIcon}
               label="Libraries"
               onPress={() => router.push('/settings/libraries')}
+            />
+            <SettingItem
+              icon={LinkIcon}
+              label="Integrations"
+              onPress={() => router.push('/settings/integrations')}
             />
             <SettingItem
               icon={PaletteIcon}

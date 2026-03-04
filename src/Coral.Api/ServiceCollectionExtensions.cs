@@ -7,6 +7,8 @@ using Coral.Services;
 using Coral.Services.ChannelWrappers;
 using Coral.Services.Helpers;
 using Coral.Services.Indexer;
+using Coral.Services.Integrations;
+using Coral.Services.Integrations.LastFm;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 
@@ -61,6 +63,10 @@ namespace Coral.Api
             services.AddScoped<IAuthService, AuthService>();
             services.AddScoped<IDeviceService, DeviceService>();
             services.AddSingleton<ISignedUrlService, SignedUrlService>();
+
+            // Integrations
+            services.AddScoped<IIntegrationService, IntegrationService>();
+            services.AddScoped<ILastFmIntegrationService, LastFmIntegrationService>();
         }
     }
 }

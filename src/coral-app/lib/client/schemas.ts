@@ -137,6 +137,12 @@ export type AuthStatusResponse = {
   isAuthenticated: boolean;
 };
 
+export type AvailableIntegrationDto = {
+  name: string;
+  displayName: string;
+  description: string;
+};
+
 export type ChangePasswordRequest = {
   currentPassword: string;
   newPassword: string;
@@ -201,6 +207,17 @@ export type JwtSettings = {
    * @format int32
    */
   sessionExpirationDays: number;
+};
+
+export type LastFmConfigRequest = {
+  apiKey: string;
+  sharedSecret: string;
+};
+
+export type LastFmConfigResponse = {
+  username?: string | null;
+  isConnected: boolean;
+  hasCredentials: boolean;
 };
 
 export type LoginRequest = {
@@ -555,6 +572,12 @@ export type UserDto = {
   id: string;
   username: string;
   role: UserRole;
+};
+
+export type UserIntegrationDto = {
+  integrationName: string;
+  displayName: string;
+  externalUsername?: string | null;
 };
 
 export type UserRole = "User" | "Admin";

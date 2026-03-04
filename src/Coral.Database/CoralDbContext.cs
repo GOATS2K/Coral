@@ -25,6 +25,7 @@ public class CoralDbContext : DbContext
     // Auth
     public DbSet<User> Users { get; set; } = null!;
     public DbSet<Device> Devices { get; set; } = null!;
+    public DbSet<UserIntegration> UserIntegrations { get; set; } = null!;
 
     public CoralDbContext(DbContextOptions<CoralDbContext> options)
         : base(options)
@@ -95,6 +96,11 @@ public class CoralDbContext : DbContext
         // Auth: Unique indexes
         modelBuilder.Entity<User>()
             .HasIndex(u => u.Username)
+            .IsUnique();
+
+        // Integrations: Unique index on (UserId, IntegrationName)
+        modelBuilder.Entity<UserIntegration>()
+            .HasIndex(ui => new { ui.UserId, ui.IntegrationName })
             .IsUnique();
     }
 }

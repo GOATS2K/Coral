@@ -13,4 +13,5 @@ public class User : BaseTable
     public UserRole Role { get; set; } = UserRole.User;
 
     public List<Device> Devices { get; set; } = new();
+    public List<UserIntegration> Integrations { get; set; } = new();
 }

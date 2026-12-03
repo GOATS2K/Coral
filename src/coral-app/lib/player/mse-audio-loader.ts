@@ -14,6 +14,12 @@ interface TrackInfo {
   isLoadingFragments: boolean;
 }
 
+
+type SourceBufferOp =
+  | { kind: 'append'; data: ArrayBuffer; track: TrackInfo }
+  | { kind: 'offset'; value: number }
+  | { kind: 'codec'; mimeType: string };
+
 export class MSEAudioLoader {
   private audioElement: HTMLAudioElement;
   private mediaSource: MediaSource | null = null;
@@ -21,7 +27,8 @@ export class MSEAudioLoader {
   private tracks: Map<string, TrackInfo> = new Map();
   private currentTrackId: string | null = null;
   private isAppending: boolean = false;
-  private appendQueue: ArrayBuffer[] = [];
+  /** Every SourceBuffer change (append, timestampOffset, changeType) goes through this one queue, so none runs while another is updating. */
+  private appendQueue: SourceBufferOp[] = [];
   private bufferAheadTarget = 20; // Keep 20 seconds buffered ahead
   private bufferBehindLimit = 30; // Remove data older than 30 seconds
   private nextBufferStartTime = 0; // Track where the next track should start in buffer timeline
@@ -110,12 +117,7 @@ export class MSEAudioLoader {
   private async changeSourceBufferCodec(newMimeType: string): Promise<void> {
     if (!this.sourceBuffer) return;
 
-    if (this.sourceBuffer.updating) {
-      await this.waitForUpdateEnd();
-    }
-
-    console.info(`[MSE] Changing SourceBuffer codec to: ${newMimeType}`);
-    this.sourceBuffer.changeType!(newMimeType);
+    await this.enqueueSourceBufferOp({ kind: 'codec', mimeType: newMimeType });
   }
 
   async initialize(trackId: string): Promise<void> {
@@ -262,7 +264,7 @@ export class MSEAudioLoader {
     // Set timestamp offset for gapless playback
     // This offsets the entire track's timestamps to the correct position in the buffer timeline
     if (this.sourceBuffer) {
-      this.sourceBuffer.timestampOffset = trackInfo.bufferStartTime;
+      await this.setTimestampOffset(trackInfo.bufferStartTime);
     }
 
     // Init segment is stored but will be concatenated with the first fragment
@@ -327,10 +329,10 @@ export class MSEAudioLoader {
       // For the very first fragment of this track, concatenate init segment
       if (i === 0 && trackInfo.initSegment) {
         const combined = this.concatenateBuffers(trackInfo.initSegment, fragmentData);
-        await this.appendToSourceBuffer(combined);
+        await this.appendToSourceBuffer(combined, trackInfo);
       } else {
         // For subsequent fragments, append directly
-        await this.appendToSourceBuffer(fragmentData);
+        await this.appendToSourceBuffer(fragmentData, trackInfo);
       }
     }
   }
@@ -401,7 +403,7 @@ export class MSEAudioLoader {
                                        this.sourceBuffer.timestampOffset >= currentTrackEnd;
 
     if (offsetOutsideCurrentTrack) {
-      this.sourceBuffer.timestampOffset = trackInfo.bufferStartTime;
+      void this.setTimestampOffset(trackInfo.bufferStartTime);
     }
   }
 
@@ -529,8 +531,17 @@ export class MSEAudioLoader {
     }
   }
 
-  private async appendToSourceBuffer(data: ArrayBuffer): Promise<void> {
-    this.appendQueue.push(data);
+  /** Appends a fragment on its own track's timeline: concurrent loads of two tracks can finish in either order. */
+  private async appendToSourceBuffer(data: ArrayBuffer, track: TrackInfo): Promise<void> {
+    await this.enqueueSourceBufferOp({ kind: 'append', data, track });
+  }
+
+  private setTimestampOffset(value: number): Promise<void> {
+    return this.enqueueSourceBufferOp({ kind: 'offset', value });
+  }
+
+  private async enqueueSourceBufferOp(op: SourceBufferOp): Promise<void> {
+    this.appendQueue.push(op);
 
     if (!this.isAppending) {
       await this.processAppendQueue();
@@ -543,7 +554,7 @@ export class MSEAudioLoader {
     this.isAppending = true;
 
     while (this.appendQueue.length > 0) {
-      const data = this.appendQueue.shift()!;
+      const op = this.appendQueue.shift()!;
 
       if (this.sourceBuffer?.updating) {
         await this.waitForUpdateEnd();
@@ -555,10 +566,20 @@ export class MSEAudioLoader {
       }
 
       try {
-        this.sourceBuffer.appendBuffer(data);
-        await this.waitForUpdateEnd();
+        if (op.kind === 'append') {
+          if (this.sourceBuffer.timestampOffset !== op.track.bufferStartTime) {
+            this.sourceBuffer.timestampOffset = op.track.bufferStartTime;
+          }
+          this.sourceBuffer.appendBuffer(op.data);
+          await this.waitForUpdateEnd();
+        } else if (op.kind === 'offset') {
+          this.sourceBuffer.timestampOffset = op.value;
+        } else {
+          console.info(`[MSE] Changing SourceBuffer codec to: ${op.mimeType}`);
+          this.sourceBuffer.changeType!(op.mimeType);
+        }
       } catch (error) {
-        console.error('[MSE] Error appending buffer:', error);
+        console.error(`[MSE] Error applying SourceBuffer ${op.kind}:`, error);
       }
     }
 

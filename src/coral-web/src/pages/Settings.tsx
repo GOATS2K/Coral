@@ -6,7 +6,7 @@ import { signedOutKey } from '../lib/device'
 import { plural } from '../lib/format'
 import { useLoad } from '../lib/hooks'
 import * as engine from '../player/engine'
-import { streamQualityAtom, themeAtom, userAtom, type StreamQuality } from '../state/atoms'
+import { streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type StreamQuality } from '../state/atoms'
 import { openMenuAt } from '../state/menu'
 import { Dialog } from '../ui/Dialog'
 import * as I from '../ui/icons'
@@ -31,9 +31,9 @@ function Group({ title, children, footer }: { title: string; children: ReactNode
   )
 }
 
-function Row({ to, icon, title, value }: { to: string; icon?: ReactNode; title: string; value?: ReactNode }) {
+function Row({ to, icon, title, value, narrowOnly }: { to: string; icon?: ReactNode; title: string; value?: ReactNode; narrowOnly?: boolean }) {
   return (
-    <Link to={to} className={`set-row${icon ? ' with-icon' : ''}`}>
+    <Link to={to} className={`set-row${icon ? ' with-icon' : ''}${narrowOnly ? ' narrow-row' : ''}`}>
       {icon && <span className="ico">{icon}</span>}
       <span className="title">{title}</span>
       {value !== undefined && <span className="value num">{value}</span>}
@@ -41,6 +41,8 @@ function Row({ to, icon, title, value }: { to: string; icon?: ReactNode; title: 
     </Link>
   )
 }
+
+const themeName = { system: 'Match system', light: 'Light', dark: 'Dark' } as const
 
 const initial = (name?: string) => name?.[0]?.toUpperCase()
 
@@ -107,7 +109,8 @@ export function Settings() {
         )}
         <Group title="App">
           <Card>
-            <div className="set-row with-icon">
+            <Row to="/settings/appearance" icon={<I.Contrast size={22} />} title="Appearance" value={themeName[theme]} narrowOnly />
+            <div className="set-row with-icon wide-only">
               <span className="ico"><I.Contrast size={22} /></span>
               <span className="title">Appearance</span>
               <div role="group" aria-label="Appearance" className="segmented">
@@ -395,6 +398,42 @@ export function SoundAnalysis() {
             <p className="set-footer">More is faster but uses more of the server’s processor. The server has {plural(s.cpuCores, 'core')}.</p>
           </>
         )}
+      </div>
+    </Page>
+  )
+}
+
+/** Narrow only (rulings after W6, iOS R20): light and dark previews, then Match system. */
+export function Appearance() {
+  const [theme, setTheme] = useAtom(themeAtom)
+  const systemDark = useAtomValue(systemDarkAtom)
+  // With Match system on, the preview of what the device uses now shows as chosen.
+  const chosen = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme
+  const preview = (t: 'light' | 'dark') => (
+    <button className="theme-preview" role="radio" aria-checked={chosen === t} onClick={() => setTheme(t)}>
+      <span className={`screen ${t}`} aria-hidden="true">
+        <span className="bar" />
+        {['#FF6B5E', '#6B8FCB', '#C8A46E', '#7FB08E'].map((c) => (
+          <span key={c} className="line"><span className="sw" style={{ background: c }} /><span className="txt"><span /><span /></span></span>
+        ))}
+      </span>
+      <span className="name">{t === 'light' ? 'Light' : 'Dark'}</span>
+      <span className="radio" aria-hidden="true">{chosen === t && <I.Check size={14} />}</span>
+    </button>
+  )
+  return (
+    <Page title="Appearance">
+      <div className="set-col">
+        <h1 className="page-title">Appearance</h1>
+        <Card className="previews"><div role="radiogroup" aria-label="Theme">{preview('light')}{preview('dark')}</div></Card>
+        <Card>
+          <label className="set-row">
+            <span className="title">Match system</span>
+            <button role="switch" className="switch" aria-checked={theme === 'system'} aria-label="Match system"
+              onClick={() => setTheme(theme === 'system' ? (systemDark ? 'dark' : 'light') : 'system')} />
+          </label>
+        </Card>
+        <p className="set-footer">Follows your device’s light and dark setting.</p>
       </div>
     </Page>
   )

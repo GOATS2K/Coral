@@ -169,13 +169,17 @@ export function artistMenu(a: { id: string; name: string; favorited: boolean }):
   }
 }
 
-export function playlistMenu(p: Pick<PlaylistSummary, 'id' | 'name' | 'artworks'>): MenuSpec {
+export function playlistMenu(p: Pick<PlaylistSummary, 'id' | 'name' | 'artworks'> & { trackCount?: number }): MenuSpec {
   const load = async () => (await get(api.GET('/api/playlists/{playlistId}', { params: { path: { playlistId: p.id } } })))
     .tracks.sort((x, y) => x.position - y.position).map((x) => x.track)
   return {
     label: `Options for ${p.name}`,
     groups: [
-      [{ label: 'Rename', icon: <I.Pencil />, onSelect: () => openDialog({ kind: 'rename', playlist: p }) }, { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue(load, false, p.artworks.find((x) => x.small)) }],
+      compact([
+        { label: 'Rename', icon: <I.Pencil />, onSelect: () => openDialog({ kind: 'rename', playlist: p }) },
+        // Hidden while the playlist is empty (rulings after W6).
+        p.trackCount !== 0 && { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue(load, false, p.artworks.find((x) => x.small)) },
+      ]),
       [{ label: 'Delete playlist', icon: <I.Trash />, destructive: true, onSelect: () => openDialog({ kind: 'delete', playlist: p }) }],
     ],
   }

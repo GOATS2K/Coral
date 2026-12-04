@@ -223,6 +223,7 @@ struct SearchView: View {
         ForEach(songs) { t in
             SearchSongRow(track: t, last: t.id == songs.last?.id, term: term) {
                 remember(.song(t))
+                if app.explainGreyed(t) { return }
                 player.play(tracks: all, at: all.firstIndex { $0.id == t.id } ?? 0, from: "Search")
             }
         }
@@ -512,8 +513,8 @@ private struct SearchSongRow: View {
             .padding(.trailing, -12)
             .accessibilityLabel("More options for \(track.title)")
         }
-        .greyed(app.greyed(track: track.id))
-        // R28SearchResults: no line under the section's last row.
+        // R28SearchResults: no line under the section's last row. R82SearchOffline: the line greys with its row.
         .overlay(alignment: .bottom) { if !last { Hairline() } }
+        .greyed(app.greyed(track: track.id))
     }
 }

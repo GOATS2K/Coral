@@ -165,7 +165,8 @@ struct DownloadCircle: View {
         let light = scheme == .light
         let p = item.map { app.downloads.progress($0) }
         Button {
-            if item == nil { start() } else { confirm = true }
+            // R82AlbumOffline: a new download needs the server; the circle dims and a tap says why.
+            if item == nil { if !app.explainOfflineDownload() { start() } } else { confirm = true }
         } label: {
             ZStack {
                 if let p, p.complete {
@@ -186,6 +187,7 @@ struct DownloadCircle: View {
             .frame(width: 44, height: 44)
         }
         .buttonStyle(PressStyle())
+        .opacity(app.offline && item == nil ? 0.4 : 1)
         .accessibilityLabel(label(p))
         .confirmationDialog(p?.complete == true ? "Remove \(name) from this iPhone?" : "Stop downloading \(name)?",
                             isPresented: $confirm, titleVisibility: .visible) {

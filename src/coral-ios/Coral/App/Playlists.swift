@@ -16,14 +16,30 @@ final class Playlists {
     var error: String?
     @ObservationIgnored weak var app: AppModel?
 
+    /// Finding 55: the list as last loaded, for offline (R82PlaylistsOffline).
+    private struct Saved: Codable { var list: [PlaylistSummary]; var favourites: Components.Schemas.FavoritesSummaryDto? }
+    private static var file: URL {
+        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "Offline", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d.appending(path: "playlists.json")
+    }
+
+    init() {
+        if let d = try? Data(contentsOf: Self.file), let s = try? JSONDecoder().decode(Saved.self, from: d) {
+            list = s.list; favourites = s.favourites
+        }
+    }
+
     func load() async {
-        guard let api = app?.api else { return }
+        // Offline the saved list stands; it reloads when the server is back (AppModel.offline).
+        guard let app, let api = app.api, !app.offline else { return }
         async let summary = try? api.run { try await $0.favoritesSummary().ok.body.json }
         do {
             list = try await api.run { try await $0.getPlaylists().ok.body.json }
             error = nil
         } catch { self.error = error.localizedDescription }
         favourites = await summary ?? favourites
+        if let list, let d = try? JSONEncoder().encode(Saved(list: list, favourites: favourites)) { try? d.write(to: Self.file, options: .atomic) }
     }
 
     @discardableResult
@@ -108,7 +124,7 @@ final class Playlists {
         }
     }
 
-    func reset() { list = nil; details = [:]; favourites = nil }
+    func reset() { list = nil; details = [:]; favourites = nil; try? FileManager.default.removeItem(at: Self.file) }
 }
 
 extension Playlist {
@@ -139,4 +155,6 @@ struct Toast: Equatable, Identifiable {
     var symbol: String
     var title: String
     var detail: String?
+    /// Kept whole after the title, which alone is shortened to fit two lines (R24AlbumOfflineTap: " isn't downloaded").
+    var suffix: String? = nil
 }

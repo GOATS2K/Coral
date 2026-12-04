@@ -27,6 +27,11 @@ final class CoralUITests: XCTestCase {
         app.launch()
     }
 
+    /// Measures XCTest's own per-test overhead (launch and teardown) with nothing in between.
+    func testLaunchOnly() {
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+    }
+
     func shot(_ name: String) {
         guard let shots else { return }
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: shots.appending(path: "\(name).png"))
@@ -554,6 +559,16 @@ final class CoralUITests: XCTestCase {
         XCTAssertGreaterThan(menus.count, 1, "offline album hides tracks that aren't downloaded")
         XCTAssertGreaterThan(greyed.count, 0, "no greyed tracks on the album page")
         XCTAssertFalse(app.staticTexts["Sonically similar"].exists, "Sonically similar shows offline")
+
+        // R24AlbumOfflineTap: a greyed track says why it doesn't play; so does Download offline.
+        greyed.firstMatch.tap()
+        let notDownloaded = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'n’t downloaded'")).firstMatch
+        XCTAssertTrue(notDownloaded.waitForExistence(timeout: 5), "no banner for a greyed track")
+        shot("r82-banner-track")
+        _ = notDownloaded.waitForNonExistence(timeout: 6)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Download'")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["You’re offline"].waitForExistence(timeout: 5), "no banner for Download offline")
+        shot("r82-banner-download")
     }
 
     /// R19/R26: make a playlist, add a track from an album's track menu, open it, remove the track, delete it.

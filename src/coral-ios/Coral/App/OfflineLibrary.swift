@@ -114,14 +114,16 @@ final class OfflineLibrary {
             let f = s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             return f.hasPrefix(q) ? 0 : f.contains(q) ? 1 : nil
         }
-        func ranked<T>(_ xs: [T], _ name: (T) -> String) -> [T] {
-            xs.compactMap { x in rank(name(x)).map { (x, $0) } }.sorted { $0.1 < $1.1 }.map(\.0)
+        // Finding 54: as online, an album or track also matches on its artists (ranked after its own name).
+        func ranked<T>(_ xs: [T], _ name: (T) -> String, artists: (T) -> String = { _ in "" }) -> [T] {
+            xs.compactMap { x in (rank(name(x)) ?? rank(artists(x)).map { $0 + 2 }).map { (x, $0) } }
+                .sorted { $0.1 < $1.1 }.map(\.0)
         }
         let artists = ranked(app.artists, \.name).map { ArtistRef(id: $0.id, name: $0.name, favorited: false) }
-        let albums = ranked(app.albums, \.name)
+        let albums = ranked(app.albums, \.name, artists: \.artistLine)
         var seen = Set<String>()
         let known = (self.tracks + details.values.flatMap(\.tracks)).filter { seen.insert($0.id).inserted }
-        let tracks: [Components.Schemas.TrackDto] = ranked(known, \.title).compactMap { t in
+        let tracks: [Components.Schemas.TrackDto] = ranked(known, \.title, artists: { $0.artists.map(\.name).joined(separator: " ") }).compactMap { t in
             guard let a = app.albumsById[t.album.id] else { return nil }
             return .init(id: t.id, title: t.title, durationInSeconds: t.durationInSeconds, trackNumber: t.trackNumber,
                          discNumber: t.discNumber, sortIndex: t.sortIndex, artists: t.artists, album: a, genre: t.genre,

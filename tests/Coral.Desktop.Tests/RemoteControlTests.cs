@@ -161,7 +161,7 @@ public class RemoteControlTests
     }
 
     [AvaloniaFact]
-    public void AFailedColdPlayOnIsTheTitleOnly()
+    public void AFailedPlayOnWithNothingLoadedIsTheTitleOnly()
     {
         var player = new Player(new FakeEngine(), Make.Api);
         var banners = new List<Banner>();
@@ -176,6 +176,14 @@ public class RemoteControlTests
             var b = Assert.Single(banners);
             Assert.Equal("Couldn’t play on Firefox on Windows", b.Title);
             Assert.Equal("", b.Detail);
+
+            // Paused with a queue loaded here: the music stayed here.
+            player.Play([new QueueItem(Make.Track("One"), null)]);
+            player.SetPaused(true);
+            Run(remote.PlayOn(Browser));
+            hub.Events!.TransferFailed(new TransferFailedDto(Browser, TransferFailureReason.Declined));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("The music stayed on this computer.", banners[^1].Detail);
         }
         finally
         {

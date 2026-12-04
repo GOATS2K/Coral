@@ -1,4 +1,4 @@
-# Remote control ("Play on") — API contract, draft 1
+# Remote control ("Play on") — API contract, draft 2
 
 Requested by the user on 2026-12-04 ("You may re-introduce the concept of remote control again"), relayed by the
 iOS Design Agent. Builds on `remote-playback-system.md` (one active player, many controllers, SignalR), updated
@@ -8,6 +8,13 @@ for accounts, native apps and generated clients.
 
 - **Per user.** Every signed-in client is a *device*: the same Device as its sign-in session (deviceId from the
   token). A user only sees and controls their own devices.
+- **Device ids are assigned by the server and kept by the client.** Login, register and local sign-in return
+  `deviceId`; the client stores it (iOS keychain, desktop settings, web localStorage per browser profile) and
+  sends it back on every later sign-in, which reuses the same Device. Signing out ends the session but keeps the
+  Device; deleting it in Settings removes it. So a browser profile stays one device across sign-ins.
+- **Names.** The client sends the system default: iOS the model ("iPhone 17 Pro"), desktop the computer's name,
+  web "<Browser> on <OS>". The user can rename a device (Settings → This device); the server stores the name, and a
+  later sign-in no longer overwrites it.
 - **One active player per user.** The device playing audio owns the playback state and reports it. Every other
   device of that user is a remote: it shows that state and sends commands.
 - **The server relays.** It keeps the last state, stamps it, broadcasts it to the user's devices, and routes
@@ -15,7 +22,7 @@ for accounts, native apps and generated clients.
 
 ## Transport
 
-SignalR hub at `/hubs/playback`, signed in like the REST API (cookie for web, `access_token` query string for
+SignalR hub at `/hubs/playback`, JSON hub protocol (records, string enums; no MessagePack-only), and signed in like the REST API (cookie for web, `access_token` query string for
 native WebSockets). Methods and payloads are typed records (no untyped JSON), so the Swift and C# clients can be
 written against them. The hub's DTOs are also listed in openapi.json (via a schema-only endpoint) so the
 generated clients get the types.
@@ -25,7 +32,7 @@ generated clients get the types.
 ```
 PlaybackDevice {
   id: Guid                  // the sign-in Device id
-  name: string              // "Jacob's iPhone"; rename via the existing sessions settings
+  name: string              // the user's name for it, else the system default ("iPhone 17 Pro")
   kind: Phone | Tablet | Desktop | Web
   isOnline: bool            // has a hub connection now
   isActive: bool            // the active player
@@ -33,9 +40,14 @@ PlaybackDevice {
   supportsVolume: bool      // iOS: false (apps can't set the system volume)
 }
 
+// A suspended iOS app has no connection: an iPhone shows offline unless the app is open or playing audio.
+// No push wake-up in v1, so "Play on iPhone" needs the app open.
+
 QueueItem {
   itemId: Guid              // one per queue entry, so the same track twice is two items
   trackId: Guid
+  auto: bool                // added by autoplay ("More like this"); Up next lists hide these
+  playlistId: Guid?         // the playlist it was queued from, for play logging; null for Play next from elsewhere
 }
 
 PlaybackState {
@@ -48,7 +60,9 @@ PlaybackState {
   updatedAt: DateTimeOffset // server time; position now = positionMs + (now - updatedAt) while playing
   serverTime: DateTimeOffset // when the server sent this, to correct the client's clock
   shuffle: bool
+  unshuffledOrder: Guid[]?  // item ids in their order before shuffling; null when shuffle is off
   repeat: Off | All | One
+  autoplay: bool            // keep filling the queue with similar tracks when it runs out
   volume: double?           // 0–1, when the active device supports it
   context: { kind: Album | Playlist | Artist | Search | None, id: Guid? }  // for "Playing from …"
 }
@@ -101,6 +115,10 @@ Server → client:
 - **A device can't play a track:** it skips the track, then sends `ReportProblem`. Every remote shows it.
 - **Scrobbling and history:** unchanged. The active player logs plays as today.
 
-## Not in draft 1
+## REST additions
+
+- `PATCH /api/devices/{id}` `{ name }`: rename one of the user's devices. Login stops overwriting a renamed name.
+
+## Not in v1
 
 Group playback (several devices at once), guests or other users' devices, and casting to non-Coral speakers.

@@ -11,6 +11,7 @@ public class AuthProfile : Profile
         CreateMap<User, UserDto>();
 
         CreateMap<Device, DeviceDto>()
+            .ForMember(d => d.Name, opt => opt.MapFrom(src => src.CustomName ?? src.Name))
             .ForMember(d => d.HasActiveSession, opt => opt.MapFrom(src => src.TokenId != null))
             .ForMember(d => d.IsCurrent, opt => opt.Ignore()); // Set manually in service
     }

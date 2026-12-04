@@ -718,6 +718,77 @@
       }
     },
     "/api/Devices/{id}": {
+      "patch": {
+        "tags": [
+          "Devices"
+        ],
+        "summary": "Renames one of the current user's devices.",
+        "description": "The name shows in Sessions and in Play on. Sign-ins no longer overwrite it. An empty or null name goes back to the name the device signs in with.",
+        "operationId": "RenameDevice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameDeviceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "Devices"
@@ -2650,6 +2721,70 @@
         }
       }
     },
+    "/api/remote/snapshot": {
+      "get": {
+        "tags": [
+          "RemoteControl"
+        ],
+        "summary": "The user's devices, playback state and queue, as the hub's Register returns them.",
+        "description": "For showing Play on without a hub connection. Devices that aren't connected to the hub show as offline. Changes after this arrive over /hubs/playback.",
+        "operationId": "Snapshot",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackSnapshotDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/remote/hub-types": {
+      "get": {
+        "tags": [
+          "RemoteControl"
+        ],
+        "summary": "Lists the hub's message types for generated clients. Not for calling.",
+        "description": "Its only purpose is to put the /hubs/playback payload schemas into openapi.json. It answers 404.",
+        "operationId": "HubTypes",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackHubTypesDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/scan": {
       "post": {
         "tags": [
@@ -4362,6 +4497,416 @@
           }
         }
       },
+      "PlaybackCommandDto": {
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/PlaybackCommandKind"
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "afterItemId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "itemIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "nullable": true
+          },
+          "trackIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "nullable": true
+          },
+          "startIndex": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "context": {
+            "$ref": "#/components/schemas/PlaybackContextDto"
+          },
+          "on": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "repeat": {
+            "$ref": "#/components/schemas/RepeatMode"
+          },
+          "volume": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimpleTrackDto"
+            },
+            "nullable": true
+          }
+        }
+      },
+      "PlaybackCommandKind": {
+        "enum": [
+          "Play",
+          "Pause",
+          "Next",
+          "Previous",
+          "Seek",
+          "JumpTo",
+          "PlayTracks",
+          "PlayNext",
+          "AddToQueue",
+          "Remove",
+          "Move",
+          "PlayInterlude",
+          "SetShuffle",
+          "SetRepeat",
+          "SetAutoplay",
+          "SetVolume"
+        ],
+        "type": "string"
+      },
+      "PlaybackContextDto": {
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/PlaybackContextKind"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "PlaybackContextKind": {
+        "enum": [
+          "None",
+          "Album",
+          "Playlist",
+          "Artist",
+          "Search",
+          "Tracks",
+          "Favorites",
+          "Discography",
+          "Other"
+        ],
+        "type": "string"
+      },
+      "PlaybackDeviceDto": {
+        "required": [
+          "canPlay",
+          "id",
+          "isActive",
+          "isOnline",
+          "kind",
+          "name",
+          "supportsVolume"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PlaybackDeviceKind"
+          },
+          "isOnline": {
+            "type": "boolean"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "canPlay": {
+            "type": "boolean"
+          },
+          "supportsVolume": {
+            "type": "boolean"
+          },
+          "lastActiveAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "PlaybackDeviceKind": {
+        "enum": [
+          "Phone",
+          "Tablet",
+          "Desktop",
+          "Web"
+        ],
+        "type": "string"
+      },
+      "PlaybackHubTypesDto": {
+        "required": [
+          "command",
+          "problem",
+          "queueItemReport",
+          "stateReport",
+          "takeOver",
+          "transferFailed"
+        ],
+        "type": "object",
+        "properties": {
+          "command": {
+            "$ref": "#/components/schemas/PlaybackCommandDto"
+          },
+          "stateReport": {
+            "$ref": "#/components/schemas/PlaybackStateReportDto"
+          },
+          "queueItemReport": {
+            "$ref": "#/components/schemas/QueueItemReportDto"
+          },
+          "takeOver": {
+            "$ref": "#/components/schemas/TakeOverDto"
+          },
+          "transferFailed": {
+            "$ref": "#/components/schemas/TransferFailedDto"
+          },
+          "problem": {
+            "$ref": "#/components/schemas/PlaybackProblemDto"
+          }
+        }
+      },
+      "PlaybackProblemDto": {
+        "required": [
+          "deviceId",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trackId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "reason": {
+            "$ref": "#/components/schemas/PlaybackProblemReason"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "PlaybackProblemReason": {
+        "enum": [
+          "NotDownloaded",
+          "UnsupportedFormat",
+          "NotFound",
+          "NeedsUserGesture",
+          "Other"
+        ],
+        "type": "string"
+      },
+      "PlaybackQueueDto": {
+        "required": [
+          "items",
+          "queueRevision"
+        ],
+        "type": "object",
+        "properties": {
+          "queueRevision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueueItemDto"
+            }
+          }
+        }
+      },
+      "PlaybackSnapshotDto": {
+        "required": [
+          "devices",
+          "queue",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackDeviceDto"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/PlaybackStateDto"
+          },
+          "queue": {
+            "$ref": "#/components/schemas/PlaybackQueueDto"
+          }
+        }
+      },
+      "PlaybackStateDto": {
+        "required": [
+          "autoplay",
+          "isPlaying",
+          "positionMs",
+          "queueRevision",
+          "repeat",
+          "revision",
+          "serverTime",
+          "shuffle",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "activeDeviceId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "queueRevision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currentItemId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "interlude": {
+            "$ref": "#/components/schemas/QueueItemDto"
+          },
+          "isPlaying": {
+            "type": "boolean"
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "serverTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "shuffle": {
+            "type": "boolean"
+          },
+          "unshuffledOrder": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "nullable": true
+          },
+          "repeat": {
+            "$ref": "#/components/schemas/RepeatMode"
+          },
+          "autoplay": {
+            "type": "boolean"
+          },
+          "volume": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "context": {
+            "$ref": "#/components/schemas/PlaybackContextDto"
+          }
+        }
+      },
+      "PlaybackStateReportDto": {
+        "required": [
+          "autoplay",
+          "isPlaying",
+          "positionMs",
+          "repeat",
+          "shuffle"
+        ],
+        "type": "object",
+        "properties": {
+          "currentItemId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "interlude": {
+            "$ref": "#/components/schemas/QueueItemReportDto"
+          },
+          "isPlaying": {
+            "type": "boolean"
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shuffle": {
+            "type": "boolean"
+          },
+          "unshuffledOrder": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "nullable": true
+          },
+          "repeat": {
+            "$ref": "#/components/schemas/RepeatMode"
+          },
+          "autoplay": {
+            "type": "boolean"
+          },
+          "volume": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "context": {
+            "$ref": "#/components/schemas/PlaybackContextDto"
+          }
+        }
+      },
       "PlayedTrackDto": {
         "required": [
           "lastPlayedAt",
@@ -4542,6 +5087,61 @@
           }
         }
       },
+      "QueueItemDto": {
+        "required": [
+          "auto",
+          "itemId",
+          "trackId"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "auto": {
+            "type": "boolean"
+          },
+          "playlistId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "track": {
+            "$ref": "#/components/schemas/SimpleTrackDto"
+          }
+        }
+      },
+      "QueueItemReportDto": {
+        "required": [
+          "auto",
+          "itemId",
+          "trackId"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "auto": {
+            "type": "boolean"
+          },
+          "playlistId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        }
+      },
       "RecentlyPlayedDto": {
         "required": [
           "artworks",
@@ -4629,6 +5229,23 @@
             "$ref": "#/components/schemas/DeviceInfo"
           }
         }
+      },
+      "RenameDeviceRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "RepeatMode": {
+        "enum": [
+          "Off",
+          "All",
+          "One"
+        ],
+        "type": "string"
       },
       "ScanInitiatedDto": {
         "required": [
@@ -5299,6 +5916,25 @@
           }
         }
       },
+      "TakeOverDto": {
+        "required": [
+          "play",
+          "queue",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/PlaybackStateDto"
+          },
+          "queue": {
+            "$ref": "#/components/schemas/PlaybackQueueDto"
+          },
+          "play": {
+            "type": "boolean"
+          }
+        }
+      },
       "TrackDto": {
         "required": [
           "album",
@@ -5451,6 +6087,31 @@
             "format": "int32"
           }
         }
+      },
+      "TransferFailedDto": {
+        "required": [
+          "deviceId",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/TransferFailureReason"
+          }
+        }
+      },
+      "TransferFailureReason": {
+        "enum": [
+          "Timeout",
+          "Declined",
+          "NeedsUserGesture",
+          "DeviceOffline"
+        ],
+        "type": "string"
       },
       "UpdatePlaylistRequest": {
         "type": "object",

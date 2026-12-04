@@ -75,7 +75,10 @@ struct NowPlayingView: View {
                     MoreOptionsMenu(open: $menuOpen, onFindSimilar: { scrollToSimilar() },
                                     onEqualizer: { withAnimation(Theme.ease) { eqOpen = true } })
                 }
-                if playOnOpen { PlayOnMenu(open: $playOnOpen, elsewhere: playingOn) }
+                if playOnOpen {
+                    PlayOnMenu(open: $playOnOpen, elsewhere: playingOn)
+                        .onChange(of: remote.transferFailures) { _, _ in withAnimation(.easeOut(duration: 0.2)) { playOnOpen = false } }
+                }
                 if queueOpen {
                     QueueView(compact: $queueCompact) { withAnimation(Theme.ease) { queueOpen = false; queueCompact = false } }
                         .transition(.move(edge: .trailing)).zIndex(5)

@@ -3,10 +3,10 @@ import type { PlaylistSummary, SimpleAlbum } from '../api/client'
 import { albumType, artistLine, plural } from '../lib/format'
 import { Cover, Mosaic } from './Cover'
 
-export function AlbumCard({ album, subtitle = 'artist' }: { album: SimpleAlbum; subtitle?: 'artist' | 'type' }) {
-  const sub = subtitle === 'type'
+export function AlbumCard({ album, subtitle = 'artist', subtitleText }: { album: SimpleAlbum; subtitle?: 'artist' | 'type'; subtitleText?: string }) {
+  const sub = subtitleText ?? (subtitle === 'type'
     ? [albumType(album.type), album.releaseYear || null].filter(Boolean).join(' · ')
-    : artistLine(album.artists, album.type)
+    : artistLine(album.artists, album.type))
   return (
     <Link to={`/albums/${album.id}`} className="card">
       <Cover artwork={album.artworks} alt={`Cover of ${album.name}`} />
@@ -16,12 +16,12 @@ export function AlbumCard({ album, subtitle = 'artist' }: { album: SimpleAlbum; 
   )
 }
 
-export function PlaylistCard({ playlist }: { playlist: PlaylistSummary }) {
+export function PlaylistCard({ playlist, subtitle }: { playlist: PlaylistSummary; subtitle?: string }) {
   return (
     <Link to={`/playlists/${playlist.id}`} className="card">
       <Mosaic artworks={playlist.artworks} />
       <b className="ell">{playlist.name}</b>
-      <i className="ell sub">{plural(playlist.trackCount, 'track')}</i>
+      <i className="ell sub">{subtitle ?? plural(playlist.trackCount, 'track')}</i>
     </Link>
   )
 }

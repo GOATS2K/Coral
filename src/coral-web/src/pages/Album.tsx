@@ -81,7 +81,7 @@ export function Album() {
         </Section>
       )}
       {!compilation && mainArtist && more.length > 0 && (
-        <Section title={`More by ${mainArtist.name}`}>
+        <Section title={`More by ${mainArtist.name}`} more={{ to: `/artists/${mainArtist.id}/discography`, label: 'See discography' }}>
           <div className="cards one-row">{more.map((s) => <AlbumCard key={s.id} album={s} subtitle="type" />)}</div>
         </Section>
       )}

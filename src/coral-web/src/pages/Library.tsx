@@ -1,0 +1,285 @@
+import { useAtom, useAtomValue } from 'jotai'
+import { useMemo, useState } from 'react'
+import { useParams } from 'react-router'
+import { api, art, get, type SimpleAlbum, type Track } from '../api/client'
+import { remember, rememberAlbums, trackArtists } from '../lib/albums'
+import { plural, totalLength } from '../lib/format'
+import { useCoverStyle, useLoad } from '../lib/hooks'
+import { useWindowed } from '../lib/windowed'
+import * as engine from '../player/engine'
+import {
+  albumsAtom, albumsSortAtom, albumsViewAtom, artistsSortAtom, contextAtom, currentAtom, discographySortAtom, discographyViewAtom,
+  pausedAtom, tracksSortAtom,
+} from '../state/atoms'
+import { AlbumCard, PlaylistCard } from '../ui/Cards'
+import { Mosaic } from '../ui/Cover'
+import { HeroButtons } from '../ui/Hero'
+import * as I from '../ui/icons'
+import { AlbumRow, ArtistCell, PlayShuffle, SortMenu, ViewSwitch } from '../ui/Library'
+import { Page } from '../ui/Shell'
+import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
+
+const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })
+const newest = (x: SimpleAlbum, y: SimpleAlbum) => (y.releaseYear || 0) - (x.releaseYear || 0) || y.createdAt.localeCompare(x.createdAt)
+
+/** Rows with 40px art, title, artist and duration (Playlist, Favourites, Tracks). */
+function TrackList({ tracks, context, all }: { tracks: Track[]; context: { kind: 'playlist' | 'favourites' | 'tracks'; id: string }; all?: Track[] }) {
+  const current = useAtomValue(currentAtom)
+  const playing = useAtomValue(contextAtom)
+  const queue = all ?? tracks
+  const here = playing?.kind === context.kind && playing.id === context.id
+  return (
+    <div role="list" className="tracks">
+      {tracks.map((t, i) => (
+        <TrackRow key={`${t.id}-${i}`} track={t} playing={current?.track.id === t.id && (here || !playing)} subtitle={<TrackSubtitle track={t} />}
+          onPlay={() => engine.playTracks(queue, i, context)} />
+      ))}
+    </div>
+  )
+}
+
+// MARK: Playlist
+
+export function Playlist() {
+  const { id = '' } = useParams()
+  const playlist = useLoad(() => get(api.GET('/api/playlists/{playlistId}', { params: { path: { playlistId: id } } })), [id])
+  const p = playlist.data?.id === id ? playlist.data : undefined
+  const style = useCoverStyle(art(p?.artworks.find((a) => a.small), 'small'))
+  const context = useAtomValue(contextAtom)
+  const paused = useAtomValue(pausedAtom)
+  if (!p) return <Page title="Playlist" wash="plain">{playlist.error && <p className="status">{playlist.error}</p>}</Page>
+  const tracks = [...p.tracks].sort((a, b) => a.position - b.position).map((x) => x.track)
+  const here = context?.kind === 'playlist' && context.id === p.id
+  return (
+    <Page title={p.name} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(p.artworks.find((a) => a.small), 'small')} style={style}>
+      <div className="hero">
+        <div className="art mosaic-art"><Mosaic artworks={p.artworks} /></div>
+        <div className="meta">
+          <h1>{p.name}</h1>
+          <span className="details num">{['Playlist', plural(p.trackCount, 'track'), p.durationInSeconds ? totalLength(p.durationInSeconds) : null].filter(Boolean).join(' · ')}</span>
+          {tracks.length > 0 && (
+            <HeroButtons more playing={here && !paused}
+              onPlay={() => here ? engine.toggle() : engine.playTracks(tracks, 0, { kind: 'playlist', id: p.id }, false)}
+              onShuffle={() => engine.playTracks(tracks, 0, { kind: 'playlist', id: p.id }, true)} />
+          )}
+        </div>
+      </div>
+      <TrackList tracks={tracks} context={{ kind: 'playlist', id: p.id }} />
+    </Page>
+  )
+}
+
+// MARK: Favourites
+
+type FavTab = 'Tracks' | 'Albums' | 'Artists'
+
+export function Favourites() {
+  const [tab, setTab] = useState<FavTab>('Tracks')
+  const tracks = useLoad(async () => (await get(api.GET('/api/favorites/tracks'))).tracks.sort((a, b) => a.position - b.position).map((x) => x.track), [])
+  const albums = useLoad(async () => remember(await get(api.GET('/api/favorites/albums'))), [])
+  const artists = useLoad(() => get(api.GET('/api/favorites/artists')), [])
+  const all = useAtomValue(albumsAtom)
+  const counts = useAlbumCounts(all)
+  const list = tracks.data ?? []
+  return (
+    <Page title="Favourites">
+      <h1 className="page-title">Favourites</h1>
+      <div className="tab-row">
+        <div className="chips" role="group" aria-label="Show">
+          {(['Tracks', 'Albums', 'Artists'] as const).map((t) => <button key={t} className="chip" aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}
+        </div>
+        <PlayShuffle tracks={list} context={{ kind: 'favourites', id: 'favourites' }} />
+      </div>
+      {tab === 'Tracks' && <TrackList tracks={list} context={{ kind: 'favourites', id: 'favourites' }} />}
+      {tab === 'Albums' && <div className="cards wrap">{(albums.data ?? []).map((a) => <AlbumCard key={a.id} album={a} />)}</div>}
+      {tab === 'Artists' && (
+        <div className="artist-grid">{[...(artists.data ?? [])].sort((a, b) => byName(a.name, b.name)).map((a) => <ArtistCell key={a.id} id={a.id} name={a.name} albums={counts.get(a.id)} />)}</div>
+      )}
+    </Page>
+  )
+}
+
+// MARK: Recently played
+
+function dayGroup(when: Date, now: Date) {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const day = 86_400_000
+  const t = when.getTime()
+  if (t >= start) return 'Today'
+  if (t >= start - day) return 'Yesterday'
+  const weekStart = start - ((now.getDay() + 6) % 7) * day
+  if (t >= weekStart) return 'Earlier this week'
+  if (t >= new Date(now.getFullYear(), now.getMonth(), 1).getTime()) return 'Earlier this month'
+  return 'Older'
+}
+
+export function Recent() {
+  const recent = useLoad(() => get(api.GET('/api/history/recent', { params: { query: { limit: 100 } } })), [])
+  const all = useAtomValue(albumsAtom)
+  const items = recent.data
+  const groups = useMemo(() => {
+    const now = new Date()
+    const out = new Map<string, NonNullable<typeof items>>()
+    for (const r of items ?? []) {
+      const g = dayGroup(new Date(r.lastPlayedAt), now)
+      out.set(g, [...(out.get(g) ?? []), r])
+    }
+    return [...out]
+  }, [items])
+  return (
+    <Page title="Recently played">
+      <h1 className="page-title">Recently played</h1>
+      {recent.error && <p className="status">{recent.error}</p>}
+      {groups.map(([title, items]) => (
+        <section className="section" key={title}>
+          <div className="h2"><h2>{title}</h2></div>
+          <div className="cards wrap">
+            {items.map((r) => r.kind === 'Playlist'
+              ? <PlaylistCard key={`p${r.id}`} playlist={{ id: r.id, name: r.name, artworks: r.artworks, trackCount: 0, durationInSeconds: 0, description: '', createdAt: '', updatedAt: '' }} subtitle="Playlist" />
+              : <AlbumCard key={`a${r.id}`} album={all.get(r.id) ?? { id: r.id, name: r.name, artists: [], artworks: r.artworks[0] ?? null, type: 'Album', releaseYear: 0, createdAt: '', favorited: false }} subtitleText={r.subtitle} />)}
+          </div>
+        </section>
+      ))}
+    </Page>
+  )
+}
+
+// MARK: Tracks
+
+const trackSorts = [{ value: 'title', label: 'Title' }, { value: 'artist', label: 'Artist' }, { value: 'album', label: 'Album' }]
+
+export function Tracks() {
+  const all = useLoad(() => get(api.GET('/api/tracks')), [])
+  const [sort, setSort] = useAtom(tracksSortAtom)
+  const [find, setFind] = useState('')
+  const tracks = useMemo(() => {
+    const q = find.trim().toLowerCase()
+    const list = (all.data ?? []).filter((t) => !q || t.title.toLowerCase().includes(q) || t.album.name.toLowerCase().includes(q) || t.artists.some((a) => a.name.toLowerCase().includes(q)))
+    const key = (t: Track) => sort === 'artist' ? trackArtists(t) : sort === 'album' ? t.album.name : t.title
+    return list.sort((a, b) => byName(key(a), key(b)) || byName(a.title, b.title))
+  }, [all.data, find, sort])
+  const { shown, sentinel } = useWindowed(tracks, `${find}|${sort}`)
+  return (
+    <Page title="Tracks" actions={<SortMenu options={trackSorts} value={sort} onChange={setSort} />}>
+      <h1 className="page-title" style={{ marginBottom: 4 }}>Tracks</h1>
+      {all.data && <p className="count num">{plural(all.data.length, 'track')}</p>}
+      <div className="tab-row">
+        <label className="search-field find">
+          <I.Search />
+          <input type="search" placeholder="Find in tracks" aria-label="Find in tracks" value={find} onChange={(e) => setFind(e.target.value)} />
+        </label>
+        <PlayShuffle tracks={tracks} context={{ kind: 'tracks', id: 'tracks' }} />
+      </div>
+      {all.error && <p className="status">{all.error}</p>}
+      <TrackList tracks={shown} all={tracks} context={{ kind: 'tracks', id: 'tracks' }} />
+      {sentinel}
+    </Page>
+  )
+}
+
+// MARK: Artists
+
+/** Album counts per artist, from the full album list. */
+function useAlbumCounts(albums: Map<string, SimpleAlbum>) {
+  return useMemo(() => {
+    const m = new Map<string, number>()
+    for (const a of albums.values()) for (const ar of a.artists) m.set(ar.id, (m.get(ar.id) ?? 0) + 1)
+    return m
+  }, [albums])
+}
+
+const artistSorts = [{ value: 'name', label: 'Name' }, { value: 'albums', label: 'Most albums' }]
+
+export function Artists() {
+  const list = useLoad(async () => (await get(api.GET('/api/artists', { params: { query: { limit: 100_000 } } }))).data, [])
+  const counts = useAlbumCounts(useAtomValue(albumsAtom))
+  const [sort, setSort] = useAtom(artistsSortAtom)
+  const artists = useMemo(() => [...(list.data ?? [])].sort((a, b) =>
+    sort === 'albums' ? (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0) || byName(a.name, b.name) : byName(a.name, b.name)), [list.data, counts, sort])
+  const { shown, sentinel } = useWindowed(artists, sort)
+  return (
+    <Page title="Artists" actions={<SortMenu options={artistSorts} value={sort} onChange={setSort} />}>
+      <h1 className="page-title">Artists</h1>
+      {list.error && <p className="status">{list.error}</p>}
+      <div className="artist-grid">{shown.map((a) => <ArtistCell key={a.id} id={a.id} name={a.name} albums={counts.get(a.id) ?? 0} />)}</div>
+      {sentinel}
+    </Page>
+  )
+}
+
+// MARK: Albums
+
+const albumSorts = [{ value: 'added', label: 'Recently added' }, { value: 'title', label: 'Title' }, { value: 'artist', label: 'Artist' }, { value: 'year', label: 'Year' }]
+
+function sortAlbums(list: SimpleAlbum[], sort: string) {
+  return [...list].sort((a, b) =>
+    sort === 'title' ? byName(a.name, b.name)
+      : sort === 'artist' ? byName(a.artists[0]?.name ?? '', b.artists[0]?.name ?? '') || byName(a.name, b.name)
+        : sort === 'year' ? (b.releaseYear || 0) - (a.releaseYear || 0) || byName(a.name, b.name)
+          : b.createdAt.localeCompare(a.createdAt))
+}
+
+export function Albums() {
+  const all = useAtomValue(albumsAtom)
+  const [sort, setSort] = useAtom(albumsSortAtom)
+  const [view, setView] = useAtom(albumsViewAtom)
+  const albums = useMemo(() => sortAlbums([...all.values()], sort), [all, sort])
+  const { shown, sentinel } = useWindowed(albums, `${sort}|${view}`)
+  return (
+    <Page title="Albums" actions={<><SortMenu options={albumSorts} value={sort} onChange={setSort} /><ViewSwitch value={view} onChange={setView} /></>}>
+      <h1 className="page-title">Albums</h1>
+      {view === 'grid'
+        ? <div className="cards wrap tall">{shown.map((a) => <AlbumCard key={a.id} album={a} />)}</div>
+        : <div className="album-rows">{shown.map((a) => <AlbumRow key={a.id} album={a} />)}</div>}
+      {sentinel}
+    </Page>
+  )
+}
+
+// MARK: Discography
+
+const discographySorts = [{ value: 'newest', label: 'Newest' }, { value: 'oldest', label: 'Oldest' }, { value: 'title', label: 'Title' }]
+
+export function Discography() {
+  const { id = '' } = useParams()
+  const artist = useLoad(async () => {
+    const a = await get(api.GET('/api/artists/{artistId}', { params: { path: { artistId: id } } }))
+    rememberAlbums([...a.releases, ...a.featuredIn, ...a.remixerIn, ...a.inCompilation])
+    return a
+  }, [id])
+  const [sort, setSort] = useAtom(discographySortAtom)
+  const [view, setView] = useAtom(discographyViewAtom)
+  const a = artist.data?.id === id ? artist.data : undefined
+  const latest = [...(a?.releases ?? [])].sort(newest).find((r) => r.artworks)
+  const style = useCoverStyle(art(latest?.artworks, 'small'))
+  const order = (list: SimpleAlbum[]) => sort === 'title' ? [...list].sort((x, y) => byName(x.name, y.name)) : sort === 'oldest' ? [...list].sort(newest).reverse() : [...list].sort(newest)
+  const releases = a?.releases ?? []
+  const featured = a ? [...a.featuredIn, ...a.remixerIn, ...a.inCompilation].filter((x, i, l) => l.findIndex((y) => y.id === x.id) === i) : []
+  const sections = [
+    { id: 'albums', title: 'Albums', list: releases.filter((r) => !['EP', 'Single'].includes(r.type ?? '')), sub: 'type' as const },
+    { id: 'eps', title: 'EPs', list: releases.filter((r) => r.type === 'EP'), sub: 'type' as const },
+    { id: 'singles', title: 'Singles', list: releases.filter((r) => r.type === 'Single'), sub: 'type' as const },
+    { id: 'featured', title: 'Featured in', list: featured, sub: 'artist' as const },
+  ].filter((s) => s.list.length)
+  const jump = (sid: string) => document.getElementById(`disco-${sid}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  return (
+    <Page title="Discography" wash="cover" washHeight={600} coverUrl={art(latest?.artworks, 'small')} style={style}
+      actions={<><SortMenu options={discographySorts} value={sort} onChange={setSort} /><ViewSwitch value={view} onChange={setView} /></>}>
+      <h1 className="page-title" style={{ marginBottom: 20 }}>Discography</h1>
+      {artist.error && <p className="status">{artist.error}</p>}
+      {sections.length > 1 && (
+        <div className="chips" role="group" aria-label="Jump to">
+          {sections.map((s) => <button key={s.id} className="chip" aria-pressed="false" onClick={() => jump(s.id)}>{s.title}</button>)}
+        </div>
+      )}
+      {sections.map((s) => (
+        <section className="section disco" key={s.id} id={`disco-${s.id}`}>
+          <div className="h2"><h2>{s.title}</h2></div>
+          {view === 'grid'
+            ? <div className="cards wrap">{order(s.list).map((r) => <AlbumCard key={r.id} album={r} subtitle={s.sub === 'type' ? 'type' : 'artist'} />)}</div>
+            : <div className="album-rows">{order(s.list).map((r) => <AlbumRow key={r.id} album={r} subtitle={s.sub} />)}</div>}
+        </section>
+      ))}
+    </Page>
+  )
+}

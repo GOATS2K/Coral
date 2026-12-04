@@ -135,6 +135,7 @@ export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, 
       <div className="narrow-title">
         {!topLevel.includes(location.pathname) && <button className="ib back" aria-label="Back" onClick={() => void navigate(-1)}><I.Back /></button>}
         {narrowTitle !== undefined ? narrowTitle : title}
+        {actions && <div className="narrow-actions">{actions}</div>}
         {title === 'Home' && <span className="avatar" aria-hidden="true">{user?.username[0]?.toUpperCase()}</span>}
       </div>
       <div style={{ position: 'relative' }}>{children}</div>

@@ -61,6 +61,9 @@ export const Close = (p: P) => <Stroke {...p}><path d="M6 6l12 12M18 6L6 18" /><
 export const Autoplay = (p: P) => (
   <Stroke {...p} width={2}><path d="M7.5 15.5c-2 0-3.5-1.6-3.5-3.5s1.5-3.5 3.5-3.5c3.5 0 5.5 7 9 7 2 0 3.5-1.6 3.5-3.5s-1.5-3.5-3.5-3.5c-3.5 0-5.5 7-9 7z" /></Stroke>
 )
+export const Grid = (p: P) => <Stroke {...p}><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></Stroke>
+export const List = (p: P) => <Stroke {...p}><path d="M4 6h12M4 11h12M4 16h7" /><path d="M15 14.5v5l4-2.5z" /></Stroke>
+export const Check = (p: P) => <Stroke {...p}><path d="M5 12.5l4.5 4.5L19 7" /></Stroke>
 export const Sort = (p: P) => <Stroke {...p}><path d="M7 4v16M3.5 16.5L7 20l3.5-3.5M17 20V4M13.5 7.5L17 4l3.5 3.5" /></Stroke>
 export const Plus = (p: P) => <Stroke {...p}><path d="M12 5v14M5 12h14" /></Stroke>
 export const Note = (p: P) => <Stroke {...p}><path d="M9 18V6l10-2v12" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="16" r="2.5" /></Stroke>

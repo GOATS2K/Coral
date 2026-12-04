@@ -59,7 +59,7 @@ export function Artist() {
         </div>
       </div>
       {!!releases.length && (
-        <Section title="Releases">
+        <Section title="Releases" more={{ to: `/artists/${a.id}/discography`, label: 'See discography' }}>
           <div className="cards one-row">{releases.map((r) => <AlbumCard key={r.id} album={r} subtitle="type" />)}</div>
         </Section>
       )}

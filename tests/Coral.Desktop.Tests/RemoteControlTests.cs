@@ -161,6 +161,29 @@ public class RemoteControlTests
     }
 
     [AvaloniaFact]
+    public void AFailedColdPlayOnIsTheTitleOnly()
+    {
+        var player = new Player(new FakeEngine(), Make.Api);
+        var banners = new List<Banner>();
+        var remote = new RemoteControl(player) { Notify = banners.Add };
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(), null) };
+        Run(remote.Connect(hub, Me));
+        try
+        {
+            Run(remote.PlayOn(Browser));
+            hub.Events!.TransferFailed(new TransferFailedDto(Browser, TransferFailureReason.Declined));
+            Dispatcher.UIThread.RunJobs();
+            var b = Assert.Single(banners);
+            Assert.Equal("Couldn’t play on Firefox on Windows", b.Title);
+            Assert.Equal("", b.Detail);
+        }
+        finally
+        {
+            Run(remote.Disconnect());
+        }
+    }
+
+    [AvaloniaFact]
     public void AloneTheMenuSaysHowToGetAnotherDevice()
     {
         var player = new Player(new FakeEngine(), Make.Api);

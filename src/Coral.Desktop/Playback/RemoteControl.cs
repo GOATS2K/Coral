@@ -587,8 +587,9 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         {
             TransferFailureReason.Timeout => "It didn’t respond. Check that Coral is open there.",
             TransferFailureReason.NeedsUserGesture when device?.Kind is PlaybackDeviceKind.Web => "Click in the Coral tab there, then try again.",
-            // Nothing was playing anywhere (a W9 pick, a cold Play on): no music stayed anywhere, so the title only.
-            _ when PlayingOn is null && (_player.Current is null || _player.Paused) => "",
+            // Nothing loaded anywhere (a W9 pick, a cold Play on): no music stayed anywhere, so the title only. Paused
+            // with a queue here, the music did stay here.
+            _ when PlayingOn is null && _player.Current is null => "",
             _ => $"The music stayed on {PlayingOn?.Name ?? "this computer"}.",
         };
         MenuClosing?.Invoke();

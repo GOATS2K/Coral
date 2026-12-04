@@ -45,6 +45,13 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/Devices`.
     /// - Remark: Generated from `#/paths//api/Devices/get(GetDevices)`.
     func getDevices(_ input: Operations.GetDevices.Input) async throws -> Operations.GetDevices.Output
+    /// Renames one of the current user's devices.
+    ///
+    /// The name shows in Sessions and in Play on. Sign-ins no longer overwrite it. An empty or null name goes back to the name the device signs in with.
+    ///
+    /// - Remark: HTTP `PATCH /api/Devices/{id}`.
+    /// - Remark: Generated from `#/paths//api/Devices/{id}/patch(RenameDevice)`.
+    func renameDevice(_ input: Operations.RenameDevice.Input) async throws -> Operations.RenameDevice.Output
     /// Signs a device out and removes it.
     ///
     /// - Remark: HTTP `DELETE /api/Devices/{id}`.
@@ -316,6 +323,23 @@ extension APIProtocol {
     /// - Remark: Generated from `#/paths//api/Devices/get(GetDevices)`.
     internal func getDevices(headers: Operations.GetDevices.Input.Headers = .init()) async throws -> Operations.GetDevices.Output {
         try await getDevices(Operations.GetDevices.Input(headers: headers))
+    }
+    /// Renames one of the current user's devices.
+    ///
+    /// The name shows in Sessions and in Play on. Sign-ins no longer overwrite it. An empty or null name goes back to the name the device signs in with.
+    ///
+    /// - Remark: HTTP `PATCH /api/Devices/{id}`.
+    /// - Remark: Generated from `#/paths//api/Devices/{id}/patch(RenameDevice)`.
+    internal func renameDevice(
+        path: Operations.RenameDevice.Input.Path,
+        headers: Operations.RenameDevice.Input.Headers = .init(),
+        body: Operations.RenameDevice.Input.Body
+    ) async throws -> Operations.RenameDevice.Output {
+        try await renameDevice(Operations.RenameDevice.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
     }
     /// Signs a device out and removes it.
     ///

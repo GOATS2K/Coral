@@ -441,3 +441,6 @@ R83SearchNoneDownloaded
 R83SearchNoneDownloadedLight
 R83AlbumsNoneDownloaded
 R83AlbumsNoneDownloadedLight
+# R84 rulings, delegated (relayed by the iOS design agent): Play on lists online devices only, quoting the user "The "Play on" screen should not display offline clients." (canvas 1796424062-259c); the alone line (canvas 1796424373-95b2, design 84f121f); then canvas 1796426001-c77f (design eaa4825): device pill fill rgba(10,12,16,.82) in every state for contrast over bright covers, Play here and Save pills in the cover accent, rename failure "Couldn’t rename this iPhone. Try again." in the footnote.
+R84PlayOnMenuAlone
+R84PlayOnMenuAloneLight

@@ -1,0 +1,542 @@
+import Foundation
+import Observation
+
+// R84 Play on (plans/remote-control-api.md, draft 4): connects this iPhone's Player to the user's other devices
+// through the playback hub. Ported from the desktop app's RemoteControl, so both behave the same.
+//
+// While this iPhone plays, it reports its queue and state and runs the commands other devices send it. While another
+// device plays, the Player is in remote mode: it shows that device's state, and its controls become commands.
+
+extension UUID {
+    /// How the hub writes Guids.
+    var hub: String { uuidString.lowercased() }
+}
+
+extension Player.RepeatMode {
+    var hub: HubRepeat {
+        switch self { case .off: .Off; case .all: .All; case .one: .One }
+    }
+    init(_ hub: HubRepeat) {
+        switch hub { case .Off: self = .off; case .All: self = .all; case .One: self = .one }
+    }
+}
+
+extension Player {
+    /// "Playing from …" for the hub. Pages this app has no hub kind for go as Other with their name.
+    static func hubContext(_ c: PlaybackContext?, source: String, playlist: String?) -> HubContext? {
+        if let c {
+            switch c.kind {
+            case .album: return HubContext(kind: .Album, id: c.id)
+            case .playlist: return HubContext(kind: .Playlist, id: c.id)
+            case .artist: return HubContext(kind: .Artist, id: c.id)
+            }
+        }
+        if let playlist { return HubContext(kind: .Playlist, id: playlist) }
+        return source.isEmpty ? HubContext(kind: .None) : HubContext(kind: .Other, name: source)
+    }
+
+    /// The page another device's queue came from, where this app has one (R68 turns its Play into Pause).
+    static func context(_ c: HubContext?) -> PlaybackContext? {
+        guard let c, let id = c.id else { return nil }
+        switch c.kind {
+        case .Album: return .album(id)
+        case .Playlist: return .playlist(id)
+        case .Artist: return .artist(id)
+        default: return nil
+        }
+    }
+}
+
+/// An R84 banner (TransferFailed, WentOffline, the R83/R84 one-track problem): the device's glyph, a title and a
+/// line, and optionally an accent pill. Sticky ones stay until something plays.
+struct RemoteBanner: Identifiable, Equatable {
+    let id = UUID()
+    let kind: HubDeviceKind
+    let title: String
+    var detail: String?
+    var action: String?
+    var sticky = false
+}
+
+@MainActor @Observable
+final class RemoteControl {
+    /// The user's devices, as the hub lists them.
+    private(set) var devices: [PlaybackDevice] = []
+    /// The other device playing now; nil while this iPhone plays or nothing does.
+    private(set) var playingOn: PlaybackDevice?
+    /// The device a transfer is waiting on, for up to 10 s (R84PlayOnConnecting).
+    private(set) var connecting: String?
+    private(set) var connected = false
+    var banner: RemoteBanner?
+    /// The volume of the device playing elsewhere (0–1), when it has one.
+    var volume: Double? { playingOn?.supportsVolume == true ? state?.volume : nil }
+
+    @ObservationIgnored private(set) var thisDevice = ""
+    @ObservationIgnored weak var app: AppModel?
+    @ObservationIgnored private let player: Player
+    @ObservationIgnored private var hub: PlaybackHub?
+    private var state: HubState?
+    @ObservationIgnored private var queue: HubQueue?
+    @ObservationIgnored private var revision: Int64 = -1
+    @ObservationIgnored private var anchor: Double = 0
+    @ObservationIgnored private var anchorAt = Date()
+    @ObservationIgnored private var queueDirty = true
+    @ObservationIgnored private var reportPending = false
+    @ObservationIgnored private var heartbeat: Task<Void, Never>?
+    @ObservationIgnored private var ticking: Task<Void, Never>?
+    @ObservationIgnored private var connectingVersion = 0
+    /// The device this iPhone last asked to play, so its TransferFailed (sent a moment after the 10 s spinner
+    /// ends) still finds who asked.
+    @ObservationIgnored private var asked: String?
+    @ObservationIgnored private var problemDevice: String?
+    @ObservationIgnored private var problemCount = 0
+    @ObservationIgnored private var problemVersion = 0
+
+    init(player: Player) {
+        self.player = player
+        player.changed = { [weak self] queue in self?.localChanged(queue: queue) }
+        player.couldNotPlay = { [weak self] track in self?.report(problem: track) }
+    }
+
+    // MARK: Connection
+
+    /// Signed in: connect to the playback hub as this device and stay connected.
+    func connect(api: CoralAPI) {
+        disconnect()
+        let hub = PlaybackHub { [weak self] in
+            guard let api = self?.app?.api, let self else { return nil }
+            // Which device this session is, from the server (a stored id can be from another sign-in). Being a
+            // request, it also refreshes a lapsed access token before the WebSocket carries it.
+            guard await self.findThisDevice(api) else { return nil }
+            return api.hubURL()
+        }
+        hub.onMessage = { [weak self] target, args in self?.receive(target, args) }
+        hub.onConnected = { [weak self] in Task { await self?.register() } }
+        hub.onDisconnected = { [weak self] in self?.disconnected() }
+        self.hub = hub
+        hub.start()
+    }
+
+    /// Signed out: leave the hub; this iPhone plays on its own.
+    func disconnect() {
+        hub?.stop()
+        hub = nil
+        disconnected()
+        devices = []
+        state = nil
+        queue = nil
+        revision = -1
+        banner = nil
+    }
+
+    /// Back in the foreground: a suspended socket is gone, so reconnect now.
+    func foreground() { hub?.nudge() }
+
+    /// This session's device. False when the server can't be reached.
+    private func findThisDevice(_ api: CoralAPI) async -> Bool {
+        guard let all = try? await api.run({ try await $0.getDevices().ok.body.json }) else { return false }
+        if let me = all.first(where: \.isCurrent) { thisDevice = me.id.lowercased() }
+        return true
+    }
+
+    private func register() async {
+        guard let hub else { return }
+        do {
+            let data = try await hub.invoke("Register", true, false)
+            let snapshot = try PlaybackHub.decoder.decode(HubSnapshot.self, from: data)
+            connected = true
+            devices = snapshot.devices
+            revision = -1
+            queueChanged(snapshot.queue)
+            stateChanged(snapshot.state)
+            // Playing here already (before the hub came up): tell everyone.
+            queueDirty = true
+            if !player.isRemote, !player.paused { localChanged(queue: true) }
+        } catch {
+            console("playback hub register: \(error)")
+        }
+    }
+
+    private func disconnected() {
+        connected = false
+        connecting = nil
+        // Can't reach the player any more: stop sending into the void and show it paused here.
+        if player.isRemote {
+            player.remote = nil
+            mirrorNow(playing: false)
+        }
+        ticking?.cancel()
+        heartbeat?.cancel()
+        playingOn = nil
+    }
+
+    private func receive(_ target: String, _ args: [Data]) {
+        func arg<T: Decodable>(_ type: T.Type) -> T? {
+            guard let first = args.first else { return nil }
+            do { return try PlaybackHub.decoder.decode(T.self, from: first) } catch {
+                console("playback hub \(target): \(error)")
+                return nil
+            }
+        }
+        console("playback hub ← \(target)")
+        switch target {
+        case "DevicesChanged": if let d = arg([PlaybackDevice].self) { devicesChanged(d) }
+        case "StateChanged": if let s = arg(HubState.self) { stateChanged(s) }
+        case "QueueChanged": if let q = arg(HubQueue.self) { queueChanged(q) }
+        case "ExecuteCommand": if let c = arg(HubCommand.self) { execute(c) }
+        case "TakeOver": if let t = arg(HubTakeOver.self) { takeOver(t) }
+        case "Stop": stop()
+        case "TransferFailed": if let f = arg(HubTransferFailed.self) { failed(f.deviceId, f.reason) }
+        case "Problem": if let p = arg(HubProblem.self) { problem(p) }
+        default: break
+        }
+    }
+
+    // MARK: State from the server
+
+    private func devicesChanged(_ list: [PlaybackDevice]) {
+        devices = list
+        if let target = asked, list.contains(where: { $0.id == target && $0.isActive }) { connecting = nil; asked = nil }
+        if let on = playingOn { playingOn = list.first { $0.id == on.id } ?? on }
+    }
+
+    private func queueChanged(_ q: HubQueue) {
+        if let have = queue, q.queueRevision < have.queueRevision { return }
+        queue = q
+        if player.isRemote { mirrorNow() }
+    }
+
+    private func stateChanged(_ s: HubState) {
+        guard s.revision > revision else { return }
+        revision = s.revision
+        state = s
+        anchor = Double(s.positionMs) / 1000 + (s.isPlaying ? max(0, s.serverTime.timeIntervalSince(s.updatedAt)) : 0)
+        anchorAt = Date()
+
+        guard let active = s.activeDeviceId else {
+            if player.isRemote, let gone = playingOn {
+                // R84WentOffline: the playing device dropped off (after the server's 20 s grace).
+                player.remote = nil
+                mirrorNow(playing: false)
+                banner = RemoteBanner(kind: gone.kind, title: "\(gone.name) went offline", detail: "Pick up where it stopped.",
+                                      action: "Play here", sticky: true)
+            }
+            playingOn = nil
+            return
+        }
+        if active == thisDevice {
+            playingOn = nil
+            return
+        }
+        if banner?.sticky == true { banner = nil }
+        // Playing here and someone else is reported active: the server sends Stop when it means it.
+        if !player.isRemote, !player.paused, playingOn == nil { return }
+        enterRemote()
+        playingOn = devices.first { $0.id == active }
+            ?? PlaybackDevice(id: active, name: "Another device", kind: .Web, isOnline: true, isActive: true, canPlay: true,
+                              supportsVolume: false, lastActiveAt: nil)
+        mirrorNow()
+    }
+
+    private func enterRemote() {
+        guard !player.isRemote else { return }
+        player.remote = { [weak self] c in self?.send(c) }
+        player.halt()
+        ticking?.cancel()
+        ticking = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.player.isRemote else { return }
+                if self.state?.isPlaying == true { self.player.tick(position: self.positionNow()) }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
+    }
+
+    private func send(_ c: HubCommand) {
+        guard let hub else { return }
+        Task {
+            do { try await hub.invoke("Command", c) } catch { console("playback hub command \(c.kind): \(error)") }
+        }
+    }
+
+    private func mirrored() -> Player.Mirrored? {
+        guard let s = state else { return nil }
+        var items = (queue?.items ?? []).compactMap(item)
+        var index = items.firstIndex { $0.id.hub == s.currentItemId }
+        if let interlude = s.interlude, let it = item(interlude) {
+            let at = min((index ?? -1) + 1, items.count)
+            items.insert(it, at: at)
+            index = at
+        }
+        return Player.Mirrored(items: items, index: index, playing: s.isPlaying, position: positionNow(), shuffle: s.shuffle,
+                               unshuffled: (s.unshuffledOrder ?? []).compactMap(UUID.init(uuidString:)),
+                               repeatMode: .init(s.repeat), autoplay: s.autoplay, context: Player.context(s.context),
+                               source: s.context?.name ?? "")
+    }
+
+    private func item(_ i: HubItem) -> QueueItem? {
+        guard let t = i.track else { return nil }
+        var q = QueueItem(track: t, artwork: app?.artwork(t.album.id), auto: i.auto, playlist: i.playlistId)
+        q.id = UUID(uuidString: i.itemId) ?? UUID()
+        return q
+    }
+
+    /// Shows the server's state in the player, with the position brought up to now.
+    private func mirrorNow(playing: Bool? = nil) {
+        guard var m = mirrored() else { return }
+        if let playing { m.playing = playing }
+        player.mirror(m)
+    }
+
+    private func positionNow() -> Double {
+        guard state?.isPlaying == true else { return anchor }
+        return anchor + Date().timeIntervalSince(anchorAt)
+    }
+
+    // MARK: Being the player
+
+    private func takeOver(_ t: HubTakeOver) {
+        queue = t.queue
+        state = t.state
+        revision = max(revision, t.state.revision)
+        anchor = Double(t.state.positionMs) / 1000
+            + (t.state.isPlaying ? max(0, t.state.serverTime.timeIntervalSince(t.state.updatedAt)) : 0)
+        anchorAt = Date()
+        guard var m = mirrored() else { return }
+        m.playing = t.play
+        ticking?.cancel()
+        player.resume(m)
+        connecting = nil
+        playingOn = nil
+        if banner?.sticky == true { banner = nil }
+        queueDirty = true
+        Task { await report() }
+    }
+
+    private func stop() {
+        enterRemote()
+        if let active = state?.activeDeviceId, active != thisDevice {
+            playingOn = devices.first { $0.id == active } ?? playingOn
+        }
+        mirrorNow()
+    }
+
+    private func execute(_ c: HubCommand) {
+        console("playback hub command \(c.kind) (remote \(player.isRemote))")
+        guard !player.isRemote else { return }
+        switch c.kind {
+        case .Play: player.setPaused(false)
+        case .Pause: player.setPaused(true)
+        case .Next: player.next()
+        case .Previous: player.previous()
+        case .Seek: player.seek(to: Double(c.positionMs ?? 0) / 1000)
+        case .JumpTo: if let id = c.itemId.flatMap(UUID.init(uuidString:)) { player.jump(toItem: id) }
+        case .Remove: player.removeItems(Set((c.itemIds ?? []).compactMap(UUID.init(uuidString:))))
+        case .Move:
+            if let id = c.itemId.flatMap(UUID.init(uuidString:)) { player.moveItem(id, after: c.afterItemId.flatMap(UUID.init(uuidString:))) }
+        case .SetShuffle: if let on = c.on { player.shuffle = on }
+        case .SetAutoplay: if let on = c.on { player.autoplay = on }
+        case .SetRepeat: if let r = c.repeat { player.repeatMode = .init(r) }
+        case .SetVolume: break // iOS apps can't set the system volume (supportsVolume: false)
+        case .PlayTracks:
+            let all = tracks(c)
+            guard !all.isEmpty else { return }
+            let ids = c.trackIds ?? []
+            let startId = c.startIndex.flatMap { ids.indices.contains($0) ? ids[$0] : nil }
+            let start = startId.flatMap { s in all.firstIndex { $0.id == s } } ?? 0
+            let playlist = c.context?.kind == .Playlist ? c.context?.id : nil
+            let items = all.map { QueueItem(track: $0, artwork: app?.artwork($0.album.id), playlist: playlist) }
+            player.play(items, at: start, from: c.context?.name ?? "", context: Player.context(c.context))
+        case .PlayNext:
+            for t in tracks(c).reversed() { player.playNext(t) }
+        case .AddToQueue:
+            for t in tracks(c) { player.enqueue(t) }
+        case .PlayInterlude:
+            if let t = tracks(c).first { player.playRecommendation(t) }
+        }
+    }
+
+    /// The command's tracks as the server filled them in. Missing ones are reported (NotFound).
+    private func tracks(_ c: HubCommand) -> [Track] {
+        let ids = c.trackIds ?? []
+        let found = Dictionary((c.tracks ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let tracks = ids.compactMap { found[$0] }
+        if !ids.isEmpty, tracks.isEmpty {
+            send(problem: HubProblem(deviceId: thisDevice, trackId: nil, reason: .NotFound, message: nil))
+        } else {
+            for missing in ids where found[missing] == nil {
+                send(problem: HubProblem(deviceId: thisDevice, trackId: missing, reason: .NotFound, message: nil))
+            }
+        }
+        return tracks
+    }
+
+    private func report(problem track: Track) {
+        guard connected, !player.isRemote else { return }
+        send(problem: HubProblem(deviceId: thisDevice, trackId: track.id, reason: .Other, message: nil))
+    }
+
+    private func send(problem: HubProblem) {
+        guard let hub else { return }
+        Task { try? await hub.invoke("ReportProblem", problem) }
+    }
+
+    /// The player changed here: report it (once per burst of changes) while this iPhone is the player.
+    private func localChanged(queue changedQueue: Bool) {
+        if changedQueue { queueDirty = true }
+        guard !player.isRemote, !player.mirroring, connected, !reportPending else { return }
+        if !player.paused, banner?.sticky == true { banner = nil }
+        reportPending = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(100))
+            reportPending = false
+            await report()
+        }
+    }
+
+    private func report() async {
+        guard !player.isRemote, connected, let hub else { return }
+        if queueDirty {
+            queueDirty = false
+            let items = player.queue.map { HubItemReport(itemId: $0.id.hub, trackId: $0.track.id, auto: $0.auto, playlistId: $0.playlist) }
+            do { try await hub.invoke("ReportQueue", items) } catch { console("playback hub ReportQueue: \(error)") }
+        }
+        let p = player
+        let r = HubStateReport(currentItemId: p.current?.id.hub, interlude: nil, isPlaying: !p.paused, positionMs: Int(p.position * 1000),
+                               shuffle: p.shuffle, unshuffledOrder: p.unshuffledOrder?.map(\.hub), repeat: p.repeatMode.hub,
+                               autoplay: p.autoplay, volume: nil,
+                               context: Player.hubContext(p.context, source: p.source, playlist: p.current?.playlist))
+        do { try await hub.invoke("ReportState", r) } catch { console("playback hub ReportState: \(error)") }
+        if !p.paused, heartbeat == nil { beat() }
+    }
+
+    /// Every ~10 s while playing here, so other devices' seek bars stay in step.
+    private func beat() {
+        heartbeat = Task { [weak self] in
+            defer { self?.heartbeat = nil }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(10))
+                guard let self, !Task.isCancelled, !self.player.isRemote, !self.player.paused, self.connected else { return }
+                await self.report()
+            }
+        }
+    }
+
+    // MARK: Play on
+
+    struct Row: Identifiable, Equatable {
+        let id: String
+        let name: String
+        let kind: HubDeviceKind
+        let active: Bool
+        let connecting: Bool
+        let supportsVolume: Bool
+    }
+
+    /// R84PlayOnMenu (2026-12-04: online devices only): this iPhone, then the others that can play, the playing one
+    /// first and the rest by when they were last used.
+    var rows: [Row] {
+        var rows = [Row(id: thisDevice, name: "This iPhone", kind: .Phone, active: playingOn == nil && connecting == nil,
+                        connecting: connecting == thisDevice, supportsVolume: false)]
+        let others = devices.filter { $0.id != thisDevice && $0.canPlay && $0.isOnline }
+            .sorted { a, b in
+                let (aa, bb) = (a.id == playingOn?.id, b.id == playingOn?.id)
+                if aa != bb { return aa }
+                return (a.lastActiveAt ?? .distantPast) > (b.lastActiveAt ?? .distantPast)
+            }
+        rows += others.map {
+            Row(id: $0.id, name: $0.name, kind: $0.kind, active: $0.id == playingOn?.id && connecting == nil,
+                connecting: connecting == $0.id, supportsVolume: $0.supportsVolume)
+        }
+        return rows
+    }
+
+    /// Nobody else to play on: the menu says how to get one.
+    var noOtherDevices: Bool { rows.count == 1 }
+
+    /// A menu row was tapped: play there (Transfer), keeping play or pause as it is.
+    func playOn(_ deviceId: String) {
+        if deviceId == thisDevice, playingOn == nil {
+            if banner?.sticky == true { banner = nil }
+            return
+        }
+        guard let hub, connected else { return }
+        let playing = playingOn != nil ? state?.isPlaying ?? false : !player.paused
+        connecting = deviceId
+        asked = deviceId
+        connectingVersion += 1
+        let version = connectingVersion
+        Task {
+            try? await Task.sleep(for: .seconds(10))
+            if version == connectingVersion, connecting == deviceId { connecting = nil }
+            try? await Task.sleep(for: .seconds(10))
+            if version == connectingVersion, asked == deviceId { asked = nil }
+        }
+        Task {
+            do { try await hub.invoke("Transfer", deviceId, playing) } catch {
+                console("playback hub Transfer: \(error)")
+                failed(deviceId, .Declined)
+            }
+        }
+    }
+
+    /// R84WentOffline's Play here: carry on here from where the other device stopped.
+    func playHere() {
+        banner = nil
+        guard var m = mirrored() else { return player.setPaused(false) }
+        m.playing = true
+        m.position = anchor
+        player.resume(m)
+    }
+
+    /// The volume row's slider (only shown for a device that has one).
+    func setVolume(_ v: Double) {
+        send(HubCommand(kind: .SetVolume, volume: min(1, max(0, v))))
+    }
+
+    private func failed(_ deviceId: String, _ reason: HubTransferFailure) {
+        // Only the device that asked hears about it.
+        guard asked == deviceId else { return }
+        asked = nil
+        if connecting == deviceId { connecting = nil }
+        let device = devices.first { $0.id == deviceId }
+        let detail = switch reason {
+        case .Timeout: "It didn’t respond. Check that Coral is open there."
+        case .NeedsUserGesture: "Click in the Coral tab there, then try again."
+        default: "The music stayed on this iPhone."
+        }
+        banner = RemoteBanner(kind: device?.kind ?? .Web, title: "Couldn’t play on \(device?.name ?? "that device")", detail: detail)
+    }
+
+    private func problem(_ p: HubProblem) {
+        guard p.deviceId != thisDevice else { return }
+        let device = devices.first { $0.id == p.deviceId }
+        let name = device?.name ?? "that device"
+        let kind = device?.kind ?? .Web
+        guard let trackId = p.trackId else {
+            banner = RemoteBanner(kind: kind, title: "Nothing here is downloaded on \(name)", detail: "It’ll play when it’s back online.")
+            return
+        }
+        // One track: name it. More from the same device within 10 s: one banner for all of them.
+        if problemDevice == p.deviceId, problemCount > 0 {
+            problemCount += 1
+            if problemCount == 2 { banner = RemoteBanner(kind: kind, title: "Some tracks couldn’t play on \(name)") }
+            return
+        }
+        problemDevice = p.deviceId
+        problemCount = 1
+        problemVersion += 1
+        let version = problemVersion
+        let title = (queue?.items.first { $0.trackId == trackId }?.track?.title)
+            ?? (state?.interlude?.trackId == trackId ? state?.interlude?.track?.title : nil)
+            ?? player.queue.first { $0.track.id == trackId }?.track.title
+        banner = RemoteBanner(kind: kind, title: title.map { "“\($0)” couldn’t play on \(name)" } ?? "A track couldn’t play on \(name)",
+                              detail: "Skipped to the next track.")
+        Task {
+            try? await Task.sleep(for: .seconds(10))
+            guard version == problemVersion else { return }
+            problemCount = 0
+            problemDevice = nil
+        }
+    }
+}

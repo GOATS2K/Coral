@@ -284,6 +284,8 @@ final class Player {
     }
 
     private func load(_ i: Int) {
+        trace("load start")
+        defer { trace("load end") }
         generation += 1
         let gen = generation
         index = i
@@ -301,6 +303,7 @@ final class Player {
             await Task.detached { try? AVAudioSession.sharedInstance().setActive(true) }.value
             guard let url = await streamURL(item.track), gen == generation else { return }
             playing = url
+            trace("mpv loadfile")
             mpv.command(["loadfile", url.absoluteString, "replace"])
             mpv.setPause(false)
             // mpv reports pause only when it changes; after a failed track or the end of the queue it may already

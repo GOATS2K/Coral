@@ -106,3 +106,61 @@ Canvas `1796386143-c6ce`; roll back to `1796384904-26e0`. Renders: `design/revie
   - No option without data behind it.
 - **Recently played, beyond "Earlier this month":** one group per month, labelled with the month name ("November"), plus the year when it isn't the current year ("November 2025").
 - **Artists cells:** hide "N albums" when the artist has no albums of their own.
+
+## Round W4: menus, the queue toast and the artist chooser (2026-12-04, delegated)
+
+Canvas `1796387505-148f`, Final page; roll back to `1796386143-c6ce`. Renders: `design/review/web/w4-*.png`. These are desktop and tablet boards; at narrow widths every menu is the iOS bottom sheet (R34TrackMenu).
+
+- **One menu, two ways in:** a row's or card's ··· (hover) and right-click open the same menu. ··· anchors it under the button with its right edge aligned to the button's; right-click opens it at the pointer. It flips to stay inside the window. Right-click only replaces the browser menu on rows, cards, artist cells and the player bar's track; everywhere else the browser's own menu stays. Shift+F10 and the Menu key open it on the focused row.
+- **Look:** 248px wide (submenus 232), padding 6, r12. Background `rgba(30,35,43,.88)` dark / `rgba(246,248,250,.92)` light, blur 30 saturate 1.6, a .5px edge and a shadow. Items are 36px, r8, an 18px icon in the secondary colour, and 15px text. The highlighted item gets the pill background. Group separators are 1px hairlines inset 10px. Destructive items use the error colour (`#FF8A80` / `#A3352E`) for text and icon. A submenu shows a chevron, opens beside its item (to the left when there's no room on the right), and lines its first item up with its parent item.
+- **Keyboard:** arrow keys move, Enter picks, → and ← open and close a submenu, and Esc closes and returns focus to whatever opened the menu.
+- **Track:** Play next, Add to queue, Add to playlist ›, Add to favourites / Remove from favourites, a separator, then Go to Album and Go to Artist. Hide Go to Album on that album's own page. With 2+ main artists, Go to Artist becomes a submenu of their names (iOS R79). In a playlist, a last group holds "Remove from playlist" (destructive). No Download on web.
+- **Add to playlist ›:** New playlist, a separator, then the playlists with 24px mosaics, most recently changed first.
+- **Queue row:** Play next, Add to playlist ›, Add to favourites, a separator, Go to Album, Go to Artist, a separator, then Remove from queue (destructive, no confirmation).
+- **Album (card or page ···):** Play next, Add to queue, Add to playlist ›, Add to favourites, a separator, then Go to Artist (a submenu with 2+ artists). A focused card gets a 2px ring in the text colour while its menu is open.
+- **Artist:** Play next, Add to queue, Add to favourites, a separator, then Discography.
+- **Playlist header ···:** Rename, Add to queue, a separator, then Delete playlist (destructive; its confirmation dialog comes in Round W5).
+- **Toast:** after Play next or Add to queue, a 48px glass pill centred over the content, 20px above the player bar. It shows the cover at 30px, "Playing next" or "Added to queue" in 15/600, and Undo in accent text. It lasts 4 seconds, or stays while hovered; a new toast replaces the old one. Use `role="status"`.
+- **Album artist chooser:** clicking the artist line on an album with 2+ album artists opens a centred 400px dialog. The background is `#1B2027` dark / `#F1F4F7` light, r16, over a scrim of `rgba(0,0,0,.55)` dark / `rgba(17,24,33,.28)` light. It has the title "Artists" 22/700 and a 32px close circle. Rows are 60px: a 40px person tile, the name 17px and a chevron, with separators inset to the text. Esc, × or a click on the scrim closes it; focus is trapped inside while it's open.
+- **Avalonia:** the same menu, drawn by the app (a styled ContextMenu, not the native one), so it looks the same on macOS and Windows.
+
+## Round W5: playlist dialogs, playlists sort, Settings (2026-12-04, delegated)
+
+Canvas `1796387719-82ba`, Final page; roll back to `1796387505-148f`. Renders: `design/review/web/w5-*.png`. At narrow widths these follow their iOS Final counterparts: R19 New playlist, R20 Settings and its pages.
+
+- **Dialog (shared):** 420px centred, top 260. Background `#1B2027` dark / `#F1F4F7` light, r16, padding 24, over the same scrim as the artist chooser. Title 22/700, then the body, then the buttons right-aligned with gap 12. Buttons are 40px pills, 15/600: Cancel is glass, the primary is the accent fill (coral, hue 5), and destructive is the error colour filled, with `#10141A` text dark / white text light. Enter confirms, Esc cancels, focus is trapped, and on open focus goes to the field (or to Cancel when there's no field).
+- **Text field:** 44px, r10, 17px. Background `rgba(255,255,255,.06)` dark / white light; a 1px hairline at rest and a 2px accent ring when focused.
+- **New playlist:** opened from Playlists' "New playlist" pill and from Add to playlist › New playlist. A 72px tile with the note glyph sits next to the "Playlist name" field. Create stays disabled until the name has text. Opened from Add to playlist, the track goes into the new playlist and the toast reads "Added to <name>". After Create from the Playlists page, open the new playlist.
+- **Rename:** the same dialog, titled "Rename playlist", with the 72px mosaic, the field prefilled and all of it selected, and Save.
+- **Delete:** "Delete <name>?" with the body "Deletes <name> on every device. The tracks stay in your library." (the iOS copy), then Cancel and "Delete playlist" (destructive). Afterwards go back to Playlists.
+- **Playlists sort:** the sort icon in the top bar opens the W4 menu (220px) with a checkmark column: Recently changed (default), Recently added, Name. Its right edge lines up with the button's.
+- **Settings:** a page, not a dialog, reached from the sidebar gear. While Settings or one of its pages is open, the gear gets the active nav look (pill background, coral glyph). Content is a 640px column under the h1, made of cards: background `rgba(255,255,255,.05)` dark / `rgba(255,255,255,.55)` light, r12, hairline edge, 52px rows with a 22px icon, 15px text, value and chevron. Group headers are 17/600 in the text colour.
+  - **Account card:** a 76px row with a 52px initial circle, the username 17/600 and the role (desktop: `host · role`), leading to Account. Under it, Sessions with its count.
+  - **Server (admins only):** Music folders (count) and Sound analysis ("N at once").
+  - **App:** Appearance as an inline segmented control (Match system / Light / Dark), then Streaming quality with a value and a ⌄ that opens the W4 menu: Original, 320 kbps, 256 kbps, 192 kbps, 128 kbps. There's one quality, since there's no Wi-Fi/mobile split on big screens. No Equalizer and no Downloads on web.
+  - **Sign out:** its own card, centred 15/600 in the brand text colour.
+- **Account page:** an 88px initial circle with the name 22/700 and the role, then a Username / Role card, then "Change password": a card with three fields (Current, New, Repeat new) and a right-aligned "Change password" pill, disabled until all three are filled and New matches Repeat.
+- **Sessions page:** "This browser" (the desktop says "This computer") with no button, then "Other sessions": 64px rows with the device, a "kind · last seen" line, a glass Sign out pill, and a last row "Sign out all other sessions".
+- **Music folders page:** the W2 setup list (path, count or "Scanning · n of m") ending in the add row (/path/to/music and Add), then a card with "Scan all folders now". Sound analysis follows iOS R20's page in the same column.
+- **Sign out:** clear the session and show the sign-in screen, and stay there. Don't sign in again automatically, even when local-network sign-in would allow it. The next sign-in only happens when the user presses Sign in. On desktop, keep the Server field filled.
+
+## Round W6: loading, empty and error states (2026-12-04, delegated)
+
+Canvas `1796388055-a851`, Final page; roll back to `1796387719-82ba`. Renders: `design/review/web/w6-*.png`. At narrow widths these follow the iOS Final states (R15, R16, R17, R27). The copy matches iOS, with "Tap" changed to "Click".
+
+- **Before the first play** there's no player bar, and the sidebar runs the full window height.
+- **Home loading:** the h1, then a 22px ring spinner and "Loading your library…" 15px secondary. Show it only after 300ms; a faster load shows nothing.
+- **Home couldn't load:** the h1, then the server's message (or "Couldn’t reach the server.") 15px secondary, and a glass "Try again" pill; it reads "Trying…" while it runs. Every page that fails to load uses this pattern under its h1 (iOS R17PageError).
+- **No music on the server (R27):** a coral (hue 5) wash, then a centred 420px column about 120px below the h1. It holds the stacked-squares illustration, "Add your music" 22/700, and "Point Coral at the folder on the server where your music lives. It finds new files on its own after that." A 50px accent pill, "Add a music folder", opens Settings › Music folders. Non-admins see the same text without the button, plus "Ask the server’s admin to add one." The sidebar has no playlists then.
+- **Nothing played yet:** sections with data render normally. A section waiting on plays keeps its header and shows one secondary line instead. "New to you": "Play a few albums and music you haven’t heard yet that sounds like them will show up here." A section that's empty for any other reason stays hidden (W1 rule).
+- **Page loading (album, artist, playlist):** a skeleton of the header (232px art block, title, details, two pills) and 8 row bars, in `rgba(255,255,255,.06)` dark / `rgba(17,24,33,.07)` light. No shimmer animation. Again, only after 300ms.
+- **Server unreachable mid-session:** a 56px card above the h1 on whatever page is open. It shows a warning icon in the error colour, "**Can’t reach the server.** What’s already loaded keeps playing, and Coral reconnects on its own.", and Try again. It goes away by itself on reconnect. Controls that need the server (play something new, favourite) show the same card rather than failing silently.
+- **Can't play a track:** the artist line in the player bar and in Now playing becomes "Can’t play this track · skipping" in the error colour, on one line. Then skip to the next track after 2 seconds (iOS behaviour).
+- **Now playing, nothing up next:** the Up next header with no See all, then "Nothing up next. More like this keeps playing when this track ends." With autoplay off, the line reads "Nothing up next." The More like this header keeps ∞. When the track has no analysis: "Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has."
+- **Favourites, empty tab:** the segmented control stays and Play/Shuffle hide.
+  - Tracks: "Tracks you favourite show up here. Click ♡ in the player, on Now playing or in any track’s ··· menu."
+  - Albums: "Albums you favourite show up here. Click ♡ on any album."
+  - Artists: "Artists you favourite show up here. Click ♡ on any artist."
+- **Playlists, none yet:** under "Your playlists", a "New playlist" row (56px plus tile) and "Make a playlist here, or with Add to playlist in any track’s ··· menu."
+- **Search, no results:** centred, 120px down: "No results for “term”" 22/700 and "Check the spelling, or try an artist, album or track name."
+- **Queue:** "Clear" empties Up next only; the page then shows the playing track and the Up next empty line. Once the last track ends with autoplay off, the player bar stays, paused on that track.

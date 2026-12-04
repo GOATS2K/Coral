@@ -111,6 +111,7 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
                 PlaylistTrackId = entries[i].Id,
             });
         }
+        Download?.Refresh();
         OnPropertyChanged(nameof(Details));
         Relight();
         PlayerChanged();

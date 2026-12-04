@@ -127,6 +127,8 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         }
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(ArtistLine));
+        // The tracks are in: Play/Shuffle and the offline details line count what's on this computer.
+        Download?.Refresh();
         OnPropertyChanged(nameof(Details));
         PlayerChanged();
         Shell.Player.PropertyChanged += (_, e) =>

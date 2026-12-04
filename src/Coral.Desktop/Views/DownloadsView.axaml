@@ -42,7 +42,7 @@
 
   <UserControl.Resources>
     <!-- The tile: a cover, a mosaic (playlists) or a person (artists). -->
-    <DataTemplate x:Key="Tile" DataType="vm:DownloadRow">
+    <DataTemplate x:Key="RowTile" DataType="vm:DownloadRow">
       <Panel Width="44" Height="44">
         <c:Cover Radius="6" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" IsVisible="{Binding IsCover}" />
         <c:Cover Radius="6" Sources="{Binding Mosaic}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" IsVisible="{Binding IsMosaic}" />
@@ -95,7 +95,7 @@
           <Border Padding="16,12,8,14" DataContext="{Binding Current}" x:DataType="vm:DownloadRow">
             <StackPanel>
               <DockPanel>
-                <ContentControl DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource Tile}" Margin="0,0,14,0" />
+                <ContentControl DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource RowTile}" Margin="0,0,14,0" />
                 <Button DockPanel.Dock="Right" Classes="plain ib" Command="{Binding StopCommand}" AutomationProperties.Name="Stop download">
                   <c:ProgressRing Width="24" Height="24" Value="{Binding Fraction}" Stop="True"
                                   Foreground="{DynamicResource BrandRing}" Track="{DynamicResource RingTrack}" />
@@ -119,7 +119,7 @@
                   <Border Classes="dlRule" />
                   <Border Classes="dlRow">
                     <DockPanel>
-                      <ContentControl DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource Tile}" Margin="0,0,14,0" VerticalAlignment="Center" />
+                      <ContentControl DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource RowTile}" Margin="0,0,14,0" VerticalAlignment="Center" />
                       <Button DockPanel.Dock="Right" Classes="plain ib dim" Width="32" Height="32" Command="{Binding StopCommand}"
                               AutomationProperties.Name="Cancel download">
                         <c:Icon Data="{x:Static t:Icons.Close}" Size="16" />
@@ -149,7 +149,7 @@
                 <Border Classes="dlRule" IsVisible="{Binding !IsFirst}" />
                 <Border Classes="dlRow done">
                   <DockPanel>
-                    <ContentControl DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource Tile}" Margin="0,0,14,0" VerticalAlignment="Center" />
+                    <ContentControl DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource RowTile}" Margin="0,0,14,0" VerticalAlignment="Center" />
                     <Button DockPanel.Dock="Right" Classes="plain ib trash" Width="32" Height="32" Margin="6,0,0,0" Foreground="{DynamicResource Error}"
                             Command="{Binding RemoveCommand}" AutomationProperties.Name="{Binding Title, StringFormat='Remove download of {0}'}">
                       <c:Icon Data="{x:Static t:Icons.TrashW7}" Size="18" />

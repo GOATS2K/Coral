@@ -320,4 +320,25 @@ public class DownloadTests : IDisposable
         Assert.False(new AlbumPageViewModel(_shell, Guid.NewGuid()).HasDownloadedOnly);
         Assert.True(new SearchPageViewModel(_shell).HasDownloadedOnly);
     }
+
+    [Fact]
+    public async Task ADownloadedAlbumStillPlaysOffline()
+    {
+        var id = Guid.NewGuid();
+        var tracks = new[] { Make.Track("A", id), Make.Track("B", id) };
+        _api.Album(id, Arg.Any<CancellationToken>()).Returns(Task.FromResult(new AlbumDto
+        {
+            Id = id, Name = "Album", Artists = [], ReleaseYear = 2021, CreatedAt = DateTimeOffset.Now, Favorited = false, Tracks = tracks, Genres = [],
+        }));
+        Plans(DownloadScope.Album, id, tracks);
+        _store.Download(Album(id, tracks));
+        await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
+
+        var page = new AlbumPageViewModel(_shell, id);
+        await page.EnsureLoaded();
+        _shell.Offline = true;
+        Assert.Equal(2, page.Download!.LocalCount);
+        Assert.True(page.Download.CanPlay);
+        Assert.Equal("2021 · 2 of 2 tracks downloaded", page.Details);
+    }
 }

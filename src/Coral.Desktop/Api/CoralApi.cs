@@ -161,7 +161,7 @@ public sealed class CoralApi : ICoralApi
             Username = username,
             Password = password,
             DeviceId = deviceId,
-            Device = new DeviceInfo { Name = Environment.MachineName, Type = DeviceType.Native, Os = CurrentOs() },
+            Device = new DeviceInfo { Name = DeviceName(), Type = DeviceType.Native, Os = CurrentOs() },
         };
         try
         {
@@ -171,6 +171,37 @@ public sealed class CoralApi : ICoralApi
         {
             throw new CoralApiException(new ApiError { Error = "Wrong username or password." }, e.Status, e);
         }
+    }
+
+    /// <summary>
+    /// The name people know this computer by: on macOS the Computer Name (System Settings › General › Sharing), not
+    /// the network hostname; on Windows the device name as typed (MachineName is the upper-cased NetBIOS name).
+    /// </summary>
+    public static string DeviceName()
+    {
+        try
+        {
+            if (System.OperatingSystem.IsMacOS())
+            {
+                using var scutil = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/usr/sbin/scutil", "--get ComputerName")
+                {
+                    RedirectStandardOutput = true,
+                    UseShellExecute = false,
+                })!;
+                var name = scutil.StandardOutput.ReadToEnd().Trim();
+                scutil.WaitForExit();
+                if (scutil.ExitCode == 0 && name.Length > 0) return name;
+            }
+            else if (System.OperatingSystem.IsWindows())
+            {
+                return System.Net.Dns.GetHostName();
+            }
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or System.Net.Sockets.SocketException)
+        {
+            // Fall back to the machine name below.
+        }
+        return Environment.MachineName;
     }
 
     private static DeviceOs CurrentOs() =>

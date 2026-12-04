@@ -49,6 +49,9 @@ public sealed unsafe class MpvEngine : IAudioEngine
         Option("input-terminal", "no");
         foreach (var builtin in new[] { "auto-profiles", "console", "stats-overlay", "select", "commands", "positioning" })
             ScriptingOption($"load-{builtin}", "no");
+        // Linux: Coral's own libmpv does TLS with a bundled mbedTLS that doesn't read the system store, and tls-verify
+        // defaults to yes, so without a CA file every https stream is refused. Windows and macOS use the OS store.
+        if (OperatingSystem.IsLinux() && CaFile() is { } ca) Option("tls-ca-file", ca);
         if (Environment.GetEnvironmentVariable("CORAL_MPV_AO") is { Length: > 0 } ao) Option("ao", ao);
         Check(LibMpv.RequestLogMessages(_ctx, Environment.GetEnvironmentVariable("CORAL_MPV_LOG") ?? "warn"), "log");
         Check(LibMpv.Initialize(_ctx), "initialize");
@@ -63,6 +66,15 @@ public sealed unsafe class MpvEngine : IAudioEngine
         _thread = new Thread(Loop) { Name = "mpv-events", IsBackground = true };
         _thread.Start();
     }
+
+    /// <summary>The distribution's CA bundle: Debian/Ubuntu/Arch/Gentoo, Fedora/RHEL, openSUSE, Alpine and others.</summary>
+    internal static string? CaFile() => new[]
+    {
+        "/etc/ssl/certs/ca-certificates.crt",
+        "/etc/pki/tls/certs/ca-bundle.crt",
+        "/etc/ssl/ca-bundle.pem",
+        "/etc/ssl/cert.pem",
+    }.FirstOrDefault(File.Exists);
 
     private void Option(string name, string value) => Check(LibMpv.SetOptionString(_ctx, name, value), $"option {name}");
 

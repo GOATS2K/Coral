@@ -172,6 +172,28 @@ public class RemoteControlTests
     }
 
     [AvaloniaFact]
+    public void ATabThatNeedsAClickSaysSoForCommandsAndPicks()
+    {
+        var s = PhonePlaying();
+        try
+        {
+            s.Hub.Events!.Problem(new PlaybackProblemDto(Browser, null, PlaybackProblemReason.NeedsUserGesture, null));
+            s.Hub.Events!.Problem(new PlaybackProblemDto(Browser, s.Items[0].Track.Id, PlaybackProblemReason.NeedsUserGesture, null));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(2, s.Banners.Count);
+            Assert.All(s.Banners, b =>
+            {
+                Assert.Equal("Couldn’t play on Firefox on Windows", b.Title);
+                Assert.Equal("Click in the Coral tab there, then try again.", b.Detail);
+            });
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
     public void WithoutAnAudioEngineNothingStartsHereAndTheBannerOffersPlayOn()
     {
         var player = new Player(new NoAudioEngine(), Make.Api);

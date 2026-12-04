@@ -585,6 +585,12 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         var device = Devices.FirstOrDefault(d => d.Id == problem.DeviceId);
         var name = device?.Name ?? "that device";
         var glyph = Glyph(device?.Kind ?? PlaybackDeviceKind.Web);
+        // A browser tab nobody has clicked: as a refused transfer, never "Nothing here is downloaded".
+        if (problem.Reason == PlaybackProblemReason.NeedsUserGesture)
+        {
+            Notify?.Invoke(new Banner(glyph, $"Couldn’t play on {name}", "Click in the Coral tab there, then try again."));
+            return;
+        }
         if (problem.TrackId is null)
         {
             Notify?.Invoke(new Banner(glyph, $"Nothing here is downloaded on {name}", "It’ll play when it’s back online."));

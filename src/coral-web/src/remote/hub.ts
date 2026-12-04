@@ -73,7 +73,13 @@ engine.setClaimListener(() => {
 })
 
 engine.setPlayRejectedListener(() => {
-  if (!pendingTakeOver) return
+  if (!pendingTakeOver) {
+    // A remote's Play or PlayTracks blocked by the autoplay policy: stay idle, and tell the sender
+    // (the contract's one problem when nothing in a request can play), so it can ask for a click here.
+    const me = store.get(meAtom)
+    if (engine.isLocalPlayer() && me) void invoke('ReportProblem', { deviceId: me, trackId: null, reason: 'NeedsUserGesture', message: null })
+    return
+  }
   pendingTakeOver = false
   log('take over refused: no click on this page yet')
   engine.release()

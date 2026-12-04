@@ -947,11 +947,11 @@ private struct AddFolderSheet: View {
                 // R62AddFolderError: a 1.5pt edge in the error colour.
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(failed == nil ? FolderField.edge : FolderField.error, lineWidth: failed == nil ? 1 : 1.5))
-                .padding(.top, 22)
+                .padding(.top, 20)
             Text(failed.map { "Coral can’t find \($0) on the server. Check the path and that the server can read it." } ?? "The folder’s path on the server")
                 .font(.footnote).foregroundStyle(failed == nil ? SheetInk2.secondary : FolderField.error)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 16).padding(.top, 10)
+                .padding(.horizontal, 16).padding(.top, 8)
             Spacer()
         }
         .padding(.horizontal, 16)
@@ -977,6 +977,5 @@ private enum FolderField {
     static let fill = SheetField.fill
     static let edge = SheetField.edge
     static let error = dyn(UIColor(hex: 0xA3352E), UIColor(hex: 0xFF8A80))
-    /// R67AddFolderEmpty: #FF6B5E dark / #7C403C light.
-    static let caret = dyn(UIColor(hex: 0x7C403C), UIColor(hex: 0xFF6B5E))
+    static let caret = SheetField.caret
 }

@@ -34,7 +34,7 @@ struct PlaylistsPage: View {
                 Text("Your playlists").font(.title2.weight(.bold)).tracking(-0.3)
                     .padding(.top, 24).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
                 Button { app.newPlaylist = NewPlaylistRequest() } label: {
-                    HStack(spacing: 14) {
+                    HStack(spacing: 12) {
                         Image(systemName: "plus").font(.system(size: 20, weight: .regular))
                             .frame(width: 48, height: 48)
                             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(PagePill.fill(scheme == .light)))
@@ -42,14 +42,14 @@ struct PlaylistsPage: View {
                         Spacer()
                     }
                     .padding(.vertical, 6).frame(minHeight: 64).contentShape(Rectangle())
-                    .overlay(alignment: .bottom) { if !list.isEmpty { Theme.line.frame(height: 1).padding(.leading, 62) } }
+                    .overlay(alignment: .bottom) { if !list.isEmpty { PlaylistsLine.color.frame(height: 0.5) } }
                 }
                 .buttonStyle(RowStyle())
             }
             ForEach(list) { p in
                 row(p, last: p.id == list.last?.id)
                     // R64PlaylistsSwipe: swipe left any time: a 104pt red Delete with a trash glyph; it asks first (R58PlaylistDelete).
-                    .modifier(SwipeToRemove(enabled: !app.offline, queue: true, title: "Delete", actionName: "Delete \(p.name)") { deleting = p })
+                    .modifier(SwipeToRemove(enabled: !app.offline, queue: true, playlist: true, title: "Delete", actionName: "Delete \(p.name)") { deleting = p })
             }
             if let list = store.list, list.isEmpty {
                 Text("Make a playlist here, or with Add to playlist in any track’s ··· menu.")
@@ -70,7 +70,7 @@ struct PlaylistsPage: View {
     private func libraryRow(_ route: Route, symbol: String, title: String, detail: String?, coral: Bool = false) -> some View {
         let light = scheme == .light
         return Button { app.path.append(route) } label: {
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 Group {
                     // R26Playlists: Tracks uses the outlined two-note glyph (an asset); the rest are SF Symbols.
                     if symbol == "music-notes" { Image("music-notes").resizable().renderingMode(.template).scaledToFit().frame(width: 24, height: 24) }
@@ -110,7 +110,7 @@ struct PlaylistsPage: View {
 
     private func row(_ p: PlaylistSummary, last: Bool) -> some View {
         Button { app.path.append(Route.userPlaylist(p.id)) } label: {
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 PlaylistArt(artworks: p.artworks, size: 48, radius: 8)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(p.name).font(.body).lineLimit(1)
@@ -125,7 +125,7 @@ struct PlaylistsPage: View {
                 Chevron()
             }
             .padding(.vertical, 6).frame(minHeight: 64).contentShape(Rectangle())
-            .overlay(alignment: .bottom) { if !last { Theme.line.frame(height: 1).padding(.leading, 62) } }
+            .overlay(alignment: .bottom) { if !last { PlaylistsLine.color.frame(height: 0.5) } }
         }
         .buttonStyle(RowStyle())
         .opacity(app.offline && !downloaded(p) ? 0.4 : 1)
@@ -531,11 +531,12 @@ struct NewPlaylistSheet: View {
                     Cover(url: app.api?.url(app.artwork(seed.album.id)?.medium), radius: 16)
                 } else {
                     // R58NewPlaylistBlank: a glass tile with a note.
+                    // R63NewPlaylistEmpty: the field's fill and edge; the glyph #B8C1CC / #4F5A67.
                     Image("music-notes").resizable().renderingMode(.template).scaledToFit().frame(width: 48, height: 48)
-                        .foregroundStyle(Theme.fg.opacity(0.6))
+                        .foregroundStyle(SheetInk2.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(PagePill.fill(scheme == .light)))
-                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(PagePill.sheen(scheme == .light), lineWidth: 1))
+                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(SheetField.fill))
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(SheetField.edge, lineWidth: 1))
                 }
             }
             .frame(width: 148, height: 148).padding(.top, 20)
@@ -544,7 +545,7 @@ struct NewPlaylistSheet: View {
                 .font(.title3.weight(.semibold)).multilineTextAlignment(.center)
                 .accessibilityIdentifier("Playlist name")
                 .focused($focused).submitLabel(.done).onSubmit { if ok { create() } }
-                .tint(accent.coral)
+                .tint(SheetField.caret)
                 .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
                 // R63NewPlaylistEmpty: white 8% / ink 5.6%, so the placeholder keeps 5:1.
                 .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(SheetField.fill))
@@ -779,4 +780,11 @@ enum SheetField {
     private static func dyn(_ light: UIColor, _ dark: UIColor) -> Color { Color(UIColor { $0.userInterfaceStyle == .light ? light : dark }) }
     static let fill = dyn(UIColor(hex: 0x111821, alpha: 0.056), UIColor(white: 1, alpha: 0.08))
     static let edge = dyn(UIColor(hex: 0x111821, alpha: 0.098), UIColor(white: 1, alpha: 0.14))
+    /// R63NewPlaylistEmpty / R67AddFolderEmpty: #FF6B5E dark / #7C403C light.
+    static let caret = dyn(UIColor(hex: 0x7C403C), UIColor(hex: 0xFF6B5E))
+}
+
+/// R26Playlists / R29PlaylistsLight: 0.5pt hairlines across the content width.
+enum PlaylistsLine {
+    static let color = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.112) : UIColor(white: 1, alpha: 0.16) })
 }

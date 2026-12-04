@@ -257,7 +257,8 @@ struct SortMenu<Value: Hashable>: View {
 
     var body: some View {
         ZStack(alignment: trailing ? .topTrailing : .topLeading) {
-            Color(UIColor(hex: 0x040609, alpha: 0.25)).opacity(shown ? 1 : 0)
+            // R62PlaylistsSortLight: a faint ink scrim on light.
+            Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.08) : UIColor(hex: 0x040609, alpha: 0.25) }).opacity(shown ? 1 : 0)
                 .contentShape(Rectangle())
                 .onTapGesture { close() }
                 .accessibilityLabel("Close menu")
@@ -284,7 +285,7 @@ struct SortMenu<Value: Hashable>: View {
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.ultraThinMaterial)
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Self.fill)))
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .shadow(color: .black.opacity(0.45), radius: 20, y: 12)
+            .shadow(color: Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.18) : UIColor(white: 0, alpha: 0.45) }), radius: 20, y: 12)
             .scaleEffect(shown ? 1 : 0.9, anchor: trailing ? .topTrailing : .topLeading)
             .opacity(shown ? 1 : 0)
             .padding(trailing ? .trailing : .leading, 16).padding(.top, 92)
@@ -303,7 +304,7 @@ struct SortMenu<Value: Hashable>: View {
         }
     }
 
-    static var fill: Color { Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0xF8FAFC, alpha: 0.9) : UIColor(hex: 0x262C34, alpha: 0.9) }) }
+    static var fill: Color { Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0xFAFBFC, alpha: 0.86) : UIColor(hex: 0x262C34, alpha: 0.9) }) }
     static var separator: Color { Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.12) : UIColor(white: 1, alpha: 0.12) }) }
 }
 

@@ -19,6 +19,7 @@ struct NowPlayingView: View {
     @State private var menuOpen = false
     @State private var playOnOpen = false
     @State private var queueOpen = false
+    @State private var queueCompact = false
     @State private var eqOpen = false
     /// The AirPlay speaker the music is playing on, if any (R35PlayingElsewhere).
     @State private var elsewhere = PlayOn.elsewhere()
@@ -59,7 +60,7 @@ struct NowPlayingView: View {
                 }
                 if playOnOpen { PlayOnMenu(open: $playOnOpen, elsewhere: elsewhere) }
                 if queueOpen {
-                    QueueView { withAnimation(Theme.ease) { queueOpen = false } }
+                    QueueView(compact: $queueCompact) { withAnimation(Theme.ease) { queueOpen = false; queueCompact = false } }
                         .transition(.move(edge: .trailing)).zIndex(5)
                 }
                 if eqOpen {
@@ -81,7 +82,8 @@ struct NowPlayingView: View {
                 }
             }
         }
-        .modifier(StatusBarScheme(scheme: menuOpen || playOnOpen || !scrolled ? .dark : nil))
+        // R64QueueScrolledLight: ink status bar over the light compact bar.
+        .modifier(StatusBarScheme(scheme: queueOpen && queueCompact ? scheme : menuOpen || playOnOpen || !scrolled ? .dark : nil))
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
             elsewhere = PlayOn.elsewhere()
         }

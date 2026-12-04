@@ -7,10 +7,12 @@ struct QueueView: View {
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
+    /// R64QueueScrolled: the art has scrolled away, so the compact bar shows (Now playing sets the status bar from it).
+    @Binding var compact: Bool
     let close: () -> Void
     @State private var dim: CGFloat = 0
-    /// R64QueueScrolled: the art has scrolled away, so the compact bar shows.
-    @State private var compact = false
+    /// Glass after the last row: enough to fill the screen when the queue is short, else room for the bottom fade.
+    @State private var tail: CGFloat = 190
     private static let scrim = Color(UIColor(hex: 0x080A0E))
 
     var body: some View {
@@ -38,7 +40,7 @@ struct QueueView: View {
                         similarRow(t).listRowBackground(PanelGlass()).listRowSeparator(.hidden)
                     }
                     // The glass runs on past the last song so the panel reaches the bottom of the screen.
-                    Color.clear.frame(height: geo.size.height).listRowBackground(PanelGlass()).accessibilityHidden(true)
+                    Color.clear.frame(height: tail).listRowBackground(PanelGlass()).accessibilityHidden(true)
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
@@ -47,6 +49,12 @@ struct QueueView: View {
                 .environment(\.defaultMinListRowHeight, 0)
                 .contentMargins(.top, 0, for: .scrollContent)
                 .ignoresSafeArea(edges: .top)
+                // The rows' height, without the art and the tail, decides how much glass follows them.
+                .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, h in
+                    let rows = h - tail - w
+                    let want = max(190, geo.size.height + geo.safeAreaInsets.top - w - rows)
+                    if abs(want - tail) > 1 { tail = want }
+                }
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
                     dim = min(0.85, max(0, y / w))
                     let c = y > w - 91
@@ -230,13 +238,16 @@ struct SwipeToRemove: ViewModifier {
     static let red = Color(UIColor(hex: 0xC4343F))
     let enabled: Bool
     var queue = false
+    /// R64PlaylistsSwipe: the row moves 88pt; the 104pt block includes the 16pt margin; #B8333D on light.
+    var playlist = false
     /// R20Sessions reuses the Up next block as "Sign out".
     var title = "Remove"
     var actionName = "Remove from the queue"
     let remove: () -> Void
     @State private var x: CGFloat = 0
     @State private var open = false
-    private var width: CGFloat { queue ? 104 : 96 }
+    private var width: CGFloat { playlist ? 88 : queue ? 104 : 96 }
+    private var red: Color { playlist ? Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0xB8333D) : UIColor(hex: 0xC4343F) }) : Self.red }
     private var bleed: CGFloat { queue ? 16 : 0 }
 
     @ViewBuilder func body(content: Content) -> some View {
@@ -257,7 +268,7 @@ struct SwipeToRemove: ViewModifier {
                     .foregroundStyle(.white).lineLimit(1).fixedSize()
                     .frame(width: x < 0 ? -x + bleed : 0, alignment: .center).frame(maxHeight: .infinity)
                     .clipped()
-                    .background(Self.red)
+                    .background(red)
                 }
                 .buttonStyle(.plain)
                 .padding(.trailing, -bleed)

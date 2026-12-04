@@ -63,5 +63,46 @@ public class OfflineViewTests
         var pills = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("pill")).ToList();
         Assert.Equal(2, pills.Count);
         Assert.All(pills, b => Assert.True(b.IsEffectivelyEnabled));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task AnOpenPageGoesOfflineAndComesBackInPlace()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "coral-offline-view", Guid.NewGuid().ToString("N"));
+        var api = Make.Api();
+        var store = new DownloadStore(() => api, Path.Combine(root, "music"), root, new FakeFiles());
+        var shell = new ShellViewModel(new Player(new FakeEngine(), () => api), new SessionStore(Path.Combine(root, "s")), null,
+            new PreferencesStore(Path.Combine(root, "p")), store) { Api = api };
+        var id = Guid.NewGuid();
+        api.Album(id, Arg.Any<CancellationToken>()).Returns(Task.FromResult(new AlbumDto
+        {
+            Id = id, Name = "Album", Artists = [], ReleaseYear = 2021, CreatedAt = DateTimeOffset.Now, Favorited = false,
+            Tracks = [Make.Track("A", id), Make.Track("B", id)], Genres = [],
+        }));
+        var page = new AlbumPageViewModel(shell, id);
+        var window = new Window { Width = 1200, Height = 800, Content = new AlbumView { DataContext = page } };
+        window.Show();
+        await page.EnsureLoaded();
+        Dispatcher.UIThread.RunJobs();
+
+        var details = window.GetVisualDescendants().OfType<TextBlock>().Single(b => b.Text == page.Details);
+        var pills = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("pill")).ToList();
+        var rows = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("tr")).ToList();
+        Assert.Equal(2, rows.Count);
+        Assert.Equal("2021 · 2 tracks · 7 min", details.Text);
+
+        shell.Offline = true;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("2021 · 0 of 2 tracks downloaded", details.Text);
+        Assert.All(pills, b => Assert.False(b.IsEffectivelyEnabled));
+        Assert.All(rows, r => Assert.Equal(0.4, r.Opacity));
+
+        shell.Offline = false;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("2021 · 2 tracks · 7 min", details.Text);
+        Assert.All(pills, b => Assert.True(b.IsEffectivelyEnabled));
+        Assert.All(rows, r => Assert.Equal(1.0, r.Opacity));
+        window.Close();
     }
 }

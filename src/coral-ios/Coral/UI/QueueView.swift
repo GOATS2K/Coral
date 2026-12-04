@@ -118,7 +118,7 @@ struct QueueView: View {
     private func similarRow(_ t: Track) -> some View {
         let playing = player.current?.auto == true && player.current?.track.id == t.id
         return HStack(spacing: 4) {
-            Button { player.playNow(t) } label: {
+            Button { player.playRecommendation(t) } label: {
                 HStack(spacing: 12) {
                     Cover(url: app.api?.url(app.artwork(t.album.id)?.small), radius: 6).frame(width: 40, height: 40)
                         .overlay { if playing { ArtPlayingBars(radius: 6) } }

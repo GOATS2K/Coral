@@ -362,3 +362,5 @@ R67AddFolderEmptyLight
 R68AlbumPlaying
 R68AlbumPlayingLight
 R68AlbumPaused
+# Round 69, canvas 1796380138-44a1 (rollback 1796379652-8914), approved by the user ("Yes, I approve."), relayed by the iOS design agent. A tapped More like this track plays now without joining the queue; motion in design/motion/r69-more-like-this-tap/.
+R69MoreLikeThisTap

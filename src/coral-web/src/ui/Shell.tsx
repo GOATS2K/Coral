@@ -92,6 +92,8 @@ export function NarrowChrome() {
   )
 }
 
+const topLevel = ['/', '/artists', '/albums', '/playlists', '/search']
+
 export type WashKind = 'none' | 'plain' | 'cover'
 
 /**
@@ -104,6 +106,7 @@ export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, 
   const ref = useRef<HTMLDivElement>(null)
   const [scrolled, setScrolled] = useState(false)
   const navigate = useNavigate()
+  const location = useLocation()
   const user = useAtomValue(userAtom)
   useEffect(() => {
     const el = ref.current?.closest('.content')
@@ -130,6 +133,7 @@ export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, 
         <div className="actions">{actions}</div>
       </div>
       <div className="narrow-title">
+        {!topLevel.includes(location.pathname) && <button className="ib back" aria-label="Back" onClick={() => void navigate(-1)}><I.Back /></button>}
         {narrowTitle !== undefined ? narrowTitle : title}
         {title === 'Home' && <span className="avatar" aria-hidden="true">{user?.username[0]?.toUpperCase()}</span>}
       </div>

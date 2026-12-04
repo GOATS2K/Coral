@@ -304,14 +304,14 @@ h1, h2, h3, p { margin: 0; }
 @media (max-width: 767px) {
   :root { --side: 0px; --player-h: 0px; --gutter: 16px; }
   .rail, .player, .np { display: none; }
-  .app { inset: 0; }
+  .app { inset: 0; grid-template-columns: minmax(0, 1fr); }
   .page { padding-bottom: 180px; }
   .topbar { display: none; }
   .narrow-title { display: flex; position: relative; height: 52px; align-items: center; justify-content: center; font-size: 17px; font-weight: 600; margin: 0 -16px 12px; }
   .narrow-title .avatar { position: absolute; right: 16px; width: 32px; height: 32px; font-size: 15px; }
-  .narrow-title .back { position: absolute; left: 8px; }
+  .narrow-title .back { position: absolute; left: 12px; background: var(--pill); }
   .page-title { display: none; }
-  .cards { display: flex; gap: 12px; overflow-x: auto; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; scroll-snap-type: x mandatory; }
+  .cards { display: flex; gap: 12px; overflow-x: auto; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; }
   .cards.one-row { overflow-x: auto; }
   .cards > * { flex: 0 0 150px; scroll-snap-align: start; }
   .cards.wrap { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; margin: 0; padding: 0; }

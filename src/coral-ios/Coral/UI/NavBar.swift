@@ -83,6 +83,8 @@ private struct BottomActionSheet: View {
                                 .frame(maxWidth: .infinity).padding(.vertical, 6).frame(minHeight: 56).contentShape(Rectangle())
                         }
                         .buttonStyle(RowStyle())
+                        // The confirm can share its label with the row that opened it (Remove all downloads).
+                        .accessibilityIdentifier("sheet-action")
                     }
                     .background(.ultraThinMaterial)
                     .background(SheetInk.card)

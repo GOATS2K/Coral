@@ -164,6 +164,19 @@ public sealed partial class SessionsPageViewModel(ShellViewModel shell) : PageVi
         HasOthers = Others.Count > 0;
     }
 
+    /// <summary>W8 (iOS R85): the This computer row's Rename pill.</summary>
+    [RelayCommand]
+    private void Rename()
+    {
+        if (Current is not { } me) return;
+        Shell.Modal = new RenameDeviceDialog(me.Name, async name =>
+        {
+            await Api.RenameDevice(me.Device.Id, name);
+            Shell.Modal = null;
+            await Load();
+        });
+    }
+
     private async Task SignOutOne(SessionRow row) => await Shell.Guarded(async () =>
     {
         await Api.SignOutDevice(row.Device.Id);

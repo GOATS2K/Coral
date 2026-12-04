@@ -242,6 +242,7 @@
             <c:Icon DockPanel.Dock="Left" Data="{Binding Toast.Icon, FallbackValue={x:Null}}" Size="20" Margin="0,0,12,0" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center"
                     IsVisible="{Binding Toast.HasIcon, FallbackValue=False}" />
             <Button DockPanel.Dock="Right" Classes="plain undo" Content="Undo" Margin="12,0,0,0" Command="{Binding UndoToastCommand}" IsVisible="{Binding Toast.HasUndo, FallbackValue=False}" />
+            <Button DockPanel.Dock="Right" Classes="plain bannerPill" Content="{Binding Toast.Pill, FallbackValue=''}" Margin="12,0,0,0" Command="{Binding ToastPillCommand}" IsVisible="{Binding Toast.HasPill, FallbackValue=False}" />
             <StackPanel VerticalAlignment="Center" Margin="0,0,4,0">
               <c:TailFitText Name="ToastLine" Head="{Binding Toast.Text, FallbackValue=''}" Tail="{Binding Toast.Tail, FallbackValue=''}" MaxLines="2"
                              FontSize="15" FontWeight="SemiBold" />

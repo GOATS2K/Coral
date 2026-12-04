@@ -88,3 +88,46 @@ internal static class Make
         return api;
     }
 }
+
+/// <summary>W8: a playback hub in memory. Register answers with <see cref="Snapshot"/>; pushes go straight to the events.</summary>
+internal sealed class FakeHub : Coral.Desktop.Playback.IPlaybackHub
+{
+    public Coral.Desktop.Playback.IPlaybackHubEvents? Events { get; private set; }
+    public PlaybackSnapshotDto Snapshot { get; set; } = FakeHubData.Snapshot([], null);
+    public List<PlaybackCommandDto> Commands { get; } = [];
+    public List<PlaybackStateReportDto> States { get; } = [];
+    public List<IReadOnlyList<QueueItemReportDto>> Queues { get; } = [];
+    public List<(Guid Device, bool Play)> Transfers { get; } = [];
+    public List<PlaybackProblemDto> Problems { get; } = [];
+
+    public Task Start(Coral.Desktop.Playback.IPlaybackHubEvents events, CancellationToken ct = default)
+    {
+        Events = events;
+        return Task.CompletedTask;
+    }
+
+    public Task<PlaybackSnapshotDto> Register(bool canPlay, bool supportsVolume) => Task.FromResult(Snapshot);
+    public Task ReportState(PlaybackStateReportDto state) { States.Add(state); return Task.CompletedTask; }
+    public Task ReportQueue(IReadOnlyList<QueueItemReportDto> items) { Queues.Add(items); return Task.CompletedTask; }
+    public Task Command(PlaybackCommandDto command) { Commands.Add(command); return Task.CompletedTask; }
+    public Task Transfer(Guid deviceId, bool play) { Transfers.Add((deviceId, play)); return Task.CompletedTask; }
+    public Task DeclineTakeOver(PlaybackProblemReason reason) => Task.CompletedTask;
+    public Task ReportProblem(PlaybackProblemDto problem) { Problems.Add(problem); return Task.CompletedTask; }
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
+
+internal static class FakeHubData
+{
+    public static PlaybackDeviceDto Device(Guid id, string name, PlaybackDeviceKind kind, bool online = true, bool active = false, bool volume = true) =>
+        new(id, name, kind, online, active, CanPlay: true, SupportsVolume: volume, null);
+
+    public static PlaybackQueueDto Queue(IEnumerable<Coral.Desktop.Playback.QueueItem> items, long revision = 1) =>
+        new(revision, items.Select(i => new QueueItemDto(i.Id, i.Track.Id, i.Auto, i.Playlist, i.Track)).ToList());
+
+    public static PlaybackStateDto State(long revision, Guid? active, Guid? current, bool playing, int positionMs = 0, long queueRevision = 1) =>
+        new(revision, active, queueRevision, current, null, playing, positionMs, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, false, null,
+            HubRepeatMode.Off, true, 0.7, null);
+
+    public static PlaybackSnapshotDto Snapshot(IReadOnlyList<PlaybackDeviceDto> devices, PlaybackStateDto? state, PlaybackQueueDto? queue = null) =>
+        new(devices, state ?? State(0, null, null, false), queue ?? new PlaybackQueueDto(0, []));
+}

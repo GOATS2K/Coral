@@ -10,10 +10,14 @@
       <TextBlock Classes="setHeader" Text="This computer" />
       <Border Classes="setCard">
         <Border Classes="setRow" Height="64">
-          <StackPanel VerticalAlignment="Center">
-            <TextBlock Text="{Binding Current.Name, FallbackValue=''}" FontSize="15" />
-            <TextBlock Classes="t13 dim" Text="{Binding Current.Line, FallbackValue=''}" />
-          </StackPanel>
+          <DockPanel>
+            <!-- W8 (iOS R85): rename this computer where other rows have Sign out. -->
+            <Button DockPanel.Dock="Right" Classes="plain smallPill" Height="32" CornerRadius="16" Content="Rename" Command="{Binding RenameCommand}" />
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="{Binding Current.Name, FallbackValue=''}" FontSize="15" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="t13 dim" Text="{Binding Current.Line, FallbackValue=''}" />
+            </StackPanel>
+          </DockPanel>
         </Border>
       </Border>
     </StackPanel>

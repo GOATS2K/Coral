@@ -50,6 +50,12 @@ public sealed partial class ToastViewModel(Uri? cover, string text, Func<Task>? 
     public string Tail { get; init; } = "";
     public string Line => Text + Tail;
     public bool HasDetail => Detail is not null;
+    /// <summary>W8 banners: an accent pill ("Play here") and its action.</summary>
+    public string? Pill { get; init; }
+    public Action? PillAction { get; init; }
+    public bool HasPill => Pill is not null;
+    /// <summary>Stays until acted on or taken away (W8 "went offline"), instead of 4 seconds.</summary>
+    public bool Sticky { get; init; }
 }
 
 /// <summary>A name in the album artist chooser (60px row: person tile, name 17, chevron).</summary>
@@ -297,13 +303,39 @@ public sealed partial class ShellViewModel
     public void ShowToast(ToastViewModel toast)
     {
         Toast = toast;
-        _ = ExpireToast(++_toastVersion);
+        ++_toastVersion;
+        if (!toast.Sticky) _ = ExpireToast(_toastVersion);
+    }
+
+    /// <summary>W8: a Play on banner as the W4 toast (two lines, the device glyph).</summary>
+    public void ShowBanner(Coral.Desktop.Playback.Banner banner) =>
+        ShowToast(new ToastViewModel(null, banner.Title, null)
+        {
+            Icon = banner.Icon,
+            Detail = banner.Detail.Length > 0 ? banner.Detail : null,
+            Pill = banner.Pill,
+            PillAction = banner.PillAction,
+            Sticky = banner.Sticky,
+        });
+
+    /// <summary>W8: takes a sticky banner away (anything plays).</summary>
+    public void DismissBanner()
+    {
+        if (Toast is { Sticky: true }) Toast = null;
+    }
+
+    [RelayCommand]
+    private void ToastPill()
+    {
+        var action = Toast?.PillAction;
+        Toast = null;
+        action?.Invoke();
     }
 
     public void HoverToast(bool hovered)
     {
         _toastHovered = hovered;
-        if (!hovered && Toast is not null) _ = ExpireToast(++_toastVersion);
+        if (!hovered && Toast is { Sticky: false }) _ = ExpireToast(++_toastVersion);
     }
 
     private async Task ExpireToast(int version)

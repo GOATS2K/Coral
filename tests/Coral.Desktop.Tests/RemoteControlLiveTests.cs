@@ -14,7 +14,7 @@ public class RemoteControlLiveTests
 {
     private static readonly string? Server = Environment.GetEnvironmentVariable("CORAL_HUB_SERVER");
 
-    private sealed record Device(CoralApi Api, Guid Id, Player Player, RemoteControl Remote);
+    private sealed record Device(CoralApi Api, Guid Id, Player Player, RemoteControl Remote, IPlaybackHub Hub);
 
     /// <summary>Reuses the same two devices on every run, so the test doesn't add devices to the user's list.</summary>
     private static async Task<Device> SignIn(string slot)
@@ -28,8 +28,8 @@ public class RemoteControlLiveTests
         var api = new CoralApi(uri, new Tokens(login.AccessToken!, login.RefreshToken), _ => { }, () => { });
         var player = new Player(new FakeEngine { LoadsFiles = true }, () => api) { Autoplay = false };
         _ = player.Run();
-        var remote = new RemoteControl(player, new SignalRPlaybackHub(uri, api.HubToken), login.DeviceId);
-        return new Device(api, login.DeviceId, player, remote);
+        var remote = new RemoteControl(player);
+        return new Device(api, login.DeviceId, player, remote, new SignalRPlaybackHub(uri, api.HubToken));
     }
 
     /// <summary>Runs the UI thread until the condition holds (no fixed sleeps).</summary>
@@ -58,8 +58,8 @@ public class RemoteControlLiveTests
             var tracks = (await a.Api.Album(album.Id)).Tracks.AlbumOrder().ToList();
             Assert.True(tracks.Count >= 3, "the test album needs 3 tracks");
 
-            var startA = a.Remote.Start();
-            var startB = b.Remote.Start();
+            var startA = a.Remote.Connect(a.Hub, a.Id);
+            var startB = b.Remote.Connect(b.Hub, b.Id);
             Until(() => a.Remote.Connected && b.Remote.Connected, "both connect");
 
             // A plays an album: B shows it, playing on A. (If another device is still the player from an earlier
@@ -101,8 +101,8 @@ public class RemoteControlLiveTests
         finally
         {
             b.Player.SetPaused(true);
-            Wait(a.Remote.DisposeAsync().AsTask(), "dispose A");
-            Wait(b.Remote.DisposeAsync().AsTask(), "dispose B");
+            Wait(a.Remote.Disconnect(), "disconnect A");
+            Wait(b.Remote.Disconnect(), "disconnect B");
         }
     }
 }

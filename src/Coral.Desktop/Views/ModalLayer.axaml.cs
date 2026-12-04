@@ -33,7 +33,9 @@ public partial class ModalLayer : UserControl
         if (controls.OfType<TextBox>().FirstOrDefault() is { } field)
         {
             field.Focus();
-            field.SelectAll();
+            // W8 rename: the caret after the name, as the board shows; elsewhere the name is selected to type over.
+            if (Shell?.Modal is RenameDeviceDialog) field.CaretIndex = field.Text?.Length ?? 0;
+            else field.SelectAll();
         }
         else (controls.OfType<Button>().FirstOrDefault(b => b.Classes.Contains("cancel")) ?? controls.OfType<Button>().FirstOrDefault())?.Focus();
     }
@@ -52,6 +54,7 @@ public partial class ModalLayer : UserControl
             {
                 case PlaylistNameDialog d when d.ConfirmCommand.CanExecute(null): d.ConfirmCommand.Execute(null); break;
                 case ConfirmDialog d: d.ConfirmCommand.Execute(null); break;
+                case RenameDeviceDialog d: d.SaveCommand.Execute(null); break;
             }
             e.Handled = true;
         }

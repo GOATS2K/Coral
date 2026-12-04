@@ -66,12 +66,16 @@ public sealed partial class ShellViewModel : ObservableObject
         };
         Player.IsOffline = () => Offline;
         Lighting = lighting;
+        PlayOn = new Coral.Desktop.Playback.RemoteControl(player) { Notify = ShowBanner, DismissBanner = DismissBanner };
         NowPlaying = new NowPlayingViewModel(this);
         SignIn = new SignInViewModel(this);
         Player.QueueChanged += (_, _) => OnPlayerChanged();
     }
 
     public Player Player { get; }
+
+    /// <summary>W8 Play on: this computer and the user's other devices, through the server's playback hub.</summary>
+    public Coral.Desktop.Playback.RemoteControl PlayOn { get; }
     public Lighting? Lighting { get; }
     /// <summary>W7 downloads.</summary>
     public DownloadStore Downloads { get; }
@@ -131,11 +135,13 @@ public sealed partial class ShellViewModel : ObservableObject
     private void Open(Uri server, StoredSession session)
     {
         Username = session.Username;
-        Api = new CoralApi(server, new Tokens(session.AccessToken, session.RefreshToken),
+        var api = new CoralApi(server, new Tokens(session.AccessToken, session.RefreshToken),
             onTokens: t => _sessions.Save(session with { AccessToken = t.Access, RefreshToken = t.Refresh }),
             onSignedOut: () => Avalonia.Threading.Dispatcher.UIThread.Post(SignOut),
             cache: _cacheRoot is null ? null : Path.Combine(_cacheRoot, Hash(server.ToString())),
             onServedFromCache: () => Avalonia.Threading.Dispatcher.UIThread.Post(GoOffline));
+        Api = api;
+        _ = PlayOn.Connect(new Coral.Desktop.Playback.SignalRPlaybackHub(server, api.HubToken), session.DeviceId);
         Downloads.Resume();
         _history.Clear();
         _at = -1;
@@ -158,6 +164,7 @@ public sealed partial class ShellViewModel : ObservableObject
     public void SignOut()
     {
         _sessions.Save(null);
+        _ = PlayOn.Disconnect();
         SignIn.Password = "";
         Modal = null;
         Toast = null;

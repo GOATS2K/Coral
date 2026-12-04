@@ -62,6 +62,9 @@ public sealed partial class NowPlayingViewModel : ObservableObject
 
     public bool HasTrack => Player.Current is not null;
 
+    /// <summary>W8 Play on (the mini player's artist line shows the device playing).</summary>
+    public Coral.Desktop.Playback.RemoteControl PlayOn => _shell.PlayOn;
+
     /// <summary>The player bar shows from the first queued track on and then stays, even if the queue is cleared.</summary>
     public bool ShowsBar { get; private set; }
     public SimpleTrackDto? Track => Player.Current?.Track;

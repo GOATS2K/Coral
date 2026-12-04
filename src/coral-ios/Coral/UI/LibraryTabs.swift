@@ -22,11 +22,13 @@ struct ArtistsPage: View {
         let groups = Dictionary(grouping: artists) { Self.letter($0.name) }
         let letters = zToA ? Array(Self.letters(all).reversed()) : Self.letters(all)
         ScrollViewReader { proxy in
+          VStack(alignment: .leading, spacing: 0) {
+            // R83AlbumsNoneDownloaded, for artists: outside the list's padding so it sits where Albums' does (guardian 31).
+            if !app.artists.isEmpty && all.isEmpty {
+                DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Show all artists") { downloadedOnly = false }
+            }
             LazyVStack(alignment: .leading, spacing: 0) {
-                if app.artists.isEmpty { LibraryStatus() } else if all.isEmpty {
-                    // R83AlbumsNoneDownloaded, for artists.
-                    DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Show all artists") { downloadedOnly = false }
-                }
+                if app.artists.isEmpty { LibraryStatus() }
                 ForEach(letters, id: \.self) { l in
                     Text(l).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accessoryDim)
                         .frame(height: 38, alignment: .center)
@@ -35,9 +37,19 @@ struct ArtistsPage: View {
                     ForEach(groups[l] ?? []) { ArtistListRow(artist: $0) }
                 }
             }
-            .padding(.top, -16)
+            .padding(.top, all.isEmpty && !app.artists.isEmpty ? 0 : -16)
             .padding(.trailing, 14)
-            .onChange(of: jump) { _, j in if let j { proxy.scrollTo("letter-\(j.letter)", anchor: .top) } }
+          }
+            .onChange(of: jump) { _, j in
+                // The rail is always A–Z and # (R83 ruling): a letter with no artists goes to the next one that has some.
+                guard let j else { return }
+                let rail = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ").map(String.init) + ["#"]
+                let order = zToA ? Array(rail.reversed()) : rail
+                let from = order.firstIndex(of: j.letter) ?? 0
+                if let target = order[from...].first(where: letters.contains) ?? letters.last {
+                    proxy.scrollTo("letter-\(target)", anchor: .top)
+                }
+            }
         }
     }
 

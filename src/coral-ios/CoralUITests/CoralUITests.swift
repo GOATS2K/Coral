@@ -27,6 +27,13 @@ final class CoralUITests: XCTestCase {
         app.launch()
     }
 
+    /// Experiment (test speed-up): end each test by terminating the app ourselves, so it doesn't get killed
+    /// from outside after the test, which XCTest may treat as a crash to wait for.
+    override func tearDown() {
+        app?.terminate()
+        super.tearDown()
+    }
+
     /// Measures XCTest's own per-test overhead (launch and teardown) with nothing in between.
     func testLaunchOnly() {
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))

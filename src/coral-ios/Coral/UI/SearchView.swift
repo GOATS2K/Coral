@@ -93,8 +93,8 @@ struct SearchView: View {
                         OfflinePill(label: "Offline. Only downloaded music plays.").padding(.bottom, 8)
                     }
                     if k.artists.isEmpty && k.albums.isEmpty && k.tracks.isEmpty {
-                        // R83SearchNoneDownloaded: the scopes and the filled toggle stay, so it can be turned off.
-                        DownloadedOnlyEmpty(title: "Nothing downloaded matches “\(term)”", action: "Show everything", top: 120) { downloadedOnly = false }
+                        // R83SearchNoneDownloaded: 120pt under the scopes, counting the pills' 16pt bottom padding (guardian 31). The scopes and the filled toggle stay, so it can be turned off.
+                        DownloadedOnlyEmpty(title: "Nothing downloaded matches “\(term)”", action: "Show everything", top: app.offline ? 120 : 104) { downloadedOnly = false }
                     } else {
                         results(k)
                     }
@@ -121,7 +121,7 @@ struct SearchView: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
             // R83SearchFilter: after the scopes, behind a hairline, a 32pt "Downloaded only" toggle.
-            (light ? Color(UIColor(hex: 0x111821, alpha: 0.24)) : Color.white.opacity(0.24)).frame(width: 0.5, height: 20).padding(.horizontal, 2)
+            (light ? Color(UIColor(hex: 0x111821, alpha: 0.16)) : Color.white.opacity(0.24)).frame(width: 0.5, height: 20).padding(.horizontal, 2)
                 .accessibilityHidden(true)
             Button { downloadedOnly.toggle() } label: {
                 Image(systemName: "arrow.down.to.line").font(.system(size: 16, weight: .semibold))

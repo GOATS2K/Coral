@@ -32,6 +32,9 @@ struct SearchView: View {
         .background { AppBackground(active: true).ignoresSafeArea() }
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { focused = true }
+        // Finding 43: a track menu's Go to Album / Go to Artist pushes onto search's (stackless) path; leave search
+        // so the page opens on the section's stack, as results do.
+        .onChange(of: app.paths[.search]?.count ?? 0) { _, n in if n > 0, app.searchOpen { close() } }
         .task(id: query) { await search() }
         .onChange(of: term) { _, t in if t.isEmpty { filter = .all } }
         .onChange(of: filter) { page = SearchPage() }
@@ -476,6 +479,8 @@ private struct SearchSongRow: View {
                 Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(Theme.accessoryDim)
                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
+            // R79SearchTrackMenu: the menu's icons in the text colour, like every other track menu.
+            .tint(Theme.fg)
             .padding(.trailing, -12)
             .accessibilityLabel("More options for \(track.title)")
         }

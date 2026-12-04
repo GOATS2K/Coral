@@ -510,7 +510,8 @@ final class RemoteControl {
         case .Timeout: "It didn’t respond. Check that Coral is open there."
         // A browser tab that hasn't been clicked yet can't start audio; other kinds don't need a click.
         case .NeedsUserGesture where device?.kind == .Web: "Click in the Coral tab there, then try again."
-        default: "The music stayed on this iPhone."
+        // Names the device that was playing (1796428483-d880).
+        default: "The music stayed on \(playingOn?.name ?? "this iPhone")."
         }
         transferFailures += 1
         banner = RemoteBanner(kind: device?.kind ?? .Web, title: "Couldn’t play on \(device?.name ?? "that device")", detail: detail)

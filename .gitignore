@@ -590,5 +590,4 @@ src/Coral.Essentia.Cli/Coral.Es.*/
 .claude/settings.local.json
 
 # mpv
-src/coral-app/electron/native/libmpv/
 .claude/state/

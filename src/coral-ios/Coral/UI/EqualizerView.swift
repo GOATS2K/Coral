@@ -32,6 +32,8 @@ struct EqualizerPage: View {
                         VStack(alignment: .leading, spacing: 0) {
                             deviceCard(curve)
                             EqGraph(gains: curve.gains) { i, g in eq.setBand(device, i, g) }.padding(.top, 16)
+                                // The chart's axis labels can't reflow in its fixed geometry: cap them (HIG allows it in graphics).
+                                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                             presets(curve).padding(.top, 8)
                             preamp(curve).padding(.top, 8)
                             if device == eq.current, !eq.others.isEmpty { others(eq).padding(.top, 24) }
@@ -232,7 +234,7 @@ private struct EqGraph: View {
                 let y = top + plot / 2 - CGFloat(d / 12) * plot / 2
                 Rectangle().fill(d == 0 ? EqColor.zero : EqColor.grid).frame(width: gridRight - gridLeft, height: 1).offset(x: gridLeft, y: y)
                 if d.truncatingRemainder(dividingBy: 12) == 0 {
-                    Text(d > 0 ? "+12" : d < 0 ? "−12" : "0").font(.footnote).monospacedDigit().foregroundStyle(EqColor.secondary(accent))
+                    Text(d > 0 ? "+12" : d < 0 ? "−12" : "0").font(.footnote).monospacedDigit().foregroundStyle(EqColor.secondary(accent)).lineLimit(1).minimumScaleFactor(0.6)
                         .frame(width: 26, alignment: .trailing)
                         .offset(x: 346 - 26, y: y - 8)
                 }
@@ -258,7 +260,7 @@ private struct EqGraph: View {
                 Circle().fill(EqColor.point).overlay(Circle().strokeBorder(accent.coral, lineWidth: on ? 3 : 2.5))
                     .frame(width: on ? 18 : 13, height: on ? 18 : 13)
                     .position(p)
-                Text(EqualizerPage.freq(Equalizer.bands[i])).font(.footnote.weight(on ? .semibold : .regular)).monospacedDigit().fixedSize()
+                Text(EqualizerPage.freq(Equalizer.bands[i])).font(.footnote.weight(on ? .semibold : .regular)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
                     .foregroundStyle(on ? Theme.fg : accent.secondary)
                     .position(x: p.x, y: top + plot + 23)
             }
@@ -342,7 +344,8 @@ struct EqSwitchedBanner: View {
                 Text(curve.name).font(.subheadline.weight(.semibold))
                 Text("Equalizer: \(curve.preset.rawValue)").font(.footnote).foregroundStyle(EqColor.secondary(accent))
             }
-            .lineLimit(1).fixedSize()
+            // Larger Text: truncate rather than push the card past the screen.
+            .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             Sparkline(gains: curve.gains).frame(width: 56, height: 24).accessibilityHidden(true)
             Button(action: edit) {
                 Text("Edit").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).padding(.vertical, 4).frame(minHeight: 40)

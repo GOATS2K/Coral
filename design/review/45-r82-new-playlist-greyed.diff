@@ -1,0 +1,22 @@
+# R82 Playlists: New playlist greyed offline; disabled controls .4 everywhere; R77 rule text (canvas 1796398142-3836 -> 1796400287-39df; rollback: republish 1796398142-3836)
+--- /private/tmp/claude-501/-Users-jpg--claude-spares-spare-fAtFJU/9473d1dd-92f9-4e51-8340-99fb08424740/scratchpad/render_r82_v2.py	2026-12-04 17:03:02
++++ /private/tmp/claude-501/-Users-jpg--claude-spares-spare-fAtFJU/9473d1dd-92f9-4e51-8340-99fb08424740/scratchpad/render_r82.py	2026-12-04 17:04:15
+@@ -47,6 +47,9 @@
+     h = g("R24HubOffline")
+     h, k = re.subn(r'<button class="ib" aria-label="Edit playlists"[^>]*>.*?</button>', '', h, 1, flags=re.S); assert k
+     assert 'aria-disabled="true"' in h
++    # New playlist needs the server: dimmed like the rows, a tap shows R24AlbumOfflineTap's banner
++    h, k = re.subn(r'<button style="font:inherit;border:0;background:none;color:inherit;width:100%;padding:0;display:flex;align-items:center;gap:12px;height:64px;(?=[^"]*"><span[^>]*>(?:(?!</button>).)*New playlist<)',
++                   '<button aria-disabled="true" style="opacity:.4;font:inherit;border:0;background:none;color:inherit;width:100%;padding:0;display:flex;align-items:center;gap:12px;height:64px;', h, 1, flags=re.S); assert k
+     return retitle(h, "Coral playlists offline")
+ 
+ # ---------- Album: every track; tracks whose files aren't on the phone greyed ----------
+@@ -90,7 +93,7 @@
+     h = h.replace(old.group(0), new, 1)
+     # Play, Shuffle and Download can't work
+     for lab in ("Play A Little While Longer", "Shuffle A Little While Longer", "Download A Little While Longer"):
+-        h = re.sub(r'(aria-label="' + re.escape(lab) + r'")( style=")', r'\1 aria-disabled="true"\2opacity:.35;', h, 1)
++        h = re.sub(r'(aria-label="' + re.escape(lab) + r'")( style=")', r'\1 aria-disabled="true"\2opacity:.4;', h, 1)
+     # the Offline pill in the middle of the nav bar
+     m = re.search(r'(<div style="position:absolute;left:\d+px;right:\d+px;top:47px;height:44px;display:flex;align-items:center;justify-content:space-between[^"]*">)(.*?)(<(?:button|a)[^>]*aria-label="More options[^"]*")', h, re.S)
+     assert m, "page nav"

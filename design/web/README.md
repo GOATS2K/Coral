@@ -184,3 +184,10 @@ These apply to web and desktop. Where a board still shows the old text, the ruli
 - **Track number 0** shows no number. The API will serve null instead of 0 (additive change by the Backend Agent); treat both as no number.
 - **Up next and Queue** number rows by their position in the queue, not the album track number, and list them in queue order.
 - **Album track order:** sort by disc number, then track number; a track with no track number falls back to its track index. The user: "Use discnumber.tracknumber by default, track index if no tracknumber is provided". The Backend Agent is adding this as a new additive sort field. Queues built from an album use the same order.
+
+### Catch-up from iOS rounds 77–78 and findings 39/42 (2026-12-04)
+
+- **Playing row text, light (iOS R77):** the playing track's title and bars start at hsl(h 35% 36%) and drop in 0.25% lightness steps until relative luminance is at most 0.11, so yellow, green and cyan covers clear 5:1 on the light surfaces. Reds and blues don't change.
+- **Track change (iOS R78):** applies to the Now playing panel and the full Now playing view. The cover crossfades over 240 ms ease-out; title and artist go out in 120 ms and come in over 180 ms; the Wash and accent move over 400 ms ease-in-out; Up next overlaps the change. This applies to Next, Previous, autoplay and More like this clicks. With reduced motion, everything swaps instantly.
+- **Album genre (finding 39):** until every server splits genre tags, cut each track's genre at the first ";", "/" or ",", trim it, then count. Travel Light reads "Dancehall · 2018 · …".
+- **Previous (finding 42):** Previous restarts the track only after it has really played 3 s since the change. Ignore a late position report from the track before, otherwise Previous restarts the new track instead of going back.

@@ -1,4 +1,4 @@
-# Remote control ("Play on") — API contract, draft 3
+# Remote control ("Play on") — API contract, draft 4
 
 Requested by the user on 2026-12-04 ("You may re-introduce the concept of remote control again"), relayed by the
 iOS Design Agent. Builds on `remote-playback-system.md` (one active player, many controllers, SignalR), updated
@@ -54,7 +54,8 @@ QueueItem {
 PlaybackState {               // small: sent on every change and every ~10 s
   revision: long            // the server increments it on every change
   activeDeviceId: Guid?     // null: nothing is playing anywhere
-  queueRevision: long       // changes when the queue does; QueueChanged carries the new queue
+  queueRevision: long       // stamped by the server, which ignores the value in ReportState;
+                            // QueueChanged carries the new queue
   currentItemId: Guid?
   interlude: QueueItem?     // a track playing outside the queue ("More like this"); the queue resumes after it
   isPlaying: bool
@@ -123,8 +124,12 @@ Server → client:
   device is online while any of its connections is.
 - **The desktop app hosting the server** is an ordinary client of its own hub. If it quits, the server goes too:
   remotes lose their connection ("Coral isn't reachable"), not a device going offline.
-- **Transfer:** the server marks the target active as soon as it reports state. If it doesn't within 10 s,
-  `TransferFailed(Timeout)`; after `DeclineTakeOver`, at once with its reason. The old player (only paused, not stopped, until then) stays active.
+- **Transfer:** nobody pauses the old player when a transfer starts: it keeps playing. The target becomes active
+  when it sends its first `ReportState`; only then does the old player get `Stop()`. If the target doesn't report
+  within 10 s, `TransferFailed(Timeout)`; after `DeclineTakeOver`, `TransferFailed` at once with its reason. Either
+  way the old player was never interrupted, so there is nothing to resume.
+- **Order of pushes:** for each user the server sends messages in order, and a `QueueChanged` always goes out before
+  any `StateChanged` that refers to its items. So a remote never sees a currentItemId it doesn't have.
 - **Becoming active by playing:** a device that starts playing on its own (the user taps play on it) reports
   state and becomes active; the previous player gets `Stop()`. Last one to play wins, like Spotify.
 - **Active device goes offline:** 20 s of grace for a reconnect (phones switching networks). After that,
@@ -132,8 +137,9 @@ Server → client:
 - **Two remotes at once:** the server forwards commands in arrival order. Each `StateChanged` has a higher
   revision, and clients drop states older than the one they have. A command with `targetRevision` that is already
   stale for a position-relative action (Next, Previous, Seek) still applies; queue edits are safe through itemId.
-- **A device can't play a track:** it skips the track, then sends `ReportProblem`, one per track. If nothing in
-  the queue can play, it stops after the last one. Remotes may collapse several problems into one message.
+- **A device can't play a track:** it skips the track and sends `ReportProblem` with that trackId. When nothing in
+  a request can play (e.g. none of an album is downloaded), the player sends one problem for the whole request,
+  with trackId null ("Nothing here is downloaded on <device>"), and stays stopped.
 - **Scrobbling and history:** unchanged. The active player logs plays as today.
 
 ## REST additions

@@ -72,6 +72,12 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     /// <summary>The banner's "Play on…" pill: the window opens the Play on menu from it.</summary>
     public event Action? MenuRequested;
 
+    /// <summary>A failed transfer closes the Play on menu (player bar or banner) before its banner shows.</summary>
+    public event Action? MenuClosing;
+
+    /// <summary>The device whose "went offline" banner is up: it goes when the device comes back.</summary>
+    private Guid? _offlineBanner;
+
     /// <summary>This computer's device id (from sign-in).</summary>
     public Guid ThisDevice { get; private set; }
 
@@ -90,6 +96,11 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
 
     partial void OnDevicesChanged(IReadOnlyList<PlaybackDeviceDto> value)
     {
+        if (_offlineBanner is { } gone && value.Any(d => d.Id == gone && d.IsOnline))
+        {
+            _offlineBanner = null;
+            DismissBanner?.Invoke();
+        }
         OnPropertyChanged(nameof(Rows));
         OnPropertyChanged(nameof(NoOtherDevices));
     }
@@ -296,6 +307,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
                 // The playing device went offline (after the server's 20 s grace): carry on from here if wanted.
                 _player.Remote = null;
                 MirrorNow(playing: false);
+                _offlineBanner = gone.Id;
                 Notify?.Invoke(new Banner(Glyph(gone.Kind), $"{gone.Name} went offline", "Pick up where it stopped.",
                     "Play here", () => _player.SetPaused(false), Sticky: true));
             }
@@ -576,6 +588,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             TransferFailureReason.NeedsUserGesture => "Click in the Coral tab there, then try again.",
             _ => "The music stayed on this computer.",
         };
+        MenuClosing?.Invoke();
         Notify?.Invoke(new Banner(Glyph(device?.Kind ?? PlaybackDeviceKind.Web), $"Couldn’t play on {name}", detail));
     }
 
@@ -591,9 +604,12 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             Notify?.Invoke(new Banner(glyph, $"Couldn’t play on {name}", "Click in the Coral tab there, then try again."));
             return;
         }
+        // The whole request (README acaf816).
         if (problem.TrackId is null)
         {
-            Notify?.Invoke(new Banner(glyph, $"Nothing here is downloaded on {name}", "It’ll play when it’s back online."));
+            Notify?.Invoke(problem.Reason == PlaybackProblemReason.NotDownloaded
+                ? new Banner(glyph, $"Nothing here is downloaded on {name}", "Download it there, then try again.")
+                : new Banner(glyph, $"Couldn’t play this on {name}", ""));
             return;
         }
         // One track: name it. More from the same device within 10 s: one banner for all of them.

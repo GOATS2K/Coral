@@ -26,6 +26,13 @@ public partial class MainWindow : Window
         // W4: right-click on rows, cards, artist cells and the player bar's track, and every ··· button.
         AddHandler(ContextRequestedEvent, OnContextRequested);
         AddHandler(Button.ClickEvent, OnMoreClicked);
+        // W8: Esc takes a banner that stays (went offline) away; a dialog's Esc is handled first.
+        KeyDown += (_, e) =>
+        {
+            if (e.Handled || e.Key != Key.Escape || Shell is not { Toast.Sticky: true } shell) return;
+            shell.Toast = null;
+            e.Handled = true;
+        };
         ToastPill.PointerEntered += (_, _) => Shell?.HoverToast(true);
         ToastPill.PointerExited += (_, _) => Shell?.HoverToast(false);
         Scroller.ScrollChanged += (_, _) => UpdateTopBar();
@@ -45,6 +52,7 @@ public partial class MainWindow : Window
                 if (e.PropertyName == nameof(ShellViewModel.Toast) && shell.Toast is not { OpensMenu: true }) _bannerMenu?.Hide();
             };
             shell.PlayOn.MenuRequested += ShowBannerMenu;
+            shell.PlayOn.MenuClosing += () => _bannerMenu?.Hide();
         };
     }
 

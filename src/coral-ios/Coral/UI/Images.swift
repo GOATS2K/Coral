@@ -42,6 +42,8 @@ struct Cover: View {
     var circle = false
     /// Album cards: the R12 card shadow, on real covers only (R16NoCover's tile has none).
     var cardShadow = false
+    /// R69: crossfade to a new cover over this many seconds (the big Now Playing art), even from the cache.
+    var crossfade: Double? = nil
     @State private var image: UIImage?
     /// The cover couldn't be fetched (or the album has none): show the no-cover tile.
     @State private var missing = false
@@ -53,7 +55,7 @@ struct Cover: View {
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 if let image {
-                    Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
+                    Image(uiImage: image).resizable().scaledToFill().transition(.opacity).id(ObjectIdentifier(image))
                 } else {
                     // While a cover loads: the plain frosted tile; only an album without one gets the note.
                     NoCover(shape: shape, showNote: url == nil || missing)
@@ -67,10 +69,13 @@ struct Cover: View {
             .task(id: url) {
                 missing = false
                 guard let url else { image = nil; return }
-                if let c = ImageStore.shared.cached(url) { image = c; return }
+                if let c = ImageStore.shared.cached(url) {
+                    if let d = crossfade, image != nil { withAnimation(.easeInOut(duration: d)) { image = c } } else { image = c }
+                    return
+                }
                 let img = await ImageStore.shared.image(url)
                 if img == nil { missing = true }
-                withAnimation(.easeOut(duration: 0.25)) { image = img }
+                withAnimation(.easeOut(duration: crossfade ?? 0.25)) { image = img }
             }
     }
 }

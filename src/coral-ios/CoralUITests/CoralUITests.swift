@@ -210,6 +210,37 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(pause.exists, "Play next changed the context")
     }
 
+    /// Round 69: a tapped More like this track plays now, highlighted in place, and Up next is left as it was.
+    func testRound69() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        app.buttons["Search"].firstMatch.tap()
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        app.buttons["Play \(albumName)"].firstMatch.tap()
+        openNowPlaying(); sleep(3)
+        let upNext = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '2, '")).firstMatch
+        XCTAssertTrue(upNext.waitForExistence(timeout: 5), "no Up next before")
+        let rows = app.buttons.matching(identifier: "similar-row")
+        for _ in 0..<3 where !(rows.element(boundBy: 1).exists && rows.element(boundBy: 1).isHittable) { app.swipeUp(); sleep(1) }
+        let rec = rows.element(boundBy: 1)
+        XCTAssertTrue(rec.waitForExistence(timeout: 10), "no More like this rows")
+        let label = rec.label
+        shot("r69-before")
+        rec.tap()
+        usleep(200_000); shot("r69-mid")
+        sleep(3); shot("r69-after")
+        let same = app.buttons.matching(identifier: "similar-row").matching(NSPredicate(format: "label == %@", label)).firstMatch
+        XCTAssertTrue(same.exists && same.isSelected, "the tapped row isn't the one playing, in place")
+        app.buttons["Back to the top"].firstMatch.tap(); sleep(2)
+        XCTAssertTrue(upNext.waitForExistence(timeout: 5), "Up next changed")
+        shot("r69-top")
+    }
+
     /// Round 64: no Edit on the Playlists tab; swipe a playlist left for Delete (asks first). The queue scrolled
     /// shows the compact bar with an inline "Queue".
     func testRound64() {

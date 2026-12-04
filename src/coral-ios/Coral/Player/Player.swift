@@ -139,10 +139,14 @@ final class Player {
         play(tracks.map { QueueItem(track: $0, artwork: app?.artwork($0.album.id), playlist: playlist) }, at: start, from: source, context: context)
     }
 
-    /// Plays a track right now and keeps the rest of the queue after it.
-    func playNow(_ track: Track) {
-        let item = QueueItem(track: track, artwork: app?.artwork(track.album.id))
-        guard let i = index else { return play([item], from: "Recommendations") }
+    /// R69MoreLikeThisTap: a tapped recommendation plays now as if autoplay had picked it. It never joins the queue
+    /// (Up next is untouched and carries on after it), the playback context stays, and the interrupted track has
+    /// already counted as played.
+    func playRecommendation(_ track: Track) {
+        let item = QueueItem(track: track, artwork: app?.artwork(track.album.id), auto: true)
+        guard let i = index else { return play([QueueItem(track: track, artwork: item.artwork)], from: "Recommendations") }
+        // Anything autoplay had lined up after the current track gives way to it.
+        dropPendingAuto()
         queue.insert(item, at: i + 1)
         load(i + 1)
     }

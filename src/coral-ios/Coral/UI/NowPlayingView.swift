@@ -14,6 +14,11 @@ struct NowPlayingView: View {
     /// Scroll offset lives outside the view's state so scrolling only redraws what depends on it.
     @State private var offset = SheetScroll()
     @State private var scrolled = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// R69MoreLikeThisTap: the compact bar's art slot, and a copy of a tapped recommendation's cover flying to it.
+    @State private var barArt: CGRect = .zero
+    @State private var flight: Flight?
+    private struct Flight { let url: URL?; let from: CGRect; var landed = false }
     @State private var topH: CGFloat = 64
     @State private var scroll = ScrollPosition(edge: .top)
     @State private var menuOpen = false
@@ -54,6 +59,11 @@ struct NowPlayingView: View {
                     if old == .interacting, new != .interacting, offset.y < -60 { app.nowPlayingOpen = false }
                 }
                 if scrolled { compactHeader } else { topBar }
+                if let f = flight {
+                    let r = f.landed ? barArt : f.from
+                    Cover(url: f.url, radius: 8).frame(width: r.width, height: r.height)
+                        .position(x: r.midX, y: r.midY).allowsHitTesting(false).accessibilityHidden(true).zIndex(4)
+                }
                 if menuOpen {
                     MoreOptionsMenu(open: $menuOpen, onFindSimilar: { scrollToSimilar() },
                                     onEqualizer: { withAnimation(Theme.ease) { eqOpen = true } })
@@ -81,6 +91,7 @@ struct NowPlayingView: View {
                     }
                 }
             }
+            .coordinateSpace(.named("np"))
         }
         // R64QueueScrolledLight: ink status bar over the light compact bar.
         .modifier(StatusBarScheme(scheme: queueOpen && queueCompact ? scheme : menuOpen || playOnOpen || !scrolled ? .dark : nil))
@@ -93,7 +104,7 @@ struct NowPlayingView: View {
 
     private func art(_ w: CGFloat) -> some View {
         let item = player.current
-        return Cover(url: app.api?.url(item?.artwork?.original), radius: 0)
+        return Cover(url: app.api?.url(item?.artwork?.original), radius: 0, crossfade: reduceMotion ? 0.2 : 0.3)
             .scaleEffect(player.paused ? 1.04 : 1)
             .saturation(player.paused ? 0.55 : 1)
             .colorMultiply(Color(white: player.paused ? 0.82 : 1))
@@ -131,8 +142,24 @@ struct NowPlayingView: View {
     }
 
     /// Scrolled: frosted bar with the track, a flat pause button and a 3pt progress line (R13ScrolledMoreLikeThis).
+    /// R69MoreLikeThisTap: play it now without queueing it. On the scrolled player its cover flies to the bar's
+    /// art (450 ms, cubic-bezier(.32,.72,0,1)); unscrolled, or with Reduce Motion, things only crossfade.
+    private func playSimilar(_ t: Track, from rect: CGRect) {
+        if scrolled, !reduceMotion, rect != .zero, barArt != .zero {
+            flight = Flight(url: app.api?.url(app.artwork(t.album.id)?.small), from: rect)
+            DispatchQueue.main.async {
+                withAnimation(.timingCurve(0.32, 0.72, 0, 1, duration: 0.45)) { flight?.landed = true } completion: { flight = nil }
+            }
+        }
+        player.playRecommendation(t)
+    }
+
     private var compactHeader: some View {
         let item = player.current
+        let swapIn: AnyTransition = reduceMotion ? .opacity.animation(.easeInOut(duration: 0.2))
+            : .offset(y: 6).combined(with: .opacity).animation(.easeOut(duration: 0.22).delay(0.12))
+        let swapOut: AnyTransition = reduceMotion ? .opacity.animation(.easeInOut(duration: 0.2))
+            : .offset(y: -6).combined(with: .opacity).animation(.easeIn(duration: 0.15))
         return VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Button { app.nowPlayingOpen = false } label: {
@@ -142,10 +169,20 @@ struct NowPlayingView: View {
                 Button { withAnimation(Theme.ease) { scroll.scrollTo(edge: .top) } } label: {
                     HStack(spacing: 10) {
                         Cover(url: app.api?.url(item?.artwork?.small), radius: 8).frame(width: 40, height: 40)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(item?.track.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
-                            Text(item?.track.artistLine ?? "").font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
+                            // The old art fades out under the flying cover, which lands as the new one.
+                            .opacity(flight == nil ? 1 : 0)
+                            .animation(.easeOut(duration: 0.15), value: flight == nil)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("np")) } action: { barArt = $0 }
+                        // R69: the old title and artist go up 6pt and out (150 ms); the new come up from 6pt (220 ms, +120 ms).
+                        ZStack(alignment: .leading) {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(item?.track.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
+                                Text(item?.track.artistLine ?? "").font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
+                            }
+                            .id(item?.id)
+                            .transition(.asymmetric(insertion: swapIn, removal: swapOut))
                         }
+                        .animation(.default, value: item?.id)
                         Spacer(minLength: 0)
                     }
                     .contentShape(Rectangle())
@@ -179,11 +216,16 @@ struct NowPlayingView: View {
         let item = player.current
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(item?.track.title ?? "").font(.title.weight(.bold)).tracking(-0.52)
-                        .accessibilityIdentifier("np-title")
-                    Text(item?.track.artistLine ?? "").font(.callout).foregroundStyle(accent.secondary)
+                // R69: a new track's title and artist crossfade in (200 ms with Reduce Motion).
+                ZStack(alignment: .topLeading) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item?.track.title ?? "").font(.title.weight(.bold)).tracking(-0.52)
+                            .accessibilityIdentifier("np-title")
+                        Text(item?.track.artistLine ?? "").font(.callout).foregroundStyle(accent.secondary)
+                    }
+                    .id(item?.id).transition(.opacity)
                 }
+                .animation(.easeInOut(duration: reduceMotion ? 0.2 : 0.3), value: item?.id)
                 Spacer(minLength: 0)
                 if let t = item?.track {
                     let fav = app.favourites.track(t)
@@ -296,7 +338,7 @@ struct NowPlayingView: View {
                     .font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary).padding(.top, 12)
             } else {
                 ForEach(similar) { t in
-                    SimilarRow(track: t, playing: autoplaying && player.current?.track.id == t.id) { player.playNow(t) }
+                    SimilarRow(track: t, playing: autoplaying && player.current?.track.id == t.id) { playSimilar(t, from: $0) }
                 }
             }
         }
@@ -449,29 +491,37 @@ private struct SimilarRow: View {
     @Environment(Accent.self) private var accent
     let track: Track
     var playing = false
-    let action: () -> Void
+    /// Gets the cover's frame in the player, for R69's flight.
+    let action: (CGRect) -> Void
     @Environment(Player.self) private var player
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var coverRect: CGRect = .zero
 
     var body: some View {
         HStack(spacing: 4) {
-        Button(action: action) {
+        Button { action(coverRect) } label: {
             HStack(spacing: 12) {
                 // Tracks from the API carry no album artwork (SimpleTrackAlbumDto); take it from the library, like QueueRow.
                 Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 8).frame(width: 48, height: 48)
-                    .overlay { if playing { ArtPlayingBars(radius: 8) } }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("np")) } action: { coverRect = $0 }
+                    .overlay { if playing { ArtPlayingBars(radius: 8).transition(.opacity) } }
                 VStack(alignment: .leading, spacing: 0) {
                     // R56Autoplaying: the autoplayed track that's playing, in the accent like the other lists.
                     Text(track.title).font(.body.weight(playing ? .semibold : .regular)).lineLimit(1)
                         .foregroundStyle(playing ? accent.playingText : Theme.fg)
+                        .contentTransition(.opacity)
                     // R57SimilarMenu / R13ScrolledMoreLikeThis: the artist only.
                     Text(track.artistLine).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
             .padding(.vertical, 6).frame(minHeight: 64)
+            // R69: the bars and accent title fade in over 200 ms once the flying cover has landed.
+            .animation(reduceMotion ? .easeOut(duration: 0.2) : .easeOut(duration: 0.2).delay(0.45), value: playing)
         }
         .buttonStyle(RowStyle())
         .accessibilityAddTraits(playing ? .isSelected : [])
+        .accessibilityIdentifier("similar-row")
             // R34TrackMenu on a recommendation: Play next and Add to queue move it into the queue.
             Menu {
                 TrackMenuItems(track: track)
@@ -513,6 +563,8 @@ private struct ProgressLine: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(Theme.track)
                 Capsule().fill(accent.coral).frame(width: g.size.width * CGFloat(min(1, player.position / max(player.duration, 1))))
+                    // R69: a new track sends it back to 0 in 200 ms.
+                    .animation(.easeOut(duration: 0.2), value: player.current?.id)
             }
         }
         .frame(height: 3)

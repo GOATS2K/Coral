@@ -19,6 +19,8 @@ export function failureToast(d: D, reason: TransferFailure) {
 
 let lastProblem: { device: string; at: number } | null = null
 export function problemToast(d: D & { id?: string }, p: PlaybackProblem, title?: string) {
+  // A Play sent to a browser tab nobody has clicked (1779eef): the W8 NeedsUserGesture copy, as for a transfer.
+  if (p.reason === 'NeedsUserGesture') { lastProblem = null; return failureToast(d, 'NeedsUserGesture') }
   if (p.trackId === null) {
     lastProblem = null
     return showToast({ icon: icon(d), text: `Nothing here is downloaded on ${nameOf(d)}`, detail: 'It’ll play when it’s back online.' })

@@ -318,3 +318,32 @@ R58TrackMenuArtists
 R58PlaylistMenu
 R58PlaylistTrackMenu
 R58PlaylistDelete
+# Round 62, canvas 1796362200-4a58 (rollback 1796358385-7c78), delegated: relayed by the design session quoting the user: "We've designed enough of this application together, you know what you have to do."
+R62PlaylistsSort
+R62PlaylistsSortLight
+R62AddFolderLight
+R62AddFolderError
+R62AddFolderErrorLight
+R62TrackMenuDownloaded
+R62TrackMenuDownloadedLight
+R62PlaylistPlaying
+R62PlaylistPlayingLight
+R62DownloadLossy
+R62DownloadLossyLight
+R13ScrolledMoreLikeThis
+R56Autoplaying
+R57SimilarMenu
+# Round 63, canvas 1796362732-521c (rollback 1796362200-4a58), delegated: same relay and quote.
+R63HomeOffline
+R63HomeOfflineLight
+R63HomeOfflineEmpty
+R63HomeOfflineEmptyLight
+R63NewPlaylistEmpty
+R63NewPlaylistEmptyLight
+# Round 64, canvas 1796363002-c620 (rollback 1796362732-521c), delegated: same relay and quote. R19PlaylistsEdit parked.
+R64PlaylistsSwipe
+R64PlaylistsSwipeLight
+R64QueueScrolled
+R64QueueScrolledLight
+R26Playlists
+R29PlaylistsLight

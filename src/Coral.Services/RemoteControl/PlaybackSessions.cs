@@ -33,7 +33,6 @@ public static class PlaybackErrorCodes
     public const string NoActivePlayer = nameof(NoActivePlayer);
     public const string DeviceOffline = nameof(DeviceOffline);
     public const string CannotPlay = nameof(CannotPlay);
-    public const string NothingToPlay = nameof(NothingToPlay);
     public const string NotRegistered = nameof(NotRegistered);
 }
 
@@ -200,9 +199,15 @@ public class PlaybackSessions
     public List<PlaybackMessage> Command(Guid userId, PlaybackCommandDto command, DateTimeOffset now)
     {
         var session = Session(userId, now);
-        if (session.ActiveId is not { } activeId || !session.Live.ContainsKey(activeId))
+        // The active player; with none online, the device a transfer is going to (its TakeOver was sent first)
+        var playerId = session.ActiveId is { } activeId && session.Live.ContainsKey(activeId)
+            ? activeId
+            : session.Transfer is { } transfer && session.Live.ContainsKey(transfer.TargetId)
+                ? transfer.TargetId
+                : (Guid?)null;
+        if (playerId == null)
             throw new PlaybackRequestException(PlaybackErrorCodes.NoActivePlayer);
-        return [new(userId, activeId, PlaybackHubMethods.ExecuteCommand, command)];
+        return [new(userId, playerId, PlaybackHubMethods.ExecuteCommand, command)];
     }
 
     /// <summary>"Play on" the target: it gets the queue and position; the old player keeps playing until it starts.</summary>
@@ -213,8 +218,10 @@ public class PlaybackSessions
             throw new PlaybackRequestException(PlaybackErrorCodes.DeviceOffline);
         if (!target.CanPlay)
             throw new PlaybackRequestException(PlaybackErrorCodes.CannotPlay);
+        // With nothing queued the target just becomes the active player, idle, ready for commands
+        // (e.g. a desktop that can't play hands a Play request to another device).
         if (session.Queue.Count == 0 && session.State.Interlude == null)
-            throw new PlaybackRequestException(PlaybackErrorCodes.NothingToPlay);
+            play = false;
 
         if (session.ActiveId == targetId && session.Live.ContainsKey(targetId))
         {

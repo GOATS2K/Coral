@@ -49,32 +49,59 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(server.waitForExistence(timeout: 10))
         server.tap(); server.typeText(env["CORAL_TEST_SERVER"] ?? "http://localhost:5032")
         app.textFields["username"].tap(); app.textFields["username"].typeText(env["CORAL_TEST_USER"] ?? "tester")
-        typePassword(env["CORAL_TEST_PASSWORD"] ?? "")
-        app.buttons["Sign in"].tap()
-        let hub = app.buttons["Account"].waitForExistence(timeout: 20)
-        if !hub { shot("signin-failed") }
-        XCTAssertTrue(hub, "hub did not appear")
+        // A secure field reads back empty, so a dropped keystroke only shows as the wrong-password error:
+        // on that error, type the password again (fresh simulators drop keys now and then).
+        let hub = app.buttons["Account"]
+        let wrong = app.staticTexts["Username or password is incorrect"]
+        var signedIn = false
+        for _ in 0..<3 where !signedIn {
+            typePassword(env["CORAL_TEST_PASSWORD"] ?? "")
+            app.buttons["Sign in"].tap()
+            signedIn = waitForEither(hub, wrong, timeout: 20) == hub
+        }
+        if !signedIn { shot("signin-failed") }
+        XCTAssertTrue(signedIn, "hub did not appear")
         let notNow = app.buttons["Not Now"]
         if notNow.waitForExistence(timeout: 3) { notNow.tap() }
-        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 20), "library did not load")
-        sleep(2)
+        let loaded = app.staticTexts["Recently added"].waitForExistence(timeout: 20)
+        if !loaded { shot("library-failed") }
+        XCTAssertTrue(loaded, "library did not load")
     }
 
-    /// The first secure-field entry after a simulator boot sometimes drops keystrokes; retry until it sticks.
+    /// Taps the first button with this label that can be tapped. On a fresh simulator the first match is
+    /// sometimes a copy that isn't on screen (hit point {-1,-1}), so `firstMatch.tap()` silently does nothing.
+    func tapButton(_ label: String, timeout: TimeInterval = 10) {
+        let matches = app.buttons.matching(identifier: label)
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            // iOS's "Save Password?" prompt can come up seconds after sign-in and cover everything.
+            if app.buttons["Not Now"].exists { app.buttons["Not Now"].tap() }
+            if let b = matches.allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable }) { b.tap(); return }
+            _ = matches.firstMatch.waitForExistence(timeout: 0.25)
+        } while Date() < deadline
+        shot("no-tappable-" + label)
+        print(app.debugDescription)
+        XCTFail("no tappable \"\(label)\" button")
+    }
+
+    /// Waits until one of two elements exists; returns it, or nil on timeout.
+    func waitForEither(_ a: XCUIElement, _ b: XCUIElement, timeout: TimeInterval) -> XCUIElement? {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if a.exists { return a }
+            if b.exists { return b }
+            _ = a.waitForExistence(timeout: 0.25)
+        }
+        return nil
+    }
+
+    /// Clears the password field and types the password, once the keyboard is up (keys sent before it are dropped).
     func typePassword(_ pw: String) {
         let f = app.secureTextFields["password"]
-        for _ in 0..<3 {
-            f.tap()
-            // Keystrokes sent the moment the field takes focus get dropped, so wait for the keyboard first.
-            sleep(1)
-            // Every try starts from an empty field (iOS also clears a secure field on the first key after refocus),
-            // so a retry never leaves the password typed twice.
-            f.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: pw.count * 2 + 4))
-            f.typeText(pw)
-            guard let v = f.value as? String else { return }
-            if v.count == pw.count { return }
-            sleep(1)
-        }
+        f.tap()
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 5)
+        f.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: pw.count * 2 + 4))
+        f.typeText(pw)
     }
 
     /// A lapsed access token is renewed with the refresh token, without signing out.
@@ -96,8 +123,8 @@ final class CoralUITests: XCTestCase {
         let artist = env["CORAL_TEST_ARTIST"] ?? "Technimatic"
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
         // Search from the Artists tab, open the artist from Top result.
-        app.buttons["Artists"].firstMatch.tap(); sleep(2)
-        app.buttons["Search"].firstMatch.tap()
+        tapButton("Artists"); sleep(2)
+        tapButton("Search")
         let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(artist)
@@ -109,7 +136,7 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Play \(artist)"].firstMatch.exists, "the artist page closed again")
 
         // Play the album, then pick another track while it plays.
-        app.buttons["Search"].firstMatch.tap()
+        tapButton("Search")
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(XCUIKeyboardKey.delete.rawValue.repeated(artist.count + 2) + albumName)
         let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
@@ -143,7 +170,7 @@ final class CoralUITests: XCTestCase {
             b.tap(); sleep(3)
         }
         func back() { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back to'")).firstMatch.tap(); sleep(2) }
-        app.buttons["Playlists"].firstMatch.tap(); sleep(3)
+        tapButton("Playlists"); sleep(3)
         shot("c-tab")
         open("Favourites")
         XCTAssertTrue(app.staticTexts["Favourites"].firstMatch.exists)
@@ -159,7 +186,7 @@ final class CoralUITests: XCTestCase {
         let field = app.textFields.firstMatch
         field.tap(); field.typeText("a"); sleep(1); shot("c-tracks-find")
         back()
-        app.buttons["Home"].firstMatch.tap(); sleep(2)
+        tapButton("Home"); sleep(2)
         let added = app.buttons["home-recently-added"]
         XCTAssertTrue(added.waitForExistence(timeout: 8)); added.tap(); sleep(3)
         XCTAssertTrue(app.staticTexts["Recently added"].firstMatch.exists)
@@ -170,7 +197,7 @@ final class CoralUITests: XCTestCase {
     func testPlayNextUndo() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
-        app.buttons["Search"].firstMatch.tap()
+        tapButton("Search")
         let search = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap(); search.typeText(albumName)
@@ -198,7 +225,7 @@ final class CoralUITests: XCTestCase {
     func testRound68() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
-        app.buttons["Search"].firstMatch.tap()
+        tapButton("Search")
         let search = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap(); search.typeText(albumName)
@@ -226,7 +253,7 @@ final class CoralUITests: XCTestCase {
     func testRound69() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
-        for _ in 0..<3 where !app.textFields["Artists, albums, tracks"].exists { app.buttons["Search"].firstMatch.tap(); sleep(2) }
+        for _ in 0..<3 where !app.textFields["Artists, albums, tracks"].exists { tapButton("Search"); sleep(2) }
         let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(albumName)
@@ -264,7 +291,7 @@ final class CoralUITests: XCTestCase {
     func testRound78() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
-        for _ in 0..<3 where !app.textFields["Artists, albums, tracks"].exists { app.buttons["Search"].firstMatch.tap(); sleep(2) }
+        for _ in 0..<3 where !app.textFields["Artists, albums, tracks"].exists { tapButton("Search"); sleep(2) }
         let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(albumName)
@@ -289,7 +316,7 @@ final class CoralUITests: XCTestCase {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
         let field = app.textFields["Artists, albums, tracks"]
-        for _ in 0..<3 where !field.exists { app.buttons["Search"].firstMatch.tap(); sleep(2) }
+        for _ in 0..<3 where !field.exists { tapButton("Search"); sleep(2) }
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(albumName); sleep(3)
         let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '")).firstMatch
@@ -307,7 +334,7 @@ final class CoralUITests: XCTestCase {
     func testFinding42() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
-        for _ in 0..<3 where !app.textFields["Artists, albums, tracks"].exists { app.buttons["Search"].firstMatch.tap(); sleep(2) }
+        for _ in 0..<3 where !app.textFields["Artists, albums, tracks"].exists { tapButton("Search"); sleep(2) }
         let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(albumName)
@@ -339,7 +366,7 @@ final class CoralUITests: XCTestCase {
     func testRound70() throws {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
-        app.buttons["Search"].firstMatch.tap()
+        tapButton("Search")
         let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(albumName)
@@ -373,7 +400,7 @@ final class CoralUITests: XCTestCase {
     func testRound72() {
         signIn()
         let field = app.textFields["Artists, albums, tracks"]
-        for _ in 0..<3 where !field.exists { app.buttons["Search"].firstMatch.tap(); _ = field.waitForExistence(timeout: 3) }
+        for _ in 0..<3 where !field.exists { tapButton("Search"); _ = field.waitForExistence(timeout: 3) }
         if !field.waitForExistence(timeout: 5) { shot("r72-nofield"); XCTFail("no search field") }
         sleep(1)
         print("R72-PROBE field \(field.frame) cancel \(app.buttons["Cancel"].firstMatch.frame) window \(app.windows.firstMatch.frame)")
@@ -385,7 +412,7 @@ final class CoralUITests: XCTestCase {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
         let field = app.textFields["Artists, albums, tracks"]
-        for _ in 0..<3 where !field.exists { app.buttons["Search"].firstMatch.tap(); _ = field.waitForExistence(timeout: 3) }
+        for _ in 0..<3 where !field.exists { tapButton("Search"); _ = field.waitForExistence(timeout: 3) }
         field.tap(); field.typeText(albumName)
         let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
         XCTAssertTrue(album.waitForExistence(timeout: 10))
@@ -401,7 +428,7 @@ final class CoralUITests: XCTestCase {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
         let field = app.textFields["Artists, albums, tracks"]
-        for _ in 0..<3 where !field.exists { app.buttons["Search"].firstMatch.tap(); _ = field.waitForExistence(timeout: 3) }
+        for _ in 0..<3 where !field.exists { tapButton("Search"); _ = field.waitForExistence(timeout: 3) }
         field.tap(); field.typeText(albumName)
         let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
         XCTAssertTrue(album.waitForExistence(timeout: 10))
@@ -435,7 +462,7 @@ final class CoralUITests: XCTestCase {
     func testRound64() {
         signIn()
         let name = "UI swipe \(Int(Date().timeIntervalSince1970) % 100000)"
-        app.buttons["Playlists"].firstMatch.tap(); sleep(2)
+        tapButton("Playlists"); sleep(2)
         XCTAssertFalse(app.buttons["Edit playlists"].exists, "Edit mode is gone in Round 64")
         app.buttons["New playlist"].firstMatch.tap()
         let field = app.textFields["Playlist name"].firstMatch
@@ -445,7 +472,7 @@ final class CoralUITests: XCTestCase {
         app.buttons["Create"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Add music"].firstMatch.waitForExistence(timeout: 10))
         // Back to the tab's root.
-        app.buttons["Playlists"].firstMatch.tap(); sleep(2)
+        tapButton("Playlists"); sleep(2)
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.swipeLeft(); sleep(1)
@@ -459,7 +486,7 @@ final class CoralUITests: XCTestCase {
 
         // The queue, scrolled.
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
-        app.buttons["Search"].firstMatch.tap()
+        tapButton("Search")
         let search = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap(); search.clearAndType(albumName)
@@ -482,7 +509,7 @@ final class CoralUITests: XCTestCase {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
         func openAlbum() {
-            app.buttons["Search"].firstMatch.tap()
+            tapButton("Search")
             let search = app.textFields["Artists, albums, tracks"]
             XCTAssertTrue(search.waitForExistence(timeout: 5))
             search.tap(); search.clearAndType(albumName)
@@ -525,7 +552,7 @@ final class CoralUITests: XCTestCase {
         let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
         func openAlbum(shotFirst: String? = nil) {
             let field = app.textFields["Artists, albums, tracks"]
-            for _ in 0..<3 where !field.exists { app.buttons["Search"].firstMatch.tap(); sleep(2) }
+            for _ in 0..<3 where !field.exists { tapButton("Search"); sleep(2) }
             XCTAssertTrue(field.waitForExistence(timeout: 5))
             field.tap(); field.clearAndType(albumName)
             let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
@@ -550,12 +577,12 @@ final class CoralUITests: XCTestCase {
         let greyed = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Not downloaded'"))
         XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 20), "no Offline pill")
         shot("r82-home")
-        app.buttons["Albums"].firstMatch.tap(); sleep(2)
+        tapButton("Albums"); sleep(2)
         shot("r82-albums")
         XCTAssertGreaterThan(greyed.count, 0, "nothing greyed on the Albums tab")
-        app.buttons["Artists"].firstMatch.tap(); sleep(2)
+        tapButton("Artists"); sleep(2)
         shot("r82-artists")
-        app.buttons["Playlists"].firstMatch.tap(); sleep(2)
+        tapButton("Playlists"); sleep(2)
         shot("r82-playlists")
         XCTAssertTrue(app.staticTexts["Your playlists"].exists, "offline Playlists hides the library rows")
         XCTAssertTrue(app.buttons["New playlist"].firstMatch.exists, "New playlist is gone offline")
@@ -583,7 +610,7 @@ final class CoralUITests: XCTestCase {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
         let field = app.textFields["Artists, albums, tracks"]
-        app.buttons["Search"].firstMatch.tap()
+        tapButton("Search")
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap(); field.clearAndType(albumName)
         let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
@@ -615,7 +642,7 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Albums"].firstMatch.waitForExistence(timeout: 20), "no tab bar after relaunch")
         func sortButton(_ tab: String) -> XCUIElement { app.buttons["sort-" + tab.lowercased()].firstMatch }
         func filterOn(_ tab: String, shotName: String) {
-            app.buttons[tab].firstMatch.tap()
+            tapButton(tab)
             let sort = sortButton(tab)
             XCTAssertTrue(sort.waitForExistence(timeout: 10), "\(tab) didn't open")
             XCTAssertFalse(sort.label.hasSuffix("Showing downloaded only"), "\(tab) starts filtered")
@@ -634,7 +661,7 @@ final class CoralUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Your playlists"].exists, "Downloaded only still shows the library rows")
         XCTAssertTrue(app.buttons["New playlist"].firstMatch.exists, "New playlist is gone")
 
-        app.buttons["Search"].firstMatch.tap()
+        tapButton("Search")
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap(); field.clearAndType(albumName)
         let toggle = app.buttons["Downloaded only"].firstMatch
@@ -651,7 +678,7 @@ final class CoralUITests: XCTestCase {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
         let name = "UI test \(Int(Date().timeIntervalSince1970) % 100000)"
-        app.buttons["Playlists"].firstMatch.tap(); sleep(2)
+        tapButton("Playlists"); sleep(2)
         shot("pl-tab")
         app.buttons["New playlist"].firstMatch.tap()
         let field = app.textFields["Playlist name"].firstMatch
@@ -663,7 +690,7 @@ final class CoralUITests: XCTestCase {
         shot("pl-empty")
 
         // Add a track from an album's track menu.
-        app.buttons["Search"].firstMatch.tap()
+        tapButton("Search")
         let search = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap(); search.typeText(albumName)
@@ -681,8 +708,8 @@ final class CoralUITests: XCTestCase {
         target.tap(); sleep(2)
 
         // It's in the playlist.
-        app.buttons["Playlists"].firstMatch.tap(); sleep(1)
-        app.buttons["Playlists"].firstMatch.tap(); sleep(2)
+        tapButton("Playlists"); sleep(1)
+        tapButton("Playlists"); sleep(2)
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ", ")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         XCTAssertTrue(row.label.contains("1 track"), "the playlist row says \(row.label)")
@@ -721,7 +748,7 @@ final class CoralUITests: XCTestCase {
     func testFavouriteIsShared() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
-        app.buttons["Search"].firstMatch.tap()
+        tapButton("Search")
         let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(albumName)
@@ -750,7 +777,7 @@ final class CoralUITests: XCTestCase {
     func testShuffleThenAutoplay() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
-        app.buttons["Search"].firstMatch.tap()
+        tapButton("Search")
         let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(albumName)
@@ -780,7 +807,7 @@ final class CoralUITests: XCTestCase {
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
         let last = env["CORAL_TEST_LAST"] ?? "For Your Sampling Pleasure"
         let firstRec = env["CORAL_TEST_REC"] ?? "Youths of Today"
-        app.buttons["Search"].firstMatch.tap()
+        tapButton("Search")
         let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(albumName)
@@ -806,7 +833,7 @@ final class CoralUITests: XCTestCase {
     func testDownloadAlbum() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "A Little While Longer"
-        app.buttons["Search"].firstMatch.tap()
+        tapButton("Search")
         let field = app.textFields["Artists, albums, tracks"]
         if !field.waitForExistence(timeout: 5) { shot("dl-nosearch"); print(app.debugDescription) }
         XCTAssertTrue(field.exists)
@@ -851,7 +878,7 @@ final class CoralUITests: XCTestCase {
         pages.swipeLeft(); sleep(1); shot("02-artists")
         pages.swipeLeft(); sleep(2); shot("03-albums")
         pages.swipeLeft(); sleep(1); shot("04-playlists")
-        app.buttons["Home"].firstMatch.tap(); sleep(1)
+        tapButton("Home"); sleep(1)
 
         // Pull down to search.
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
@@ -960,7 +987,7 @@ extension CoralUITests {
         app.launchEnvironment["CORAL_DEBUG_TOKEN"] = env["CORAL_TEST_TOKEN"] ?? ""
         app.launch()
         XCTAssertTrue(app.buttons["Search"].firstMatch.waitForExistence(timeout: 15))
-        app.buttons["Search"].firstMatch.tap()
+        tapButton("Search")
         let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.typeText("Midnight Marauders")
@@ -1020,7 +1047,7 @@ extension CoralUITests {
         app.buttons[scheme].firstMatch.tap(); sleep(1)
         app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["Done"].firstMatch.tap(); sleep(1)
         shot("\(tag)-home")
-        app.buttons["Search"].firstMatch.tap()
+        tapButton("Search")
         let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(albumName)
@@ -1116,7 +1143,7 @@ extension CoralUITests {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
         app.buttons[scheme].firstMatch.tap(); sleep(1)
         app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["Done"].firstMatch.tap(); sleep(1)
-        app.buttons["Search"].firstMatch.tap()
+        tapButton("Search")
         let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(albumName)
@@ -1170,7 +1197,7 @@ extension CoralUITests {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
         app.buttons[scheme].firstMatch.tap(); sleep(1)
         app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["Done"].firstMatch.tap(); sleep(1)
-        app.buttons["Search"].firstMatch.tap()
+        tapButton("Search")
         let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(albumName)
@@ -1208,7 +1235,7 @@ extension CoralUITests {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
         app.buttons[scheme].firstMatch.tap(); sleep(1)
         app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["Done"].firstMatch.tap(); sleep(1)
-        app.buttons["Search"].firstMatch.tap()
+        tapButton("Search")
         let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(albumName)
@@ -1267,10 +1294,10 @@ extension CoralUITests {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
         app.buttons[scheme].firstMatch.tap(); sleep(1)
         app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["Done"].firstMatch.tap(); sleep(1)
-        app.buttons["Artists"].firstMatch.tap(); sleep(3); shot("\(tag)-artists")
+        tapButton("Artists"); sleep(3); shot("\(tag)-artists")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sort:'")).firstMatch.tap(); sleep(1); shot("\(tag)-artists-sort")
         app.tap(); sleep(1)
-        app.buttons["Albums"].firstMatch.tap(); sleep(3)
+        tapButton("Albums"); sleep(3)
         app.buttons["Grid"].firstMatch.tap(); sleep(2); shot("\(tag)-albums-grid")
         app.buttons["List"].firstMatch.tap(); sleep(2); shot("\(tag)-albums-list")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sort:'")).firstMatch.tap(); sleep(1); shot("\(tag)-albums-sort")
@@ -1342,7 +1369,7 @@ extension CoralUITests {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
         app.buttons[scheme].firstMatch.tap(); sleep(1)
         app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["Done"].firstMatch.tap(); sleep(1)
-        app.buttons["Search"].firstMatch.tap()
+        tapButton("Search")
         let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         sleep(2); shot("\(tag)-recent")

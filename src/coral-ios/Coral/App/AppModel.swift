@@ -212,6 +212,8 @@ final class AppModel {
             }
             server = ""; username = ""
             history = History()
+            // Every test starts with nothing on the phone; the tests that need a download make their own.
+            downloads.removeAll()
         }
         // Simulates a lapsed access token: the next request gets a 401 and has to go through /api/auth/refresh.
         if CommandLine.arguments.contains("-uitest-stale-token"), Keychain.get("token") != nil {

@@ -25,7 +25,7 @@ export interface QueueItem {
 
 /** Where the queue was started from: that page shows Pause on its accent pill while playing (iOS rule). */
 export interface PlaybackContext {
-  kind: 'album' | 'playlist' | 'artist' | 'search' | 'tracks' | 'favourites'
+  kind: 'album' | 'playlist' | 'artist' | 'search' | 'tracks' | 'favourites' | 'discography'
   id: string
 }
 
@@ -55,3 +55,12 @@ export const moreLikeThisAtom = atom<Track[]>([])
 
 /** The sidebar's playlists. */
 export const playlistsAtom = atom<import('../api/client').PlaylistSummary[]>([])
+
+/** Library page settings (sort order, grid or list), kept per page. */
+export type View = 'grid' | 'list'
+export const albumsViewAtom = atomWithStorage<View>('coral.albums.view', 'grid')
+export const albumsSortAtom = atomWithStorage('coral.albums.sort', 'added')
+export const discographyViewAtom = atomWithStorage<View>('coral.discography.view', 'grid')
+export const discographySortAtom = atomWithStorage('coral.discography.sort', 'newest')
+export const artistsSortAtom = atomWithStorage('coral.artists.sort', 'name')
+export const tracksSortAtom = atomWithStorage('coral.tracks.sort', 'title')

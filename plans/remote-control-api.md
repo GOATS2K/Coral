@@ -149,3 +149,18 @@ Server → client:
 ## Not in v1
 
 Group playback (several devices at once), guests or other users' devices, and casting to non-Coral speakers.
+
+## As built (2026-12-04)
+
+- Hub `/hubs/playback` (Coral.Api/RemoteControl): `PlaybackHub`, and `PlaybackCoordinator`, which runs
+  `PlaybackSessions` (Coral.Services/RemoteControl) one call at a time from a Channel and sends each call's
+  messages before the next. State is in memory: a server restart forgets the queue (players re-report).
+- Server -> client method names: `PlaybackHubMethods`. Refusals are hub errors whose message ends in a code:
+  `NoActivePlayer`, `DeviceOffline`, `CannotPlay`, `NothingToPlay`, `NotRegistered`.
+- Commands that carry trackIds reach the player with `tracks` (SimpleTrackDto[], trackIds order, unknown ids left out).
+- Devices: signed-in sessions only, most recently active first, with `lastActiveAt` (the device's last use of the
+  server). `Tablet` isn't produced yet: sign-in doesn't say whether an iOS device is a phone or a tablet.
+- REST: `GET /api/remote/snapshot` (devices, state, queue without a hub connection), `PATCH /api/devices/{id}`
+  `{ name }` (empty: back to the system default), and `GET /api/remote/hub-types`, which only exists to put the
+  hub's types into openapi.json.
+- Native clients pass the access token as `access_token` in the hub URL's query string; web uses its cookie.

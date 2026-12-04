@@ -11,6 +11,9 @@ public interface IDeviceService
     Task<List<DeviceDto>> GetUserDevicesAsync(Guid userId, Guid? currentDeviceId = null);
     Task<bool> DeleteDeviceAsync(Guid userId, Guid deviceId);
 
+    /// <summary>Sets the user's name for a device; null or blank goes back to its own. False if not the user's.</summary>
+    Task<bool> RenameDeviceAsync(Guid userId, Guid deviceId, string? name);
+
     /// <summary>Signs out and removes every device of the user except `currentDeviceId`. Returns how many.</summary>
     Task<int> DeleteOtherDevicesAsync(Guid userId, Guid currentDeviceId);
 }
@@ -40,6 +43,18 @@ public class DeviceService : IDeviceService
             var dto = _mapper.Map<DeviceDto>(d);
             return dto with { IsCurrent = d.Id == currentDeviceId };
         }).ToList();
+    }
+
+    public async Task<bool> RenameDeviceAsync(Guid userId, Guid deviceId, string? name)
+    {
+        var device = await _context.Devices
+            .FirstOrDefaultAsync(d => d.Id == deviceId && d.UserId == userId);
+        if (device == null)
+            return false;
+
+        device.CustomName = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+        await _context.SaveChangesAsync();
+        return true;
     }
 
     public async Task<bool> DeleteDeviceAsync(Guid userId, Guid deviceId)

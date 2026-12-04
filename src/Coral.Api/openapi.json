@@ -2418,6 +2418,37 @@
           }
         }
       },
+      "AudioFormatDto": {
+        "required": [
+          "bitrate",
+          "sampleRate"
+        ],
+        "type": "object",
+        "properties": {
+          "codec": {
+            "type": "string",
+            "nullable": true
+          },
+          "bitDepth": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "sampleRate": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bitrate": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "channels": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        }
+      },
       "AudioMetadata": {
         "required": [
           "bitrate",
@@ -3424,6 +3455,7 @@
           "discNumber",
           "durationInSeconds",
           "favorited",
+          "format",
           "id",
           "title",
           "trackNumber"
@@ -3463,6 +3495,9 @@
           },
           "favorited": {
             "type": "boolean"
+          },
+          "format": {
+            "$ref": "#/components/schemas/AudioFormatDto"
           }
         }
       },
@@ -3600,6 +3635,7 @@
           "discNumber",
           "durationInSeconds",
           "favorited",
+          "format",
           "id",
           "title",
           "trackNumber"
@@ -3643,6 +3679,9 @@
           },
           "favorited": {
             "type": "boolean"
+          },
+          "format": {
+            "$ref": "#/components/schemas/AudioFormatDto"
           }
         }
       },

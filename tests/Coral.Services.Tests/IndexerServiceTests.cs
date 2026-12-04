@@ -298,6 +298,56 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task AudioFormatBackfill_FillsCodecAndFormat_ForFilesIndexedWithoutThem()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var discovery = TestDataRepository.NeptuneDiscovery.LibraryPath;
+        CopyDirectory(discovery, Path.Combine(testFolder.FullName, Path.GetFileName(discovery)));
+
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            LastScan = DateTime.UtcNow,
+            AudioFiles = new List<AudioFile>()
+        };
+        services.TestDatabase.Context.MusicLibraries.Add(library);
+        await services.TestDatabase.Context.SaveChangesAsync();
+        await ScanLibrary(services, library);
+
+        // as an older indexer left it: no codec, and a format without bit depth
+        var context = services.TestDatabase.Context;
+        var stale = new AudioMetadata { Id = Guid.NewGuid(), Codec = "FLAC", Bitrate = 1, SampleRate = 1, CreatedAt = DateTime.UtcNow };
+        context.AudioMetadata.Add(stale);
+        var files = await context.AudioFiles.Where(af => af.Library.Id == library.Id).ToListAsync();
+        foreach (var file in files)
+        {
+            file.Codec = null;
+            file.AudioMetadataId = stale.Id;
+        }
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        var backfill = new AudioFormatBackfill(context, Substitute.For<ILogger<AudioFormatBackfill>>());
+        var filled = await backfill.Run(CancellationToken.None);
+        var again = await backfill.Run(CancellationToken.None);
+
+        Assert.Equal(files.Count, filled);
+        Assert.Equal(0, again);
+        var refreshed = await context.AudioFiles.AsNoTracking()
+            .Include(af => af.AudioMetadata)
+            .Where(af => af.Library.Id == library.Id)
+            .ToListAsync();
+        Assert.All(refreshed, af =>
+        {
+            Assert.Equal("flac", af.Codec);
+            Assert.NotEqual(stale.Id, af.AudioMetadataId);
+            Assert.NotNull(af.AudioMetadata.BitDepth);
+            Assert.True(af.AudioMetadata.SampleRate >= 44100);
+        });
+    }
+
+    [Fact]
     public async Task ScanLibrary_ModifyAlbumAndGenreTagsBeforeRescan_PicksUpChanges()
     {
         var services = CreateServices();

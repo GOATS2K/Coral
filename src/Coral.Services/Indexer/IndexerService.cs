@@ -208,7 +208,7 @@ public class IndexerService : IIndexerService
 
         // Get or create audio metadata (cached automatically)
         var audioMetadata = await _context.AudioMetadata.GetOrAddBulk(
-            am => new {am.Codec, am.Bitrate, am.SampleRate},
+            am => new {am.Codec, am.Bitrate, am.SampleRate, am.BitDepth, am.Channels},
             () => new AudioMetadata
             {
                 Id = Guid.NewGuid(),

@@ -119,6 +119,12 @@ final class Accent {
     func hsl(_ saturation: Double, _ lightness: Double) -> Color {
         Color(UIColor(hue: colors.hue, saturation: saturation, lightness: lightness))
     }
+    /// Accent text over washes and glass (See all, the playing title): hsl(hue 85% 78%) on dark, for ≥4.7:1
+    /// even on a bright wash; the accent on light.
+    var litText: Color {
+        let c = colors
+        return Color(UIColor { $0.userInterfaceStyle == .light ? c.accent(light: true) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.78) })
+    }
     var coralGlow: Color { let c = colors; return Color(UIColor { c.accentGlow(light: $0.userInterfaceStyle == .light) }) }
     /// The accent on the round 17 album, artist and discography pages: hsl(h 85% L).
     var pageCoral: Color { let c = colors; return Color(UIColor { c.accent(light: $0.userInterfaceStyle == .light, page: true) }) }

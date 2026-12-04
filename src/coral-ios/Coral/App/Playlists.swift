@@ -56,7 +56,14 @@ final class Playlists {
     }
 
     func add(_ tracks: [Track], to id: String) async {
-        await change(id) { try await $0.addPlaylistTracks(path: .init(playlistId: id), body: .json(.init(trackIds: tracks.map(\.id)))).ok.body.json }
+        _ = await change(id) { try await $0.addPlaylistTracks(path: .init(playlistId: id), body: .json(.init(trackIds: tracks.map(\.id)))).ok.body.json }
+    }
+
+    /// Undo of "Added to <playlist>": takes out the newest entry of that track.
+    func undoAdd(_ a: PlaylistAdd) async {
+        if details[a.playlistId] == nil { await open(a.playlistId) }
+        guard let e = details[a.playlistId]?.tracks.filter({ $0.track.id == a.trackId }).max(by: { $0.position < $1.position }) else { return }
+        await remove(e, from: a.playlistId)
     }
 
     func remove(_ entry: PlaylistTrack, from id: String) async {
@@ -117,6 +124,13 @@ struct QueueNotice: Equatable, Identifiable {
     var text: String
     /// The queue item Undo removes.
     var undo: UUID?
+    /// Or the playlist a track was just added to (R59AddedToPlaylist): Undo removes it again.
+    var undoPlaylist: PlaylistAdd?
+}
+
+struct PlaylistAdd: Equatable {
+    let playlistId: String
+    let trackId: String
 }
 
 /// A short notice over the page (R24AlbumOfflineTap): an icon, a line and a smaller line. It goes after a few seconds.

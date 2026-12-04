@@ -191,3 +191,7 @@ These apply to web and desktop. Where a board still shows the old text, the ruli
 - **Track change (iOS R78):** applies to the Now playing panel and the full Now playing view. The cover crossfades over 240 ms ease-out; title and artist go out in 120 ms and come in over 180 ms; the Wash and accent move over 400 ms ease-in-out; Up next overlaps the change. This applies to Next, Previous, autoplay and More like this clicks. With reduced motion, everything swaps instantly.
 - **Album genre (finding 39):** until every server splits genre tags, cut each track's genre at the first ";", "/" or ",", trim it, then count. Travel Light reads "Dancehall · 2018 · …".
 - **Previous (finding 42):** Previous restarts the track only after it has really played 3 s since the change. Ignore a late position report from the track before, otherwise Previous restarts the new track instead of going back.
+
+### iOS Round 82: offline shows downloads only (2026-12-04)
+
+This doesn't apply yet, because neither web nor desktop has Downloads, so there's nothing to show offline. The W6 "Can't reach the server" card stays. If desktop gains Downloads, adopt R82 as it is: lists show downloaded items only (hidden, not dimmed); albums read "<year> · N of M tracks downloaded"; Search shows an Offline pill and "Searching your downloads"; More like this and Sonically similar hide; anything not downloaded opens "This album isn't downloaded. It opens when Coral can reach <server> again." with Downloads and Try again; lists refill in place on reconnect.

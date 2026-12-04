@@ -47,6 +47,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
                 break;
             case nameof(Player.Error):
                 OnPropertyChanged(nameof(Error));
+                OnPropertyChanged(nameof(HasError));
                 break;
             case nameof(Player.ShownRecommendations):
             case nameof(Player.CanShowMore):
@@ -65,7 +66,9 @@ public sealed partial class NowPlayingViewModel : ObservableObject
     public Uri? Cover => Track is { } t ? _shell.AlbumArt(t.Album.Id, "Medium") : null;
     public Uri? LargeCover => Track is { } t ? _shell.AlbumArt(t.Album.Id, "Original") : null;
     public bool IsPlaying => !Player.Paused;
+    /// <summary>W6: replaces the artist line, in the error colour, until the player skips on.</summary>
     public string? Error => Player.Error;
+    public bool HasError => Player.Error is not null;
 
     [ObservableProperty] private bool _favorited;
 

@@ -24,6 +24,8 @@ public sealed partial class CardSection(string title, IReadOnlyList<CardViewMode
 /// <summary>W1 Home: Recently added, Most played, New to you, Playlists. Empty sections are hidden.</summary>
 public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
+    public override string Heading => "Home";
+    public override string? LoadingText => "Loading your library…";
     public override NavSection Section => NavSection.Home;
     public ObservableCollection<CardSection> Sections { get; } = [];
 
@@ -65,6 +67,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
 /// <summary>W1 Album: Wash header, tracks, Sonically similar, More by.</summary>
 public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : PageViewModel(shell)
 {
+    public override bool HasSkeleton => true;
     public override NavSection Section => NavSection.Albums;
     public override Uri? LightingCover => Shell.AlbumArt(Id, "Medium");
 
@@ -87,7 +90,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
     {
         var album = await Api.Album(Id);
         Album = album;
-        Favorited = album.Favorited;
+        Favorited = Shell.IsFavourite(Id, album.Favorited);
         Details = DetailsLine(album);
         var tracks = album.Tracks.OrderBy(t => t.DiscNumber).ThenBy(t => t.TrackNumber).ToList();
         var compilation = album.Type == AlbumType.Compilation;
@@ -178,15 +181,16 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
     {
         var want = !Favorited;
         Favorited = want;
+        Shell.NoteFavourite(Id, want);
         try { await Api.SetFavoriteAlbum(Id, want); }
-        catch (CoralApiException) { Favorited = !want; }
+        catch (CoralApiException e) { Favorited = !want; Shell.NoteFavourite(Id, !want); Shell.Failed(e); }
     }
 
+    /// <summary>The artist line: one artist opens; 2+ album artists open the W4 chooser; compilations don't link.</summary>
     [RelayCommand]
     private void OpenArtist()
     {
-        // Compilations, and 2+ artists (the desktop chooser isn't designed yet), don't open an artist.
-        if (Album is { Type: not AlbumType.Compilation, Artists.Count: 1 } a) Shell.OpenArtist(a.Artists[0].Id, a.Artists[0].Name);
+        if (Album is { Type: not AlbumType.Compilation } a) Shell.ChooseArtist(a.Artists);
     }
 
     public override void PlayerChanged()
@@ -202,6 +206,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
 /// <summary>W1 Artist: person-glyph tile, Releases, Your most played (two columns), Appears on.</summary>
 public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, string name) : PageViewModel(shell)
 {
+    public override bool HasSkeleton => true;
     public override NavSection Section => NavSection.Artists;
     public Guid Id { get; } = id;
     [ObservableProperty] private string _name = name;
@@ -219,7 +224,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
         var artist = await Api.Artist(Id);
         _artist = artist;
         Name = artist.Name;
-        Favorited = artist.Favorited;
+        Favorited = Shell.IsFavourite(Id, artist.Favorited);
         var releases = artist.Releases.OrderByDescending(r => r.ReleaseYear).Take(6).Select(r => Shell.AlbumCard(r, r.TypeAndYear())).ToList();
         if (releases.Count > 0) Releases.Add(new CardSection("Releases", releases, "See discography", () => Shell.OpenDiscography(Id, Name)));
         var appears = artist.FeaturedIn.Concat(artist.RemixerIn).Concat(artist.InCompilation)
@@ -268,8 +273,9 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     {
         var want = !Favorited;
         Favorited = want;
+        Shell.NoteFavourite(Id, want);
         try { await Api.SetFavoriteArtist(Id, want); }
-        catch (CoralApiException) { Favorited = !want; }
+        catch (CoralApiException e) { Favorited = !want; Shell.NoteFavourite(Id, !want); Shell.Failed(e); }
     }
 
     public override void PlayerChanged()
@@ -295,13 +301,39 @@ public sealed partial class LibraryCard(string title, string? detail, string ico
 /// <summary>W1 Playlists: Favourites / Recently played / Tracks cards, then Your playlists.</summary>
 public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
+    public override string Heading => "Playlists";
     public override NavSection Section => NavSection.Playlists;
     public override bool HasWash => false;
     public ObservableCollection<LibraryCard> Library { get; } = [];
     public ObservableCollection<CardViewModel> Playlists { get; } = [];
+    private IReadOnlyList<PlaylistSummaryDto> _playlists = [];
+
+    /// <summary>W5: the sort menu (Recently changed, Recently added, Name) and the "New playlist" pill.</summary>
+    public override IReadOnlyList<string> SortOrders => ["Recently changed", "Recently added", "Name"];
+    public override bool HasNewPlaylist => true;
+
+    public override void Resort()
+    {
+        IEnumerable<PlaylistSummaryDto> sorted = CurrentSort switch
+        {
+            "Recently added" => _playlists.OrderByDescending(p => p.CreatedAt),
+            "Name" => _playlists.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase),
+            _ => _playlists.OrderByDescending(p => p.UpdatedAt),
+        };
+        Playlists.Clear();
+        foreach (var p in sorted)
+        {
+            var playlist = p;
+            Playlists.Add(new CardViewModel(p.Name, ModelExtensions.Count(p.TrackCount, "track"), null, Shell.Mosaic(p.Artworks), () => Shell.OpenPlaylist(playlist.Id, playlist.Name))
+            {
+                Target = new PlaylistTarget(p.Id, p.Name),
+            });
+        }
+    }
 
     protected override async Task Load()
     {
+        Library.Clear();
         var summary = Api.FavoritesSummary();
         var playlists = Api.Playlists();
         var tracks = Api.Search("", SearchType.Tracks, 1);
@@ -315,11 +347,8 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
         try { total = (await tracks).TotalTracks; }
         catch (CoralApiException) { }
         Library.Add(new LibraryCard("Tracks", total is { } n ? ModelExtensions.Count(n, "track") : null, Theme.Icons.Note, false, () => Shell.GoTracksCommand.Execute(null)));
-        foreach (var p in playlists.Result)
-        {
-            var playlist = p;
-            Playlists.Add(new CardViewModel(p.Name, ModelExtensions.Count(p.TrackCount, "track"), null, Shell.Mosaic(p.Artworks), () => Shell.OpenPlaylist(playlist.Id, playlist.Name)));
-        }
+        _playlists = playlists.Result;
+        Resort();
     }
 }
 
@@ -404,7 +433,11 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
             foreach (var a in r.Artists)
             {
                 var artist = a;
-                Artists.Add(new CardViewModel(a.Name, "Artist", null, null, () => Shell.OpenArtist(artist.Id, artist.Name)) { IsPerson = true });
+                Artists.Add(new CardViewModel(a.Name, "Artist", null, null, () => Shell.OpenArtist(artist.Id, artist.Name))
+                {
+                    IsPerson = true,
+                    Target = new ArtistTarget(artist.Id, artist.Name),
+                });
             }
             PlayerChanged();
             Visibility();
@@ -451,6 +484,7 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
 /// <summary>W1 Queue: 2×2 mosaic header, Pause / Shuffle / Clear, the whole user queue with drag handles.</summary>
 public sealed partial class QueuePageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
+    public override string Heading => "Queue";
     public ObservableCollection<TrackRowViewModel> Rows { get; } = [];
     public IReadOnlyList<Uri> Mosaic { get; private set; } = [];
     public string Details { get; private set; } = "";

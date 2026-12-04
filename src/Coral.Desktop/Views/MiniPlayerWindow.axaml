@@ -35,7 +35,8 @@
         </Button>
         <StackPanel Margin="0,0,8,0">
           <TextBlock Classes="t15 b" Text="{Binding Title}" />
-          <TextBlock Classes="t13" Text="{Binding Artist}" Foreground="{DynamicResource Now.Secondary}" />
+          <TextBlock Classes="t13" Text="{Binding Artist}" Foreground="{DynamicResource Now.Secondary}" IsVisible="{Binding !HasError}" />
+          <TextBlock Classes="t13" Text="{Binding Error}" Foreground="{DynamicResource Error}" IsVisible="{Binding HasError}" TextTrimming="CharacterEllipsis" />
         </StackPanel>
       </DockPanel>
       <c:Bar Height="12" Margin="0,4,0,0" Value="{Binding Progress}" Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Now.AccentFill}" />

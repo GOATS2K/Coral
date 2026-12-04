@@ -1,0 +1,91 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.ModalLayer"
+             x:DataType="vm:ShellViewModel">
+  <!-- W4 artist chooser and W5 dialogs: a scrim over the whole window (a click on it closes), the dialog near the top. -->
+  <Panel IsVisible="{Binding Modal, Converter={x:Static ObjectConverters.IsNotNull}}">
+    <Border Name="Scrim" Background="{DynamicResource Scrim}" />
+    <ContentControl Name="Dialog" Content="{Binding Modal}" HorizontalAlignment="Center" VerticalAlignment="Top">
+      <ContentControl.DataTemplates>
+        <!-- 400px, r16, "Artists" 22/700 with a 32px close circle; 60px rows (40px person tile, name 17, chevron). -->
+        <DataTemplate DataType="vm:ArtistChooserViewModel">
+          <Border Classes="dialog" Width="400" Margin="0,250,0,0" Padding="12,16,12,12">
+            <StackPanel>
+              <DockPanel Margin="12,0,4,8">
+                <Button DockPanel.Dock="Right" Classes="plain closeCircle" ToolTip.Tip="Close"
+                        Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}">
+                  <c:Icon Data="{x:Static t:Icons.Close}" Size="16" />
+                </Button>
+                <TextBlock Classes="h2" Text="Artists" VerticalAlignment="Center" />
+              </DockPanel>
+              <ItemsControl ItemsSource="{Binding Artists}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="vm:ChooserArtist">
+                    <Button Classes="plain chooserRow" Command="{Binding OpenCommand}">
+                      <DockPanel>
+                        <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="6" Background="{DynamicResource DialogTile}" Margin="0,0,14,0">
+                          <c:Icon Data="{x:Static t:Icons.Person}" Size="18" StrokeWidth="1.5" Foreground="{DynamicResource Secondary}" />
+                        </Border>
+                        <Border BorderBrush="{DynamicResource Hairline}" Classes="sep">
+                          <DockPanel>
+                            <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="18" Foreground="{DynamicResource Secondary}" />
+                            <TextBlock Text="{Binding Name}" FontSize="17" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                          </DockPanel>
+                        </Border>
+                      </DockPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+
+        <!-- W5 New playlist / Rename: 420px, padding 24, title 22/700, a 72px tile next to the 44px field. -->
+        <DataTemplate DataType="vm:PlaylistNameDialog">
+          <Border Classes="dialog" Width="420" Margin="0,260,0,0" Padding="24">
+            <StackPanel>
+              <TextBlock Classes="h2" Text="{Binding Title}" Margin="0,0,0,16" />
+              <DockPanel>
+                <Panel DockPanel.Dock="Left" Width="72" Height="72" Margin="0,0,16,0">
+                  <Border CornerRadius="8" Background="{DynamicResource DialogTile}" IsVisible="{Binding !HasMosaic}">
+                    <c:Icon Data="{x:Static t:Icons.Note}" Size="28" Foreground="{DynamicResource Secondary}" />
+                  </Border>
+                  <c:Cover Sources="{Binding Mosaic}" Radius="8" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" IsVisible="{Binding HasMosaic}" />
+                </Panel>
+                <TextBox Classes="field" Text="{Binding Name}" Watermark="Playlist name" VerticalAlignment="Center" />
+              </DockPanel>
+              <TextBlock Classes="t13" Foreground="{DynamicResource Error}" Text="{Binding Error}" Margin="0,12,0,0"
+                         IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" Margin="0,24,0,0">
+                <Button Classes="plain dlgButton cancel" Content="Cancel"
+                        Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+                <Button Classes="plain dlgButton primary" Content="{Binding ConfirmLabel}" Command="{Binding ConfirmCommand}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+
+        <!-- W5 Delete: title, a 15px secondary body, Cancel and the destructive button. -->
+        <DataTemplate DataType="vm:ConfirmDialog">
+          <Border Classes="dialog" Width="420" Margin="0,260,0,0" Padding="24">
+            <StackPanel>
+              <TextBlock Classes="h2" Text="{Binding Title}" Margin="0,0,0,16" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Body}" FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" />
+              <TextBlock Classes="t13" Foreground="{DynamicResource Error}" Text="{Binding Error}" Margin="0,12,0,0"
+                         IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" Margin="0,24,0,0">
+                <Button Classes="plain dlgButton cancel" Content="Cancel"
+                        Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+                <Button Classes="plain dlgButton destructive" Content="{Binding ConfirmLabel}" Command="{Binding ConfirmCommand}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+      </ContentControl.DataTemplates>
+    </ContentControl>
+  </Panel>
+</UserControl>

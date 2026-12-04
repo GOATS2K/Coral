@@ -41,6 +41,7 @@
                 <c:Icon Data="{x:Static t:Icons.Heart}" Filled="True" Size="18" IsVisible="{Binding Favorited}" Foreground="{DynamicResource Page.AccentText}" />
               </Panel>
             </Button>
+            <Button Classes="plain ib glass circle40 more" ToolTip.Tip="More"><c:Icon Data="{x:Static t:Icons.More}" Size="18" /></Button>
           </StackPanel>
         </StackPanel>
       </DockPanel>
@@ -63,6 +64,7 @@
                   <TextBlock Classes="t13 pageDim" Text="{Binding Subtitle}" IsVisible="{Binding HasSubtitle}" />
                 </StackPanel>
                 <TextBlock Grid.Column="2" Classes="num t13 pageDim" Text="{Binding Duration}" VerticalAlignment="Center" />
+                <Button Classes="plain more hoverOnly" ToolTip.Tip="More"><c:Icon Data="{x:Static t:Icons.More}" Size="18" /></Button>
               </Grid>
             </Button>
           </DataTemplate>

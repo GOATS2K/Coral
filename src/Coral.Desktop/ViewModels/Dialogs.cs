@@ -1,0 +1,110 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Coral.Desktop.Api;
+
+namespace Coral.Desktop.ViewModels;
+
+/// <summary>
+/// W5 New playlist / Rename playlist: a 420px dialog with a 72px tile (note glyph, or the playlist's mosaic) next to
+/// the "Playlist name" field. The primary button stays disabled until the name has text.
+/// </summary>
+public sealed partial class PlaylistNameDialog(string title, string confirmLabel, string name, IReadOnlyList<Uri>? mosaic, Func<string, Task> confirm)
+    : ObservableObject
+{
+    public string Title { get; } = title;
+    public string ConfirmLabel { get; } = confirmLabel;
+    public IReadOnlyList<Uri>? Mosaic { get; } = mosaic;
+    public bool HasMosaic => Mosaic is { Count: > 0 };
+
+    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(ConfirmCommand))] private string _name = name;
+    [ObservableProperty] private string? _error;
+
+    private bool CanConfirm() => !string.IsNullOrWhiteSpace(Name);
+
+    [RelayCommand(CanExecute = nameof(CanConfirm))]
+    private async Task Confirm()
+    {
+        Error = null;
+        try
+        {
+            await confirm(Name.Trim());
+        }
+        catch (CoralApiException e)
+        {
+            Error = e.Message;
+        }
+    }
+}
+
+/// <summary>W5 Delete: "Delete &lt;name&gt;?", the iOS body, Cancel and a destructive button.</summary>
+public sealed partial class ConfirmDialog(string title, string body, string confirmLabel, Func<Task> confirm) : ObservableObject
+{
+    public string Title { get; } = title;
+    public string Body { get; } = body;
+    public string ConfirmLabel { get; } = confirmLabel;
+
+    [ObservableProperty] private string? _error;
+
+    [RelayCommand]
+    private async Task Confirm()
+    {
+        Error = null;
+        try
+        {
+            await confirm();
+        }
+        catch (CoralApiException e)
+        {
+            Error = e.Message;
+        }
+    }
+}
+
+public sealed partial class ShellViewModel
+{
+    /// <summary>Playlists' "New playlist" pill: create, then open the new playlist.</summary>
+    [RelayCommand]
+    private void NewPlaylist() =>
+        Modal = new PlaylistNameDialog("New playlist", "Create", "", null, async name =>
+        {
+            var p = await Api!.CreatePlaylist(name, null);
+            Modal = null;
+            await LoadSidebar();
+            OpenPlaylist(p.Id, p.Name);
+        });
+
+    /// <summary>Add to playlist › New playlist: the tracks go into it and the toast says so.</summary>
+    private async Task NewPlaylistWith(Func<Task<IReadOnlyList<SimpleTrackDto>>> tracks)
+    {
+        await Task.CompletedTask;
+        Modal = new PlaylistNameDialog("New playlist", "Create", "", null, async name =>
+        {
+            var list = await tracks();
+            var p = await Api!.CreatePlaylist(name, list.Select(t => t.Id).ToList());
+            Modal = null;
+            await LoadSidebar();
+            ShowToast(new ToastViewModel(list.Count > 0 ? AlbumArt(list[0].Album.Id) : null, $"Added to {p.Name}", null));
+        });
+    }
+
+    private async Task OpenRename(Guid id) => await Guarded(async () =>
+    {
+        var p = await Api!.Playlist(id);
+        Modal = new PlaylistNameDialog("Rename playlist", "Save", p.Name, Mosaic(p.Artworks), async name =>
+        {
+            await Api!.RenamePlaylist(id, name);
+            Modal = null;
+            await LoadSidebar();
+            if (CurrentPage is PlaylistPageViewModel page && page.Id == id) page.Title = name;
+        });
+    });
+
+    private void OpenDelete(Guid id, string name) =>
+        Modal = new ConfirmDialog($"Delete {name}?", $"Deletes {name} on every device. The tracks stay in your library.", "Delete playlist", async () =>
+        {
+            await Api!.DeletePlaylist(id);
+            Modal = null;
+            await LoadSidebar();
+            GoPlaylists();
+        });
+}

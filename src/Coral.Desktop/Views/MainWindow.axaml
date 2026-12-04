@@ -25,6 +25,11 @@
     <DataTemplate DataType="vm:ArtistsPageViewModel"><v:ArtistsView /></DataTemplate>
     <DataTemplate DataType="vm:AlbumsPageViewModel"><v:AlbumsView /></DataTemplate>
     <DataTemplate DataType="vm:DiscographyPageViewModel"><v:DiscographyView /></DataTemplate>
+    <DataTemplate DataType="vm:SettingsPageViewModel"><v:SettingsView /></DataTemplate>
+    <DataTemplate DataType="vm:AccountPageViewModel"><v:AccountView /></DataTemplate>
+    <DataTemplate DataType="vm:SessionsPageViewModel"><v:SessionsView /></DataTemplate>
+    <DataTemplate DataType="vm:MusicFoldersPageViewModel"><v:MusicFoldersView /></DataTemplate>
+    <DataTemplate DataType="vm:SoundAnalysisPageViewModel"><v:SoundAnalysisView /></DataTemplate>
   </Window.DataTemplates>
 
   <Panel>
@@ -78,7 +83,8 @@
             <Border DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="14" Background="{DynamicResource AvatarFill}">
               <TextBlock Text="{Binding Initial}" Foreground="{DynamicResource AvatarText}" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
-            <Button DockPanel.Dock="Right" Classes="plain ib dim" ToolTip.Tip="Settings" IsEnabled="False">
+            <Button DockPanel.Dock="Right" Classes="plain ib dim" ToolTip.Tip="Settings" Command="{Binding GoSettingsCommand}"
+                    Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Settings}}">
               <c:Icon Data="{x:Static t:Icons.Settings}" Size="20" />
             </Button>
             <TextBlock Text="{Binding Username}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
@@ -127,7 +133,28 @@
         </Panel>
         <c:DotGrid DotA="{DynamicResource DotA}" DotB="{DynamicResource DotB}" Opacity="{DynamicResource DotOpacity}" />
         <ScrollViewer Name="Scroller" HorizontalScrollBarVisibility="Disabled">
-          <ContentControl Content="{Binding CurrentPage}" Margin="0,64,0,0" />
+          <StackPanel Margin="0,64,0,0">
+            <!-- W6: the server stopped answering mid-session. Goes away by itself on reconnect. -->
+            <Border Classes="offline" Margin="32,0,32,28" IsVisible="{Binding Offline}">
+              <DockPanel>
+                <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Warning}" Size="22" Foreground="{DynamicResource Error}" Margin="0,0,14,0" />
+                <Button DockPanel.Dock="Right" Classes="plain dlgButton" Command="{Binding RetryOfflineCommand}">
+                  <Panel>
+                    <TextBlock Text="Try again" IsVisible="{Binding !Retrying}" />
+                    <TextBlock Text="Trying…" IsVisible="{Binding Retrying}" />
+                  </Panel>
+                </Button>
+                <TextBlock FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0">
+                  <Run Text="{Binding OfflineTitle}" FontWeight="SemiBold" />
+                  <Run Text="What’s already loaded keeps playing, and Coral reconnects on its own." Foreground="{DynamicResource Secondary}" />
+                </TextBlock>
+              </DockPanel>
+            </Border>
+            <Panel>
+              <ContentControl Content="{Binding CurrentPage}" IsVisible="{Binding CurrentPage.ShowContent, FallbackValue=True}" />
+              <v:PageStateView DataContext="{Binding CurrentPage}" IsVisible="{Binding !ShowContent, FallbackValue=False}" />
+            </Panel>
+          </StackPanel>
         </ScrollViewer>
         <Border Name="TopBar" Height="64" VerticalAlignment="Top" Padding="24,0,32,0" Background="Transparent" BorderBrush="{DynamicResource Hairline}">
           <DockPanel>
@@ -143,24 +170,6 @@
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
               <Button Name="SortButton" Classes="plain ib glass" ToolTip.Tip="Sort" IsVisible="{Binding CurrentPage.HasSort, FallbackValue=False}">
                 <c:Icon Data="{x:Static t:Icons.Sort}" Size="18" />
-                <Button.Flyout>
-                  <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="menu">
-                    <ItemsControl ItemsSource="{Binding CurrentPage.SortChoices, FallbackValue={x:Null}}">
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate DataType="vm:SortChoice">
-                          <Border BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1">
-                            <Button Classes="plain menuItem" HorizontalAlignment="Stretch" Command="{Binding PickCommand}">
-                              <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Panel Width="18"><c:Icon Data="{x:Static t:Icons.Check}" Size="18" IsVisible="{Binding IsSelected}" /></Panel>
-                                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-                              </StackPanel>
-                            </Button>
-                          </Border>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                  </Flyout>
-                </Button.Flyout>
               </Button>
               <Border Background="{DynamicResource SegTrack}" CornerRadius="20" Padding="2" IsVisible="{Binding CurrentPage.HasViewSwitch, FallbackValue=False}">
                 <StackPanel Orientation="Horizontal">
@@ -172,9 +181,25 @@
                   </Button>
                 </StackPanel>
               </Border>
+              <Button Classes="plain pill" Height="36" Padding="14,0,18,0" Command="{Binding NewPlaylistCommand}" IsVisible="{Binding CurrentPage.HasNewPlaylist, FallbackValue=False}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <c:Icon Data="{x:Static t:Icons.Plus}" Size="18" StrokeWidth="2" />
+                  <TextBlock Text="New playlist" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
             </StackPanel>
             <Panel Name="DragArea" Background="Transparent" />
           </DockPanel>
+        </Border>
+
+        <!-- W4 toast: centred over the content, 20px above the player bar; 4 seconds, longer while hovered. -->
+        <Border Name="ToastPill" Classes="toast" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,20"
+                IsVisible="{Binding Toast, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <c:Cover Width="30" Height="30" Radius="5" Source="{Binding Toast.Cover, FallbackValue={x:Null}}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" />
+            <TextBlock Text="{Binding Toast.Text, FallbackValue=''}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,4,0" />
+            <Button Classes="plain undo" Content="Undo" Command="{Binding UndoToastCommand}" IsVisible="{Binding Toast.HasUndo, FallbackValue=False}" />
+          </StackPanel>
         </Border>
       </Panel>
 
@@ -186,6 +211,9 @@
       <!-- Hidden until something has been queued; then the content gives up 88px for good. -->
       <v:PlayerBar Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Height="88" IsVisible="{Binding NowPlaying.ShowsBar}" />
     </Grid>
+
+    <!-- W4 artist chooser and W5 dialogs over everything. -->
+    <v:ModalLayer IsVisible="{Binding IsSignedIn}" />
 
     <!-- Signed out: Round W2 sign-in inside the window chrome. -->
     <v:SignInView DataContext="{Binding SignIn}" IsVisible="{Binding !$parent[Window].((vm:ShellViewModel)DataContext).IsSignedIn}" />

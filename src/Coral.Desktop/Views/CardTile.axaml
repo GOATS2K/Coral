@@ -11,6 +11,7 @@
     <StackPanel>
       <c:Square>
         <Panel>
+          <Border Classes="ring" CornerRadius="11" Margin="-4" BorderThickness="2" BorderBrush="{DynamicResource Text}" />
           <c:Cover Source="{Binding Cover}" Sources="{Binding Mosaic}" Radius="8" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" IsVisible="{Binding !IsPerson}" />
           <Border CornerRadius="8" Background="{DynamicResource Tile}" IsVisible="{Binding IsPerson}">
             <c:Icon Data="{x:Static t:Icons.Person}" Size="64" StrokeWidth="1.25" Foreground="{DynamicResource Secondary}" />

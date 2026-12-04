@@ -28,7 +28,22 @@
           <!-- W3 top-bar controls: view switch track and lit button; the sort menu's panel. -->
           <SolidColorBrush x:Key="SegTrack" Color="#0AFFFFFF" />
           <SolidColorBrush x:Key="SegOn" Color="#21FFFFFF" />
-          <SolidColorBrush x:Key="MenuBg" Color="#F2262C34" />
+          <!-- W4 menus: rgba(30,35,43,.88) with blur 30 on the web; Avalonia has no backdrop blur in popups, so a
+               little more opaque. -->
+          <SolidColorBrush x:Key="MenuBg" Color="#1E232B" />
+          <SolidColorBrush x:Key="MenuEdge" Color="#1FFFFFFF" />
+          <BoxShadows x:Key="MenuShadow">0 16 48 0 #80000000, 0 2 8 0 #4D000000</BoxShadows>
+          <BoxShadows x:Key="ToastShadow">0 12 36 0 #73000000</BoxShadows>
+          <!-- W4/W5 dialogs: #1B2027 over a .55 black scrim; the brand (hue 5) fills the primary button. -->
+          <SolidColorBrush x:Key="DialogBg" Color="#1B2027" />
+          <SolidColorBrush x:Key="Scrim" Color="#8C000000" />
+          <BoxShadows x:Key="DialogShadow">0 24 72 0 #99000000</BoxShadows>
+          <SolidColorBrush x:Key="BrandFill" Color="#F26B5F" />
+          <SolidColorBrush x:Key="OnBrand" Color="#10141A" />
+          <SolidColorBrush x:Key="BrandRing" Color="#F9BEB8" />
+          <SolidColorBrush x:Key="OnError" Color="#10141A" />
+          <SolidColorBrush x:Key="FieldBg" Color="#0FFFFFFF" />
+          <SolidColorBrush x:Key="DialogTile" Color="#14FFFFFF" />
           <SolidColorBrush x:Key="AvatarText" Color="#10141A" />
           <SolidColorBrush x:Key="Error" Color="#FF8A80" />
           <SolidColorBrush x:Key="FieldGroup" Color="#0DFFFFFF" />
@@ -40,6 +55,8 @@
           <x:Double x:Key="DotOpacity">0.3</x:Double>
           <SolidColorBrush x:Key="CaptionHover" Color="#1AFFFFFF" />
           <SolidColorBrush x:Key="DisabledText" Color="#61EEF2F6" />
+          <SolidColorBrush x:Key="Skeleton" Color="#0FFFFFFF" />
+          <SolidColorBrush x:Key="IllustrationTile" Color="#2A313A" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="Ground" Color="#E3E9EF" />
@@ -60,7 +77,19 @@
           <SolidColorBrush x:Key="AvatarFill" Color="#7C403C" />
           <SolidColorBrush x:Key="SegTrack" Color="#0A111821" />
           <SolidColorBrush x:Key="SegOn" Color="#12111821" />
-          <SolidColorBrush x:Key="MenuBg" Color="#F7F6F8FA" />
+          <SolidColorBrush x:Key="MenuBg" Color="#F6F8FA" />
+          <SolidColorBrush x:Key="MenuEdge" Color="#1F111821" />
+          <BoxShadows x:Key="MenuShadow">0 12 40 0 #2E111821, 0 2 6 0 #14111821</BoxShadows>
+          <BoxShadows x:Key="ToastShadow">0 10 30 0 #29111821</BoxShadows>
+          <SolidColorBrush x:Key="DialogBg" Color="#F1F4F7" />
+          <SolidColorBrush x:Key="Scrim" Color="#47111821" />
+          <BoxShadows x:Key="DialogShadow">0 24 64 0 #38111821</BoxShadows>
+          <SolidColorBrush x:Key="BrandFill" Color="#7C413C" />
+          <SolidColorBrush x:Key="OnBrand" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="BrandRing" Color="#7C413C" />
+          <SolidColorBrush x:Key="OnError" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="FieldBg" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="DialogTile" Color="#12111821" />
           <SolidColorBrush x:Key="AvatarText" Color="#FFFFFF" />
           <SolidColorBrush x:Key="Error" Color="#A3352E" />
           <SolidColorBrush x:Key="FieldGroup" Color="#8CFFFFFF" />
@@ -72,6 +101,8 @@
           <x:Double x:Key="DotOpacity">0.3</x:Double>
           <SolidColorBrush x:Key="CaptionHover" Color="#14111821" />
           <SolidColorBrush x:Key="DisabledText" Color="#61111821" />
+          <SolidColorBrush x:Key="Skeleton" Color="#12111821" />
+          <SolidColorBrush x:Key="IllustrationTile" Color="#3A434E" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
       <FontFamily x:Key="Inter">fonts:Inter#Inter</FontFamily>

@@ -1,0 +1,51 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.SoundAnalysisView"
+             x:DataType="vm:SoundAnalysisPageViewModel">
+  <!-- W5 Sound analysis (iOS R20): what it does, progress or "Up to date", then "Tracks at once" with − and +. -->
+  <StackPanel Classes="settings">
+    <TextBlock Classes="h1" Text="Sound analysis" Margin="0,0,0,8" />
+    <TextBlock Text="Coral listens to each track once to find music that sounds alike." FontSize="15" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,0,0,24" />
+    <StackPanel IsVisible="{Binding Status, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <Border Classes="setCard" Padding="16">
+        <Panel>
+          <StackPanel IsVisible="{Binding Analysing}" Spacing="10">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding Progress}" />
+              <TextBlock Text="Analysing new tracks" FontSize="17" FontWeight="SemiBold" />
+            </DockPanel>
+            <ProgressBar Classes="analysis" Minimum="0" Maximum="1" Value="{Binding Fraction}" Height="4" CornerRadius="2"
+                         Background="{DynamicResource SliderTrack}" Foreground="{DynamicResource BrandNav}" />
+          </StackPanel>
+          <StackPanel IsVisible="{Binding !Analysing}" Spacing="6">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:Icon Data="{x:Static t:Icons.Check}" Size="18" StrokeWidth="2.25" Foreground="{DynamicResource BrandNav}" />
+              <TextBlock Text="Up to date" FontSize="17" FontWeight="SemiBold" />
+            </StackPanel>
+            <TextBlock Text="New tracks are analysed after each scan." FontSize="15" Foreground="{DynamicResource Secondary}" />
+          </StackPanel>
+        </Panel>
+      </Border>
+      <Border Classes="setCard" Margin="0,0,0,8">
+        <Border Classes="setRow" Padding="16,0,10,0">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <TextBlock Text="{Binding AtOnce}" FontSize="15" VerticalAlignment="Center" Margin="0,0,8,0" />
+              <Button Classes="plain closeCircle" ToolTip.Tip="Fewer at once" Command="{Binding LessCommand}">
+                <c:Icon Data="M6 12h12" Size="16" StrokeWidth="2" />
+              </Button>
+              <Button Classes="plain closeCircle" ToolTip.Tip="More at once" Command="{Binding MoreCommand}">
+                <c:Icon Data="{x:Static t:Icons.Plus}" Size="16" StrokeWidth="2" />
+              </Button>
+            </StackPanel>
+            <TextBlock Text="Tracks at once" VerticalAlignment="Center" />
+          </DockPanel>
+        </Border>
+      </Border>
+      <TextBlock Classes="t13" Text="{Binding Footer}" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="4,0,0,0" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

@@ -234,9 +234,9 @@ The user: "Allow the user to show only offline content on those screens too." Th
 - **Artists, Albums and Playlists:** the sort menu gets a separator, then a "Downloaded only" checkbox row. While it's on, the sort button is filled (text-colour circle with a ground-colour glyph), and its label reads "Sort and filter, Downloaded only on".
 - **Search:** an icon toggle (the ↓ glyph, 36px circle, filled while on) after the scope pills.
 - **Behaviour:** the setting is per screen, remembered, and works online too. By default everything is listed, with missing items greyed while offline. Home and album pages are never filtered.
-- **Empty states (shared copy, iOS canvas 1796404456-1abf):** the W6 empty layout (centred title, secondary line, one pill button).
-  - Search, nothing downloaded matches: "Nothing downloaded matches “<term>”" / "Turn off Downloaded only to see everything." with a "Show everything" pill that turns the filter off.
-  - Albums, Artists or Playlists with nothing downloaded: "Nothing downloaded yet" / "Turn off Downloaded only to see all your <albums|artists|playlists>." with a "Show all <albums|artists|playlists>" pill that turns the filter off.
+- **Empty states (shared copy, iOS canvas 1796404456-1abf):** the W6 empty layout with a title and one pill button, no subtitle (the user: "Remove the subtitle copy. The button is enough."; iOS canvas 1796405218-f384).
+  - Search, nothing downloaded matches: "Nothing downloaded matches “<term>”" with a "Show everything" pill that turns the filter off.
+  - Albums, Artists or Playlists with nothing downloaded: "Nothing downloaded yet" with a "Show all <albums|artists|playlists>" pill that turns the filter off.
 
 ### iOS R75 caption update (2026-12-04)
 

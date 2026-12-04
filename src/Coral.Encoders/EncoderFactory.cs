@@ -36,8 +36,8 @@ public class EncoderFactory : IEncoderFactory
         var assemblies = typeof(IEncoder).Assembly;
         var encoders = assemblies
             .GetTypes()
-            // get IEncoder classes
-            .Where(x => x.GetInterface(nameof(IEncoder)) != null);
+            // concrete IEncoder classes (not shared base classes)
+            .Where(x => x is { IsClass: true, IsAbstract: false } && x.GetInterface(nameof(IEncoder)) != null);
 
         foreach (var type in encoders)
         {

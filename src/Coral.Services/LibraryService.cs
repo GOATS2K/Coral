@@ -210,6 +210,11 @@ namespace Coral.Services
             await _favoritedMappingHelper.MapFavoritedToTracks(album.Tracks);
 
             album.Tracks = album.Tracks.OrderBy(t => t.DiscNumber).ThenBy(a => a.TrackNumber).ToList();
+            album.Genres = album.Tracks
+                .Select(t => t.Genre)
+                .OfType<GenreDto>()
+                .DistinctBy(g => g.Id)
+                .ToList();
             return album;
         }
 

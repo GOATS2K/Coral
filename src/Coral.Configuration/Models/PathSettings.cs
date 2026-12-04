@@ -23,6 +23,9 @@ public class PathSettings
     public string HlsDirectory => Path.Combine(Data, "HLS");
 
     [JsonIgnore]
+    public string TranscodeDirectory => Path.Combine(Data, "Transcodes");
+
+    [JsonIgnore]
     public string SqliteDbPath => Path.Combine(Data, "coral.db");
 
     [JsonIgnore]

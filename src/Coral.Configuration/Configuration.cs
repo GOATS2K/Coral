@@ -58,6 +58,7 @@ public static class ApplicationConfiguration
 
     // Existing static properties
     public static string HLSDirectory => Config.Paths.HlsDirectory;
+    public static string TranscodeDirectory => Config.Paths.TranscodeDirectory;
     public static string AppData => Config.Paths.Data;
     public static string Thumbnails => Config.Paths.Thumbnails;
     public static string ExtractedArtwork => Config.Paths.ExtractedArtwork;
@@ -138,6 +139,7 @@ public static class ApplicationConfiguration
     {
         Directory.CreateDirectory(Config.Paths.Data);
         Directory.CreateDirectory(Config.Paths.HlsDirectory);
+        Directory.CreateDirectory(Config.Paths.TranscodeDirectory);
         Directory.CreateDirectory(Plugins);
         Directory.CreateDirectory(Models);
     }

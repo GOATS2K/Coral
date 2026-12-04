@@ -180,4 +180,28 @@ public class UserServiceTests(DatabaseFixture fixture) : TransactionTestBase(fix
         await Assert.ThrowsAsync<InvalidUsernameException>(
             () => UserService.CreateUserAsync(username, "password123"));
     }
+
+    [Fact]
+    public async Task CreateUserAsync_LaterUserWithRole_GetsThatRole_FirstIsAlwaysAdmin()
+    {
+        var first = await UserService.CreateUserAsync("owner", "password123", UserRole.User);
+        var second = await UserService.CreateUserAsync("helper", "password123", UserRole.Admin);
+        var third = await UserService.CreateUserAsync("listener", "password123");
+
+        Assert.Equal(UserRole.Admin, first.Role);
+        Assert.Equal(UserRole.Admin, second.Role);
+        Assert.Equal(UserRole.User, third.Role);
+    }
+
+    [Fact]
+    public async Task SetRoleAsync_LastAdmin_CannotBeDemoted_ButOneOfTwoCan()
+    {
+        var owner = await UserService.CreateUserAsync("owner", "password123");
+        var other = await UserService.CreateUserAsync("other", "password123");
+
+        Assert.Equal(SetRoleOutcome.LastAdmin, await UserService.SetRoleAsync(owner.Id, UserRole.User));
+        Assert.Equal(SetRoleOutcome.Updated, await UserService.SetRoleAsync(other.Id, UserRole.Admin));
+        Assert.Equal(SetRoleOutcome.Updated, await UserService.SetRoleAsync(owner.Id, UserRole.User));
+        Assert.Equal(SetRoleOutcome.NotFound, await UserService.SetRoleAsync(Guid.NewGuid(), UserRole.User));
+    }
 }

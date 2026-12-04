@@ -7,5 +7,9 @@ public enum Platform
 
 public enum OutputFormat
 {
-    AAC, MP3, Ogg, Opus, Remux
+    AAC, MP3, Ogg, Opus, Remux, FLAC, ALAC
+}
+public enum HlsSegmentType
+{
+    Fmp4, Ts
 }

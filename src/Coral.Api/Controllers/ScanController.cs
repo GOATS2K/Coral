@@ -1,3 +1,4 @@
+using Coral.Dto;
 using Coral.Dto.Models;
 using Coral.Services;
 using Coral.Services.ChannelWrappers;
@@ -11,6 +12,7 @@ namespace Coral.Api.Controllers;
 [Route("api/scan")]
 [ApiController]
 [Authorize]
+[Produces("application/json")]
 public class ScanController : ControllerBase
 {
     private readonly ILibraryService _libraryService;
@@ -28,6 +30,8 @@ public class ScanController : ControllerBase
     }
 
     [HttpPost]
+    [EndpointSummary("Scans every music folder now. Follow each with GET progress/{requestId}.")]
+    [ProducesResponseType<ScanInitiatedDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<ScanInitiatedDto>> RunIndexer()
     {
         var scans = new List<ScanRequestInfo>();
@@ -57,18 +61,21 @@ public class ScanController : ControllerBase
 
     [HttpGet]
     [Route("progress/{requestId}")]
+    [ProducesResponseType<ScanJobProgress>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
     public ActionResult<ScanJobProgress> GetScanProgress(Guid requestId)
     {
         var progress = _scanReporter.GetProgress(requestId);
         if (progress == null)
         {
-            return NotFound($"No active scan found with RequestId: {requestId}");
+            return NotFound(new ApiError($"No active scan found with RequestId: {requestId}"));
         }
         return Ok(progress);
     }
 
     [HttpGet]
     [Route("active")]
+    [ProducesResponseType<List<ScanJobProgress>>(StatusCodes.Status200OK)]
     public ActionResult<List<ScanJobProgress>> GetActiveScans()
     {
         var activeScans = _scanReporter.GetActiveScans();

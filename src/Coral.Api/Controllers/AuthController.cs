@@ -19,12 +19,14 @@ public class AuthController : ControllerBase
 {
     private readonly IAuthService _authService;
     private readonly IUserService _userService;
+    private readonly IDeviceService _deviceService;
     private readonly IMapper _mapper;
 
-    public AuthController(IAuthService authService, IUserService userService, IMapper mapper)
+    public AuthController(IAuthService authService, IUserService userService, IDeviceService deviceService, IMapper mapper)
     {
         _authService = authService;
         _userService = userService;
+        _deviceService = deviceService;
         _mapper = mapper;
     }
 
@@ -88,8 +90,8 @@ public class AuthController : ControllerBase
             return Ok(new LoginResponse(null, result.Device.Id, userDto));
         }
 
-        // For native clients, return JWT in body
-        return Ok(new LoginResponse(result.Token, result.Device.Id, userDto));
+        // For native clients, return JWT and refresh token in body
+        return Ok(new LoginResponse(result.Token, result.Device.Id, userDto, result.RefreshToken));
     }
 
     [HttpPost("login")]
@@ -111,8 +113,27 @@ public class AuthController : ControllerBase
             return Ok(new LoginResponse(null, result.Device.Id, userDto));
         }
 
-        // For native clients, return JWT in body
-        return Ok(new LoginResponse(result.Token, result.Device.Id, userDto));
+        // For native clients, return JWT and refresh token in body
+        return Ok(new LoginResponse(result.Token, result.Device.Id, userDto, result.RefreshToken));
+    }
+
+    [HttpPost("refresh")]
+    [AllowAnonymous]
+    [SkipSessionValidation]
+    [EndpointSummary("Trades a native client's refresh token for a new access token.")]
+    [EndpointDescription(
+        "Native clients get a refreshToken at login. Access tokens last an hour; on a 401, call this and retry. "
+        + "The refresh token has no expiry and can be used any number of times: it stops working only when its "
+        + "session ends (logout, a sign-out from Sessions, or a password change on another device). "
+        + "401 means the session has ended and the user must sign in again.")]
+    [ProducesResponseType<RefreshResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<RefreshResponse>> Refresh([FromBody] RefreshRequest request)
+    {
+        var result = await _authService.RefreshAsync(request.RefreshToken);
+        return result != null
+            ? Ok(result)
+            : Unauthorized(new ApiError("This session has been signed out. Sign in again."));
     }
 
     [HttpPost("logout")]
@@ -128,7 +149,7 @@ public class AuthController : ControllerBase
         // Sign out from cookie authentication
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
 
-        return Ok(new { message = "Logged out successfully" });
+        return NoContent();
     }
 
     [HttpGet("me")]
@@ -141,13 +162,13 @@ public class AuthController : ControllerBase
 
         if (!Guid.TryParse(userIdClaim, out var userId))
         {
-            return Unauthorized();
+            return Unauthorized(new ApiError("Invalid user claims"));
         }
 
         var user = await _userService.GetUserByIdAsync(userId);
         if (user == null)
         {
-            return NotFound();
+            return NotFound(new ApiError("User not found."));
         }
 
         return Ok(_mapper.Map<UserDto>(user));
@@ -162,13 +183,19 @@ public class AuthController : ControllerBase
 
         if (!Guid.TryParse(userIdClaim, out var userId))
         {
-            return Unauthorized();
+            return Unauthorized(new ApiError("Invalid user claims"));
         }
 
         var success = await _userService.ChangePasswordAsync(userId, request.CurrentPassword, request.NewPassword);
         if (!success)
         {
             return BadRequest(new ApiError("Current password is incorrect"));
+        }
+
+        // every other session of this user ends; this device stays signed in
+        if (Guid.TryParse(User.FindFirst(AuthConstants.ClaimTypes.DeviceId)?.Value, out var deviceId))
+        {
+            await _deviceService.DeleteOtherDevicesAsync(userId, deviceId);
         }
 
         return Ok();

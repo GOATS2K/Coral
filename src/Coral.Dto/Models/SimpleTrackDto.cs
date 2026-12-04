@@ -11,4 +11,5 @@ public class SimpleTrackDto
     public List<ArtistWithRoleDto> Artists { get; set; } = null!;
     public GenreDto? Genre { get; init; }
     public bool Favorited { get; set; }
+    public AudioFormatDto Format { get; init; } = null!;
 }

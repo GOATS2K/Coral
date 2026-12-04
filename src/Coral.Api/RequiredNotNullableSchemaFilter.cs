@@ -9,6 +9,13 @@ namespace Coral.Api
     {
         public void Apply(OpenApiSchema schema, SchemaFilterContext context)
         {
+            // Swashbuckle writes additionalProperties: false on every object, which makes strict clients
+            // reject responses once a field is added. Leave it unset (allowed) unless the schema describes them.
+            if (schema.AdditionalProperties == null)
+            {
+                schema.AdditionalPropertiesAllowed = true;
+            }
+
             if (schema.Properties == null)
             {
                 return;

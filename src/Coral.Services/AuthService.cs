@@ -1,3 +1,5 @@
+using System.Text;
+using System.Security.Cryptography;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Coral.Configuration;
@@ -19,10 +21,18 @@ public interface IAuthService
     Task<SessionValidationResult> ValidateAndExtendSessionAsync(Guid deviceId, Guid tokenId);
     Task LogoutAsync(Guid deviceId);
     string GenerateToken(User user, Device device);
+
+    /// <summary>
+    /// Trades a native session's refresh token for a new access token, and renews the session.
+    /// Null when the token doesn't belong to a session that is still signed in.
+    /// </summary>
+    Task<RefreshResponse?> RefreshAsync(string refreshToken);
 }
 
 public class AuthService : IAuthService
 {
+    public static readonly TimeSpan AccessTokenLifetime = TimeSpan.FromHours(1);
+
     private readonly CoralDbContext _context;
     private readonly IUserService _userService;
     private readonly JwtSettings _jwtSettings;
@@ -53,7 +63,7 @@ public class AuthService : IAuthService
         var device = await GetOrCreateDeviceAsync(user.Id, request.Device, request.DeviceId);
         var token = GenerateToken(user, device);
 
-        return new AuthResult(user, device, token);
+        return new AuthResult(user, device, token, await IssueRefreshTokenIfNative(device));
     }
 
     public async Task<AuthResult?> RegisterAsync(RegisterRequest request)
@@ -67,7 +77,52 @@ public class AuthService : IAuthService
         var device = await GetOrCreateDeviceAsync(user.Id, request.Device, null);
         var token = GenerateToken(user, device);
 
-        return new AuthResult(user, device, token);
+        return new AuthResult(user, device, token, await IssueRefreshTokenIfNative(device));
+    }
+
+    public async Task<RefreshResponse?> RefreshAsync(string refreshToken)
+    {
+        var separator = refreshToken.IndexOf('.');
+        if (separator < 0 || !Guid.TryParse(refreshToken[..separator], out var deviceId))
+            return null;
+
+        var device = await _context.Devices
+            .Include(d => d.User)
+            .FirstOrDefaultAsync(d => d.Id == deviceId);
+        if (device?.RefreshTokenHash == null || device.TokenId == null)
+            return null;
+
+        if (!CryptographicOperations.FixedTimeEquals(
+                Convert.FromHexString(device.RefreshTokenHash),
+                Convert.FromHexString(HashRefreshToken(refreshToken))))
+            return null;
+
+        // no expiry: the session lasts however long the app goes unopened, until it is signed out
+        device.SessionExpiresAt = DateTime.UtcNow.AddDays(_jwtSettings.SessionExpirationDays);
+        device.LastSeenAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync();
+        _sessionCache.InvalidateSession(device.Id);
+
+        return new RefreshResponse(GenerateToken(device.User, device), refreshToken);
+    }
+
+    private async Task<string?> IssueRefreshTokenIfNative(Device device)
+    {
+        if (device.Type != DeviceType.Native)
+            return null;
+
+        // "{deviceId}.{256 random bits}", stored hashed
+        var secret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var refreshToken = $"{device.Id}.{secret}";
+        device.RefreshTokenHash = HashRefreshToken(refreshToken);
+        await _context.SaveChangesAsync();
+        return refreshToken;
+    }
+
+    private static string HashRefreshToken(string refreshToken)
+    {
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken)));
     }
 
     public async Task<SessionValidationResult> ValidateAndExtendSessionAsync(Guid deviceId, Guid tokenId)
@@ -134,6 +189,7 @@ public class AuthService : IAuthService
 
         device.TokenId = null;
         device.SessionExpiresAt = null;
+        device.RefreshTokenHash = null;
         await _context.SaveChangesAsync();
     }
 
@@ -151,7 +207,9 @@ public class AuthService : IAuthService
                 new Claim(AuthConstants.ClaimTypes.Role, user.Role.ToString()),
                 new Claim(AuthConstants.ClaimTypes.DeviceId, device.Id.ToString())
             ]),
-            // No expiry - session validity is controlled by the database
+            // Short-lived: native clients renew it at POST /api/auth/refresh. The database session
+            // (TokenId, SessionExpiresAt) is checked on every request as well.
+            Expires = DateTime.UtcNow.Add(AccessTokenLifetime),
             SigningCredentials = new SigningCredentials(
                 new SymmetricSecurityKey(key),
                 SecurityAlgorithms.HmacSha256Signature

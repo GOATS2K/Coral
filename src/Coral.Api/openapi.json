@@ -35,17 +35,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/SimpleAlbumDtoPaginatedQuery"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SimpleAlbumDtoPaginatedQuery"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SimpleAlbumDtoPaginatedQuery"
                 }
@@ -65,23 +55,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleAlbumDto"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleAlbumDto"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -104,23 +78,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleAlbumDto"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleAlbumDto"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -154,19 +112,19 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/AlbumDto"
-                }
-              },
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AlbumDto"
                 }
-              },
-              "text/json": {
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AlbumDto"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -195,14 +153,6 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleTrackDto"
-                  }
-                }
-              },
               "application/json": {
                 "schema": {
                   "type": "array",
@@ -210,13 +160,15 @@
                     "$ref": "#/components/schemas/SimpleTrackDto"
                   }
                 }
-              },
-              "text/json": {
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleTrackDto"
-                  }
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -245,14 +197,6 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AlbumRecommendationDto"
-                  }
-                }
-              },
               "application/json": {
                 "schema": {
                   "type": "array",
@@ -260,13 +204,15 @@
                     "$ref": "#/components/schemas/AlbumRecommendationDto"
                   }
                 }
-              },
-              "text/json": {
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AlbumRecommendationDto"
-                  }
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -304,17 +250,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/SimpleArtistDtoPaginatedQuery"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SimpleArtistDtoPaginatedQuery"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SimpleArtistDtoPaginatedQuery"
                 }
@@ -345,19 +281,19 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ArtistDto"
-                }
-              },
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ArtistDto"
                 }
-              },
-              "text/json": {
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ArtistDto"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -436,17 +372,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthStatusResponse"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthStatusResponse"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AuthStatusResponse"
                 }
@@ -468,34 +394,15 @@
               "schema": {
                 "$ref": "#/components/schemas/RegisterRequest"
               }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RegisterRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/RegisterRequest"
-              }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/LoginResponse"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LoginResponse"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LoginResponse"
                 }
@@ -517,36 +424,59 @@
               "schema": {
                 "$ref": "#/components/schemas/LoginRequest"
               }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LoginRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/LoginRequest"
-              }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/LoginResponse"
-                }
-              },
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LoginResponse"
                 }
-              },
-              "text/json": {
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/Auth/refresh": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Trades a native client's refresh token for a new access token.",
+        "description": "Native clients get a refreshToken at login. Access tokens last an hour; on a 401, call this and retry. The refresh token has no expiry and can be used any number of times: it stops working only when its session ends (logout, a sign-out from Sessions, or a password change on another device). 401 means the session has ended and the user must sign in again.",
+        "operationId": "Refresh",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LoginResponse"
+                  "$ref": "#/components/schemas/RefreshResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -577,17 +507,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserDto"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserDto"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UserDto"
                 }
@@ -609,18 +529,9 @@
               "schema": {
                 "$ref": "#/components/schemas/ChangePasswordRequest"
               }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChangePasswordRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChangePasswordRequest"
-              }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -639,17 +550,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServerConfiguration"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServerConfiguration"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ServerConfiguration"
                 }
@@ -669,22 +570,23 @@
               "schema": {
                 "$ref": "#/components/schemas/ServerConfiguration"
               }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServerConfiguration"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServerConfiguration"
-              }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "No Content"
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -694,19 +596,12 @@
         "tags": [
           "Devices"
         ],
+        "summary": "The current user's devices (sessions), most recently seen first. isCurrent marks this one.",
         "operationId": "GetDevices",
         "responses": {
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/DeviceDto"
-                  }
-                }
-              },
               "application/json": {
                 "schema": {
                   "type": "array",
@@ -714,13 +609,15 @@
                     "$ref": "#/components/schemas/DeviceDto"
                   }
                 }
-              },
-              "text/json": {
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/DeviceDto"
-                  }
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -733,6 +630,7 @@
         "tags": [
           "Devices"
         ],
+        "summary": "Signs a device out and removes it.",
         "operationId": "DeleteDevice",
         "parameters": [
           {
@@ -746,8 +644,405 @@
           }
         ],
         "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/Devices/sign-out-others": {
+      "post": {
+        "tags": [
+          "Devices"
+        ],
+        "summary": "Signs out and removes every device of the current user except this one.",
+        "operationId": "SignOutOtherDevices",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/downloads/tracks/{trackId}": {
+      "post": {
+        "tags": [
+          "Downloads"
+        ],
+        "operationId": "SyncTrack",
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "codecs",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quality",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncJobDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/downloads/albums/{albumId}": {
+      "post": {
+        "tags": [
+          "Downloads"
+        ],
+        "operationId": "SyncAlbum",
+        "parameters": [
+          {
+            "name": "albumId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "codecs",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quality",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncJobDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/downloads/artists/{artistId}": {
+      "post": {
+        "tags": [
+          "Downloads"
+        ],
+        "operationId": "SyncArtist",
+        "parameters": [
+          {
+            "name": "artistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "codecs",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quality",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncJobDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/downloads/playlists/{playlistId}": {
+      "post": {
+        "tags": [
+          "Downloads"
+        ],
+        "operationId": "SyncPlaylist",
+        "parameters": [
+          {
+            "name": "playlistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "codecs",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quality",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncJobDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/downloads/jobs/{syncJobId}": {
+      "get": {
+        "tags": [
+          "Downloads"
+        ],
+        "operationId": "GetSyncJob",
+        "parameters": [
+          {
+            "name": "syncJobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncJobDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Downloads"
+        ],
+        "operationId": "CancelSyncJob",
+        "parameters": [
+          {
+            "name": "syncJobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -762,17 +1057,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlaylistDto"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlaylistDto"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PlaylistDto"
                 }
@@ -852,20 +1137,9 @@
                 "type": "integer",
                 "format": "int32"
               }
-            },
-            "text/json": {
-              "schema": {
-                "type": "integer",
-                "format": "int32"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "type": "integer",
-                "format": "int32"
-              }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -884,23 +1158,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleAlbumDto"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleAlbumDto"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -969,23 +1227,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleArtistDto"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleArtistDto"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -1058,18 +1300,9 @@
               "schema": {
                 "$ref": "#/components/schemas/LogPlayRequest"
               }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LogPlayRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/LogPlayRequest"
-              }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "204": {
@@ -1078,17 +1311,7 @@
           "400": {
             "description": "Bad Request",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
@@ -1098,17 +1321,7 @@
           "404": {
             "description": "Not Found",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
@@ -1141,14 +1354,6 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AlbumRecommendationDto"
-                  }
-                }
-              },
               "application/json": {
                 "schema": {
                   "type": "array",
@@ -1156,13 +1361,15 @@
                     "$ref": "#/components/schemas/AlbumRecommendationDto"
                   }
                 }
-              },
-              "text/json": {
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AlbumRecommendationDto"
-                  }
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1208,20 +1415,30 @@
           }
         ],
         "responses": {
-          "404": {
-            "description": "Not Found",
+          "200": {
+            "description": "OK",
             "content": {
-              "text/plain": {
+              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/PlayedTrackDtoPaginatedQuery"
                 }
-              },
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
-              },
-              "text/json": {
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
@@ -1241,23 +1458,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/UserIntegrationDto"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/UserIntegrationDto"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -1280,23 +1481,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AvailableIntegrationDto"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AvailableIntegrationDto"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -1319,17 +1504,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/LastFmConfigResponse"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LastFmConfigResponse"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LastFmConfigResponse"
                 }
@@ -1349,18 +1524,9 @@
               "schema": {
                 "$ref": "#/components/schemas/LastFmConfigRequest"
               }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LastFmConfigRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/LastFmConfigRequest"
-              }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -1443,6 +1609,119 @@
         }
       }
     },
+    "/api/music-folders": {
+      "get": {
+        "tags": [
+          "MusicFolders"
+        ],
+        "summary": "Every music folder with its track count, last check and running scan, by path.",
+        "operationId": "GetMusicFolders",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MusicFolderDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "MusicFolders"
+        ],
+        "summary": "Adds a music folder and starts scanning it.",
+        "operationId": "AddMusicFolder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddMusicFolderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicFolderDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/Onboarding/system-info": {
       "get": {
         "tags": [
@@ -1453,17 +1732,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/SystemInfoDto"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SystemInfoDto"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SystemInfoDto"
                 }
@@ -1485,22 +1754,23 @@
               "schema": {
                 "$ref": "#/components/schemas/InferenceConfigRequest"
               }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InferenceConfigRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/InferenceConfigRequest"
-              }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -1515,23 +1785,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -1563,23 +1817,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -1602,23 +1840,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/MusicLibraryDto"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/MusicLibraryDto"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -1650,17 +1872,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/MusicLibrary"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MusicLibrary"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MusicLibrary"
                 }
@@ -1701,22 +1913,13 @@
         "tags": [
           "Scan"
         ],
+        "summary": "Scans every music folder now. Follow each with GET progress/{requestId}.",
         "operationId": "RunIndexer",
         "responses": {
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScanInitiatedDto"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScanInitiatedDto"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ScanInitiatedDto"
                 }
@@ -1747,19 +1950,19 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScanJobProgress"
-                }
-              },
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ScanJobProgress"
                 }
-              },
-              "text/json": {
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ScanJobProgress"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1777,23 +1980,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ScanJobProgress"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ScanJobProgress"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -1811,6 +1998,8 @@
         "tags": [
           "Search"
         ],
+        "summary": "Search tracks, albums and artists, ranked by relevance.",
+        "description": "Every list is ranked over the whole match set. Tracks by bm25; albums: direct album matches, then the albums of matching tracks; artists: direct name matches, then the artists of matching tracks. type=All (default): tracks are paged by offset/limit, and artists, albums (the first `limit` of each) and topResult come only on offset 0; totalRecords/availableRecords count tracks. type=Tracks|Albums|Artists: only that list, paged by offset/limit; totalRecords/availableRecords count it. totalArtists/totalAlbums/totalTracks always give each list's full size. topResult: the first name match by: exact name (artist, then album, then track), then every query word starting a word of the name (same order), else the best track, album or artist.",
         "operationId": "Search",
         "parameters": [
           {
@@ -1837,25 +2026,32 @@
               "format": "int32",
               "default": 100
             }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/SearchType"
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/SearchResultPaginatedCustomData"
-                }
-              },
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SearchResultPaginatedCustomData"
                 }
-              },
-              "text/json": {
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SearchResultPaginatedCustomData"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1863,12 +2059,107 @@
         }
       }
     },
-    "/api/stream/{trackId}": {
+    "/api/sound-analysis": {
+      "get": {
+        "tags": [
+          "SoundAnalysis"
+        ],
+        "summary": "Sound analysis progress over the whole library, and how many tracks are analysed at once.",
+        "operationId": "GetSoundAnalysis",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoundAnalysisStatusDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sound-analysis/concurrency": {
+      "put": {
+        "tags": [
+          "SoundAnalysis"
+        ],
+        "summary": "Sets how many tracks are analysed at once, between 1 and cpuCores. Saved and applied right away.",
+        "operationId": "SetSoundAnalysisConcurrency",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetSoundAnalysisConcurrencyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/stream/tracks/{trackId}": {
       "get": {
         "tags": [
           "Stream"
         ],
-        "operationId": "StreamFile",
+        "operationId": "GetStream",
         "parameters": [
           {
             "name": "trackId",
@@ -1877,6 +2168,109 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "delivery",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "codecs",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quality",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/stream/tracks/{trackId}/file": {
+      "get": {
+        "tags": [
+          "Stream"
+        ],
+        "operationId": "GetFile",
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "codecs",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quality",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "delivery",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -1898,171 +2292,43 @@
         "responses": {
           "200": {
             "description": "OK"
-          }
-        }
-      },
-      "head": {
-        "tags": [
-          "Stream"
-        ],
-        "operationId": "StreamFile",
-        "parameters": [
-          {
-            "name": "trackId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
           },
-          {
-            "name": "expires",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "name": "signature",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/stream/tracks/{trackId}/original": {
-      "get": {
-        "tags": [
-          "Stream"
-        ],
-        "operationId": "GetOriginalStreamUrl",
-        "parameters": [
-          {
-            "name": "trackId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
+          "400": {
+            "description": "Bad Request",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/StreamDto"
-                }
-              },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StreamDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StreamDto"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/api/stream/tracks/{trackId}/transcode": {
-      "get": {
-        "tags": [
-          "Stream"
-        ],
-        "operationId": "TranscodeTrack",
-        "parameters": [
-          {
-            "name": "trackId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
           },
-          {
-            "name": "bitrate",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
+          "401": {
+            "description": "Unauthorized",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/StreamDto"
-                }
-              },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StreamDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StreamDto"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/api/stream/tracks/{trackId}/hls": {
-      "get": {
-        "tags": [
-          "Stream"
-        ],
-        "operationId": "StreamTrack",
-        "parameters": [
-          {
-            "name": "trackId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
+          },
+          "404": {
+            "description": "Not Found",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/StreamDto"
-                }
-              },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StreamDto"
+                  "$ref": "#/components/schemas/ApiError"
                 }
-              },
-              "text/json": {
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StreamDto"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2072,36 +2338,6 @@
     },
     "/api/stream/hls/{jobId}/{fileName}": {
       "get": {
-        "tags": [
-          "Stream"
-        ],
-        "operationId": "ServeHlsFile",
-        "parameters": [
-          {
-            "name": "jobId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "fileName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      },
-      "head": {
         "tags": [
           "Stream"
         ],
@@ -2142,23 +2378,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/TrackDto"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/TrackDto"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -2192,14 +2412,6 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleTrackDto"
-                  }
-                }
-              },
               "application/json": {
                 "schema": {
                   "type": "array",
@@ -2207,13 +2419,252 @@
                     "$ref": "#/components/schemas/SimpleTrackDto"
                   }
                 }
-              },
-              "text/json": {
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transcodes/{transcodeId}": {
+      "get": {
+        "tags": [
+          "Transcodes"
+        ],
+        "operationId": "GetTranscode",
+        "parameters": [
+          {
+            "name": "transcodeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscodeJobDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Every user, with their role, by username.",
+        "operationId": "GetUsers",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/SimpleTrackDto"
+                    "$ref": "#/components/schemas/UserDto"
                   }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Adds a user. They sign in with this username and password on their own devices.",
+        "operationId": "CreateUser",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/{userId}/role": {
+      "put": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Changes a user's role. Takes effect on their next request.",
+        "description": "409 when it would demote the last admin.",
+        "operationId": "SetUserRole",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetUserRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2224,6 +2675,17 @@
   },
   "components": {
     "schemas": {
+      "AddMusicFolderRequest": {
+        "required": [
+          "path"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      },
       "AlbumDto": {
         "required": [
           "artists",
@@ -2279,8 +2741,7 @@
               "$ref": "#/components/schemas/GenreDto"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "AlbumRecommendationDto": {
         "required": [
@@ -2301,8 +2762,7 @@
             "type": "string",
             "readOnly": true
           }
-        },
-        "additionalProperties": false
+        }
       },
       "AlbumType": {
         "enum": [
@@ -2323,8 +2783,7 @@
           "error": {
             "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ArtistDto": {
         "required": [
@@ -2372,8 +2831,7 @@
               "$ref": "#/components/schemas/SimpleAlbumDto"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ArtistRole": {
         "enum": [
@@ -2405,8 +2863,7 @@
           "role": {
             "$ref": "#/components/schemas/ArtistRole"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ArtworkDto": {
         "required": [
@@ -2432,8 +2889,7 @@
               "type": "string"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ArtworkSize": {
         "enum": [
@@ -2476,6 +2932,10 @@
             "type": "number",
             "format": "double"
           },
+          "codec": {
+            "type": "string",
+            "nullable": true
+          },
           "audioMetadataId": {
             "type": "string",
             "format": "uuid"
@@ -2490,8 +2950,38 @@
           "library": {
             "$ref": "#/components/schemas/MusicLibrary"
           }
-        },
-        "additionalProperties": false
+        }
+      },
+      "AudioFormatDto": {
+        "required": [
+          "bitrate",
+          "sampleRate"
+        ],
+        "type": "object",
+        "properties": {
+          "codec": {
+            "type": "string",
+            "nullable": true
+          },
+          "bitDepth": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "sampleRate": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bitrate": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "channels": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        }
       },
       "AudioMetadata": {
         "required": [
@@ -2537,8 +3027,7 @@
           "codec": {
             "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "AuthStatusResponse": {
         "required": [
@@ -2553,8 +3042,7 @@
           "isAuthenticated": {
             "type": "boolean"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "AvailableIntegrationDto": {
         "required": [
@@ -2573,8 +3061,7 @@
           "description": {
             "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ChangePasswordRequest": {
         "required": [
@@ -2589,8 +3076,26 @@
           "newPassword": {
             "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
+      },
+      "CreateUserRequest": {
+        "required": [
+          "password",
+          "role",
+          "username"
+        ],
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/UserRole"
+          }
+        }
       },
       "DeviceDto": {
         "required": [
@@ -2627,8 +3132,7 @@
           "isCurrent": {
             "type": "boolean"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "DeviceInfo": {
         "required": [
@@ -2647,8 +3151,7 @@
           "os": {
             "$ref": "#/components/schemas/OperatingSystem"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "DeviceType": {
         "enum": [
@@ -2657,6 +3160,70 @@
           "Electron"
         ],
         "type": "string"
+      },
+      "DownloadStatus": {
+        "enum": [
+          "Ready",
+          "Queued",
+          "Transcoding",
+          "Failed",
+          "Unavailable"
+        ],
+        "type": "string"
+      },
+      "DownloadTrackDto": {
+        "required": [
+          "searchText",
+          "status",
+          "track",
+          "transcoded"
+        ],
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/components/schemas/TrackDto"
+          },
+          "searchText": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DownloadStatus"
+          },
+          "codec": {
+            "type": "string",
+            "nullable": true
+          },
+          "container": {
+            "type": "string",
+            "nullable": true
+          },
+          "transcoded": {
+            "type": "boolean"
+          },
+          "transcodeId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "queuePosition": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "fileSizeInBytes": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "link": {
+            "type": "string",
+            "nullable": true
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          }
+        }
       },
       "FileWatcherSettings": {
         "required": [
@@ -2668,8 +3235,7 @@
             "type": "integer",
             "format": "int32"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "GenreDto": {
         "required": [
@@ -2685,8 +3251,7 @@
           "name": {
             "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "InferenceConfigRequest": {
         "required": [
@@ -2698,8 +3263,7 @@
             "type": "integer",
             "format": "int32"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "InferenceSettings": {
         "required": [
@@ -2711,8 +3275,7 @@
             "type": "integer",
             "format": "int32"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "JwtSettings": {
         "required": [
@@ -2728,8 +3291,7 @@
             "type": "integer",
             "format": "int32"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "LastFmConfigRequest": {
         "required": [
@@ -2744,8 +3306,7 @@
           "sharedSecret": {
             "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "LastFmConfigResponse": {
         "required": [
@@ -2764,8 +3325,7 @@
           "hasCredentials": {
             "type": "boolean"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "LogPlayRequest": {
         "required": [
@@ -2782,8 +3342,7 @@
             "format": "date-time",
             "nullable": true
           }
-        },
-        "additionalProperties": false
+        }
       },
       "LoginRequest": {
         "required": [
@@ -2807,8 +3366,7 @@
             "format": "uuid",
             "nullable": true
           }
-        },
-        "additionalProperties": false
+        }
       },
       "LoginResponse": {
         "required": [
@@ -2827,9 +3385,41 @@
           },
           "user": {
             "$ref": "#/components/schemas/UserDto"
+          },
+          "refreshToken": {
+            "type": "string",
+            "nullable": true
           }
-        },
-        "additionalProperties": false
+        }
+      },
+      "MusicFolderDto": {
+        "required": [
+          "id",
+          "lastScan",
+          "path",
+          "trackCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "path": {
+            "type": "string"
+          },
+          "trackCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastScan": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "scan": {
+            "$ref": "#/components/schemas/ScanJobProgress"
+          }
+        }
       },
       "MusicLibrary": {
         "required": [
@@ -2871,8 +3461,7 @@
               "$ref": "#/components/schemas/AudioFile"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "MusicLibraryDto": {
         "required": [
@@ -2893,8 +3482,7 @@
             "type": "string",
             "format": "date-time"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "OperatingSystem": {
         "enum": [
@@ -2903,16 +3491,6 @@
           "Linux",
           "Android",
           "iOS"
-        ],
-        "type": "string"
-      },
-      "OutputFormat": {
-        "enum": [
-          "AAC",
-          "MP3",
-          "Ogg",
-          "Opus",
-          "Remux"
         ],
         "type": "string"
       },
@@ -2925,8 +3503,57 @@
           "data": {
             "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
+      },
+      "PlayedTrackDto": {
+        "required": [
+          "lastPlayedAt",
+          "playCount",
+          "track"
+        ],
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/components/schemas/TrackDto"
+          },
+          "playCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastPlayedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PlayedTrackDtoPaginatedQuery": {
+        "required": [
+          "availableRecords",
+          "data",
+          "resultCount",
+          "totalRecords"
+        ],
+        "type": "object",
+        "properties": {
+          "availableRecords": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalRecords": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "resultCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlayedTrackDto"
+            }
+          }
+        }
       },
       "PlaylistDto": {
         "required": [
@@ -2963,8 +3590,7 @@
             "type": "string",
             "format": "date-time"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "PlaylistTrackDto": {
         "required": [
@@ -2990,8 +3616,33 @@
           "track": {
             "$ref": "#/components/schemas/SimpleTrackDto"
           }
-        },
-        "additionalProperties": false
+        }
+      },
+      "RefreshRequest": {
+        "required": [
+          "refreshToken"
+        ],
+        "type": "object",
+        "properties": {
+          "refreshToken": {
+            "type": "string"
+          }
+        }
+      },
+      "RefreshResponse": {
+        "required": [
+          "accessToken",
+          "refreshToken"
+        ],
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "refreshToken": {
+            "type": "string"
+          }
+        }
       },
       "RegisterRequest": {
         "required": [
@@ -3010,8 +3661,7 @@
           "device": {
             "$ref": "#/components/schemas/DeviceInfo"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ScanInitiatedDto": {
         "required": [
@@ -3025,8 +3675,7 @@
               "$ref": "#/components/schemas/ScanRequestInfo"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ScanJobProgress": {
         "required": [
@@ -3090,8 +3739,7 @@
             "type": "string",
             "nullable": true
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ScanRequestInfo": {
         "required": [
@@ -3112,8 +3760,7 @@
           "libraryName": {
             "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ScheduledTaskSettings": {
         "required": [
@@ -3129,17 +3776,22 @@
             "type": "integer",
             "format": "int32"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "SearchResult": {
         "required": [
           "albums",
           "artists",
+          "totalAlbums",
+          "totalArtists",
+          "totalTracks",
           "tracks"
         ],
         "type": "object",
         "properties": {
+          "topResult": {
+            "$ref": "#/components/schemas/SearchTopResult"
+          },
           "artists": {
             "type": "array",
             "items": {
@@ -3157,9 +3809,28 @@
             "items": {
               "$ref": "#/components/schemas/TrackDto"
             }
+          },
+          "totalArtists": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalAlbums": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalTracks": {
+            "type": "integer",
+            "format": "int32"
           }
-        },
-        "additionalProperties": false
+        }
+      },
+      "SearchResultKind": {
+        "enum": [
+          "Artist",
+          "Album",
+          "Track"
+        ],
+        "type": "string"
       },
       "SearchResultPaginatedCustomData": {
         "required": [
@@ -3185,8 +3856,36 @@
           "data": {
             "$ref": "#/components/schemas/SearchResult"
           }
-        },
-        "additionalProperties": false
+        }
+      },
+      "SearchTopResult": {
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SearchResultKind"
+          },
+          "artist": {
+            "$ref": "#/components/schemas/SimpleArtistDto"
+          },
+          "album": {
+            "$ref": "#/components/schemas/SimpleAlbumDto"
+          },
+          "track": {
+            "$ref": "#/components/schemas/TrackDto"
+          }
+        }
+      },
+      "SearchType": {
+        "enum": [
+          "All",
+          "Tracks",
+          "Albums",
+          "Artists"
+        ],
+        "type": "string"
       },
       "ServerConfiguration": {
         "required": [
@@ -3195,7 +3894,8 @@
           "inference",
           "jwt",
           "paths",
-          "scheduledTasks"
+          "scheduledTasks",
+          "transcoding"
         ],
         "type": "object",
         "properties": {
@@ -3215,11 +3915,36 @@
           "inference": {
             "$ref": "#/components/schemas/InferenceSettings"
           },
+          "transcoding": {
+            "$ref": "#/components/schemas/TranscodingSettings"
+          },
           "scheduledTasks": {
             "$ref": "#/components/schemas/ScheduledTaskSettings"
           }
-        },
-        "additionalProperties": false
+        }
+      },
+      "SetSoundAnalysisConcurrencyRequest": {
+        "required": [
+          "maxConcurrentInstances"
+        ],
+        "type": "object",
+        "properties": {
+          "maxConcurrentInstances": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SetUserRoleRequest": {
+        "required": [
+          "role"
+        ],
+        "type": "object",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/UserRole"
+          }
+        }
       },
       "SimpleAlbumDto": {
         "required": [
@@ -3262,8 +3987,7 @@
           "favorited": {
             "type": "boolean"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "SimpleAlbumDtoPaginatedQuery": {
         "required": [
@@ -3292,8 +4016,7 @@
               "$ref": "#/components/schemas/SimpleAlbumDto"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "SimpleArtistDto": {
         "required": [
@@ -3313,8 +4036,7 @@
           "favorited": {
             "type": "boolean"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "SimpleArtistDtoPaginatedQuery": {
         "required": [
@@ -3343,8 +4065,7 @@
               "$ref": "#/components/schemas/SimpleArtistDto"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "SimpleTrackAlbumDto": {
         "required": [
@@ -3360,8 +4081,7 @@
           "name": {
             "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "SimpleTrackDto": {
         "required": [
@@ -3370,6 +4090,7 @@
           "discNumber",
           "durationInSeconds",
           "favorited",
+          "format",
           "id",
           "title",
           "trackNumber"
@@ -3409,41 +4130,179 @@
           },
           "favorited": {
             "type": "boolean"
+          },
+          "format": {
+            "$ref": "#/components/schemas/AudioFormatDto"
           }
-        },
-        "additionalProperties": false
+        }
+      },
+      "SoundAnalysisStatusDto": {
+        "required": [
+          "analysedTracks",
+          "analysing",
+          "cpuCores",
+          "failedTracks",
+          "maxConcurrentInstances",
+          "remainingTracks",
+          "totalTracks"
+        ],
+        "type": "object",
+        "properties": {
+          "totalTracks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "analysedTracks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failedTracks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "remainingTracks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "analysing": {
+            "type": "boolean"
+          },
+          "maxConcurrentInstances": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cpuCores": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "StreamDto": {
         "required": [
-          "link"
+          "codec",
+          "container",
+          "delivery",
+          "link",
+          "sourceCodec",
+          "transcoded"
         ],
         "type": "object",
         "properties": {
           "link": {
             "type": "string"
           },
-          "transcodeInfo": {
-            "$ref": "#/components/schemas/TranscodeInfoDto"
+          "delivery": {
+            "type": "string"
           },
-          "artworkUrl": {
+          "container": {
+            "type": "string"
+          },
+          "codec": {
+            "type": "string"
+          },
+          "sourceCodec": {
+            "type": "string"
+          },
+          "bitrate": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "transcoded": {
+            "type": "boolean"
+          },
+          "transcodeId": {
             "type": "string",
+            "format": "uuid",
             "nullable": true
           }
-        },
-        "additionalProperties": false
+        }
+      },
+      "SyncJobDto": {
+        "required": [
+          "createdAt",
+          "delivery",
+          "id",
+          "quality",
+          "scope",
+          "scopeId",
+          "status",
+          "tracks"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/SyncJobScope"
+          },
+          "scopeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "delivery": {
+            "type": "string"
+          },
+          "quality": {
+            "type": "string"
+          },
+          "codecs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "status": {
+            "$ref": "#/components/schemas/SyncJobStatus"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DownloadTrackDto"
+            }
+          }
+        }
+      },
+      "SyncJobScope": {
+        "enum": [
+          "Track",
+          "Album",
+          "Artist",
+          "Playlist"
+        ],
+        "type": "string"
+      },
+      "SyncJobStatus": {
+        "enum": [
+          "Ready",
+          "Transcoding",
+          "Failed"
+        ],
+        "type": "string"
       },
       "SystemInfoDto": {
         "required": [
-          "cpuCores"
+          "cpuCores",
+          "maxConcurrentInstances"
         ],
         "type": "object",
         "properties": {
           "cpuCores": {
             "type": "integer",
             "format": "int32"
+          },
+          "maxConcurrentInstances": {
+            "type": "integer",
+            "format": "int32"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "TrackDto": {
         "required": [
@@ -3452,6 +4311,7 @@
           "discNumber",
           "durationInSeconds",
           "favorited",
+          "format",
           "id",
           "title",
           "trackNumber"
@@ -3495,35 +4355,95 @@
           },
           "favorited": {
             "type": "boolean"
+          },
+          "format": {
+            "$ref": "#/components/schemas/AudioFormatDto"
           }
-        },
-        "additionalProperties": false
+        }
       },
-      "TranscodeInfoDto": {
+      "TranscodeJobDto": {
         "required": [
-          "bitrate",
+          "createdAt",
           "format",
-          "jobId"
+          "id",
+          "output",
+          "priority",
+          "status",
+          "trackId"
         ],
         "type": "object",
         "properties": {
-          "jobId": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trackId": {
             "type": "string",
             "format": "uuid"
           },
           "format": {
-            "$ref": "#/components/schemas/OutputFormat"
+            "type": "string"
+          },
+          "output": {
+            "type": "string"
           },
           "bitrate": {
             "type": "integer",
-            "format": "int32"
+            "format": "int32",
+            "nullable": true
           },
-          "codec": {
+          "status": {
+            "$ref": "#/components/schemas/TranscodeJobStatus"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "queuePosition": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "error": {
             "type": "string",
             "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fileSizeInBytes": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
           }
-        },
-        "additionalProperties": false
+        }
+      },
+      "TranscodeJobStatus": {
+        "enum": [
+          "Queued",
+          "Running",
+          "Completed",
+          "Failed",
+          "Cancelled"
+        ],
+        "type": "string"
+      },
+      "TranscodingSettings": {
+        "required": [
+          "abandonedStreamSeconds",
+          "maxConcurrentJobs"
+        ],
+        "type": "object",
+        "properties": {
+          "maxConcurrentJobs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "abandonedStreamSeconds": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "UserDto": {
         "required": [
@@ -3543,8 +4463,7 @@
           "role": {
             "$ref": "#/components/schemas/UserRole"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "UserIntegrationDto": {
         "required": [
@@ -3563,8 +4482,7 @@
             "type": "string",
             "nullable": true
           }
-        },
-        "additionalProperties": false
+        }
       },
       "UserRole": {
         "enum": [

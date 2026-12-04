@@ -9,6 +9,17 @@ namespace Coral.Api.Workers;
 
 public class EmbeddingWorker : BackgroundService
 {
+    /// <summary>Tracks shorter than this aren't analysed.</summary>
+    public const int MinDurationSeconds = 60;
+
+    /// <summary>Tracks longer than this aren't analysed.</summary>
+    public const int MaxDurationSeconds = 60 * 15;
+
+    private int _inFlight;
+
+    /// <summary>Tracks waiting for or undergoing analysis right now. 0 when sound analysis is idle.</summary>
+    public int InFlight => Volatile.Read(ref _inFlight);
+
     private readonly IEmbeddingChannel _channel;
     private readonly ILogger<EmbeddingWorker> _logger;
     private readonly IServiceScopeFactory _scopeFactory;
@@ -29,8 +40,12 @@ public class EmbeddingWorker : BackgroundService
         _scopeFactory = scopeFactory;
         _inferenceService = inferenceService;
         _embeddingService = embeddingService;
-        _semaphore = new SemaphoreSlim(config.Value.Inference.MaxConcurrentInstances);
+        MaxConcurrentInstances = config.Value.Inference.MaxConcurrentInstances;
+        _semaphore = new SemaphoreSlim(MaxConcurrentInstances);
     }
+
+    /// <summary>How many tracks are analysed at once: the configured value, or the last one set through onboarding.</summary>
+    public int MaxConcurrentInstances { get; private set; }
 
     /// <summary>
     /// Updates the concurrency limit. Called by OnboardingController.
@@ -39,6 +54,7 @@ public class EmbeddingWorker : BackgroundService
     public void UpdateConcurrency(int maxConcurrentInstances)
     {
         _logger.LogInformation("Updating inference concurrency to {Count}", maxConcurrentInstances);
+        MaxConcurrentInstances = maxConcurrentInstances;
         _semaphore = new SemaphoreSlim(maxConcurrentInstances);
     }
 
@@ -61,6 +77,19 @@ public class EmbeddingWorker : BackgroundService
 
     private async Task GetEmbeddings(CancellationToken stoppingToken, EmbeddingJob job)
     {
+        Interlocked.Increment(ref _inFlight);
+        try
+        {
+            await GetEmbeddingsCore(stoppingToken, job);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _inFlight);
+        }
+    }
+
+    private async Task GetEmbeddingsCore(CancellationToken stoppingToken, EmbeddingJob job)
+    {
         var track = job.Track;
         var sw = Stopwatch.StartNew();
 
@@ -73,11 +102,11 @@ public class EmbeddingWorker : BackgroundService
         {
             switch (track.DurationInSeconds)
             {
-                case < 60:
+                case < MinDurationSeconds:
                     _logger.LogWarning("Skipping getting embeddings for track: {FilePath}, track too short.",
                         track.AudioFile.FilePath);
                     return;
-                case > 60 * 15:
+                case > MaxDurationSeconds:
                     _logger.LogWarning("Skipping getting embeddings for track: {FilePath}, track too long.",
                         track.AudioFile.FilePath);
                     return;

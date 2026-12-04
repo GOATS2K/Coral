@@ -262,6 +262,116 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task ScanLibrary_StoresCodec_AndRefreshesItWhenTheFileChanges()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var discovery = TestDataRepository.NeptuneDiscovery.LibraryPath;
+        CopyDirectory(discovery, Path.Combine(testFolder.FullName, Path.GetFileName(discovery)));
+
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            LastScan = DateTime.UtcNow,
+            AudioFiles = new List<AudioFile>()
+        };
+        services.TestDatabase.Context.MusicLibraries.Add(library);
+        await services.TestDatabase.Context.SaveChangesAsync();
+        await ScanLibrary(services, library);
+
+        var audioFile = services.TestDatabase.Context.AudioFiles
+            .First(af => af.Library.Id == library.Id);
+        Assert.Equal("flac", audioFile.Codec);
+        // a stale value, as if the file had been replaced with another format
+        audioFile.Codec = "mp3";
+        await services.TestDatabase.Context.SaveChangesAsync();
+
+        var atlTrack = new ATL.Track(audioFile.FilePath);
+        atlTrack.Title = "Re-encoded";
+        await atlTrack.SaveAsync();
+        await ScanLibrary(services, library);
+
+        var rescanned = await services.TestDatabase.Context.AudioFiles
+            .AsNoTracking()
+            .FirstAsync(af => af.Id == audioFile.Id);
+        Assert.Equal("flac", rescanned.Codec);
+    }
+
+    [Fact]
+    public async Task AudioFormatBackfill_FillsCodecAndFormat_ForFilesIndexedWithoutThem()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var discovery = TestDataRepository.NeptuneDiscovery.LibraryPath;
+        CopyDirectory(discovery, Path.Combine(testFolder.FullName, Path.GetFileName(discovery)));
+
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            LastScan = DateTime.UtcNow,
+            AudioFiles = new List<AudioFile>()
+        };
+        services.TestDatabase.Context.MusicLibraries.Add(library);
+        await services.TestDatabase.Context.SaveChangesAsync();
+        await ScanLibrary(services, library);
+
+        // as an older indexer left it: no codec, and a format without bit depth
+        var context = services.TestDatabase.Context;
+        var stale = new AudioMetadata { Id = Guid.NewGuid(), Codec = "FLAC", Bitrate = 1, SampleRate = 1, CreatedAt = DateTime.UtcNow };
+        context.AudioMetadata.Add(stale);
+        var files = await context.AudioFiles.Where(af => af.Library.Id == library.Id).ToListAsync();
+        foreach (var file in files)
+        {
+            file.Codec = null;
+            file.AudioMetadataId = stale.Id;
+        }
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        var backfill = new AudioFormatBackfill(context, Substitute.For<ILogger<AudioFormatBackfill>>());
+        var filled = await backfill.Run(CancellationToken.None);
+        var again = await backfill.Run(CancellationToken.None);
+
+        Assert.Equal(files.Count, filled);
+        Assert.Equal(0, again);
+        var refreshed = await context.AudioFiles.AsNoTracking()
+            .Include(af => af.AudioMetadata)
+            .Where(af => af.Library.Id == library.Id)
+            .ToListAsync();
+        Assert.All(refreshed, af =>
+        {
+            Assert.Equal("flac", af.Codec);
+            Assert.NotEqual(stale.Id, af.AudioMetadataId);
+            Assert.NotNull(af.AudioMetadata.BitDepth);
+            Assert.True(af.AudioMetadata.SampleRate >= 44100);
+        });
+    }
+
+    [Fact]
+    public async Task ScanLibrary_RecordsWhenTheLibraryWasScanned()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var discovery = TestDataRepository.NeptuneDiscovery.LibraryPath;
+        CopyDirectory(discovery, Path.Combine(testFolder.FullName, Path.GetFileName(discovery)));
+
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            AudioFiles = new List<AudioFile>()
+        };
+        services.TestDatabase.Context.MusicLibraries.Add(library);
+        await services.TestDatabase.Context.SaveChangesAsync();
+        var before = DateTime.UtcNow;
+
+        await ScanLibrary(services, library);
+
+        var stored = await services.TestDatabase.Context.MusicLibraries.AsNoTracking()
+            .FirstAsync(l => l.Id == library.Id);
+        Assert.True(stored.LastScan >= before.AddSeconds(-1), $"LastScan was {stored.LastScan:O}");
+    }
+
+    [Fact]
     public async Task ScanLibrary_ModifyAlbumAndGenreTagsBeforeRescan_PicksUpChanges()
     {
         var services = CreateServices();

@@ -1,3 +1,4 @@
+using Coral.Dto;
 using Coral.Dto.Models;
 using Coral.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -28,11 +29,13 @@ public class TracksController : ControllerBase
 
     [HttpGet]
     [Route("{trackId}/recommendations")]
+    [ProducesResponseType<List<SimpleTrackDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<List<SimpleTrackDto>>> RecommendationsForTrack(Guid trackId)
     {
         var tracks = await _libraryService.GetRecommendationsForTrack(trackId);
         if (tracks.Count == 0)
-            return NotFound();
+            return NotFound(new ApiError("No recommendations for this track."));
         return Ok(tracks);
     }
 }

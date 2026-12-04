@@ -15,7 +15,7 @@ namespace Coral.Database.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "9.0.8");
+            modelBuilder.HasAnnotation("ProductVersion", "9.0.9");
 
             modelBuilder.Entity("AlbumArtistWithRole", b =>
                 {
@@ -200,6 +200,9 @@ namespace Coral.Database.Migrations
                     b.Property<Guid>("AudioMetadataId")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Codec")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT")
@@ -286,6 +289,9 @@ namespace Coral.Database.Migrations
 
                     b.Property<int>("OS")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("RefreshTokenHash")
+                        .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("SessionExpiresAt")
                         .HasColumnType("TEXT");

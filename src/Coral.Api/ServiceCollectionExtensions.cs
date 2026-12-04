@@ -1,3 +1,4 @@
+using Coral.Services.Delivery;
 using Coral.Database.Models;
 using Coral.Encoders;
 using Coral.Events;
@@ -28,11 +29,14 @@ namespace Coral.Api
             services.AddScoped<IFavoritedMappingHelper, FavoritedMappingHelper>();
             services.AddScoped<ILibraryService, LibraryService>();
             services.AddScoped<IIndexerService, IndexerService>();
+            services.AddScoped<IAudioFormatBackfill, AudioFormatBackfill>();
             services.AddScoped<ISearchService, SearchService>();
             services.AddScoped<IArtworkService, ArtworkService>();
             services.AddScoped<IPaginationService, PaginationService>();
             services.AddScoped<IPlaybackService, PlaybackService>();
             services.AddScoped<IPlaylistService, PlaylistService>();
+            services.AddScoped<ITrackDeliveryService, TrackDeliveryService>();
+            services.AddSingleton<ISyncJobStore, SyncJobStore>();
             services.AddScoped<IFileSystemService, FileSystemService>();
             services.AddScoped<IFavoritesService, FavoritesService>();
             services.AddScoped<IHistoryService, HistoryService>();

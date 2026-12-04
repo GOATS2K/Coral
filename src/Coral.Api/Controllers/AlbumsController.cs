@@ -1,3 +1,4 @@
+using Coral.Dto;
 using Coral.Database.Models;
 using Coral.Dto.Models;
 using Coral.Services;
@@ -61,12 +62,14 @@ public class AlbumsController : ControllerBase
 
     [HttpGet]
     [Route("{albumId}")]
+    [ProducesResponseType<AlbumDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<AlbumDto>> Album(Guid albumId)
     {
         var album = await _libraryService.GetAlbum(albumId);
         if (album == null)
         {
-            return NotFound();
+            return NotFound(new ApiError("Album not found."));
         }
 
         return album;
@@ -74,12 +77,14 @@ public class AlbumsController : ControllerBase
 
     [HttpGet]
     [Route("{albumId}/tracks")]
+    [ProducesResponseType<List<SimpleTrackDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<List<SimpleTrackDto>>> AlbumTracks(Guid albumId)
     {
         var album = await _libraryService.GetAlbum(albumId);
         if (album == null)
         {
-            return NotFound();
+            return NotFound(new ApiError("Album not found."));
         }
 
         return Ok(album.Tracks);
@@ -87,6 +92,8 @@ public class AlbumsController : ControllerBase
 
     [HttpGet]
     [Route("{albumId}/recommendations")]
+    [ProducesResponseType<List<AlbumRecommendationDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<List<AlbumRecommendationDto>>> RecommendationsForAlbum(Guid albumId)
     {
         var cacheKey = HistoryService.AlbumRecommendationsCacheKey(albumId);
@@ -102,7 +109,7 @@ public class AlbumsController : ControllerBase
         var recommendations = await _libraryService.GetRecommendationsForAlbum(albumId);
 
         if (recommendations.Count == 0)
-            return NotFound();
+            return NotFound(new ApiError("No recommendations for this album."));
 
         var cacheOptions = new MemoryCacheEntryOptions
         {

@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using NSubstitute;
 using Xunit;
 using OS = Coral.Database.Models.OperatingSystem;
 
@@ -313,6 +314,103 @@ public class AuthServiceTests(DatabaseFixture fixture) : TransactionTestBase(fix
         Assert.Equal(device.TokenId.ToString(), jwtToken.Id);
         Assert.Equal(device.Id.ToString(), jwtToken.Claims.First(c => c.Type == AuthConstants.ClaimTypes.DeviceId).Value);
         Assert.Equal(user.Role.ToString(), jwtToken.Claims.First(c => c.Type == AuthConstants.ClaimTypes.Role).Value);
+    }
+
+    [Fact]
+    public async Task GenerateToken_ExpiresAfterOneHour()
+    {
+        // arrange
+        await UserService.CreateUserAsync("lifetimeuser", "password123");
+        var login = await AuthService.LoginAsync(new LoginRequest("lifetimeuser", "password123", NativeDevice()));
+
+        // act
+        var jwtToken = new JwtSecurityTokenHandler().ReadJwtToken(login!.Token);
+
+        // assert
+        Assert.InRange(jwtToken.ValidTo, DateTime.UtcNow.AddMinutes(59), DateTime.UtcNow.AddMinutes(61));
+    }
+
+    private static DeviceInfo NativeDevice() => new("Phone", DeviceType.Native, OS.iOS);
+
+    [Fact]
+    public async Task LoginAsync_NativeDevice_GetsRefreshToken_WebDeviceDoesNot()
+    {
+        await UserService.CreateUserAsync("refreshuser", "password123");
+
+        var native = await AuthService.LoginAsync(new LoginRequest("refreshuser", "password123", NativeDevice()));
+        var web = await AuthService.LoginAsync(new LoginRequest("refreshuser", "password123", CreateDeviceInfo()));
+
+        Assert.NotNull(native!.RefreshToken);
+        Assert.StartsWith(native.Device.Id + ".", native.RefreshToken);
+        Assert.Null(web!.RefreshToken);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_SameTokenWorksRepeatedly_EvenAfterTheSessionWouldHaveLapsed()
+    {
+        await UserService.CreateUserAsync("foreveruser", "password123");
+        var login = await AuthService.LoginAsync(new LoginRequest("foreveruser", "password123", NativeDevice()));
+        var refreshToken = login!.RefreshToken!;
+
+        // weeks unopened: the sliding session has run out
+        var device = await TestDatabase.Context.Devices.FindAsync(login.Device.Id);
+        device!.SessionExpiresAt = DateTime.UtcNow.AddDays(-10);
+        await TestDatabase.Context.SaveChangesAsync();
+
+        var first = await AuthService.RefreshAsync(refreshToken);
+        var second = await AuthService.RefreshAsync(refreshToken);
+
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.Equal(refreshToken, second.RefreshToken);
+        Assert.True(device.SessionExpiresAt > DateTime.UtcNow.AddDays(29));
+        var validation = await AuthService.ValidateAndExtendSessionAsync(device.Id, device.TokenId!.Value);
+        Assert.True(validation.IsValid);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_WrongSecret_IsRejected_ButDoesNotEndTheSession()
+    {
+        await UserService.CreateUserAsync("guessuser", "password123");
+        var login = await AuthService.LoginAsync(new LoginRequest("guessuser", "password123", NativeDevice()));
+
+        var guessed = await AuthService.RefreshAsync($"{login!.Device.Id}.not-the-secret");
+        var real = await AuthService.RefreshAsync(login.RefreshToken!);
+
+        Assert.Null(guessed);
+        Assert.NotNull(real);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("garbage")]
+    [InlineData("not-a-guid.secret")]
+    public async Task RefreshAsync_MalformedToken_ReturnsNull(string token)
+    {
+        Assert.Null(await AuthService.RefreshAsync(token));
+    }
+
+    [Fact]
+    public async Task RefreshAsync_AfterLogout_ReturnsNull()
+    {
+        await UserService.CreateUserAsync("logoutuser", "password123");
+        var login = await AuthService.LoginAsync(new LoginRequest("logoutuser", "password123", NativeDevice()));
+
+        await AuthService.LogoutAsync(login!.Device.Id);
+
+        Assert.Null(await AuthService.RefreshAsync(login.RefreshToken!));
+    }
+
+    [Fact]
+    public async Task RefreshAsync_AfterDeviceRemoved_ReturnsNull()
+    {
+        await UserService.CreateUserAsync("removeduser", "password123");
+        var login = await AuthService.LoginAsync(new LoginRequest("removeduser", "password123", NativeDevice()));
+        var deviceService = new DeviceService(TestDatabase.Context, Substitute.For<AutoMapper.IMapper>(), _sessionCache);
+
+        await deviceService.DeleteDeviceAsync(login!.User.Id, login.Device.Id);
+
+        Assert.Null(await AuthService.RefreshAsync(login.RefreshToken!));
     }
 
     [Fact]

@@ -193,3 +193,4 @@ The backend uses custom operation IDs based on controller method names for clean
 - Always use record types instead of tuples in C#.
 - Always use eslint for linting the codebase, do not use `tsc` for type-checks. Use `bunx eslint`.
 - Always use the APIError type when returning API errors.
+- Use `System.Threading.Channels` for queues in C# (background work, job queues, producer/consumer). Don't hand-roll queues with lists, locks and semaphores.

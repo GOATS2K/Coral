@@ -208,7 +208,7 @@ public class IndexerService : IIndexerService
 
         // Get or create audio metadata (cached automatically)
         var audioMetadata = await _context.AudioMetadata.GetOrAddBulk(
-            am => new {am.Codec, am.Bitrate, am.SampleRate},
+            am => new {am.Codec, am.Bitrate, am.SampleRate, am.BitDepth, am.Channels},
             () => new AudioMetadata
             {
                 Id = Guid.NewGuid(),
@@ -229,6 +229,7 @@ public class IndexerService : IIndexerService
                 FilePath = atlTrack.Path,
                 UpdatedAt = File.GetLastWriteTimeUtc(atlTrack.Path),
                 FileSizeInBytes = new FileInfo(atlTrack.Path).Length,
+                Codec = AtlCodec.From(atlTrack),
                 AudioMetadata = audioMetadata,
                 AudioMetadataId = audioMetadata.Id,
                 Library = library,
@@ -321,6 +322,7 @@ public class IndexerService : IIndexerService
         var currentFileInfo = new FileInfo(atlTrack.Path);
         audioFile.UpdatedAt = currentFileInfo.LastWriteTimeUtc;
         audioFile.FileSizeInBytes = currentFileInfo.Length;
+        audioFile.Codec = AtlCodec.From(atlTrack); // null when ATL can't tell: probed on next delivery
 
         // Update existing track scalar properties
         existingTrack.Title = TextSanitizer.SanitizeForUtf8(!string.IsNullOrEmpty(atlTrack.Title)
@@ -940,9 +942,11 @@ public class IndexerService : IIndexerService
         await DeleteEmptyArtistsAndAlbums();
 
         _logger.LogInformation("Finalized indexing for {Directory}", library.LibraryPath);
-        library.LastScan = DateTime.UtcNow;
 
-        // Save library metadata
-        await _context.SaveChangesAsync(cancellationToken);
+        // The change tracker was cleared above, so `library` is no longer tracked: write the column directly
+        library.LastScan = DateTime.UtcNow;
+        await _context.MusicLibraries
+            .Where(l => l.Id == library.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(l => l.LastScan, library.LastScan), cancellationToken);
     }
 }

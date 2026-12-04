@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Coral.Api.Controllers
 {
-    public record SystemInfoDto(int CpuCores);
+    public record SystemInfoDto(int CpuCores, int MaxConcurrentInstances);
     public record InferenceConfigRequest(int MaxConcurrentInstances);
 
     [Route("api/[controller]")]
@@ -35,29 +35,16 @@ namespace Coral.Api.Controllers
         [HttpGet("system-info")]
         public ActionResult<SystemInfoDto> GetSystemInfo()
         {
-            return Ok(new SystemInfoDto(Environment.ProcessorCount));
+            return Ok(new SystemInfoDto(Environment.ProcessorCount, _embeddingWorker.MaxConcurrentInstances));
         }
 
         [HttpPost("configure-inference")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
         public IActionResult ConfigureInference([FromBody] InferenceConfigRequest request)
         {
-            var maxCores = Environment.ProcessorCount;
-
-            if (request.MaxConcurrentInstances < 1 || request.MaxConcurrentInstances > maxCores)
-            {
-                return BadRequest(new ApiError($"MaxConcurrentInstances must be between 1 and {maxCores}"));
-            }
-
-            var config = new ServerConfiguration();
-            ApplicationConfiguration.GetConfiguration().Bind(config);
-            config.Inference.MaxConcurrentInstances = request.MaxConcurrentInstances;
-            ApplicationConfiguration.WriteConfiguration(config);
-
-            // Synchronously update worker before returning to ensure correct concurrency
-            // when library registration immediately follows this call
-            _embeddingWorker.UpdateConcurrency(request.MaxConcurrentInstances);
-
-            return Ok();
+            var error = InferenceConcurrency.Apply(_embeddingWorker, request.MaxConcurrentInstances);
+            return error == null ? Ok() : BadRequest(new ApiError(error));
         }
 
         [HttpGet]
@@ -86,7 +73,7 @@ namespace Coral.Api.Controllers
         public async Task<ActionResult<MusicLibrary>> RegisterMusicLibrary([FromQuery] string path)
         {
             var library = await _libraryService.AddMusicLibrary(path);
-            return library != null ? Ok(library) : BadRequest(new { Message = "Failed to register library" });
+            return library != null ? Ok(library) : BadRequest(new ApiError("Failed to register library"));
         }
     }
 }

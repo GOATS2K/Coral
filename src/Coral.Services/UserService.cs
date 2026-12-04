@@ -6,9 +6,20 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Coral.Services;
 
+public enum SetRoleOutcome
+{
+    Updated,
+    NotFound,
+    /// <summary>The user is the last admin: demoting them would leave nobody able to manage the server.</summary>
+    LastAdmin
+}
+
 public interface IUserService
 {
-    Task<User> CreateUserAsync(string username, string password);
+    /// <summary>Creates a user. The first user is always an admin; later ones get `role`, or User.</summary>
+    Task<User> CreateUserAsync(string username, string password, UserRole? role = null);
+    Task<List<User>> GetUsersAsync();
+    Task<SetRoleOutcome> SetRoleAsync(Guid userId, UserRole role);
     Task<User?> GetUserByIdAsync(Guid userId);
     Task<User?> GetUserByUsernameAsync(string username);
     Task<bool> IsFirstUserAsync();
@@ -27,7 +38,7 @@ public class UserService : IUserService
         _passwordHasher = passwordHasher;
     }
 
-    public async Task<User> CreateUserAsync(string username, string password)
+    public async Task<User> CreateUserAsync(string username, string password, UserRole? role = null)
     {
         if (!RegexPatterns.Username().IsMatch(username))
         {
@@ -40,13 +51,37 @@ public class UserService : IUserService
         {
             Username = username,
             PasswordHash = _passwordHasher.HashPassword(null!, password),
-            Role = isFirstUser ? UserRole.Admin : UserRole.User
+            Role = isFirstUser ? UserRole.Admin : role ?? UserRole.User
         };
 
         _context.Users.Add(user);
         await _context.SaveChangesAsync();
 
         return user;
+    }
+
+    public async Task<List<User>> GetUsersAsync()
+    {
+        return await _context.Users.AsNoTracking().OrderBy(u => u.Username).ToListAsync();
+    }
+
+    public async Task<SetRoleOutcome> SetRoleAsync(Guid userId, UserRole role)
+    {
+        var user = await _context.Users.FindAsync(userId);
+        if (user == null)
+        {
+            return SetRoleOutcome.NotFound;
+        }
+
+        if (user.Role == UserRole.Admin && role != UserRole.Admin
+            && await _context.Users.CountAsync(u => u.Role == UserRole.Admin) == 1)
+        {
+            return SetRoleOutcome.LastAdmin;
+        }
+
+        user.Role = role;
+        await _context.SaveChangesAsync();
+        return SetRoleOutcome.Updated;
     }
 
     public async Task<User?> GetUserByIdAsync(Guid userId)

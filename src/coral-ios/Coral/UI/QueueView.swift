@@ -103,15 +103,15 @@ struct QueueView: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .frame(height: 56).contentShape(Rectangle())
+                .padding(.vertical, 6).frame(minHeight: 56).contentShape(Rectangle())
             }
             .buttonStyle(RowStyle())
             Menu {
                 // R57QueueSimilarMenu: the whole track menu.
                 TrackMenuItems(track: t)
             } label: {
-                Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(accent.secondary)
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
+                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
+                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .tint(Theme.fg)
             .padding(.trailing, -10)
@@ -135,7 +135,7 @@ struct QueueView: View {
                 .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 4)
             HStack(spacing: 8) {
                 Button { player.shuffle = false; player.jump(to: 0) } label: {
-                    HStack(spacing: 8) { Image(systemName: "play.fill").font(.system(size: 13)); Text("Play") }
+                    HStack(spacing: 8) { Image(systemName: "play.fill").font(.footnote); Text("Play") }
                         .foregroundStyle(Theme.onCoral)
                         .modifier(PagePill())
                         .background(Capsule().fill(accent.coral).shadow(color: accent.coralGlow, radius: 9, y: 6))
@@ -144,7 +144,7 @@ struct QueueView: View {
                 Button {
                     player.shuffleAll()
                 } label: {
-                    HStack(spacing: 8) { Image(systemName: "shuffle").font(.system(size: 14, weight: .medium)); Text("Shuffle") }
+                    HStack(spacing: 8) { Image(systemName: "shuffle").font(.subheadline.weight(.medium)); Text("Shuffle") }
                         .modifier(PagePill())
                         .background(Capsule().fill(PagePill.glass(light)))
                         .overlay(Capsule().strokeBorder(PagePill.glassEdge(light), lineWidth: 1))
@@ -182,7 +182,7 @@ struct QueueView: View {
                     .frame(width: 44, height: 44).padding(.trailing, -12)
                     .accessibilityHidden(true)
             }
-            .frame(height: 56)
+            .padding(.vertical, 6).frame(minHeight: 56)
             .contentShape(Rectangle())
             .overlay(alignment: .bottom) { QueueColor.rowLine.frame(height: 1) }
         }

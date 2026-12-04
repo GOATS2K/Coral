@@ -16,7 +16,7 @@ struct OfflinePill: View {
                     Text(app.offline ? "Offline" : "Back online").font(.footnote.weight(.semibold))
                 }
                 .foregroundStyle(app.offline ? Theme.fg : accent.lit)
-                .padding(.horizontal, 10).frame(height: 28)
+                .padding(.horizontal, 10).padding(.vertical, 4).frame(minHeight: 28)
                 .background(Capsule().fill(.ultraThinMaterial))
                 .overlay(Capsule().strokeBorder(PagePill.glassEdge(scheme == .light), lineWidth: 1))
                 .frame(height: 44).contentShape(Rectangle())
@@ -75,7 +75,7 @@ struct OfflineInfo: View {
 
     private func pill(_ s: String) -> some View {
         Text(s).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
-            .frame(maxWidth: .infinity).frame(height: 40)
+            .frame(maxWidth: .infinity).padding(.vertical, 4).frame(minHeight: 40)
             .background(Capsule().fill(PagePill.glass(scheme == .light)))
     }
 }

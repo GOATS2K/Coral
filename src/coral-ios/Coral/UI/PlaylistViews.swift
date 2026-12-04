@@ -41,7 +41,7 @@ struct PlaylistsPage: View {
                         Text("New playlist").font(.body)
                         Spacer()
                     }
-                    .frame(height: 64).contentShape(Rectangle())
+                    .padding(.vertical, 6).frame(minHeight: 64).contentShape(Rectangle())
                     .overlay(alignment: .bottom) { if !list.isEmpty { Theme.line.frame(height: 1).padding(.leading, 62) } }
                 }
                 .buttonStyle(RowStyle())
@@ -84,7 +84,7 @@ struct PlaylistsPage: View {
                 Spacer(minLength: 8)
                 Chevron()
             }
-            .frame(height: 64).contentShape(Rectangle())
+            .padding(.vertical, 6).frame(minHeight: 64).contentShape(Rectangle())
             .overlay(alignment: .bottom) { Hairline() }
         }
         .buttonStyle(RowStyle())
@@ -114,7 +114,7 @@ struct PlaylistsPage: View {
                 Spacer(minLength: 8)
                 if !app.playlistsEditing { Chevron() }
             }
-            .frame(height: 64).contentShape(Rectangle())
+            .padding(.vertical, 6).frame(minHeight: 64).contentShape(Rectangle())
             .overlay(alignment: .bottom) { if !last { Theme.line.frame(height: 1).padding(.leading, 62) } }
         }
         .buttonStyle(RowStyle())
@@ -135,7 +135,7 @@ struct PlaylistsControls: View {
         if app.playlistsEditing {
             Button { app.playlistsEditing = false } label: {
                 Text("Done").font(.headline).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
-                    .padding(.horizontal, 18).frame(height: 36).background(Capsule().fill(accent.coral))
+                    .padding(.horizontal, 18).padding(.vertical, 4).frame(minHeight: 36).background(Capsule().fill(accent.coral))
             }
             .buttonStyle(PressStyle()).padding(.trailing, 8)
         } else {
@@ -257,7 +257,7 @@ struct UserPlaylistView: View {
         if editing {
             Button { finishEditing() } label: {
                 Text("Done").font(.headline).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
-                    .padding(.horizontal, 18).frame(height: 36).background(Capsule().fill(accent.coral))
+                    .padding(.horizontal, 18).padding(.vertical, 4).frame(minHeight: 36).background(Capsule().fill(accent.coral))
             }
             .buttonStyle(PressStyle())
         } else {
@@ -291,7 +291,7 @@ struct UserPlaylistView: View {
                             .onSubmit { finishEditing() }
                         Image(systemName: "pencil").font(.system(size: 15)).foregroundStyle(accent.secondary)
                     }
-                    .padding(.horizontal, 12).frame(height: 48)
+                    .padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 48)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(PagePill.fill(scheme == .light)))
                 } else {
                     Text(p.name).font(.title.weight(.semibold)).tracking(-0.52)
@@ -369,7 +369,7 @@ struct UserPlaylistView: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
                 .listRowSeparatorTint(Theme.line)
-                .frame(height: 56)
+                .padding(.vertical, 6).frame(minHeight: 56)
             }
             .onMove { from, to in
                 guard let f = from.first else { return }
@@ -431,7 +431,7 @@ struct UserPlaylistView: View {
                         .buttonStyle(IconButtonStyle()).padding(.trailing, -7)
                         .accessibilityLabel(done ? "\(t.title) added" : "Add \(t.title) to this playlist")
                     }
-                    .frame(height: 56)
+                    .padding(.vertical, 6).frame(minHeight: 56)
                     .overlay(alignment: .bottom) { Theme.line.frame(height: 1).padding(.leading, 52) }
                 }
             } else {
@@ -489,14 +489,14 @@ private struct PlaylistTrackRow: View {
                 TrackMenuItems(track: t)
                 Button(role: .destructive, action: remove) { Label("Remove from playlist", systemImage: "trash") }
             } label: {
-                Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(accent.secondary)
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
+                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
+                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .tint(Theme.fg)
             .padding(.trailing, -10)
             .accessibilityLabel("More options for \(t.title)")
         }
-        .frame(height: 56)
+        .padding(.vertical, 6).frame(minHeight: 56)
         .background(Theme.ground.opacity(0.001))
         .overlay(alignment: .bottom) { Theme.line.frame(height: 1).padding(.leading, 52) }
     }
@@ -523,7 +523,7 @@ struct NewPlaylistSheet: View {
                 Spacer()
                 Button("Create") { create() }.font(.headline).foregroundStyle(ok ? SheetInk2.create : Theme.dim).disabled(!ok)
             }
-            .overlay { Text("New playlist").font(.headline).accessibilityAddTraits(.isHeader) }
+            .overlay { SheetTitle(text: "New playlist") }
             .frame(height: 44).padding(.horizontal, 16).padding(.top, 12)
             Group {
                 if let seed {
@@ -541,7 +541,7 @@ struct NewPlaylistSheet: View {
             TextField("Playlist name", text: $name).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
                 .focused($focused).submitLabel(.done).onSubmit { if ok { create() } }
                 .tint(accent.coral)
-                .padding(.horizontal, 16).frame(height: 52)
+                .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
                 .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(PagePill.fill(scheme == .light)))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.fg.opacity(0.14), lineWidth: 1))
                 .padding(.horizontal, 16).padding(.top, 20)
@@ -582,7 +582,7 @@ struct AddToPlaylistSheet: View {
         let store = app.playlists
         VStack(spacing: 0) {
             HStack { Button("Cancel") { dismiss() }.font(.body).foregroundStyle(Theme.fg); Spacer() }
-                .overlay { Text("Add to playlist").font(.headline).accessibilityAddTraits(.isHeader) }
+                .overlay { SheetTitle(text: "Add to playlist") }
                 .frame(height: 44).padding(.horizontal, 16).padding(.top, 12)
             ScrollView {
                 VStack(spacing: 0) {
@@ -608,7 +608,7 @@ struct AddToPlaylistSheet: View {
                             Text("New playlist").font(.body)
                             Spacer()
                         }
-                        .frame(height: 64).contentShape(Rectangle())
+                        .padding(.vertical, 6).frame(minHeight: 64).contentShape(Rectangle())
                     }
                     .buttonStyle(RowStyle())
                     ForEach(store.list ?? []) { p in
@@ -630,9 +630,9 @@ struct AddToPlaylistSheet: View {
                                     Text(has ? "Already in it" : plural(Int(p.trackCount), "track")).font(.subheadline).foregroundStyle(SheetInk2.secondary)
                                 }
                                 Spacer()
-                                if has { Image(systemName: "checkmark").font(.system(size: 16, weight: .semibold)).foregroundStyle(SheetInk2.secondary) }
+                                if has { Image(systemName: "checkmark").font(.callout.weight(.semibold)).foregroundStyle(SheetInk2.secondary) }
                             }
-                            .frame(height: 64).contentShape(Rectangle())
+                            .padding(.vertical, 6).frame(minHeight: 64).contentShape(Rectangle())
                             .overlay(alignment: .bottom) { Theme.fg.opacity(0.14).frame(height: 0.5) }
                         }
                         .buttonStyle(RowStyle())
@@ -681,7 +681,7 @@ struct AddMusicSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack { Spacer(); Button("Done") { dismiss() }.font(.headline).foregroundStyle(SheetInk2.create) }
-                .overlay { Text("Add to \(name)").font(.headline).lineLimit(1).padding(.horizontal, 70).accessibilityAddTraits(.isHeader) }
+                .overlay { SheetTitle(text: "Add to \(name)") }
                 .frame(height: 44).padding(.horizontal, 16).padding(.top, 12)
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundStyle(SheetInk2.secondary)
@@ -692,7 +692,7 @@ struct AddMusicSheet: View {
                         .accessibilityLabel("Clear")
                 }
             }
-            .padding(.horizontal, 12).frame(height: 40)
+            .padding(.horizontal, 12).padding(.vertical, 4).frame(minHeight: 40)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.fg.opacity(0.08)))
             .padding(.horizontal, 16).padding(.top, 8)
             ScrollView {
@@ -746,7 +746,17 @@ struct AddMusicSheet: View {
             .padding(.trailing, -6)
             .accessibilityLabel(on ? "\(t.title), added" : "Add \(t.title)")
         }
-        .frame(height: 56)
+        .padding(.vertical, 6).frame(minHeight: 56)
         .overlay(alignment: .bottom) { Theme.fg.opacity(0.14).frame(height: 0.5) }
+    }
+}
+
+/// A sheet's centred title between Cancel and Done/Create: it keeps clear of them as the text grows (Larger Text).
+struct SheetTitle: View {
+    let text: String
+    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 72
+    var body: some View {
+        Text(text).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+            .padding(.horizontal, side).accessibilityAddTraits(.isHeader)
     }
 }

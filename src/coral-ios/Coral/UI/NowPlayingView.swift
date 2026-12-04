@@ -157,7 +157,7 @@ struct NowPlayingView: View {
                 .buttonStyle(IconButtonStyle()).accessibilityLabel(player.paused ? "Play" : "Pause")
             }
             .padding(.leading, 6).padding(.trailing, 16)
-            .frame(height: 56)
+            .padding(.vertical, 6).frame(minHeight: 56)
             ProgressLine().padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 21)
         }
         .foregroundStyle(Theme.fg)
@@ -406,7 +406,7 @@ private struct QueueRow: View {
                 Text(fmt(Double(duration))).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
             }
             .foregroundStyle(playing ? accent.litText : played ? accent.secondary : Theme.fg)
-            .frame(height: subtitle == nil ? 46 : 58)
+            .padding(.vertical, 6).frame(minHeight: subtitle == nil ? 46 : 58)
             .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
         }
         .buttonStyle(RowStyle())
@@ -464,7 +464,7 @@ private struct SimilarRow: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
-            .frame(height: 64)
+            .padding(.vertical, 6).frame(minHeight: 64)
         }
         .buttonStyle(RowStyle())
         .accessibilityAddTraits(playing ? .isSelected : [])
@@ -472,8 +472,8 @@ private struct SimilarRow: View {
             Menu {
                 TrackMenuItems(track: track)
             } label: {
-                Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(accent.secondary)
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
+                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
+                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .tint(Theme.fg)
             .padding(.trailing, -10)
@@ -596,7 +596,7 @@ private struct MoreOptionsMenu: View {
                 if let detail { Text(detail).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1).frame(maxWidth: 180, alignment: .trailing) }
             }
             .padding(.horizontal, 16)
-            .frame(height: 46)
+            .padding(.vertical, 6).frame(minHeight: 46)
             .contentShape(Rectangle())
         }
         .buttonStyle(RowStyle())
@@ -874,7 +874,7 @@ private struct PlayOnMenu: View {
                                 Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(accent.pageCoral)
                             }
                         }
-                        .padding(.horizontal, 16).frame(height: 46).contentShape(Rectangle())
+                        .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 46).contentShape(Rectangle())
                     }
                     .buttonStyle(RowStyle())
                     .accessibilityAddTraits(elsewhere == nil ? .isSelected : [])
@@ -885,7 +885,7 @@ private struct PlayOnMenu: View {
                         Spacer(minLength: 8)
                         Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium)).foregroundStyle(accent.secondary)
                     }
-                    .padding(.horizontal, 16).frame(height: 46)
+                    .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 46)
                     // The system draws the list (R35AirPlayPicker): an invisible route picker takes the tap.
                     .overlay { RoutePicker().accessibilityLabel("AirPlay & Bluetooth") }
                 }

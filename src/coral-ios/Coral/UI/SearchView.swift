@@ -59,7 +59,7 @@ struct SearchView: View {
                 }
             }
             .padding(.leading, 12).padding(.trailing, 8)
-            .frame(height: 40)
+            .padding(.vertical, 4).frame(minHeight: 40)
             .background(LgGlass())
             Button("Cancel") { close() }
                 .font(.body).foregroundStyle(accent.coral).frame(height: 44)
@@ -96,7 +96,7 @@ struct SearchView: View {
                 Button { filter = f } label: {
                     Text(f.rawValue).font(.subheadline.weight(on ? .semibold : .regular))
                         .foregroundStyle(on ? (light ? Color.white : Theme.onCoral) : Theme.fg)
-                        .padding(.horizontal, 14).frame(height: 32)
+                        .padding(.horizontal, 14).padding(.vertical, 4).frame(minHeight: 32)
                         .background(Capsule().fill(on ? AnyShapeStyle(accent.coral) : AnyShapeStyle(SettingsColor.tile)))
                         .frame(height: 44).contentShape(Rectangle())
                 }
@@ -212,7 +212,7 @@ struct SearchView: View {
     private func artistRow(_ a: ArtistRef) -> some View {
         Button { opened(.artist(a)) } label: {
             SearchRow(art: app.api?.url(app.artistCover(a.id)?.small), round: true, title: highlight(a.name, term, accent.coral), subtitle: "Artist") {
-                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.accessoryDim)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accessoryDim)
             }
         }
         .buttonStyle(RowStyle())
@@ -446,7 +446,7 @@ private struct SearchRow<Accessory: View>: View {
             Spacer(minLength: 8)
             accessory
         }
-        .frame(height: 60)
+        .padding(.vertical, 6).frame(minHeight: 60)
         .contentShape(Rectangle())
     }
 }
@@ -471,8 +471,8 @@ private struct SearchSongRow: View {
             Menu {
                 TrackMenuItems(track: track)
             } label: {
-                Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.accessoryDim)
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
+                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(Theme.accessoryDim)
+                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .padding(.trailing, -12)
             .accessibilityLabel("More options for \(track.title)")

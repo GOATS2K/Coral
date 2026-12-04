@@ -39,6 +39,12 @@ public class ArtistOrderBackfillWorker : BackgroundService
             {
                 _logger.LogInformation("Updated the type of {Count} albums", retyped);
             }
+
+            var reordered = await AlbumTrackOrder.Refresh(context, stoppingToken);
+            if (reordered > 0)
+            {
+                _logger.LogInformation("Updated the album position of {Count} tracks", reordered);
+            }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {

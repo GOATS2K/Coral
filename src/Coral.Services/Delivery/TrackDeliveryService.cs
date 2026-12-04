@@ -378,7 +378,7 @@ public class TrackDeliveryService : ITrackDeliveryService
                 }
                 return await _context.Tracks
                     .Where(t => t.AlbumId == id)
-                    .OrderBy(t => t.DiscNumber).ThenBy(t => t.TrackNumber).ThenBy(t => t.Title)
+                    .OrderBy(t => t.SortIndex)
                     .Select(t => t.Id)
                     .ToListAsync();
 
@@ -391,7 +391,7 @@ public class TrackDeliveryService : ITrackDeliveryService
                 return await _context.Tracks
                     .Where(t => t.Artists.Any(a => a.ArtistId == id && a.Role == ArtistRole.Main))
                     .OrderBy(t => t.Album.ReleaseYear).ThenBy(t => t.Album.Name)
-                    .ThenBy(t => t.DiscNumber).ThenBy(t => t.TrackNumber)
+                    .ThenBy(t => t.AlbumId).ThenBy(t => t.SortIndex)
                     .Select(t => t.Id)
                     .ToListAsync();
 

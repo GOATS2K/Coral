@@ -320,6 +320,7 @@ namespace Coral.Services
                     Comment = t.Comment,
                     TrackNumber = t.TrackNumber ?? 0,
                     DiscNumber = t.DiscNumber ?? 0,
+                    SortIndex = t.SortIndex,
                     Favorited = false, // Set via MapFavoritedToTracks
                     Artists = t.ArtistLinks
                         .OrderBy(l => l.AppearanceOrder)

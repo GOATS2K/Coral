@@ -1,0 +1,104 @@
+name: iOS
+
+# Builds the iOS app and all its UI tests, then runs a smoke subset against a throwaway Coral API
+# with a generated three-track library (src/coral-ios/scripts/ci-server.sh). The full suite runs locally.
+on:
+  push:
+    paths:
+      - "src/coral-ios/**"
+      - "src/Coral.*/**"
+      - ".github/workflows/ios.yml"
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - "src/coral-ios/**"
+      - "src/Coral.*/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui-smoke:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      SMOKE_TESTS: >-
+        testWrongPasswordShowsError
+        testStaleTokenRefreshes
+        testDownloadAlbum
+        testRound83
+        testPlaylistFlow
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use the newest Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Install ffmpeg
+        run: command -v ffmpeg || brew install ffmpeg
+
+      - name: Build the API
+        run: dotnet build src/Coral.Api -p:SkipSwaggerGen=true -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true
+
+      - name: Start the test server
+        run: |
+          password=$(openssl rand -hex 16)
+          echo "::add-mask::$password"
+          echo "CORAL_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
+          src/coral-ios/scripts/ci-server.sh "$RUNNER_TEMP/coral" 5035 "$password"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/spm
+          key: spm-${{ hashFiles('src/coral-ios/project.yml') }}
+
+      - name: Create a simulator
+        run: echo "SIM=$(src/coral-ios/scripts/ci-simulator.sh)" >> "$GITHUB_ENV"
+
+      - name: Generate the Xcode project
+        working-directory: src/coral-ios
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+
+      - name: Build the app and every UI test
+        working-directory: src/coral-ios
+        run: |
+          xcodebuild build-for-testing -project Coral.xcodeproj -scheme Coral \
+            -destination "id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= -quiet
+
+      - name: Run the smoke tests
+        working-directory: src/coral-ios
+        env:
+          TEST_RUNNER_CORAL_TEST_SERVER: http://127.0.0.1:5035
+          TEST_RUNNER_CORAL_TEST_ALBUM: CI Fixture Album
+          TEST_RUNNER_CORAL_TEST_MPV_AO: "null"
+        run: |
+          only=()
+          for t in $SMOKE_TESTS; do only+=("-only-testing:CoralUITests/CoralUITests/$t"); done
+          TEST_RUNNER_CORAL_TEST_PASSWORD="$CORAL_TEST_PASSWORD" \
+          xcodebuild test-without-building -project Coral.xcodeproj -scheme Coral \
+            -destination "id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" \
+            -resultBundlePath "$RUNNER_TEMP/smoke.xcresult" "${only[@]}"
+
+      - name: Keep the results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-smoke-results
+          path: |
+            ${{ runner.temp }}/smoke.xcresult
+            ${{ runner.temp }}/coral/api.log

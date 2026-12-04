@@ -1,0 +1,360 @@
+diff --git a/src/coral-ios/Coral/App/AppModel.swift b/src/coral-ios/Coral/App/AppModel.swift
+index 5ebd8f2..84b2f17 100644
+--- a/src/coral-ios/Coral/App/AppModel.swift
++++ b/src/coral-ios/Coral/App/AppModel.swift
+@@ -119,7 +119,6 @@ final class AppModel {
+     /// A track's Download when New downloads is Ask: the quality sheet (R21DownloadQuality / R62DownloadLossy).
+     var downloadTrack: Track?
+     /// R19PlaylistsEdit, and the Playlists tab's sort ("recent" or "name").
+-    var playlistsEditing = false
+     var playlistSort = UserDefaults.standard.string(forKey: "playlistSort") ?? "recent" {
+         didSet { UserDefaults.standard.set(playlistSort, forKey: "playlistSort") }
+     }
+diff --git a/src/coral-ios/Coral/UI/HubView.swift b/src/coral-ios/Coral/UI/HubView.swift
+index 6f5f37b..1688dc5 100644
+--- a/src/coral-ios/Coral/UI/HubView.swift
++++ b/src/coral-ios/Coral/UI/HubView.swift
+@@ -53,8 +53,7 @@ struct HubView: View {
+                 case .playlists: PlaylistsControls()
+                 default: EmptyView()
+                 }
+-                // R19PlaylistsEdit: only Done while editing.
+-                if !(s == .playlists && app.playlistsEditing) { avatar.padding(.trailing, -8) }
++                avatar.padding(.trailing, -8)
+             }
+             .frame(height: 44)
+             Text(s.title).font(.largeTitle.weight(.bold)).tracking(-0.7).frame(height: 41)
+@@ -255,11 +254,12 @@ struct HomePage: View {
+     /// R63HomeOfflineEmpty: nothing downloaded at all.
+     @ViewBuilder private var offlineHome: some View {
+         let local = downloadedAlbums
+-        let recent = app.albums.prefix(24).filter { local.contains($0.id) }
++        // Every downloaded album, newest first (not just the 24 online Home shows).
++        let recent = app.albums.filter { local.contains($0.id) }
+         let unplayed = sample.filter { local.contains($0.id) }
+         let artists = app.artists.filter { a in a.albums.contains { local.contains($0.id) } }
+         let fresh = discover.map(\.album).filter { local.contains($0.id) }
+-        if local.isEmpty {
++        if recent.isEmpty && unplayed.isEmpty && fresh.isEmpty {
+             VStack(alignment: .leading, spacing: 0) {
+                 Text("Nothing downloaded yet").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+                 Text("Coral can’t reach your server. Music you download plays here when you’re offline.")
+@@ -277,7 +277,7 @@ struct HomePage: View {
+             if !recent.isEmpty {
+                 VStack(alignment: .leading, spacing: 0) {
+                     SectionTitle(title: "Recently added", hig: true)
+-                    AlbumRail(albums: Array(recent), margin: 16)
++                    AlbumRail(albums: recent, margin: 16)
+                 }
+             }
+             if !unplayed.isEmpty {
+diff --git a/src/coral-ios/Coral/UI/LibraryTabs.swift b/src/coral-ios/Coral/UI/LibraryTabs.swift
+index efea362..131ee32 100644
+--- a/src/coral-ios/Coral/UI/LibraryTabs.swift
++++ b/src/coral-ios/Coral/UI/LibraryTabs.swift
+@@ -251,10 +251,12 @@ struct SortMenu<Value: Hashable>: View {
+     let options: [(Value, String)]
+     @Binding var selection: Value
+     @Binding var isPresented: Bool
++    /// R62PlaylistsSort: under a sort button at the right of the bar.
++    var trailing = false
+     @State private var shown = false
+ 
+     var body: some View {
+-        ZStack(alignment: .topLeading) {
++        ZStack(alignment: trailing ? .topTrailing : .topLeading) {
+             Color(UIColor(hex: 0x040609, alpha: 0.25)).opacity(shown ? 1 : 0)
+                 .contentShape(Rectangle())
+                 .onTapGesture { close() }
+@@ -283,9 +285,9 @@ struct SortMenu<Value: Hashable>: View {
+                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Self.fill)))
+             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+             .shadow(color: .black.opacity(0.45), radius: 20, y: 12)
+-            .scaleEffect(shown ? 1 : 0.9, anchor: .topTrailing)
++            .scaleEffect(shown ? 1 : 0.9, anchor: trailing ? .topTrailing : .topLeading)
+             .opacity(shown ? 1 : 0)
+-            .padding(.leading, 16).padding(.top, 92)
++            .padding(trailing ? .trailing : .leading, 16).padding(.top, 92)
+             .accessibilityElement(children: .contain)
+             .accessibilityLabel(title)
+         }
+@@ -307,9 +309,9 @@ struct SortMenu<Value: Hashable>: View {
+ 
+ extension View {
+     /// Presents a SortMenu over everything, without the cover's slide-up.
+-    func sortMenu<Value: Hashable>(_ title: String, isPresented: Binding<Bool>, selection: Binding<Value>, options: [(Value, String)]) -> some View {
++    func sortMenu<Value: Hashable>(_ title: String, isPresented: Binding<Bool>, selection: Binding<Value>, options: [(Value, String)], trailing: Bool = false) -> some View {
+         fullScreenCover(isPresented: isPresented) {
+-            SortMenu(title: title, options: options, selection: selection, isPresented: isPresented)
++            SortMenu(title: title, options: options, selection: selection, isPresented: isPresented, trailing: trailing)
+         }
+         .transaction { $0.disablesAnimations = true }
+     }
+diff --git a/src/coral-ios/Coral/UI/PlaylistViews.swift b/src/coral-ios/Coral/UI/PlaylistViews.swift
+index a95c5e4..5eedc31 100644
+--- a/src/coral-ios/Coral/UI/PlaylistViews.swift
++++ b/src/coral-ios/Coral/UI/PlaylistViews.swift
+@@ -22,7 +22,7 @@ struct PlaylistsPage: View {
+         let store = app.playlists
+         let list = sorted(store.list ?? [])
+         VStack(alignment: .leading, spacing: 0) {
+-            if !app.playlistsEditing {
++            Group {
+                 // R26Playlists: Favourites (the heart tile, and what's in it), Recently played, Tracks.
+                 libraryRow(.playlist, symbol: "heart", title: "Favourites", detail: store.favourites.map { f in
+                     [(f.tracks, "track"), (f.albums, "album"), (f.artists, "artist")].filter { $0.0 > 0 }
+@@ -48,9 +48,10 @@ struct PlaylistsPage: View {
+             }
+             ForEach(list) { p in
+                 row(p, last: p.id == list.last?.id)
+-                    .modifier(SwipeToRemove(enabled: app.playlistsEditing, title: "Delete", actionName: "Delete \(p.name)") { deleting = p })
++                    // R64PlaylistsSwipe: swipe left any time: a 104pt red Delete with a trash glyph; it asks first (R58PlaylistDelete).
++                    .modifier(SwipeToRemove(enabled: !app.offline, queue: true, title: "Delete", actionName: "Delete \(p.name)") { deleting = p })
+             }
+-            if let list = store.list, list.isEmpty, !app.playlistsEditing {
++            if let list = store.list, list.isEmpty {
+                 Text("Make a playlist here, or with Add to playlist in any track’s ··· menu.")
+                     .font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 18)
+             } else if store.list == nil, let e = store.error {
+@@ -108,7 +109,7 @@ struct PlaylistsPage: View {
+     }
+ 
+     private func row(_ p: PlaylistSummary, last: Bool) -> some View {
+-        Button { if !app.playlistsEditing { app.path.append(Route.userPlaylist(p.id)) } } label: {
++        Button { app.path.append(Route.userPlaylist(p.id)) } label: {
+             HStack(spacing: 14) {
+                 PlaylistArt(artworks: p.artworks, size: 48, radius: 8)
+                 VStack(alignment: .leading, spacing: 1) {
+@@ -121,7 +122,7 @@ struct PlaylistsPage: View {
+                     .font(.subheadline).foregroundStyle(accent.secondary)
+                 }
+                 Spacer(minLength: 8)
+-                if !app.playlistsEditing { Chevron() }
++                Chevron()
+             }
+             .padding(.vertical, 6).frame(minHeight: 64).contentShape(Rectangle())
+             .overlay(alignment: .bottom) { if !last { Theme.line.frame(height: 1).padding(.leading, 62) } }
+@@ -132,7 +133,7 @@ struct PlaylistsPage: View {
+     }
+ }
+ 
+-/// The Playlists tab's bar buttons: sort, and Edit (pencil) / Done.
++/// The Playlists tab's bar button: sort (Round 64 removed Edit).
+ struct PlaylistsControls: View {
+     @Environment(AppModel.self) private var app
+     @Environment(Accent.self) private var accent
+@@ -141,27 +142,14 @@ struct PlaylistsControls: View {
+ 
+     var body: some View {
+         @Bindable var app = app
+-        if app.playlistsEditing {
+-            Button { app.playlistsEditing = false } label: {
+-                Text("Done").font(.headline).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
+-                    .padding(.horizontal, 18).padding(.vertical, 4).frame(minHeight: 36).background(Capsule().fill(accent.coral))
+-            }
+-            .buttonStyle(PressStyle()).padding(.trailing, 8)
+-        } else {
+-            // R26Playlists: plain sort and pencil glyphs side by side.
+-            Button { sorting = true } label: {
+-                Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg).frame(width: 44, height: 44)
+-            }
+-            .buttonStyle(IconButtonStyle())
+-            .accessibilityLabel("Sort: \(["name": "name", "added": "recently added"][app.playlistSort] ?? "recently changed")")
+-                .sortMenu("Sort by", isPresented: $sorting, selection: $app.playlistSort,
+-                          options: [("recent", "Recently changed"), ("added", "Recently added"), ("name", "Name")])
+-            Button { app.playlistsEditing = true } label: {
+-                Image(systemName: "pencil").font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.fg).frame(width: 44, height: 44)
+-            }
+-            .buttonStyle(IconButtonStyle()).accessibilityLabel("Edit playlists")
+-            .disabled(app.offline).opacity(app.offline ? 0.35 : 1)
++        // R26Playlists (Round 64): the sort glyph only; no Edit mode.
++        Button { sorting = true } label: {
++            Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg).frame(width: 44, height: 44)
+         }
++        .buttonStyle(IconButtonStyle())
++        .accessibilityLabel("Sort: \(["name": "name", "added": "recently added"][app.playlistSort] ?? "recently changed")")
++            .sortMenu("Sort by", isPresented: $sorting, selection: $app.playlistSort,
++                      options: [("recent", "Recently changed"), ("added", "Recently added"), ("name", "Name")], trailing: true)
+     }
+ }
+ 
+@@ -554,11 +542,13 @@ struct NewPlaylistSheet: View {
+             // R63NewPlaylistEmpty: the placeholder in the field's font, #9AA3AE dark / #4F5A67 light.
+             TextField("", text: $name, prompt: Text("Playlist name").foregroundStyle(NewPlaylistInk.placeholder))
+                 .font(.title3.weight(.semibold)).multilineTextAlignment(.center)
++                .accessibilityIdentifier("Playlist name")
+                 .focused($focused).submitLabel(.done).onSubmit { if ok { create() } }
+                 .tint(accent.coral)
+                 .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
+-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(PagePill.fill(scheme == .light)))
+-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.fg.opacity(0.14), lineWidth: 1))
++                // R63NewPlaylistEmpty: white 8% / ink 5.6%, so the placeholder keeps 5:1.
++                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(SheetField.fill))
++                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(SheetField.edge, lineWidth: 1))
+                 .padding(.horizontal, 16).padding(.top, 20)
+             if let seed {
+                 Text("Starts with \(seed.title)").font(.footnote).foregroundStyle(SheetInk2.secondary).lineLimit(1).padding(.top, 10).padding(.horizontal, 16)
+@@ -783,3 +773,10 @@ enum NewPlaylistInk {
+     static let placeholder = dyn(UIColor(hex: 0x4F5A67), UIColor(hex: 0x9AA3AE))
+     static let disabled = dyn(UIColor(hex: 0x111821, alpha: 0.28), UIColor(hex: 0xEEF2F6, alpha: 0.3))
+ }
++
++/// The text field on New playlist and Add folder (R63NewPlaylistEmpty, R62AddFolderLight).
++enum SheetField {
++    private static func dyn(_ light: UIColor, _ dark: UIColor) -> Color { Color(UIColor { $0.userInterfaceStyle == .light ? light : dark }) }
++    static let fill = dyn(UIColor(hex: 0x111821, alpha: 0.056), UIColor(white: 1, alpha: 0.08))
++    static let edge = dyn(UIColor(hex: 0x111821, alpha: 0.098), UIColor(white: 1, alpha: 0.14))
++}
+diff --git a/src/coral-ios/Coral/UI/QueueView.swift b/src/coral-ios/Coral/UI/QueueView.swift
+index 59a12f5..d6d44d9 100644
+--- a/src/coral-ios/Coral/UI/QueueView.swift
++++ b/src/coral-ios/Coral/UI/QueueView.swift
+@@ -9,6 +9,8 @@ struct QueueView: View {
+     @Environment(\.colorScheme) private var scheme
+     let close: () -> Void
+     @State private var dim: CGFloat = 0
++    /// R64QueueScrolled: the art has scrolled away, so the compact bar shows.
++    @State private var compact = false
+     private static let scrim = Color(UIColor(hex: 0x080A0E))
+ 
+     var body: some View {
+@@ -47,6 +49,8 @@ struct QueueView: View {
+                 .ignoresSafeArea(edges: .top)
+                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
+                     dim = min(0.85, max(0, y / w))
++                    let c = y > w - 91
++                    if c != compact { withAnimation(.easeOut(duration: 0.18)) { compact = c } }
+                 }
+                 LinearGradient(stops: [.init(color: Self.scrim.opacity(0.66), location: 0), .init(color: Self.scrim.opacity(0.46), location: 0.32),
+                                        .init(color: Self.scrim.opacity(0.18), location: 0.66), .init(color: Self.scrim.opacity(0), location: 1)],
+@@ -59,9 +63,25 @@ struct QueueView: View {
+                         .frame(height: 190)
+                 }
+                 .ignoresSafeArea(edges: .bottom).allowsHitTesting(false).accessibilityHidden(true)
++                if compact {
++                    // R64QueueScrolled / Light: a frosted 91pt bar (status bar included), a plain chevron, "Queue" inline.
++                    ZStack(alignment: .bottom) {
++                        Rectangle().fill(.ultraThinMaterial)
++                            .overlay(Color(UIColor(hex: scheme == .light ? 0xECF1F6 : 0x0F1318, alpha: scheme == .light ? 0.78 : 0.72)))
++                            .overlay(alignment: .bottom) { (scheme == .light ? Color(UIColor(hex: 0x111821, alpha: 0.12)) : Color.white.opacity(0.14)).frame(height: 0.5) }
++                            .ignoresSafeArea(edges: .top)
++                        Text("Queue").font(.headline).frame(maxWidth: .infinity).frame(height: 44).accessibilityAddTraits(.isHeader)
++                    }
++                    .frame(height: 44)
++                    .transition(.opacity)
++                }
+                 Button(action: close) {
+                     // R36QueueLight: a light glass circle with an ink chevron.
+-                    if scheme == .light {
++                    if compact {
++                        Image(systemName: "chevron.left").font(.system(size: 19, weight: .medium))
++                            .foregroundStyle(scheme == .light ? Color(UIColor(hex: 0x111821)) : Color(UIColor(hex: 0xF4F6F8)))
++                            .frame(width: 44, height: 44)
++                    } else if scheme == .light {
+                         Image(systemName: "chevron.left").font(.system(size: 19, weight: .medium)).foregroundStyle(Color(UIColor(hex: 0x111821)))
+                             .frame(width: 44, height: 44)
+                             .background(Circle().fill(.ultraThinMaterial).overlay(Circle().fill(Color(UIColor(hex: 0xE3E9EF, alpha: 0.58)))))
+@@ -70,7 +90,7 @@ struct QueueView: View {
+                     }
+                 }
+                     .buttonStyle(IconButtonStyle()).accessibilityLabel("Back to now playing")
+-                    .padding(.leading, 16).padding(.top, 3)
++                    .padding(.leading, compact ? 8 : 16).padding(.top, 3)
+             }
+         }
+         .foregroundStyle(Theme.fg)
+@@ -228,7 +248,7 @@ struct SwipeToRemove: ViewModifier {
+                         if queue {
+                             VStack(spacing: 2) {
+                                 Image(systemName: "trash").font(.system(size: 18))
+-                                Text("Remove").font(.footnote.weight(.semibold))
++                                Text(title).font(.footnote.weight(.semibold))
+                             }
+                         } else {
+                             Text(title).font(.subheadline.weight(.semibold))
+diff --git a/src/coral-ios/Coral/UI/SettingsView.swift b/src/coral-ios/Coral/UI/SettingsView.swift
+index 3218a4f..bbf3665 100644
+--- a/src/coral-ios/Coral/UI/SettingsView.swift
++++ b/src/coral-ios/Coral/UI/SettingsView.swift
+@@ -972,7 +972,7 @@ private struct AddFolderSheet: View {
+ /// R62AddFolderLight / R62AddFolderError: the New playlist field's fill and edge; the error in #FF8A80 / #A3352E.
+ private enum FolderField {
+     static func dyn(_ light: UIColor, _ dark: UIColor) -> Color { Color(UIColor { $0.userInterfaceStyle == .light ? light : dark }) }
+-    static let fill = dyn(UIColor(hex: 0x111821, alpha: 0.056), UIColor(white: 1, alpha: 0.13))
+-    static let edge = dyn(UIColor(hex: 0x111821, alpha: 0.098), UIColor(white: 1, alpha: 0.14))
++    static let fill = SheetField.fill
++    static let edge = SheetField.edge
+     static let error = dyn(UIColor(hex: 0xA3352E), UIColor(hex: 0xFF8A80))
+ }
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index 8e3e2f5..ce80d01 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -181,6 +181,52 @@ final class CoralUITests: XCTestCase {
+         shot("pn-undone")
+     }
+ 
++    /// Round 64: no Edit on the Playlists tab; swipe a playlist left for Delete (asks first). The queue scrolled
++    /// shows the compact bar with an inline "Queue".
++    func testRound64() {
++        signIn()
++        let name = "UI swipe \(Int(Date().timeIntervalSince1970) % 100000)"
++        app.buttons["Playlists"].firstMatch.tap(); sleep(2)
++        XCTAssertFalse(app.buttons["Edit playlists"].exists, "Edit mode is gone in Round 64")
++        app.buttons["New playlist"].firstMatch.tap()
++        let field = app.textFields["Playlist name"].firstMatch
++        XCTAssertTrue(field.waitForExistence(timeout: 5))
++        shot("r64-new-empty")
++        field.typeText(name)
++        app.buttons["Create"].firstMatch.tap()
++        XCTAssertTrue(app.buttons["Add music"].firstMatch.waitForExistence(timeout: 10))
++        // Back to the tab's root.
++        app.buttons["Playlists"].firstMatch.tap(); sleep(2)
++        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
++        XCTAssertTrue(row.waitForExistence(timeout: 5))
++        row.swipeLeft(); sleep(1)
++        shot("r64-swipe")
++        // The red block is hidden from accessibility (VoiceOver gets a Delete action), so tap where it is.
++        let y = row.frame.midY, w = app.frame.width
++        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: w - 40, dy: y)).tap(); sleep(1)
++        XCTAssertTrue(app.buttons["Delete playlist"].firstMatch.waitForExistence(timeout: 3), "Delete didn't ask first")
++        app.buttons["Delete playlist"].firstMatch.tap(); sleep(3)
++        XCTAssertFalse(row.exists, "the playlist is still listed")
++
++        // The queue, scrolled.
++        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
++        app.buttons["Search"].firstMatch.tap()
++        let search = app.textFields["Artists, albums, tracks"]
++        XCTAssertTrue(search.waitForExistence(timeout: 5))
++        search.tap(); search.clearAndType(albumName)
++        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
++        XCTAssertTrue(album.waitForExistence(timeout: 10))
++        album.tap(); sleep(3)
++        app.buttons["Play \(albumName)"].firstMatch.tap(); sleep(3)
++        openNowPlaying()
++        app.buttons["See all of the queue"].firstMatch.tap(); sleep(2)
++        app.swipeUp(); app.swipeUp(); sleep(1)
++        shot("r64-queue-scrolled")
++        XCTAssertTrue(app.staticTexts["Queue"].exists)
++        XCTAssertTrue(app.buttons["Back to now playing"].isHittable)
++        app.buttons["Back to now playing"].tap()
++    }
++
+     /// R62TrackMenuDownloaded (BUG 31): after Download from a track's ···, the menu offers Remove download,
+     /// also after leaving and re-entering the album; Remove download brings Download back.
+     func testRemoveDownload() {
+@@ -228,7 +274,13 @@ final class CoralUITests: XCTestCase {
+         app.terminate()
+         app.launchArguments = ["-uitest-offline"]
+         app.launch()
+-        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 20))
++        // R63HomeOffline: downloaded albums only, or R63HomeOfflineEmpty when nothing is downloaded.
++        let home = app.staticTexts.matching(NSPredicate(format: "label == 'Recently added' OR label == 'Nothing downloaded yet'")).firstMatch
++        let shown = home.waitForExistence(timeout: 20)
++        shot("off-home")
++        XCTAssertTrue(shown, "offline Home shows neither downloads nor its empty state")
++        XCTAssertFalse(app.buttons["home-recently-added"].exists, "See all shows offline")
++        shot("off-home")
+         app.buttons["Playlists"].firstMatch.tap(); sleep(2)
+         XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 10), "no Offline pill")
+         shot("off-hub")

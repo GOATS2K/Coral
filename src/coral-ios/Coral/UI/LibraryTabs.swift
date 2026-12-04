@@ -251,10 +251,12 @@ struct SortMenu<Value: Hashable>: View {
     let options: [(Value, String)]
     @Binding var selection: Value
     @Binding var isPresented: Bool
+    /// R62PlaylistsSort: under a sort button at the right of the bar.
+    var trailing = false
     @State private var shown = false
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
+        ZStack(alignment: trailing ? .topTrailing : .topLeading) {
             Color(UIColor(hex: 0x040609, alpha: 0.25)).opacity(shown ? 1 : 0)
                 .contentShape(Rectangle())
                 .onTapGesture { close() }
@@ -283,9 +285,9 @@ struct SortMenu<Value: Hashable>: View {
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Self.fill)))
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .shadow(color: .black.opacity(0.45), radius: 20, y: 12)
-            .scaleEffect(shown ? 1 : 0.9, anchor: .topTrailing)
+            .scaleEffect(shown ? 1 : 0.9, anchor: trailing ? .topTrailing : .topLeading)
             .opacity(shown ? 1 : 0)
-            .padding(.leading, 16).padding(.top, 92)
+            .padding(trailing ? .trailing : .leading, 16).padding(.top, 92)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(title)
         }
@@ -307,9 +309,9 @@ struct SortMenu<Value: Hashable>: View {
 
 extension View {
     /// Presents a SortMenu over everything, without the cover's slide-up.
-    func sortMenu<Value: Hashable>(_ title: String, isPresented: Binding<Bool>, selection: Binding<Value>, options: [(Value, String)]) -> some View {
+    func sortMenu<Value: Hashable>(_ title: String, isPresented: Binding<Bool>, selection: Binding<Value>, options: [(Value, String)], trailing: Bool = false) -> some View {
         fullScreenCover(isPresented: isPresented) {
-            SortMenu(title: title, options: options, selection: selection, isPresented: isPresented)
+            SortMenu(title: title, options: options, selection: selection, isPresented: isPresented, trailing: trailing)
         }
         .transaction { $0.disablesAnimations = true }
     }

@@ -619,21 +619,23 @@ final class Player {
             MPNowPlayingInfoPropertyPlaybackRate: paused || buffering ? 0.0 : 1.0,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
         ]
-        if let img = artworkImage {
-            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
-        }
+        // The lock screen, Dynamic Island, Control Center and CarPlay always get artwork: the cover, or the
+        // flat no-cover tile when there's none (or none yet, with nothing before it to keep showing).
+        let img = artworkImage ?? NoCoverArt.image
+        info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = paused ? .paused : .playing
     }
 
+    /// While a cover loads the previous one stays up (no placeholder flash); no cover, or one that won't load,
+    /// gets the no-cover tile.
     private func loadArtwork(_ item: QueueItem) {
-        artworkImage = nil
-        guard let url = app?.api?.url(item.artwork?.original) else { return }
+        guard let url = app?.api?.url(item.artwork?.original) else { artworkImage = NoCoverArt.image; return updateNowPlaying() }
         let id = item.id
         Task {
             let img = await ImageStore.shared.image(url)
             guard current?.id == id else { return }
-            artworkImage = img
+            artworkImage = img ?? NoCoverArt.image
             updateNowPlaying()
         }
     }

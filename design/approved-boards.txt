@@ -380,3 +380,8 @@ R17AlbumLight
 R68AlbumPlaying
 R68AlbumPlayingLight
 R68AlbumPaused
+# Round 74, canvas 1796381408-4933 then 1796384759-8d38 (rollback 1796380980-8a59), delegated: relayed by the iOS design agent quoting "We've designed enough of this application together, you know what you have to do." From "I want to be able to an album from a More like this recommendation in the now playing list." and "Update the now playing recommendation menu items to just say "Go to Artist" and "Go to Album"".
+R74SimilarMenuAlbum
+R74SimilarMenuAlbumLight
+# Round 77, canvas 1796384391-625f (rollback 1796382298-f1ea), delegated: relayed by the iOS design agent quoting "We've designed enough of this application together, you know what you have to do." From the guardian's round 23 contrast finding (4.41:1 on Youths of Today).
+R77LightPlayingText

@@ -1,0 +1,20 @@
+diff --git a/design/web/README.md b/design/web/README.md
+index 352e28b..fca777d 100644
+--- a/design/web/README.md
++++ b/design/web/README.md
+@@ -94,3 +94,15 @@ Canvas `1796386143-c6ce`; roll back to `1796384904-26e0`. Renders: `design/revie
+ - **Artists:** a 4-column grid of 64px cells: 48px person tile, name 17/400, "N albums". Sort is in the top bar.
+ - **Albums:** the 6-column card grid, row gap 28. The top bar has sort plus the grid/list switch; the list view uses the iOS R32AlbumsList rows.
+ - **Discography:** reached from See discography. The h1, then jump pills Albums / EPs / Singles / Featured in (only the ones that have releases; none is selected, they scroll to their section), then sections with 22/700 headers and cards subtitled "Album · 2019". The wash is the newest release's hue. The top bar has sort plus the grid/list switch.
++
++### Rulings after W3 (2026-12-04, delegated)
++
++- **Account initial in dark mode:** `#10141A` text on the `#FF6B5E` circle (6.7:1). White on it only reached 2.8:1. Light mode keeps white on `#7C403C`.
++- **Sort menus:** the iOS R32 glass menu with a checkmark.
++  - Albums: Recently added / Title / Artist / Year.
++  - Artists: Name / Most albums.
++  - Tracks: Title / Artist / Album.
++  - Discography: Newest / Oldest / Title.
++  - No option without data behind it.
++- **Recently played, beyond "Earlier this month":** one group per month, labelled with the month name ("November"), plus the year when it isn't the current year ("November 2025").
++- **Artists cells:** hide "N albums" when the artist has no albums of their own.

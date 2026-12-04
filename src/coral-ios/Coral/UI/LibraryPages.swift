@@ -215,7 +215,13 @@ struct AlbumView: View {
     private var genre: String? {
         guard let tracks = detail?.tracks, !tracks.isEmpty else { return nil }
         var count: [String: Int] = [:]
-        for t in tracks { if let n = t.genre?.name.trimmingCharacters(in: .whitespaces), !n.isEmpty { count[n, default: 0] += 1 } }
+        for t in tracks {
+            // Finding 39: a server without the genre split sends multi-value tags as one ("Dancehall; Disco; …");
+            // count the first value of each.
+            guard let raw = t.genre?.name else { continue }
+            let n = String(raw.split(whereSeparator: { ";/,".contains($0) }).first ?? "").trimmingCharacters(in: .whitespaces)
+            if !n.isEmpty { count[n, default: 0] += 1 }
+        }
         guard let top = count.max(by: { $0.value < $1.value }), top.value * 2 > tracks.count else { return nil }
         return top.key
     }
@@ -285,7 +291,7 @@ private struct AlbumTrackRow: View {
         .buttonStyle(RowStyle())
             // R34TrackMenu: a 44pt ··· in the secondary colour, 4pt after the duration, its dots at the margin.
             Menu {
-                TrackMenuItems(track: track)
+                TrackMenuItems(track: track, onAlbumPage: true)
             } label: {
                 Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(playing ? accent.playingText : accent.secondary)
                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
@@ -746,8 +752,12 @@ struct TrackMenuItems: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     let track: Track
+    /// On the track's own album page, where Go to album would go nowhere (R74).
+    var onAlbumPage = false
+    /// Now playing's More like this (R74 update): "Go to Album" and "Go to Artist", without the names.
+    var plainGoTo = false
 
-    /// R34TrackMenu: Play next, Add to queue, Add to playlist, Download, Add to favourites, then the artists.
+    /// R34TrackMenu: Play next, Add to queue, Add to playlist, Download, Add to favourites, then the album and artists.
     var body: some View {
         let favourite = app.favourites.track(track)
         Button {
@@ -773,17 +783,35 @@ struct TrackMenuItems: View {
         Button { app.favourites.set(.track, track.id, !favourite) } label: {
             Label(favourite ? "Remove from favourites" : "Add to favourites", systemImage: favourite ? "heart.slash" : "heart")
         }
+        // R74SimilarMenuAlbum: Go to <album>, right above Go to <artist>; it closes the player first.
+        if !onAlbumPage {
+            Button { app.nowPlayingOpen = false; app.path.append(.album(track.album.id)) } label: {
+                // Long titles end in an ellipsis on one line (R74SimilarMenuAlbum). The system menu wraps rather
+                // than truncates, so the title is cut to the menu's text width here.
+                Label(plainGoTo ? "Go to Album" : Self.oneLine("Go to \(track.album.name)"), systemImage: "square.stack")
+            }
+        }
         let artists = track.artists.filter(\.isMain).isEmpty ? track.artists : track.artists.filter(\.isMain)
         if artists.count == 1, let a = artists.first {
-            Button { go(a.id, a.name) } label: { Label("Go to \(a.name)", systemImage: "person") }
+            Button { go(a.id, a.name) } label: { Label(plainGoTo ? "Go to Artist" : "Go to \(a.name)", systemImage: "person") }
         } else if artists.count > 1 {
             Menu {
                 ForEach(artists, id: \.id) { a in Button(a.name) { go(a.id, a.name) } }
-            } label: { Label("Go to artist", systemImage: "person.2") }
+            } label: { Label(plainGoTo ? "Go to Artist" : "Go to artist", systemImage: "person.2") }
         }
     }
 
     private func go(_ id: String, _ name: String) { app.nowPlayingOpen = false; app.path.append(.artist(id, name)) }
+
+    /// Cuts `s` with a tail ellipsis to fit one line of a system menu item (about 170pt of body text).
+    static func oneLine(_ s: String, width: CGFloat = 170) -> String {
+        let font = UIFont.preferredFont(forTextStyle: .body)
+        func fits(_ t: String) -> Bool { (t as NSString).size(withAttributes: [.font: font]).width <= width }
+        guard !fits(s) else { return s }
+        var chars = Array(s)
+        while !chars.isEmpty, !fits(String(chars).trimmingCharacters(in: .whitespaces) + "…") { chars.removeLast() }
+        return String(chars).trimmingCharacters(in: .whitespaces) + "…"
+    }
 
 }
 

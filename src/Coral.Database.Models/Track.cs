@@ -16,8 +16,13 @@ public class Track : BaseTable
     public string? ArtistTag { get; set; }
     public Guid AlbumId { get; set; }
     public Album Album { get; set; } = null!;
+    /// <summary>The first genre the genre tag lists.</summary>
     public Guid? GenreId { get; set; }
     public Genre? Genre { get; set; }
+
+    /// <summary>Every genre the genre tag lists, Genre first. Sort GenreLinks by AppearanceOrder when showing them.</summary>
+    public List<Genre> Genres { get; set; } = null!;
+    public List<TrackGenre> GenreLinks { get; set; } = null!;
 
     public string? Comment { get; set; }
     public string? Isrc { get; set; }

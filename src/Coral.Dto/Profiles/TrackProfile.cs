@@ -13,6 +13,9 @@ public class TrackProfile : Profile
             .ForMember(dest => dest.Artists, opt => opt.MapFrom(src => src.ArtistLinks
                 .OrderBy(l => l.AppearanceOrder)
                 .Select(l => l.ArtistWithRole)))
+            .ForMember(dest => dest.Genres, opt => opt.MapFrom(src => src.GenreLinks
+                .OrderBy(l => l.AppearanceOrder)
+                .Select(l => l.Genre)))
             .ForMember(dest => dest.Format, opt => opt.MapFrom(src => new AudioFormatDto
             {
                 Codec = src.AudioFile.Codec,
@@ -25,6 +28,9 @@ public class TrackProfile : Profile
             .ForMember(dest => dest.Artists, opt => opt.MapFrom(src => src.ArtistLinks
                 .OrderBy(l => l.AppearanceOrder)
                 .Select(l => l.ArtistWithRole)))
+            .ForMember(dest => dest.Genres, opt => opt.MapFrom(src => src.GenreLinks
+                .OrderBy(l => l.AppearanceOrder)
+                .Select(l => l.Genre)))
             .ForMember(dest => dest.Format, opt => opt.MapFrom(src => new AudioFormatDto
             {
                 Codec = src.AudioFile.Codec,

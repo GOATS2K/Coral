@@ -10,7 +10,10 @@ public record TrackDto
     public int DiscNumber { get; set; }
     public List<ArtistWithRoleDto> Artists { get; set; } = null!;
     public SimpleAlbumDto Album { get; init; } = null!;
+    /// <summary>The first genre the track's genre tag lists.</summary>
     public GenreDto? Genre { get; init; }
+    /// <summary>Every genre the track's genre tag lists, in order (Genre first).</summary>
+    public List<GenreDto> Genres { get; init; } = new();
     public bool Favorited { get; set; }
     public AudioFormatDto Format { get; init; } = null!;
 

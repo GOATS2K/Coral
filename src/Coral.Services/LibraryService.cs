@@ -211,8 +211,7 @@ namespace Coral.Services
 
             album.Tracks = album.Tracks.OrderBy(t => t.DiscNumber).ThenBy(a => a.TrackNumber).ToList();
             album.Genres = album.Tracks
-                .Select(t => t.Genre)
-                .OfType<GenreDto>()
+                .SelectMany(t => t.Genres)
                 .DistinctBy(g => g.Id)
                 .ToList();
             return album;

@@ -793,4 +793,98 @@ public class IndexerServiceTests(DatabaseFixture fixture)
             }
         }
     }
+
+    // Genres
+
+    private static async Task SetGenreTags(MusicLibrary library, Func<int, string> genreOfTrack)
+    {
+        var files = Directory.GetFiles(library.LibraryPath, "*", SearchOption.AllDirectories)
+            .Where(f => f.EndsWith(".flac") || f.EndsWith(".mp3"))
+            .Order()
+            .ToList();
+        for (var i = 0; i < files.Count; i++)
+        {
+            var atlTrack = new ATL.Track(files[i]);
+            atlTrack.Genre = genreOfTrack(i);
+            await atlTrack.SaveAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ScanLibrary_SplitsGenreTags_InTagOrder()
+    {
+        var services = CreateServices();
+        var library = await CreateTaggedLibrary(services, "Zed", "Zed");
+        await SetGenreTags(library, i => i == 0 ? "Drum & Bass, 140 / Deep Dubstep;Grime " : "Drum & Bass ");
+
+        await ScanLibrary(services, library);
+
+        var album = await AlbumOf(library);
+        var opener = album.Tracks.Single(t => t.Title.StartsWith("Opener"));
+        Assert.Equal(["Drum & Bass", "140", "Deep Dubstep", "Grime"], opener.Genres.Select(g => g.Name));
+        Assert.Equal("Drum & Bass", opener.Genre!.Name);
+        Assert.All(album.Tracks.Where(t => t != opener), t => Assert.Equal(["Drum & Bass"], t.Genres.Select(g => g.Name)));
+        // One genre per name: the untrimmed tag shares "Drum & Bass" with the split one
+        Assert.Equal(["Drum & Bass", "140", "Deep Dubstep", "Grime"], album.Genres.Select(g => g.Name));
+        Assert.Equal(1, await TestDatabase.Context.Genres.CountAsync(g => g.Name.StartsWith("Drum & Bass")));
+    }
+
+    [Fact]
+    public async Task ScanLibrary_GenreTagChanged_ReplacesTheGenres_AndDropsUnusedOnes()
+    {
+        var services = CreateServices();
+        var library = await CreateTaggedLibrary(services, "Zed", "Zed");
+        await SetGenreTags(library, _ => "Zouk; Mambo");
+        await ScanLibrary(services, library);
+
+        await SetGenreTags(library, _ => "Mambo / Salsa");
+        await ScanLibrary(services, library);
+
+        var album = await AlbumOf(library);
+        Assert.All(album.Tracks, t => Assert.Equal(["Mambo", "Salsa"], t.Genres.Select(g => g.Name)));
+        Assert.All(album.Tracks, t => Assert.Equal("Mambo", t.Genre!.Name));
+        Assert.False(await TestDatabase.Context.Genres.AnyAsync(g => g.Name == "Zouk"));
+    }
+
+    [Fact]
+    public async Task GenreSplitBackfill_SplitsGenresOfLibrariesIndexedWhole()
+    {
+        var services = CreateServices();
+        var library = await CreateTaggedLibrary(services, "Zed", "Zed");
+        await SetGenreTags(library, _ => "Funk");
+        await ScanLibrary(services, library);
+        var albumId = (await AlbumOf(library)).Id;
+
+        // As an older library: each track's whole tag as one genre, and no genre links
+        var context = TestDatabase.Context;
+        var whole = new Genre { Name = "Dancehall; Disco; Dub ", CreatedAt = DateTime.UtcNow };
+        var untrimmed = new Genre { Name = "Funk ", CreatedAt = DateTime.UtcNow };
+        context.Genres.AddRange(whole, untrimmed);
+        await context.SaveChangesAsync();
+        var trackIds = await context.Tracks.Where(t => t.AlbumId == albumId).OrderBy(t => t.Title).Select(t => t.Id).ToListAsync();
+        await context.Set<TrackGenre>().Where(l => trackIds.Contains(l.TrackId)).ExecuteDeleteAsync();
+        await context.Tracks.Where(t => t.Id == trackIds[0])
+            .ExecuteUpdateAsync(set => set.SetProperty(t => t.GenreId, whole.Id));
+        await context.Tracks.Where(t => trackIds.Skip(1).Contains(t.Id))
+            .ExecuteUpdateAsync(set => set.SetProperty(t => t.GenreId, untrimmed.Id));
+        context.ChangeTracker.Clear();
+
+        var backfill = new GenreSplitBackfill(context, Substitute.For<ILogger<GenreSplitBackfill>>());
+        var split = await backfill.Run();
+
+        Assert.True(split >= trackIds.Count); // the fixture's own tracks get split too
+        var album = await AlbumOf(library);
+        var first = album.Tracks.Single(t => t.Id == trackIds[0]);
+        Assert.Equal(["Dancehall", "Disco", "Dub"], first.Genres.Select(g => g.Name));
+        Assert.Equal("Dancehall", first.Genre!.Name);
+        Assert.All(album.Tracks.Where(t => t != first), t =>
+        {
+            Assert.Equal(["Funk"], t.Genres.Select(g => g.Name));
+            Assert.Equal("Funk", t.Genre!.Name);
+        });
+        // The whole-tag genres are gone; "Funk" was reused, not duplicated
+        Assert.False(await context.Genres.AnyAsync(g => g.Name == "Dancehall; Disco; Dub " || g.Name == "Funk "));
+        Assert.Equal(1, await context.Genres.CountAsync(g => g.Name == "Funk"));
+        Assert.Equal(0, await backfill.Run());
+    }
 }

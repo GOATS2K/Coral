@@ -374,3 +374,9 @@ R28SearchResults
 R28SearchNothing
 R42SearchResultsLight
 R42SearchNothingLight
+# Round 73, canvas 1796380980-8a59 (rollback 1796380841-9f00), delegated: relayed by the iOS design agent quoting "We've designed enough of this application together, you know what you have to do." From "The album page should also show the albums genrr if applicable." Majority genre first on the details line; boards updated in place:
+R17Album
+R17AlbumLight
+R68AlbumPlaying
+R68AlbumPlayingLight
+R68AlbumPaused

@@ -92,7 +92,17 @@ struct AlbumView: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        Text(meta(album)).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 2)
+                        // R73: the genre most tracks share goes first, and truncates before the rest of the line.
+                        HStack(spacing: 0) {
+                            if let g = genre {
+                                Text(g).lineLimit(1).truncationMode(.tail)
+                                Text(" · ").fixedSize()
+                            }
+                            Text(meta(album)).fixedSize()
+                        }
+                        .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 2)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel([genre, meta(album)].compactMap { $0 }.joined(separator: " · "))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     FavouriteButton(on: app.favourites.isOn(.album, album.id, server: album.favorited), name: album.name) { app.favourites.set(.album, album.id, !$0) }
@@ -188,6 +198,15 @@ struct AlbumView: View {
 
     private func sorted(_ d: AlbumDetail) -> [Track] {
         d.tracks.sorted { ($0.discNumber, $0.trackNumber) < ($1.discNumber, $1.trackNumber) }
+    }
+
+    /// R73: the genre more than half the album's tracks have (each track's own genre), or nil.
+    private var genre: String? {
+        guard let tracks = detail?.tracks, !tracks.isEmpty else { return nil }
+        var count: [String: Int] = [:]
+        for t in tracks { if let n = t.genre?.name.trimmingCharacters(in: .whitespaces), !n.isEmpty { count[n, default: 0] += 1 } }
+        guard let top = count.max(by: { $0.value < $1.value }), top.value * 2 > tracks.count else { return nil }
+        return top.key
     }
 
     private func meta(_ a: Album) -> String {

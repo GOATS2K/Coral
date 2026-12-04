@@ -1,0 +1,66 @@
+diff --git a/src/coral-ios/Coral/UI/LibraryPages.swift b/src/coral-ios/Coral/UI/LibraryPages.swift
+index fe47ec9..cbb4a5b 100644
+--- a/src/coral-ios/Coral/UI/LibraryPages.swift
++++ b/src/coral-ios/Coral/UI/LibraryPages.swift
+@@ -92,7 +92,17 @@ struct AlbumView: View {
+                             }
+                             .buttonStyle(.plain)
+                         }
+-                        Text(meta(album)).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 2)
++                        // R73: the genre most tracks share goes first, and truncates before the rest of the line.
++                        HStack(spacing: 0) {
++                            if let g = genre {
++                                Text(g).lineLimit(1).truncationMode(.tail)
++                                Text(" · ").fixedSize()
++                            }
++                            Text(meta(album)).fixedSize()
++                        }
++                        .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 2)
++                        .accessibilityElement(children: .ignore)
++                        .accessibilityLabel([genre, meta(album)].compactMap { $0 }.joined(separator: " · "))
+                     }
+                     .frame(maxWidth: .infinity, alignment: .leading)
+                     FavouriteButton(on: app.favourites.isOn(.album, album.id, server: album.favorited), name: album.name) { app.favourites.set(.album, album.id, !$0) }
+@@ -190,6 +200,15 @@ struct AlbumView: View {
+         d.tracks.sorted { ($0.discNumber, $0.trackNumber) < ($1.discNumber, $1.trackNumber) }
+     }
+ 
++    /// R73: the genre more than half the album's tracks have (each track's own genre), or nil.
++    private var genre: String? {
++        guard let tracks = detail?.tracks, !tracks.isEmpty else { return nil }
++        var count: [String: Int] = [:]
++        for t in tracks { if let n = t.genre?.name.trimmingCharacters(in: .whitespaces), !n.isEmpty { count[n, default: 0] += 1 } }
++        guard let top = count.max(by: { $0.value < $1.value }), top.value * 2 > tracks.count else { return nil }
++        return top.key
++    }
++
+     private func meta(_ a: Album) -> String {
+         var parts: [String] = []
+         if a.releaseYear > 0 { parts.append(String(a.releaseYear)) }
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index 03a3a4d..3166c2d 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -293,6 +293,22 @@ final class CoralUITests: XCTestCase {
+         shot("r72-search")
+     }
+ 
++    /// Round 73: the genre most tracks share leads the album's details line.
++    func testRound73() {
++        signIn()
++        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
++        let field = app.textFields["Artists, albums, tracks"]
++        for _ in 0..<3 where !field.exists { app.buttons["Search"].firstMatch.tap(); _ = field.waitForExistence(timeout: 3) }
++        field.tap(); field.typeText(albumName)
++        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
++        XCTAssertTrue(album.waitForExistence(timeout: 10))
++        album.tap(); sleep(3)
++        let meta = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' tracks · '")).firstMatch
++        XCTAssertTrue(meta.waitForExistence(timeout: 5), "no details line")
++        print("R73-PROBE \(meta.label)")
++        shot("r73-album")
++    }
++
+     /// Round 64: no Edit on the Playlists tab; swipe a playlist left for Delete (asks first). The queue scrolled
+     /// shows the compact bar with an inline "Queue".
+     func testRound64() {

@@ -624,6 +624,51 @@
     <Setter Property="CornerRadius" Value="16" />
     <Setter Property="FontSize" Value="14" />
   </Style>
+  <!-- W8 Play on: the device pill (32px) the control becomes while another device plays. -->
+  <Style Selector="Button.playOnPill">
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Padding" Value="10,0,12,0" />
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Background" Value="{DynamicResource Pill}" />
+    <Setter Property="Foreground" Value="{DynamicResource Now.AccentText}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- W8 device menu rows: 44px, r8, 22px glyph in the secondary colour, 15px name; the active one in accent text. -->
+  <Style Selector="Button.deviceRow">
+    <Setter Property="Height" Value="44" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Button.deviceRow:pointerover">
+    <Setter Property="Background" Value="{DynamicResource Pill}" />
+  </Style>
+  <Style Selector="Button.deviceRow.active">
+    <Setter Property="Foreground" Value="{DynamicResource Now.AccentText}" />
+    <Setter Property="Cursor" Value="Arrow" />
+  </Style>
+  <Style Selector="Button.deviceRow.active:pointerover">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.deviceRow c|Icon.glyph">
+    <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+  </Style>
+  <Style Selector="Button.deviceRow.active c|Icon.glyph">
+    <Setter Property="Foreground" Value="{DynamicResource Now.AccentText}" />
+  </Style>
+  <!-- W8 banner pill ("Play here"): 32px, accent fill. -->
+  <Style Selector="Button.bannerPill">
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Padding" Value="14,0" />
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Background" Value="{DynamicResource Now.AccentFill}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
   <Style Selector="FlyoutPresenter.coral">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />

@@ -3,6 +3,7 @@
         xmlns:vm="using:Coral.Desktop.ViewModels"
         xmlns:c="using:Coral.Desktop.Views.Controls"
         xmlns:t="using:Coral.Desktop.Theme"
+        xmlns:pb="using:Coral.Desktop.Playback"
         x:Class="Coral.Desktop.Views.MiniPlayerWindow"
         x:DataType="vm:NowPlayingViewModel"
         Title="Coral"
@@ -35,7 +36,15 @@
         </Button>
         <StackPanel Margin="0,0,8,0">
           <TextBlock Classes="t15 b" Text="{Binding Title}" />
-          <TextBlock Classes="t13" Text="{Binding Artist}" Foreground="{DynamicResource Now.Secondary}" IsVisible="{Binding !HasError}" />
+          <Panel IsVisible="{Binding !HasError}">
+            <TextBlock Classes="t13" Text="{Binding Artist}" Foreground="{DynamicResource Now.Secondary}" IsVisible="{Binding !PlayOn.IsElsewhere}" />
+            <!-- W8: while another device plays, its glyph and name in accent, as in the player bar. -->
+            <StackPanel Orientation="Horizontal" Spacing="6" DataContext="{Binding PlayOn}" x:DataType="pb:RemoteControl" IsVisible="{Binding IsElsewhere}">
+              <c:Icon Data="{Binding PlayingGlyph}" Size="14" StrokeWidth="2" Foreground="{DynamicResource Now.AccentText}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding PlayingOn.Name, FallbackValue=''}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Now.AccentText}"
+                         TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            </StackPanel>
+          </Panel>
           <TextBlock Classes="t13" Text="{Binding Error}" Foreground="{DynamicResource Error}" IsVisible="{Binding HasError}" TextTrimming="CharacterEllipsis" />
         </StackPanel>
       </DockPanel>

@@ -36,6 +36,30 @@ public sealed partial class PlaylistNameDialog(string title, string confirmLabel
     }
 }
 
+/// <summary>
+/// W8 "Rename this computer" (from Sessions): the W5 dialog with the name field (prefilled, focused) and the footnote.
+/// An empty name restores the system default, so Save is always available.
+/// </summary>
+public sealed partial class RenameDeviceDialog(string name, Func<string?, Task> save) : ObservableObject
+{
+    [ObservableProperty] private string _name = name;
+    [ObservableProperty] private string? _error;
+
+    [RelayCommand]
+    private async Task Save()
+    {
+        Error = null;
+        try
+        {
+            await save(string.IsNullOrWhiteSpace(Name) ? null : Name.Trim());
+        }
+        catch (CoralApiException e)
+        {
+            Error = e.Message;
+        }
+    }
+}
+
 /// <summary>W5 Delete: "Delete &lt;name&gt;?", the iOS body, Cancel and a destructive button.</summary>
 public sealed partial class ConfirmDialog(string title, string body, string confirmLabel, Func<Task> confirm) : ObservableObject
 {

@@ -12,6 +12,9 @@ public partial class PlayerBar : UserControl
     {
         AvaloniaXamlLoader.Load(this);
         var shell = () => DataContext as ShellViewModel;
+        // W8: picking a device closes the menu.
+        if (this.FindControl<Button>("PlayOnButton")!.Flyout is Flyout { Content: Control menu } flyout)
+            menu.AddHandler(Button.ClickEvent, (_, _) => flyout.Hide());
         this.FindControl<Button>("UpNextButton")!.Click += (_, _) => shell()?.ToggleNowPlayingCommand.Execute(null);
         this.FindControl<Button>("MiniButton")!.Click += (_, _) => (TopLevel.GetTopLevel(this) as MainWindow)?.OpenMiniPlayer();
         this.FindControl<TextBlock>("ArtistLink")!.PointerPressed += (_, _) => shell()?.OpenPlayingArtistCommand.Execute(null);

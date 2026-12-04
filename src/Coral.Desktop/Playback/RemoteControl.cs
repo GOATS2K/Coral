@@ -15,16 +15,16 @@ public sealed record Banner(string Icon, string Title, string Detail, string? Pi
 /// device plays, the player is put in remote mode (<see cref="Player.Remote"/>): it shows that device's state and
 /// its controls become commands. Hub events arrive on the thread pool and are handled on the UI thread.
 /// </summary>
-public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents, IAsyncDisposable
+public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
 {
     private static readonly TimeSpan ConnectingFor = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan Heartbeat = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan ProblemWindow = TimeSpan.FromSeconds(1.5);
 
     private readonly Player _player;
-    private readonly IPlaybackHub _hub;
+    private IPlaybackHub _hub = NoHub.Instance;
     private readonly SynchronizationContext? _ui;
-    private readonly CancellationTokenSource _stop = new();
+    private CancellationTokenSource _stop = new();
 
     private PlaybackStateDto? _state;
     private PlaybackQueueDto? _queue;
@@ -38,11 +38,9 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     private int _problemCount;
     private Guid? _problemDevice;
 
-    public RemoteControl(Player player, IPlaybackHub hub, Guid thisDevice)
+    public RemoteControl(Player player)
     {
         _player = player;
-        _hub = hub;
-        ThisDevice = thisDevice;
         _ui = SynchronizationContext.Current;
         _player.PropertyChanged += (_, e) =>
         {
@@ -60,7 +58,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     }
 
     /// <summary>This computer's device id (from sign-in).</summary>
-    public Guid ThisDevice { get; }
+    public Guid ThisDevice { get; private set; }
 
     /// <summary>Shows a banner (the shell's toast).</summary>
     public Action<Banner>? Notify { get; set; }
@@ -75,16 +73,34 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     /// <summary>The device a transfer is waiting on, for up to 10 s.</summary>
     [ObservableProperty] private Guid? _connecting;
 
-    partial void OnDevicesChanged(IReadOnlyList<PlaybackDeviceDto> value) => OnPropertyChanged(nameof(Rows));
+    partial void OnDevicesChanged(IReadOnlyList<PlaybackDeviceDto> value)
+    {
+        OnPropertyChanged(nameof(Rows));
+        OnPropertyChanged(nameof(NoOtherDevices));
+    }
     partial void OnPlayingOnChanged(PlaybackDeviceDto? value)
     {
         OnPropertyChanged(nameof(Rows));
         OnPropertyChanged(nameof(ShowsVolume));
         OnPropertyChanged(nameof(IsElsewhere));
+        OnPropertyChanged(nameof(Label));
+        OnPropertyChanged(nameof(PlayingGlyph));
     }
     partial void OnConnectingChanged(Guid? value) => OnPropertyChanged(nameof(Rows));
 
     public bool IsElsewhere => PlayingOn is not null;
+
+    /// <summary>"Play on, playing on &lt;device&gt;" (the control's label).</summary>
+    public string Label => $"Play on, playing on {PlayingOn?.Name ?? "this computer"}";
+
+    public string? PlayingGlyph => PlayingOn is { } d ? Glyph(d.Kind) : null;
+
+    /// <summary>Nobody else to play on: the menu says how to get one.</summary>
+    public bool NoOtherDevices => !Devices.Any(d => d.Id != ThisDevice && d.CanPlay);
+
+    /// <summary>Clicking a menu row.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private Task Pick(DeviceRow row) => row.IsOffline || row.IsActive ? Task.CompletedTask : PlayOn(row.Id);
 
     /// <summary>The player bar's volume: shown here, and on another device only if it has one.</summary>
     public bool ShowsVolume => PlayingOn is not { } d || d.SupportsVolume;
@@ -111,8 +127,14 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
 
     // MARK: Connection
 
-    public async Task Start()
+    /// <summary>Signed in: connect to the server's playback hub as this device, and stay connected.</summary>
+    public async Task Connect(IPlaybackHub hub, Guid thisDevice)
     {
+        await Disconnect();
+        _hub = hub;
+        ThisDevice = thisDevice;
+        _stop = new CancellationTokenSource();
+        OnPropertyChanged(nameof(Rows));
         try
         {
             await _hub.Start(this, _stop.Token);
@@ -121,6 +143,43 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         catch (OperationCanceledException)
         {
         }
+    }
+
+    /// <summary>Signed out (or switching servers): leave the hub; this computer plays on its own.</summary>
+    public async Task Disconnect()
+    {
+        await _stop.CancelAsync();
+        var hub = _hub;
+        _hub = NoHub.Instance;
+        if (_player.Remote is not null)
+        {
+            _player.Remote = null;
+            MirrorNow(playing: false);
+        }
+        Connected = false;
+        Connecting = null;
+        PlayingOn = null;
+        Devices = [];
+        _state = null;
+        _queue = null;
+        _revision = -1;
+        _itemsRevision = -1;
+        await hub.DisposeAsync();
+    }
+
+    /// <summary>Not connected: nothing to send to.</summary>
+    private sealed class NoHub : IPlaybackHub
+    {
+        public static readonly NoHub Instance = new();
+        public Task Start(IPlaybackHubEvents events, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<PlaybackSnapshotDto> Register(bool canPlay, bool supportsVolume) => throw new InvalidOperationException("Not connected.");
+        public Task ReportState(PlaybackStateReportDto state) => Task.CompletedTask;
+        public Task ReportQueue(IReadOnlyList<QueueItemReportDto> items) => Task.CompletedTask;
+        public Task Command(PlaybackCommandDto command) => Task.CompletedTask;
+        public Task Transfer(Guid deviceId, bool play) => Task.CompletedTask;
+        public Task DeclineTakeOver(PlaybackProblemReason reason) => Task.CompletedTask;
+        public Task ReportProblem(PlaybackProblemDto problem) => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private async Task Register()
@@ -548,12 +607,6 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         else _ui.Post(_ => action(), null);
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        await _stop.CancelAsync();
-        if (_player.Remote is not null) _player.Remote = null;
-        await _hub.DisposeAsync();
-    }
 }
 
 /// <summary>A row of the Play on menu (44px; the active one with ✓ and, if it has one, a volume slider).</summary>

@@ -1,0 +1,320 @@
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using Coral.Desktop.Api;
+using Coral.Desktop.Playback;
+using static Coral.Desktop.Tests.FakeHubData;
+
+namespace Coral.Desktop.Tests;
+
+/// <summary>W8 Play on, against an in-memory hub: what this computer shows and sends.</summary>
+[Collection(nameof(Snapshots))]
+public class RemoteControlTests
+{
+    private static readonly Guid Me = Guid.NewGuid();
+    private static readonly Guid Phone = Guid.NewGuid();
+    private static readonly Guid Browser = Guid.NewGuid();
+    private static readonly Guid Tablet = Guid.NewGuid();
+
+    private sealed record Setup(Player Player, RemoteControl Remote, FakeHub Hub, List<Banner> Banners, IReadOnlyList<QueueItem> Items);
+
+    private static IReadOnlyList<PlaybackDeviceDto> Devices(Guid? active = null) =>
+    [
+        Device(Me, "satellite", PlaybackDeviceKind.Desktop, active: active == Me),
+        Device(Phone, "iPhone 17 Pro", PlaybackDeviceKind.Phone, active: active == Phone, volume: false),
+        Device(Browser, "Firefox on Windows", PlaybackDeviceKind.Web, active: active == Browser),
+        Device(Tablet, "iPad Air", PlaybackDeviceKind.Tablet, online: false),
+    ];
+
+    /// <summary>Connected, with the iPhone playing three tracks (the second one, 30 s in).</summary>
+    private static Setup PhonePlaying()
+    {
+        var player = new Player(new FakeEngine { LoadsFiles = true }, Make.Api) { Autoplay = false };
+        _ = player.Run();
+        var items = new[] { "One", "Two", "Three" }.Select(t => new QueueItem(Make.Track(t), null)).ToList();
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(Phone), State(5, Phone, items[1].Id, playing: true, positionMs: 30_000), Queue(items)) };
+        var banners = new List<Banner>();
+        var remote = new RemoteControl(player) { Notify = banners.Add };
+        Run(remote.Connect(hub, Me));
+        return new Setup(player, remote, hub, banners, items);
+    }
+
+    /// <summary>Leaves the hub, so the seek-bar ticker stops and the headless session can end.</summary>
+    private static void Done(Setup s) => Run(s.Remote.Disconnect());
+
+    /// <summary>Runs the UI thread until the condition holds (up to 5 s).</summary>
+    private static void Until(Func<bool> condition)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition() && clock.Elapsed < TimeSpan.FromSeconds(5)) Dispatcher.UIThread.RunJobs();
+        Assert.True(condition());
+    }
+
+    private static void Run(Task task)
+    {
+        while (!task.IsCompleted) Dispatcher.UIThread.RunJobs();
+        task.GetAwaiter().GetResult();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaFact]
+    public void AnotherDevicePlayingIsShownAndDriven()
+    {
+        var s = PhonePlaying();
+        try
+        {
+            Assert.True(s.Remote.IsElsewhere);
+            Assert.Equal("iPhone 17 Pro", s.Remote.PlayingOn!.Name);
+            Assert.Equal("Play on, playing on iPhone 17 Pro", s.Remote.Label);
+            Assert.Equal(s.Items[1].Id, s.Player.Current!.Id);
+            Assert.False(s.Player.Paused);
+            Assert.InRange(s.Player.Position, 30, 31);
+            // The iPhone has no volume: the bar hides it.
+            Assert.False(s.Remote.ShowsVolume);
+
+            s.Player.Next();
+            s.Player.Toggle();
+            s.Player.Seek(12);
+            s.Player.Jump(2);
+            s.Player.Shuffle = true;
+            Assert.Equal(
+                [PlaybackCommandKind.Next, PlaybackCommandKind.Pause, PlaybackCommandKind.Seek, PlaybackCommandKind.JumpTo, PlaybackCommandKind.SetShuffle],
+                s.Hub.Commands.Select(c => c.Kind));
+            Assert.Equal(12_000, s.Hub.Commands[2].PositionMs);
+            Assert.Equal(s.Items[2].Id, s.Hub.Commands[3].ItemId);
+            // Nothing changed here: the iPhone's next state will say what happened.
+            Assert.Equal(s.Items[1].Id, s.Player.Current!.Id);
+            Assert.Empty(s.Hub.States);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
+    public void QueueEditsAddressItems()
+    {
+        var s = PhonePlaying();
+        try
+        {
+            var extra = Make.Track("Four");
+            s.Player.Enqueue(extra, null);
+            s.Player.PlayNext(extra, null);
+            s.Player.Move(2, 0);
+            s.Player.Remove(s.Items[0].Id);
+            var c = s.Hub.Commands;
+            Assert.Equal(PlaybackCommandKind.AddToQueue, c[0].Kind);
+            Assert.Equal([extra.Id], c[0].TrackIds!);
+            Assert.Equal(PlaybackCommandKind.PlayNext, c[1].Kind);
+            Assert.Equal(PlaybackCommandKind.Move, c[2].Kind);
+            Assert.Equal(s.Items[2].Id, c[2].ItemId);
+            Assert.Null(c[2].AfterItemId); // to the top
+            Assert.Equal(PlaybackCommandKind.Remove, c[3].Kind);
+            Assert.Equal([s.Items[0].Id], c[3].ItemIds!);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
+    public void TheMenuListsThisComputerFirstThenByNameWithOfflineGreyed()
+    {
+        var s = PhonePlaying();
+        try
+        {
+            var rows = s.Remote.Rows;
+            Assert.Equal(["This computer", "Firefox on Windows", "iPad Air", "iPhone 17 Pro"], rows.Select(r => r.Name));
+            Assert.False(rows[0].IsActive);
+            Assert.True(rows[3].ShowsCheck);
+            Assert.False(rows[3].ShowsVolume); // no volume on the iPhone
+            Assert.True(rows[2].IsOffline);
+            Assert.False(rows[2].IsEnabled);
+            Assert.False(s.Remote.NoOtherDevices);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
+    public void AloneTheMenuSaysHowToGetAnotherDevice()
+    {
+        var player = new Player(new FakeEngine(), Make.Api);
+        var remote = new RemoteControl(player);
+        var hub = new FakeHub { Snapshot = Snapshot([Device(Me, "satellite", PlaybackDeviceKind.Desktop)], null) };
+        Run(remote.Connect(hub, Me));
+        Assert.True(remote.NoOtherDevices);
+        Assert.Equal(["This computer"], remote.Rows.Select(r => r.Name));
+    }
+
+    [AvaloniaFact]
+    public void PickingADeviceTransfersAndShowsARingUntilItPlays()
+    {
+        var s = PhonePlaying();
+        try
+        {
+            var browserRow = s.Remote.Rows.Single(r => r.Id == Browser);
+            Run(s.Remote.PickCommand.ExecuteAsync(browserRow));
+            Assert.Equal([(Browser, true)], s.Hub.Transfers);
+            Assert.True(s.Remote.Rows.Single(r => r.Id == Browser).IsConnecting);
+
+            s.Hub.Events!.DevicesChanged(Devices(Browser));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Null(s.Remote.Connecting);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
+    public void AFailedTransferSaysWhyAndOnlyToTheDeviceThatAsked()
+    {
+        var s = PhonePlaying();
+        try
+        {
+            s.Hub.Events!.TransferFailed(new TransferFailedDto(Browser, TransferFailureReason.Timeout));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Empty(s.Banners); // someone else's transfer
+
+            Run(s.Remote.PlayOn(Browser));
+            s.Hub.Events!.TransferFailed(new TransferFailedDto(Browser, TransferFailureReason.Timeout));
+            Dispatcher.UIThread.RunJobs();
+            var b = Assert.Single(s.Banners);
+            Assert.Equal("Couldn’t play on Firefox on Windows", b.Title);
+            Assert.Equal("It didn’t respond. Check that Coral is open there.", b.Detail);
+
+            Run(s.Remote.PlayOn(Browser));
+            s.Hub.Events!.TransferFailed(new TransferFailedDto(Browser, TransferFailureReason.NeedsUserGesture));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Click in the Coral tab there, then try again.", s.Banners[^1].Detail);
+
+            Run(s.Remote.PlayOn(Browser));
+            s.Hub.Events!.TransferFailed(new TransferFailedDto(Browser, TransferFailureReason.Declined));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("The music stayed on this computer.", s.Banners[^1].Detail);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
+    public void WhenThePlayingDeviceGoesOfflineThisComputerCanPickUp()
+    {
+        var s = PhonePlaying();
+        try
+        {
+            s.Hub.Events!.StateChanged(State(6, null, s.Items[1].Id, playing: false, positionMs: 41_000));
+            Dispatcher.UIThread.RunJobs();
+            var b = Assert.Single(s.Banners);
+            Assert.Equal("iPhone 17 Pro went offline", b.Title);
+            Assert.Equal("Pick up where it stopped.", b.Detail);
+            Assert.Equal("Play here", b.Pill);
+            Assert.True(b.Sticky);
+            Assert.Null(s.Player.Remote);
+            Assert.False(s.Remote.IsElsewhere);
+            Assert.True(s.Player.Paused);
+
+            b.PillAction!();
+            Until(() => !s.Player.Paused);
+            Assert.Equal(s.Items[1].Id, s.Player.Current!.Id);
+            Assert.InRange(s.Player.Position, 41, 42); // where it stopped
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
+    public void TakeOverCarriesOnHereAndReports()
+    {
+        var s = PhonePlaying();
+        try
+        {
+            var state = State(7, Phone, s.Items[1].Id, playing: true, positionMs: 50_000);
+            s.Hub.Events!.TakeOver(new TakeOverDto(state, Queue(s.Items), Play: true));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Null(s.Player.Remote);
+            Assert.Equal(s.Items[1].Id, s.Player.Current!.Id);
+            Assert.Equal(s.Items.Select(i => i.Id), s.Player.Queue.Select(q => q.Id));
+            Assert.Equal(s.Items.Select(i => i.Id), s.Hub.Queues[^1].Select(q => q.ItemId));
+            Assert.Equal(s.Items[1].Id, s.Hub.States[^1].CurrentItemId);
+
+            // The phone gets Stop; this computer is the player: commands run here.
+            s.Hub.Events!.ExecuteCommand(new PlaybackCommandDto(PlaybackCommandKind.Next));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(s.Items[2].Id, s.Player.Current!.Id);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
+    public void TrackCommandsUseTheTracksTheServerSent()
+    {
+        var s = PhonePlaying();
+        try
+        {
+            s.Hub.Events!.TakeOver(new TakeOverDto(State(7, Phone, s.Items[0].Id, true), Queue(s.Items), Play: true));
+            Dispatcher.UIThread.RunJobs();
+            var a = Make.Track("A");
+            var b = Make.Track("B");
+            var missing = Guid.NewGuid();
+            s.Hub.Events!.ExecuteCommand(new PlaybackCommandDto(PlaybackCommandKind.PlayTracks, TrackIds: [a.Id, missing, b.Id], StartIndex: 2, Tracks: [a, b]));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["A", "B"], s.Player.Queue.Select(q => q.Track.Title));
+            Assert.Equal("B", s.Player.Current!.Track.Title);
+            var p = Assert.Single(s.Hub.Problems);
+            Assert.Equal(missing, p.TrackId);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
+    public void ProblemsFromAnotherDeviceBecomeOneBanner()
+    {
+        var s = PhonePlaying();
+        try
+        {
+            s.Hub.Events!.Problem(new PlaybackProblemDto(Phone, null, PlaybackProblemReason.NotDownloaded, null));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Nothing here is downloaded on iPhone 17 Pro", s.Banners[^1].Title);
+            Assert.Equal("It’ll play when it’s back online.", s.Banners[^1].Detail);
+            // Our own problems aren't news to us.
+            s.Hub.Events!.Problem(new PlaybackProblemDto(Me, null, PlaybackProblemReason.NotDownloaded, null));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Single(s.Banners);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
+    public void PlayingHereReportsQueueThenState()
+    {
+        var player = new Player(new FakeEngine { LoadsFiles = true }, Make.Api) { Autoplay = false };
+        _ = player.Run();
+        var remote = new RemoteControl(player);
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(), null) };
+        Run(remote.Connect(hub, Me));
+        player.Play([new QueueItem(Make.Track("One"), null), new QueueItem(Make.Track("Two"), null)]);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (hub.States.Count == 0 && clock.Elapsed < TimeSpan.FromSeconds(5)) Dispatcher.UIThread.RunJobs();
+        Assert.Equal(player.Queue.Select(q => q.Id), hub.Queues[^1].Select(q => q.ItemId));
+        Assert.Equal(player.Current!.Id, hub.States[^1].CurrentItemId);
+    }
+}

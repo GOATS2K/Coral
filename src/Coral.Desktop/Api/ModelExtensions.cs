@@ -42,7 +42,7 @@ public static class ModelExtensions
     public static SimpleTrackDto Simple(this TrackDto t) => new()
     {
         Id = t.Id, Title = t.Title, DurationInSeconds = t.DurationInSeconds, TrackNumber = t.TrackNumber,
-        DiscNumber = t.DiscNumber, Album = new SimpleTrackAlbumDto { Id = t.Album.Id, Name = t.Album.Name },
+        DiscNumber = t.DiscNumber, SortIndex = t.SortIndex, Album = new SimpleTrackAlbumDto { Id = t.Album.Id, Name = t.Album.Name },
         Artists = t.Artists, Genre = t.Genre, Genres = t.Genres, Favorited = t.Favorited, Format = t.Format,
     };
 
@@ -113,13 +113,18 @@ public static class Recommend
 
     /// <summary>
     /// Album order (2026-12-04 ruling): disc, then track number; an untagged track (0) uses its index in the album.
+    /// Servers since b3c97a9 send it as sortIndex; older ones (saturn) don't, so this sorts the same way itself.
     /// Queues built from an album use the same order.
     /// </summary>
-    public static IReadOnlyList<SimpleTrackDto> AlbumOrder(this IEnumerable<SimpleTrackDto> tracks) =>
-        tracks.Select((track, index) => new { track, index })
+    public static IReadOnlyList<SimpleTrackDto> AlbumOrder(this IEnumerable<SimpleTrackDto> tracks)
+    {
+        var list = tracks.ToList();
+        if (list.All(t => t.SortIndex is not null)) return list.OrderBy(t => t.SortIndex).ToList();
+        return list.Select((track, index) => new { track, index })
             .OrderBy(x => x.track.DiscNumber)
             .ThenBy(x => x.track.TrackNumber > 0 ? x.track.TrackNumber : x.index + 1)
             .ThenBy(x => x.index)
             .Select(x => x.track)
             .ToList();
+    }
 }

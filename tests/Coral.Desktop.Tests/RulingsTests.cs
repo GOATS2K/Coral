@@ -75,4 +75,15 @@ public class RulingsTests
         // The untagged track is 3rd in the album, so it sorts as number 3, after the tagged 3.
         Assert.Equal(["d1t1", "d1t3", "d1-untagged", "d2t1"], tracks.AlbumOrder().Select(t => t.Title));
     }
+
+    [Fact]
+    public void TheServersSortIndexWinsWhenEveryTrackHasOne()
+    {
+        IReadOnlyList<SimpleTrackDto> tracks =
+        [
+            Make.Track("b") with { TrackNumber = 1, SortIndex = 1 },
+            Make.Track("a") with { TrackNumber = 2, SortIndex = 0 },
+        ];
+        Assert.Equal(["a", "b"], tracks.AlbumOrder().Select(t => t.Title));
+    }
 }

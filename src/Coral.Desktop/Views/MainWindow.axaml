@@ -190,7 +190,8 @@
                 </StackPanel>
                 <Button.Flyout>
                   <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="coral">
-                    <Border Classes="popover" Width="300">
+                    <!-- The W4 menu surface, 8px under the pill, right edges aligned (the left and bottom margins are shadow room). -->
+                    <Border Classes="menuPanel" Background="{DynamicResource MenuBg}" Padding="16" Margin="24,8,0,40" Width="300">
                       <StackPanel Spacing="14">
                         <TextBlock Text="{Binding OfflineExplanation}" FontSize="14" LineHeight="20" TextWrapping="Wrap" />
                         <Button Classes="plain dlgButton" HorizontalAlignment="Left" Command="{Binding RetryOfflineCommand}">

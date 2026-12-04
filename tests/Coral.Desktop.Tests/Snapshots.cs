@@ -408,25 +408,34 @@ public class Snapshots
         CloseMenus(window);
         shell.CurrentPage!.DownloadedOnly = false;
 
-        shell.GoOffline();
+        FreshOffline(shell);
         await Pump(TimeSpan.FromSeconds(0.5));
         Snap(window, $"{t}-65-offline-albums");
-        shell.GoOffline();
+        FreshOffline(shell);
         firstAlbum.OpenCommand.Execute(null);
         await Settle(shell);
         Snap(window, $"{t}-66-offline-album");
-        shell.GoOffline();
+        FreshOffline(shell);
         otherAlbum.OpenCommand.Execute(null);
         await Settle(shell);
         Snap(window, $"{t}-67-not-downloaded");
-        shell.GoOffline(); // the test server is reachable, so the 5s watch may have reconnected
+        FreshOffline(shell);
         await Pump(TimeSpan.FromSeconds(0.3));
+        Assert.True(window.FindControl<Button>("OfflinePill")!.IsEffectivelyVisible);
+        Assert.Contains("downloaded", ((AlbumPageViewModel)shell.CurrentPage!).Details);
         window.FindControl<Button>("OfflinePill")!.Flyout!.ShowAt(window.FindControl<Button>("OfflinePill")!);
         await Pump(TimeSpan.FromSeconds(0.5));
         Snap(window, $"{t}-68-offline-popover");
         window.FindControl<Button>("OfflinePill")!.Flyout!.Hide();
         await shell.RetryOfflineCommand.ExecuteAsync(null);
         await Pump(TimeSpan.FromSeconds(0.5));
+    }
+
+    /// <summary>The test server is reachable, so the 5s watch reconnects: each offline frame starts a fresh spell.</summary>
+    private static void FreshOffline(ShellViewModel shell)
+    {
+        shell.Offline = false;
+        shell.GoOffline();
     }
 
     private static IEnumerable<Button> Buttons(Window w, string cls) =>

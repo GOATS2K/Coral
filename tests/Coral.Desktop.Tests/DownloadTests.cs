@@ -1,4 +1,6 @@
 using System.Net;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
 using Coral.Desktop.Services;
@@ -19,7 +21,11 @@ internal sealed class FakeFiles : HttpMessageHandler
     }
 }
 
-/// <summary>W7 downloads: the store, the quality dialog, menus, offline playback and Downloaded only (R83).</summary>
+/// <summary>
+/// W7 downloads: the store, the quality dialog, menus, offline playback and Downloaded only (R83). On the UI thread,
+/// as in the app: the store's work continues on the context that created it.
+/// </summary>
+[Collection(nameof(Snapshots))]
 public class DownloadTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "coral-download-tests", Guid.NewGuid().ToString("N"));
@@ -69,6 +75,7 @@ public class DownloadTests : IDisposable
         while (!done())
         {
             if (clock.Elapsed > TimeSpan.FromSeconds(10)) throw new TimeoutException();
+            Dispatcher.UIThread.RunJobs();
             await Task.Delay(20);
         }
     }
@@ -76,7 +83,7 @@ public class DownloadTests : IDisposable
     private static DownloadItem Album(Guid id, params SimpleTrackDto[] tracks) =>
         new(DownloadScope.Album, id, "Album", "Album", [id], "original", null, tracks.Select(t => new DownloadEntry(t)).ToList(), DateTimeOffset.Now);
 
-    [Fact]
+    [AvaloniaFact]
     public async Task AnAlbumDownloadsEveryTrackToTheLocation()
     {
         var id = Guid.NewGuid();
@@ -93,7 +100,7 @@ public class DownloadTests : IDisposable
         Assert.True(_store.HasLocal(DownloadScope.Artist, tracks[0].Artists[0].Id));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task TheIndexSurvivesARestart()
     {
         var id = Guid.NewGuid();
@@ -107,7 +114,7 @@ public class DownloadTests : IDisposable
         Assert.NotNull(again.Local(t.Id));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task RemoveDeletesOnlyFilesNoOtherDownloadNeeds()
     {
         var album = Guid.NewGuid();
@@ -126,7 +133,7 @@ public class DownloadTests : IDisposable
         Assert.Equal(DownloadState.None, _store.State(DownloadScope.Album, album));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task RemoveAllEmptiesTheStore()
     {
         var id = Guid.NewGuid();
@@ -142,7 +149,7 @@ public class DownloadTests : IDisposable
         Assert.Equal(0, _store.BytesOnDisk);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task MoveToTakesTheFilesAlong()
     {
         var id = Guid.NewGuid();
@@ -166,7 +173,7 @@ public class DownloadTests : IDisposable
     private static SimpleTrackDto Mp3(string title) =>
         Make.Track(title) with { Format = new AudioFormatDto { Codec = "mp3", SampleRate = 44100, Bitrate = 320 } };
 
-    [Fact]
+    [AvaloniaFact]
     public void LosslessMusicOffersOriginalAndAac()
     {
         var dialog = new DownloadQualityDialog("Album", [Flac("A"), Flac("B")], _root, _ => { });
@@ -178,18 +185,18 @@ public class DownloadTests : IDisposable
         Assert.True(dialog.Options[0].Selected);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void MixedCodecsReadMixed() =>
         Assert.Equal("FLAC • Mixed", DownloadFormat.Line([Flac("A"), Flac("B") with { Format = new AudioFormatDto { Codec = "flac", BitDepth = 16, SampleRate = 44100, Bitrate = 900 } }]));
 
-    [Fact]
+    [AvaloniaFact]
     public void LossyMusicOffersOriginalOnly()
     {
         var dialog = new DownloadQualityDialog("Album", [Mp3("A")], _root, _ => { });
         Assert.Equal(["Original quality"], dialog.Options.Select(o => o.Title));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void ConfirmStartsWithTheChosenQuality()
     {
         string? chosen = null;
@@ -200,7 +207,7 @@ public class DownloadTests : IDisposable
         Assert.Equal("aac:320", chosen);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void AskShowsTheDialogAndASavedQualityStartsAtOnce()
     {
         var album = Guid.NewGuid();
@@ -217,7 +224,7 @@ public class DownloadTests : IDisposable
         Assert.Equal("aac:320", Assert.Single(_store.Items).Quality);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Aac320KeepsLossyMusicAsItIs()
     {
         var album = Guid.NewGuid();
@@ -229,7 +236,7 @@ public class DownloadTests : IDisposable
 
     // MARK: Menus
 
-    [Fact]
+    [AvaloniaFact]
     public async Task ADownloadedTrackOffersRemoveDownload()
     {
         var t = Make.Track("A");
@@ -247,7 +254,7 @@ public class DownloadTests : IDisposable
 
     // MARK: Offline
 
-    [Fact]
+    [AvaloniaFact]
     public async Task OfflinePlaysOnlyDownloadedTracksFromTheirFiles()
     {
         var album = Guid.NewGuid();
@@ -267,13 +274,13 @@ public class DownloadTests : IDisposable
         Assert.Equal(here.Id, _player.Current?.Track.Id);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void OnlineNothingIsMissing()
     {
         Assert.False(_store.Missing(new TrackTarget(Make.Track("A"))));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void ThePillReplacesTheCardWhenThereAreDownloads()
     {
         _shell.Offline = true;
@@ -287,7 +294,7 @@ public class DownloadTests : IDisposable
     private static SimpleAlbumDto AlbumDto(Guid id, string name) =>
         new() { Id = id, Name = name, Artists = [], ReleaseYear = 2020, CreatedAt = DateTimeOffset.Now, Favorited = false };
 
-    [Fact]
+    [AvaloniaFact]
     public async Task DownloadedOnlyListsWhatsOnThisComputerAndIsRemembered()
     {
         var kept = Guid.NewGuid();
@@ -313,7 +320,7 @@ public class DownloadTests : IDisposable
         Assert.Contains("Albums", new PreferencesStore(Path.Combine(_root, "prefs")).Load().DownloadedOnly!);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void HomeAndAlbumPagesAreNeverFiltered()
     {
         Assert.False(new HomePageViewModel(_shell).HasDownloadedOnly);
@@ -321,7 +328,7 @@ public class DownloadTests : IDisposable
         Assert.True(new SearchPageViewModel(_shell).HasDownloadedOnly);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task ADownloadedAlbumStillPlaysOffline()
     {
         var id = Guid.NewGuid();

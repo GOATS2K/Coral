@@ -638,15 +638,6 @@
     <Setter Property="CornerRadius" Value="0" />
     <Setter Property="ClipToBounds" Value="False" />
   </Style>
-  <Style Selector="Border.popover">
-    <Setter Property="Background" Value="{DynamicResource MenuBg}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
-    <Setter Property="BorderThickness" Value="0.5" />
-    <Setter Property="CornerRadius" Value="12" />
-    <Setter Property="Padding" Value="16" />
-    <Setter Property="Margin" Value="0,8,0,24" />
-    <Setter Property="BoxShadow" Value="0 12 32 0 #66000000" />
-  </Style>
   <Style Selector="Button.qualityOption">
     <Setter Property="Height" Value="68" />
     <Setter Property="Padding" Value="16,0" />

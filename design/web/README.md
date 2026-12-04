@@ -106,3 +106,20 @@ Canvas `1796386143-c6ce`; roll back to `1796384904-26e0`. Renders: `design/revie
   - No option without data behind it.
 - **Recently played, beyond "Earlier this month":** one group per month, labelled with the month name ("November"), plus the year when it isn't the current year ("November 2025").
 - **Artists cells:** hide "N albums" when the artist has no albums of their own.
+
+## Round W4: menus, the queue toast and the artist chooser (2026-12-04, delegated)
+
+Canvas `1796387505-148f`, Final page; roll back to `1796386143-c6ce`. Renders: `design/review/web/w4-*.png`. These are desktop and tablet boards; at narrow widths every menu is the iOS bottom sheet (R34TrackMenu).
+
+- **One menu, two ways in:** a row's or card's ··· (hover) and right-click open the same menu. ··· anchors it under the button with its right edge aligned to the button's; right-click opens it at the pointer. It flips to stay inside the window. Right-click only replaces the browser menu on rows, cards, artist cells and the player bar's track; everywhere else the browser's own menu stays. Shift+F10 and the Menu key open it on the focused row.
+- **Look:** 248px wide (submenus 232), padding 6, r12. Background `rgba(30,35,43,.88)` dark / `rgba(246,248,250,.92)` light, blur 30 saturate 1.6, a .5px edge and a shadow. Items are 36px, r8, an 18px icon in the secondary colour, and 15px text. The highlighted item gets the pill background. Group separators are 1px hairlines inset 10px. Destructive items use the error colour (`#FF8A80` / `#A3352E`) for text and icon. A submenu shows a chevron, opens beside its item (to the left when there's no room on the right), and lines its first item up with its parent item.
+- **Keyboard:** arrow keys move, Enter picks, → and ← open and close a submenu, and Esc closes and returns focus to whatever opened the menu.
+- **Track:** Play next, Add to queue, Add to playlist ›, Add to favourites / Remove from favourites, a separator, then Go to Album and Go to Artist. Hide Go to Album on that album's own page. With 2+ main artists, Go to Artist becomes a submenu of their names (iOS R79). In a playlist, a last group holds "Remove from playlist" (destructive). No Download on web.
+- **Add to playlist ›:** New playlist, a separator, then the playlists with 24px mosaics, most recently changed first.
+- **Queue row:** Play next, Add to playlist ›, Add to favourites, a separator, Go to Album, Go to Artist, a separator, then Remove from queue (destructive, no confirmation).
+- **Album (card or page ···):** Play next, Add to queue, Add to playlist ›, Add to favourites, a separator, then Go to Artist (a submenu with 2+ artists). A focused card gets a 2px ring in the text colour while its menu is open.
+- **Artist:** Play next, Add to queue, Add to favourites, a separator, then Discography.
+- **Playlist header ···:** Rename, Add to queue, a separator, then Delete playlist (destructive; its confirmation dialog comes in Round W5).
+- **Toast:** after Play next or Add to queue, a 48px glass pill centred over the content, 20px above the player bar. It shows the cover at 30px, "Playing next" or "Added to queue" in 15/600, and Undo in accent text. It lasts 4 seconds, or stays while hovered; a new toast replaces the old one. Use `role="status"`.
+- **Album artist chooser:** clicking the artist line on an album with 2+ album artists opens a centred 400px dialog. The background is `#1B2027` dark / `#F1F4F7` light, r16, over a scrim of `rgba(0,0,0,.55)` dark / `rgba(17,24,33,.28)` light. It has the title "Artists" 22/700 and a 32px close circle. Rows are 60px: a 40px person tile, the name 17px and a chevron, with separators inset to the text. Esc, × or a click on the scrim closes it; focus is trapped inside while it's open.
+- **Avalonia:** the same menu, drawn by the app (a styled ContextMenu, not the native one), so it looks the same on macOS and Windows.

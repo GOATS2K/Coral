@@ -1,0 +1,28 @@
+export function duration(seconds: number) {
+  const s = Math.max(0, Math.floor(seconds))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const r = String(s % 60).padStart(2, '0')
+  return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`
+}
+
+/** "39 min", "1 h 12 min" */
+export function totalLength(seconds: number) {
+  const m = Math.round(seconds / 60)
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`
+}
+
+export function plural(n: number, one: string, many = `${one}s`) {
+  return `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
+}
+
+const albumTypes: Record<string, string> = { Single: 'Single', EP: 'EP', MiniAlbum: 'Mini album', Album: 'Album', Compilation: 'Compilation' }
+export function albumType(t: string | undefined | null) {
+  return albumTypes[t ?? 'Album'] ?? 'Album'
+}
+
+/** Compilations read "Various Artists", title-cased (user ruling 2026-12-04). */
+export function artistLine(artists: { name: string }[], type?: string | null) {
+  if (type === 'Compilation' || artists.length > 3) return 'Various Artists'
+  return artists.map((a) => a.name).join(', ')
+}

@@ -432,7 +432,8 @@ struct AutoplayButton: View {
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
-        .padding(.trailing, -10).padding(.vertical, -4)
+        // Round 66: the 36pt circle's edge sits on the 16pt margin (its 44pt hit area overhangs by 4).
+        .padding(.trailing, -4).padding(.vertical, -4)
         .disabled(player.repeatMode != .off)
         .opacity(player.repeatMode != .off ? 0.35 : 1)
         .accessibilityLabel("Autoplay")

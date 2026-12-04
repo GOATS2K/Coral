@@ -352,3 +352,5 @@ R36Queue
 R36QueueSwipe
 R56QueueAutoplay
 R57QueueSimilarMenu
+# Round 66, canvas 1796365798-439c (rollback 1796365696-1c49), delegated: same relay and quote. ∞ circle on the 16pt margin; boards updated in place:
+R56AutoplayLastTrack

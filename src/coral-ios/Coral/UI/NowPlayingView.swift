@@ -181,14 +181,9 @@ struct NowPlayingView: View {
 
     private var compactHeader: some View {
         let item = player.current
-        // R69: the bar shows the old track until the flying copy lands, then swaps.
         // R69 + R78: the cover is held until the copy lands; the title, artist and progress change when it
         // takes off: out over 120 ms (ease-in), in over 180 ms (ease-out) from 120 ms.
         let shown: (id: UUID?, title: String, artist: String) = (item?.id, item?.track.title ?? "", item?.track.artistLine ?? "")
-        let swapIn: AnyTransition = reduceMotion ? .opacity.animation(.easeInOut(duration: 0.2))
-            : .offset(y: 6).combined(with: .opacity).animation(.easeOut(duration: 0.18).delay(0.12))
-        let swapOut: AnyTransition = reduceMotion ? .opacity.animation(.easeInOut(duration: 0.2))
-            : .offset(y: -6).combined(with: .opacity).animation(.easeIn(duration: 0.12))
         return VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Button { app.nowPlayingOpen = false } label: {
@@ -202,15 +197,12 @@ struct NowPlayingView: View {
                             .frame(width: 40, height: 40)
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("np")) } action: { barArt = $0 }
                         // R69: the old title and artist go up 6pt and out (150 ms); the new come up from 6pt (220 ms, +120 ms).
-                        ZStack(alignment: .leading) {
+                        SwapFade(value: Swap(id: shown.id, title: shown.title, artist: shown.artist), lift: 6) { v in
                             VStack(alignment: .leading, spacing: 0) {
-                                Text(shown.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                Text(shown.artist).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
+                                Text(v.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                Text(v.artist).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
                             }
-                            .id(shown.id)
-                            .transition(.asymmetric(insertion: swapIn, removal: swapOut))
                         }
-                        .animation(.default, value: shown.id)
                         Spacer(minLength: 0)
                     }
                     .contentShape(Rectangle())
@@ -246,15 +238,13 @@ struct NowPlayingView: View {
             HStack(alignment: .top, spacing: 12) {
                 // R78TrackChange: the old title and artist fade out (120 ms ease-in), then the new fade in
                 // (180 ms ease-out, from 120 ms). Reduce Motion: a 200 ms crossfade.
-                ZStack(alignment: .topLeading) {
+                SwapFade(value: Swap(id: item?.id, title: item?.track.title ?? "", artist: item?.track.artistLine ?? "")) { v in
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(item?.track.title ?? "").font(.title.weight(.bold)).tracking(-0.52)
+                        Text(v.title).font(.title.weight(.bold)).tracking(-0.52)
                             .accessibilityIdentifier("np-title")
-                        Text(item?.track.artistLine ?? "").font(.callout).foregroundStyle(accent.secondary)
+                        Text(v.artist).font(.callout).foregroundStyle(accent.secondary)
                     }
-                    .id(item?.id).transition(R78.text(reduceMotion))
                 }
-                .animation(.default, value: item?.id)
                 Spacer(minLength: 0)
                 if let t = item?.track {
                     let fav = app.favourites.track(t)
@@ -423,15 +413,8 @@ struct PanelGlass: View {
     }
 }
 
-/// R78TrackChange: the old title and artist fade out over 120 ms (ease-in), the new fade in over 180 ms
-/// (ease-out) from 120 ms. Reduce Motion: a 200 ms crossfade.
-enum R78 {
-    static func text(_ reduceMotion: Bool) -> AnyTransition {
-        reduceMotion ? .opacity.animation(.easeInOut(duration: 0.2))
-            : .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.18).delay(0.12)),
-                          removal: .opacity.animation(.easeIn(duration: 0.12)))
-    }
-}
+/// The title and artist a SwapFade shows (R69, R78).
+struct Swap: Equatable { let id: UUID?; let title: String; let artist: String }
 
 /// The cover's Wash behind everything: its colour running down into the ground, the blurred cover laid over it
 /// at overlay blend, and the dot grid at .35.
@@ -483,36 +466,50 @@ private struct QueueRow: View {
     let played: Bool
     let action: () -> Void
 
+    /// 0 upcoming, 1 played, 2 playing.
+    private var state: Int { playing ? 2 : played ? 1 : 0 }
+    @State private var old: Int?
+    @State private var oldOpacity = 0.0
+    @State private var newOpacity = 1.0
+
     var body: some View {
         Button(action: action) {
-          // R78TrackChange: when a track changes, a row whose state changes fades out over 0–180 ms while its new
-          // state fades in over 60–240 ms, so Up next never goes blank. Reduce Motion: a 200 ms crossfade.
-          ZStack {
-            HStack(spacing: 14) {
-                Group {
-                    if playing { EqBars(paused: player.paused) } else { Text("\(number)").font(.footnote).foregroundStyle(accent.secondary) }
-                }
-                .frame(width: 20, alignment: .trailing)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.callout.weight(playing ? .semibold : .regular)).lineLimit(1)
-                    if let subtitle { Text(subtitle).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1) }
-                }
-                Spacer(minLength: 0)
-                Text(fmt(Double(duration))).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
+            // R78TrackChange: when a row's state changes, the old state fades out over 0–180 ms (ease-in) while the
+            // new fades in over 60–240 ms (ease-out), so Up next never goes blank. Reduce Motion: 200 ms crossfade.
+            ZStack {
+                if let old { content(old).opacity(oldOpacity).accessibilityHidden(true) }
+                content(state).opacity(newOpacity)
             }
-            .foregroundStyle(playing ? accent.litText : played ? accent.secondary : Theme.fg)
-            .padding(.vertical, 6).frame(minHeight: subtitle == nil ? 46 : 58)
-            .id(playing ? 2 : played ? 1 : 0)
-            .transition(reduceMotion ? .opacity.animation(.easeInOut(duration: 0.2))
-                : .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.18).delay(0.06)),
-                              removal: .opacity.animation(.easeIn(duration: 0.18))))
-          }
-          .animation(.default, value: playing ? 2 : played ? 1 : 0)
-          .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+            .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+        }
+        .onChange(of: state) { prev, _ in
+            var t = Transaction(); t.disablesAnimations = true
+            withTransaction(t) { old = prev; oldOpacity = 1; newOpacity = 0 }
+            withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .easeIn(duration: 0.18)) { oldOpacity = 0 } completion: {
+                if oldOpacity == 0 { old = nil }
+            }
+            withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .easeOut(duration: 0.18).delay(0.06)) { newOpacity = 1 }
         }
         .buttonStyle(RowStyle())
         .accessibilityLabel("\(title)\(subtitle.map { ", \($0)" } ?? "")")
         .accessibilityAddTraits(playing ? .isSelected : [])
+    }
+
+    private func content(_ state: Int) -> some View {
+        HStack(spacing: 14) {
+            Group {
+                if state == 2 { EqBars(paused: player.paused) } else { Text("\(number)").font(.footnote).foregroundStyle(accent.secondary) }
+            }
+            .frame(width: 20, alignment: .trailing)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.callout.weight(state == 2 ? .semibold : .regular)).lineLimit(1)
+                if let subtitle { Text(subtitle).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1) }
+            }
+            Spacer(minLength: 0)
+            Text(fmt(Double(duration))).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
+        }
+        .foregroundStyle(state == 2 ? accent.litText : state == 1 ? accent.secondary : Theme.fg)
+        .padding(.vertical, 6).frame(minHeight: subtitle == nil ? 46 : 58)
     }
 }
 

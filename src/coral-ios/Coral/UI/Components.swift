@@ -165,6 +165,38 @@ struct NumberedRow: View {
     }
 }
 
+/// R78TrackChange text: when `value` changes, the old content fades out (120 ms, ease-in), then the new fades in
+/// (180 ms, ease-out). `lift` moves the old up and brings the new in from below (R69's compact bar).
+/// Reduce Motion: 100 ms out, 100 ms in. Driven explicitly: insert/remove transitions didn't fade out here.
+struct SwapFade<Value: Equatable, Content: View>: View {
+    let value: Value
+    var lift: CGFloat = 0
+    @ViewBuilder let content: (Value) -> Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown: Value
+    @State private var visible = true
+    @State private var entering = false
+
+    init(value: Value, lift: CGFloat = 0, @ViewBuilder content: @escaping (Value) -> Content) {
+        self.value = value; self.lift = lift; self.content = content
+        _shown = State(initialValue: value)
+    }
+
+    var body: some View {
+        content(shown)
+            .opacity(visible ? 1 : 0)
+            .offset(y: visible || reduceMotion ? 0 : (entering ? lift : -lift))
+            .onChange(of: value) { _, new in
+                entering = false
+                withAnimation(reduceMotion ? .easeInOut(duration: 0.1) : .easeIn(duration: 0.12)) { visible = false } completion: {
+                    var t = Transaction(); t.disablesAnimations = true
+                    withTransaction(t) { shown = new; entering = true }
+                    withAnimation(reduceMotion ? .easeInOut(duration: 0.1) : .easeOut(duration: 0.18)) { visible = true }
+                }
+            }
+    }
+}
+
 /// R70MoreLikeThisLoadingMore: a 20pt 270° arc, 2.2pt with a round cap, in the text colour, turning once a second.
 struct ArcSpinner: View {
     @State private var turning = false

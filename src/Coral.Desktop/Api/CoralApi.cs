@@ -77,6 +77,11 @@ public interface ICoralApi
     /// <summary>Changes the server's config.json: only from the user's own action in Settings.</summary>
     Task SetSoundAnalysisConcurrency(int instances, CancellationToken ct = default);
 
+    // Downloads (W7)
+    /// <summary>Plans a download: the job lists each track with its signed link and size.</summary>
+    Task<SyncJobDto> Sync(Services.DownloadScope scope, Guid id, string quality, CancellationToken ct = default);
+    Task CancelSync(Guid jobId, CancellationToken ct = default);
+
     /// <summary>A server-relative path (artwork, stream links) made absolute against <see cref="Base"/>.</summary>
     Uri? Resolve(string? relative);
 }
@@ -101,8 +106,19 @@ public sealed class CoralApi : ICoralApi
 
     public Uri Base { get; }
 
-    public CoralApi(Uri baseUri, Tokens tokens, Action<Tokens> onTokens, Action onSignedOut, HttpMessageHandler? handler = null)
+    /// <summary>
+    /// W7 offline: GET answers are kept in this folder, and served from it when the server can't be reached
+    /// (null: no cache). Session checks, stream links and download jobs are never cached.
+    /// </summary>
+    private readonly string? _cache;
+    /// <summary>Told when a cached answer stood in for the server.</summary>
+    private readonly Action? _onServedFromCache;
+
+    public CoralApi(Uri baseUri, Tokens tokens, Action<Tokens> onTokens, Action onSignedOut, HttpMessageHandler? handler = null,
+        string? cache = null, Action? onServedFromCache = null)
     {
+        _cache = cache;
+        _onServedFromCache = onServedFromCache;
         Base = baseUri;
         _tokens = tokens;
         _onTokens = onTokens;
@@ -266,6 +282,21 @@ public sealed class CoralApi : ICoralApi
     public Task ChangePassword(string current, string fresh, CancellationToken ct = default) =>
         Send(() => Request(HttpMethod.Post, "api/Auth/changePassword", new ChangePasswordRequest { CurrentPassword = current, NewPassword = fresh }), ct);
 
+    public Task<SyncJobDto> Sync(Services.DownloadScope scope, Guid id, string quality, CancellationToken ct = default)
+    {
+        var kind = scope switch
+        {
+            Services.DownloadScope.Album => "albums",
+            Services.DownloadScope.Artist => "artists",
+            Services.DownloadScope.Playlist => "playlists",
+            _ => "tracks",
+        };
+        return Call<SyncJobDto>(HttpMethod.Post, $"api/downloads/{kind}/{id}?quality={Uri.EscapeDataString(quality)}", null, ct);
+    }
+
+    public Task CancelSync(Guid jobId, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Delete, $"api/downloads/jobs/{jobId}"), ct);
+
     public Task Logout(CancellationToken ct = default) =>
         Send(() => new HttpRequestMessage(HttpMethod.Post, "api/Auth/logout"), ct);
 
@@ -286,8 +317,50 @@ public sealed class CoralApi : ICoralApi
 
     // MARK: Plumbing
 
-    private Task<T> Get<T>(string path, CancellationToken ct) =>
-        Authorized(() => new HttpRequestMessage(HttpMethod.Get, path), r => Read<T>(r, ct), ct);
+    private async Task<T> Get<T>(string path, CancellationToken ct)
+    {
+        if (CacheFile(path) is not { } file)
+            return await Authorized(() => new HttpRequestMessage(HttpMethod.Get, path), r => Read<T>(r, ct), ct);
+        string text;
+        try
+        {
+            text = await Authorized(() => new HttpRequestMessage(HttpMethod.Get, path), r => r.Content.ReadAsStringAsync(ct), ct);
+            try
+            {
+                Directory.CreateDirectory(_cache!);
+                await File.WriteAllTextAsync(file, text, ct);
+            }
+            catch (IOException e)
+            {
+                Console.Error.WriteLine($"[Coral] couldn't cache {path}: {e.Message}");
+            }
+        }
+        catch (CoralApiException e) when (e.Unreachable && File.Exists(file))
+        {
+            text = await File.ReadAllTextAsync(file, ct);
+            _onServedFromCache?.Invoke();
+        }
+        try
+        {
+            return JsonSerializer.Deserialize<T>(text, Json)!;
+        }
+        catch (JsonException e)
+        {
+            Console.Error.WriteLine($"[Coral] {path}: {e.Message}");
+            throw new CoralApiException(new ApiError { Error = "The server sent something this app doesn’t understand." }, HttpStatusCode.OK, e);
+        }
+    }
+
+    /// <summary>Where a GET's answer is cached; null for calls that must reach the server.</summary>
+    private string? CacheFile(string path)
+    {
+        if (_cache is null || path.StartsWith("api/Auth", StringComparison.OrdinalIgnoreCase) || path.StartsWith("api/stream") ||
+            path.StartsWith("api/downloads") || path.StartsWith("api/Devices") || path.StartsWith("api/sound-analysis") ||
+            path.StartsWith("api/music-folders"))
+            return null;
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path)))[..32];
+        return Path.Combine(_cache, hash + ".json");
+    }
 
     private Task Send(Func<HttpRequestMessage> request, CancellationToken ct) =>
         Authorized(request, _ => Task.FromResult(true), ct);

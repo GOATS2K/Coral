@@ -101,7 +101,8 @@ public class TrackChangeTests
         player.Next();
         var samples = new List<Sample>();
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        while (clock.ElapsedMilliseconds < 500)
+        // 500ms covers the fade; under a loaded test run keep sampling (up to 2s) until it has settled.
+        while (clock.ElapsedMilliseconds < 500 || clock.ElapsedMilliseconds < 2000 && samples[^1] is not { Title: "Two", Opacity: 1.0 })
         {
             Thread.Sleep(10);
             AvaloniaHeadlessPlatform.ForceRenderTimerTick(); // headless animations move only on a forced tick

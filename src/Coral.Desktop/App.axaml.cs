@@ -23,7 +23,11 @@ public partial class App : Application
             ShellViewModel? shell = null;
             _engine = new MpvEngine();
             var player = new Player(_engine, () => shell?.Api);
-            shell = new ShellViewModel(player, new SessionStore(), lighting, new PreferencesStore());
+            var preferences = new PreferencesStore();
+            var downloads = new DownloadStore(() => shell?.Api, preferences.Load().DownloadLocation);
+            DownloadStore.Current = downloads;
+            var cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Coral Desktop", "cache");
+            shell = new ShellViewModel(player, new SessionStore(), lighting, preferences, downloads, cache);
             shell.ApplyAppearance(shell.Prefs.Appearance);
             var main = new MainWindow { DataContext = shell };
             desktop.MainWindow = main;

@@ -109,9 +109,28 @@ public sealed partial class Player : ObservableObject
 
     // MARK: Controls
 
+    /// <summary>W7: a downloaded track's file, played instead of streaming (null: stream it).</summary>
+    public Func<Guid, string?>? LocalFile { get; set; }
+
+    /// <summary>W7 offline: the server can't be reached, so only downloaded tracks play.</summary>
+    public Func<bool>? IsOffline { get; set; }
+
+    /// <summary>Offline, the tracks that can't play are left out (W7: they don't play); online, all of them.</summary>
+    private IReadOnlyList<QueueItem> Playable(IReadOnlyList<QueueItem> items) =>
+        IsOffline?.Invoke() == true ? items.Where(i => LocalFile?.Invoke(i.Track.Id) is not null).ToList() : items;
+
     public void Play(IReadOnlyList<QueueItem> items, int start = 0, PlaybackContext? context = null)
     {
         if (items.Count == 0) return;
+        if (Playable(items) is var playable && playable.Count < items.Count)
+        {
+            // The chosen track may be missing: start at the next one that can play.
+            var from = Math.Clamp(start, 0, items.Count - 1);
+            var first = items.Skip(from).Concat(items.Take(from)).FirstOrDefault(playable.Contains);
+            if (first is null) return;
+            items = playable;
+            start = playable.ToList().IndexOf(first);
+        }
         start = Math.Clamp(start, 0, items.Count - 1);
         _queue.Clear();
         _unshuffled = [];
@@ -170,6 +189,7 @@ public sealed partial class Player : ObservableObject
     /// <summary>Add to queue: after everything queued. Nothing playing yet starts the first one. Returns the entries' ids (for Undo).</summary>
     public IReadOnlyList<Guid> Enqueue(IReadOnlyList<QueueItem> items)
     {
+        items = Playable(items);
         if (items.Count == 0) return [];
         if (Current is null) { Play(items); return items.Select(i => i.Id).ToList(); }
         DropPendingAuto();
@@ -186,6 +206,7 @@ public sealed partial class Player : ObservableObject
     /// <summary>Play next: right after the playing track, in order. Nothing playing yet starts the first one.</summary>
     public IReadOnlyList<Guid> PlayNext(IReadOnlyList<QueueItem> items)
     {
+        items = Playable(items);
         if (items.Count == 0) return [];
         if (Current is null) { Play(items); return items.Select(i => i.Id).ToList(); }
         DropPendingAuto();
@@ -437,6 +458,7 @@ public sealed partial class Player : ObservableObject
 
     private async Task<Uri?> StreamUrl(SimpleTrackDto track)
     {
+        if (LocalFile?.Invoke(track.Id) is { } file) return new Uri(file);
         if (_api() is not { } api) return null;
         try
         {

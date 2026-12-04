@@ -156,5 +156,11 @@ public class CoralDbContext : DbContext
             .WithMany()
             .HasForeignKey(p => p.DeviceId)
             .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<TrackPlay>()
+            .HasOne(p => p.Playlist)
+            .WithMany()
+            .HasForeignKey(p => p.PlaylistId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }

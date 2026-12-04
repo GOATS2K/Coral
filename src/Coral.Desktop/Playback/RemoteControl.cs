@@ -19,7 +19,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
 {
     private static readonly TimeSpan ConnectingFor = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan Heartbeat = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan ProblemWindow = TimeSpan.FromSeconds(1.5);
+    private static readonly TimeSpan ProblemWindow = TimeSpan.FromSeconds(10);
 
     private readonly Player _player;
     private IPlaybackHub _hub = NoHub.Instance;
@@ -37,6 +37,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     private int _connectingVersion;
     private int _problemCount;
     private Guid? _problemDevice;
+    private int _problemVersion;
 
     public RemoteControl(Player player)
     {
@@ -118,7 +119,10 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             };
             rows.AddRange(Devices
                 .Where(d => d.Id != ThisDevice && d.CanPlay)
-                .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
+                // Online first (the active one at the top), then offline; each by when it last played, newest first.
+                .OrderBy(d => d.IsOnline ? 0 : 1)
+                .ThenBy(d => d.Id == PlayingOn?.Id ? 0 : 1)
+                .ThenByDescending(d => d.LastActiveAt ?? DateTimeOffset.MinValue)
                 .Select(d => new DeviceRow(d.Id, d.Name, d.Kind, IsActive: d.Id == PlayingOn?.Id, IsOffline: !d.IsOnline,
                     IsConnecting: Connecting == d.Id, d.SupportsVolume)));
             return rows;
@@ -549,28 +553,37 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             Notify?.Invoke(new Banner(glyph, $"Nothing here is downloaded on {name}", "It’ll play when it’s back online."));
             return;
         }
-        // Several per-track problems in a row collapse into one banner.
+        // One track: name it. More from the same device within 10 s: one banner for all of them.
         if (_problemDevice == problem.DeviceId && _problemCount > 0)
         {
-            _problemCount++;
+            if (_problemCount++ == 1) Notify?.Invoke(new Banner(glyph, $"Some tracks couldn’t play on {name}", ""));
             return;
         }
         _problemDevice = problem.DeviceId;
         _problemCount = 1;
-        _ = Collapse();
+        var version = ++_problemVersion;
+        var title = TrackTitle(problem.TrackId.Value);
+        Notify?.Invoke(new Banner(glyph,
+            title is null ? $"A track couldn’t play on {name}" : $"“{title}” couldn’t play on {name}", "Skipped to the next track."));
+        _ = Expire();
         return;
 
-        async Task Collapse()
+        async Task Expire()
         {
             await Task.Delay(ProblemWindow);
             OnUi(() =>
             {
+                if (version != _problemVersion) return;
                 _problemCount = 0;
                 _problemDevice = null;
-                Notify?.Invoke(new Banner(glyph, $"Some tracks couldn’t play on {name}", ""));
             });
         }
     });
+
+    private string? TrackTitle(Guid trackId) =>
+        _queue?.Items.FirstOrDefault(i => i.TrackId == trackId)?.Track?.Title
+        ?? (_state?.Interlude is { TrackId: var id, Track: { } t } && id == trackId ? t.Title : null)
+        ?? _player.Queue.FirstOrDefault(q => q.Track.Id == trackId)?.Track.Title;
 
     // MARK: Helpers
 

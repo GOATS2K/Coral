@@ -294,3 +294,16 @@ The user: "You may re-introduce the concept of remote control again." The contra
 - **Device order in the menu:** this device first, then the active device, then the other online devices by `lastActiveAt`, newest first. Offline devices aren't listed.
 - **Narrow (<768, web touch layouts):** Play on opens as a bottom sheet (the house rule for touch, as on iOS R84), not the 280px anchored menu. It has the same rows, the volume row under the active device, and a grabber, and it scrolls inside the sheet up to 70% of the height.
 - **Mini player (desktop):** no Play on control. While another device plays, its artist line shows the device glyph and name in accent, as the player bar does.
+
+## Round W9: this computer can't play audio (2026-12-04, desktop; boards `AvaCantPlay`, `AvaCantPlayMenu`)
+
+This happens when the desktop app's audio engine (libmpv) doesn't load: the DLL is missing, broken or the wrong architecture. The app still opens, so the user can browse and play on other devices.
+
+- **Hub:** register with `canPlay: false`. Other devices then leave this computer out of their Play on menus (remote-only devices aren't listed).
+- **Play here:** Play, Shuffle, a track double-click or Play next/Play later with nothing playing elsewhere start nothing. No queue loads and the player bar doesn't move. Instead the W8 banner shows:
+  - "This computer can’t play audio" / "Coral’s audio engine didn’t load. Reinstall Coral to fix it."
+  - When another device is online, it has a 32px "Play on…" pill that opens the Play on menu. With no other device online, there's no pill.
+  - It shows again on each attempt and disappears like the other W8 banners.
+- **While another device plays,** the controls drive that device as usual (W8 remote mode), so nothing changes there.
+- **Play on menu:** "This computer" stays first but is disabled at .4 with "Can’t play" trailing, so the user can see why it isn't picked. The other online devices work as usual. Picking one plays there (`Transfer` with `play: true`).
+- **No sticky banner and no Settings line.** It only shows when the user tries to play here.

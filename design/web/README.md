@@ -195,3 +195,34 @@ These apply to web and desktop. Where a board still shows the old text, the ruli
 ### iOS Round 82: offline shows downloads only (2026-12-04)
 
 This doesn't apply yet, because neither web nor desktop has Downloads, so there's nothing to show offline. The W6 "Can't reach the server" card stays. If desktop gains Downloads, adopt R82 as it is: lists show downloaded items only (hidden, not dimmed); albums read "<year> · N of M tracks downloaded"; Search shows an Offline pill and "Searching your downloads"; More like this and Sonically similar hide; anything not downloaded opens "This album isn't downloaded. It opens when Coral can reach <server> again." with Downloads and Try again; lists refill in place on reconnect.
+
+## Round W7: Downloads on desktop (2026-12-04, user asked; canvas 1796397874-10be, roll back to 1796388055-a851)
+
+The user: "Desktop clients that aren't also hosting the server should be able to download music." Downloads exist only when the desktop app talks to a server in another process (remote or separate local). When the app hosts the server itself, everything is already on disk, so there's no Downloads row, no Download item and no offline mode. Web still has no Downloads. Behaviour follows iOS Stop 14, Round 62 and Round 82; the boards are `Ava*Download*`, `AvaOffline*` and `AvaNotDownloaded`.
+
+- **Sidebar:** a "Downloads" row after Playlists, with a download glyph. While anything downloads, a 16px progress ring in the secondary colour sits at the row's right edge.
+- **Album and playlist pages:** a 40px download circle sits after Shuffle, before ♡ and ···.
+  - Idle: a ↓ glyph.
+  - Downloading: an accent progress ring around a stop square. Clicking it stops the download, keeping the tracks already done.
+  - Downloaded: a ✓ glyph. ··· holds "Remove download".
+- **Track rows:** a downloaded track shows a 16px ↓ in the secondary colour before its duration. The track downloading now shows a 16px ring there instead.
+- **Menus:** track, album, artist and playlist menus get "Download" after Add to playlist. Once downloaded, it reads "Remove download", with no confirmation. The item is never hidden.
+- **Quality dialog:** this is the W5 dialog at 440px. Its title is "Download <name>", with "N tracks · X GB free on this Mac" below it ("this PC" on Windows).
+  - It offers two options: "Original quality", showing the format ("FLAC • 24-bit / 44.1kHz", or "FLAC • Mixed"), and "AAC 320 kbps" / "Converts lossless tracks". Each shows its size on the right, and the selected option has a 2px accent ring.
+  - The buttons are Cancel and Download.
+  - An already-lossy item offers Original quality only (iOS R62).
+  - The dialog only appears when New downloads is "Ask".
+- **Downloads page:** a 640px column.
+  - **Storage card:** "4.2 GB on this Mac" with a bar and a legend: Coral, Other, Free.
+  - **Downloading:** the current item shows a ring with a stop square, "5 of 8 downloaded · 4.2 MB/s", time left and a 4px bar. Waiting items show "Waiting · 188 MB" and an ×.
+  - **On this Mac:** 64px rows (artists get a person tile, playlists a mosaic) showing kind and count, with the size on the right. Hovering a row shows a trash button in the error colour.
+  - **Settings card:** "New downloads" opens a menu: Ask, Original quality or AAC 320 kbps. "Location" shows the folder path and "Change…", which opens the system folder picker. The footnote reads "Ask shows the quality choice each time. Downloads keep playing when Coral can’t reach the server."
+  - **Last:** "Remove all downloads" in the error colour, which asks for confirmation in a W5 dialog.
+- **Offline or server unreachable (iOS R82, revised):** the user: "Do not hide missing files, you are misrepresenting their collection." On every page an "Offline" pill (cloud-slash glyph) sits at the right of the top bar, in place of the W6 server-unreachable card, with no text beside it. Clicking the pill opens an anchored popover reading "Coral can’t reach <server>. Downloaded music plays; the rest comes back when it reconnects.", with a Try again button. The pill's accessibility label carries the same text.
+  - Every list and page shows the whole collection: the sidebar playlists, Artists, Albums, Playlists, Search, and album and artist pages. Items with no local files are greyed (opacity .4), don't play, and still open. Partly downloaded items look normal.
+  - On an album or playlist page, missing tracks are greyed, and downloaded tracks keep their ↓. The details line reads "<year> · N of M tracks downloaded".
+  - With nothing downloaded on the page, Play and Shuffle are disabled at .4.
+  - More like this and Sonically similar hide, since they need the server. The download circle and server-only actions dim to .4.
+  - Search shows "Only downloaded music plays" under the field.
+  - If a page's data was never cached, use the W6 error state with Downloads and Try again.
+  - Everything restores in place on reconnect.

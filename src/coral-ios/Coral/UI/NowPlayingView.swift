@@ -19,9 +19,11 @@ struct NowPlayingView: View {
     @State private var scroll = ScrollPosition(edge: .top)
     @State private var menuOpen = false
     @State private var playOnOpen = false
+    @State private var queueOpen = false
+    @State private var eqOpen = false
     /// The AirPlay speaker the music is playing on, if any (R35PlayingElsewhere).
     @State private var elsewhere = PlayOn.elsewhere()
-    @State private var favourites: [UUID: Bool] = [:]
+    @State private var favourites: [String: Bool] = [:]
 
     private var light: Bool { scheme == .light }
 
@@ -53,8 +55,32 @@ struct NowPlayingView: View {
                     if old == .interacting, new != .interacting, offset.y < -60 { app.nowPlayingOpen = false }
                 }
                 if scrolled { compactHeader } else { topBar }
-                if menuOpen { MoreOptionsMenu(open: $menuOpen, onFindSimilar: { scrollToSimilar() }) }
+                if menuOpen {
+                    MoreOptionsMenu(open: $menuOpen, onFindSimilar: { scrollToSimilar() },
+                                    onEqualizer: { withAnimation(Theme.ease) { eqOpen = true } })
+                }
                 if playOnOpen { PlayOnMenu(open: $playOnOpen, elsewhere: elsewhere) }
+                if queueOpen {
+                    QueueView { withAnimation(Theme.ease) { queueOpen = false } }
+                        .transition(.move(edge: .trailing)).zIndex(5)
+                }
+                if eqOpen {
+                    EqualizerScreen { withAnimation(Theme.ease) { eqOpen = false } }
+                        .transition(.move(edge: .trailing)).zIndex(6)
+                }
+                if let id = player.equalizer.announced, let curve = player.equalizer.curves[id], !eqOpen {
+                    EqSwitchedBanner(curve: curve) {
+                        player.equalizer.announced = nil
+                        withAnimation(Theme.ease) { eqOpen = true }
+                    }
+                    .padding(.top, 4)
+                    .frame(maxWidth: .infinity)
+                    .transition(.move(edge: .top).combined(with: .opacity)).zIndex(7)
+                    .task(id: id) {
+                        try? await Task.sleep(for: .seconds(4))
+                        withAnimation(Theme.ease) { if player.equalizer.announced == id { player.equalizer.announced = nil } }
+                    }
+                }
             }
         }
         .task(id: player.current?.track.id) { await loadSimilar() }
@@ -160,7 +186,7 @@ struct NowPlayingView: View {
                 }
                 Spacer(minLength: 0)
                 if let t = item?.track {
-                    let fav = favourites[t.id] ?? t.favorited ?? false
+                    let fav = favourites[t.id] ?? t.favorited
                     Button { toggleFavourite(t, fav) } label: {
                         Image(systemName: fav ? "heart.fill" : "heart").font(.system(size: 22))
                             .foregroundStyle(fav ? accent.coral : Theme.fg).frame(width: 44, height: 44)
@@ -177,8 +203,6 @@ struct NowPlayingView: View {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.circle").font(.system(size: 18)).padding(.top, 1)
                     Text(e).font(.system(size: 15)).lineSpacing(2).frame(maxWidth: .infinity, alignment: .leading)
-                    // R16CantPlay: a track that can't be played offers to skip it.
-                    if player.canSkipError { PillButton(title: "Skip") { player.next() }.padding(.top, -6 - 6) }
                 }
                 .foregroundStyle(Theme.fg)
                 .padding(.top, 24)
@@ -235,11 +259,12 @@ struct NowPlayingView: View {
     private var upNext: some View {
         let multiAlbum = Set(player.queue.map(\.track.album.id)).count > 1
         return LazyVStack(alignment: .leading, spacing: 0) {
-            listHeader("Up next")
+            listHeader("Up next", seeAll: { withAnimation(Theme.ease) { queueOpen = true } })
             ForEach(Array(player.queue.enumerated()), id: \.element.id) { i, q in
-                QueueRow(number: multiAlbum ? i + 1 : q.track.trackNumber, title: q.track.title,
-                         subtitle: multiAlbum ? q.track.artistLine : nil, duration: q.track.durationInSeconds,
+                QueueRow(number: multiAlbum ? i + 1 : Int(q.track.trackNumber), title: q.track.title,
+                         subtitle: multiAlbum ? q.track.artistLine : nil, duration: Int(q.track.durationInSeconds),
                          playing: i == player.index, played: (player.index ?? 0) > i) { player.jump(to: i) }
+                    .modifier(SwipeToRemove(enabled: i != player.index) { withAnimation(Theme.ease) { player.remove(atOffsets: [i]) } })
             }
             listHeader("More like this").padding(.top, 22).id("similar")
             if similar.isEmpty {
@@ -251,11 +276,15 @@ struct NowPlayingView: View {
         }
     }
 
-    private func listHeader(_ title: String, _ detail: String? = nil) -> some View {
+    private func listHeader(_ title: String, _ detail: String? = nil, seeAll: (() -> Void)? = nil) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(title).font(.system(size: 17, weight: .semibold))
             Spacer()
             if let detail { Text(detail).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1) }
+            if let seeAll {
+                Button(action: seeAll) { Text("See all").font(.system(size: 15)).foregroundStyle(accent.coral) }
+                    .buttonStyle(.plain).accessibilityLabel("See all of the queue")
+            }
         }
         .padding(.bottom, 6)
         .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
@@ -268,15 +297,17 @@ struct NowPlayingView: View {
     private func toggleFavourite(_ t: Track, _ fav: Bool) {
         favourites[t.id] = !fav
         Task {
-            let ok = await app.api?.call("api/favorites/tracks/\(t.id)", method: fav ? "DELETE" : "POST") ?? false
+            let ok = (try? await app.api?.run { c in
+                if fav { _ = try await c.removeFavoriteTrack(path: .init(trackId: t.id)).ok } else { _ = try await c.favoriteTrack(path: .init(trackId: t.id)).ok }
+            }) != nil
             if !ok { favourites[t.id] = fav }
         }
     }
 
     private func loadSimilar() async {
-        guard let id = player.current?.track.id, let api = app.api else { return similar = [] }
-        let recs: [Track] = (try? await api.get("api/tracks/\(id)/recommendations")) ?? []
-        similar = recs.filter { $0.id != id }
+        guard let current = player.current?.track, let api = app.api else { return similar = [] }
+        let recs = (try? await api.run { try await $0.recommendationsForTrack(path: .init(trackId: current.id)).ok.body.json }) ?? []
+        similar = Track.moreLikeThis(recs, for: current)
     }
 }
 
@@ -384,7 +415,7 @@ private struct SimilarRow: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 // Tracks from the API carry no album artwork (SimpleTrackAlbumDto); take it from the library, like QueueRow.
-                Cover(url: app.api?.url((track.album.artworks ?? app.artwork(track.album.id))?.small), radius: 8).frame(width: 48, height: 48)
+                Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 8).frame(width: 48, height: 48)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(track.title).font(.system(size: 17)).lineLimit(1)
                     Text("\(track.artistLine) · \(track.album.name)").font(.system(size: 15)).foregroundStyle(accent.secondary).lineLimit(1)
@@ -439,6 +470,7 @@ private struct MoreOptionsMenu: View {
     @Environment(Accent.self) private var accent
     @Binding var open: Bool
     let onFindSimilar: () -> Void
+    let onEqualizer: () -> Void
 
     var body: some View {
         let item = player.current
@@ -458,7 +490,7 @@ private struct MoreOptionsMenu: View {
                 .buttonStyle(IconButtonStyle()).accessibilityLabel("Close options")
                 if let t = item?.track {
                     VStack(spacing: 0) {
-                        row("sparkles", "Find similar songs") { close(); onFindSimilar() }
+                        row("sparkles", "Find similar tracks") { close(); onFindSimilar() }
                         Theme.line.frame(height: 1)
                         row("plus", "Add to queue") { close(); player.enqueue(t) }
                         groupGap
@@ -466,10 +498,15 @@ private struct MoreOptionsMenu: View {
                             close(); app.nowPlayingOpen = false; app.path.append(Route.album(t.album.id))
                         }
                         groupGap
+                        // R17EqEntry: names the output and its curve.
+                        row("slider.horizontal.3", "Equalizer", detail: player.equalizer.currentCurve.map { "\($0.name) · \($0.summary)" }) {
+                            close(); onEqualizer()
+                        }
+                        groupGap
                         Text("Artists").font(.system(size: 13)).foregroundStyle(accent.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 2)
                         ForEach(Self.ordered(t.artists)) { a in
-                            row("person", a.name, detail: a.role ?? "Main") {
+                            row("person", a.name, detail: a.role.rawValue) {
                                 close(); app.nowPlayingOpen = false; app.path.append(Route.artist(a.id, a.name))
                             }
                         }
@@ -501,7 +538,7 @@ private struct MoreOptionsMenu: View {
                 Image(systemName: symbol).font(.system(size: 17)).frame(width: 20)
                 Text(label).font(.system(size: 16)).lineLimit(1).layoutPriority(1)
                 Spacer(minLength: 8)
-                if let detail { Text(detail).font(.system(size: 14)).foregroundStyle(accent.secondary).lineLimit(1).frame(maxWidth: 120, alignment: .trailing) }
+                if let detail { Text(detail).font(.system(size: 14)).foregroundStyle(accent.secondary).lineLimit(1).frame(maxWidth: 180, alignment: .trailing) }
             }
             .padding(.horizontal, 16)
             .frame(height: 46)
@@ -513,8 +550,8 @@ private struct MoreOptionsMenu: View {
     private func close() { withAnimation(.easeOut(duration: 0.2)) { open = false } }
 
     /// Main artists first, then guests, then remixers (R9TrackMenu).
-    static func ordered(_ artists: [ArtistRef]) -> [ArtistRef] {
-        let rank = { (r: String?) -> Int in switch r { case nil, "Main": 0; case "Guest": 1; case "Remixer": 2; default: 3 } }
+    static func ordered(_ artists: [TrackArtist]) -> [TrackArtist] {
+        let rank = { (r: ArtistRole) -> Int in switch r { case .main: 0; case .guest: 1; case .remixer: 2 } }
         return artists.enumerated().sorted { (rank($0.element.role), $0.offset) < (rank($1.element.role), $1.offset) }.map(\.element)
     }
 }
@@ -533,6 +570,10 @@ struct SeekBar: View {
                 let p = CGFloat(min(1, max(0, t / d)))
                 ZStack(alignment: .leading) {
                     Capsule().fill(Theme.track).frame(height: 6)
+                    // R39NowPlayingBuffering / R13QueueLoadingError: a glow sweeps the track, under the fill, while loading or retrying.
+                    if player.buffering || (player.error != nil && !player.canSkipError) {
+                        BufferSweep(color: accent.coral.opacity(0.45)).frame(height: 6).clipShape(Capsule())
+                    }
                     Capsule().fill(accent.coral).frame(width: max(6, g.size.width * p), height: 6)
                     Circle().fill(accent.coral).frame(width: 16, height: 16)
                         .shadow(color: .black.opacity(0.25), radius: 3, y: 2)
@@ -564,19 +605,26 @@ struct SeekBar: View {
 }
 
 /// The tab bar's accessory (canvas round 12): the system draws the Liquid Glass capsule around it.
+/// R31 mini player: playing / paused with a 2pt progress line along the pill's top edge, loading (a glow sweeps the
+/// line and a ring replaces Pause; tapping it still pauses), and can't play (art greyed, subtitle in coral, Play
+/// disabled, the player moves on by itself).
 struct MiniPlayer: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
+    @Environment(Accent.self) private var accent
 
     var body: some View {
         let item = player.current
+        let failed = player.error != nil && player.canSkipError
         HStack(spacing: 10) {
             Button { app.nowPlayingOpen = true } label: {
                 HStack(spacing: 10) {
                     Cover(url: app.api?.url(item?.artwork?.small), radius: 8).frame(width: 34, height: 34)
+                        .grayscale(failed ? 1 : 0).opacity(failed ? 0.5 : 1)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(item?.track.title ?? "").font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                        Text(item?.track.artistLine ?? "").font(.system(size: 12)).foregroundStyle(Theme.accessoryDim).lineLimit(1)
+                        Text(failed ? "Can’t play this track · skipping" : item?.track.artistLine ?? "").font(.system(size: 12))
+                            .foregroundStyle(failed ? coral : Theme.accessoryDim).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
@@ -584,11 +632,66 @@ struct MiniPlayer: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Open now playing")
-            IconButton(symbol: player.paused ? "play.fill" : "pause.fill", size: 20, label: player.paused ? "Play" : "Pause") { player.toggle() }
-            IconButton(symbol: "forward.end.fill", size: 20, label: "Next track") { player.next() }
+            if player.buffering, !failed {
+                Button { player.toggle() } label: {
+                    Spinner(ring: Self.track, head: Theme.fg, diameter: 15.6, line: 2.2).frame(width: 40, height: 40)
+                }
+                .buttonStyle(IconButtonStyle())
+                .accessibilityLabel("Loading. Pause")
+            } else {
+                IconButton(symbol: player.paused ? "play.fill" : "pause.fill", size: 20, box: 40, label: player.paused ? "Play" : "Pause") { player.toggle() }
+                    .disabled(failed).opacity(failed ? 0.35 : 1)
+            }
+            IconButton(symbol: "forward.end.fill", size: 20, box: 40, label: "Next track") { player.next() }
         }
         .padding(.leading, 14).padding(.trailing, 10)
+        .frame(maxHeight: .infinity)
+        .overlay(alignment: .top) { progress(failed: failed) }
         .gesture(DragGesture(minimumDistance: 12).onEnded { v in if v.translation.height < -30 { app.nowPlayingOpen = true } })
+    }
+
+    /// 2pt line 24pt in from each end of the pill's straight top edge; empty while loading or failed.
+    private func progress(failed: Bool) -> some View {
+        let p = failed || player.duration <= 0 ? 0 : min(1, max(0, player.position / player.duration))
+        return GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Self.track
+                coral.frame(width: g.size.width * p)
+                if player.buffering, !failed { BufferSweep(color: coral.opacity(0.55)) }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 1))
+        }
+        .frame(height: 2)
+        .padding(.horizontal, 24)
+        .accessibilityElement()
+        .accessibilityLabel("Track progress")
+        .accessibilityValue("\(Int(p * 100)) percent")
+    }
+
+    /// R31: #FF8A7F on dark; on light the cover's accent (35% saturation, 1796343978-2806). The track is white .2 / ink .2.
+    private var coral: Color { Color(UIColor { $0.userInterfaceStyle == .light ? accent.colors.accent(light: true) : UIColor(hex: 0xFF8A7F) }) }
+    static let track = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.2) : UIColor(white: 1, alpha: 0.2) })
+}
+
+/// The web player's buffering shimmer (player-progress.tsx): a bar a quarter of the track wide sweeps left to right
+/// over 1.2s, ease-in-out, repeating. With Reduce Motion on it's a still fill at half the opacity.
+struct BufferSweep: View {
+    let color: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var swept = false
+    var body: some View {
+        GeometryReader { g in
+            if reduceMotion {
+                color.opacity(0.5)
+            } else {
+                color.frame(width: g.size.width / 4)
+                    .offset(x: swept ? g.size.width : -g.size.width / 4)
+                    .onAppear { withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: false)) { swept = true } }
+            }
+        }
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

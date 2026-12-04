@@ -1,122 +1,485 @@
 import SwiftUI
 
-/// Search across artists, albums and tracks, over a frosted veil.
+/// R28 search: Recent while the field is empty; then All / Songs / Albums / Artists over the results, with a Top
+/// result card, Songs (See all), Artists and Albums; one plain message when nothing matches. The server ranks the
+/// results and picks the top result; each chip pages its own list.
 struct SearchView: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
+    @Environment(\.colorScheme) private var scheme
     @State private var query = ""
     @State private var result: SearchResult?
-    @State private var searching = false
     @State private var error: String?
+    @State private var filter = Filter.all
+    @State private var page = SearchPage()
+    @State private var recent = RecentSearches.load()
     @FocusState private var focused: Bool
+
+    enum Filter: String, CaseIterable { case all = "All", songs = "Tracks", albums = "Albums", artists = "Artists" }
+
+    private var term: String { query.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 17)).foregroundStyle(Theme.dim)
-                    TextField("Search your library", text: $query)
-                        .font(.system(size: 17))
-                        .focused($focused)
-                        .submitLabel(.search)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                    if !query.isEmpty {
-                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.dim) }
-                            .accessibilityLabel("Clear")
-                    }
-                }
-                .padding(.horizontal, 12)
-                .frame(height: 44)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.glass))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.edge))
-                Button("Cancel") { close() }
-                    .font(.system(size: 16)).foregroundStyle(accent.coral).padding(.horizontal, 8).frame(height: 44)
-            }
-            .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
-
+            searchBar
             ScrollView {
-                results.padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 120)
+                content.padding(.horizontal, 16).padding(.bottom, 140)
             }
             .scrollDismissesKeyboard(.immediately)
         }
-        .background { Rectangle().fill(.ultraThinMaterial).overlay(Theme.sticky).ignoresSafeArea() }
+        .foregroundStyle(Theme.fg)
+        .background { AppBackground(active: true).ignoresSafeArea() }
+        .toolbar(.hidden, for: .navigationBar)
         .onAppear { focused = true }
         .task(id: query) { await search() }
+        .onChange(of: term) { _, t in if t.isEmpty { filter = .all } }
+        .onChange(of: filter) { page = SearchPage() }
     }
 
-    @ViewBuilder private var results: some View {
-        let term = query.trimmingCharacters(in: .whitespaces)
+    // MARK: Bar
+
+    private var searchBar: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(Theme.accessoryDim)
+                TextField("Artists, albums, tracks", text: $query, prompt: Text("Artists, albums, tracks").foregroundStyle(Theme.accessoryDim))
+                    .font(.system(size: 17))
+                    .focused($focused)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                if !query.isEmpty {
+                    Button { query = "" } label: {
+                        Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).frame(width: 28, height: 28)
+                    }
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+                    .padding(.trailing, -8)
+                    .accessibilityLabel("Clear search")
+                }
+            }
+            .padding(.leading, 12).padding(.trailing, 8)
+            .frame(height: 40)
+            .background(LgGlass())
+            Button("Cancel") { close() }
+                .font(.system(size: 17)).foregroundStyle(accent.coral).frame(height: 44)
+        }
+        .padding(.horizontal, 16).padding(.top, -13).padding(.bottom, 8)
+    }
+
+    // MARK: Content
+
+    @ViewBuilder private var content: some View {
         if term.isEmpty {
-            note("Search artists, albums and tracks.")
+            recentList
         } else if let error {
-            note(error)
+            message(error, nil)
         } else if let r = result {
             if r.artists.isEmpty && r.albums.isEmpty && r.tracks.isEmpty {
-                note(searching ? "Searching…" : "Nothing in your library matches “\(term)”.")
+                message("No results for “\(term)”", "Check the spelling, or try an artist, album or track name.")
             } else {
-                VStack(alignment: .leading, spacing: 40) {
-                    if !r.artists.isEmpty {
-                        VStack(alignment: .leading, spacing: 0) {
-                            SectionTitle(title: "Artists")
-                            ForEach(r.artists.prefix(12)) { a in
-                                let n = app.artists.first { $0.id == a.id }?.albums.count
-                                ArtistRow(id: a.id, name: highlight(a.name, term, accent.coral), plainName: a.name, detail: n.map { plural($0, "album") })
-                                    .simultaneousGesture(TapGesture().onEnded { app.searchOpen = false })
-                            }
-                        }
-                    }
-                    if !r.albums.isEmpty {
-                        VStack(alignment: .leading, spacing: 0) {
-                            SectionTitle(title: "Albums")
-                            AlbumRail(albums: r.albums, small: true)
-                                .simultaneousGesture(TapGesture().onEnded { app.searchOpen = false })
-                        }
-                    }
-                    if !r.tracks.isEmpty {
-                        VStack(alignment: .leading, spacing: 0) {
-                            SectionTitle(title: "Tracks")
-                            ForEach(Array(r.tracks.prefix(30).enumerated()), id: \.element.id) { i, t in
-                                CoverTrackRow(track: t, title: highlight(t.title, term, accent.coral),
-                                              detail: Text("\(highlight(t.artistLine, term, accent.coral)) · \(t.album.name)")) {
-                                    player.play(tracks: [t], from: t.album.name)
-                                    app.searchOpen = false
-                                    app.nowPlayingOpen = true
-                                }
-                            }
-                        }
-                    }
+                VStack(alignment: .leading, spacing: 0) {
+                    pills.padding(.top, 8).padding(.bottom, 16)
+                    results(r)
                 }
             }
         } else {
-            note("Searching…")
+            Spinner().frame(maxWidth: .infinity).padding(.top, 40)
         }
     }
 
-    private func note(_ s: String) -> some View {
-        Text(s).font(.system(size: 15)).foregroundStyle(Theme.dim).frame(maxWidth: .infinity, alignment: .leading)
+    private var pills: some View {
+        let light = scheme == .light
+        return HStack(spacing: 8) {
+            ForEach(Filter.allCases, id: \.self) { f in
+                let on = filter == f
+                Button { filter = f } label: {
+                    Text(f.rawValue).font(.system(size: 15, weight: on ? .semibold : .regular))
+                        .foregroundStyle(on ? (light ? Color.white : Theme.onCoral) : Theme.fg)
+                        .padding(.horizontal, 14).frame(height: 32)
+                        .background(Capsule().fill(on ? AnyShapeStyle(accent.coral) : AnyShapeStyle(SettingsColor.tile)))
+                        .frame(height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(.vertical, -6)
     }
 
+    @ViewBuilder private func results(_ r: SearchResult) -> some View {
+        let tracks = r.tracks.map(Track.init)
+        switch filter {
+        case .all:
+            let top = TopResult.pick(r)
+            VStack(alignment: .leading, spacing: 0) {
+                if let top {
+                    header("Top result")
+                    topCard(top)
+                }
+                let songs = tracks.filter { top?.id != $0.id }
+                if !songs.isEmpty {
+                    header("Tracks", seeAll: songs.count > 3 ? { filter = .songs } : nil).padding(.top, 16)
+                    songRows(Array(songs.prefix(3)), all: songs)
+                }
+                let artists = r.artists.filter { top?.id != $0.id }
+                if !artists.isEmpty {
+                    header("Artists").padding(.top, 16)
+                    ForEach(artists.prefix(3)) { artistRow($0) }
+                }
+                let albums = r.albums.filter { top?.id != $0.id }
+                if !albums.isEmpty {
+                    header("Albums").padding(.top, 16)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: 14) {
+                            ForEach(albums) { a in AlbumCard(album: a, width: 140).simultaneousGesture(TapGesture().onEnded { opened(.album(a)) }) }
+                        }
+                        .padding(.horizontal, 16).padding(.vertical, 20)
+                    }
+                    .padding(.horizontal, -16).padding(.vertical, -20)
+                }
+            }
+        case .songs:
+            let songs = page.tracks.map(Track.init)
+            songRows(songs, all: songs)
+            more
+        case .albums:
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 20) {
+                ForEach(page.albums) { a in AlbumCard(album: a).simultaneousGesture(TapGesture().onEnded { opened(.album(a)) }) }
+            }
+            more
+        case .artists:
+            ForEach(page.artists) { artistRow($0) }
+            more
+        }
+    }
+
+    private func header(_ title: String, seeAll: (() -> Void)? = nil) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.system(size: 22, weight: .bold)).accessibilityAddTraits(.isHeader)
+            Spacer()
+            if let seeAll {
+                Button("See all", action: seeAll).font(.system(size: 15)).foregroundStyle(accent.coral)
+                    .accessibilityLabel("See all tracks")
+            }
+        }
+        .padding(.bottom, 6)
+    }
+
+    // MARK: Rows
+
+    private func topCard(_ top: TopResult) -> some View {
+        let light = scheme == .light
+        return Button { open(top) } label: {
+            HStack(spacing: 14) {
+                Cover(url: app.api?.url(topArtwork(top)?.medium), radius: top.round ? 36 : 8, circle: top.round).frame(width: 72, height: 72)
+                VStack(alignment: .leading, spacing: 0) {
+                    highlight(top.title, term, accent.coral).font(.system(size: 20, weight: .bold)).lineLimit(2)
+                    Text(top.kind).font(.system(size: 15)).foregroundStyle(Theme.accessoryDim).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(light ? Color(UIColor(hex: 0x111821)).opacity(0.05) : Color.white.opacity(0.07)))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(light ? AnyShapeStyle(LinearGradient(colors: [.white.opacity(0.5), .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.05)))
+                                    : AnyShapeStyle(Color.white.opacity(0.1)), lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel("Top result: \(top.title), \(top.kind)")
+    }
+
+    private func topArtwork(_ top: TopResult) -> Artwork? {
+        switch top.target {
+        case .artist(let a): app.artistCover(a.id)
+        case .album(let a): a.artworks ?? app.artwork(a.id)
+        case .song(let t): app.artwork(t.album.id)
+        }
+    }
+
+    private func songRows(_ songs: [Track], all: [Track]) -> some View {
+        ForEach(songs) { t in
+            SearchSongRow(track: t, term: term) {
+                remember(.song(t))
+                player.play(tracks: all, at: all.firstIndex { $0.id == t.id } ?? 0, from: "Search")
+                app.nowPlayingOpen = true
+            }
+        }
+    }
+
+    private func artistRow(_ a: ArtistRef) -> some View {
+        Button { opened(.artist(a)) } label: {
+            SearchRow(art: app.api?.url(app.artistCover(a.id)?.small), round: true, title: highlight(a.name, term, accent.coral), subtitle: "Artist") {
+                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.accessoryDim)
+            }
+        }
+        .buttonStyle(RowStyle())
+        .accessibilityLabel("\(a.name), Artist")
+    }
+
+    private var recentList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !recent.items.isEmpty {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Recent").font(.system(size: 22, weight: .bold)).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button("Clear") { recent.items = []; recent.save() }.font(.system(size: 15)).foregroundStyle(accent.coral)
+                        .accessibilityLabel("Clear recent searches")
+                }
+                .padding(.top, 16).padding(.bottom, 6)
+                ForEach(recent.items) { item in
+                    HStack(spacing: 0) {
+                        Button { openRecent(item) } label: {
+                            SearchRow(art: app.api?.url(artwork(item)?.small), round: item.kind == .artist,
+                                      title: Text(item.title), subtitle: item.subtitle) { EmptyView() }
+                        }
+                        .buttonStyle(RowStyle())
+                        Button { recent.items.removeAll { $0.id == item.id }; recent.save() } label: {
+                            Image(systemName: "xmark").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.accessoryDim)
+                                .frame(width: 44, height: 44)
+                        }
+                        .padding(.trailing, -10)
+                        .accessibilityLabel("Remove \(item.title) from recent")
+                    }
+                    .overlay(alignment: .bottom) { if item.id != recent.items.last?.id { Hairline() } }
+                }
+            }
+        }
+    }
+
+    /// R28SearchNothing: a 44pt magnifier over the title and hint, centred, 156pt below the bar.
+    private func message(_ title: String, _ detail: String?) -> some View {
+        VStack(spacing: 0) {
+            Image(systemName: "magnifyingglass").font(.system(size: 40, weight: .light)).foregroundStyle(Theme.accessoryDim)
+                .frame(width: 44, height: 44).accessibilityHidden(true)
+            Text(title).font(.system(size: 22, weight: .bold)).padding(.top, 12)
+            if let detail { Text(detail).font(.system(size: 17)).foregroundStyle(Theme.accessoryDim).padding(.top, 8) }
+        }
+        .multilineTextAlignment(.center)
+        .padding(.top, 156)
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: Opening things
+
+    private func open(_ top: TopResult) {
+        switch top.target {
+        case .artist(let a): opened(.artist(a))
+        case .album(let a): app.path.append(.album(a.id)); opened(.album(a))
+        case .song(let t):
+            remember(.song(t))
+            player.play(tracks: [t], from: "Search")
+            app.nowPlayingOpen = true
+        }
+    }
+
+    /// Album cards push their own route; artists and the top result push theirs here. Either way: remember it, close.
+    private func opened(_ target: TopResult.Target) {
+        remember(target)
+        if case .artist(let a) = target { app.path.append(.artist(a.id, a.name)) }
+        close()
+    }
+
+    private func openRecent(_ item: RecentSearches.Item) {
+        switch item.kind {
+        case .artist: app.path.append(.artist(item.id, item.title)); close()
+        case .album: app.path.append(.album(item.id)); close()
+        case .song:
+            Task {
+                guard let api = app.api,
+                      let album = try? await api.run({ try await $0.album(path: .init(albumId: item.albumId ?? "")).ok.body.json }),
+                      let t = album.tracks.first(where: { $0.id == item.id }) else { return }
+                player.play(tracks: [t], from: "Search")
+                app.nowPlayingOpen = true
+            }
+        }
+    }
+
+    private func remember(_ target: TopResult.Target) {
+        recent.add(target)
+    }
+
+    private func artwork(_ item: RecentSearches.Item) -> Artwork? {
+        switch item.kind {
+        case .artist: app.artistCover(item.id)
+        case .album: app.artwork(item.id)
+        case .song: item.albumId.flatMap { app.artwork($0) }
+        }
+    }
+
+    /// Leaves search for the section it came from. A page opened from a result was pushed while search was the
+    /// selected tab, which has no stack of its own: it moves onto the section's stack.
     private func close() {
         focused = false
+        let opened = app.paths[.search] ?? []
+        app.paths[.search] = nil
         app.searchOpen = false
+        app.path += opened
+    }
+
+    /// The chips page their own list from the server (type=Tracks/Albums/Artists), 100 at a time.
+    private var more: some View {
+        Group {
+            if page.hasMore {
+                Spinner().frame(maxWidth: .infinity).padding(.vertical, 20)
+                    .task(id: page.offset) { await loadPage() }
+            }
+        }
+    }
+
+    private func loadPage() async {
+        guard !term.isEmpty, filter != .all, let api = app.api else { return }
+        let type: Components.Schemas.SearchType = switch filter {
+        case .songs: .tracks
+        case .albums: .albums
+        case .artists: .artists
+        case .all: .all
+        }
+        let offset = page.offset
+        guard let res = try? await api.run({ try await $0.search(query: .init(query: term, offset: Int32(offset), limit: 100, _type: type)).ok.body.json })
+        else { page.hasMore = false; return }
+        guard offset == page.offset else { return }
+        page.tracks += res.data.tracks
+        page.albums += res.data.albums
+        page.artists += res.data.artists
+        page.offset = offset + 100
+        page.hasMore = res.availableRecords > 0 && res.resultCount > 0
     }
 
     private func search() async {
-        let term = query.trimmingCharacters(in: .whitespaces)
+        page = SearchPage()
         guard !term.isEmpty, let api = app.api else { result = nil; return }
         try? await Task.sleep(for: .milliseconds(220))
         guard !Task.isCancelled else { return }
-        searching = true
-        defer { searching = false }
         do {
-            let page: Paginated<SearchResult> = try await api.get("api/search", query: ["query": term, "limit": "60"])
+            let res = try await api.run { try await $0.search(query: .init(query: term, limit: 20, _type: .all)).ok.body.json }
             guard !Task.isCancelled else { return }
-            result = page.data
+            result = res.data
             error = nil
         } catch {
             if !Task.isCancelled { self.error = error.localizedDescription }
         }
+    }
+}
+
+/// One chip's list, filled page by page.
+private struct SearchPage {
+    var tracks: [Components.Schemas.TrackDto] = []
+    var albums: [Album] = []
+    var artists: [ArtistRef] = []
+    var offset = 0
+    var hasMore = true
+}
+
+/// The Top result card's item, as the server ranks it.
+struct TopResult {
+    enum Target { case artist(ArtistRef), album(Album), song(Track) }
+    let target: Target
+
+    static func pick(_ r: SearchResult) -> TopResult? {
+        guard let t = r.topResult else { return nil }
+        return switch t.kind {
+        case .artist: t.artist.map { TopResult(target: .artist($0)) }
+        case .album: t.album.map { TopResult(target: .album($0)) }
+        case .track: t.track.map { TopResult(target: .song(Track($0))) }
+        }
+    }
+
+    var id: String {
+        switch target { case .artist(let a): a.id; case .album(let a): a.id; case .song(let t): t.id }
+    }
+    var title: String {
+        switch target { case .artist(let a): a.name; case .album(let a): a.name; case .song(let t): t.title }
+    }
+    /// "Artist" alone: the API has no release count (R28SearchResults).
+    var kind: String {
+        switch target { case .artist: "Artist"; case .album(let a): "Album · \(a.artistLine)"; case .song(let t): "Track · \(t.artistLine)" }
+    }
+    var round: Bool { if case .artist = target { true } else { false } }
+}
+
+/// Recent searches (R28SearchRecent): what was opened from search, newest first, ten at most.
+struct RecentSearches {
+    enum Kind: String, Codable { case artist, album, song }
+    struct Item: Codable, Identifiable, Equatable {
+        let kind: Kind
+        let id: String
+        let title: String
+        let subtitle: String
+        var albumId: String?
+    }
+    var items: [Item]
+
+    static func load() -> RecentSearches {
+        RecentSearches(items: (UserDefaults.standard.data(forKey: "recentSearches").flatMap { try? JSONDecoder().decode([Item].self, from: $0) }) ?? [])
+    }
+    func save() {
+        if let d = try? JSONEncoder().encode(items) { UserDefaults.standard.set(d, forKey: "recentSearches") }
+    }
+    mutating func add(_ t: TopResult.Target) {
+        let item: Item = switch t {
+        case .artist(let a): Item(kind: .artist, id: a.id, title: a.name, subtitle: "Artist")
+        case .album(let a): Item(kind: .album, id: a.id, title: a.name, subtitle: "Album · \(a.artistLine)", albumId: a.id)
+        case .song(let s): Item(kind: .song, id: s.id, title: s.title, subtitle: "Track · \(s.artistLine)", albumId: s.album.id)
+        }
+        items.removeAll { $0.id == item.id }
+        items.insert(item, at: 0)
+        items = Array(items.prefix(10))
+        save()
+    }
+}
+
+/// 60pt row: 44pt cover (round for artists), 16pt title, 13pt subtitle, then a trailing accessory.
+private struct SearchRow<Accessory: View>: View {
+    let art: URL?
+    var round = false
+    let title: Text
+    let subtitle: String
+    @ViewBuilder let accessory: Accessory
+    var body: some View {
+        HStack(spacing: 12) {
+            Cover(url: art, radius: round ? 22 : 6, circle: round).frame(width: 44, height: 44)
+            VStack(alignment: .leading, spacing: 0) {
+                title.font(.system(size: 16)).lineLimit(1)
+                Text(subtitle).font(.system(size: 13)).foregroundStyle(Theme.accessoryDim).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            accessory
+        }
+        .frame(height: 60)
+        .contentShape(Rectangle())
+    }
+}
+
+/// A song result: cover, title, artists only (no "Song ·"), and the shared ··· track menu.
+private struct SearchSongRow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    let track: Track
+    let term: String
+    let play: () -> Void
+    @State private var favourite: Bool?
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button(action: play) {
+                SearchRow(art: app.api?.url(app.artwork(track.album.id)?.small), title: highlight(track.title, term, accent.coral),
+                          subtitle: track.artistLine) { EmptyView() }
+            }
+            .buttonStyle(RowStyle())
+            .accessibilityLabel("\(track.title), \(track.artistLine)")
+            Menu {
+                TrackMenuItems(track: track, favourite: favourite ?? track.favorited) { favourite = $0 }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .padding(.trailing, -10)
+            .accessibilityLabel("More options for \(track.title)")
+        }
+        .overlay(alignment: .bottom) { Hairline() }
     }
 }

@@ -1,0 +1,855 @@
+import SwiftUI
+
+/// R20Settings (canvas 1796345721-ce1f): you, Sessions, the Server section for admins (Music folders, Sound
+/// analysis), App (Appearance, Playback, Equalizer) and Sign out. Downloads waits for the sync API.
+struct SettingsSheet: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    @Environment(\.dismiss) private var dismiss
+    @State private var sessions: Int?
+    @State private var folders: Int?
+    @State private var atOnce: Int32?
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        NavigationStack {
+            SettingsPage {
+                SettingsCard {
+                    NavigationLink { AccountPage() } label: {
+                        HStack(spacing: 14) {
+                            Avatar(size: 52)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(app.username).font(.system(size: 20, weight: .semibold)).lineLimit(1)
+                                Text([serverHost(app.server), app.role?.rawValue].compactMap { $0 }.joined(separator: " · "))
+                                    .font(.system(size: 15)).foregroundStyle(Theme.accessoryDim).lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 12).frame(height: 76).contentShape(Rectangle())
+                    }
+                    .buttonStyle(RowStyle())
+                    .accessibilityLabel("\(app.username), \(app.role?.rawValue ?? ""). Account")
+                    SettingsSeparator(inset: 16)
+                    SettingsLink(icon: "laptopcomputer.and.iphone", title: "Sessions", value: sessions.map(String.init), last: true) { SessionsPage() }
+                }
+                if app.role == .admin {
+                    SettingsSection("Server") {
+                        SettingsCard {
+                            SettingsLink(icon: "folder", title: "Music folders", value: folders.map(String.init)) { MusicFoldersPage() }
+                            SettingsLink(icon: "waveform", title: "Sound analysis", value: atOnce.map { "\($0) at once" }, last: true) { SoundAnalysisPage() }
+                        }
+                    }
+                }
+                SettingsSection("App") {
+                    SettingsCard {
+                        SettingsLink(icon: "circle.lefthalf.filled", title: "Appearance", value: app.theme == .system ? "Match iPhone" : app.theme.rawValue) { AppearancePage() }
+                        SettingsLink(icon: "play", title: "Playback") { PlaybackPage() }
+                        SettingsLink(icon: "arrow.down.circle", title: "Downloads",
+                                     value: app.downloads.items.isEmpty ? nil : byteSize(app.downloads.bytesOnDisk)) { DownloadsPage() }
+                        SettingsLink(icon: "slider.horizontal.3", title: "Equalizer", value: player.equalizer.currentCurve?.name, last: true) {
+                            EqualizerPage(device: player.equalizer.current).plainBack("Settings")
+                        }
+                    }
+                }
+                SignOutCard()
+            }
+            .navigationTitle("Settings")
+            .toolbar {
+                // R20Settings: Done is a glass pill, 44pt high.
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { dismiss() } label: {
+                        Text("Done").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.fg)
+                            .padding(.horizontal, 18).frame(height: 44)
+                            .background(Capsule().fill(PagePill.fill(scheme == .light)))
+                            .overlay(Capsule().strokeBorder(PagePill.sheen(scheme == .light), lineWidth: 1))
+                    }
+                    .buttonStyle(PressStyle())
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
+            .task {
+                guard let api = app.api else { return }
+                sessions = try? await api.run { try await $0.getDevices().ok.body.json }.filter { $0.hasActiveSession || $0.isCurrent }.count
+                if app.role == .admin {
+                    folders = try? await api.run { try await $0.getMusicFolders().ok.body.json }.count
+                    atOnce = try? await api.run { try await $0.getSoundAnalysis().ok.body.json }.maxConcurrentInstances
+                }
+            }
+        }
+        .tint(Theme.fg)
+    }
+}
+
+/// "coral.home:7214" from the stored server URL.
+func serverHost(_ server: String) -> String? {
+    guard let u = URL(string: server), let host = u.host() else { return nil }
+    return u.port.map { "\(host):\($0)" } ?? host
+}
+
+// MARK: Pages
+
+private struct AccountPage: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        SettingsPage(largeTitle: false) {
+            VStack(spacing: 0) {
+                Avatar(size: 88)
+                Text(app.username).font(.system(size: 22, weight: .bold)).padding(.top, 10)
+                if let role = app.role, let host = serverHost(app.server) {
+                    Text("\(role.rawValue) on \(host)").font(.system(size: 15)).foregroundStyle(Theme.accessoryDim)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, -12)
+            SettingsCard {
+                SettingsValueRow(title: "Username", value: app.username)
+                SettingsValueRow(title: "Role", value: app.role?.rawValue ?? "", last: true)
+            }
+            SettingsCard {
+                SettingsLink(title: "Change password", last: true) { ChangePasswordPage() }
+            }
+        }
+        .navigationTitle("")
+        .plainBack("Settings")
+    }
+}
+
+private struct ChangePasswordPage: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    @Environment(\.dismiss) private var dismiss
+    @State private var current = ""
+    @State private var new = ""
+    @State private var confirm = ""
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        let ready = !current.isEmpty && !new.isEmpty && new == confirm && !busy
+        SettingsPage {
+            SettingsSection("Current password") {
+                SettingsCard { field("Current password", $current, content: .password) }
+            }
+            SettingsSection("New password") {
+                SettingsCard {
+                    field("New password", $new, content: .newPassword)
+                    SettingsSeparator(inset: 16)
+                    field("Confirm new password", $confirm, content: .newPassword)
+                } footer: {
+                    if !confirm.isEmpty, new != confirm { "The new passwords don’t match." }
+                    else { error ?? "Your other sessions stay signed in." }
+                }
+            }
+            Button { Task { await change() } } label: {
+                ZStack {
+                    if busy { ProgressView().tint(Theme.onCoral) } else { Text("Change password") }
+                }
+                .font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.onCoral)
+                .frame(maxWidth: .infinity).frame(height: 50)
+                .background(Capsule().fill(accent.coral))
+                .opacity(ready || busy ? 1 : 0.5)
+            }
+            .buttonStyle(PressStyle())
+            .disabled(!ready)
+        }
+        .navigationTitle("Change password")
+        .plainBack("Account")
+    }
+
+    private func field(_ prompt: String, _ text: Binding<String>, content: UITextContentType) -> some View {
+        SecureField(prompt, text: text)
+            .textContentType(content)
+            .font(.system(size: 17))
+            .padding(.horizontal, 16).frame(height: 52)
+    }
+
+    private func change() async {
+        guard let api = app.api else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            _ = try await api.run {
+                try await $0.changePassword(body: .json(.init(currentPassword: current, newPassword: new))).ok
+            }
+            dismiss()
+        } catch APIError.unauthorized {
+            error = "The current password is wrong."
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+/// R20Appearance: Light or Dark as two previews, and Match iPhone (off by default).
+private struct AppearancePage: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        // With Match iPhone on, the preview of whatever the iPhone is using now shows as chosen.
+        let chosen: ThemeChoice = app.theme == .system ? (scheme == .light ? .light : .dark) : app.theme
+        SettingsPage {
+            SettingsCard {
+                HStack(spacing: 0) {
+                    preview(.light, chosen: chosen == .light)
+                    preview(.dark, chosen: chosen == .dark)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 24)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Theme")
+            }
+            SettingsCard {
+                Toggle(isOn: Binding(get: { app.theme == .system },
+                                     set: { app.theme = $0 ? .system : (scheme == .light ? .light : .dark) })) {
+                    Text("Match iPhone").font(.system(size: 17))
+                }
+                .tint(accent.coral)
+                .padding(.horizontal, 16).frame(height: 52)
+            } footer: { "Follows the iPhone’s own light and dark setting." }
+        }
+        .navigationTitle("Appearance")
+        .plainBack("Settings")
+    }
+
+    private func preview(_ t: ThemeChoice, chosen: Bool) -> some View {
+        let light = t == .light
+        let ink = light ? Color(UIColor(hex: 0x10141A)) : Color(UIColor(hex: 0xEEF2F6))
+        let swatches: [UInt32] = [0xFF6B5E, 0x6B8FCB, 0xC8A46E, 0x7FB08E]
+        return Button { app.theme = t } label: {
+            VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Capsule().fill(ink).frame(width: 52, height: 5).padding(.bottom, 23)
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(swatches, id: \.self) { c in
+                            HStack(spacing: 5) {
+                                RoundedRectangle(cornerRadius: 4).fill(Color(UIColor(hex: c))).frame(width: 18, height: 18)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Capsule().fill(ink).frame(width: 50, height: 5)
+                                    Capsule().fill(ink.opacity(0.45)).frame(width: 32, height: 5)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, 12).padding(.top, 28)
+                .frame(width: 118, height: 236, alignment: .topLeading)
+                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color(UIColor(hex: light ? 0xE3E9EF : 0x0F1318))))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(chosen ? accent.coral : Color.white.opacity(0.18), lineWidth: chosen ? 3 : 1))
+                .shadow(color: .black.opacity(0.3), radius: 12, y: 8)
+                Text(light ? "Light" : "Dark").font(.system(size: 17)).padding(.top, 12)
+                ZStack {
+                    if chosen {
+                        Circle().fill(accent.coral)
+                        Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.onCoral)
+                    } else {
+                        Circle().strokeBorder(SettingsColor.value, lineWidth: 1.5)
+                    }
+                }
+                .frame(width: 24, height: 24).padding(.top, 20)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(light ? "Light" : "Dark")
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}
+
+private struct PlaybackPage: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    var body: some View {
+        @Bindable var app = app
+        SettingsPage {
+            SettingsCard {
+                Toggle(isOn: $app.gapless) { Text("Gapless playback").font(.system(size: 17)) }
+                    .tint(accent.coral)
+                    .padding(.horizontal, 16).frame(height: 52)
+            } footer: { "Albums that run into each other play without a gap." }
+            SettingsCard {
+                HStack(spacing: 8) {
+                    Text("Load ahead").font(.system(size: 17))
+                    Spacer(minLength: 8)
+                    Text(plural(app.loadAhead, "track")).font(.system(size: 17)).monospacedDigit()
+                    PlusMinus(label: "Tracks to load ahead", value: $app.loadAhead, range: AppModel.loadAheadRange)
+                }
+                .padding(.leading, 16).padding(.trailing, 14).frame(height: 52)
+            } footer: { "How many upcoming tracks Coral downloads before they play. More helps on patchy connections." }
+            SettingsSection("Streaming quality") {
+                SettingsCard {
+                    SettingsLink(title: "Wi-Fi", value: app.wifiQuality.rawValue) { QualityPage(title: "Wi-Fi", mobile: false) }
+                    SettingsLink(title: "Mobile data", value: app.mobileQuality.rawValue, last: true) { QualityPage(title: "Mobile data", mobile: true) }
+                } footer: { "Mobile data is also used in Low Data Mode." }
+            }
+        }
+        .navigationTitle("Playback")
+        .plainBack("Settings")
+    }
+}
+
+private struct QualityPage: View {
+    @Environment(AppModel.self) private var app
+    let title: String
+    let mobile: Bool
+    var body: some View {
+        @Bindable var app = app
+        SettingsPage {
+            SettingsCard {
+                Checklist(options: StreamQuality.allCases, selection: mobile ? $app.mobileQuality : $app.wifiQuality)
+            } footer: {
+                "Original quality plays your files as they are. Otherwise you can choose a bitrate to transcode your files to in AAC."
+            }
+        }
+        .navigationTitle(title)
+        .plainBack("Playback")
+    }
+}
+
+// MARK: Building blocks (R20Settings tokens)
+
+/// Large-title page over the dot grid, cards 16pt from the edges and 24pt apart.
+struct SettingsPage<Content: View>: View {
+    var largeTitle = true
+    @ViewBuilder let content: Content
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) { content }
+                .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 40)
+        }
+        .scrollContentBackground(.hidden)
+        .background { AppBackground(active: false).ignoresSafeArea() }
+        .navigationBarTitleDisplayMode(largeTitle ? .large : .inline)
+        .foregroundStyle(Theme.fg)
+    }
+}
+
+enum SettingsColor {
+    /// Card: white .07 with a white .1 ring on dark; white .62 with an ink .07 ring on light.
+    static let card = Color(UIColor { $0.userInterfaceStyle == .light ? .white.withAlphaComponent(0.62) : .white.withAlphaComponent(0.07) })
+    static let ring = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.07) : .white.withAlphaComponent(0.1) })
+    static let line = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.098) : .white.withAlphaComponent(0.14) })
+    static let tile = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.082) : .white.withAlphaComponent(0.12) })
+    /// The card's colour as an opaque fill, for rows that slide over a swipe action (R20Sessions).
+    static let cardOpaque = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0xF4F6F8) : UIColor(hex: 0x20252C) })
+    /// Row values and footnotes.
+    static let value = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x4F5A67) : UIColor(hex: 0xB0B9C4) })
+}
+
+struct SettingsCard<Content: View>: View {
+    @ViewBuilder let content: Content
+    var footer: (() -> String)? = nil
+
+    init(@ViewBuilder content: () -> Content, footer: (() -> String)? = nil) {
+        self.content = content()
+        self.footer = footer
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(spacing: 0) { content }
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(SettingsColor.card))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(SettingsColor.ring, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            if let footer {
+                Text(footer()).font(.system(size: 13)).foregroundStyle(SettingsColor.value).padding(.horizontal, 16)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+struct SettingsSection<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+    init(_ title: String, @ViewBuilder content: () -> Content) { self.title = title; self.content = content() }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accessoryDim).padding(.horizontal, 16)
+                .accessibilityAddTraits(.isHeader)
+            content
+        }
+    }
+}
+
+struct SettingsSeparator: View {
+    var inset: CGFloat
+    var body: some View { SettingsColor.line.frame(height: 0.5).padding(.leading, inset) }
+}
+
+struct Chevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(SettingsColor.value)
+            .accessibilityHidden(true)
+    }
+}
+
+/// 52pt row: optional 30pt icon tile, title, value, chevron; hairline under all but the last row.
+struct SettingsLink<Destination: View>: View {
+    var icon: String? = nil
+    let title: String
+    var value: String? = nil
+    var last = false
+    @ViewBuilder let destination: () -> Destination
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NavigationLink { destination() } label: {
+                HStack(spacing: 12) {
+                    if let icon {
+                        Image(systemName: icon).font(.system(size: 15, weight: .medium)).frame(width: 30, height: 30)
+                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(SettingsColor.tile))
+                    }
+                    Text(title).font(.system(size: 17)).lineLimit(1)
+                    Spacer(minLength: 8)
+                    if let value { Text(value).font(.system(size: 17)).foregroundStyle(SettingsColor.value).lineLimit(1) }
+                    Chevron()
+                }
+                .padding(.horizontal, 16).frame(height: 52).contentShape(Rectangle())
+            }
+            .buttonStyle(RowStyle())
+            if !last { SettingsSeparator(inset: icon == nil ? 16 : 58) }
+        }
+    }
+}
+
+private struct SettingsValueRow: View {
+    let title: String
+    let value: String
+    var last = false
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(title).font(.system(size: 17))
+                Spacer()
+                Text(value).font(.system(size: 17)).foregroundStyle(SettingsColor.value)
+            }
+            .padding(.horizontal, 16).frame(height: 52)
+            .accessibilityElement(children: .combine)
+            if !last { SettingsSeparator(inset: 16) }
+        }
+    }
+}
+
+/// A checklist like iOS Settings: the chosen row gets an accent checkmark.
+private struct Checklist<T: RawRepresentable & Hashable>: View where T.RawValue == String {
+    @Environment(Accent.self) private var accent
+    let options: [T]
+    @Binding var selection: T
+    var body: some View {
+        ForEach(Array(options.enumerated()), id: \.element) { i, o in
+            VStack(spacing: 0) {
+                Button { selection = o } label: {
+                    HStack {
+                        Text(o.rawValue).font(.system(size: 17))
+                        Spacer()
+                        if o == selection { Image(systemName: "checkmark").font(.system(size: 16, weight: .semibold)).foregroundStyle(accent.coral) }
+                    }
+                    .padding(.horizontal, 16).frame(height: 52).contentShape(Rectangle())
+                }
+                .buttonStyle(RowStyle())
+                .accessibilityAddTraits(o == selection ? .isSelected : [])
+                if i < options.count - 1 { SettingsSeparator(inset: 16) }
+            }
+        }
+    }
+}
+
+private struct Avatar: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    let size: CGFloat
+    var body: some View {
+        Text(String(app.username.prefix(1)).uppercased())
+            .font(.system(size: size * 0.43, weight: .semibold)).foregroundStyle(Theme.onCoral)
+            .frame(width: size, height: size).background(Circle().fill(accent.coral))
+            .accessibilityHidden(true)
+    }
+}
+
+private struct SignOutCard: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    var body: some View {
+        SettingsCard {
+            Button { app.signOut() } label: {
+                Text("Sign out").font(.system(size: 17)).foregroundStyle(accent.coral)
+                    .frame(maxWidth: .infinity).frame(height: 52).contentShape(Rectangle())
+            }
+            .buttonStyle(RowStyle())
+        }
+    }
+}
+
+// MARK: Sessions, Music folders, Sound analysis (canvas 1796345721-ce1f)
+
+typealias Device = Components.Schemas.DeviceDto
+
+/// R20Sessions: this device on its own, then the others; swipe one to sign it out, or sign them all out.
+private struct SessionsPage: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    @State private var devices: [Device]?
+    @State private var error: String?
+    @State private var confirmAll = false
+
+    var body: some View {
+        let current = devices?.first(where: \.isCurrent)
+        let others = (devices ?? []).filter { !$0.isCurrent && $0.hasActiveSession }.sorted { $0.lastSeenAt > $1.lastSeenAt }
+        SettingsPage {
+            if let current {
+                SettingsSection("This \(UIDevice.current.model)") {
+                    SettingsCard { DeviceRow(device: current, last: true) }
+                }
+            }
+            if !others.isEmpty {
+                SettingsSection("Other sessions") {
+                    SettingsCard {
+                        ForEach(others, id: \.id) { d in
+                            DeviceRow(device: d, last: d.id == others.last?.id)
+                                .modifier(SwipeToRemove(enabled: true, title: "Sign out", actionName: "Sign out") { signOut([d]) })
+                        }
+                    } footer: { "Signing out a session means that device has to sign in again." }
+                }
+                SettingsCard {
+                    Button { confirmAll = true } label: {
+                        Text("Sign out all other sessions").font(.system(size: 17)).foregroundStyle(accent.coral)
+                            .frame(maxWidth: .infinity).frame(height: 52).contentShape(Rectangle())
+                    }
+                    .buttonStyle(RowStyle())
+                }
+            }
+            if devices == nil, error == nil { Spinner().frame(maxWidth: .infinity).padding(.top, 40) }
+            if let error { Text(error).font(.system(size: 15)).foregroundStyle(SettingsColor.value).padding(.horizontal, 16) }
+        }
+        .navigationTitle("Sessions")
+        .plainBack("Settings")
+        .task { await load() }
+        // R20SessionsSignOutAll: an action sheet from the bottom of the page, not a popover on the button.
+        .confirmationDialog("Sign out all other sessions", isPresented: $confirmAll, titleVisibility: .hidden) {
+            Button("Sign out \(plural(others.count, "session"))", role: .destructive) { signOutOthers() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("\(ListFormatter.localizedString(byJoining: others.map(\.name))) will have to sign in again.")
+        }
+    }
+
+    private func load() async {
+        guard let api = app.api else { return }
+        do { devices = try await api.run { try await $0.getDevices().ok.body.json }; error = nil }
+        catch { self.error = "Couldn’t load your sessions." }
+    }
+
+    private var others: [Device] { (devices ?? []).filter { !$0.isCurrent && $0.hasActiveSession } }
+
+    private func signOutOthers() {
+        Task {
+            _ = try? await app.api?.run { try await $0.signOutOtherDevices() }
+            await load()
+        }
+    }
+
+    /// Signs devices out one by one (the swipe), then reloads.
+    private func signOut(_ ds: [Device]) {
+        Task {
+            guard let api = app.api else { return }
+            for d in ds { _ = try? await api.run { try await $0.deleteDevice(path: .init(id: d.id)) } }
+            await load()
+        }
+    }
+}
+
+/// 64pt row: a 40pt device tile, the name, then "iOS app · 2 h ago".
+private struct DeviceRow: View {
+    let device: Device
+    var last = false
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.system(size: 18)).frame(width: 40, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(SettingsColor.tile))
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(device.name).font(.system(size: 17)).lineLimit(1)
+                    Text("\(kind) · \(ago(device.isCurrent ? .now : device.lastSeenAt))").font(.system(size: 15))
+                        .foregroundStyle(Theme.accessoryDim).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16).frame(height: 64)
+            .background(SettingsColor.cardOpaque)
+            .accessibilityElement(children: .combine)
+            if !last { SettingsSeparator(inset: 68) }
+        }
+    }
+
+    private var os: String {
+        switch device.os {
+        case .iOS: "iOS"
+        case .android: "Android"
+        case .macOS: "macOS"
+        case .windows: "Windows"
+        case .linux: "Linux"
+        }
+    }
+    private var kind: String {
+        switch device._type {
+        case .native: "\(os) app"
+        case .electron: "\(os) desktop app"
+        case .web: "\(os) browser"
+        }
+    }
+    private var symbol: String {
+        switch device.os {
+        case .iOS: device.name.localizedCaseInsensitiveContains("iPad") ? "ipad" : "iphone"
+        case .android: "smartphone"
+        case .macOS: "laptopcomputer"
+        case .windows, .linux: "desktopcomputer"
+        }
+    }
+}
+
+/// "now", "5 min ago", "2 h ago", "yesterday", "4 days ago", "3 weeks ago", "2 months ago".
+func ago(_ date: Date, now: Date = .now) -> String {
+    let s = max(0, now.timeIntervalSince(date))
+    switch s {
+    case ..<60: return "now"
+    case ..<3600: return "\(Int(s / 60)) min ago"
+    case ..<86_400: return "\(Int(s / 3600)) h ago"
+    case ..<172_800: return "yesterday"
+    case ..<(86_400 * 14): return "\(Int(s / 86_400)) days ago"
+    case ..<(86_400 * 60): return "\(Int(s / (86_400 * 7))) weeks ago"
+    default:
+        let m = Int(s / (86_400 * 30))
+        return m < 24 ? "\(m) months ago" : "\(m / 12) years ago"
+    }
+}
+
+typealias MusicFolder = Components.Schemas.MusicFolderDto
+typealias SoundAnalysis = Components.Schemas.SoundAnalysisStatusDto
+
+/// Polls an endpoint while a page is open: every 2 s while something is running, every 10 s otherwise.
+private func poll(every busy: @escaping () -> Bool, _ load: @escaping () async -> Void) async {
+    while !Task.isCancelled {
+        await load()
+        try? await Task.sleep(for: .seconds(busy() ? 2 : 10))
+    }
+}
+
+/// R20MusicFolders: the server's folders (not links), "Checked 2 h ago" or "Scanning · 840 of 1,350" with a bar,
+/// then Scan all folders now. Adding a folder needs a folder picker that isn't designed yet.
+private struct MusicFoldersPage: View {
+    @Environment(AppModel.self) private var app
+    @State private var folders: [MusicFolder]?
+    @State private var starting = false
+
+    private var scanning: Bool { folders?.contains { $0.scan.map { $0.completedAt == nil && !$0.isFailed } ?? false } ?? false }
+
+    var body: some View {
+        SettingsPage {
+            if let folders {
+                SettingsCard {
+                    ForEach(folders, id: \.id) { f in folderRow(f, last: f.id == folders.last?.id) }
+                } footer: { "Folders on the server that Coral watches for music. New files show up on their own." }
+                SettingsCard {
+                    Button { scanAll() } label: {
+                        Text("Scan all folders now").font(.system(size: 17))
+                            .frame(maxWidth: .infinity).frame(height: 52).contentShape(Rectangle())
+                    }
+                    .buttonStyle(RowStyle())
+                    .disabled(starting || scanning)
+                    .opacity(starting || scanning ? 0.5 : 1)
+                }
+            } else {
+                Spinner().frame(maxWidth: .infinity).padding(.top, 40)
+            }
+        }
+        .navigationTitle("Music folders")
+        .plainBack("Settings")
+        .task {
+            await poll(every: { scanning || starting }) {
+                if let f = try? await app.api?.run({ try await $0.getMusicFolders().ok.body.json }) { folders = f }
+            }
+        }
+    }
+
+    private func folderRow(_ f: MusicFolder, last: Bool) -> some View {
+        let scan = f.scan.flatMap { $0.completedAt == nil && !$0.isFailed ? $0 : nil }
+        return HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "folder").font(.system(size: 15, weight: .medium)).frame(width: 30, height: 30)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(SettingsColor.tile))
+                .padding(.top, 17)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(f.path).font(.system(size: 17)).lineLimit(1).truncationMode(.middle)
+                if let scan {
+                    let done = Int(scan.tracksAdded + scan.tracksUpdated)
+                    let total = max(Int(scan.expectedTracks), done)
+                    Text("Scanning · \(done.formatted()) of \(total.formatted())").font(.system(size: 13)).foregroundStyle(Theme.accessoryDim)
+                    ScanBar(fraction: total > 0 ? Double(done) / Double(total) : 0, height: 4).padding(.top, 9)
+                } else {
+                    // A folder never scanned since the server started recording it reports year 1.
+                    Text(f.lastScan.timeIntervalSince1970 > 0 ? "Checked \(ago(f.lastScan))" : "Never checked")
+                        .font(.system(size: 13)).foregroundStyle(Theme.accessoryDim)
+                }
+            }
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .bottom) { if !last { SettingsColor.line.frame(height: 0.5) } }
+        }
+        .padding(.leading, 16).padding(.trailing, 14)
+        .frame(minHeight: 64)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func scanAll() {
+        starting = true
+        Task {
+            _ = try? await app.api?.run { try await $0.runIndexer() }
+            folders = (try? await app.api?.run { try await $0.getMusicFolders().ok.body.json }) ?? folders
+            starting = false
+        }
+    }
+}
+
+/// R20SoundAnalysis / R43SoundAnalysisIdle: progress of the analysis, or "Up to date", then "Tracks at once".
+private struct SoundAnalysisPage: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    @State private var status: SoundAnalysis?
+    @State private var concurrency = 1
+    @State private var saving: Task<Void, Never>?
+    /// For the time-left estimate: the first count seen, and when.
+    @State private var start: (count: Int, at: Date)?
+
+    var body: some View {
+        SettingsPage {
+            Text("Coral listens to each track once to find music that sounds alike.")
+                .font(.system(size: 15)).foregroundStyle(Theme.accessoryDim).padding(.top, -16)
+                .fixedSize(horizontal: false, vertical: true)
+            if let status {
+                progress(status)
+                SettingsCard {
+                    HStack(spacing: 8) {
+                        Text("Tracks at once").font(.system(size: 17))
+                        Spacer(minLength: 8)
+                        Text("\(concurrency)").font(.system(size: 17)).monospacedDigit()
+                        PlusMinus(label: "Tracks analysed at once", value: $concurrency, range: 1...max(1, Int(status.cpuCores)))
+                    }
+                    .padding(.leading, 16).padding(.trailing, 14).frame(height: 52)
+                } footer: {
+                    "More is faster but uses more of the server’s processor. The server has \(plural(Int(status.cpuCores), "core"))."
+                }
+            } else {
+                Spinner().frame(maxWidth: .infinity).padding(.top, 40)
+            }
+        }
+        .navigationTitle("Sound analysis")
+        .plainBack("Settings")
+        .task {
+            await poll(every: { status?.analysing == true }) {
+                guard let s = try? await app.api?.run({ try await $0.getSoundAnalysis().ok.body.json }) else { return }
+                if status == nil { concurrency = Int(s.maxConcurrentInstances) }
+                status = s
+                let done = Int(s.analysedTracks)
+                if start == nil || done < (start?.count ?? 0) { start = (done, .now) }
+            }
+        }
+        .onChange(of: concurrency) { _, n in
+            guard let s = status, n != Int(s.maxConcurrentInstances) else { return }
+            saving?.cancel()
+            saving = Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled else { return }
+                _ = try? await app.api?.run { try await $0.setSoundAnalysisConcurrency(body: .json(.init(maxConcurrentInstances: Int32(n)))) }
+            }
+        }
+    }
+
+    @ViewBuilder private func progress(_ s: SoundAnalysis) -> some View {
+        let done = Int(s.analysedTracks), total = Int(s.totalTracks)
+        VStack(alignment: .leading, spacing: 0) {
+            if s.analysing, total > 0 {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Analysing new tracks").font(.system(size: 17, weight: .semibold))
+                    Spacer()
+                    Text("\(done.formatted()) of \(total.formatted())").font(.system(size: 15)).monospacedDigit()
+                        .foregroundStyle(Theme.accessoryDim)
+                }
+                ScanBar(fraction: Double(done) / Double(total), height: 8).padding(.top, 12)
+                if let left = timeLeft(done: done, total: total) {
+                    Text(left).font(.system(size: 13)).foregroundStyle(Theme.accessoryDim).padding(.top, 10)
+                }
+            } else {
+                HStack(spacing: 10) {
+                    Image(systemName: "checkmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(accent.coral)
+                        .frame(width: 20, height: 20)
+                    Text("Up to date").font(.system(size: 17, weight: .semibold))
+                }
+                Text("New tracks are analysed after each scan.").font(.system(size: 15)).foregroundStyle(Theme.accessoryDim).padding(.top, 6)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(SettingsColor.card))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(SettingsColor.ring, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The app's own estimate from the rate since the page opened: "About 40 min left".
+    private func timeLeft(done: Int, total: Int) -> String? {
+        guard let start, done > start.count else { return nil }
+        let rate = Double(done - start.count) / Date.now.timeIntervalSince(start.at)
+        let s = Double(total - done) / rate
+        guard s.isFinite, s > 0 else { return nil }
+        if s < 90 { return "About a minute left" }
+        if s < 3600 { return "About \(Int((s / 60).rounded())) min left" }
+        return "About \(String(format: "%.0f", s / 3600)) h left"
+    }
+}
+
+struct ScanBar: View {
+    @Environment(Accent.self) private var accent
+    let fraction: Double
+    let height: CGFloat
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(SettingsColor.tile.opacity(1.2))
+                Capsule().fill(accent.coral).frame(width: g.size.width * min(1, max(0, fraction)))
+            }
+        }
+        .frame(height: height)
+    }
+}
+
+/// R20Playback / R20SoundAnalysis: "− | +" in a 32pt capsule, white .12 with a top highlight.
+private struct PlusMinus: View {
+    let label: String
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    var body: some View {
+        HStack(spacing: 0) {
+            step("minus", "Fewer", -1)
+            SettingsColor.line.frame(width: 1, height: 18)
+            step("plus", "More", 1)
+        }
+        .background(Capsule().fill(SettingsColor.tile))
+        .overlay(Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.14), .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.1)), lineWidth: 1))
+        .accessibilityElement()
+        .accessibilityLabel(label)
+        .accessibilityValue("\(value)")
+        .accessibilityAdjustableAction { d in value = min(range.upperBound, max(range.lowerBound, value + (d == .increment ? 1 : -1))) }
+    }
+
+    private func step(_ symbol: String, _ name: String, _ d: Int) -> some View {
+        let ok = range.contains(value + d)
+        return Button { value += d } label: {
+            Image(systemName: symbol).font(.system(size: 16, weight: .medium)).frame(width: 44, height: 32).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .disabled(!ok).opacity(ok ? 1 : 0.35)
+        .accessibilityLabel(name)
+    }
+}

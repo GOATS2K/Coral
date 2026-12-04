@@ -76,10 +76,10 @@ struct PlaylistView: View {
     var body: some View {
         let tracks = (playlist?.tracks ?? []).sorted { $0.position < $1.position }.map(\.track)
         Sleeve {
-            Mosaic(artworks: tracks.map { $0.album.artworks ?? app.artwork($0.album.id) })
+            Mosaic(artworks: tracks.map { app.artwork($0.album.id) })
         } panel: {
             SleeveHead(title: playlist?.name ?? "Favourites", by: "Playlist",
-                       meta: "\(plural(tracks.count, "track")) · \(longDuration(tracks.reduce(0) { $0 + $1.durationInSeconds }))",
+                       meta: "\(plural(tracks.count, "track")) · \(longDuration(tracks.reduce(0) { $0 + Int($1.durationInSeconds) }))",
                        shuffle: { start(tracks, shuffled: true) }, play: { start(tracks) })
             VStack(spacing: 0) {
                 ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
@@ -95,8 +95,8 @@ struct PlaylistView: View {
             }
         }
         .task {
-            do { playlist = try await app.api?.get("api/favorites/tracks") } catch { self.error = error.localizedDescription }
-            accent.lightPage(app.api?.url(tracks.first.flatMap { $0.album.artworks ?? app.artwork($0.album.id) }?.medium))
+            do { playlist = try await app.api?.run { try await $0.favoriteTracks().ok.body.json } } catch { self.error = error.localizedDescription }
+            accent.lightPage(app.api?.url(tracks.first.flatMap { app.artwork($0.album.id) }?.medium))
         }
     }
 

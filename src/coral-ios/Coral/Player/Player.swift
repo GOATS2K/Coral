@@ -32,7 +32,9 @@ final class Player {
     var current: QueueItem? { index.flatMap { queue.indices.contains($0) ? queue[$0] : nil } }
 
     @ObservationIgnored private let mpv = MPV()
+    let equalizer = Equalizer()
     @ObservationIgnored private var loaded: [Int] = []
+    @ObservationIgnored private let prefetch = Prefetch()
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var idle = true
     @ObservationIgnored private var artworkImage: UIImage?
@@ -41,6 +43,9 @@ final class Player {
 
     init() {
         mpv.onEvent = { [weak self] in self?.handle($0) }
+        let mpv = mpv
+        equalizer.apply = { mpv.setAudioFilter($0) }
+        mpv.setAudioFilter(equalizer.filter)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         setupRemoteCommands()
         observeSession()
@@ -57,12 +62,12 @@ final class Player {
     }
 
     func play(tracks: [Track], at start: Int = 0, from source: String) {
-        play(tracks.map { QueueItem(track: $0, artwork: $0.album.artworks ?? app?.artwork($0.album.id)) }, at: start, from: source)
+        play(tracks.map { QueueItem(track: $0, artwork: app?.artwork($0.album.id)) }, at: start, from: source)
     }
 
     /// Plays a track right now and keeps the rest of the queue after it.
     func playNow(_ track: Track) {
-        let item = QueueItem(track: track, artwork: track.album.artworks ?? app?.artwork(track.album.id))
+        let item = QueueItem(track: track, artwork: app?.artwork(track.album.id))
         guard let i = index else { return play([item], from: "Recommendations") }
         queue.insert(item, at: i + 1)
         load(i + 1)
@@ -72,9 +77,38 @@ final class Player {
 
     /// Adds a track to the end of the queue.
     func enqueue(_ track: Track) {
-        queue.append(QueueItem(track: track, artwork: track.album.artworks ?? app?.artwork(track.album.id)))
+        queue.append(QueueItem(track: track, artwork: app?.artwork(track.album.id)))
         // If it is now the next track, give mpv the chance to preload it.
         if let i = index, i == queue.count - 2 { refreshNext() }
+    }
+
+    // MARK: Queue edits (R36): the playing song stays put; what mpv plays next is rebuilt afterwards.
+
+    /// Removes songs from the queue. The playing song can't be removed.
+    func remove(atOffsets offsets: IndexSet) {
+        let removing = offsets.filter { $0 != index && queue.indices.contains($0) }
+        guard !removing.isEmpty else { return }
+        editQueue { $0.remove(atOffsets: IndexSet(removing)) }
+    }
+
+    func move(fromOffsets source: IndexSet, toOffset destination: Int) {
+        editQueue { $0.move(fromOffsets: source, toOffset: destination) }
+    }
+
+    /// Clear (R36Queue, as on the web): keeps only the song that's playing.
+    func clearQueue() {
+        guard let current else { return }
+        editQueue { $0 = [current] }
+    }
+
+    private func editQueue(_ edit: (inout [QueueItem]) -> Void) {
+        let playing = current?.id
+        edit(&queue)
+        shuffleHistory = []
+        index = playing.flatMap { id in queue.firstIndex { $0.id == id } }
+        guard let i = index, !loaded.isEmpty else { return }
+        loaded = [i]
+        refreshNext()
     }
 
     func toggle() {
@@ -139,16 +173,20 @@ final class Player {
             guard let url = await streamURL(item.track), gen == generation else { return }
             mpv.command(["loadfile", url.absoluteString, "replace"])
             mpv.setPause(false)
+            // mpv reports pause only when it changes; after a failed track or the end of the queue it may already
+            // be unpaused, so the state is set here rather than waiting for an event that won't come.
+            paused = false
             loaded = [i]
             appendNext(gen)
+            prefetchAhead()
         }
         app?.remember(item.track)
-        Task { await app?.api?.post("api/history/plays", json: LogPlay(trackId: item.track.id)) }
+        Task { _ = try? await app?.api?.run { try await $0.logPlay(body: .json(.init(trackId: item.track.id))).noContent } }
     }
 
     /// Queue up the following track in mpv so it starts gaplessly.
     private func appendNext(_ gen: Int) {
-        guard let i = index, let n = nextIndex(after: i) else { return }
+        guard app?.gapless != false, let i = index, let n = nextIndex(after: i) else { return }
         let track = queue[n].track
         Task {
             guard let url = await streamURL(track), gen == generation, index == i, loaded == [i] else { return }
@@ -164,18 +202,43 @@ final class Player {
         mpv.command(["playlist-clear"]) // keeps the playing entry
         loaded = [i]
         appendNext(generation)
+        prefetchAhead()
+    }
+
+    /// The server's link for a track at the current quality.
+    private func link(_ track: Track) async throws -> URL? {
+        guard let api = app?.api else { return nil }
+        // Original: the stored file, which mpv plays as is. A bitrate: AAC over HLS, encoded as it plays (the server
+        // only converts lossless sources; MP3 and AAC files come through untouched).
+        let query: Operations.GetStream.Input.Query = if let br = app?.quality.bitrate {
+            .init(delivery: "hls:fmp4", quality: "aac:\(br)")
+        } else {
+            .init(delivery: "original", quality: "original")
+        }
+        let link = try await api.run { try await $0.getStream(path: .init(trackId: track.id), query: query).ok.body.json.link }
+        return api.rebase(link)
+    }
+
+    /// Load ahead: keep the next `loadAhead` songs on disk (Original quality only, see Prefetch).
+    private func prefetchAhead() {
+        // Shuffle picks the next song at random, so there's nothing to fetch ahead.
+        guard !shuffle, app?.quality.bitrate == nil, let n = app?.loadAhead, n > 0, var i = index else { prefetch.clear(); return }
+        var wanted: [(id: String, url: () async -> URL?)] = []
+        while wanted.count < n, let next = nextIndex(after: i), next != index {
+            let track = queue[next].track
+            if !wanted.contains(where: { $0.id == track.id }) {
+                wanted.append((track.id, { [weak self] in try? await self?.link(track) }))
+            }
+            i = next
+        }
+        prefetch.keep(wanted)
     }
 
     private func streamURL(_ track: Track) async -> URL? {
-        guard let api = app?.api else { return nil }
+        if let f = app?.downloads.local(track.id) { return f }
+        if app?.quality.bitrate == nil, let f = prefetch.local(track.id) { return f }
         do {
-            let link: StreamLink
-            if let br = app?.quality.bitrate {
-                link = try await api.get("api/stream/tracks/\(track.id)/transcode", query: ["bitrate": String(br)])
-            } else {
-                link = try await api.get("api/stream/tracks/\(track.id)/original")
-            }
-            return api.rebase(link.link)
+            return try await link(track)
         } catch APIError.unreachable {
             // R13QueueLoadingError: the server can't be reached; try the same track again shortly.
             self.error = "Can’t reach your Coral server. Retrying…"
@@ -210,8 +273,11 @@ final class Player {
             buffering = b
         case .idle(let i):
             idle = i
-            if i, loaded.count <= 1, index != nil, !buffering {
-                // Played past the end of the queue.
+            if i, loaded.count <= 1, let cur = index, !buffering {
+                // Gapless off (R20Playback): nothing was appended, so start the next song now.
+                if app?.gapless == false, error == nil, let n = nextIndex(after: cur) { return load(n) }
+                // Played past the end of the queue. Pause mpv too, so its pause state matches ours.
+                mpv.setPause(true)
                 paused = true
                 position = 0
                 updateNowPlaying()
@@ -220,16 +286,24 @@ final class Player {
             buffering = false
         case .endFile(let err):
             if let err {
-                // R16CantPlay: plain copy and a Skip button; the raw mpv error goes to the log only.
-                error = "Can’t play this track. The file may be missing or damaged."
+                // R16CantPlay: plain copy; the raw mpv error goes to the log only.
+                error = "Can’t play this track. The file may be missing or damaged. Skipping to the next one…"
                 canSkipError = true
                 buffering = false
                 console("mpv end-file error: \(err)")
-                // R16CantPlay: stay on the broken track, stopped, until Skip; don't let mpv run on into the
-                // next entry we had appended for gapless playback.
+                // R16CantPlay (2026-12-04, the user's call: skip on its own): stop on the broken song long
+                // enough to read the line, then move to the next one. mpv doesn't run on into the entry we had
+                // appended for gapless playback; next() loads it afresh.
                 generation += 1
+                let gen = generation
+                Task {
+                    try? await Task.sleep(for: .seconds(2.5))
+                    guard gen == generation, canSkipError else { return }
+                    next()
+                }
                 loaded = []
                 mpv.command(["stop"])
+                mpv.setPause(true)
                 paused = true
                 position = 0
                 updateNowPlaying()
@@ -249,7 +323,7 @@ final class Player {
             updateNowPlaying()
             app?.remember(queue[n].track)
             let id = queue[n].track.id
-            Task { await app?.api?.post("api/history/plays", json: LogPlay(trackId: id)) }
+            Task { _ = try? await app?.api?.run { try await $0.logPlay(body: .json(.init(trackId: id))).noContent } }
             appendNext(generation)
         }
     }
@@ -323,6 +397,3 @@ final class Player {
         }
     }
 }
-
-/// POST api/history/plays: the server's playback history (and Last.fm) learns a track started.
-private struct LogPlay: Encodable { let trackId: UUID }

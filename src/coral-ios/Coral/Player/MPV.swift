@@ -79,6 +79,11 @@ final class MPV: @unchecked Sendable {
         }
     }
 
+    /// mpv's `af` (audio filter chain); empty clears it. Applies to what's playing straight away.
+    func setAudioFilter(_ chain: String) {
+        check(mpv_set_property_string(handle, "af", chain), "set af")
+    }
+
     func setPause(_ paused: Bool) {
         var flag: Int32 = paused ? 1 : 0
         check(mpv_set_property(handle, "pause", MPV_FORMAT_FLAG, &flag), "set pause")

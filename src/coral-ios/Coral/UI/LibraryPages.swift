@@ -10,7 +10,7 @@ struct AlbumView: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
-    let id: UUID
+    let id: String
     @State private var detail: AlbumDetail?
     @State private var error: String?
     /// nil while loading; empty when Coral hasn't analysed the album (the server answers 404).
@@ -18,6 +18,7 @@ struct AlbumView: View {
     @State private var favourite: Bool?
     @State private var y: CGFloat = 0
     @State private var reload = 0
+    @State private var downloadSheet = false
 
     var body: some View {
         let album = detail?.album ?? app.albumsById[id]
@@ -64,11 +65,14 @@ struct AlbumView: View {
         }
         .overlay(alignment: .bottom) { BottomScrim() }
         .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $downloadSheet) {
+            if let album, let detail { DownloadSheet(album: album, tracks: sorted(detail)) }
+        }
         .onAppear { accent.lightPage(app.api?.url(album?.artworks?.medium)) }
         .task(id: reload) {
             guard let api = app.api else { return }
-            async let recs: [AlbumRecommendation]? = try? await api.get("api/albums/\(id)/recommendations")
-            do { detail = try await api.get("api/albums/\(id)") } catch { self.error = error.localizedDescription }
+            async let recs = try? await api.run { try await $0.recommendationsForAlbum(path: .init(albumId: id)).ok.body.json }
+            do { detail = try await api.run { try await $0.album(path: .init(albumId: id)).ok.body.json } } catch { self.error = error.localizedDescription }
             accent.lightPage(api.url(detail?.artworks?.medium))
             similar = (await recs ?? []).map(\.album).filter { $0.id != id }
         }
@@ -90,10 +94,15 @@ struct AlbumView: View {
                         Text(meta(album)).font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    FavouriteButton(on: favourite ?? album.favorited ?? false, name: album.name) { toggleFavourite($0) }
+                    FavouriteButton(on: favourite ?? album.favorited, name: album.name) { toggleFavourite($0) }
                         .padding(.top, -6).padding(.trailing, -10)
                 }
-                PlayShuffle(name: album.name, play: { start(at: 0) }, shuffle: { start(shuffled: true) }).padding(.top, 16)
+                HStack {
+                    PlayShuffle(name: album.name, play: { start(at: 0) }, shuffle: { start(shuffled: true) })
+                    Spacer(minLength: 8)
+                    DownloadCircle(name: album.name, item: app.downloads.item(.album, album.id)) { download(album) }
+                }
+                .padding(.top, 16)
             }
             if let detail {
                 tracks(detail).padding(.top, 16)
@@ -117,7 +126,7 @@ struct AlbumView: View {
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, i == 0 ? 8 : 22).padding(.bottom, 6)
                         .accessibilityAddTraits(.isHeader)
                 }
-                AlbumTrackRow(track: t, albumArtist: d.album.artistLine) { start(at: i) }
+                AlbumTrackRow(track: t, albumArtist: d.album.artistLine, download: app.downloads.item(.album, id)) { start(at: i) }
             }
         }
         .overlay(alignment: .top) { Theme.line.frame(height: 1) }
@@ -144,12 +153,37 @@ struct AlbumView: View {
 
     @ViewBuilder private func menu(_ album: Album?) -> some View {
         Button { enqueueAll() } label: { Label("Add to queue", systemImage: "text.badge.plus") }.disabled(detail == nil)
+        if let album {
+            if let item = app.downloads.item(.album, album.id) {
+                Button(role: .destructive) { app.downloads.remove(item) } label: {
+                    Label(app.downloads.progress(item).complete ? "Remove download" : "Stop download", systemImage: "xmark.circle")
+                }
+            } else {
+                Button { download(album) } label: {
+                    Label {
+                        Text("Download")
+                        if let d = detail { Text(byteSize(DownloadFormat.originalBytes(d.tracks))) }
+                    } icon: { Image(systemName: "arrow.down") }
+                }
+                .disabled(detail == nil)
+            }
+        }
         if let album, let a = mainArtist(album) {
             Button { app.path.append(.artist(a.id, a.name)) } label: { Label("Go to \(a.name)", systemImage: "person") }
         }
     }
 
-    private func mainArtist(_ a: Album) -> ArtistRef? { a.artists.first { $0.role == nil || $0.role == "Main" } ?? a.artists.first }
+    private func mainArtist(_ a: Album) -> ArtistRef? { a.artists.first }
+
+    /// R21: ask for the quality (R21DownloadQuality) unless New downloads is set to one.
+    private func download(_ album: Album) {
+        guard let detail else { return }
+        if let q = app.downloadQuality.query {
+            app.downloads.download(album: album, tracks: sorted(detail), quality: q)
+        } else {
+            downloadSheet = true
+        }
+    }
 
     private func sorted(_ d: AlbumDetail) -> [Track] {
         d.tracks.sorted { ($0.discNumber, $0.trackNumber) < ($1.discNumber, $1.trackNumber) }
@@ -157,10 +191,10 @@ struct AlbumView: View {
 
     private func meta(_ a: Album) -> String {
         var parts: [String] = []
-        if let y = a.releaseYear, y > 0 { parts.append(String(y)) }
+        if a.releaseYear > 0 { parts.append(String(a.releaseYear)) }
         if let d = detail {
             parts.append(plural(d.tracks.count, "track"))
-            parts.append(longDuration(d.tracks.reduce(0) { $0 + $1.durationInSeconds }))
+            parts.append(longDuration(d.tracks.reduce(0) { $0 + Int($1.durationInSeconds) }))
         }
         return parts.joined(separator: " · ")
     }
@@ -181,7 +215,9 @@ struct AlbumView: View {
     private func toggleFavourite(_ on: Bool) {
         favourite = !on
         Task {
-            let ok = await app.api?.call("api/favorites/albums/\(id)", method: on ? "DELETE" : "POST") ?? false
+            let ok = (try? await app.api?.run { c in
+                if on { _ = try await c.removeFavoriteAlbum(path: .init(albumId: id)).ok } else { _ = try await c.favoriteAlbum(path: .init(albumId: id)).ok }
+            }) != nil
             if !ok { favourite = on }
         }
     }
@@ -196,6 +232,7 @@ private struct AlbumTrackRow: View {
     @State private var favourite: Bool?
     let track: Track
     let albumArtist: String
+    var download: Downloads.Item?
     let action: () -> Void
 
     var body: some View {
@@ -215,6 +252,7 @@ private struct AlbumTrackRow: View {
                     if let sub { Text(sub).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                TrackDownloadMark(trackId: track.id, item: download)
                 Text(fmt(Double(track.durationInSeconds))).font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary)
             }
             .contentShape(Rectangle())
@@ -222,7 +260,7 @@ private struct AlbumTrackRow: View {
         .buttonStyle(RowStyle())
             // R34TrackMenu: a 44pt ··· in the secondary colour, 4pt after the duration, its dots at the margin.
             Menu {
-                TrackMenuItems(track: track, favourite: favourite ?? track.favorited ?? false) { favourite = $0 }
+                TrackMenuItems(track: track, favourite: favourite ?? track.favorited) { favourite = $0 }
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(accent.secondary)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -250,7 +288,7 @@ struct ArtistView: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
-    let id: UUID
+    let id: String
     let name: String
     @State private var detail: ArtistDetail?
     @State private var error: String?
@@ -325,7 +363,7 @@ struct ArtistView: View {
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { accent.lightPage(app.api?.url(Self.cover(releases)?.medium)) }
         .task(id: reload) {
-            do { detail = try await app.api?.get("api/artists/\(id)") } catch { self.error = error.localizedDescription }
+            do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: id)).ok.body.json } } catch { self.error = error.localizedDescription }
             if let d = detail { accent.lightPage(app.api?.url(Self.cover(d.releases)?.medium)) }
         }
     }
@@ -343,7 +381,9 @@ struct ArtistView: View {
     private func toggleFavourite(_ on: Bool) {
         favourite = !on
         Task {
-            let ok = await app.api?.call("api/favorites/artists/\(id)", method: on ? "DELETE" : "POST") ?? false
+            let ok = (try? await app.api?.run { c in
+                if on { _ = try await c.removeFavoriteArtist(path: .init(artistId: id)).ok } else { _ = try await c.favoriteArtist(path: .init(artistId: id)).ok }
+            }) != nil
             if !ok { favourite = on }
         }
     }
@@ -359,7 +399,7 @@ struct ArtistView: View {
         guard let api = app.api, !releases.isEmpty else { return }
         let ordered = ReleaseGroup.newest(releases)
         let details = await withTaskGroup(of: (Int, AlbumDetail?).self) { g in
-            for (i, a) in ordered.prefix(30).enumerated() { g.addTask { (i, try? await api.get("api/albums/\(a.id)")) } }
+            for (i, a) in ordered.prefix(30).enumerated() { g.addTask { (i, try? await api.run { try await $0.album(path: .init(albumId: a.id)).ok.body.json }) } }
             var out: [(Int, AlbumDetail?)] = []
             for await r in g { out.append(r) }
             return out.sorted { $0.0 < $1.0 }.compactMap(\.1)
@@ -389,7 +429,7 @@ private struct MostPlayedRow: View {
                 HStack(spacing: 12) {
                     Text("\(rank)").font(.system(size: 15)).monospacedDigit().foregroundStyle(accent.secondary)
                         .frame(width: 18)
-                    Cover(url: app.api?.url((track.album.artworks ?? app.artwork(track.album.id))?.small), radius: 6).frame(width: 44, height: 44)
+                    Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 6).frame(width: 44, height: 44)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(track.title).font(.system(size: 16)).lineLimit(1)
                         Text(track.album.name).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
@@ -402,7 +442,7 @@ private struct MostPlayedRow: View {
             .buttonStyle(RowStyle())
             .accessibilityLabel("\(rank). \(track.title), \(track.album.name)")
             Menu {
-                TrackMenuItems(track: track, favourite: favourite ?? track.favorited ?? false) { favourite = $0 }
+                TrackMenuItems(track: track, favourite: favourite ?? track.favorited) { favourite = $0 }
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(accent.secondary)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -414,7 +454,7 @@ private struct MostPlayedRow: View {
     }
 }
 
-private func yearText(_ a: Album) -> String { a.releaseYear.flatMap { $0 > 0 ? String($0) : nil } ?? "" }
+private func yearText(_ a: Album) -> String { a.releaseYear > 0 ? String(a.releaseYear) : "" }
 
 /// The artist's releases split the way R33Artist and R33Discography show them.
 struct ReleaseGroup {
@@ -422,13 +462,13 @@ struct ReleaseGroup {
     let albums: [Album]
 
     private static func kindOrder(_ a: Album) -> Int {
-        switch a.type { case "EP", "MiniAlbum": 1; case "Single": 2; default: 0 }
+        switch a.type { case .ep, .miniAlbum: 1; case .single: 2; default: 0 }
     }
 
     /// Newest year first, then albums, EPs, singles, then title (R33Artist).
     static func newest(_ releases: [Album]) -> [Album] {
         releases.sorted {
-            let y0 = $0.releaseYear ?? 0, y1 = $1.releaseYear ?? 0
+            let y0 = $0.releaseYear, y1 = $1.releaseYear
             if y0 != y1 { return y0 > y1 }
             if kindOrder($0) != kindOrder($1) { return kindOrder($0) < kindOrder($1) }
             return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
@@ -452,9 +492,9 @@ struct ReleaseGroup {
 
     static func typeLabel(_ a: Album) -> String {
         switch a.type {
-        case "EP", "MiniAlbum": "EP"
-        case "Single": "Single"
-        case "Compilation": "Compilation"
+        case .ep, .miniAlbum: "EP"
+        case .single: "Single"
+        case .compilation: "Compilation"
         default: "Album"
         }
     }
@@ -473,7 +513,7 @@ struct DiscographyView: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
-    let id: UUID
+    let id: String
     let name: String
     @State var filter: String
     @State private var detail: ArtistDetail?
@@ -484,7 +524,7 @@ struct DiscographyView: View {
     /// Grid or list, remembered for the whole app.
     @AppStorage("libraryLayout") private var layout = "list"
 
-    init(id: UUID, name: String, filter: String = "All") {
+    init(id: String, name: String, filter: String = "All") {
         self.id = id; self.name = name; _filter = State(initialValue: filter)
     }
 
@@ -549,7 +589,7 @@ struct DiscographyView: View {
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { accent.lightPage(app.api?.url(ArtistView.cover(app.artists.first { $0.id == id }?.albums ?? [])?.medium)) }
         .task(id: reload) {
-            do { detail = try await app.api?.get("api/artists/\(id)") } catch { self.error = error.localizedDescription }
+            do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: id)).ok.body.json } } catch { self.error = error.localizedDescription }
             if let d = detail { accent.lightPage(app.api?.url(ArtistView.cover(d.releases)?.medium)) }
         }
     }
@@ -684,7 +724,7 @@ struct TrackMenuItems: View {
         Button { toggleFavourite() } label: {
             Label(favourite ? "Remove from favourites" : "Add to favourites", systemImage: favourite ? "heart.slash" : "heart")
         }
-        if let a = track.artists.first(where: { $0.role == nil || $0.role == "Main" }) ?? track.artists.first {
+        if let a = track.artists.first(where: \.isMain) ?? track.artists.first {
             Button { app.nowPlayingOpen = false; app.path.append(.artist(a.id, a.name)) } label: { Label("Go to \(a.name)", systemImage: "person") }
         }
     }
@@ -693,7 +733,9 @@ struct TrackMenuItems: View {
         let was = favourite
         setFavourite(!was)
         Task {
-            let ok = await app.api?.call("api/favorites/tracks/\(track.id)", method: was ? "DELETE" : "POST") ?? false
+            let ok = (try? await app.api?.run { c in
+                if was { _ = try await c.removeFavoriteTrack(path: .init(trackId: track.id)).ok } else { _ = try await c.favoriteTrack(path: .init(trackId: track.id)).ok }
+            }) != nil
             if !ok { setFavourite(was) }
         }
     }

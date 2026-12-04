@@ -9,6 +9,8 @@ struct HubView: View {
     let section: Section
     @State private var page: Int?
     @State private var pull: CGFloat = 0
+    /// The A–Z index's latest pick on the Artists page (a fresh value each time, so the same letter jumps again).
+    @State private var artistJump: LetterJump?
     /// Sections whose large title has scrolled under the top bar (R15HomeSections: frosted inline bar).
     @State private var scrolledUnder: Set<Section> = []
     @Environment(\.colorScheme) private var scheme
@@ -42,8 +44,13 @@ struct HubView: View {
     /// Account avatar on the right of a 44pt bar, then the section's large title (34/41 bold).
     private func header(_ s: Section) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
+            HStack(spacing: 4) {
                 Spacer()
+                switch s {
+                case .artists: ArtistsSortButton()
+                case .albums: AlbumsControls()
+                default: EmptyView()
+                }
                 avatar.padding(.trailing, -8)
             }
             .frame(height: 44)
@@ -91,7 +98,8 @@ struct HubView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: 0) {
                 page(.home) { HomePage() }
-                page(.artists) { ArtistsPage() }
+                page(.artists) { ArtistsPage(jump: artistJump) }
+                    .overlay(alignment: .trailing) { LetterIndex(letters: ArtistsPage.letters(app.artists)) { artistJump = $0 } }
                 page(.albums) { AlbumsPage() }
                 page(.playlists) { PlaylistsPage() }
             }
@@ -266,7 +274,7 @@ struct HomePage: View {
     private func loadDiscover() async {
         guard let id = app.history.lastAlbum, let api = app.api else { return }
         discoverFrom = app.albumsById[id]
-        let recs: [AlbumRecommendation] = (try? await api.get("api/albums/\(id)/recommendations")) ?? []
+        let recs = (try? await api.run { try await $0.recommendationsForAlbum(path: .init(albumId: id)).ok.body.json }) ?? []
         discover = recs.filter { app.history.albums[$0.album.id] == nil && $0.album.id != id }
     }
 }
@@ -295,48 +303,20 @@ struct Spinner: View {
     /// R17PageLoading draws the ring in the separator token and the head in the cover-tinted secondary.
     var ring: Color = Theme.dim.opacity(0.25)
     var head: Color = Theme.dim
+    /// R31MiniLoading: 15.6pt with a 2.2pt line.
+    var diameter: CGFloat = 19.5
+    var line: CGFloat = 2.5
     @State private var spin = false
     var body: some View {
         ZStack {
-            Circle().stroke(ring, lineWidth: 2.5)
-            Circle().trim(from: 0, to: 0.25).stroke(head, style: StrokeStyle(lineWidth: 2.5))
+            Circle().stroke(ring, lineWidth: line)
+            Circle().trim(from: 0, to: 0.25).stroke(head, style: StrokeStyle(lineWidth: line))
                 .rotationEffect(.degrees(spin ? 360 : 0))
         }
-        .frame(width: 19.5, height: 19.5)
+        .frame(width: diameter, height: diameter)
         .frame(width: 22, height: 22)
         .onAppear { withAnimation(.linear(duration: 1).repeatForever(autoreverses: false)) { spin = true } }
         .accessibilityLabel("Loading")
-    }
-}
-
-struct ArtistsPage: View {
-    @Environment(AppModel.self) private var app
-    var body: some View {
-        LazyVStack(spacing: 0) {
-            if app.artists.isEmpty { LibraryStatus() }
-            ForEach(app.artists) { a in
-                ArtistRow(id: a.id, name: Text(a.name), plainName: a.name, detail: plural(a.albums.count, "album"))
-            }
-        }
-    }
-}
-
-struct AlbumsPage: View {
-    @Environment(AppModel.self) private var app
-    var body: some View {
-        VStack(spacing: 0) {
-            if app.albums.isEmpty { LibraryStatus() } else {
-                HStack {
-                    Text(plural(app.albums.count, "album"))
-                    Spacer()
-                    Text("Recently added")
-                }
-                .font(.system(size: 14)).foregroundStyle(Theme.dim).padding(.bottom, 12)
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 20) {
-                    ForEach(app.albums) { AlbumCard(album: $0) }
-                }
-            }
-        }
     }
 }
 
@@ -349,7 +329,7 @@ struct PlaylistsPage: View {
             if let p = favourites {
                 Button { app.path.append(Route.playlist) } label: {
                     HStack(spacing: 14) {
-                        Mosaic(artworks: p.tracks.map { $0.track.album.artworks ?? app.artwork($0.track.album.id) }, size: .small)
+                        Mosaic(artworks: p.tracks.map { app.artwork($0.track.album.id) }, size: .small)
                             .frame(width: 72, height: 72).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         VStack(alignment: .leading, spacing: 1) {
                             Text(p.name).font(.system(size: 17, weight: .semibold))
@@ -365,7 +345,7 @@ struct PlaylistsPage: View {
             Text("Playlists you make in Coral will show up here.")
                 .font(.system(size: 15)).foregroundStyle(Theme.dim).padding(.top, 8)
         }
-        .task { favourites = try? await app.api?.get("api/favorites/tracks") }
+        .task { favourites = try? await app.api?.run { try await $0.favoriteTracks().ok.body.json } }
     }
 }
 

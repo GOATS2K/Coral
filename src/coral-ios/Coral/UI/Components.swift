@@ -68,7 +68,7 @@ struct AlbumRail: View {
 
 struct ArtistRow: View {
     @Environment(AppModel.self) private var app
-    let id: UUID
+    let id: String
     let name: Text
     let plainName: String
     let detail: String?
@@ -105,7 +105,7 @@ struct CoverTrackRow: View {
         let on = player.current?.track.id == track.id
         Button(action: action) {
             HStack(spacing: 14) {
-                Cover(url: app.api?.url((track.album.artworks ?? app.artwork(track.album.id))?.small), radius: 10).frame(width: 46, height: 46)
+                Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 10).frame(width: 46, height: 46)
                 VStack(alignment: .leading, spacing: 1) {
                     (title ?? Text(track.title)).font(.system(size: 16, weight: .semibold)).lineLimit(1)
                         .foregroundStyle(on ? accent.coral : Theme.fg)
@@ -210,11 +210,13 @@ struct IconButton: View {
     let symbol: String
     var size: CGFloat = 20
     var weight: Font.Weight = .regular
+    /// R31's mini player uses 40pt buttons.
+    var box: CGFloat = 44
     let label: String
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: size, weight: weight)).frame(width: 44, height: 44)
+            Image(systemName: symbol).font(.system(size: size, weight: weight)).frame(width: box, height: box)
         }
         .buttonStyle(IconButtonStyle())
         .accessibilityLabel(label)

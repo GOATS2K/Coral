@@ -1,25 +1,33 @@
 import Foundation
+import Network
 import Observation
 import SwiftUI
 
 enum ThemeChoice: String, CaseIterable { case system = "System", light = "Light", dark = "Dark" }
 
+/// Streaming quality (R20QualityMobile): the files as they are, or a bitrate.
 enum StreamQuality: String, CaseIterable {
-    case original = "Original", aac256 = "AAC 256", aac128 = "AAC 128"
-    var bitrate: Int? { switch self { case .original: nil; case .aac256: 256; case .aac128: 128 } }
+    case original = "Original", k320 = "320 kbps", k256 = "256 kbps", k192 = "192 kbps", k128 = "128 kbps"
+    var bitrate: Int? { self == .original ? nil : Int(rawValue.prefix(3)) }
+
+    static func stored(_ key: String, default d: StreamQuality) -> StreamQuality {
+        let raw = UserDefaults.standard.string(forKey: key) ?? ""
+        // Before R20 there was one setting with "AAC 256" / "AAC 128".
+        return StreamQuality(rawValue: raw) ?? StreamQuality(rawValue: raw.replacingOccurrences(of: "AAC ", with: "") + " kbps") ?? d
+    }
 }
 
 /// An artist as the library shows it: grouped from the album list, like the prototype.
 struct LibraryArtist: Identifiable, Hashable {
-    let id: UUID
+    let id: String
     let name: String
     let albums: [Album]
 }
 
 enum Route: Hashable {
-    case album(UUID)
-    case artist(UUID, String)
-    case discography(UUID, String, filter: String = "All")
+    case album(String)
+    case artist(String, String)
+    case discography(String, String, filter: String = "All")
     case playlist
 }
 
@@ -29,15 +37,41 @@ final class AppModel {
     private(set) var username = UserDefaults.standard.string(forKey: "username") ?? ""
     private(set) var server = UserDefaults.standard.string(forKey: "server") ?? ""
 
-    var theme = ThemeChoice(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .system {
+    var theme = ThemeChoice(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .dark {
         didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") }
     }
-    var quality = StreamQuality(rawValue: UserDefaults.standard.string(forKey: "quality") ?? "") ?? .original {
-        didSet { UserDefaults.standard.set(quality.rawValue, forKey: "quality") }
+    /// R20Playback: one quality on Wi-Fi, one on mobile data (also used in Low Data Mode).
+    var wifiQuality = StreamQuality.stored("quality", default: .original) {
+        didSet { UserDefaults.standard.set(wifiQuality.rawValue, forKey: "quality") }
     }
+    var mobileQuality = StreamQuality.stored("mobileQuality", default: .k192) {
+        didSet { UserDefaults.standard.set(mobileQuality.rawValue, forKey: "mobileQuality") }
+    }
+    var gapless = UserDefaults.standard.object(forKey: "gapless") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(gapless, forKey: "gapless") }
+    }
+    /// R20Playback "Load ahead": how many upcoming songs to download before they play (0–5).
+    static let loadAheadRange = 0...5
+    var loadAhead = UserDefaults.standard.object(forKey: "loadAhead") as? Int ?? 2 {
+        didSet { UserDefaults.standard.set(loadAhead, forKey: "loadAhead") }
+    }
+    /// R21: albums kept on this phone.
+    let downloads = Downloads()
+    var downloadQuality = DownloadQuality(rawValue: UserDefaults.standard.string(forKey: "downloadQuality") ?? "") ?? .ask {
+        didSet { UserDefaults.standard.set(downloadQuality.rawValue, forKey: "downloadQuality") }
+    }
+    var downloadOnMobile = UserDefaults.standard.bool(forKey: "downloadOnMobile") {
+        didSet { UserDefaults.standard.set(downloadOnMobile, forKey: "downloadOnMobile"); downloads.run() }
+    }
+    /// On mobile data or in Low Data Mode.
+    private(set) var onMobile = false { didSet { if !onMobile { downloads.run() } } }
+    @ObservationIgnored private let network = NWPathMonitor()
+    var quality: StreamQuality { onMobile ? mobileQuality : wifiQuality }
+    /// The signed-in user's role on the server, once known (Settings shows the Server section to admins).
+    private(set) var role: Components.Schemas.UserRole?
 
     private(set) var albums: [Album] = []
-    private(set) var albumsById: [UUID: Album] = [:]
+    private(set) var albumsById: [String: Album] = [:]
     private(set) var artists: [LibraryArtist] = []
     private(set) var libraryError: String?
     private(set) var loading = false
@@ -76,6 +110,12 @@ final class AppModel {
     var nowPlayingOpen = false
 
     init() {
+        downloads.app = self
+        network.pathUpdateHandler = { [weak self] path in
+            let mobile = path.isExpensive || path.isConstrained
+            Task { @MainActor in if self?.onMobile != mobile { self?.onMobile = mobile } }
+        }
+        network.start(queue: .global(qos: .utility))
         #if DEBUG
         if CommandLine.arguments.contains("-uitest-reset") {
             Keychain.set(nil, for: "token")
@@ -84,6 +124,10 @@ final class AppModel {
             UserDefaults.standard.removeObject(forKey: "username")
             server = ""; username = ""
             history = History()
+        }
+        // Simulates a lapsed access token: the next request gets a 401 and has to go through /api/auth/refresh.
+        if CommandLine.arguments.contains("-uitest-stale-token"), Keychain.get("token") != nil {
+            Keychain.set("stale", for: "token")
         }
         let env = ProcessInfo.processInfo.environment
         if let s = env["CORAL_DEBUG_SERVER"], let t = env["CORAL_DEBUG_TOKEN"], let url = CoralAPI.normalize(s) {
@@ -96,34 +140,40 @@ final class AppModel {
         if let url = CoralAPI.normalize(server), let token = Keychain.get("token") {
             api = makeAPI(url, token)
             AuthLog.add("restored session")
+            downloads.resume()
         }
     }
 
     private func makeAPI(_ url: URL, _ token: String) -> CoralAPI {
-        CoralAPI(base: url, token: token, onUnauthorized: { [weak self] in Task { @MainActor in self?.signOut() } })
+        CoralAPI(base: url, token: token, refreshToken: Keychain.get("refreshToken"),
+                 onTokens: { access, refresh in Keychain.set(access, for: "token"); Keychain.set(refresh, for: "refreshToken") },
+                 onUnauthorized: { [weak self] in Task { @MainActor in self?.signOut() } })
     }
 
     func signIn(server: String, username: String, password: String) async throws {
         guard let url = CoralAPI.normalize(server) else { throw APIError.server("That doesn’t look like a server address.") }
-        let deviceId = UserDefaults.standard.string(forKey: "deviceId").flatMap(UUID.init)
+        let deviceId = UserDefaults.standard.string(forKey: "deviceId")
         let res = try await CoralAPI.login(server: url, username: username, password: password, deviceId: deviceId)
         guard let token = res.accessToken else { throw APIError.server("The server didn’t return a token.") }
         Keychain.set(token, for: "token")
+        Keychain.set(res.refreshToken, for: "refreshToken")
         UserDefaults.standard.set(url.absoluteString, forKey: "server")
         UserDefaults.standard.set(res.user.username, forKey: "username")
-        UserDefaults.standard.set(res.deviceId.uuidString, forKey: "deviceId")
+        UserDefaults.standard.set(res.deviceId, forKey: "deviceId")
         self.server = url.absoluteString
         self.username = res.user.username
         api = makeAPI(url, token)
+        downloads.resume()
     }
 
     func signOut() {
         guard let api else { return }
         AuthLog.add("sign out")
-        Task { await api.post("api/auth/logout") }
+        Task { _ = try? await api.run { try await $0.logout() } }
         Keychain.set(nil, for: "token")
+        Keychain.set(nil, for: "refreshToken")
         self.api = nil
-        albums = []; albumsById = [:]; artists = []
+        albums = []; albumsById = [:]; artists = []; role = nil
         paths = [:]
         tab = .home
         accountOpen = false
@@ -134,7 +184,8 @@ final class AppModel {
         loading = true
         defer { loading = false }
         do {
-            let all: [Album] = try await api.get("api/albums/all")
+            if role == nil { role = try? await api.run { try await $0.getCurrentUser().ok.body.json.role } }
+            let all = try await api.run { try await $0.allAlbums().ok.body.json }
             setAlbums(all)
             libraryError = nil
         } catch {
@@ -145,21 +196,20 @@ final class AppModel {
     private func setAlbums(_ all: [Album]) {
         albums = all.sorted { $0.createdAt > $1.createdAt }
         albumsById = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        var groups: [UUID: (String, [Album])] = [:]
+        var groups: [String: (String, [Album])] = [:]
         for a in all {
-            let main = a.artists.filter { $0.role == nil || $0.role == "Main" }
-            for ar in (main.isEmpty ? a.artists : main) {
+            for ar in a.artists {
                 groups[ar.id, default: (ar.name, [])].1.append(a)
             }
         }
         artists = groups.map { id, v in
-            LibraryArtist(id: id, name: v.0, albums: v.1.sorted { ($0.releaseYear ?? 0) > ($1.releaseYear ?? 0) })
+            LibraryArtist(id: id, name: v.0, albums: v.1.sorted { $0.releaseYear > $1.releaseYear })
         }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    func artwork(_ albumId: UUID) -> Artwork? { albumsById[albumId]?.artworks }
+    func artwork(_ albumId: String) -> Artwork? { albumsById[albumId]?.artworks }
 
-    func artistCover(_ artistId: UUID) -> Artwork? {
+    func artistCover(_ artistId: String) -> Artwork? {
         artists.first { $0.id == artistId }?.albums.first { $0.artworks != nil }?.artworks
     }
 
@@ -173,11 +223,12 @@ final class AppModel {
         history.songs[track.id, default: 0] += 1
         history.songInfo[track.id] = track
         history.lastAlbum = track.album.id
+        history.albumPlayed[track.album.id] = Date().timeIntervalSince1970
         history.save()
     }
 
     /// The artist's songs you've played most on this phone (R33ArtistScrolled), most played first.
-    func mostPlayed(artist: UUID) -> [Track] {
+    func mostPlayed(artist: String) -> [Track] {
         history.songInfo.values
             .filter { t in t.artists.contains { $0.id == artist } }
             .sorted { (history.songs[$0.id] ?? 0, $1.title) > (history.songs[$1.id] ?? 0, $0.title) }
@@ -185,23 +236,33 @@ final class AppModel {
 }
 
 struct History: Codable {
-    var albums: [UUID: Int] = [:]
-    var artists: [UUID: Int] = [:]
-    var lastAlbum: UUID?
+    var albums: [String: Int] = [:]
+    var artists: [String: Int] = [:]
+    var lastAlbum: String?
     /// Plays per song, and the song itself so the artist page can show it without asking the server.
-    var songs: [UUID: Int] = [:]
-    var songInfo: [UUID: Track] = [:]
+    var songs: [String: Int] = [:]
+    var songInfo: [String: Track] = [:]
+    /// When each album was last played (seconds since 1970), for the Albums tab's Recently played sort (R32AlbumsSort).
+    var albumPlayed: [String: Double] = [:]
 
     init() {}
 
-    /// History saved before songs were counted has no songs keys.
+    /// History saved before songs were counted has no songs keys. History saved before the generated API client
+    /// was keyed by UUID; its counts carry over under the server's lowercase ids, but its songs' details no longer
+    /// decode and are dropped.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        albums = try c.decodeIfPresent([UUID: Int].self, forKey: .albums) ?? [:]
-        artists = try c.decodeIfPresent([UUID: Int].self, forKey: .artists) ?? [:]
-        lastAlbum = try c.decodeIfPresent(UUID.self, forKey: .lastAlbum)
-        songs = try c.decodeIfPresent([UUID: Int].self, forKey: .songs) ?? [:]
-        songInfo = try c.decodeIfPresent([UUID: Track].self, forKey: .songInfo) ?? [:]
+        func counts(_ key: CodingKeys) -> [String: Int] {
+            if let counts = try? c.decodeIfPresent([String: Int].self, forKey: key) { return counts }
+            let old = (try? c.decodeIfPresent([UUID: Int].self, forKey: key)) ?? [:]
+            return Dictionary(uniqueKeysWithValues: old.map { ($0.key.uuidString.lowercased(), $0.value) })
+        }
+        albums = counts(.albums)
+        artists = counts(.artists)
+        lastAlbum = (try? c.decodeIfPresent(String.self, forKey: .lastAlbum))?.lowercased()
+        songs = counts(.songs)
+        songInfo = (try? c.decodeIfPresent([String: Track].self, forKey: .songInfo)) ?? [:]
+        albumPlayed = (try? c.decodeIfPresent([String: Double].self, forKey: .albumPlayed)) ?? [:]
     }
 
     static func load() -> History {

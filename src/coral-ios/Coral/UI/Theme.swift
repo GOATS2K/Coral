@@ -40,12 +40,15 @@ struct CoverColors: Equatable {
     static let none = CoverColors()
 
     /// Saturation as round 13 picks it (gen_r13.py). Round 17's library pages always use 85% (r17/gen.py `T`): `page: true`.
-    private func accentS(page: Bool) -> Double { page ? 0.85 : min(0.85, max(0.35, saturation * 1.6)) }
+    /// Light mode is a flat 35% everywhere (approved 2026-12-04, canvas 1796343978-2806: "Yes, looks good!").
+    private func accentS(light: Bool, page: Bool) -> Double {
+        light ? 0.35 : page ? 0.85 : min(0.85, max(0.35, saturation * 1.6))
+    }
     /// 36% / 66% lightness, held to a luminance that keeps 4.5:1 for 17pt text: white on the accent and the accent
     /// as text on the light Wash, whose top is floored at .52 (≤ .07) in light mode, ink #10141A on the accent in dark mode (≥ .21). Yellow and
     /// green covers otherwise gave 2–3:1 in light mode, blue ones 3.9:1 in dark mode.
     func accent(light: Bool, page: Bool = false) -> UIColor {
-        let s = accentS(page: page)
+        let s = accentS(light: light, page: page)
         let l = light ? min(0.36, Self.lightness(hue, s, atMost: 0.07)) : max(0.66, Self.lightness(hue, s, atLeast: 0.21))
         return UIColor(hue: hue, saturation: s, lightness: l)
     }

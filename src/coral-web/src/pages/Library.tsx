@@ -1,7 +1,7 @@
 import { useAtom, useAtomValue } from 'jotai'
 import { useMemo, useState } from 'react'
 import { useParams } from 'react-router'
-import { api, art, get, type SimpleAlbum, type Track } from '../api/client'
+import { api, art, get, type Playlist, type SimpleAlbum, type Track } from '../api/client'
 import { remember, rememberAlbums, trackArtists } from '../lib/albums'
 import { plural, totalLength } from '../lib/format'
 import { useCoverStyle, useLoad } from '../lib/hooks'
@@ -12,7 +12,8 @@ import {
   pausedAtom, tracksSortAtom,
 } from '../state/atoms'
 import { playlistMenu, trackMenu } from '../lib/menus'
-import type { MenuSpec } from '../state/menu'
+import { openMenuAt, type MenuSpec } from '../state/menu'
+import { go } from '../lib/nav'
 import { AlbumCard, PlaylistCard } from '../ui/Cards'
 import { Mosaic } from '../ui/Cover'
 import { HeroButtons } from '../ui/Hero'
@@ -56,6 +57,7 @@ export function Playlist() {
   const entries = [...p.tracks].sort((a, b) => a.position - b.position)
   const tracks = entries.map((x) => x.track)
   const here = context?.kind === 'playlist' && context.id === p.id
+  if (!tracks.length) return <EmptyPlaylist p={p} />
   return (
     <Page title={p.name} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(p.artworks.find((a) => a.small), 'small')} style={style}>
       <div className="hero">
@@ -63,15 +65,41 @@ export function Playlist() {
         <div className="meta">
           <h1>{p.name}</h1>
           <span className="details num">{['Playlist', plural(p.trackCount, 'track'), p.durationInSeconds ? totalLength(p.durationInSeconds) : null].filter(Boolean).join(' · ')}</span>
-          {tracks.length > 0 && (
-            <HeroButtons menu={() => playlistMenu(p)} playing={here && !paused}
-              onPlay={() => here ? engine.toggle() : engine.playTracks(tracks, 0, { kind: 'playlist', id: p.id }, false)}
-              onShuffle={() => engine.playTracks(tracks, 0, { kind: 'playlist', id: p.id }, true)} />
-          )}
+          <HeroButtons menu={() => playlistMenu(p)} playing={here && !paused}
+            onPlay={() => here ? engine.toggle() : engine.playTracks(tracks, 0, { kind: 'playlist', id: p.id }, false)}
+            onShuffle={() => engine.playTracks(tracks, 0, { kind: 'playlist', id: p.id }, true)} />
         </div>
       </div>
       <TrackList tracks={tracks} context={{ kind: 'playlist', id: p.id }}
         menuFor={(t, i) => trackMenu(t, { playlist: { id: p.id, entryId: entries[i].id, onRemoved: playlist.reload } })} />
+    </Page>
+  )
+}
+
+/** "+ Add music": the sidebar Search field, where every result's ··· has Add to playlist; the Search page where there's no sidebar. */
+function addMusic() {
+  const field = document.querySelector<HTMLInputElement>('.sidebar .search-field input')
+  if (field && field.offsetParent) field.focus()
+  else go('/search')
+}
+
+/** An empty playlist (rulings after W6, iOS R19): the note tile on the coral wash, + Add music, and the ··· circle. */
+function EmptyPlaylist({ p }: { p: Playlist }) {
+  const style = useCoverStyle(undefined)
+  return (
+    <Page title={p.name} narrowTitle="" wash="plain" washHeight={640} style={style}>
+      <div className="hero">
+        <div className="art note-art" aria-hidden="true"><I.Note size={72} /></div>
+        <div className="meta">
+          <h1>{p.name}</h1>
+          <span className="details num">Playlist · 0 tracks</span>
+          <div className="buttons">
+            <button className="pill accent" onClick={addMusic}><I.Plus />Add music</button>
+            <button className="ib lg glass" aria-label="More options" aria-haspopup="menu" onClick={(e) => openMenuAt(playlistMenu(p), e.currentTarget, null, e.detail === 0)}><I.More /></button>
+          </div>
+        </div>
+      </div>
+      <p className="empty-line playlist-empty">You can also add tracks with Add to playlist in any track’s ··· menu.</p>
     </Page>
   )
 }

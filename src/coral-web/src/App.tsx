@@ -13,7 +13,7 @@ import { Albums, Artists, Discography, Favourites, Playlist, Recent, Tracks } fr
 import { Playlists } from './pages/Playlists'
 import { Queue } from './pages/Queue'
 import { Search } from './pages/Search'
-import { Account, MusicFolders, Sessions, Settings, SoundAnalysis } from './pages/Settings'
+import { Account, Appearance, MusicFolders, Sessions, Settings, SoundAnalysis } from './pages/Settings'
 import { currentAtom, isLightAtom, nowPlayingOpenAtom, playlistsAtom, systemDarkAtom, userAtom } from './state/atoms'
 import { NowPlayingPanel } from './ui/NowPlaying'
 import { PlayerBar } from './ui/Player'
@@ -76,6 +76,7 @@ function Shell() {
             <Route path="/tracks" element={<Tracks />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/settings/account" element={<Account />} />
+            <Route path="/settings/appearance" element={<Appearance />} />
             <Route path="/settings/sessions" element={<Sessions />} />
             <Route path="/settings/folders" element={<MusicFolders />} />
             <Route path="/settings/sound-analysis" element={<SoundAnalysis />} />

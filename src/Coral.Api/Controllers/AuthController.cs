@@ -41,7 +41,7 @@ public class AuthController : ControllerBase
     public async Task<ActionResult<AuthStatusResponse>> GetStatus()
     {
         var requiresSetup = await _userService.IsFirstUserAsync();
-        var localSignIn = !requiresSetup && LocalSignInAllowed();
+        var localSignIn = !requiresSetup && DecideLocalSignIn().Allowed;
 
         // Check if user has a valid session (not just a valid cookie)
         var isAuthenticated = false;
@@ -69,19 +69,18 @@ public class AuthController : ControllerBase
     [EndpointDescription(
         "For clients connecting from this machine, a private network (10/8, 172.16/12, 192.168/16, link-local, "
         + "IPv6 unique local) or Tailscale (100.64/10): signs in as the server's owner (its first admin) and answers "
-        + "like login. GET /api/auth/status says whether it's available (localSignInAvailable). 403 when the client "
-        + "isn't local or the server turned it off (Auth:LocalNetworkSignIn); 409 before setup.")]
+        + "like login. GET /api/auth/status says whether it's available (localSignInAvailable). The request must "
+        + "name the server by IP address, localhost or a trusted host name (Auth:TrustedHostNames), and a browser "
+        + "page must be on this machine, on the server's own address or a trusted origin (Auth:TrustedOrigins). "
+        + "403 when any of that fails or the server turned it off (Auth:LocalNetworkSignIn); 409 before setup.")]
     [ProducesResponseType<LoginResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<LoginResponse>> LocalLogin([FromBody] LocalLoginRequest request)
     {
-        if (!_serverConfiguration.Value.Auth.LocalNetworkSignIn)
-            return StatusCode(StatusCodes.Status403Forbidden,
-                new ApiError("This server doesn't allow signing in without a password"));
-        if (!LocalSignInAllowed())
-            return StatusCode(StatusCodes.Status403Forbidden,
-                new ApiError("Signing in without a password is only possible from this machine or the local network"));
+        var decision = DecideLocalSignIn();
+        if (!decision.Allowed)
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError(decision.Refusal!));
 
         var result = await _authService.LocalLoginAsync(request);
         if (result == null)
@@ -97,9 +96,14 @@ public class AuthController : ControllerBase
         return Ok(new LoginResponse(result.Token, result.Device.Id, userDto, result.RefreshToken));
     }
 
-    private bool LocalSignInAllowed() =>
-        _serverConfiguration.Value.Auth.LocalNetworkSignIn
-        && LocalNetwork.IsLocal(HttpContext.Connection.RemoteIpAddress);
+    private LocalSignInDecision DecideLocalSignIn() =>
+        LocalSignInPolicy.Decide(
+            new LocalSignInRequest(
+                HttpContext.Connection.RemoteIpAddress,
+                Request.Host.Host,
+                Request.Host.Value ?? "",
+                Request.Headers.Origin.FirstOrDefault()),
+            _serverConfiguration.Value.Auth);
 
     [HttpPost("register")]
     [SkipSessionValidation]

@@ -113,7 +113,7 @@ public static class Recommend
 
     /// <summary>
     /// Album order (2026-12-04 ruling): disc, then track number; an untagged track (0) uses its index in the album.
-    /// Servers since b3c97a9 send it as sortIndex; older ones (saturn) don't, so this sorts the same way itself.
+    /// Servers since b3c97a9 send it as sortIndex; older servers don’t, so this sorts the same way itself.
     /// Queues built from an album use the same order.
     /// </summary>
     public static IReadOnlyList<SimpleTrackDto> AlbumOrder(this IEnumerable<SimpleTrackDto> tracks)

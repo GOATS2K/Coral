@@ -15,7 +15,7 @@ OUT = HERE / "Models.g.cs"
 # Schema names that clash with System types the app uses.
 RENAME = {"OperatingSystem": "DeviceOs"}
 
-# Fields the spec requires that older servers (saturn) don't send yet: generated nullable so those still decode.
+# Fields the spec requires that servers older than b3c97a9 don't send: generated nullable so those still decode.
 OPTIONAL = {("TrackDto", "sortIndex"), ("SimpleTrackDto", "sortIndex")}
 
 

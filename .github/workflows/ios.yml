@@ -22,7 +22,8 @@ concurrency:
 
 jobs:
   ui-smoke:
-    runs-on: macos-26
+    # The app builds against the iOS 27 SDK; only the xcode-27 image has Xcode 27 (macos-26 tops out at 26.6).
+    runs-on: xcode-27
     timeout-minutes: 60
     env:
       SMOKE_TESTS: >-

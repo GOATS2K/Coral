@@ -1,0 +1,224 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Reflection;
+using Coral.Api.Middleware;
+using Coral.Api.Workers;
+using Coral.Configuration;
+using Coral.Configuration.Models;
+using Coral.Database;
+using Coral.Dto.Auth;
+using Coral.Dto.Profiles;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using Swashbuckle.AspNetCore.SwaggerGen;
+
+namespace Coral.Api;
+
+public record CoralServerOptions
+{
+    public string[] Args { get; init; } = [];
+
+    /// <summary>
+    /// Hosted inside the desktop app: requests are served in-process (TestServer) with no network listener, no
+    /// HTTPS redirect and no Swagger UI. See <see cref="CoralHost.StartEmbedded"/>.
+    /// </summary>
+    public bool Embedded { get; init; }
+}
+
+/// <summary>
+/// Builds the Coral server: services, workers, authentication and the request pipeline. The standalone server
+/// (Program.cs) and the desktop app's embedded server both build it here, so they behave the same.
+/// </summary>
+public static class CoralServer
+{
+    public static WebApplication Build(CoralServerOptions options)
+    {
+        // Load Coral configuration
+        var coralConfig = ApplicationConfiguration.GetConfiguration();
+        ApplicationConfiguration.EnsureDirectoriesAreCreated();
+
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            Args = options.Args,
+            // MVC finds controllers from the application name; inside the desktop app the entry assembly isn't this one
+            ApplicationName = typeof(CoralServer).Assembly.GetName().Name,
+            ContentRootPath = options.Embedded ? AppContext.BaseDirectory : null,
+        });
+
+        if (options.Embedded)
+        {
+            builder.WebHost.UseTestServer();
+        }
+
+        // Configure IOptions for ServerConfiguration
+        builder.Services.Configure<ServerConfiguration>(coralConfig);
+
+        // Add services to the container.
+        builder.Services.AddDbContext<CoralDbContext>();
+        builder.Services.AddServices();
+        builder.Services.AddHttpClient();
+        builder.Services.AddHostedService<PluginInitializer>();
+        builder.Services.AddSingleton<EmbeddingWorker>();
+        builder.Services.AddHostedService<EmbeddingWorker>(sp => sp.GetRequiredService<EmbeddingWorker>());
+        builder.Services.AddHostedService<ScanWorker>();
+        builder.Services.AddHostedService<FileSystemWatcherWorker>();
+        builder.Services.AddHostedService<ScheduledTasksWorker>();
+        builder.Services.AddHostedService<AudioFormatBackfillWorker>();
+        builder.Services.AddHostedService<ArtistOrderBackfillWorker>();
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddAutoMapper(opt =>
+        {
+            opt.AddMaps(typeof(TrackProfile));
+        });
+
+        builder.Services.AddControllers();
+        builder.Services.AddSignalR();
+        builder.Services.AddHealthChecks();
+
+        // Authentication with Cookie + JWT Bearer schemes
+        var jwtSettings = coralConfig.GetSection("Jwt").Get<JwtSettings>() ?? new JwtSettings();
+        var jwtKey = new SymmetricSecurityKey(Convert.FromBase64String(jwtSettings.Secret));
+
+        builder.Services.AddAuthentication(authOptions =>
+        {
+            // Default scheme selection based on request
+            authOptions.DefaultScheme = AuthConstants.Schemes.CoralAuth;
+            authOptions.DefaultChallengeScheme = AuthConstants.Schemes.CoralAuth;
+        })
+        .AddCookie(CookieAuthenticationDefaults.AuthenticationScheme, cookieOptions =>
+        {
+            cookieOptions.Cookie.Name = AuthConstants.Cookies.AuthCookie;
+            cookieOptions.Cookie.HttpOnly = true;
+            cookieOptions.Cookie.SecurePolicy = builder.Environment.EnvironmentName == "Production" ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
+            cookieOptions.Cookie.SameSite = builder.Environment.EnvironmentName == "Production" ? SameSiteMode.Strict : SameSiteMode.Unspecified;
+            cookieOptions.ExpireTimeSpan = TimeSpan.FromDays(jwtSettings.SessionExpirationDays);
+            cookieOptions.SlidingExpiration = true;
+            cookieOptions.Events.OnRedirectToLogin = context =>
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return Task.CompletedTask;
+            };
+        })
+        .AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, jwtOptions =>
+        {
+            jwtOptions.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = jwtKey,
+                ValidateIssuer = false,
+                ValidateAudience = false,
+                ValidateLifetime = true,
+                RequireExpirationTime = false, // Session validity is controlled by the database
+                NameClaimType = JwtRegisteredClaimNames.Sub,
+                RoleClaimType = AuthConstants.ClaimTypes.Role
+            };
+        })
+        .AddPolicyScheme(AuthConstants.Schemes.CoralAuth, "Cookie or JWT", policyOptions =>
+        {
+            policyOptions.ForwardDefaultSelector = context =>
+            {
+                // Check for Authorization header with Bearer token
+                var authHeader = context.Request.Headers.Authorization.FirstOrDefault();
+                if (!string.IsNullOrEmpty(authHeader) && authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                {
+                    return JwtBearerDefaults.AuthenticationScheme;
+                }
+
+                // Check for cookie
+                return context.Request.Cookies.ContainsKey(AuthConstants.Cookies.AuthCookie)
+                    ? CookieAuthenticationDefaults.AuthenticationScheme
+                    // Default to JWT (will fail auth if no token, which is correct behavior)
+                    : JwtBearerDefaults.AuthenticationScheme;
+            };
+        });
+        builder.Services.AddAuthorization();
+        // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
+        builder.Services.AddEndpointsApiExplorer();
+        builder.Services.AddSwaggerGen(conf =>
+        {
+            conf.SwaggerDoc("v1", new Microsoft.OpenApi.Models.OpenApiInfo
+            {
+                Title = "Coral",
+                Version = "v1",
+            });
+            conf.SupportNonNullableReferenceTypes();
+            conf.SchemaFilter<RequiredNotNullableSchemaFilter>();
+            conf.OperationFilter<JsonOnlyOperationFilter>();
+            // Use method name as operationId
+            conf.CustomOperationIds(apiDesc => apiDesc.TryGetMethodInfo(out MethodInfo methodInfo) ? methodInfo.Name : null);
+        });
+        // return enums via their names instead of rank
+        builder.Services.Configure<Microsoft.AspNetCore.Http.Json.JsonOptions>(jsonOptions =>
+        {
+            jsonOptions.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+            jsonOptions.SerializerOptions.Converters.Add(new UtcDateTimeConverter());
+        });
+        builder.Services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(jsonOptions =>
+        {
+            jsonOptions.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+            jsonOptions.JsonSerializerOptions.Converters.Add(new UtcDateTimeConverter());
+        });
+
+        var app = builder.Build();
+
+        // Configure the HTTP request pipeline.
+        if (app.Environment.IsDevelopment() && !options.Embedded)
+        {
+            app.UseSwagger();
+            app.UseSwaggerUI();
+        }
+
+        app.UseCors(cors =>
+        {
+            cors
+            .SetIsOriginAllowed(_ => true)
+            .AllowAnyMethod()
+            .AllowAnyHeader()
+            .AllowCredentials();
+        });
+
+        if (!options.Embedded)
+        {
+            app.UseHttpsRedirection();
+        }
+
+        // serve SPA route
+        app.UseStaticFiles();
+
+        app.UseAuthentication();
+        app.UseSessionValidation();
+        app.UseAuthorization();
+
+        app.MapHealthChecks("/api/health").AllowAnonymous();
+        app.MapControllers();
+        app.MapHub<LibraryHub>("/hubs/library");
+        // Map dynamic routes to their static HTML files
+        app.MapFallbackToFile("/albums/{id}", "albums/[albumId].html");
+        app.MapFallbackToFile("/artists/{id}", "artists/[artistId].html");
+        app.MapFallbackToFile("index.html");
+
+        return app;
+    }
+
+    /// <summary>Applies database migrations and initializes the embeddings database. Call before starting.</summary>
+    public static async Task InitializeDatabases(WebApplication app)
+    {
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
+            await db.Database.MigrateAsync();
+
+            // Initialize DuckDB embeddings database
+            var embeddingService = scope.ServiceProvider.GetRequiredService<Coral.Services.IEmbeddingService>();
+            await embeddingService.InitializeAsync();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Failed to run migrations or initialize databases.");
+            Console.WriteLine(ex.Message);
+        }
+    }
+}

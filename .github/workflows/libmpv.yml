@@ -1,0 +1,46 @@
+name: libmpv
+
+# Builds Coral's audio-only libmpv-2.dll (src/libmpv-build) and plays every supported format through it on Windows.
+on:
+  push:
+    branches: [main]
+    paths: ['src/libmpv-build/**', '.github/workflows/libmpv.yml']
+  pull_request:
+    paths: ['src/libmpv-build/**', '.github/workflows/libmpv.yml']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the toolchain image
+        run: docker build -t coral-libmpv src/libmpv-build
+      - name: Build libmpv-2.dll (win-x64)
+        run: docker run --rm -v "$PWD/src/libmpv-build:/build" coral-libmpv bash /build/build.sh win-x64
+      - name: Encode test media
+        run: docker run --rm -v "$PWD/src/libmpv-build:/build" coral-libmpv bash /build/make-test-media.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-win-x64
+          path: src/libmpv-build/output/win-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-media
+          path: src/libmpv-build/output/test-media
+
+  verify:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: libmpv-win-x64
+          path: src/libmpv-build/output/win-x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-media
+          path: src/libmpv-build/output/test-media
+      - name: Play every format through libmpv-2.dll
+        run: python src/libmpv-build/verify.py

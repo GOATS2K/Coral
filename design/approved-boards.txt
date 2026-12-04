@@ -391,3 +391,18 @@ R78TrackChangeLight
 # Round 79, canvas 1796386153-a990 (rollback 1796385419-134f), delegated: relayed by the iOS design agent quoting "We've designed enough of this application together, you know what you have to do." and extending "Update the now playing recommendation menu items to just say "Go to Artist" and "Go to Album"" to every track menu. Also: the Queue's Show more gets 16pt below; the R70 light pill fill is rgba(17,24,33,.084). R68 QA ruling (same delegation): the Queue page's Play pill follows R68.
 R79SearchTrackMenu
 R79SearchTrackMenuLight
+# Round 82 (revised) offline, canvas 1796398142-3836 and later (R82PlaylistsOffline redraw keeps Favourites, Recently played and Tracks; .4 for everything disabled): the user approved them directly ("offline boards approved", 2026-12-04, after seeing the 14 renders). Also covers R24AlbumOfflineTap's long-title ruling (full title on up to two lines; only the title shortens, " isn't downloaded" stays).
+R82HomeOffline
+R82HomeOfflineLight
+R82AlbumsOffline
+R82AlbumsOfflineLight
+R82ArtistsOffline
+R82ArtistsOfflineLight
+R82PlaylistsOffline
+R82PlaylistsOfflineLight
+R82AlbumOffline
+R82AlbumOfflineLight
+R82SearchOffline
+R82SearchOfflineLight
+R82NotDownloaded
+R82NotDownloadedLight

@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform;
+using Avalonia.VisualTree;
 using Coral.Desktop.ViewModels;
 
 namespace Coral.Desktop.Views;
@@ -20,9 +21,12 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         ConfigureChrome();
-        // Picking a sort order closes the menu.
-        if (SortButton.Flyout is Flyout { Content: Control menu } sortMenu)
-            menu.AddHandler(Button.ClickEvent, (_, _) => sortMenu.Hide());
+        SortButton.Click += (_, _) => ShowSortMenu();
+        // W4: right-click on rows, cards, artist cells and the player bar's track, and every ··· button.
+        AddHandler(ContextRequestedEvent, OnContextRequested);
+        AddHandler(Button.ClickEvent, OnMoreClicked);
+        ToastPill.PointerEntered += (_, _) => Shell?.HoverToast(true);
+        ToastPill.PointerExited += (_, _) => Shell?.HoverToast(false);
         Scroller.ScrollChanged += (_, _) => UpdateTopBar();
         DragArea.PointerPressed += BeginDrag;
         TopBar.PointerPressed += BeginDrag;
@@ -38,6 +42,48 @@ public partial class MainWindow : Window
                     if (e.PropertyName == nameof(ShellViewModel.CurrentPage)) Scroller.Offset = default;
                 };
         };
+    }
+
+    private ShellViewModel? Shell => DataContext as ShellViewModel;
+
+    /// <summary>The top bar's sort menu: the W4 menu at 220px with a checkmark column, right edges aligned.</summary>
+    public void ShowSortMenu()
+    {
+        if (Shell?.CurrentPage is not { HasSort: true } page) return;
+        var entries = page.SortChoices.Select(c => new MenuEntry(c.Label, null, () => c.PickCommand.Execute(null)) { Checked = c.IsSelected }).ToList();
+        MenuHost.Show(SortButton, entries, atPointer: false, width: 220);
+    }
+
+    /// <summary>Right-click (or Shift+F10 / the Menu key): the nearest row, card, cell or menu source decides the menu.</summary>
+    private void OnContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (e.Handled || Shell is not { } shell) return;
+        for (var v = e.Source as Visual; v is not null; v = v.GetVisualParent())
+        {
+            if (v is not Control c || !IsMenuSource(c)) continue;
+            if (shell.MenuFor(c.Tag ?? c.DataContext) is { } menu)
+            {
+                MenuHost.Show(c, menu, atPointer: e.TryGetPosition(c, out _));
+                e.Handled = true;
+            }
+            return;
+        }
+    }
+
+    private static bool IsMenuSource(Control c) =>
+        c.Classes.Contains("menuSource") || c is Button && (c.Classes.Contains("tr") || c.Classes.Contains("card") || c.Classes.Contains("cell") || c.Classes.Contains("lr"));
+
+    /// <summary>Every ··· button (class "more") opens its menu under itself, right edges aligned.</summary>
+    private void OnMoreClicked(object? sender, RoutedEventArgs e)
+    {
+        if (e.Source is not Button { Classes: var classes } button || !classes.Contains("more") || Shell is not { } shell) return;
+        if (shell.MenuFor(button.Tag ?? button.DataContext) is { } menu)
+        {
+            // A row stays lit (and keeps its ···) while its menu is open.
+            var row = button.FindAncestorOfType<Button>() is { } r && IsMenuSource(r) ? r : null;
+            MenuHost.Show(button, menu, atPointer: false, owner: row);
+        }
+        e.Handled = true;
     }
 
     private void ConfigureChrome()

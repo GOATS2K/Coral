@@ -56,6 +56,27 @@ public interface ICoralApi
     Task SetFavoriteAlbum(Guid albumId, bool favorite, CancellationToken ct = default);
     Task SetFavoriteArtist(Guid artistId, bool favorite, CancellationToken ct = default);
     Task<UserDto> Me(CancellationToken ct = default);
+
+    // Playlists (W4 Add to playlist, W5 dialogs)
+    Task<PlaylistDto> CreatePlaylist(string name, IReadOnlyList<Guid>? trackIds, CancellationToken ct = default);
+    Task<PlaylistDto> AddToPlaylist(Guid playlistId, IReadOnlyList<Guid> trackIds, CancellationToken ct = default);
+    Task<PlaylistDto> RemoveFromPlaylist(Guid playlistId, Guid playlistTrackId, CancellationToken ct = default);
+    Task<PlaylistDto> RenamePlaylist(Guid playlistId, string name, CancellationToken ct = default);
+    Task DeletePlaylist(Guid playlistId, CancellationToken ct = default);
+
+    // Settings (W5)
+    Task<IReadOnlyList<DeviceDto>> Devices(CancellationToken ct = default);
+    Task SignOutDevice(Guid deviceId, CancellationToken ct = default);
+    Task SignOutOtherDevices(CancellationToken ct = default);
+    Task ChangePassword(string current, string fresh, CancellationToken ct = default);
+    Task Logout(CancellationToken ct = default);
+    Task<IReadOnlyList<MusicFolderDto>> MusicFolders(CancellationToken ct = default);
+    Task AddMusicFolder(string path, CancellationToken ct = default);
+    Task ScanAll(CancellationToken ct = default);
+    Task<SoundAnalysisStatusDto> SoundAnalysis(CancellationToken ct = default);
+    /// <summary>Changes the server's config.json: only from the user's own action in Settings.</summary>
+    Task SetSoundAnalysisConcurrency(int instances, CancellationToken ct = default);
+
     /// <summary>A server-relative path (artwork, stream links) made absolute against <see cref="Base"/>.</summary>
     Uri? Resolve(string? relative);
 }
@@ -219,6 +240,50 @@ public sealed class CoralApi : ICoralApi
 
     public Task<UserDto> Me(CancellationToken ct = default) => Get<UserDto>("api/Auth/me", ct);
 
+    public Task<PlaylistDto> CreatePlaylist(string name, IReadOnlyList<Guid>? trackIds, CancellationToken ct = default) =>
+        Call<PlaylistDto>(HttpMethod.Post, "api/playlists", new CreatePlaylistRequest { Name = name, TrackIds = trackIds }, ct);
+
+    public Task<PlaylistDto> AddToPlaylist(Guid playlistId, IReadOnlyList<Guid> trackIds, CancellationToken ct = default) =>
+        Call<PlaylistDto>(HttpMethod.Post, $"api/playlists/{playlistId}/tracks", new AddPlaylistTracksRequest { TrackIds = trackIds }, ct);
+
+    public Task<PlaylistDto> RemoveFromPlaylist(Guid playlistId, Guid playlistTrackId, CancellationToken ct = default) =>
+        Call<PlaylistDto>(HttpMethod.Delete, $"api/playlists/{playlistId}/tracks/{playlistTrackId}", null, ct);
+
+    public Task<PlaylistDto> RenamePlaylist(Guid playlistId, string name, CancellationToken ct = default) =>
+        Call<PlaylistDto>(HttpMethod.Patch, $"api/playlists/{playlistId}", new UpdatePlaylistRequest { Name = name }, ct);
+
+    public Task DeletePlaylist(Guid playlistId, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Delete, $"api/playlists/{playlistId}"), ct);
+
+    public Task<IReadOnlyList<DeviceDto>> Devices(CancellationToken ct = default) => Get<IReadOnlyList<DeviceDto>>("api/Devices", ct);
+
+    public Task SignOutDevice(Guid deviceId, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Delete, $"api/Devices/{deviceId}"), ct);
+
+    public Task SignOutOtherDevices(CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Post, "api/Devices/sign-out-others"), ct);
+
+    public Task ChangePassword(string current, string fresh, CancellationToken ct = default) =>
+        Send(() => Request(HttpMethod.Post, "api/Auth/changePassword", new ChangePasswordRequest { CurrentPassword = current, NewPassword = fresh }), ct);
+
+    public Task Logout(CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Post, "api/Auth/logout"), ct);
+
+    public Task<IReadOnlyList<MusicFolderDto>> MusicFolders(CancellationToken ct = default) =>
+        Get<IReadOnlyList<MusicFolderDto>>("api/music-folders", ct);
+
+    public Task AddMusicFolder(string path, CancellationToken ct = default) =>
+        Send(() => Request(HttpMethod.Post, "api/music-folders", new AddMusicFolderRequest { Path = path }), ct);
+
+    public Task ScanAll(CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Post, "api/scan"), ct);
+
+    public Task<SoundAnalysisStatusDto> SoundAnalysis(CancellationToken ct = default) =>
+        Get<SoundAnalysisStatusDto>("api/sound-analysis", ct);
+
+    public Task SetSoundAnalysisConcurrency(int instances, CancellationToken ct = default) =>
+        Send(() => Request(HttpMethod.Put, "api/sound-analysis/concurrency", new SetSoundAnalysisConcurrencyRequest { MaxConcurrentInstances = instances }), ct);
+
     // MARK: Plumbing
 
     private Task<T> Get<T>(string path, CancellationToken ct) =>
@@ -226,6 +291,12 @@ public sealed class CoralApi : ICoralApi
 
     private Task Send(Func<HttpRequestMessage> request, CancellationToken ct) =>
         Authorized(request, _ => Task.FromResult(true), ct);
+
+    private Task<T> Call<T>(HttpMethod method, string path, object? body, CancellationToken ct) =>
+        Authorized(() => Request(method, path, body), r => Read<T>(r, ct), ct);
+
+    private static HttpRequestMessage Request(HttpMethod method, string path, object? body) =>
+        new(method, path) { Content = body is null ? null : JsonContent.Create(body, body.GetType(), options: Json) };
 
     /// <summary>Sends with the bearer token; on 401, refreshes once and replays.</summary>
     private async Task<T> Authorized<T>(Func<HttpRequestMessage> request, Func<HttpResponseMessage, Task<T>> read, CancellationToken ct)

@@ -9,7 +9,7 @@
   <Border Background="{DynamicResource Glass}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0" Padding="16,0">
     <Grid ColumnDefinitions="300,*,520,*,300" DataContext="{Binding NowPlaying}" x:DataType="vm:NowPlayingViewModel">
       <!-- Track: 56px art r6, title 15/600, artist 13 link, heart. -->
-      <DockPanel Grid.Column="0" IsVisible="{Binding HasTrack}" VerticalAlignment="Center">
+      <DockPanel Grid.Column="0" IsVisible="{Binding HasTrack}" VerticalAlignment="Center" Classes="menuSource" Background="Transparent">
         <c:Cover DockPanel.Dock="Left" Width="56" Height="56" Radius="6" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" />
         <Button DockPanel.Dock="Right" Classes="plain ib dim" Classes.on="{Binding Favorited}" Command="{Binding ToggleFavoriteCommand}"
                 ToolTip.Tip="Add to favourites">
@@ -20,7 +20,8 @@
         </Button>
         <StackPanel Margin="12,0,4,0" VerticalAlignment="Center">
           <TextBlock Classes="t15 b" Text="{Binding Title}" />
-          <TextBlock Classes="t13 dim link" Text="{Binding Artist}" Name="ArtistLink" />
+          <TextBlock Classes="t13 dim link" Text="{Binding Artist}" Name="ArtistLink" IsVisible="{Binding !HasError}" />
+          <TextBlock Classes="t13" Text="{Binding Error}" Foreground="{DynamicResource Error}" IsVisible="{Binding HasError}" TextTrimming="CharacterEllipsis" />
         </StackPanel>
       </DockPanel>
 

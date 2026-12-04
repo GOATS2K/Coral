@@ -12,6 +12,8 @@ public sealed partial class CardViewModel(string title, string subtitle, Uri? co
     public Uri? Cover { get; } = cover;
     public IReadOnlyList<Uri>? Mosaic { get; } = mosaic;
     public bool IsPerson { get; init; }
+    /// <summary>What its ··· and right-click menu is about (W4); null has no menu.</summary>
+    public MenuTarget? Target { get; init; }
 
     [RelayCommand]
     private void Open() => open();
@@ -43,6 +45,11 @@ public sealed partial class TrackRowViewModel : ObservableObject
     public string Duration => ModelExtensions.Time(Track.DurationInSeconds);
     /// <summary>The queue entry this row stands for (Queue page and Up next only).</summary>
     public Guid? QueueId { get; init; }
+    /// <summary>Playlist page rows: the playlist and the entry (W4 Remove from playlist).</summary>
+    public Guid? PlaylistId { get; init; }
+    public Guid? PlaylistTrackId { get; init; }
+
+    public TrackTarget Target => new(Track, QueueId, PlaylistId, PlaylistTrackId);
 
     [ObservableProperty] private bool _isPlaying;
 

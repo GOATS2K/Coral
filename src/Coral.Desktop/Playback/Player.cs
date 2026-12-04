@@ -72,6 +72,9 @@ public sealed partial class Player : ObservableObject
     public QueueItem? Current => Index is { } i && i >= 0 && i < _queue.Count ? _queue[i] : null;
 
     /// <summary>The user's tracks after the playing one (Up next), without autoplayed ones.</summary>
+    /// <summary>Streaming quality (W5 Settings): null is Original, otherwise an AAC bitrate in kbps. Applies to tracks loaded next.</summary>
+    public int? Bitrate { get; set; }
+
     public IEnumerable<QueueItem> UpNext => Index is { } i ? _queue.Skip(i + 1).Where(q => !q.Auto) : [];
 
     /// <summary>More like this as the lists show it: the first <see cref="RecommendationsShown"/>, never cutting off the one playing.</summary>
@@ -155,24 +158,47 @@ public sealed partial class Player : ObservableObject
         if (queueIndex >= 0 && queueIndex < _queue.Count) Load(queueIndex);
     }
 
-    public void Enqueue(SimpleTrackDto track, ArtworkDto? artwork)
+    public void Enqueue(SimpleTrackDto track, ArtworkDto? artwork) => Enqueue([new QueueItem(track, artwork)]);
+
+    public void PlayNext(SimpleTrackDto track, ArtworkDto? artwork) => PlayNext([new QueueItem(track, artwork)]);
+
+    /// <summary>Add to queue: after everything queued. Nothing playing yet starts the first one. Returns the entries' ids (for Undo).</summary>
+    public IReadOnlyList<Guid> Enqueue(IReadOnlyList<QueueItem> items)
     {
+        if (items.Count == 0) return [];
+        if (Current is null) { Play(items); return items.Select(i => i.Id).ToList(); }
         DropPendingAuto();
-        _queue.Add(new QueueItem(track, artwork));
-        Recommendations = Recommendations.Where(r => r.Id != track.Id).ToList();
-        if (Index is { } i && i == _queue.Count - 2) RefreshNext();
+        var wasLast = Index is { } i && i == _queue.Count - 1;
+        _queue.AddRange(items);
+        var ids = items.Select(x => x.Track.Id).ToHashSet();
+        Recommendations = Recommendations.Where(r => !ids.Contains(r.Id)).ToList();
+        if (wasLast) RefreshNext();
         Changed();
         Reseed();
+        return items.Select(x => x.Id).ToList();
     }
 
-    public void PlayNext(SimpleTrackDto track, ArtworkDto? artwork)
+    /// <summary>Play next: right after the playing track, in order. Nothing playing yet starts the first one.</summary>
+    public IReadOnlyList<Guid> PlayNext(IReadOnlyList<QueueItem> items)
     {
+        if (items.Count == 0) return [];
+        if (Current is null) { Play(items); return items.Select(i => i.Id).ToList(); }
         DropPendingAuto();
-        var item = new QueueItem(track, artwork);
-        if (Index is { } i) _queue.Insert(i + 1, item); else _queue.Add(item);
-        Recommendations = Recommendations.Where(r => r.Id != track.Id).ToList();
+        if (Index is { } i) _queue.InsertRange(i + 1, items); else _queue.AddRange(items);
+        var ids = items.Select(x => x.Track.Id).ToHashSet();
+        Recommendations = Recommendations.Where(r => !ids.Contains(r.Id)).ToList();
         RefreshNext();
         Changed();
+        Reseed();
+        return items.Select(x => x.Id).ToList();
+    }
+
+    /// <summary>Undo for Play next / Add to queue: removes those entries, except the one playing.</summary>
+    public void Remove(IReadOnlyCollection<Guid> ids)
+    {
+        var current = Current?.Id;
+        if (!_queue.Any(q => ids.Contains(q.Id) && q.Id != current)) return;
+        EditQueue(q => q.RemoveAll(x => ids.Contains(x.Id) && x.Id != current));
         Reseed();
     }
 
@@ -407,8 +433,11 @@ public sealed partial class Player : ObservableObject
         if (_api() is not { } api) return null;
         try
         {
-            // Original: the stored file, which mpv plays as is (any codec), like the iOS app at Original quality.
-            var stream = await api.Stream(track.Id, "original", "original");
+            // Original: the stored file, which mpv plays as is (any codec). A bitrate: AAC over HLS, encoded as it plays
+            // (the server only converts lossless sources), like the iOS app.
+            var stream = Bitrate is { } br
+                ? await api.Stream(track.Id, "hls:fmp4", $"aac:{br}")
+                : await api.Stream(track.Id, "original", "original");
             return Rebase(api.Base, stream.Link);
         }
         catch (CoralApiException e)
@@ -467,7 +496,7 @@ public sealed partial class Player : ObservableObject
                 }
                 break;
             case EngineEvent.EndFile { Error: { } err }:
-                Error = "Can’t play this track. The file may be missing or damaged. Skipping to the next one…";
+                Error = "Can’t play this track · skipping";
                 Buffering = false;
                 Console.Error.WriteLine($"[Coral] can't play {Current?.Track.Id}: {err}");
                 var gen = ++_generation;
@@ -479,7 +508,7 @@ public sealed partial class Player : ObservableObject
                 _ = SkipLater();
                 async Task SkipLater()
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(2.5));
+                    await Task.Delay(TimeSpan.FromSeconds(2));
                     if (gen == _generation && Error is not null) Next();
                 }
                 break;

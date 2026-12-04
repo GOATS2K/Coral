@@ -61,6 +61,18 @@ public static class Icons
     public const string CloseLarge = "M6 6l12 12M18 6L6 18";
     /// <summary>Stroked.</summary>
     public const string Autoplay = "M7.5 15.5c-2 0-3.5-1.6-3.5-3.5s1.5-3.5 3.5-3.5c3.5 0 5.5 7 9 7 2 0 3.5-1.6 3.5-3.5s-1.5-3.5-3.5-3.5c-3.5 0-5.5 7-9 7z";
+    /// <summary>Stroked (W4 menus): lines and a play triangle at the end.</summary>
+    public const string PlayNext = "M4 6h10M4 11h10 M4 16h6 M15 13.5v6l5-3z";
+    /// <summary>Stroked (W4 menus): lines and a plus.</summary>
+    public const string AddToQueue = "M4 6h12M4 11h12M4 16h7 M17 14v6M14 17h6";
+    /// <summary>Stroked (W4 menus): lines and a note.</summary>
+    public const string AddToPlaylist = "M4 6h11M4 11h11M4 16h6 M18 18.5V9l3-1 M18 18.5a2 2 0 1 1-4 0a2 2 0 1 1 4 0z";
+    /// <summary>Stroked (W4 menus): a sleeve over a record.</summary>
+    public const string GoToAlbum = "M6 7h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z M7 4h11a2 2 0 0 1 2 2v11 M12.7 13.5a2.2 2.2 0 1 1-4.4 0a2.2 2.2 0 1 1 4.4 0z";
+    /// <summary>Stroked (W4 menus): a bin.</summary>
+    public const string Trash = "M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l1 12a1.5 1.5 0 0 0 1.5 1.4h6a1.5 1.5 0 0 0 1.5-1.4l1-12";
+    /// <summary>Stroked (W4 menus): a pencil.</summary>
+    public const string Rename = "M5 19l1-4L16 5l3 3L9 18z M14 7l3 3";
     /// <summary>Stroked: four rounded squares (view switch, grid).</summary>
     public const string GridView = "M5.5 4h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 4 9.5v-4A1.5 1.5 0 0 1 5.5 4z M14.5 4h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 13 9.5v-4A1.5 1.5 0 0 1 14.5 4z M5.5 13h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 4 18.5v-4A1.5 1.5 0 0 1 5.5 13z M14.5 13h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 13 18.5v-4A1.5 1.5 0 0 1 14.5 13z";
     /// <summary>Stroked: lines and a play triangle (view switch, list).</summary>
@@ -83,4 +95,20 @@ public static class Icons
     public const string Chevron = "M9 6l6 6-6 6";
 
     public static readonly IReadOnlySet<string> Filled = new HashSet<string> { Pause, More, Play, Previous, Next, MiniPlayerFill };
+
+    /// <summary>Settings › Sessions: a laptop and a phone.</summary>
+    public const string Devices = "M4.5,5 h10 a1.5,1.5 0 0 1 1.5,1.5 v7 a1.5,1.5 0 0 1 -1.5,1.5 h-10 a1.5,1.5 0 0 1 -1.5,-1.5 v-7 a1.5,1.5 0 0 1 1.5,-1.5 z M1.5 18h16 M18.7,9 h2.6 a1.2,1.2 0 0 1 1.2,1.2 v7.6 a1.2,1.2 0 0 1 -1.2,1.2 h-2.6 a1.2,1.2 0 0 1 -1.2,-1.2 v-7.6 a1.2,1.2 0 0 1 1.2,-1.2 z";
+
+    /// <summary>Settings › Music folders.</summary>
+    public const string Folder = "M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z";
+
+    /// <summary>Settings › Sound analysis: a waveform.</summary>
+    public const string Waveform = "M3 12h2M7 8v8M11 5v14M15 9v6M19 7v10M21 12h0";
+
+    /// <summary>Settings › Appearance: a circle; <see cref="AppearanceHalf"/> fills its left half.</summary>
+    public const string Appearance = "M4,12 a8,8 0 1 0 16,0 a8,8 0 1 0 -16,0 z";
+    public const string AppearanceHalf = "M12 4a8 8 0 0 0 0 16z";
+
+    /// <summary>The ⌄ after a value that opens a menu.</summary>
+    public const string ChevronDown = "M7 10l5 5 5-5";
 }

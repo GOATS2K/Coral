@@ -18,6 +18,7 @@ public sealed partial class ListRowViewModel(string title, string subtitle, Uri?
     public string Title { get; } = title;
     public string Subtitle { get; } = subtitle;
     public Uri? Cover { get; } = cover;
+    public MenuTarget? Target { get; init; }
 
     [RelayCommand]
     private void Open() => open();
@@ -30,6 +31,7 @@ public sealed partial class ArtistCellViewModel(string name, int albums, Action 
     public int AlbumCount { get; } = albums;
     public string Albums => ModelExtensions.Count(albums, "album");
     public bool HasAlbums => albums > 0;
+    public Guid? Id { get; init; }
 
     [RelayCommand]
     private void Open() => open();
@@ -50,6 +52,7 @@ internal static class Grid
 /// <summary>W3 Playlist: like the album page; 2×2 mosaic header, "Playlist · N tracks · M min", rows with 40px art.</summary>
 public sealed partial class PlaylistPageViewModel : PageViewModel
 {
+    public override bool HasSkeleton => true;
     public PlaylistPageViewModel(ShellViewModel shell, Guid id, string name) : base(shell)
     {
         Id = id;
@@ -80,12 +83,18 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
         Title = p.Name;
         Details = $"Playlist · {ModelExtensions.Count(p.TrackCount, "track")} · {ModelExtensions.Length(p.DurationInSeconds)}";
         Mosaic = Shell.Mosaic(p.Artworks);
-        _tracks = p.Tracks.OrderBy(t => t.Position).Select(t => t.Track).ToList();
+        var entries = p.Tracks.OrderBy(t => t.Position).ToList();
+        _tracks = entries.Select(t => t.Track).ToList();
+        Tracks.Clear();
         for (var i = 0; i < _tracks.Count; i++)
         {
             var index = i;
             var t = _tracks[i];
-            Tracks.Add(new TrackRowViewModel(t, i, t.ArtistLine(), Shell.AlbumArt(t.Album.Id), () => Shell.Play(_tracks, index, Ctx, Id)));
+            Tracks.Add(new TrackRowViewModel(t, i, t.ArtistLine(), Shell.AlbumArt(t.Album.Id), () => Shell.Play(_tracks, index, Ctx, Id))
+            {
+                PlaylistId = Id,
+                PlaylistTrackId = entries[i].Id,
+            });
         }
         Relight();
         PlayerChanged();
@@ -120,6 +129,7 @@ public enum FavouritesTab { Tracks, Albums, Artists }
 /// <summary>W3 Favourites: no art header; pills Tracks / Albums / Artists with Play and Shuffle on the same row.</summary>
 public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
+    public override string Heading => "Favourites";
     public override NavSection Section => NavSection.Playlists;
     public override bool HasWash => false;
 
@@ -201,6 +211,7 @@ public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : Page
 /// </summary>
 public sealed partial class RecentlyPlayedPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
+    public override string Heading => "Recently played";
     public override NavSection Section => NavSection.Playlists;
     public override bool HasWash => false;
     public ObservableCollection<CardSection> Groups { get; } = [];
@@ -215,7 +226,10 @@ public sealed partial class RecentlyPlayedPageViewModel(ShellViewModel shell) : 
 
     private CardViewModel Card(RecentlyPlayedDto r) => r.Kind == RecentlyPlayedKind.Playlist
         ? new CardViewModel(r.Name, "Playlist", null, Shell.Mosaic(r.Artworks), () => Shell.OpenPlaylist(r.Id, r.Name))
-        : new CardViewModel(r.Name, r.Subtitle, Shell.Art(r.Artworks.FirstOrDefault()) ?? Shell.AlbumArt(r.Id, "Medium"), null, () => Shell.OpenAlbum(r.Id));
+        : new CardViewModel(r.Name, r.Subtitle, Shell.Art(r.Artworks.FirstOrDefault()) ?? Shell.AlbumArt(r.Id, "Medium"), null, () => Shell.OpenAlbum(r.Id))
+        {
+            Target = new AlbumTarget(r.Id, r.Name, [], r.Artworks.FirstOrDefault()),
+        };
 
     /// <summary>The group a play falls in, counted in local days; weeks start on Monday.</summary>
     internal static string Group(DateTime played, DateTime now)
@@ -237,6 +251,7 @@ public sealed partial class RecentlyPlayedPageViewModel(ShellViewModel shell) : 
 /// <summary>W3 Tracks: count line, "Find in tracks" (320px) beside Play and Shuffle; sort Title / Artist / Album.</summary>
 public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
+    public override string Heading => "Tracks";
     public override NavSection Section => NavSection.Playlists;
     public override bool HasWash => false;
     public override IReadOnlyList<string> SortOrders => ["Title", "Artist", "Album"];
@@ -305,6 +320,7 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
 /// <summary>W3 Artists: a 4-column grid of 64px cells; sort Name / Most albums.</summary>
 public sealed partial class ArtistsPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
+    public override string Heading => "Artists";
     public override NavSection Section => NavSection.Artists;
     public override bool HasWash => false;
     public override IReadOnlyList<string> SortOrders => ["Name", "Most albums"];
@@ -345,6 +361,7 @@ public sealed partial class ArtistsPageViewModel(ShellViewModel shell) : PageVie
 /// <summary>W3 Albums: the 6-column card grid (row gap 28) or the R32 list; sort Recently added / Title / Artist / Year.</summary>
 public sealed partial class AlbumsPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
+    public override string Heading => "Albums";
     public override NavSection Section => NavSection.Albums;
     public override bool HasWash => false;
     public override IReadOnlyList<string> SortOrders => ["Recently added", "Title", "Artist", "Year"];
@@ -377,7 +394,7 @@ public sealed partial class AlbumsPageViewModel(ShellViewModel shell) : PageView
             {
                 var album = a;
                 var sub = a.ReleaseYear > 0 ? $"{a.ArtistLine()} · {a.ReleaseYear}" : a.ArtistLine();
-                ListRows.Add(new ListRowViewModel(a.Name, sub, Shell.Art(a.Artworks), () => Shell.OpenAlbum(album.Id)));
+                ListRows.Add(new ListRowViewModel(a.Name, sub, Shell.Art(a.Artworks), () => Shell.OpenAlbum(album.Id)) { Target = ShellViewModel.AlbumTarget(a) });
             }
         else
             foreach (var r in Grid.Rows(sorted.Select(a => Shell.AlbumCard(a)), Shell.CardColumns)) GridRows.Add(r);
@@ -399,6 +416,7 @@ public sealed record DiscographySection(string Title, IReadOnlyList<CardGridRow>
 /// </summary>
 public sealed partial class DiscographyPageViewModel(ShellViewModel shell, Guid artistId, string name) : PageViewModel(shell)
 {
+    public override string Heading => "Discography";
     public override NavSection Section => NavSection.Artists;
     public override IReadOnlyList<string> SortOrders => ["Newest", "Oldest", "Title"];
     public override bool HasViewSwitch => true;
@@ -457,7 +475,7 @@ public sealed partial class DiscographyPageViewModel(ShellViewModel shell, Guid 
             var sorted = Ordered(group.Albums).ToList();
             IReadOnlyList<CardGridRow> grid = ListView ? [] : Grid.Rows(sorted.Select(a => Shell.AlbumCard(a, a.TypeAndYear())), Shell.CardColumns);
             IReadOnlyList<ListRowViewModel> list = ListView
-                ? sorted.Select(a => new ListRowViewModel(a.Name, a.TypeAndYear(), Shell.Art(a.Artworks), () => Shell.OpenAlbum(a.Id))).ToList()
+                ? sorted.Select(a => new ListRowViewModel(a.Name, a.TypeAndYear(), Shell.Art(a.Artworks), () => Shell.OpenAlbum(a.Id)) { Target = ShellViewModel.AlbumTarget(a) }).ToList()
                 : [];
             Sections.Add(new DiscographySection(group.Title, grid, list));
         }

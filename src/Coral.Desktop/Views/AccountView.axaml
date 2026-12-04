@@ -1,0 +1,54 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             x:Class="Coral.Desktop.Views.AccountView"
+             x:DataType="vm:AccountPageViewModel">
+  <!-- W5 Account: an 88px initial with the name and role, Username / Role, then Change password. -->
+  <StackPanel Classes="settings">
+    <TextBlock Classes="h1" Text="Account" Margin="0,0,0,24" />
+    <StackPanel Orientation="Horizontal" Spacing="20" Margin="0,0,0,28">
+      <Border Width="88" Height="88" CornerRadius="44" Background="{DynamicResource AvatarFill}">
+        <TextBlock Text="{Binding Initial}" Foreground="{DynamicResource AvatarText}" FontSize="36" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </Border>
+      <StackPanel VerticalAlignment="Center">
+        <TextBlock Text="{Binding Username}" FontSize="22" FontWeight="Bold" />
+        <TextBlock Text="{Binding Role}" FontSize="15" Foreground="{DynamicResource Secondary}" />
+      </StackPanel>
+    </StackPanel>
+
+    <Border Classes="setCard">
+      <StackPanel>
+        <Border Classes="setRow">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding Username}" />
+            <TextBlock Text="Username" VerticalAlignment="Center" FontWeight="SemiBold" />
+          </DockPanel>
+        </Border>
+        <Border Classes="setRule" />
+        <Border Classes="setRow">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding Role}" />
+            <TextBlock Text="Role" VerticalAlignment="Center" FontWeight="SemiBold" />
+          </DockPanel>
+        </Border>
+      </StackPanel>
+    </Border>
+
+    <TextBlock Classes="setHeader" Text="Change password" />
+    <Border Classes="setCard" Padding="16" Margin="0,0,0,8">
+      <StackPanel Spacing="12">
+        <TextBox Classes="field" PasswordChar="•" Watermark="Current password" Text="{Binding Current}" />
+        <TextBox Classes="field" PasswordChar="•" Watermark="New password" Text="{Binding New}" />
+        <TextBox Classes="field" PasswordChar="•" Watermark="Repeat new password" Text="{Binding Repeat}" />
+      </StackPanel>
+    </Border>
+    <DockPanel>
+      <Button DockPanel.Dock="Right" Classes="plain dlgButton primary" Content="Change password" Command="{Binding ChangePasswordCommand}" VerticalAlignment="Top" Margin="12,8,0,0" />
+      <TextBlock Classes="t13" Text="{Binding Footer}" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="4,0,0,0" Classes.error="{Binding FooterIsError}">
+        <TextBlock.Styles>
+          <Style Selector="TextBlock.error"><Setter Property="Foreground" Value="{DynamicResource Error}" /></Style>
+        </TextBlock.Styles>
+      </TextBlock>
+    </DockPanel>
+  </StackPanel>
+</UserControl>

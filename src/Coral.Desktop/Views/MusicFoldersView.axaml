@@ -1,0 +1,44 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.MusicFoldersView"
+             x:DataType="vm:MusicFoldersPageViewModel">
+  <!-- W5 Music folders: the folders, the add row, then "Scan all folders now". -->
+  <StackPanel Classes="settings">
+    <TextBlock Classes="h1" Text="Music folders" Margin="0,0,0,24" />
+    <Border Classes="setCard">
+      <StackPanel>
+        <ItemsControl ItemsSource="{Binding Folders}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:FolderRow">
+              <StackPanel>
+                <Border Classes="setRow" Height="56">
+                  <DockPanel>
+                    <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Folder}" Size="20" />
+                    <TextBlock DockPanel.Dock="Right" Classes="t13 dim" Text="{Binding Detail}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <TextBlock Text="{Binding Path}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  </DockPanel>
+                </Border>
+                <Border Classes="setRule" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Border Classes="setRow" Height="56" Padding="16,0,8,0">
+          <DockPanel>
+            <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Plus}" Size="20" />
+            <Button DockPanel.Dock="Right" Classes="plain smallPill" Height="40" CornerRadius="20" Padding="18,0" Content="Add" Command="{Binding AddCommand}" />
+            <TextBox Classes="bare" Watermark="/path/to/music" Text="{Binding NewPath}" />
+          </DockPanel>
+        </Border>
+      </StackPanel>
+    </Border>
+    <TextBlock Classes="t13" Text="{Binding Message}" Foreground="{DynamicResource Error}" TextWrapping="Wrap" Margin="4,-16,0,16"
+               IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <Border Classes="setCard">
+      <Button Classes="plain setRow center" Content="Scan all folders now" Command="{Binding ScanAllCommand}" />
+    </Border>
+  </StackPanel>
+</UserControl>

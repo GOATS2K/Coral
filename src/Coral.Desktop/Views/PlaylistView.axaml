@@ -31,6 +31,7 @@
               <TextBlock Text="Shuffle" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
+          <Button Classes="plain ib glass circle40 more" ToolTip.Tip="More"><c:Icon Data="{x:Static t:Icons.More}" Size="18" /></Button>
         </StackPanel>
       </StackPanel>
     </DockPanel>

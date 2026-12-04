@@ -1,3 +1,4 @@
+using Avalonia.Interactivity;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -122,6 +123,8 @@ public class Snapshots
             Snap(window, $"{t}-07-queue");
 
             await SnapLibrary(window, shell, artist, t);
+            await SnapMenus(window, shell, firstAlbum, t);
+            await SnapSettings(window, shell, t);
 
             window.OpenMiniPlayer();
             await Pump(TimeSpan.FromSeconds(1.5));
@@ -176,11 +179,10 @@ public class Snapshots
         shell.GoAlbumsCommand.Execute(null);
         await Settle(shell);
         Snap(window, $"{t}-15-albums-grid");
-        var sort = window.FindControl<Button>("SortButton")!;
-        sort.Flyout!.ShowAt(sort);
+        window.ShowSortMenu();
         await Pump(TimeSpan.FromSeconds(0.5));
         Snap(window, $"{t}-16-albums-sort-menu");
-        sort.Flyout.Hide();
+        CloseMenus(window);
         shell.CurrentPage!.ShowListCommand.Execute(null);
         await Pump(TimeSpan.FromSeconds(1.5));
         Snap(window, $"{t}-17-albums-list");
@@ -189,6 +191,150 @@ public class Snapshots
         shell.OpenDiscography(artist.Id, artist.Name);
         await Settle(shell);
         Snap(window, $"{t}-18-discography");
+    }
+
+    /// <summary>W4 menus, the toast and the artist chooser; W5 playlist dialogs (never confirmed).</summary>
+    private async Task SnapMenus(MainWindow window, ShellViewModel shell, CardViewModel firstAlbum, string t)
+    {
+        firstAlbum.OpenCommand.Execute(null);
+        await Settle(shell);
+        var row = Buttons(window, "tr").Skip(2).First();
+        var more = row.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("more"));
+        more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, more));
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-20-track-menu");
+        var addTo = window.GetVisualDescendants().OfType<MenuItem>().First(m => m.Header as string == "Add to playlist");
+        addTo.IsSubMenuOpen = true;
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-21-track-menu-add-to-playlist");
+        CloseMenus(window);
+
+        var track = ((TrackRowViewModel)row.DataContext!).Target;
+        shell.TrackMenu(track)[0].Pick!();
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-22-toast-playing-next");
+        await shell.UndoToastCommand.ExecuteAsync(null);
+
+        var album = (AlbumPageViewModel)shell.CurrentPage!;
+        var albumMenu = window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("more") && b.DataContext == album);
+        albumMenu.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, albumMenu));
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-23-album-menu");
+        CloseMenus(window);
+
+        shell.GoHomeCommand.Execute(null);
+        await Settle(shell);
+        var card = Buttons(window, "card").Skip(1).First();
+        MenuHost.Show(card, shell.MenuFor(card.DataContext)!, atPointer: false);
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-24-album-card-menu");
+        CloseMenus(window);
+
+        shell.GoArtistsCommand.Execute(null);
+        await Settle(shell);
+        var cell = Buttons(window, "cell").Skip(4).First();
+        MenuHost.Show(cell, shell.MenuFor(cell.DataContext)!, atPointer: false);
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-25-artist-menu");
+        CloseMenus(window);
+
+        shell.GoQueueCommand.Execute(null);
+        await Settle(shell);
+        if (Buttons(window, "tr").FirstOrDefault(b => b.DataContext is TrackRowViewModel { QueueId: not null }) is { } queueRow)
+        {
+            var q = queueRow.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("more"));
+            q.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, q));
+            await Pump(TimeSpan.FromSeconds(0.6));
+            Snap(window, $"{t}-26-queue-menu");
+            CloseMenus(window);
+        }
+
+        // The album artist chooser: an album with two or more album artists.
+        var albums = await shell.Api!.AllAlbums();
+        if (albums.FirstOrDefault(a => a.Artists.Count >= 2 && a.Type != AlbumType.Compilation) is { } duo)
+        {
+            shell.OpenAlbum(duo.Id);
+            await Settle(shell);
+            ((AlbumPageViewModel)shell.CurrentPage!).OpenArtistCommand.Execute(null);
+            await Pump(TimeSpan.FromSeconds(0.6));
+            Snap(window, $"{t}-27-artist-chooser");
+            shell.CloseModalCommand.Execute(null);
+        }
+
+        if (shell.Playlists.FirstOrDefault() is { } playlist)
+        {
+            shell.OpenSidebarPlaylistCommand.Execute(playlist);
+            await Settle(shell);
+            var header = window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("more") && b.DataContext is PlaylistPageViewModel);
+            header.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, header));
+            await Pump(TimeSpan.FromSeconds(0.6));
+            Snap(window, $"{t}-28-playlist-menu");
+            CloseMenus(window);
+
+            var menu = shell.PlaylistMenu(new PlaylistTarget(playlist.Playlist.Id, playlist.Name));
+            menu[0].Pick!(); // Rename
+            await Pump(TimeSpan.FromSeconds(1.5), () => shell.Modal is not null);
+            await Pump(TimeSpan.FromSeconds(1));
+            Snap(window, $"{t}-30-rename-playlist");
+            shell.CloseModalCommand.Execute(null);
+            menu[^1].Pick!(); // Delete: the confirmation only
+            await Pump(TimeSpan.FromSeconds(0.6));
+            Snap(window, $"{t}-31-delete-playlist");
+            shell.CloseModalCommand.Execute(null);
+        }
+
+        shell.GoPlaylistsCommand.Execute(null);
+        await Settle(shell);
+        shell.NewPlaylistCommand.Execute(null);
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-29-new-playlist");
+        shell.CloseModalCommand.Execute(null);
+        await Pump(TimeSpan.FromSeconds(0.3));
+    }
+
+    /// <summary>
+    /// W5 Settings and its pages, and the Playlists sort menu. Looks only: nothing here changes the server
+    /// (Sound analysis' − and + write the shared config, so they're never pressed).
+    /// </summary>
+    private async Task SnapSettings(MainWindow window, ShellViewModel shell, string t)
+    {
+        shell.GoPlaylistsCommand.Execute(null);
+        await Settle(shell);
+        window.ShowSortMenu();
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-40-playlists-sort");
+        CloseMenus(window);
+
+        shell.GoSettingsCommand.Execute(null);
+        await Settle(shell);
+        Snap(window, $"{t}-41-settings");
+        window.GetVisualDescendants().OfType<SettingsView>().First().ShowQualityMenu();
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-42-streaming-quality");
+        CloseMenus(window);
+
+        shell.Navigate(new AccountPageViewModel(shell));
+        await Settle(shell);
+        Snap(window, $"{t}-43-account");
+        shell.Navigate(new SessionsPageViewModel(shell));
+        await Settle(shell);
+        Snap(window, $"{t}-44-sessions");
+        shell.Navigate(new MusicFoldersPageViewModel(shell));
+        await Settle(shell);
+        Snap(window, $"{t}-45-music-folders");
+        shell.Navigate(new SoundAnalysisPageViewModel(shell));
+        await Settle(shell);
+        Snap(window, $"{t}-46-sound-analysis");
+    }
+
+    private static IEnumerable<Button> Buttons(Window w, string cls) =>
+        w.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains(cls) && b.IsEffectivelyVisible);
+
+    private static void CloseMenus(Window w)
+    {
+        foreach (var m in w.GetVisualDescendants().OfType<ContextMenu>().ToList()) m.Close();
+        foreach (var layer in w.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.OverlayLayer>())
+        foreach (var m in layer.GetVisualDescendants().OfType<ContextMenu>().ToList()) m.Close();
     }
 
     private static MiniPlayerWindow? MiniOf(MainWindow w) =>

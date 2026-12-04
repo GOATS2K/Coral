@@ -23,7 +23,8 @@ public partial class App : Application
             ShellViewModel? shell = null;
             _engine = new MpvEngine();
             var player = new Player(_engine, () => shell?.Api);
-            shell = new ShellViewModel(player, new SessionStore(), lighting);
+            shell = new ShellViewModel(player, new SessionStore(), lighting, new PreferencesStore());
+            shell.ApplyAppearance(shell.Prefs.Appearance);
             var main = new MainWindow { DataContext = shell };
             desktop.MainWindow = main;
             desktop.ShutdownRequested += (_, _) => _engine?.Dispose();

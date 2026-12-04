@@ -4,7 +4,7 @@ using Coral.Desktop.Api;
 
 namespace Coral.Desktop.ViewModels;
 
-public enum NavSection { None, Home, Artists, Albums, Playlists }
+public enum NavSection { None, Home, Artists, Albums, Playlists, Settings }
 
 /// <summary>A row of the top bar's sort menu (iOS R32 glass menu): a label, ticked when it's the current order.</summary>
 public sealed partial class SortChoice(string label, bool selected, Action pick)
@@ -14,6 +14,12 @@ public sealed partial class SortChoice(string label, bool selected, Action pick)
 
     [RelayCommand]
     private void Pick() => pick();
+}
+
+/// <summary>The skeleton's row bars: varied widths, like titles.</summary>
+public static class PageSkeleton
+{
+    public static IReadOnlyList<double> Rows { get; } = [200, 253, 306, 359, 232, 285, 338, 211];
 }
 
 /// <summary>A page in the content area. Loaded once when first shown; kept in the back/forward history.</summary>
@@ -40,6 +46,9 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     /// <summary>Whether the top bar shows the grid/list switch.</summary>
     public virtual bool HasViewSwitch => false;
 
+    /// <summary>Whether the top bar shows the "New playlist" pill (W5, Playlists).</summary>
+    public virtual bool HasNewPlaylist => false;
+
     [ObservableProperty] private string? _sort;
     [ObservableProperty] private bool _listView;
 
@@ -65,33 +74,89 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     {
     }
 
+    // MARK: Loading and errors (W6)
+
     [ObservableProperty] private bool _isLoading;
-    [ObservableProperty] private string? _error;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowContent))] private string? _error;
+
+    /// <summary>Still loading after 300ms (a faster load shows nothing): the spinner or the skeleton.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowContent), nameof(ShowSkeleton), nameof(ShowSpinner))]
+    private bool _showLoading;
+
+    /// <summary>Try again is running: the pill reads "Trying…".</summary>
+    [ObservableProperty] private bool _retrying;
+
+    /// <summary>The h1 the loading and error states keep (empty for pages titled by what they show).</summary>
+    public virtual string Heading => "";
+
+    /// <summary>Album, artist and playlist load behind a skeleton of their header and rows.</summary>
+    public virtual bool HasSkeleton => false;
+
+    /// <summary>The line beside the spinner (Home: "Loading your library…"); null shows no spinner.</summary>
+    public virtual string? LoadingText => null;
+
+    public bool ShowContent => !ShowLoading && Error is null;
+    public bool ShowSkeleton => ShowLoading && HasSkeleton;
+    public bool ShowSpinner => ShowLoading && !HasSkeleton && LoadingText is not null;
 
     private bool _loaded;
+    private bool _everLoaded;
 
     public async Task EnsureLoaded()
     {
         if (_loaded) return;
         _loaded = true;
         IsLoading = true;
-        Error = null;
+        _ = RevealLoading();
         try
         {
             await Load();
+            _everLoaded = true;
+            Error = null;
         }
         catch (CoralApiException e)
         {
-            Error = e.Message;
             _loaded = false;
+            // A page that's showing keeps what it has; the failure goes to the shell (the offline card).
+            if (_everLoaded) Shell.Failed(e);
+            else Error = e.Unreachable ? "Couldn’t reach the server." : e.Message;
         }
         finally
         {
             IsLoading = false;
+            ShowLoading = false;
+        }
+    }
+
+    private async Task RevealLoading()
+    {
+        await Task.Delay(300);
+        // Try again keeps the error showing ("Trying…") rather than switching to the spinner.
+        if (IsLoading && !_everLoaded && Error is null) ShowLoading = true;
+    }
+
+    [RelayCommand]
+    private async Task TryAgain()
+    {
+        Retrying = true;
+        try
+        {
+            await Reload();
+        }
+        finally
+        {
+            Retrying = false;
         }
     }
 
     protected abstract Task Load();
+
+    /// <summary>Loads again (Try again, a playlist that changed).</summary>
+    public Task Reload()
+    {
+        _loaded = false;
+        return EnsureLoaded();
+    }
 
     /// <summary>The page's cover became known after loading: relight its Wash if it's still on screen.</summary>
     protected void Relight()

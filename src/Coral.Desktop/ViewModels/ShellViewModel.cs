@@ -22,13 +22,26 @@ public sealed partial class SidebarPlaylist(PlaylistSummaryDto playlist, IReadOn
 public sealed partial class ShellViewModel : ObservableObject
 {
     private readonly SessionStore _sessions;
+    private readonly PreferencesStore? _preferences;
+
+    /// <summary>Server address, appearance and streaming quality (W5); saved apart from the session.</summary>
+    public Preferences Prefs { get; private set; }
+
+    public void SavePrefs(Preferences prefs)
+    {
+        Prefs = prefs;
+        _preferences?.Save(prefs);
+    }
     private readonly List<PageViewModel> _history = [];
     private int _at = -1;
 
-    public ShellViewModel(Player player, SessionStore sessions, Lighting? lighting)
+    public ShellViewModel(Player player, SessionStore sessions, Lighting? lighting, PreferencesStore? preferences = null)
     {
         Player = player;
         _sessions = sessions;
+        _preferences = preferences;
+        Prefs = preferences?.Load() ?? new Preferences();
+        Player.Bitrate = Prefs.Bitrate;
         Lighting = lighting;
         NowPlaying = new NowPlayingViewModel(this);
         SignIn = new SignInViewModel(this);
@@ -59,6 +72,8 @@ public sealed partial class ShellViewModel : ObservableObject
             Open(server, saved);
             return;
         }
+        // Signed out before: the sign-in form keeps the server (W5), and nothing signs in on its own.
+        if (Prefs.Server is { } last) SignIn.Server = last;
 #if DEBUG
         if (Environment.GetEnvironmentVariable("CORAL_DEV_SERVER") is { Length: > 0 } dev)
         {
@@ -75,6 +90,7 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         var session = new StoredSession(typedServer, login.User.Username, login.DeviceId, login.AccessToken ?? "", login.RefreshToken);
         _sessions.Save(session);
+        SavePrefs(Prefs with { Server = typedServer });
         Open(server, session);
     }
 
@@ -90,9 +106,25 @@ public sealed partial class ShellViewModel : ObservableObject
         _ = LoadSidebar();
     }
 
+    /// <summary>W5 Sign out: ends this device's session on the server, then shows the sign-in screen and stays there.</summary>
+    [RelayCommand]
+    private async Task SignOutHere()
+    {
+        if (Api is { } api)
+        {
+            try { await api.Logout(); }
+            catch (CoralApiException e) { Console.Error.WriteLine($"[Coral] logout: {e.Message}"); }
+        }
+        SignOut();
+    }
+
     public void SignOut()
     {
         _sessions.Save(null);
+        SignIn.Password = "";
+        Modal = null;
+        Toast = null;
+        Offline = false;
         Player.SetPaused(true);
         Api = null;
         CurrentPage = null;
@@ -214,10 +246,12 @@ public sealed partial class ShellViewModel : ObservableObject
     public Uri? Art(ArtworkDto? artwork, bool large = false) => Api?.Resolve(large ? artwork?.Original : artwork?.Medium);
 
     public CardViewModel AlbumCard(SimpleAlbumDto a, string? subtitle = null) =>
-        new(a.Name, subtitle ?? a.ArtistLine(), Art(a.Artworks), null, () => OpenAlbum(a.Id));
+        new(a.Name, subtitle ?? a.ArtistLine(), Art(a.Artworks), null, () => OpenAlbum(a.Id)) { Target = AlbumTarget(a) };
+
+    public static AlbumTarget AlbumTarget(SimpleAlbumDto a) => new(a.Id, a.Name, a.Artists, a.Artworks);
 
     public ArtistCellViewModel ArtistCell(SimpleArtistDto a, IReadOnlyDictionary<Guid, int> albumCounts) =>
-        new(a.Name, albumCounts.GetValueOrDefault(a.Id), () => OpenArtist(a.Id, a.Name));
+        new(a.Name, albumCounts.GetValueOrDefault(a.Id), () => OpenArtist(a.Id, a.Name)) { Id = a.Id };
 
     // MARK: Player
 

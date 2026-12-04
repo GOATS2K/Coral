@@ -42,6 +42,11 @@ public sealed partial class ToastViewModel(Uri? cover, string text, Func<Task>? 
     public string Text { get; } = text;
     public bool HasUndo => undo is not null;
     internal Func<Task>? UndoAction => undo;
+    /// <summary>Offline toasts: the cloud-slash glyph in place of the cover, and a second line.</summary>
+    public string? Icon { get; init; }
+    public bool HasIcon => Icon is not null;
+    public string? Detail { get; init; }
+    public bool HasDetail => Detail is not null;
 }
 
 /// <summary>A name in the album artist chooser (60px row: person tile, name 17, chevron).</summary>

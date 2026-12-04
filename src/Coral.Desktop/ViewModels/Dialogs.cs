@@ -64,7 +64,14 @@ public sealed partial class ShellViewModel
 {
     /// <summary>Playlists' "New playlist" pill: create, then open the new playlist.</summary>
     [RelayCommand]
-    private void NewPlaylist() =>
+    private void NewPlaylist()
+    {
+        // Offline: greyed at .4, and a click says why.
+        if (Offline)
+        {
+            ShowOfflineNewPlaylist();
+            return;
+        }
         Modal = new PlaylistNameDialog("New playlist", "Create", "", null, async name =>
         {
             var p = await Api!.CreatePlaylist(name, null);
@@ -72,11 +79,17 @@ public sealed partial class ShellViewModel
             await LoadSidebar();
             OpenPlaylist(p.Id, p.Name);
         });
+    }
 
     /// <summary>Add to playlist › New playlist: the tracks go into it and the toast says so.</summary>
     private async Task NewPlaylistWith(Func<Task<IReadOnlyList<SimpleTrackDto>>> tracks)
     {
         await Task.CompletedTask;
+        if (Offline)
+        {
+            ShowOfflineNewPlaylist();
+            return;
+        }
         Modal = new PlaylistNameDialog("New playlist", "Create", "", null, async name =>
         {
             var list = await tracks();

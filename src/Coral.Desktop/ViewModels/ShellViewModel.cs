@@ -53,6 +53,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Downloads = downloads ?? new DownloadStore(() => Api, scratch, scratch);
         DownloadStore.Current = Downloads;
         Player.LocalFile = Downloads.Local;
+        DownloadMarks.Blocked = ShowNotDownloaded;
         // R83: a filtered screen picks up music as it lands on (or leaves) this computer.
         var local = -1;
         Downloads.PropertyChanged += (_, e) =>

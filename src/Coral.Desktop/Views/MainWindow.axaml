@@ -220,7 +220,8 @@
                   </Button>
                 </StackPanel>
               </Border>
-              <Button Classes="plain pill" Height="36" Padding="14,0,18,0" Command="{Binding NewPlaylistCommand}" IsVisible="{Binding CurrentPage.HasNewPlaylist, FallbackValue=False}">
+              <Button Classes="plain pill" Height="36" Padding="14,0,18,0" Command="{Binding NewPlaylistCommand}" IsVisible="{Binding CurrentPage.HasNewPlaylist, FallbackValue=False}"
+                      Opacity="{Binding Offline, Converter={x:Static c:Converters.DimWhen}}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <c:Icon Data="{x:Static t:Icons.Plus}" Size="18" StrokeWidth="2" />
                   <TextBlock Text="New playlist" VerticalAlignment="Center" />
@@ -235,8 +236,14 @@
         <Border Name="ToastPill" Classes="toast" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,20"
                 IsVisible="{Binding Toast, Converter={x:Static ObjectConverters.IsNotNull}}">
           <StackPanel Orientation="Horizontal" Spacing="12">
-            <c:Cover Width="30" Height="30" Radius="5" Source="{Binding Toast.Cover, FallbackValue={x:Null}}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" />
-            <TextBlock Text="{Binding Toast.Text, FallbackValue=''}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,4,0" />
+            <c:Cover Width="30" Height="30" Radius="5" Source="{Binding Toast.Cover, FallbackValue={x:Null}}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}"
+                     IsVisible="{Binding !Toast.HasIcon, FallbackValue=True}" />
+            <c:Icon Data="{Binding Toast.Icon, FallbackValue={x:Null}}" Size="20" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center"
+                    IsVisible="{Binding Toast.HasIcon, FallbackValue=False}" />
+            <StackPanel VerticalAlignment="Center" Margin="0,0,4,0">
+              <TextBlock Text="{Binding Toast.Text, FallbackValue=''}" FontSize="15" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Toast.Detail, FallbackValue=''}" FontSize="13" Foreground="{DynamicResource Secondary}" IsVisible="{Binding Toast.HasDetail, FallbackValue=False}" />
+            </StackPanel>
             <Button Classes="plain undo" Content="Undo" Command="{Binding UndoToastCommand}" IsVisible="{Binding Toast.HasUndo, FallbackValue=False}" />
           </StackPanel>
         </Border>

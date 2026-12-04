@@ -406,11 +406,6 @@
     <Setter Property="Background" Value="{DynamicResource Error}" />
     <Setter Property="Foreground" Value="{DynamicResource OnError}" />
   </Style>
-  <Style Selector="Button.dlgButton.primary:disabled">
-    <Setter Property="Background" Value="{DynamicResource Pill}" />
-    <Setter Property="Foreground" Value="{DynamicResource DisabledText}" />
-    <Setter Property="Opacity" Value="1" />
-  </Style>
   <Style Selector="Button:focus-visible /template/ Border#PART_Border">
     <Setter Property="BorderThickness" Value="2" />
     <Setter Property="BorderBrush" Value="{DynamicResource Text}" />
@@ -581,10 +576,6 @@
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Background" Value="{DynamicResource Pill}" />
     <Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-  <Style Selector="Button.smallPill:disabled">
-    <Setter Property="Foreground" Value="{DynamicResource DisabledText}" />
-    <Setter Property="Opacity" Value="1" />
   </Style>
   <!-- A borderless field inside a card row (the folders' add row). -->
   <Style Selector="TextBox.bare">

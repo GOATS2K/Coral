@@ -15,7 +15,8 @@
       </ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate DataType="vm:LibraryCard">
-          <Button Classes="plain" Command="{Binding OpenCommand}" Margin="0,0,16,0" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+          <Button Classes="plain" Command="{Binding OpenCommand}" Margin="0,0,16,0" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                  Opacity="{Binding Dimmed, Converter={x:Static c:Converters.DimWhen}}">
           <Border Height="80" CornerRadius="12" Background="{DynamicResource Tile}" BorderBrush="{DynamicResource Hairline}" BorderThickness="1" Padding="16,0">
             <DockPanel>
               <Border DockPanel.Dock="Left" Width="48" Height="48" CornerRadius="10" Background="{DynamicResource Pill}" Classes.accent="{Binding Accent}">
@@ -39,7 +40,8 @@
     <TextBlock Classes="h2" Text="Your playlists" Margin="0,0,0,16" />
     <!-- W6: none yet. -->
     <StackPanel IsVisible="{Binding NoPlaylists}">
-      <Button Classes="plain" Padding="4" CornerRadius="10" HorizontalAlignment="Left" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).NewPlaylistCommand}">
+      <Button Classes="plain" Padding="4" CornerRadius="10" HorizontalAlignment="Left" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).NewPlaylistCommand}"
+              Opacity="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Offline, Converter={x:Static c:Converters.DimWhen}, FallbackValue=1}">
         <StackPanel Orientation="Horizontal" Spacing="16">
           <Border Width="56" Height="56" CornerRadius="8" Background="{DynamicResource Tile}">
             <c:Icon Data="{x:Static t:Icons.Plus}" Size="22" />

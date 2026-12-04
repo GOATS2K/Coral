@@ -83,11 +83,7 @@
               <Setter Property="Background" Value="{DynamicResource SignIn.AccentFill}" />
               <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
             </Style>
-            <Style Selector="Button:disabled">
-              <Setter Property="Opacity" Value="1" />
-              <Setter Property="Background" Value="{DynamicResource Pill}" />
-              <Setter Property="Foreground" Value="{DynamicResource DisabledText}" />
-            </Style>
+            <!-- Disabled: the one .4 opacity (shared offline rulings), from Button.plain:disabled. -->
           </Button.Styles>
           Sign in
         </Button>

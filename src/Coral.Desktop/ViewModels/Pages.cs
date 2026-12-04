@@ -110,7 +110,10 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         _details = DetailsLine(album);
         if (Shell.HasDownloads)
         {
-            Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Album, Id, () => Shell.DownloadAlbum(album), () => Ordered);
+            Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Album, Id, () => Shell.DownloadAlbum(album), () => Ordered)
+            {
+                OfflineClick = Shell.ShowOfflineDownload,
+            };
             Download.Changed += () => OnPropertyChanged(nameof(Details));
             OnPropertyChanged(nameof(Download));
         }
@@ -199,9 +202,18 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
 
     private void PlayAt(int i) => Shell.Play(Ordered, i, Ctx);
 
+    /// <summary>Offline with nothing here downloaded: Play and Shuffle (dimmed) say so instead.</summary>
+    private bool NothingToPlay()
+    {
+        if (Download is not { CanPlay: false }) return false;
+        Shell.ShowNothingDownloaded();
+        return true;
+    }
+
     [RelayCommand]
     private void PlayOrPause()
     {
+        if (NothingToPlay()) return;
         if (IsContext) Shell.Player.Toggle();
         else
         {
@@ -211,7 +223,10 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
     }
 
     [RelayCommand]
-    private void ShufflePlay() => Shell.Player.ShufflePlay(Ordered.Select(t => new QueueItem(t, null)).ToList(), Ctx);
+    private void ShufflePlay()
+    {
+        if (!NothingToPlay()) Shell.Player.ShufflePlay(Ordered.Select(t => new QueueItem(t, null)).ToList(), Ctx);
+    }
 
     [RelayCommand]
     private async Task ToggleFavorite()
@@ -324,15 +339,23 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
 
 // MARK: Playlists
 
-public sealed partial class LibraryCard(string title, string? detail, string icon, bool accent, Action open)
+public sealed partial class LibraryCard(string title, string? detail, string icon, bool accent, Action open) : ObservableObject
 {
     public string Title { get; } = title;
     public string? Detail { get; } = detail;
     public string Icon { get; } = icon;
     public bool Accent { get; } = accent;
 
+    /// <summary>Offline, none of its tracks downloaded (Recently played, Tracks): .4, and a click says why.</summary>
+    [ObservableProperty] private bool _dimmed;
+    public Action? Blocked { get; init; }
+
     [RelayCommand]
-    private void Open() => open();
+    private void Open()
+    {
+        if (Dimmed && Blocked is not null) Blocked();
+        else open();
+    }
 }
 
 /// <summary>W1 Playlists: Favourites / Recently played / Tracks cards, then Your playlists.</summary>
@@ -380,11 +403,30 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
         Library.Add(new LibraryCard("Favourites",
             $"{ModelExtensions.Count(s.Tracks, "track")} · {ModelExtensions.Count(s.Albums, "album")} · {ModelExtensions.Count(s.Artists, "artist")}",
             Theme.Icons.Heart, true, () => Shell.GoFavouritesCommand.Execute(null)));
-        Library.Add(new LibraryCard("Recently played", null, Theme.Icons.Clock, false, () => Shell.GoRecentlyPlayedCommand.Execute(null)));
+        _recent = new LibraryCard("Recently played", null, Theme.Icons.Clock, false, () => Shell.GoRecentlyPlayedCommand.Execute(null))
+        {
+            Blocked = Shell.ShowNothingDownloaded,
+        };
+        Library.Add(_recent);
         int? total = null;
         try { total = (await tracks).TotalTracks; }
         catch (CoralApiException) { }
-        Library.Add(new LibraryCard("Tracks", total is { } n ? ModelExtensions.Count(n, "track") : null, Theme.Icons.Note, false, () => Shell.GoTracksCommand.Execute(null)));
+        _tracksCard = new LibraryCard("Tracks", total is { } n ? ModelExtensions.Count(n, "track") : null, Theme.Icons.Note, false, () => Shell.GoTracksCommand.Execute(null))
+        {
+            Blocked = Shell.ShowNothingDownloaded,
+        };
+        Library.Add(_tracksCard);
+        try { _recentPlays = await Api.RecentlyPlayed(100); }
+        catch (CoralApiException) { _recentPlays = null; }
+        if (!_hooked)
+        {
+            _hooked = true;
+            Shell.Downloads.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(Services.DownloadStore.Offline) or nameof(Services.DownloadStore.Version)) DimLibrary();
+            };
+        }
+        DimLibrary();
         _playlists = playlists.Result;
         NoPlaylists = _playlists.Count == 0;
         Resort();
@@ -392,6 +434,26 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
 
     /// <summary>W6: none yet: a "New playlist" row and how else to make one.</summary>
     [ObservableProperty] private bool _noPlaylists;
+
+    private LibraryCard? _recent, _tracksCard;
+    private IReadOnlyList<RecentlyPlayedDto>? _recentPlays;
+    private bool _hooked;
+
+    /// <summary>
+    /// Offline (shared rulings): Favourites, Recently played and Tracks stay listed; Recently played and Tracks grey
+    /// out when none of their tracks is downloaded. Unknown recents (never cached) count as nothing downloaded only
+    /// when nothing at all is.
+    /// </summary>
+    private void DimLibrary()
+    {
+        var store = Shell.Downloads;
+        var anyLocal = store.LocalTracks().Any();
+        if (_tracksCard is not null) _tracksCard.Dimmed = store.Offline && !anyLocal;
+        if (_recent is not null)
+            _recent.Dimmed = store.Offline && (_recentPlays is { } plays
+                ? !plays.Any(r => store.HasLocal(r.Kind == RecentlyPlayedKind.Playlist ? Services.DownloadScope.Playlist : Services.DownloadScope.Album, r.Id))
+                : !anyLocal);
+    }
 }
 
 // MARK: Search

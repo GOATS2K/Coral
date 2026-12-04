@@ -62,7 +62,7 @@ public class OfflineViewTests
 
         var pills = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("pill")).ToList();
         Assert.Equal(2, pills.Count);
-        Assert.All(pills, b => Assert.True(b.IsEffectivelyEnabled));
+        Assert.All(pills, b => Assert.Equal(1.0, b.Opacity));
         window.Close();
     }
 
@@ -95,13 +95,14 @@ public class OfflineViewTests
         shell.Offline = true;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal("2021 · 0 of 2 tracks downloaded", details.Text);
-        Assert.All(pills, b => Assert.False(b.IsEffectivelyEnabled));
+        // Greyed at .4 but still clickable: a click says nothing here is downloaded (shared offline rulings).
+        Assert.All(pills, b => Assert.Equal(0.4, b.Opacity));
         Assert.All(rows, r => Assert.Equal(0.4, r.Opacity));
 
         shell.Offline = false;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal("2021 · 2 tracks · 7 min", details.Text);
-        Assert.All(pills, b => Assert.True(b.IsEffectivelyEnabled));
+        Assert.All(pills, b => Assert.Equal(1.0, b.Opacity));
         Assert.All(rows, r => Assert.Equal(1.0, r.Opacity));
         window.Close();
     }

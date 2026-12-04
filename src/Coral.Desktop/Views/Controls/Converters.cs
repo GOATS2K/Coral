@@ -32,6 +32,9 @@ public static class Converters
     /// <summary>W7: server-only actions dim to .4 offline.</summary>
     public static readonly IValueConverter DimWhen = new FuncValueConverter<bool, double>(b => b ? 0.4 : 1.0);
 
+    /// <summary>The other way round: .4 unless it can be used (Play/Shuffle offline with nothing downloaded).</summary>
+    public static readonly IValueConverter DimUnless = new FuncValueConverter<bool, double>(b => b ? 1.0 : 0.4);
+
     public static readonly IMultiValueConverter Dim = new FuncMultiValueConverter<object?, double>(values =>
     {
         var v = values.ToList();

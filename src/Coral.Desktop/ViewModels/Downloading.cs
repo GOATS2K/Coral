@@ -20,6 +20,9 @@ public static class DownloadMarks
         _ => null,
     };
 
+    /// <summary>A greyed item was clicked offline: the shell says why (the toast). Set by the shell.</summary>
+    public static Action<MenuTarget>? Blocked { get; set; }
+
     /// <summary>Offline and nothing of it on disk: greyed at .4, won't play, still opens.</summary>
     public static bool Missing(this DownloadStore store, MenuTarget? target) =>
         store.Offline && Of(target) is { } r && !store.HasLocal(r.Scope, r.Id);
@@ -182,6 +185,26 @@ public sealed partial class ShellViewModel
         }
     }
 
+    // MARK: Offline toasts (shared offline rulings, README 77ee02c)
+
+    private const string BackOnline = "It’ll play when you’re back online.";
+
+    private void OfflineToast(string title, string detail) =>
+        ShowToast(new ToastViewModel(null, title, null) { Icon = Theme.Icons.CloudOff, Detail = detail });
+
+    /// <summary>A greyed track, album, playlist or artist was clicked offline.</summary>
+    public void ShowNotDownloaded(MenuTarget target) =>
+        OfflineToast(target is TrackTarget t ? $"{t.Track.Title} isn’t downloaded" : "Nothing here is downloaded", BackOnline);
+
+    /// <summary>Play or Shuffle on a page with nothing on this computer.</summary>
+    public void ShowNothingDownloaded() => OfflineToast("Nothing here is downloaded", BackOnline);
+
+    /// <summary>New playlist while offline.</summary>
+    public void ShowOfflineNewPlaylist() => OfflineToast("You’re offline", "You can make playlists when you’re back online.");
+
+    /// <summary>The download circle (or a menu's Download) while offline.</summary>
+    public void ShowOfflineDownload() => OfflineToast("You’re offline", "You can download music when you’re back online.");
+
     public void DownloadAlbum(AlbumDto album) =>
         StartDownload(DownloadScope.Album, album.Id, album.Name, AlbumKind(album.Type), [album.Id], SortedAlbumTracks(album));
 
@@ -215,6 +238,11 @@ public sealed partial class ShellViewModel
             });
         return new MenuEntry("Download", Theme.Icons.Download, () => _ = Guarded(async () =>
         {
+            if (Offline)
+            {
+                ShowOfflineDownload();
+                return;
+            }
             switch (target)
             {
                 case TrackTarget t: DownloadTrack(t.Track); break;
@@ -237,6 +265,9 @@ public sealed partial class PageDownload : ObservableObject
     private readonly Guid _id;
     private readonly Action _start;
     private readonly Func<IReadOnlyList<SimpleTrackDto>> _tracks;
+
+    /// <summary>Clicked while offline (the circle needs the server).</summary>
+    public Action? OfflineClick { get; init; }
 
     public PageDownload(DownloadStore store, DownloadScope scope, Guid id, Action start, Func<IReadOnlyList<SimpleTrackDto>> tracks)
     {
@@ -274,7 +305,11 @@ public sealed partial class PageDownload : ObservableObject
     [RelayCommand]
     private void Click()
     {
-        if (Offline) return;
+        if (Offline)
+        {
+            OfflineClick?.Invoke();
+            return;
+        }
         switch (State)
         {
             case DownloadState.None: _start(); break;

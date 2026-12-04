@@ -100,6 +100,11 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/music-folders`.
     /// - Remark: Generated from `#/paths//api/music-folders/get(GetMusicFolders)`.
     func getMusicFolders(_ input: Operations.GetMusicFolders.Input) async throws -> Operations.GetMusicFolders.Output
+    /// Adds a music folder and starts scanning it.
+    ///
+    /// - Remark: HTTP `POST /api/music-folders`.
+    /// - Remark: Generated from `#/paths//api/music-folders/post(AddMusicFolder)`.
+    func addMusicFolder(_ input: Operations.AddMusicFolder.Input) async throws -> Operations.AddMusicFolder.Output
     /// - Remark: HTTP `GET /api/Onboarding/system-info`.
     /// - Remark: Generated from `#/paths//api/Onboarding/system-info/get(GetSystemInfo)`.
     func getSystemInfo(_ input: Operations.GetSystemInfo.Input) async throws -> Operations.GetSystemInfo.Output
@@ -372,6 +377,19 @@ extension APIProtocol {
     /// - Remark: Generated from `#/paths//api/music-folders/get(GetMusicFolders)`.
     internal func getMusicFolders(headers: Operations.GetMusicFolders.Input.Headers = .init()) async throws -> Operations.GetMusicFolders.Output {
         try await getMusicFolders(Operations.GetMusicFolders.Input(headers: headers))
+    }
+    /// Adds a music folder and starts scanning it.
+    ///
+    /// - Remark: HTTP `POST /api/music-folders`.
+    /// - Remark: Generated from `#/paths//api/music-folders/post(AddMusicFolder)`.
+    internal func addMusicFolder(
+        headers: Operations.AddMusicFolder.Input.Headers = .init(),
+        body: Operations.AddMusicFolder.Input.Body
+    ) async throws -> Operations.AddMusicFolder.Output {
+        try await addMusicFolder(Operations.AddMusicFolder.Input(
+            headers: headers,
+            body: body
+        ))
     }
     /// - Remark: HTTP `GET /api/Onboarding/system-info`.
     /// - Remark: Generated from `#/paths//api/Onboarding/system-info/get(GetSystemInfo)`.

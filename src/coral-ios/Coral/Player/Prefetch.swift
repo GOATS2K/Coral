@@ -20,9 +20,10 @@ final class Prefetch {
         return running[id] == nil && FileManager.default.fileExists(atPath: f.path) ? f : nil
     }
 
-    /// Keep exactly these songs: start what's missing, cancel and delete the rest.
-    func keep(_ wanted: [(id: String, url: () async -> URL?)]) {
-        let ids = Set(wanted.map(\.id))
+    /// Keep exactly these tracks: start what's missing, cancel and delete the rest. `playing` is never deleted:
+    /// mpv may be opening its file right now (deleting it made the track fail with "loading failed").
+    func keep(_ wanted: [(id: String, url: () async -> URL?)], playing: String? = nil) {
+        let ids = Set(wanted.map(\.id) + [playing].compactMap { $0 })
         for (id, t) in running where !ids.contains(id) { t.cancel(); running[id] = nil }
         for name in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where !ids.contains(name) {
             try? FileManager.default.removeItem(at: file(name))

@@ -233,6 +233,7 @@ final class Downloads {
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             guard code == 200 else {
                 console("\(e.track.title): HTTP \(code)")
+                PlayLog.add("download \(e.track.id) “\(e.track.title)” from \(PlayLog.strip(url)): HTTP \(code)")
                 // An expired link, or a job the server forgot: plan again.
                 if code == 403 || code == 404 || code == 410 { await createJob(itemId) } else { mark(itemId, track, error: "HTTP \(code)") }
                 written[track] = nil

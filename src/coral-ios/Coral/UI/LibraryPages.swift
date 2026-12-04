@@ -869,6 +869,14 @@ struct PagePill: ViewModifier {
     static func fill(_ light: Bool) -> Color {
         light ? Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255).opacity(0.07) : Color.white.opacity(0.13)
     }
+    /// R20Settings' Done and R36QueueLight's Shuffle/Clear: white .13 on dark, ink .091 on light.
+    static func glass(_ light: Bool) -> Color {
+        light ? Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255).opacity(0.091) : Color.white.opacity(0.13)
+    }
+    /// Their lit edge: white .18 on dark, white .8 on light.
+    static func glassEdge(_ light: Bool) -> LinearGradient {
+        LinearGradient(colors: [Color.white.opacity(light ? 0.8 : 0.18), .clear], startPoint: .top, endPoint: .center)
+    }
     /// The lit top edge.
     static func sheen(_ light: Bool, hidden: Bool = false) -> LinearGradient {
         LinearGradient(colors: [Color.white.opacity(hidden ? 0 : light ? 0.6 : 0.18), .clear], startPoint: .top, endPoint: .center)

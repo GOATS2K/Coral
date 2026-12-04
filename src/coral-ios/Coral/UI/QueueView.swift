@@ -18,17 +18,23 @@ struct QueueView: View {
                 Wash(colors: accent.colors, glow: app.api?.url(player.current?.artwork?.medium),
                      height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
                     .ignoresSafeArea()
-                Mosaic(artworks: player.queue.map(\.artwork)).frame(width: w, height: w).clipped()
+                Mosaic(artworks: mine.map(\.element.artwork)).frame(width: w, height: w).clipped()
                     .overlay(Theme.ground.opacity(dim))
                     .ignoresSafeArea(edges: .top)
                 List {
                     Color.clear.frame(height: w).listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                         .accessibilityHidden(true)
                     header.listRowBackground(PanelGlass()).listRowSeparator(.hidden)
-                    ForEach(Array(player.queue.enumerated()), id: \.element.id) { i, q in
-                        row(i, q).listRowBackground(PanelGlass()).listRowSeparator(.hidden)
+                    // The user's queue; autoplayed tracks (R56) live in More like this below.
+                    ForEach(Array(mine.enumerated()), id: \.element.element.id) { n, e in
+                        row(e.offset, n, e.element).listRowBackground(PanelGlass()).listRowSeparator(.hidden)
                     }
                     .onMove { player.move(fromOffsets: $0, toOffset: $1) }
+                    // R56QueueAutoplay: More like this with its ∞ switch; no handles, swipe skips, ··· moves into the queue.
+                    similarHeader.listRowBackground(PanelGlass()).listRowSeparator(.hidden)
+                    ForEach(player.recommendations) { t in
+                        similarRow(t).listRowBackground(PanelGlass()).listRowSeparator(.hidden)
+                    }
                     // The glass runs on past the last song so the panel reaches the bottom of the screen.
                     Color.clear.frame(height: geo.size.height).listRowBackground(PanelGlass()).accessibilityHidden(true)
                 }
@@ -61,12 +67,61 @@ struct QueueView: View {
         .foregroundStyle(Theme.fg)
     }
 
+    private var mine: [(offset: Int, element: QueueItem)] { player.queue.enumerated().filter { !$0.element.auto }.map { ($0.offset, $0.element) } }
+
+    private var similarHeader: some View {
+        HStack {
+            Text("More like this").font(.system(size: 17, weight: .semibold))
+            Spacer()
+            AutoplayButton()
+        }
+        .padding(.top, 20).padding(.bottom, 6)
+        .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+    }
+
+    private func similarRow(_ t: Track) -> some View {
+        let playing = player.current?.auto == true && player.current?.track.id == t.id
+        return HStack(spacing: 4) {
+            Button { player.playNow(t) } label: {
+                HStack(spacing: 12) {
+                    Cover(url: app.api?.url(app.artwork(t.album.id)?.small), radius: 6).frame(width: 40, height: 40)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(t.title).font(.system(size: 16, weight: playing ? .semibold : .regular))
+                            .foregroundStyle(playing ? accent.coral : Theme.fg).lineLimit(1)
+                        Text(t.artistLine).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(height: 56).contentShape(Rectangle())
+            }
+            .buttonStyle(RowStyle())
+            Menu {
+                Button { player.playNext(t) } label: { Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward") }
+                Button { player.enqueue(t) } label: { Label("Add to queue", systemImage: "text.badge.plus") }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(accent.secondary)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .tint(Theme.fg)
+            .padding(.trailing, -10)
+            .accessibilityLabel("More options for \(t.title)")
+        }
+        .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        .accessibilityAddTraits(playing ? .isSelected : [])
+        .modifier(SwipeToRemove(enabled: !playing, queue: true, actionName: "Skip this recommendation") {
+            withAnimation(Theme.ease) { player.skipRecommendation(t) }
+        })
+    }
+
     private var header: some View {
         let light = scheme == .light
-        let total = player.queue.reduce(0) { $0 + Int($1.track.durationInSeconds) }
+        let mine = mine
+        let total = mine.reduce(0) { $0 + Int($1.element.track.durationInSeconds) }
         return VStack(alignment: .leading, spacing: 0) {
             Text("Queue").font(.system(size: 26, weight: .semibold)).tracking(-0.5)
-            Text("\(plural(player.queue.count, "track")) · \(queueDuration(total))")
+            Text("\(plural(mine.count, "track")) · \(queueDuration(total))")
                 .font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 4)
             HStack(spacing: 8) {
                 Button { player.shuffle = false; player.jump(to: 0) } label: {
@@ -78,18 +133,18 @@ struct QueueView: View {
                 .buttonStyle(PressStyle()).accessibilityLabel("Play the queue")
                 Button {
                     player.shuffle = true
-                    player.jump(to: Int.random(in: 0..<max(1, player.queue.count)))
+                    if let r = mine.randomElement() { player.jump(to: r.offset) }
                 } label: {
                     HStack(spacing: 8) { Image(systemName: "shuffle").font(.system(size: 14, weight: .medium)); Text("Shuffle") }
                         .modifier(PagePill())
-                        .background(Capsule().fill(PagePill.fill(light)))
-                        .overlay(Capsule().strokeBorder(PagePill.sheen(light), lineWidth: 1))
+                        .background(Capsule().fill(PagePill.glass(light)))
+                        .overlay(Capsule().strokeBorder(PagePill.glassEdge(light), lineWidth: 1))
                 }
                 .buttonStyle(PressStyle()).accessibilityLabel("Shuffle the queue")
                 Button { withAnimation(Theme.ease) { player.clearQueue() } } label: {
                     Text("Clear").font(.system(size: 17, weight: .semibold)).padding(.horizontal, 18).frame(height: 44)
-                        .background(Capsule().fill(PagePill.fill(light)))
-                        .overlay(Capsule().strokeBorder(PagePill.sheen(light), lineWidth: 1))
+                        .background(Capsule().fill(PagePill.glass(light)))
+                        .overlay(Capsule().strokeBorder(PagePill.glassEdge(light), lineWidth: 1))
                 }
                 .buttonStyle(PressStyle()).accessibilityLabel("Clear the queue")
             }
@@ -101,7 +156,8 @@ struct QueueView: View {
         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
     }
 
-    private func row(_ i: Int, _ q: QueueItem) -> some View {
+    /// `i` is the track's place in the player's queue, `n` its place in the list (moves count listed tracks).
+    private func row(_ i: Int, _ n: Int, _ q: QueueItem) -> some View {
         let playing = i == player.index
         return Button { player.jump(to: i) } label: {
             HStack(spacing: 12) {
@@ -124,8 +180,8 @@ struct QueueView: View {
         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
         .accessibilityLabel("\(q.track.title), \(q.track.artistLine)")
         .accessibilityAddTraits(playing ? .isSelected : [])
-        .accessibilityAction(named: "Move up") { if i > 0 { player.move(fromOffsets: [i], toOffset: i - 1) } }
-        .accessibilityAction(named: "Move down") { if i + 1 < player.queue.count { player.move(fromOffsets: [i], toOffset: i + 2) } }
+        .accessibilityAction(named: "Move up") { if n > 0 { player.move(fromOffsets: [n], toOffset: n - 1) } }
+        .accessibilityAction(named: "Move down") { if n + 1 < mine.count { player.move(fromOffsets: [n], toOffset: n + 2) } }
         .modifier(SwipeToRemove(enabled: !playing, queue: true) { withAnimation(Theme.ease) { player.remove(atOffsets: [i]) } })
     }
 }

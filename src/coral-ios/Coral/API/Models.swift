@@ -76,6 +76,26 @@ extension Track {
 }
 
 extension Track {
+    /// More like this for several tracks at once: the tracks their recommendation lists have in common, most
+    /// shared first (then by how high they ranked), each title by the same artists once. Tracks only one list
+    /// recommends are left out, unless there's a single list or nothing is shared.
+    static func shared(_ lists: [[Track]]) -> [Track] {
+        var count: [String: Int] = [:], rank: [String: Int] = [:], byId: [String: Track] = [:]
+        for list in lists {
+            for (i, t) in list.enumerated() {
+                count[t.id, default: 0] += 1
+                rank[t.id, default: 0] += i
+                byId[t.id] = t
+            }
+        }
+        let nonEmpty = lists.filter { !$0.isEmpty }.count
+        var ids = Array(byId.keys)
+        if nonEmpty > 1, ids.contains(where: { count[$0]! > 1 }) { ids = ids.filter { count[$0]! > 1 } }
+        ids.sort { (count[$0]!, -rank[$0]!, $0) > (count[$1]!, -rank[$1]!, $1) }
+        var seen: Set<String> = []
+        return ids.compactMap { byId[$0] }.filter { seen.insert($0.title.lowercased().trimmingCharacters(in: .whitespaces) + "|" + ArtistRef.line($0.artists).lowercased()).inserted }
+    }
+
     /// More like this for a track: not the track itself or anything from its album, and each title by the same
     /// artists once (singles, EPs and compilations often carry the same track).
     static func moreLikeThis(_ recs: [Track], for current: Track) -> [Track] {

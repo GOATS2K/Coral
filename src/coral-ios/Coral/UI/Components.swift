@@ -165,6 +165,21 @@ struct NumberedRow: View {
     }
 }
 
+/// R70MoreLikeThisLoadingMore: a 20pt 270° arc, 2.2pt with a round cap, in the text colour, turning once a second.
+struct ArcSpinner: View {
+    @State private var turning = false
+    var body: some View {
+        Circle().trim(from: 0, to: 0.75)
+            .stroke(style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+            .frame(width: 20 - 2.2, height: 20 - 2.2)
+            .frame(width: 20, height: 20)
+            .rotationEffect(.degrees(turning ? 360 : 0))
+            .animation(.linear(duration: 1).repeatForever(autoreverses: false), value: turning)
+            .onAppear { turning = true }
+            .accessibilityHidden(true)
+    }
+}
+
 /// R70MoreLikeThisShowMore: "Show more" under More like this. Centred, 44pt, at least 132 wide, glass; while
 /// the next tracks load it shows a spinner and "Loading", at the same size, and can't be pressed.
 struct ShowMorePill: View {
@@ -175,7 +190,7 @@ struct ShowMorePill: View {
         let light = scheme == .light
         Button(action: action) {
             HStack(spacing: 8) {
-                if loading { ProgressView().controlSize(.small).tint(light ? Color(UIColor(hex: 0x111821)) : Color(UIColor(hex: 0xEEF2F6))) }
+                if loading { ArcSpinner() }
                 Text(loading ? "Loading" : "Show more").font(.headline)
             }
             .foregroundStyle(light ? Color(UIColor(hex: 0x111821)) : Color(UIColor(hex: 0xEEF2F6)))
@@ -354,12 +369,20 @@ struct CoverFlight: UIViewRepresentable {
     func updateUIView(_ v: UIView, context: Context) {
         guard let r = request, context.coordinator.flying != r.id else { return }
         context.coordinator.flying = r.id
-        let copy = UIImageView(image: r.image)
-        copy.contentMode = .scaleAspectFill
-        copy.clipsToBounds = true
-        copy.layer.cornerRadius = 8
-        copy.layer.cornerCurve = .continuous
-        copy.frame = r.from
+        // R69 .mlt-fly: the copy carries a 0 8 24 rgba(0,0,0,.35) shadow, on a holder (the image clips).
+        let copy = UIView(frame: r.from)
+        copy.layer.shadowColor = UIColor.black.cgColor
+        copy.layer.shadowOpacity = 0.35
+        copy.layer.shadowRadius = 12
+        copy.layer.shadowOffset = CGSize(width: 0, height: 8)
+        let image = UIImageView(image: r.image)
+        image.contentMode = .scaleAspectFill
+        image.clipsToBounds = true
+        image.layer.cornerRadius = 8
+        image.layer.cornerCurve = .continuous
+        image.frame = copy.bounds
+        image.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        copy.addSubview(image)
         v.addSubview(copy)
         let anim = UIViewPropertyAnimator(duration: 0.45, timingParameters: UICubicTimingParameters(
             controlPoint1: CGPoint(x: 0.32, y: 0.72), controlPoint2: CGPoint(x: 0, y: 1)))

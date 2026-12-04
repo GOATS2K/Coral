@@ -309,6 +309,40 @@ final class CoralUITests: XCTestCase {
         shot("r73-album")
     }
 
+    /// Round 74: Go to <album> in a More like this track's menu closes the player and opens the album.
+    func testRound74() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        let field = app.textFields["Artists, albums, tracks"]
+        for _ in 0..<3 where !field.exists { app.buttons["Search"].firstMatch.tap(); _ = field.waitForExistence(timeout: 3) }
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        // Not on the album's own page.
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '")).element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["Play next"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Go to \(albumName)"].exists, "Go to album on the album's own page")
+        shot("r74-own-menu")
+        app.buttons["Play next"].firstMatch.tap(); sleep(1)
+        app.buttons["Play \(albumName)"].firstMatch.tap()
+        openNowPlaying(); sleep(3)
+        let rows = app.buttons.matching(identifier: "similar-row")
+        for _ in 0..<3 where !(rows.element(boundBy: 0).exists && rows.element(boundBy: 0).isHittable) { app.swipeUp(); sleep(1) }
+        let title = rows.element(boundBy: 0).label.components(separatedBy: ", ").first ?? ""
+        app.buttons["More options for \(title)"].firstMatch.tap()
+        // R74 update: plain "Go to Album" / "Go to Artist" here.
+        let go = app.buttons["Go to Album"].firstMatch
+        XCTAssertTrue(go.waitForExistence(timeout: 3), "no Go to Album in the menu")
+        XCTAssertTrue(app.buttons["Go to Artist"].exists, "no Go to Artist in the menu")
+        shot("r74-menu")
+        go.tap(); sleep(3)
+        XCTAssertFalse(app.buttons["np-play"].exists, "the player didn't close")
+        let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch
+        XCTAssertTrue(play.waitForExistence(timeout: 10), "the album page didn't open")
+        shot("r74-album")
+    }
+
     /// Round 64: no Edit on the Playlists tab; swipe a playlist left for Delete (asks first). The queue scrolled
     /// shows the compact bar with an inline "Queue".
     func testRound64() {

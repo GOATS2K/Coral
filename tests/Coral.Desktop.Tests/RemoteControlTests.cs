@@ -119,21 +119,19 @@ public class RemoteControlTests
     }
 
     [AvaloniaFact]
-    public void TheMenuListsThisComputerThenOnlineActiveFirstThenOfflineWithOfflineGreyed()
+    public void TheMenuListsThisComputerThenTheActiveDeviceThenOtherOnlineDevicesAndNoOfflineOnes()
     {
         var s = PhonePlaying();
         try
         {
             var rows = s.Remote.Rows;
-            Assert.Equal(["This computer", "iPhone 17 Pro", "Firefox on Windows", "iPad Air"], rows.Select(r => r.Name));
+            Assert.Equal(["This computer", "iPhone 17 Pro", "Firefox on Windows"], rows.Select(r => r.Name)); // the iPad is offline
             Assert.False(rows[0].IsActive);
             Assert.True(rows[1].ShowsCheck);
             Assert.False(rows[1].ShowsVolume); // no volume on the iPhone
-            Assert.True(rows[3].IsOffline);
-            Assert.False(rows[3].IsEnabled);
             Assert.False(s.Remote.NoOtherDevices);
 
-            // Within each group, the one that played last comes first.
+            // The ones that played last come first; offline ones aren't listed.
             var now = DateTimeOffset.UtcNow;
             s.Hub.Events!.DevicesChanged(
             [
@@ -144,7 +142,17 @@ public class RemoteControlTests
                 FakeHubData.Device(Guid.NewGuid(), "New iPad", PlaybackDeviceKind.Tablet, online: false, lastActive: now.AddDays(-2)),
             ]);
             Dispatcher.UIThread.RunJobs();
-            Assert.Equal(["This computer", "Kitchen", "Old laptop", "New iPad", "Old iPad"], s.Remote.Rows.Select(r => r.Name));
+            Assert.Equal(["This computer", "Kitchen", "Old laptop"], s.Remote.Rows.Select(r => r.Name));
+
+            // Only offline devices besides this one: the menu says how to get one.
+            s.Hub.Events!.DevicesChanged(
+            [
+                FakeHubData.Device(Me, "satellite", PlaybackDeviceKind.Desktop),
+                FakeHubData.Device(Guid.NewGuid(), "Old iPad", PlaybackDeviceKind.Tablet, online: false),
+            ]);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["This computer"], s.Remote.Rows.Select(r => r.Name));
+            Assert.True(s.Remote.NoOtherDevices);
         }
         finally
         {

@@ -623,4 +623,52 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
     <Setter Property="BorderThickness" Value="1" />
   </Style>
+
+  <!-- W7 -->
+  <Style Selector="Button.offlinePill">
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Padding" Value="12,0" />
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="FontSize" Value="14" />
+  </Style>
+  <Style Selector="FlyoutPresenter.coral">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="ClipToBounds" Value="False" />
+  </Style>
+  <Style Selector="Border.popover">
+    <Setter Property="Background" Value="{DynamicResource MenuBg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+    <Setter Property="BorderThickness" Value="0.5" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="16" />
+    <Setter Property="Margin" Value="0,8,0,24" />
+    <Setter Property="BoxShadow" Value="0 12 32 0 #66000000" />
+  </Style>
+  <Style Selector="Button.qualityOption">
+    <Setter Property="Height" Value="68" />
+    <Setter Property="Padding" Value="16,0" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Background" Value="{DynamicResource QualityTile}" />
+  </Style>
+  <Style Selector="Button.qualityOption /template/ Border#PART_Border">
+    <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Button.qualityOption:pressed">
+    <Setter Property="RenderTransform" Value="none" />
+  </Style>
+  <Style Selector="Button.qualityOption.selected /template/ Border#PART_Border">
+    <Setter Property="BorderBrush" Value="{DynamicResource BrandRing}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+  <!-- R83: Downloaded only is on: a Text-coloured circle with a Ground glyph. -->
+  <Style Selector="Button.ib.filled">
+    <Setter Property="Background" Value="{DynamicResource Text}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ground}" />
+  </Style>
 </Styles>

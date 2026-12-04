@@ -97,6 +97,7 @@ public sealed partial class ShellViewModel
         ];
         if (!inQueue) menu.Add(new("Add to queue", Icons.AddToQueue, () => QueueTracks([t], next: false, AlbumArt(t.Album.Id))));
         menu.Add(AddToPlaylistEntry([t]));
+        if (HasDownloads) menu.Add(DownloadEntry(target));
         menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Track, t.Id, !fav)));
         menu.Add(MenuEntry.Separator);
         if (!(CurrentPage is AlbumPageViewModel page && page.Id == t.Album.Id))
@@ -126,6 +127,7 @@ public sealed partial class ShellViewModel
             new("Play next", Icons.PlayNext, () => _ = QueueAlbum(a.Id, next: true, cover)),
             new("Add to queue", Icons.AddToQueue, () => _ = QueueAlbum(a.Id, next: false, cover)),
             new("Add to playlist", Icons.AddToPlaylist) { Children = PlaylistChoices(async () => SortedAlbumTracks(await Api!.Album(a.Id))) },
+            ..(HasDownloads ? [DownloadEntry(a)] : Array.Empty<MenuEntry>()),
             new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Album, a.Id, !fav)),
         ];
         if (a.Artists.Count == 0) return menu;
@@ -142,6 +144,7 @@ public sealed partial class ShellViewModel
         [
             new("Play next", Icons.PlayNext, () => _ = QueueArtist(a.Id, next: true)),
             new("Add to queue", Icons.AddToQueue, () => _ = QueueArtist(a.Id, next: false)),
+            ..(HasDownloads ? [DownloadEntry(a)] : Array.Empty<MenuEntry>()),
             new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Artist, a.Id, !fav)),
             MenuEntry.Separator,
             new("Discography", Icons.GridView, () => OpenDiscography(a.Id, a.Name)),
@@ -153,6 +156,7 @@ public sealed partial class ShellViewModel
     [
         new("Rename", Icons.Rename, () => _ = OpenRename(p.Id)),
         new("Add to queue", Icons.AddToQueue, () => _ = QueuePlaylist(p.Id)),
+        ..(HasDownloads ? [DownloadEntry(p)] : Array.Empty<MenuEntry>()),
         MenuEntry.Separator,
         new("Delete playlist", Icons.Trash, () => OpenDelete(p.Id, p.Name)) { Destructive = true },
     ];

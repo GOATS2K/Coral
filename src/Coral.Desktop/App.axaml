@@ -56,6 +56,10 @@
           <SolidColorBrush x:Key="CaptionHover" Color="#1AFFFFFF" />
           <SolidColorBrush x:Key="DisabledText" Color="#61EEF2F6" />
           <SolidColorBrush x:Key="Skeleton" Color="#0FFFFFFF" />
+          <SolidColorBrush x:Key="RingTrack" Color="#14FFFFFF" />
+          <SolidColorBrush x:Key="StorageOther" Color="#52FFFFFF" />
+          <SolidColorBrush x:Key="StorageFree" Color="#21FFFFFF" />
+          <SolidColorBrush x:Key="QualityTile" Color="#0FFFFFFF" />
           <SolidColorBrush x:Key="IllustrationTile" Color="#2A313A" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
@@ -102,6 +106,10 @@
           <SolidColorBrush x:Key="CaptionHover" Color="#14111821" />
           <SolidColorBrush x:Key="DisabledText" Color="#61111821" />
           <SolidColorBrush x:Key="Skeleton" Color="#12111821" />
+          <SolidColorBrush x:Key="RingTrack" Color="#1A111821" />
+          <SolidColorBrush x:Key="StorageOther" Color="#4D111821" />
+          <SolidColorBrush x:Key="StorageFree" Color="#1A111821" />
+          <SolidColorBrush x:Key="QualityTile" Color="#0F111821" />
           <SolidColorBrush x:Key="IllustrationTile" Color="#3A434E" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>

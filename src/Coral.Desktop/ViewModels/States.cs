@@ -14,6 +14,24 @@ public sealed partial class ShellViewModel
     /// </summary>
     [ObservableProperty] private bool _offline;
 
+    partial void OnOfflineChanged(bool value)
+    {
+        Downloads.Offline = value;
+        OnPropertyChanged(nameof(ShowOfflineCard));
+        OnPropertyChanged(nameof(ShowOfflinePill));
+        OnPropertyChanged(nameof(OfflineExplanation));
+    }
+
+    /// <summary>W6's card, only where there are no downloads (embedded mode).</summary>
+    public bool ShowOfflineCard => Offline && !HasDownloads;
+
+    /// <summary>W7's Offline pill.</summary>
+    public bool ShowOfflinePill => Offline && HasDownloads;
+
+    /// <summary>The pill's popover and accessibility label.</summary>
+    public string OfflineExplanation =>
+        $"Coral can’t reach {Api?.Base.Authority ?? "the server"}. Downloaded music plays; the rest comes back when it reconnects.";
+
     /// <summary>The desktop names the server it can't reach.</summary>
     public string OfflineTitle => Api?.Base is { } b ? $"Can’t reach {b.Authority}." : "Can’t reach the server.";
     [ObservableProperty] private bool _retrying;

@@ -185,3 +185,107 @@ R16CantPlayLight.dc.html  2026-12-04  approved again as changed in 1796342250-22
 R23PlayingNextAdded.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
 R19PlaylistEdit.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
 R19PlaylistsEdit.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+# 2026-12-04: canvas 1796342774-e1d7. Playlists row on Final, covered by the user's Final-page statement (design session relayed: "LGTM, we can iterate after I test the app."). Includes the pencil Edit button.
+R26Playlists.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R19PlaylistsEdit.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R19Playlist.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R19PlaylistSwipe.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R19PlaylistEdit.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R19PlaylistRecs.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R19AddToPlaylist.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R19NewPlaylist.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R29PlaylistsLight.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R29PlaylistLight.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R38PlaylistsEmpty.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R38PlaylistEmpty.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+# 2026-12-04: canvas 1796343978-2806. Light accent at a flat 35% saturation (design session relayed the user's "Yes, looks good!").
+R13NowPlayingLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R15HubLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R16CantPlayLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R16NoCoverLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R16PullSearchArmedLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R17AlbumLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R17AlbumSimilarLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R29AbxResultLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R29AbxTrialLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R29DownloadsLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R29EqualizerLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R29PlaybackLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R29PlaylistLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R29PlaylistsLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R29SettingsLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R31MiniPausedLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R31MiniPlayingLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R32AlbumsLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R32AlbumsListLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R32ArtistsLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R33ArtistLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R33DiscographyLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R36QueueLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R39FavouritesLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R39RecentlyAddedLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R39RecentlyPlayedLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R39SongsLight.dc.html  2026-12-04  approved as of 1796343978-2806
+# 2026-12-04: canvas 1796344993-70e3. Search (stop 11); design session relayed the user's "LGTM!".
+R28SearchResults.dc.html  2026-12-04  approved as of 1796344993-70e3
+R28SearchNothing.dc.html  2026-12-04  approved as of 1796344993-70e3
+R42SearchResultsLight.dc.html  2026-12-04  approved as of 1796344993-70e3
+R42SearchNothingLight.dc.html  2026-12-04  approved as of 1796344993-70e3
+# Settings (stop 12), canvas 1796345721-ce1f, relayed by the design session quoting the user: "Yep, looks good!"
+R20Settings
+R20SettingsListener
+R27Account
+R27ChangePassword
+R20Sessions
+R20SessionsSignOutAll
+R20MusicFolders
+R20SoundAnalysis
+R43SoundAnalysisIdle
+R20Appearance
+R29SettingsLight
+R43AccountLight
+R43SessionsLight
+# Playback row (stop 13), R35 raised accent, loading/can't-play boards; canvas 1796346523-0ae8, relayed by the design session quoting the user: "LGTM!"
+R20Playback
+R20QualityMobile
+R17EqEntry
+R17Equalizer
+R17EqDrag
+R17EqSwitched
+R17EqPreampManual
+R29PlaybackLight
+R46QualityMobileLight
+R29EqualizerLight
+R35PlayingElsewhere
+R35PlayOnMenuElsewhere
+R39NowPlayingBuffering
+R16CantPlay
+R31MiniCantPlay
+R31MiniLoading
+R13QueueLoadingError
+# Downloads row, canvas 1796347243-6b20, relayed by the design session quoting the user: "Good! LGTM"
+R21AlbumMenuDownload
+R21DownloadQuality
+R21AlbumDownloading
+R21PlaylistDownloaded
+R21Downloads
+R21DownloadsScrolled
+R21RemoveAll
+R22LiveInApp
+R22LiveIsland
+R22LiveIslandExpanded
+R22LiveLockScreen
+R29DownloadsLight
+# Offline row, canvas 1796347549-13fe, relayed by the design session quoting the user: "LGTM otherwise."
+R24HubOffline
+R24OfflineInfo
+R24AlbumOffline
+R24AlbumOfflineTap
+R24BackOnline
+R53AlbumMenuOffline
+R53AlbumOfflineLight
+# Outside the app, canvas 1796348267-76d3, relayed by the design session quoting the user: "OK" (headphones out just pauses, no message; CarPlay on hold)
+R25LockScreen
+R25HeadphonesOut
+R25CarPlaylists
+R25CarNowPlaying

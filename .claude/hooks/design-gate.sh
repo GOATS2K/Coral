@@ -28,6 +28,18 @@ case "${1:-hook}" in
     ;;
   hook)
     input="$(cat)"
+    # Only gate sessions that work on the iOS app themselves: other sessions sharing this checkout (the backend and
+    # design sessions, which read the app's code) shouldn't be blocked by UI changes they didn't make. A session
+    # counts if it ran Edit/Write on a file under src/coral-ios, or built the Xcode project.
+    transcript="$(jq -r '.transcript_path // empty' <<<"$input")"
+    if [[ -n "$transcript" && -f "$transcript" ]] && [[ "$(jq -r '
+        select(.type == "assistant") | .message.content[]? | select(.type == "tool_use")
+        | if .name == "Bash" then "bash " + .input.command
+          elif (.name == "Edit" or .name == "Write" or .name == "NotebookEdit") then "edit " + .input.file_path
+          else empty end' "$transcript" 2>/dev/null \
+        | grep -cE '^edit .*coral-ios/|xcodebuild[^;&|]*(-project|-scheme)' || true)" == 0 ]]; then
+      exit 0
+    fi
     current="$(fingerprint)"
     if [[ -f "$STAMP" && "$(cat "$STAMP")" == "$current" ]]; then exit 0; fi
     if [[ "$(jq -r '.stop_hook_active // false' <<<"$input")" == "true" ]]; then

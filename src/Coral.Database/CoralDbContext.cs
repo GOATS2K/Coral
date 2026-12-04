@@ -27,6 +27,9 @@ public class CoralDbContext : DbContext
     public DbSet<Device> Devices { get; set; } = null!;
     public DbSet<UserIntegration> UserIntegrations { get; set; } = null!;
 
+    // Playback history
+    public DbSet<TrackPlay> TrackPlays { get; set; } = null!;
+
     public CoralDbContext(DbContextOptions<CoralDbContext> options)
         : base(options)
     {
@@ -102,5 +105,16 @@ public class CoralDbContext : DbContext
         modelBuilder.Entity<UserIntegration>()
             .HasIndex(ui => new { ui.UserId, ui.IntegrationName })
             .IsUnique();
+
+        // Playback history: queried per user, newest first. Deleting a user or track removes
+        // its plays; deleting a device keeps the plays but forgets the device.
+        modelBuilder.Entity<TrackPlay>()
+            .HasIndex(p => new { p.UserId, p.PlayedAt });
+
+        modelBuilder.Entity<TrackPlay>()
+            .HasOne(p => p.Device)
+            .WithMany()
+            .HasForeignKey(p => p.DeviceId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }

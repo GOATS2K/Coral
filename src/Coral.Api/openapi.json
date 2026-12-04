@@ -1044,6 +1044,193 @@
         }
       }
     },
+    "/api/history/plays": {
+      "post": {
+        "tags": [
+          "History"
+        ],
+        "summary": "Log that the current user played a track.",
+        "description": "Call once when a track starts playing. Stores the play in the user's history and, when playedAt is omitted or within the last 5 minutes, raises the playback event used for Last.fm scrobbling. Plays sent later (e.g. synced after being offline) are only stored.",
+        "operationId": "LogPlay",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogPlayRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogPlayRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogPlayRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/history/recommendations/albums": {
+      "get": {
+        "tags": [
+          "History"
+        ],
+        "summary": "Albums for the current user, based on their playback history.",
+        "description": "Albums the user has never played, ranked by how similar they sound to the albums the user played most and most recently. Each played album's weight is the sum of its plays, each halving in weight every 14 days; the top albums with embeddings are used as seeds, and a candidate scores the seed weight times its similarity summed over the seeds it is similar to. similarityPercentage is the candidate's closest match to any one seed. Returns an empty list when the user has no history or none of the played albums have embeddings yet (clients can fall back to e.g. recently added albums).",
+        "operationId": "AlbumRecommendations",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AlbumRecommendationDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AlbumRecommendationDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AlbumRecommendationDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/history/artists/{artistId}/tracks": {
+      "get": {
+        "tags": [
+          "History"
+        ],
+        "summary": "The current user's most played tracks by an artist.",
+        "description": "Tracks the artist appears on in any role (main, guest or remixer) that the current user has played, ranked by play count, ties broken by the most recent play. availableRecords is how many more follow this page. Empty when the user hasn't played the artist; 404 if the artist doesn't exist.",
+        "operationId": "MostPlayedArtistTracks",
+        "parameters": [
+          {
+            "name": "artistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 5
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/Integrations": {
       "get": {
         "tags": [
@@ -1984,30 +2171,6 @@
         }
       }
     },
-    "/api/tracks/{trackId}/log-playback": {
-      "post": {
-        "tags": [
-          "Tracks"
-        ],
-        "operationId": "LogPlayback",
-        "parameters": [
-          {
-            "name": "trackId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/api/tracks/{trackId}/recommendations": {
       "get": {
         "tags": [
@@ -2150,6 +2313,18 @@
           "Compilation"
         ],
         "type": "string"
+      },
+      "ApiError": {
+        "required": [
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "ArtistDto": {
         "required": [
@@ -2588,6 +2763,24 @@
           },
           "hasCredentials": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LogPlayRequest": {
+        "required": [
+          "trackId"
+        ],
+        "type": "object",
+        "properties": {
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "playedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           }
         },
         "additionalProperties": false

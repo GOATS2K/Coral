@@ -35,6 +35,7 @@ namespace Coral.Api
             services.AddScoped<IPlaylistService, PlaylistService>();
             services.AddScoped<IFileSystemService, FileSystemService>();
             services.AddScoped<IFavoritesService, FavoritesService>();
+            services.AddScoped<IHistoryService, HistoryService>();
             services.AddSingleton<IHostServiceProxy, HostServiceProxy>();
             services.AddSingleton<IPluginContext, PluginContext>();
             services.AddSingleton<TrackPlaybackEventEmitter>();

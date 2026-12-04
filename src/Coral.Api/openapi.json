@@ -1448,6 +1448,62 @@
         }
       }
     },
+    "/api/history/albums/most-played": {
+      "get": {
+        "tags": [
+          "History"
+        ],
+        "summary": "The albums the current user played most.",
+        "description": "Ranked by the user's plays of each album's tracks, summed; ties broken by the most recent play. Empty when the user has no history. limit is 1-100.",
+        "operationId": "MostPlayedAlbums",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SimpleAlbumDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/history/recommendations/albums": {
       "get": {
         "tags": [

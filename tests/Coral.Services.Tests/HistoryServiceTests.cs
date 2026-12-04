@@ -406,4 +406,30 @@ public class HistoryServiceTests : TransactionTestBase
         // SetNull turns them into plain plays of the album
         Assert.Equal([(RecentlyPlayedKind.Album, TestDatabase.BelieveBlankPagesSingle.Id)], recent.Select(r => (r.Kind, r.Id)));
     }
+
+    // Most played albums
+
+    [Fact]
+    public async Task MostPlayedAlbums_SumsPlaysPerAlbum_TiesByLatestPlay_OnlyTheUsers()
+    {
+        var alice = await CreateUser("alice");
+        var bob = await CreateUser("bob");
+        // A Little While Longer: 3 plays over two tracks
+        await AddPlays(alice, TestDatabase.LilSouljah, Now.AddDays(-3), Now.AddDays(-2));
+        await AddPlays(alice, TestDatabase.Zusterliefde, Now.AddDays(-5));
+        // Believe / Blank Pages: 2 plays, the newest of the two-play albums
+        await AddPlays(alice, TestDatabase.Believe, Now.AddDays(-4), Now.AddHours(-1));
+        // Fuwarin's album: 2 plays, older
+        await AddPlays(alice, TestDatabase.Fuwarin, Now.AddDays(-6), Now.AddDays(-5));
+        // Bob's plays don't count for Alice
+        await AddPlays(bob, TestDatabase.Fuwarin, Now, Now, Now, Now);
+
+        var albums = await HistoryService.GetMostPlayedAlbums(alice.Id, 20);
+
+        Assert.Equal(
+            [TestDatabase.ALittleWhileLonger.Id, TestDatabase.BelieveBlankPagesSingle.Id, TestDatabase.Fuwarin.AlbumId],
+            albums.Select(a => a.Id));
+        Assert.Equal([TestDatabase.ALittleWhileLonger.Id], (await HistoryService.GetMostPlayedAlbums(alice.Id, 1)).Select(a => a.Id));
+        Assert.Empty(await HistoryService.GetMostPlayedAlbums((await CreateUser("carol")).Id, 20));
+    }
 }

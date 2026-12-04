@@ -480,6 +480,8 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
 
     public bool ShowTop => Filter == SearchFilter.All && Top is not null;
     public bool ShowTracks => Filter is SearchFilter.All or SearchFilter.Tracks && Tracks.Count > 0;
+    /// <summary>The Top result and Tracks row: shown when either has something (a Top result can be all there is).</summary>
+    public bool ShowTopRow => ShowTop || ShowTracks;
     public bool ShowAlbums => Filter is SearchFilter.All or SearchFilter.Albums && Albums.Count > 0;
     public bool ShowArtists => Filter is SearchFilter.Artists && Artists.Count > 0;
     /// <summary>All shows 4 tracks beside the Top result and one row of albums, each with See all; the pills show everything.</summary>
@@ -496,6 +498,8 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
     partial void OnFilterChanged(SearchFilter value) => Visibility();
     partial void OnTopChanged(SearchTopResult? value)
     {
+        OnPropertyChanged(nameof(ShowTop));
+        OnPropertyChanged(nameof(ShowTopRow));
         OnPropertyChanged(nameof(TopTitle));
         OnPropertyChanged(nameof(TopKind));
         OnPropertyChanged(nameof(TopIsArtist));
@@ -565,6 +569,11 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
         {
             Error = e.Message;
         }
+        catch (Exception e)
+        {
+            // Run is fired and forgotten: without this, a bug here leaves a blank page and no trace.
+            Console.Error.WriteLine($"[Coral] search: {e}");
+        }
     }
 
     private static MenuTarget? TopTarget(SearchTopResult top) =>
@@ -591,6 +600,7 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
     {
         OnPropertyChanged(nameof(ShowTop));
         OnPropertyChanged(nameof(ShowTracks));
+        OnPropertyChanged(nameof(ShowTopRow));
         OnPropertyChanged(nameof(ShowAlbums));
         OnPropertyChanged(nameof(ShowArtists));
         OnPropertyChanged(nameof(ShownTracks));

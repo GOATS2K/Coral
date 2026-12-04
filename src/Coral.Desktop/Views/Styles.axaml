@@ -216,8 +216,19 @@
   <Style Selector="TextBox.bare:pointerover, TextBox.bare:focus">
     <Setter Property="Foreground" Value="{DynamicResource Text}" />
   </Style>
+  <!-- Placeholders in Secondary at full strength (Fluent draws them at half opacity, ~2:1). -->
   <Style Selector="TextBox.bare /template/ TextBlock#PART_Watermark, TextBox.bare /template/ TextBlock#PART_FloatingWatermark">
     <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- "See all" beside a section header: 15/600 in Text, right-aligned with the header's baseline. -->
+  <Style Selector="Button.seeAll">
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    <Setter Property="VerticalAlignment" Value="Bottom" />
+    <Setter Property="Padding" Value="4,2" />
   </Style>
 
   <Style Selector="ScrollViewer">

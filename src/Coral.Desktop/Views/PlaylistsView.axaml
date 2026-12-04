@@ -20,7 +20,7 @@
                 <Border.Styles>
                   <Style Selector="Border.accent"><Setter Property="Background" Value="#FF6B5E" /></Style>
                 </Border.Styles>
-                <c:Icon Data="{Binding Icon}" Size="22" />
+                <c:Icon Data="{Binding Icon}" Filled="{Binding Accent}" Size="22" />
               </Border>
               <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="18" Foreground="{DynamicResource Secondary}" />
               <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">

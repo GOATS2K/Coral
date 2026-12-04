@@ -30,8 +30,12 @@
             <Style Selector="Border.field.problem">
               <Setter Property="BorderBrush" Value="{DynamicResource Error}" />
             </Style>
+            <!-- Over the Wash the secondary colour is the wash-tinted one (hsl(h 16% 82%) in dark), as on the cover pages. -->
             <Style Selector="Border.field c|Icon.lead">
-              <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+              <Setter Property="Foreground" Value="{DynamicResource SignIn.Secondary}" />
+            </Style>
+            <Style Selector="TextBox.bare /template/ TextBlock#PART_Watermark">
+              <Setter Property="Foreground" Value="{DynamicResource SignIn.Secondary}" />
             </Style>
             <Style Selector="Border.field.problem c|Icon.lead">
               <Setter Property="Foreground" Value="{DynamicResource Error}" />
@@ -71,10 +75,14 @@
 
         <TextBlock Text="{Binding Message}" IsVisible="{Binding HasMessage}" Margin="4,12,4,0" FontSize="15" TextWrapping="Wrap"
                    Foreground="{DynamicResource Error}" />
-        <Button Classes="plain" Margin="0,20,0,0" Height="50" CornerRadius="25" HorizontalContentAlignment="Center"
-                FontSize="17" FontWeight="SemiBold" Command="{Binding SubmitCommand}" IsDefault="True"
-                Background="{DynamicResource SignIn.AccentFill}" Foreground="{DynamicResource OnAccent}">
+        <Button Classes="plain" Margin="0,20,0,0" Height="50" CornerRadius="25" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                FontSize="17" FontWeight="SemiBold" Command="{Binding SubmitCommand}" IsDefault="True">
           <Button.Styles>
+            <!-- Styles, not local values, so the disabled look can win. -->
+            <Style Selector="Button">
+              <Setter Property="Background" Value="{DynamicResource SignIn.AccentFill}" />
+              <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+            </Style>
             <Style Selector="Button:disabled">
               <Setter Property="Opacity" Value="1" />
               <Setter Property="Background" Value="{DynamicResource Pill}" />

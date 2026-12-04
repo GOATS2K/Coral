@@ -23,6 +23,9 @@
           <SolidColorBrush x:Key="ArtEdge" Color="#1FFFFFFF" />
           <SolidColorBrush x:Key="SliderTrack" Color="#29FFFFFF" />
           <SolidColorBrush x:Key="OnAccent" Color="#10141A" />
+          <!-- Account initial (Rulings after W3): ink on coral in dark, white on #7C403C in light. -->
+          <SolidColorBrush x:Key="AvatarFill" Color="#FF6B5E" />
+          <SolidColorBrush x:Key="AvatarText" Color="#10141A" />
           <SolidColorBrush x:Key="Error" Color="#FF8A80" />
           <SolidColorBrush x:Key="FieldGroup" Color="#0DFFFFFF" />
           <SolidColorBrush x:Key="SidebarSolid" Color="#14181D" />
@@ -50,6 +53,8 @@
           <SolidColorBrush x:Key="ArtEdge" Color="#1A111821" />
           <SolidColorBrush x:Key="SliderTrack" Color="#24111821" />
           <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="AvatarFill" Color="#7C403C" />
+          <SolidColorBrush x:Key="AvatarText" Color="#FFFFFF" />
           <SolidColorBrush x:Key="Error" Color="#A3352E" />
           <SolidColorBrush x:Key="FieldGroup" Color="#8CFFFFFF" />
           <SolidColorBrush x:Key="SidebarSolid" Color="#EAEFF4" />

@@ -22,7 +22,7 @@
             <Button DockPanel.Dock="Right" Classes="plain ib dim" Classes.on="{Binding Favorited}" Command="{Binding ToggleFavoriteCommand}" ToolTip.Tip="Add to favourites">
               <Panel>
                 <c:Icon Data="{x:Static t:Icons.Heart}" Size="18" IsVisible="{Binding !Favorited}" />
-                <c:Icon Data="{x:Static t:Icons.HeartFill}" Size="18" IsVisible="{Binding Favorited}" />
+                <c:Icon Data="{x:Static t:Icons.Heart}" Filled="True" Size="18" IsVisible="{Binding Favorited}" />
               </Panel>
             </Button>
             <StackPanel>

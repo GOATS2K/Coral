@@ -295,7 +295,7 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
         var s = summary.Result;
         Library.Add(new LibraryCard("Favourites",
             $"{ModelExtensions.Count(s.Tracks, "track")} · {ModelExtensions.Count(s.Albums, "album")} · {ModelExtensions.Count(s.Artists, "artist")}",
-            Theme.Icons.HeartFill, true));
+            Theme.Icons.Heart, true));
         Library.Add(new LibraryCard("Recently played", null, Theme.Icons.Clock, false));
         int? total = null;
         try { total = (await tracks).TotalTracks; }
@@ -327,6 +327,11 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
     public bool ShowTracks => Filter is SearchFilter.All or SearchFilter.Tracks && Tracks.Count > 0;
     public bool ShowAlbums => Filter is SearchFilter.All or SearchFilter.Albums && Albums.Count > 0;
     public bool ShowArtists => Filter is SearchFilter.Artists && Artists.Count > 0;
+    /// <summary>All shows 4 tracks beside the Top result and one row of albums, each with See all; the pills show everything.</summary>
+    public IEnumerable<TrackRowViewModel> ShownTracks => Filter == SearchFilter.All ? Tracks.Take(4) : Tracks;
+    public IEnumerable<CardViewModel> ShownAlbums => Filter == SearchFilter.All ? Albums.Take(Shell.CardColumns) : Albums;
+    public bool MoreTracks => Filter == SearchFilter.All && Tracks.Count > 4;
+    public bool MoreAlbums => Filter == SearchFilter.All && Albums.Count > Shell.CardColumns;
     public string TopTitle => Top?.Artist?.Name ?? Top?.Album?.Name ?? Top?.Track?.Title ?? "";
     public string TopKind => Top?.Kind switch { SearchResultKind.Artist => "Artist", SearchResultKind.Album => "Album", _ => "Track" };
     public bool TopIsArtist => Top?.Kind == SearchResultKind.Artist;
@@ -411,6 +416,10 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
         OnPropertyChanged(nameof(ShowTracks));
         OnPropertyChanged(nameof(ShowAlbums));
         OnPropertyChanged(nameof(ShowArtists));
+        OnPropertyChanged(nameof(ShownTracks));
+        OnPropertyChanged(nameof(ShownAlbums));
+        OnPropertyChanged(nameof(MoreTracks));
+        OnPropertyChanged(nameof(MoreAlbums));
     }
 
     public override void PlayerChanged()

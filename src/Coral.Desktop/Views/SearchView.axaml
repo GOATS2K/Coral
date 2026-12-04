@@ -37,7 +37,8 @@
     <Grid ColumnDefinitions="*,*" ColumnSpacing="32" Margin="0,0,0,40" IsVisible="{Binding ShowTracks}">
       <StackPanel Grid.Column="0" IsVisible="{Binding ShowTop}">
         <TextBlock Classes="h2" Text="Top result" Margin="0,0,0,16" />
-        <Button Classes="plain" CornerRadius="12" Background="{DynamicResource Tile}" Padding="20" Height="216" Command="{Binding OpenTopCommand}" VerticalContentAlignment="Stretch">
+        <Button Classes="plain" CornerRadius="12" Background="{DynamicResource Tile}" Padding="20" Height="216" Command="{Binding OpenTopCommand}"
+                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
           <DockPanel>
             <Panel DockPanel.Dock="Top" Width="96" Height="96" HorizontalAlignment="Left">
               <Border CornerRadius="8" Background="{DynamicResource Pill}" IsVisible="{Binding TopIsArtist}">
@@ -53,8 +54,12 @@
         </Button>
       </StackPanel>
       <StackPanel Grid.Column="{Binding ShowTop, Converter={x:Static c:Converters.Column}}" Grid.ColumnSpan="{Binding ShowTop, Converter={x:Static c:Converters.Span}}">
-        <TextBlock Classes="h2" Text="Tracks" Margin="0,0,0,16" />
-        <ItemsControl ItemsSource="{Binding Tracks}" Margin="-12,0">
+        <DockPanel Margin="0,0,0,16">
+          <Button DockPanel.Dock="Right" Classes="plain seeAll" IsVisible="{Binding MoreTracks}"
+                  Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:SearchFilter.Tracks}">See all</Button>
+          <TextBlock Classes="h2" Text="Tracks" />
+        </DockPanel>
+        <ItemsControl ItemsSource="{Binding ShownTracks}" Margin="-12,0">
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:TrackRowViewModel"><v:TrackCoverRow /></DataTemplate>
           </ItemsControl.ItemTemplate>
@@ -63,8 +68,12 @@
     </Grid>
 
     <StackPanel IsVisible="{Binding ShowAlbums}">
-      <TextBlock Classes="h2" Text="Albums" Margin="0,0,0,16" />
-      <ItemsControl ItemsSource="{Binding Albums}" Margin="0,0,-24,0">
+      <DockPanel Margin="0,0,0,16">
+        <Button DockPanel.Dock="Right" Classes="plain seeAll" IsVisible="{Binding MoreAlbums}"
+                Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:SearchFilter.Albums}">See all</Button>
+        <TextBlock Classes="h2" Text="Albums" />
+      </DockPanel>
+      <ItemsControl ItemsSource="{Binding ShownAlbums}" Margin="0,0,-24,0">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
             <UniformGrid Columns="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CardColumns}" />

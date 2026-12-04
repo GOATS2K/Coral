@@ -16,12 +16,14 @@ public sealed class Icon : Control
     public static readonly StyledProperty<double> SizeProperty = AvaloniaProperty.Register<Icon, double>(nameof(Size), 22);
     public static readonly StyledProperty<IBrush?> ForegroundProperty = TextElement.ForegroundProperty.AddOwner<Icon>();
     public static readonly StyledProperty<double> StrokeWidthProperty = AvaloniaProperty.Register<Icon, double>(nameof(StrokeWidth), 1.75);
+    /// <summary>Fills an outline glyph (the favourited heart); the solid glyphs in <see cref="Icons.Filled"/> always fill.</summary>
+    public static readonly StyledProperty<bool> FilledProperty = AvaloniaProperty.Register<Icon, bool>(nameof(Filled));
 
     private static readonly Dictionary<string, Geometry> Cache = [];
 
     static Icon()
     {
-        AffectsRender<Icon>(DataProperty, ForegroundProperty, StrokeWidthProperty);
+        AffectsRender<Icon>(DataProperty, ForegroundProperty, StrokeWidthProperty, FilledProperty);
         AffectsMeasure<Icon>(SizeProperty);
     }
 
@@ -29,6 +31,7 @@ public sealed class Icon : Control
     public double Size { get => GetValue(SizeProperty); set => SetValue(SizeProperty, value); }
     public IBrush? Foreground { get => GetValue(ForegroundProperty); set => SetValue(ForegroundProperty, value); }
     public double StrokeWidth { get => GetValue(StrokeWidthProperty); set => SetValue(StrokeWidthProperty, value); }
+    public bool Filled { get => GetValue(FilledProperty); set => SetValue(FilledProperty, value); }
 
     protected override Size MeasureOverride(Size availableSize) => new(Size, Size);
 
@@ -40,7 +43,7 @@ public sealed class Icon : Control
         var offset = new Point((Bounds.Width - Size) / 2, (Bounds.Height - Size) / 2);
         using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(offset.X, offset.Y)))
         {
-            if (Icons.Filled.Contains(Data))
+            if (Filled || Icons.Filled.Contains(Data))
                 context.DrawGeometry(brush, null, geometry);
             else
                 context.DrawGeometry(null, new Pen(brush, StrokeWidth, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), geometry);

@@ -241,7 +241,8 @@ function onTransferFailed(f: TransferFailed) {
 
 function onProblem(p: PlaybackProblem) {
   if (p.deviceId === store.get(meAtom)) return
-  problemToast(store.get(devicesAtom).find((d) => d.id === p.deviceId), p)
+  const title = store.get(queueAtom).find((i) => i.track.id === p.trackId)?.track.title
+  problemToast(store.get(devicesAtom).find((d) => d.id === p.deviceId), p, title)
 }
 
 function updatePlayingOn() {

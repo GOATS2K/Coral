@@ -1,0 +1,44 @@
+--- /private/tmp/claude-501/-Users-jpg--claude-spares-spare-fAtFJU/9473d1dd-92f9-4e51-8340-99fb08424740/scratchpad/render_r84_v2.py	2026-12-04 23:45:42
++++ /private/tmp/claude-501/-Users-jpg--claude-spares-spare-fAtFJU/9473d1dd-92f9-4e51-8340-99fb08424740/scratchpad/render_r84.py	2026-12-04 23:45:43
+@@ -31,9 +31,12 @@
+ # 2026-12-04, user: "The \"Play on\" screen should not display offline clients." Offline devices are left out.
+ DEVICES = [("This iPhone", "phone", True), ("saturn", "desktop", True), ("Safari on Mac", "web", True)]
+ 
+-def menu(active="This iPhone", connecting=None, volume=False):
++ALONE = ('<div role="note" style="padding:11px 16px 13px 48px;font-size:15px;line-height:20px;color:hsl(2 16% 82%)">'
++         'Open Coral on another device to play there.</div>')
++def menu(active="This iPhone", connecting=None, volume=False, alone=False):
+     out = '<div style="padding:10px 16px 2px;font-size:13px;color:hsl(2 16% 82%)">Play on</div>'
+-    for i, (name, kind, online) in enumerate(DEVICES):
++    devs = DEVICES[:1] if alone else DEVICES
++    for i, (name, kind, online) in enumerate(devs):
+         on = name == active and not connecting
+         trail = RING if name == connecting else (CHECK if on else "")
+         if not online:
+@@ -43,7 +46,8 @@
+         out += (f'<button role="menuitemradio" aria-checked="{"true" if on else "false"}"{dis} style="{ROW}{op}"><span style="display:flex">{ICON[kind]}</span>'
+                 f'<span style="flex-grow:1;white-space:nowrap">{name}</span>{trail}</button>')
+         if on and volume: out += VOL
+-        if i < len(DEVICES) - 1: out += HAIR
++        if i < len(devs) - 1: out += HAIR
++    if alone: out += HAIR + ALONE
+     out += ('<div style="height:8px;background:rgba(0,0,0,.22)"></div>'
+             f'<button role="menuitem" style="{ROW}"><span style="display:flex">{ICON["airplay"]}</span><span style="flex-grow:1;white-space:nowrap">AirPlay &amp; Bluetooth</span>{CHEV}</button>')
+     return out
+@@ -67,6 +71,7 @@
+     return h[:i] + b + h[i:]
+ 
+ def b_menu(): return retitle(with_menu("R35PlayOnMenu"), "Coral play on")
++def b_alone(): return retitle(with_menu("R35PlayOnMenu", alone=True), "Coral play on, no other device online")
+ def b_menu_else(): return retitle(rename(with_menu("R35PlayOnMenuElsewhere", active="saturn", volume=True)), "Coral play on, playing on saturn")
+ def b_connecting(): return retitle(with_menu("R35PlayOnMenu", connecting="saturn"), "Coral play on, connecting to saturn")
+ def b_elsewhere(): return retitle(rename(g("R35PlayingElsewhere")), "Coral now playing on saturn")
+@@ -104,7 +109,7 @@
+ def topbar(h):
+     return [m.group(0) for r in (TOPBAR, LIFTED) for m in [r.search(h)] if m]
+ 
+-BOARDS = {"R84PlayOnMenu": b_menu, "R84PlayOnConnecting": b_connecting, "R84PlayOnMenuElsewhere": b_menu_else,
++BOARDS = {"R84PlayOnMenu": b_menu, "R84PlayOnMenuAlone": b_alone, "R84PlayOnConnecting": b_connecting, "R84PlayOnMenuElsewhere": b_menu_else,
+           "R84PlayingElsewhere": b_elsewhere, "R84MiniPlayerElsewhere": b_mini, "R84TransferFailed": b_failed, "R84WentOffline": b_offline}
+ if __name__ == "__main__":
+     for n, fn in BOARDS.items():

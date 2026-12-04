@@ -1,0 +1,10 @@
++ board R79SearchTrackMenu.dc.html : Track menu off the player (Search results shown; the same in Playlist, Favourites/Tracks, artist pages, Up next and the Queue's More like this): Go to Album (album glyph) above Go to Artist, fixed labels, never names, so they never wrap or truncate. A track with several artists gets a trailing chevron on Go to Artist and opens the R58TrackMenuArtists submenu. Replaces Go to <artist> on R34TrackMenu, R58PlaylistTrackMenu, R62TrackMenuDownloaded and R57QueueSimilarMenu. Go to Album is left out only on that album's own page
++ board R79SearchTrackMenuLight.dc.html : Track menu off the player, light: the same items, the light system menu and the white lifted row
++ note final33: Round 79 · final 2026-12-04 (delegated, guardian round 24): every track menu reads Go to Album / Go to Artist; Show more spacing in the Queue
+~ R70MoreLikeThisShowMore.dc.html 
+- More like this, end of the list · Show more: centred pill under the last row, 44pt, 17 semibold, rgba(255,255,255,.12); 16pt above. Adds the next 10, up to 90; gone when there are no more
++ More like this, end of the list · Show more: centred pill under the last row, 44pt, 17 semibold, rgba(255,255,255,.12); 16pt above. Adds the next 10, up to 90; gone when there are no more · In the Queue the same pill ends its More like this: 16pt above, 16pt below, then the glass tail
+~ R70MoreLikeThisShowMoreLight.dc.html 
+- More like this, end of the list, light · pill rgba(17,24,33,.07), text #111821
++ More like this, end of the list, light · pill rgba(17,24,33,.084), text #111821
+Canvas rollback: 1796385419-134f (before), 1796386153-a990 (after)

@@ -21,7 +21,7 @@ public partial class App : Application
         {
             var lighting = new Lighting(this);
             ShellViewModel? shell = null;
-            _engine = new MpvEngine();
+            _engine = CreateEngine();
             var player = new Player(_engine, () => shell?.Api);
             var preferences = new PreferencesStore();
             var downloads = new DownloadStore(() => shell?.Api, preferences.Load().DownloadLocation);
@@ -36,5 +36,19 @@ public partial class App : Application
             _ = shell.Start();
         }
         base.OnFrameworkInitializationCompleted();
+    }
+
+    /// <summary>libmpv, or, when it can't be loaded, an engine that plays nothing, so the window still opens.</summary>
+    internal static IAudioEngine CreateEngine(Func<IAudioEngine>? make = null)
+    {
+        try
+        {
+            return (make ?? (() => new MpvEngine()))();
+        }
+        catch (Exception e)
+        {
+            CrashLog.Write("audio engine unavailable, starting without playback", e);
+            return new NoAudioEngine();
+        }
     }
 }

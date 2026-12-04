@@ -151,20 +151,20 @@ public class PlaybackSessionsTests
     [Fact]
     public void ActivePlayerOffline_StaysActiveForTheGrace_ThenNothingPlays_ButTheQueueStays()
     {
-        var queue = DesktopPlaying();
-        _sessions.Disconnect(User, Desktop, "c" + Desktop, T0);
+        var queue = DesktopPlaying();   // reported playing at 0:00, at T0
+        _sessions.Disconnect(User, Desktop, "c" + Desktop, T0.AddSeconds(12));
 
-        Assert.Empty(_sessions.Tick(T0.AddSeconds(19)));
-        var expired = _sessions.Tick(T0.AddSeconds(20));
+        Assert.Empty(_sessions.Tick(T0.AddSeconds(31)));
+        var expired = _sessions.Tick(T0.AddSeconds(32));
 
         var state = (PlaybackStateDto)expired.Single(m => m.Method == PlaybackHubMethods.StateChanged).Argument!;
         Assert.Null(state.ActiveDeviceId);
         Assert.False(state.IsPlaying);
-        Assert.Equal(20_000, state.PositionMs);
+        Assert.Equal(12_000, state.PositionMs);   // where it dropped off, not after the grace
         // Any device can carry on from there
         var takeOver = (TakeOverDto)_sessions.Transfer(User, Phone, true, T0.AddSeconds(60)).Single().Argument!;
         Assert.Equal(queue[0].ItemId, takeOver.State.CurrentItemId);
-        Assert.Equal(20_000, takeOver.State.PositionMs);
+        Assert.Equal(12_000, takeOver.State.PositionMs);
     }
 
     [Fact]

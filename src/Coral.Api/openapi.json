@@ -1609,6 +1609,119 @@
         }
       }
     },
+    "/api/music-folders": {
+      "get": {
+        "tags": [
+          "MusicFolders"
+        ],
+        "summary": "Every music folder with its track count, last check and running scan, by path.",
+        "operationId": "GetMusicFolders",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MusicFolderDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "MusicFolders"
+        ],
+        "summary": "Adds a music folder and starts scanning it.",
+        "operationId": "AddMusicFolder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddMusicFolderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicFolderDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/Onboarding/system-info": {
       "get": {
         "tags": [
@@ -1648,6 +1761,16 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -1790,6 +1913,7 @@
         "tags": [
           "Scan"
         ],
+        "summary": "Scans every music folder now. Follow each with GET progress/{requestId}.",
         "operationId": "RunIndexer",
         "responses": {
           "200": {
@@ -1829,6 +1953,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ScanJobProgress"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1911,6 +2045,101 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sound-analysis": {
+      "get": {
+        "tags": [
+          "SoundAnalysis"
+        ],
+        "summary": "Sound analysis progress over the whole library, and how many tracks are analysed at once.",
+        "operationId": "GetSoundAnalysis",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoundAnalysisStatusDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sound-analysis/concurrency": {
+      "put": {
+        "tags": [
+          "SoundAnalysis"
+        ],
+        "summary": "Sets how many tracks are analysed at once, between 1 and cpuCores. Saved and applied right away.",
+        "operationId": "SetSoundAnalysisConcurrency",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetSoundAnalysisConcurrencyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
           },
           "400": {
             "description": "Bad Request",
@@ -2446,6 +2675,17 @@
   },
   "components": {
     "schemas": {
+      "AddMusicFolderRequest": {
+        "required": [
+          "path"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      },
       "AlbumDto": {
         "required": [
           "artists",
@@ -3152,6 +3392,35 @@
           }
         }
       },
+      "MusicFolderDto": {
+        "required": [
+          "id",
+          "lastScan",
+          "path",
+          "trackCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "path": {
+            "type": "string"
+          },
+          "trackCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastScan": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "scan": {
+            "$ref": "#/components/schemas/ScanJobProgress"
+          }
+        }
+      },
       "MusicLibrary": {
         "required": [
           "audioFiles",
@@ -3654,6 +3923,18 @@
           }
         }
       },
+      "SetSoundAnalysisConcurrencyRequest": {
+        "required": [
+          "maxConcurrentInstances"
+        ],
+        "type": "object",
+        "properties": {
+          "maxConcurrentInstances": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "SetUserRoleRequest": {
         "required": [
           "role"
@@ -3852,6 +4133,47 @@
           },
           "format": {
             "$ref": "#/components/schemas/AudioFormatDto"
+          }
+        }
+      },
+      "SoundAnalysisStatusDto": {
+        "required": [
+          "analysedTracks",
+          "analysing",
+          "cpuCores",
+          "failedTracks",
+          "maxConcurrentInstances",
+          "remainingTracks",
+          "totalTracks"
+        ],
+        "type": "object",
+        "properties": {
+          "totalTracks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "analysedTracks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failedTracks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "remainingTracks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "analysing": {
+            "type": "boolean"
+          },
+          "maxConcurrentInstances": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cpuCores": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

@@ -234,3 +234,24 @@ struct BlurredCover: View {
 enum CoverEdge {
     static let color = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.10) : UIColor(white: 1, alpha: 0.12) })
 }
+
+/// The no-cover tile as a flat, opaque image, for places that can't show the glass tile: the lock screen, Dynamic
+/// Island, Control Center and CarPlay (they round it themselves), and R69's flying cover. A vertical gradient
+/// #2A3039 → #1A1F26 with the music notes at 36% of the width in #9AA3AE; the same in light and dark.
+enum NoCoverArt {
+    @MainActor static let image: UIImage = {
+        let side: CGFloat = 600
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { ctx in
+            let colors = [UIColor(hex: 0x2A3039).cgColor, UIColor(hex: 0x1A1F26).cgColor] as CFArray
+            if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+                ctx.cgContext.drawLinearGradient(g, start: .zero, end: CGPoint(x: 0, y: side), options: [])
+            }
+            if let notes = UIImage(named: "music-notes")?.withTintColor(UIColor(hex: 0x9AA3AE), renderingMode: .alwaysOriginal) {
+                let w = side * 0.36, h = w * notes.size.height / max(notes.size.width, 1)
+                notes.draw(in: CGRect(x: (side - w) / 2, y: (side - h) / 2, width: w, height: h))
+            }
+        }
+    }()
+}

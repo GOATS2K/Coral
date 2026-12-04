@@ -227,15 +227,22 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(upNext.waitForExistence(timeout: 5), "no Up next before")
         let rows = app.buttons.matching(identifier: "similar-row")
         for _ in 0..<3 where !(rows.element(boundBy: 1).exists && rows.element(boundBy: 1).isHittable) { app.swipeUp(); sleep(1) }
-        let rec = rows.element(boundBy: 1)
+        let rec = rows.element(boundBy: Int(env["CORAL_TEST_REC_INDEX"] ?? "1") ?? 1)
         XCTAssertTrue(rec.waitForExistence(timeout: 10), "no More like this rows")
         let label = rec.label
+        let probes = ["np-title", "np-play"].map { app.descendants(matching: .any)[$0].firstMatch }
+        let upHead = app.staticTexts["Up next"].firstMatch, simHead = app.staticTexts["More like this"].firstMatch
+        let y0 = (rec.frame.minY, upHead.frame.minY, simHead.frame.minY, probes.map(\.frame.height))
         shot("r69-before")
         rec.tap()
+        sleep(2)
+        let after = app.buttons.matching(identifier: "similar-row").matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+        print("R69-PROBE before \(y0) after \((after.frame.minY, upHead.frame.minY, simHead.frame.minY, probes.map(\.frame.height)))")
         usleep(200_000); shot("r69-mid")
         sleep(3); shot("r69-after")
-        let same = app.buttons.matching(identifier: "similar-row").matching(NSPredicate(format: "label == %@", label)).firstMatch
+        let same = app.buttons.matching(identifier: "similar-row").matching(NSPredicate(format: "label == %@", label + ", Playing")).firstMatch
         XCTAssertTrue(same.exists && same.isSelected, "the tapped row isn't the one playing, in place")
+        XCTAssertEqual(same.frame.minY, y0.0, accuracy: 0.5, "the tapped row moved")
         app.buttons["Back to the top"].firstMatch.tap(); sleep(2)
         XCTAssertTrue(upNext.waitForExistence(timeout: 5), "Up next changed")
         shot("r69-top")
@@ -267,7 +274,10 @@ final class CoralUITests: XCTestCase {
         XCTAssertEqual(app.buttons.matching(identifier: "similar-row").count, 10)
         shot("r70-ten")
         more.tap(); sleep(1)
-        XCTAssertEqual(app.buttons.matching(identifier: "similar-row").count, 20)
+        // The next 10, or what's left; with nothing left the pill goes.
+        let shown = app.buttons.matching(identifier: "similar-row").count
+        XCTAssertGreaterThan(shown, 10)
+        if shown < 20 { XCTAssertFalse(more.exists, "Show more with nothing left") }
         shot("r70-twenty")
         app.swipeUp(); sleep(1); shot("r70-pill")
     }

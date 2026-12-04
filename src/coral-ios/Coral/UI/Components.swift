@@ -330,3 +330,49 @@ struct PillButton: View {
         .buttonStyle(PressStyle())
     }
 }
+
+/// R69MoreLikeThisTap: a copy of a cover flying from one frame to another (450 ms, cubic-bezier(.32,.72,0,1)),
+/// done with Core Animation so it runs on the render server whatever the main thread is doing. Fill the space the
+/// frames were measured in.
+struct CoverFlight: UIViewRepresentable {
+    struct Request: Equatable {
+        let id = UUID()
+        let image: UIImage
+        let from: CGRect
+        let to: CGRect
+    }
+    let request: Request?
+    let landed: () -> Void
+
+    func makeUIView(context: Context) -> UIView {
+        let v = UIView()
+        v.isUserInteractionEnabled = false
+        v.backgroundColor = .clear
+        return v
+    }
+
+    func updateUIView(_ v: UIView, context: Context) {
+        guard let r = request, context.coordinator.flying != r.id else { return }
+        context.coordinator.flying = r.id
+        let copy = UIImageView(image: r.image)
+        copy.contentMode = .scaleAspectFill
+        copy.clipsToBounds = true
+        copy.layer.cornerRadius = 8
+        copy.layer.cornerCurve = .continuous
+        copy.frame = r.from
+        v.addSubview(copy)
+        let anim = UIViewPropertyAnimator(duration: 0.45, timingParameters: UICubicTimingParameters(
+            controlPoint1: CGPoint(x: 0.32, y: 0.72), controlPoint2: CGPoint(x: 0, y: 1)))
+        anim.addAnimations { copy.frame = r.to }
+        anim.addCompletion { _ in
+            landed()
+            // Give the bar a frame to show the new cover under the copy before it goes.
+            DispatchQueue.main.async { copy.removeFromSuperview() }
+        }
+        anim.startAnimation()
+        CATransaction.flush()
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    final class Coordinator { var flying: UUID? }
+}

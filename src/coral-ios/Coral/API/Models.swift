@@ -79,7 +79,11 @@ extension Track {
     /// More like this for several tracks at once: the tracks their recommendation lists have in common, most
     /// shared first (then by how high they ranked), each title by the same artists once. Tracks only one list
     /// recommends are left out, unless there's a single list or nothing is shared.
-    static func shared(_ lists: [[Track]]) -> [Track] {
+    static func shared(_ lists: [[Track]]) -> [Track] { ranked(lists, sharedOnly: true) }
+
+    /// Every seed's tracks, ranked as `shared` ranks them: by how many seeds have a track, then by summed rank.
+    /// With `sharedOnly`, only tracks two or more seeds share (when there are any).
+    static func ranked(_ lists: [[Track]], sharedOnly: Bool = false) -> [Track] {
         var count: [String: Int] = [:], rank: [String: Int] = [:], byId: [String: Track] = [:]
         for list in lists {
             for (i, t) in list.enumerated() {
@@ -90,7 +94,7 @@ extension Track {
         }
         let nonEmpty = lists.filter { !$0.isEmpty }.count
         var ids = Array(byId.keys)
-        if nonEmpty > 1, ids.contains(where: { count[$0]! > 1 }) { ids = ids.filter { count[$0]! > 1 } }
+        if sharedOnly, nonEmpty > 1, ids.contains(where: { count[$0]! > 1 }) { ids = ids.filter { count[$0]! > 1 } }
         ids.sort { (count[$0]!, -rank[$0]!, $0) > (count[$1]!, -rank[$1]!, $1) }
         var seen: Set<String> = []
         return ids.compactMap { byId[$0] }.filter { seen.insert($0.title.lowercased().trimmingCharacters(in: .whitespaces) + "|" + ArtistRef.line($0.artists).lowercased()).inserted }

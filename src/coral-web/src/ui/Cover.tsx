@@ -1,0 +1,26 @@
+import type { Artwork } from '../api/client'
+import { art } from '../api/client'
+import { Person } from './icons'
+
+export function Cover({ artwork, alt, size = 'medium', className = 'cover' }: { artwork?: Artwork | null; alt: string; size?: 'small' | 'medium' | 'original'; className?: string }) {
+  const src = art(artwork, size)
+  return src ? <img className={className} src={src} alt={alt} loading="lazy" decoding="async" /> : <div className={className} role="img" aria-label={alt} />
+}
+
+/** 2×2 playlist mosaic (iOS rule); one cover fills the tile, none shows the tile colour. */
+export function Mosaic({ artworks, small }: { artworks: Artwork[]; small?: boolean }) {
+  const list = artworks.filter((a) => a.small || a.medium)
+  if (list.length < 4 && list.length > 0) {
+    return <div className={`mosaic${small ? ' small' : ''}`} aria-hidden="true" style={{ display: 'block' }}><img src={art(list[0], small ? 'small' : 'medium')} alt="" style={{ width: '100%', height: '100%' }} /></div>
+  }
+  return (
+    <div className={`mosaic${small ? ' small' : ''}`} aria-hidden="true">
+      {list.slice(0, 4).map((a, i) => <img key={i} src={art(a, small ? 'small' : 'small')} alt="" loading="lazy" />)}
+    </div>
+  )
+}
+
+/** No artist images: the person-glyph tile. */
+export function PersonTile({ size = 72, className = 'person' }: { size?: number; className?: string }) {
+  return <div className={className} aria-hidden="true"><Person size={size} /></div>
+}

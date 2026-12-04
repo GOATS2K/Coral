@@ -262,6 +262,42 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task ScanLibrary_StoresCodec_AndRefreshesItWhenTheFileChanges()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var discovery = TestDataRepository.NeptuneDiscovery.LibraryPath;
+        CopyDirectory(discovery, Path.Combine(testFolder.FullName, Path.GetFileName(discovery)));
+
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            LastScan = DateTime.UtcNow,
+            AudioFiles = new List<AudioFile>()
+        };
+        services.TestDatabase.Context.MusicLibraries.Add(library);
+        await services.TestDatabase.Context.SaveChangesAsync();
+        await ScanLibrary(services, library);
+
+        var audioFile = services.TestDatabase.Context.AudioFiles
+            .First(af => af.Library.Id == library.Id);
+        Assert.Equal("flac", audioFile.Codec);
+        // a stale value, as if the file had been replaced with another format
+        audioFile.Codec = "mp3";
+        await services.TestDatabase.Context.SaveChangesAsync();
+
+        var atlTrack = new ATL.Track(audioFile.FilePath);
+        atlTrack.Title = "Re-encoded";
+        await atlTrack.SaveAsync();
+        await ScanLibrary(services, library);
+
+        var rescanned = await services.TestDatabase.Context.AudioFiles
+            .AsNoTracking()
+            .FirstAsync(af => af.Id == audioFile.Id);
+        Assert.Equal("flac", rescanned.Codec);
+    }
+
+    [Fact]
     public async Task ScanLibrary_ModifyAlbumAndGenreTagsBeforeRescan_PicksUpChanges()
     {
         var services = CreateServices();

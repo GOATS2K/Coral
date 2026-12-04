@@ -1,42 +1,22 @@
-using CliWrap;
-using Coral.Configuration;
 using Coral.Dto.EncodingModels;
 using Coral.Encoders.EncodingModels;
 
 namespace Coral.Encoders;
 
+/// <summary>
+/// One tool that produces one OutputFormat on some platforms (see EncoderFrontendAttribute).
+/// The transcoder service picks the encoder through the factory, decides the output paths,
+/// and runs the commands the encoder builds.
+/// </summary>
 public interface IEncoder
 {
     public string ExecutableName { get; }
-    public bool WritesOutputToStdErr { get; }
+
+    /// <summary>The file extension of single-file output, without the dot.</summary>
+    string FileExtension(TranscodingJobRequest request);
 
     bool EnsureEncoderExists();
-    IArgumentBuilder Configure();
-    virtual TranscodingJob ConfigureTranscodingJob(TranscodingJobRequest request)
-    {
-        var job = new TranscodingJob()
-        {
-            Request = request,
-        };
 
-        var configuration = Configure()
-            .SetSourceFile(request.SourceTrack.AudioFile.FilePath)
-            .SetBitrate(request.Bitrate);
-
-        if (request.RequestType == TranscodeRequestType.HLS)
-        {
-            configuration.GenerateHLSStream();
-            job.OutputDirectory = Path.Combine(ApplicationConfiguration.HLSDirectory,
-                job.Id.ToString());
-            job.FinalOutputFile = "playlist.m3u8";
-            job.PipeCommand = CommonEncoderMethods.GetHlsPipeCommand(job);
-        }
-
-        var arguments = configuration.BuildArguments();
-
-        job.TranscodingCommand = Cli.Wrap(ExecutableName)
-            .WithArguments(arguments);
-
-        return job;
-    }
+    /// <summary>Sets the job's commands so they write job.Request's output to job.OutputDirectory/job.OutputFile.</summary>
+    void ConfigureCommands(TranscodingJob job);
 }

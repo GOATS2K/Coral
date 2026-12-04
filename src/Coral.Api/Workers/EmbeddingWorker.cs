@@ -29,8 +29,12 @@ public class EmbeddingWorker : BackgroundService
         _scopeFactory = scopeFactory;
         _inferenceService = inferenceService;
         _embeddingService = embeddingService;
-        _semaphore = new SemaphoreSlim(config.Value.Inference.MaxConcurrentInstances);
+        MaxConcurrentInstances = config.Value.Inference.MaxConcurrentInstances;
+        _semaphore = new SemaphoreSlim(MaxConcurrentInstances);
     }
+
+    /// <summary>How many tracks are analysed at once: the configured value, or the last one set through onboarding.</summary>
+    public int MaxConcurrentInstances { get; private set; }
 
     /// <summary>
     /// Updates the concurrency limit. Called by OnboardingController.
@@ -39,6 +43,7 @@ public class EmbeddingWorker : BackgroundService
     public void UpdateConcurrency(int maxConcurrentInstances)
     {
         _logger.LogInformation("Updating inference concurrency to {Count}", maxConcurrentInstances);
+        MaxConcurrentInstances = maxConcurrentInstances;
         _semaphore = new SemaphoreSlim(maxConcurrentInstances);
     }
 

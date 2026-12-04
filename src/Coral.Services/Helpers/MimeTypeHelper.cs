@@ -12,6 +12,9 @@ public static class MimeTypeHelper
             ".mp3" => "audio/mpeg",
             ".m4a" => "audio/mp4",
             ".wav" => "audio/wav",
+            ".aif" or ".aiff" => "audio/aiff",
+            ".ogg" or ".oga" => "audio/ogg",
+            ".opus" => "audio/opus",
             ".jpg" => "image/jpeg",
             ".png" => "image/png",
             _ => "application/octet-stream"

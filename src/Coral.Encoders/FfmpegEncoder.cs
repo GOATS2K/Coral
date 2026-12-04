@@ -1,0 +1,48 @@
+using CliWrap;
+using Coral.Dto.EncodingModels;
+using Coral.Encoders.EncodingModels;
+
+namespace Coral.Encoders;
+
+/// <summary>
+/// An encoder that runs FFmpeg with a given audio codec. FFmpeg writes HLS and files itself.
+/// </summary>
+public abstract class FfmpegEncoder : IEncoder
+{
+    public string ExecutableName => "ffmpeg";
+
+    public abstract string FileExtension(TranscodingJobRequest request);
+
+    /// <summary>The audio codec arguments, e.g. -c:a flac.</summary>
+    protected abstract IEnumerable<string> CodecArguments(TranscodingJobRequest request);
+
+    public bool EnsureEncoderExists() => CommonEncoderMethods.CheckEncoderExists(ExecutableName);
+
+    public void ConfigureCommands(TranscodingJob job)
+    {
+        var request = job.Request;
+        var args = new List<string>
+        {
+            "-hide_banner",
+            "-loglevel", "error",
+            "-i", request.SourceTrack.AudioFile.FilePath,
+            "-map", "0:a:0", // audio only: drop embedded artwork
+        };
+        args.AddRange(CodecArguments(request));
+
+        if (request.Output == TranscodeOutput.Hls)
+        {
+            args.AddRange(CommonEncoderMethods.HlsArguments(request.SegmentType));
+        }
+        else
+        {
+            args.Add("-y");
+        }
+        args.Add(job.OutputFile);
+
+        // Relative output paths with the working directory set, so playlist URLs are relative
+        job.TranscodingCommand = Cli.Wrap(ExecutableName)
+            .WithWorkingDirectory(job.OutputDirectory)
+            .WithArguments(args);
+    }
+}

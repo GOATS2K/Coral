@@ -11,6 +11,7 @@ public class ServerConfiguration
     public FileWatcherSettings FileWatcher { get; set; } = new();
     public JwtSettings Jwt { get; set; } = new();
     public InferenceSettings Inference { get; set; } = new();
+    public TranscodingSettings Transcoding { get; set; } = new();
     public ScheduledTaskSettings ScheduledTasks { get; set; } = new();
 }
 
@@ -41,6 +42,23 @@ public class InferenceSettings
     /// Default: 4 (conservative to avoid memory issues)
     /// </summary>
     public int MaxConcurrentInstances { get; set; } = 4;
+}
+
+public class TranscodingSettings
+{
+    /// <summary>
+    /// How many transcodes (stream encodes and download conversions) run at once.
+    /// One transcode keeps about one core busy (measured 1.0–1.25 with FFmpeg's FLAC, ALAC and AAC encoders).
+    /// Playback is served first; downloads use the workers playback leaves free.
+    /// Default: half the CPU cores, at least 1.
+    /// </summary>
+    public int MaxConcurrentJobs { get; set; } = Math.Max(1, Environment.ProcessorCount / 2);
+
+    /// <summary>
+    /// A stream encode still running after its listener has fetched nothing for this long is stopped.
+    /// Default: 60.
+    /// </summary>
+    public int AbandonedStreamSeconds { get; set; } = 60;
 }
 
 public class ScheduledTaskSettings

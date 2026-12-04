@@ -1,0 +1,124 @@
+diff --git a/src/coral-ios/Coral/UI/LibraryPages.swift b/src/coral-ios/Coral/UI/LibraryPages.swift
+index 570eb81..065a71b 100644
+--- a/src/coral-ios/Coral/UI/LibraryPages.swift
++++ b/src/coral-ios/Coral/UI/LibraryPages.swift
+@@ -285,7 +285,7 @@ private struct AlbumTrackRow: View {
+         .buttonStyle(RowStyle())
+             // R34TrackMenu: a 44pt ··· in the secondary colour, 4pt after the duration, its dots at the margin.
+             Menu {
+-                TrackMenuItems(track: track)
++                TrackMenuItems(track: track, onAlbumPage: true)
+             } label: {
+                 Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(playing ? accent.playingText : accent.secondary)
+                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+@@ -746,8 +746,12 @@ struct TrackMenuItems: View {
+     @Environment(AppModel.self) private var app
+     @Environment(Player.self) private var player
+     let track: Track
++    /// On the track's own album page, where Go to album would go nowhere (R74).
++    var onAlbumPage = false
++    /// Now playing's More like this (R74 update): "Go to Album" and "Go to Artist", without the names.
++    var plainGoTo = false
+ 
+-    /// R34TrackMenu: Play next, Add to queue, Add to playlist, Download, Add to favourites, then the artists.
++    /// R34TrackMenu: Play next, Add to queue, Add to playlist, Download, Add to favourites, then the album and artists.
+     var body: some View {
+         let favourite = app.favourites.track(track)
+         Button {
+@@ -773,18 +777,36 @@ struct TrackMenuItems: View {
+         Button { app.favourites.set(.track, track.id, !favourite) } label: {
+             Label(favourite ? "Remove from favourites" : "Add to favourites", systemImage: favourite ? "heart.slash" : "heart")
+         }
++        // R74SimilarMenuAlbum: Go to <album>, right above Go to <artist>; it closes the player first.
++        if !onAlbumPage {
++            Button { app.nowPlayingOpen = false; app.path.append(.album(track.album.id)) } label: {
++                // Long titles end in an ellipsis on one line (R74SimilarMenuAlbum). The system menu wraps rather
++                // than truncates, so the title is cut to the menu's text width here.
++                Label(plainGoTo ? "Go to Album" : Self.oneLine("Go to \(track.album.name)"), systemImage: "square.stack")
++            }
++        }
+         let artists = track.artists.filter(\.isMain).isEmpty ? track.artists : track.artists.filter(\.isMain)
+         if artists.count == 1, let a = artists.first {
+-            Button { go(a.id, a.name) } label: { Label("Go to \(a.name)", systemImage: "person") }
++            Button { go(a.id, a.name) } label: { Label(plainGoTo ? "Go to Artist" : "Go to \(a.name)", systemImage: "person") }
+         } else if artists.count > 1 {
+             Menu {
+                 ForEach(artists, id: \.id) { a in Button(a.name) { go(a.id, a.name) } }
+-            } label: { Label("Go to artist", systemImage: "person.2") }
++            } label: { Label(plainGoTo ? "Go to Artist" : "Go to artist", systemImage: "person.2") }
+         }
+     }
+ 
+     private func go(_ id: String, _ name: String) { app.nowPlayingOpen = false; app.path.append(.artist(id, name)) }
+ 
++    /// Cuts `s` with a tail ellipsis to fit one line of a system menu item (about 170pt of body text).
++    static func oneLine(_ s: String, width: CGFloat = 170) -> String {
++        let font = UIFont.preferredFont(forTextStyle: .body)
++        func fits(_ t: String) -> Bool { (t as NSString).size(withAttributes: [.font: font]).width <= width }
++        guard !fits(s) else { return s }
++        var chars = Array(s)
++        while !chars.isEmpty, !fits(String(chars).trimmingCharacters(in: .whitespaces) + "…") { chars.removeLast() }
++        return String(chars).trimmingCharacters(in: .whitespaces) + "…"
++    }
++
+ }
+ 
+ /// R11/R17 navigation bar: back button carrying the previous page's title (in the accent), an optional inline
+diff --git a/src/coral-ios/Coral/UI/NowPlayingView.swift b/src/coral-ios/Coral/UI/NowPlayingView.swift
+index 40b26c9..30313dc 100644
+--- a/src/coral-ios/Coral/UI/NowPlayingView.swift
++++ b/src/coral-ios/Coral/UI/NowPlayingView.swift
+@@ -555,7 +555,7 @@ private struct SimilarRow: View {
+         .accessibilityIdentifier("similar-row")
+             // R34TrackMenu on a recommendation: Play next and Add to queue move it into the queue.
+             Menu {
+-                TrackMenuItems(track: track)
++                TrackMenuItems(track: track, plainGoTo: true)
+             } label: {
+                 Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
+                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index 3166c2d..e576bb3 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -309,6 +309,40 @@ final class CoralUITests: XCTestCase {
+         shot("r73-album")
+     }
+ 
++    /// Round 74: Go to <album> in a More like this track's menu closes the player and opens the album.
++    func testRound74() {
++        signIn()
++        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
++        let field = app.textFields["Artists, albums, tracks"]
++        for _ in 0..<3 where !field.exists { app.buttons["Search"].firstMatch.tap(); _ = field.waitForExistence(timeout: 3) }
++        field.tap(); field.typeText(albumName)
++        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
++        XCTAssertTrue(album.waitForExistence(timeout: 10))
++        album.tap(); sleep(3)
++        // Not on the album's own page.
++        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '")).element(boundBy: 0).tap()
++        XCTAssertTrue(app.buttons["Play next"].firstMatch.waitForExistence(timeout: 3))
++        XCTAssertFalse(app.buttons["Go to \(albumName)"].exists, "Go to album on the album's own page")
++        shot("r74-own-menu")
++        app.buttons["Play next"].firstMatch.tap(); sleep(1)
++        app.buttons["Play \(albumName)"].firstMatch.tap()
++        openNowPlaying(); sleep(3)
++        let rows = app.buttons.matching(identifier: "similar-row")
++        for _ in 0..<3 where !(rows.element(boundBy: 0).exists && rows.element(boundBy: 0).isHittable) { app.swipeUp(); sleep(1) }
++        let title = rows.element(boundBy: 0).label.components(separatedBy: ", ").first ?? ""
++        app.buttons["More options for \(title)"].firstMatch.tap()
++        // R74 update: plain "Go to Album" / "Go to Artist" here.
++        let go = app.buttons["Go to Album"].firstMatch
++        XCTAssertTrue(go.waitForExistence(timeout: 3), "no Go to Album in the menu")
++        XCTAssertTrue(app.buttons["Go to Artist"].exists, "no Go to Artist in the menu")
++        shot("r74-menu")
++        go.tap(); sleep(3)
++        XCTAssertFalse(app.buttons["np-play"].exists, "the player didn't close")
++        let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch
++        XCTAssertTrue(play.waitForExistence(timeout: 10), "the album page didn't open")
++        shot("r74-album")
++    }
++
+     /// Round 64: no Edit on the Playlists tab; swipe a playlist left for Delete (asks first). The queue scrolled
+     /// shows the compact bar with an inline "Queue".
+     func testRound64() {

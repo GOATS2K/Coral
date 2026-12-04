@@ -1,5 +1,5 @@
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { art } from '../api/client'
 import { trackArtwork, trackArtists } from '../lib/albums'
@@ -27,6 +27,11 @@ export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
   const n = shown.id === track?.id ? shown.n : 10
   // After an interlude the queue carries on from the entry after the current index.
   const upNext = queue.slice(index + 1, index + 5)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [setOpen])
 
   return (
     <aside className="np" aria-label="Now playing" style={style}>

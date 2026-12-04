@@ -40,6 +40,8 @@ export function PlayerBar() {
   const [lastVolume, setLastVolume] = useState(0.8)
   const track = current?.track
   const [fav, toggleFav] = useFavourite(track?.id, track?.favorited ?? false)
+  // Nothing queued yet: no bar at all (the shell drops its inset too).
+  if (!track) return null
 
   return (
     <div className="player" role="region" aria-label="Player">

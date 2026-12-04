@@ -206,6 +206,10 @@ final class AppModel {
             UserDefaults.standard.removeObject(forKey: "history")
             UserDefaults.standard.removeObject(forKey: "server")
             UserDefaults.standard.removeObject(forKey: "username")
+            // R83: every test starts with Downloaded only off.
+            for k in ["albumsDownloadedOnly", "artistsDownloadedOnly", "playlistsDownloadedOnly", "searchDownloadedOnly"] {
+                UserDefaults.standard.removeObject(forKey: k)
+            }
             server = ""; username = ""
             history = History()
         }
@@ -305,6 +309,11 @@ final class AppModel {
 
     func greyed(album id: String) -> Bool { offline && !downloads.hasAlbum(id) }
 
+    /// R83: what "Downloaded only" keeps: something with files on the phone, online or off.
+    func hasFiles(track id: String) -> Bool { downloads.local(id) != nil }
+    func hasFiles(album id: String) -> Bool { downloads.hasAlbum(id) }
+    func hasFiles(artist id: String) -> Bool { artists.first { $0.id == id }?.albums.contains { downloads.hasAlbum($0.id) } ?? false }
+
     /// Offline, downloading needs the server: a tap on Download says so (shared copy with desktop). True when offline.
     func explainOfflineDownload() -> Bool {
         guard offline else { return false }
@@ -318,10 +327,8 @@ final class AppModel {
         toast = Toast(symbol: "icloud.slash", title: t.title, detail: "It’ll play when you’re back online.", suffix: " isn’t downloaded")
         return true
     }
-    func greyed(track id: String) -> Bool { offline && downloads.local(id) == nil }
-    func greyed(artist id: String) -> Bool {
-        offline && !(artists.first { $0.id == id }?.albums.contains { downloads.hasAlbum($0.id) } ?? false)
-    }
+    func greyed(track id: String) -> Bool { offline && !hasFiles(track: id) }
+    func greyed(artist id: String) -> Bool { offline && !hasFiles(artist: id) }
 
     func artistCover(_ artistId: String) -> Artwork? {
         artists.first { $0.id == artistId }?.albums.first { $0.artworks != nil }?.artworks

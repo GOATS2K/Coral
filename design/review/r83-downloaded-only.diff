@@ -1,0 +1,476 @@
+diff --git a/src/coral-ios/Coral/App/AppModel.swift b/src/coral-ios/Coral/App/AppModel.swift
+index 2c4478c..92b9880 100644
+--- a/src/coral-ios/Coral/App/AppModel.swift
++++ b/src/coral-ios/Coral/App/AppModel.swift
+@@ -206,6 +206,10 @@ final class AppModel {
+             UserDefaults.standard.removeObject(forKey: "history")
+             UserDefaults.standard.removeObject(forKey: "server")
+             UserDefaults.standard.removeObject(forKey: "username")
++            // R83: every test starts with Downloaded only off.
++            for k in ["albumsDownloadedOnly", "artistsDownloadedOnly", "playlistsDownloadedOnly", "searchDownloadedOnly"] {
++                UserDefaults.standard.removeObject(forKey: k)
++            }
+             server = ""; username = ""
+             history = History()
+         }
+@@ -305,6 +309,11 @@ final class AppModel {
+ 
+     func greyed(album id: String) -> Bool { offline && !downloads.hasAlbum(id) }
+ 
++    /// R83: what "Downloaded only" keeps: something with files on the phone, online or off.
++    func hasFiles(track id: String) -> Bool { downloads.local(id) != nil }
++    func hasFiles(album id: String) -> Bool { downloads.hasAlbum(id) }
++    func hasFiles(artist id: String) -> Bool { artists.first { $0.id == id }?.albums.contains { downloads.hasAlbum($0.id) } ?? false }
++
+     /// Offline, downloading needs the server: a tap on Download says so (shared copy with desktop). True when offline.
+     func explainOfflineDownload() -> Bool {
+         guard offline else { return false }
+@@ -318,10 +327,8 @@ final class AppModel {
+         toast = Toast(symbol: "icloud.slash", title: t.title, detail: "It’ll play when you’re back online.", suffix: " isn’t downloaded")
+         return true
+     }
+-    func greyed(track id: String) -> Bool { offline && downloads.local(id) == nil }
+-    func greyed(artist id: String) -> Bool {
+-        offline && !(artists.first { $0.id == id }?.albums.contains { downloads.hasAlbum($0.id) } ?? false)
+-    }
++    func greyed(track id: String) -> Bool { offline && !hasFiles(track: id) }
++    func greyed(artist id: String) -> Bool { offline && !hasFiles(artist: id) }
+ 
+     func artistCover(_ artistId: String) -> Artwork? {
+         artists.first { $0.id == artistId }?.albums.first { $0.artworks != nil }?.artworks
+diff --git a/src/coral-ios/Coral/UI/LibraryTabs.swift b/src/coral-ios/Coral/UI/LibraryTabs.swift
+index c2bfd24..24cf0ba 100644
+--- a/src/coral-ios/Coral/UI/LibraryTabs.swift
++++ b/src/coral-ios/Coral/UI/LibraryTabs.swift
+@@ -12,16 +12,21 @@ struct LetterJump: Equatable {
+ struct ArtistsPage: View {
+     @Environment(AppModel.self) private var app
+     @AppStorage("artistsZToA") private var zToA = false
++    @AppStorage("artistsDownloadedOnly") private var downloadedOnly = false
+     let jump: LetterJump?
+ 
+     var body: some View {
+-        let all = app.artists
++        // R83ArtistsDownloadedOnly: only artists with something on the phone; empty letters drop out.
++        let all = downloadedOnly ? app.artists.filter { app.hasFiles(artist: $0.id) } : app.artists
+         let artists = zToA ? Array(all.reversed()) : all
+         let groups = Dictionary(grouping: artists) { Self.letter($0.name) }
+         let letters = zToA ? Array(Self.letters(all).reversed()) : Self.letters(all)
+         ScrollViewReader { proxy in
+             LazyVStack(alignment: .leading, spacing: 0) {
+-                if all.isEmpty { LibraryStatus() }
++                if app.artists.isEmpty { LibraryStatus() } else if all.isEmpty {
++                    // R83AlbumsNoneDownloaded, for artists.
++                    DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Show all artists") { downloadedOnly = false }
++                }
+                 ForEach(letters, id: \.self) { l in
+                     Text(l).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accessoryDim)
+                         .frame(height: 38, alignment: .center)
+@@ -115,10 +120,13 @@ struct LetterIndex: View {
+ 
+ struct ArtistsSortButton: View {
+     @AppStorage("artistsZToA") private var zToA = false
++    @AppStorage("artistsDownloadedOnly") private var downloadedOnly = false
+     @State private var open = false
+     var body: some View {
+-        SortButton(label: zToA ? "Sort: name, Z to A" : "Sort: name, A to Z") { open = true }
+-            .sortMenu("Sort artists", isPresented: $open, selection: $zToA, options: [(false, "Name, A to Z"), (true, "Name, Z to A")])
++        SortButton(label: zToA ? "Sort: name, Z to A" : "Sort: name, A to Z", filtered: downloadedOnly) { open = true }
++            .accessibilityIdentifier("sort-artists")
++            .sortMenu("Sort and filter artists", isPresented: $open, selection: $zToA, options: [(false, "Name, A to Z"), (true, "Name, Z to A")],
++                      downloadedOnly: $downloadedOnly)
+     }
+ }
+ 
+@@ -142,11 +150,16 @@ struct AlbumsPage: View {
+     @Environment(AppModel.self) private var app
+     @AppStorage("libraryLayout") private var layout = "list"
+     @AppStorage("albumsSort") private var sort = AlbumSort.added
++    @AppStorage("albumsDownloadedOnly") private var downloadedOnly = false
+ 
+     var body: some View {
+-        let albums = sorted(app.albums)
++        // R83AlbumsDownloadedOnly: only albums with something on the phone.
++        let albums = sorted(downloadedOnly ? app.albums.filter { app.hasFiles(album: $0.id) } : app.albums)
+         VStack(spacing: 0) {
+-            if albums.isEmpty { LibraryStatus() } else if layout == "grid" {
++            if app.albums.isEmpty { LibraryStatus() } else if albums.isEmpty {
++                // R83AlbumsNoneDownloaded.
++                DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Show all albums") { downloadedOnly = false }
++            } else if layout == "grid" {
+                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 20) {
+                     ForEach(albums) { AlbumCard(album: $0, tinted: true) }
+                 }
+@@ -211,11 +224,14 @@ struct AlbumsControls: View {
+     @State private var sortOpen = false
+     @AppStorage("libraryLayout") private var layout = "list"
+     @AppStorage("albumsSort") private var sort = AlbumSort.added
++    @AppStorage("albumsDownloadedOnly") private var downloadedOnly = false
+ 
+     var body: some View {
+         HStack(spacing: 8) {
+-            SortButton(label: "Sort: \(sort.label.lowercased())") { sortOpen = true }
+-                .sortMenu("Sort albums", isPresented: $sortOpen, selection: $sort, options: AlbumSort.allCases.map { ($0, $0.label) })
++            SortButton(label: "Sort: \(sort.label.lowercased())", filtered: downloadedOnly) { sortOpen = true }
++                .accessibilityIdentifier("sort-albums")
++                .sortMenu("Sort and filter albums", isPresented: $sortOpen, selection: $sort, options: AlbumSort.allCases.map { ($0, $0.label) },
++                          downloadedOnly: $downloadedOnly)
+             HStack(spacing: 2) {
+                 segment("square.grid.2x2", "grid", "Grid")
+                 segment("layout-list", "list", "List")
+@@ -256,6 +272,8 @@ struct SortMenu<Value: Hashable>: View {
+     @Binding var isPresented: Bool
+     /// R62PlaylistsSort: under a sort button at the right of the bar.
+     var trailing = false
++    /// R83AlbumsFilterMenu: "Downloaded only", a checkbox in its own section above the sort options.
++    var downloadedOnly: Binding<Bool>? = nil
+     @State private var shown = false
+ 
+     var body: some View {
+@@ -267,6 +285,24 @@ struct SortMenu<Value: Hashable>: View {
+                 .accessibilityLabel("Close menu")
+                 .accessibilityAddTraits(.isButton)
+             VStack(spacing: 0) {
++                if let downloadedOnly {
++                    Button { downloadedOnly.wrappedValue.toggle(); close() } label: {
++                        HStack(spacing: 10) {
++                            Image(systemName: "checkmark").font(.system(size: 15, weight: .bold))
++                                .frame(width: 18).opacity(downloadedOnly.wrappedValue ? 1 : 0)
++                            Text("Downloaded only").font(.body)
++                            Spacer(minLength: 0)
++                            Image(systemName: "arrow.down.to.line").font(.system(size: 16, weight: .semibold)).frame(width: 18)
++                        }
++                        .padding(.horizontal, 16).frame(height: 44)
++                        .contentShape(Rectangle())
++                    }
++                    .buttonStyle(RowStyle())
++                    .accessibilityAddTraits(downloadedOnly.wrappedValue ? .isSelected : [])
++                    // The board's 8pt section gap: black .22 on dark, ink .06 on light.
++                    Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.06) : UIColor(white: 0, alpha: 0.22) })
++                        .frame(height: 8).accessibilityHidden(true)
++                }
+                 ForEach(Array(options.enumerated()), id: \.offset) { i, o in
+                     Button { selection = o.0; close() } label: {
+                         HStack(spacing: 10) {
+@@ -313,9 +349,10 @@ struct SortMenu<Value: Hashable>: View {
+ 
+ extension View {
+     /// Presents a SortMenu over everything, without the cover's slide-up.
+-    func sortMenu<Value: Hashable>(_ title: String, isPresented: Binding<Bool>, selection: Binding<Value>, options: [(Value, String)], trailing: Bool = false) -> some View {
++    func sortMenu<Value: Hashable>(_ title: String, isPresented: Binding<Bool>, selection: Binding<Value>, options: [(Value, String)], trailing: Bool = false,
++                                   downloadedOnly: Binding<Bool>? = nil) -> some View {
+         fullScreenCover(isPresented: isPresented) {
+-            SortMenu(title: title, options: options, selection: selection, isPresented: isPresented, trailing: trailing)
++            SortMenu(title: title, options: options, selection: selection, isPresented: isPresented, trailing: trailing, downloadedOnly: downloadedOnly)
+         }
+         .transaction { $0.disablesAnimations = true }
+     }
+@@ -325,14 +362,19 @@ extension View {
+ struct SortButton: View {
+     @Environment(\.colorScheme) private var scheme
+     let label: String
++    /// R83AlbumsDownloadedOnly: while "Downloaded only" is on, the button is a filled accent circle.
++    var filtered = false
+     let action: () -> Void
+     var body: some View {
++        let light = scheme == .light
+         Button(action: action) {
+             // R26Playlists / R32Albums: a plain glyph, no glass circle.
+-            Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg)
++            Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium))
++                .foregroundStyle(filtered ? (light ? Color.white : Color(UIColor(hex: 0x10141A))) : Theme.fg)
+                 .frame(width: 44, height: 44)
++                .background(Circle().fill(filtered ? Color(UIColor(hex: light ? 0x7C403C : 0xFF6B5E)) : .clear))
+         }
+         .buttonStyle(PressStyle())
+-        .accessibilityLabel(label)
++        .accessibilityLabel(filtered ? "\(label). Showing downloaded only" : label)
+     }
+ }
+diff --git a/src/coral-ios/Coral/UI/OfflineViews.swift b/src/coral-ios/Coral/UI/OfflineViews.swift
+index 39c4073..89b319b 100644
+--- a/src/coral-ios/Coral/UI/OfflineViews.swift
++++ b/src/coral-ios/Coral/UI/OfflineViews.swift
+@@ -101,7 +101,7 @@ struct ToastView: View {
+                 }
+                 // R24AlbumOfflineTap: the text column fills the banner (flex-grow), so lines wrap at its full width.
+                 .frame(maxWidth: .infinity, alignment: .leading)
+-                Spacer(minLength: 0)
++                .layoutPriority(1)
+             }
+             .padding(.horizontal, 14).padding(.vertical, 12)
+             .background(LgGlass(shape: RoundedRectangle(cornerRadius: 20, style: .continuous)))
+@@ -256,3 +256,32 @@ struct FittedTitle: View {
+         return String(chars[..<lo]).trimmingCharacters(in: .whitespaces) + "…" + suffix
+     }
+ }
++
++/// R83SearchNoneDownloaded / R83AlbumsNoneDownloaded: "Downloaded only" left nothing. R28SearchNothing's centred block
++/// with a 44pt download glyph, a 22/28 title and, 20pt under it, a pill (R63's Try again) that turns the filter off.
++/// No body text (the user: "Remove the subtitle copy. The button is enough.").
++struct DownloadedOnlyEmpty: View {
++    @Environment(\.colorScheme) private var scheme
++    let title: String
++    let action: String
++    var top: CGFloat = 140
++    let turnOff: () -> Void
++    var body: some View {
++        VStack(spacing: 0) {
++            Image(systemName: "arrow.down.to.line").font(.system(size: 36, weight: .light)).foregroundStyle(Theme.accessoryDim)
++                .frame(width: 44, height: 44).accessibilityHidden(true)
++            Text(title).font(.title2.weight(.bold)).padding(.top, 12).accessibilityAddTraits(.isHeader)
++            Button(action: turnOff) {
++                Text(action).font(.headline).foregroundStyle(Theme.fg)
++                    .padding(.horizontal, 22).frame(minHeight: 44)
++                    .background(Capsule().fill(scheme == .light ? Color(UIColor(hex: 0x111821, alpha: 0.084)) : Color.white.opacity(0.12)))
++            }
++            .buttonStyle(PressStyle()).padding(.top, 20)
++        }
++        .multilineTextAlignment(.center)
++        .fixedSize(horizontal: false, vertical: true)
++        .padding(.horizontal, 16)
++        .padding(.top, top)
++        .frame(maxWidth: .infinity)
++    }
++}
+diff --git a/src/coral-ios/Coral/UI/PlaylistViews.swift b/src/coral-ios/Coral/UI/PlaylistViews.swift
+index 909913d..39ae7b6 100644
+--- a/src/coral-ios/Coral/UI/PlaylistViews.swift
++++ b/src/coral-ios/Coral/UI/PlaylistViews.swift
+@@ -17,12 +17,15 @@ struct PlaylistsPage: View {
+     @Environment(Accent.self) private var accent
+     @Environment(\.colorScheme) private var scheme
+     @State private var deleting: PlaylistSummary?
++    @AppStorage("playlistsDownloadedOnly") private var downloadedOnly = false
+ 
+     var body: some View {
+         let store = app.playlists
+-        let list = sorted(store.list ?? [])
++        // R83PlaylistsDownloadedOnly: New playlist, then only the downloaded playlists; no library rows or header.
++        let list = sorted((store.list ?? []).filter { !downloadedOnly || downloaded($0) })
+         VStack(alignment: .leading, spacing: 0) {
+             Group {
++                if !downloadedOnly {
+                 // R26Playlists: Favourites (the heart tile, and what's in it), Recently played, Tracks.
+                 libraryRow(.playlist, symbol: "heart", title: "Favourites", detail: store.favourites.map { f in
+                     [(f.tracks, "track"), (f.albums, "album"), (f.artists, "artist")].filter { $0.0 > 0 }
+@@ -37,6 +40,7 @@ struct PlaylistsPage: View {
+ 
+                 Text("Your playlists").font(.title2.weight(.bold)).tracking(-0.3)
+                     .padding(.top, 24).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
++                }
+                 Button {
+                     // R82PlaylistsOffline: greyed offline; a tap says why (R24AlbumOfflineTap's banner).
+                     if app.offline {
+@@ -61,7 +65,10 @@ struct PlaylistsPage: View {
+                     // R64PlaylistsSwipe: swipe left any time: a 104pt red Delete with a trash glyph; it asks first (R58PlaylistDelete).
+                     .modifier(SwipeToRemove(enabled: !app.offline, queue: true, playlist: true, title: "Delete", actionName: "Delete \(p.name)") { deleting = p })
+             }
+-            if let list = store.list, list.isEmpty {
++            if downloadedOnly, list.isEmpty, store.list != nil {
++                // R83AlbumsNoneDownloaded, for playlists: 76pt under New playlist, the same height on screen as Albums and Artists.
++                DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Show all playlists", top: 76) { downloadedOnly = false }
++            } else if !downloadedOnly, let list = store.list, list.isEmpty {
+                 Text("Make a playlist here, or with Add to playlist in any track’s ··· menu.")
+                     .font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 18)
+             } else if store.list == nil, let e = store.error {
+@@ -150,17 +157,16 @@ struct PlaylistsControls: View {
+     @Environment(Accent.self) private var accent
+     @Environment(\.colorScheme) private var scheme
+     @State private var sorting = false
++    @AppStorage("playlistsDownloadedOnly") private var downloadedOnly = false
+ 
+     var body: some View {
+         @Bindable var app = app
+         // R26Playlists (Round 64): the sort glyph only; no Edit mode.
+-        Button { sorting = true } label: {
+-            Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg).frame(width: 44, height: 44)
+-        }
+-        .buttonStyle(IconButtonStyle())
+-        .accessibilityLabel("Sort: \(["name": "name", "added": "recently added"][app.playlistSort] ?? "recently changed")")
++        SortButton(label: "Sort: \(["name": "name", "added": "recently added"][app.playlistSort] ?? "recently changed")", filtered: downloadedOnly) { sorting = true }
++            .accessibilityIdentifier("sort-playlists")
+             .sortMenu("Sort by", isPresented: $sorting, selection: $app.playlistSort,
+-                      options: [("recent", "Recently changed"), ("added", "Recently added"), ("name", "Name")], trailing: true)
++                      options: [("recent", "Recently changed"), ("added", "Recently added"), ("name", "Name")], trailing: true,
++                      downloadedOnly: $downloadedOnly)
+     }
+ }
+ 
+diff --git a/src/coral-ios/Coral/UI/SearchView.swift b/src/coral-ios/Coral/UI/SearchView.swift
+index 03dba3f..7795b82 100644
+--- a/src/coral-ios/Coral/UI/SearchView.swift
++++ b/src/coral-ios/Coral/UI/SearchView.swift
+@@ -13,6 +13,8 @@ struct SearchView: View {
+     @State private var error: String?
+     @State private var filter = Filter.all
+     @State private var page = SearchPage()
++    /// R83SearchFilter: remembered on its own, like each library tab's.
++    @AppStorage("searchDownloadedOnly") private var downloadedOnly = false
+     @State private var recent = RecentSearches.load()
+     @FocusState private var focused: Bool
+ 
+@@ -83,13 +85,19 @@ struct SearchView: View {
+             if r.artists.isEmpty && r.albums.isEmpty && r.tracks.isEmpty {
+                 message("No results for “\(term)”", "Check the spelling, or try an artist, album or track name.")
+             } else {
++                let k = kept(r)
+                 VStack(alignment: .leading, spacing: 0) {
+                     pills.padding(.top, 8).padding(.bottom, app.offline ? 4 : 16)
+                     if app.offline {
+                         // R82SearchOffline: the Offline pill alone under the filters; VoiceOver says what it means.
+                         OfflinePill(label: "Offline. Only downloaded music plays.").padding(.bottom, 8)
+                     }
+-                    results(r)
++                    if k.artists.isEmpty && k.albums.isEmpty && k.tracks.isEmpty {
++                        // R83SearchNoneDownloaded: the scopes and the filled toggle stay, so it can be turned off.
++                        DownloadedOnlyEmpty(title: "Nothing downloaded matches “\(term)”", action: "Show everything", top: 120) { downloadedOnly = false }
++                    } else {
++                        results(k)
++                    }
+                 }
+             }
+         } else {
+@@ -112,10 +120,43 @@ struct SearchView: View {
+                 .buttonStyle(PressStyle())
+                 .accessibilityAddTraits(on ? .isSelected : [])
+             }
++            // R83SearchFilter: after the scopes, behind a hairline, a 32pt "Downloaded only" toggle.
++            (light ? Color(UIColor(hex: 0x111821, alpha: 0.24)) : Color.white.opacity(0.24)).frame(width: 0.5, height: 20).padding(.horizontal, 2)
++                .accessibilityHidden(true)
++            Button { downloadedOnly.toggle() } label: {
++                Image(systemName: "arrow.down.to.line").font(.system(size: 16, weight: .semibold))
++                    .foregroundStyle(downloadedOnly ? (light ? Color.white : Theme.onCoral) : Theme.fg)
++                    .frame(width: 32, height: 32)
++                    .background(Circle().fill(downloadedOnly ? AnyShapeStyle(accent.coral) : AnyShapeStyle(SettingsColor.tile)))
++                    .frame(width: 44, height: 44).contentShape(Rectangle())
++            }
++            .buttonStyle(PressStyle())
++            .padding(.horizontal, -6)
++            .accessibilityLabel("Downloaded only")
++            .accessibilityAddTraits(downloadedOnly ? .isSelected : [])
+         }
+         .padding(.vertical, -6)
+     }
+ 
++    /// R83SearchDownloadedOnly: with the filter on, only what has files on the phone (the top result too).
++    private func kept(_ r: SearchResult) -> SearchResult {
++        guard downloadedOnly else { return r }
++        var r = r
++        r.artists = r.artists.filter { app.hasFiles(artist: $0.id) }
++        r.albums = r.albums.filter { app.hasFiles(album: $0.id) }
++        r.tracks = r.tracks.filter { app.hasFiles(track: $0.id) }
++        if let t = TopResult.pick(r), !keeps(t) { r.topResult = nil }
++        return r
++    }
++
++    private func keeps(_ t: TopResult) -> Bool {
++        switch t.target {
++        case .artist(let a): app.hasFiles(artist: a.id)
++        case .album(let a): app.hasFiles(album: a.id)
++        case .song(let s): app.hasFiles(track: s.id)
++        }
++    }
++
+     @ViewBuilder private func results(_ r: SearchResult) -> some View {
+         let tracks = r.tracks.map(Track.init)
+         switch filter {
+@@ -149,16 +190,16 @@ struct SearchView: View {
+                 }
+             }
+         case .songs:
+-            let songs = page.tracks.map(Track.init)
++            let songs = page.tracks.filter { !downloadedOnly || app.hasFiles(track: $0.id) }.map(Track.init)
+             songRows(songs, all: songs)
+             more
+         case .albums:
+             LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 20) {
+-                ForEach(page.albums) { a in AlbumCard(album: a).simultaneousGesture(TapGesture().onEnded { opened(.album(a)) }) }
++                ForEach(page.albums.filter { !downloadedOnly || app.hasFiles(album: $0.id) }) { a in AlbumCard(album: a).simultaneousGesture(TapGesture().onEnded { opened(.album(a)) }) }
+             }
+             more
+         case .artists:
+-            ForEach(page.artists) { artistRow($0) }
++            ForEach(page.artists.filter { !downloadedOnly || app.hasFiles(artist: $0.id) }) { artistRow($0) }
+             more
+         }
+     }
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index c427e91..ebad51e 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -571,6 +571,74 @@ final class CoralUITests: XCTestCase {
+         shot("r82-banner-download")
+     }
+ 
++    /// R83: "Downloaded only" on Albums, Artists, Playlists and Search. Waits for each state; no sleeps.
++    func testRound83() {
++        signIn()
++        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
++        let field = app.textFields["Artists, albums, tracks"]
++        app.buttons["Search"].firstMatch.tap()
++        XCTAssertTrue(field.waitForExistence(timeout: 10))
++        field.tap(); field.clearAndType(albumName)
++        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
++        XCTAssertTrue(album.waitForExistence(timeout: 10))
++        album.tap()
++        // One track on the phone, so every filter has something to keep.
++        let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
++        XCTAssertTrue(menus.element(boundBy: 1).waitForExistence(timeout: 10))
++        menus.element(boundBy: 1).tap()
++        if app.buttons["Download"].waitForExistence(timeout: 3) {
++            app.buttons["Download"].firstMatch.tap()
++            if app.buttons["download-confirm"].waitForExistence(timeout: 3) { app.buttons["download-confirm"].tap() }
++            // Done when the track's menu offers Remove download.
++            var done = false
++            for _ in 0..<10 where !done {
++                XCTAssertTrue(menus.element(boundBy: 1).waitForExistence(timeout: 5))
++                menus.element(boundBy: 1).tap()
++                done = app.buttons["Remove download"].waitForExistence(timeout: 3)
++                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
++                if !done { _ = app.buttons["Remove download"].waitForExistence(timeout: 3) }
++            }
++            XCTAssertTrue(done, "the track didn't finish downloading")
++        } else {
++            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
++        }
++
++        // Relaunch signed in (setUp's -uitest-reset would sign out), so the library tabs read the new download.
++        app.terminate(); app.launchArguments = []; app.launch()
++        XCTAssertTrue(app.buttons["Albums"].firstMatch.waitForExistence(timeout: 20), "no tab bar after relaunch")
++        func sortButton(_ tab: String) -> XCUIElement { app.buttons["sort-" + tab.lowercased()].firstMatch }
++        func filterOn(_ tab: String, shotName: String) {
++            app.buttons[tab].firstMatch.tap()
++            let sort = sortButton(tab)
++            XCTAssertTrue(sort.waitForExistence(timeout: 10), "\(tab) didn't open")
++            XCTAssertFalse(sort.label.hasSuffix("Showing downloaded only"), "\(tab) starts filtered")
++            sort.tap()
++            XCTAssertTrue(app.buttons["Downloaded only"].waitForExistence(timeout: 5), "no Downloaded only in \(tab)'s menu")
++            shot(shotName + "-menu")
++            app.buttons["Downloaded only"].tap()
++            let on = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label ENDSWITH 'Showing downloaded only'"), object: sort)
++            XCTAssertEqual(XCTWaiter().wait(for: [on], timeout: 5), .completed, "\(tab)'s sort button doesn't say it's filtered")
++            shot(shotName)
++        }
++        filterOn("Albums", shotName: "r83-albums")
++        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", albumName + ",")).firstMatch.waitForExistence(timeout: 5), "the downloaded album isn't kept")
++        filterOn("Artists", shotName: "r83-artists")
++        filterOn("Playlists", shotName: "r83-playlists")
++        XCTAssertFalse(app.staticTexts["Your playlists"].exists, "Downloaded only still shows the library rows")
++        XCTAssertTrue(app.buttons["New playlist"].firstMatch.exists, "New playlist is gone")
++
++        app.buttons["Search"].firstMatch.tap()
++        XCTAssertTrue(field.waitForExistence(timeout: 10))
++        field.tap(); field.clearAndType(albumName)
++        let toggle = app.buttons["Downloaded only"].firstMatch
++        XCTAssertTrue(toggle.waitForExistence(timeout: 10), "no Downloaded only toggle in search")
++        toggle.tap()
++        XCTAssertTrue(toggle.isSelected, "the search toggle doesn't read as on")
++        shot("r83-search")
++
++        // Every test's launch (-uitest-reset) clears the filters, so nothing to undo here.
++    }
++
+     /// R19/R26: make a playlist, add a track from an album's track menu, open it, remove the track, delete it.
+     func testPlaylistFlow() {
+         signIn()

@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { device, signedOutKey } from '../lib/device'
 import { api, APIError, get } from '../api/client'
 import { useLoad } from '../lib/hooks'
 
@@ -35,9 +36,6 @@ const PlusIcon = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
 )
 
-const ua = navigator.userAgent
-const os: 'MacOS' | 'Windows' | 'Linux' = ua.includes('Mac') ? 'MacOS' : ua.includes('Win') ? 'Windows' : 'Linux'
-const device = { name: os === 'MacOS' ? 'Web on Mac' : 'Web browser', type: 'Web' as const, os }
 
 function Credentials({ username, password, setUsername, setPassword, error }: {
   username: string; password: string; setUsername: (s: string) => void; setPassword: (s: string) => void; error?: boolean
@@ -76,6 +74,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
     setBusy(true)
     try {
       await get(api.POST('/api/Auth/login', { body: { username: username.trim(), password, device } }))
+      localStorage.removeItem(signedOutKey)
       onSignedIn()
     } catch (err) {
       const unauthorised = err instanceof APIError && err.status === 401

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { api, get, setUnauthorizedHandler, type User } from './api/client'
 import { loadAlbums } from './lib/albums'
+import { device, signedOutKey } from './lib/device'
 import { Album } from './pages/Album'
 import { Artist } from './pages/Artist'
 import { SignIn, Setup } from './pages/Auth'
@@ -84,6 +85,15 @@ async function loadSession(): Promise<Session> {
   try {
     const status = await get(api.GET('/api/Auth/status'))
     if (status.requiresSetup) return { setup: true, user: null }
+    // Local network: sign in as the owner without a password, unless the user signed out (then the login screen stays).
+    if (!status.isAuthenticated && status.localSignInAvailable && !localStorage.getItem(signedOutKey)) {
+      try {
+        await get(api.POST('/api/Auth/local', { body: { device } }))
+        return { setup: false, user: await get(api.GET('/api/Auth/me')) }
+      } catch (e) {
+        console.info('[app] local sign-in unavailable', e)
+      }
+    }
     return { setup: false, user: status.isAuthenticated ? await get(api.GET('/api/Auth/me')) : null }
   } catch (e) {
     console.warn('[app] status', e)

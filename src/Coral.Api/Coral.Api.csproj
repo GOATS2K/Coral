@@ -7,10 +7,10 @@
 		<TypeScriptCompileBlocked>true</TypeScriptCompileBlocked>
 		<TypeScriptToolsVersion>Latest</TypeScriptToolsVersion>
 		<IsPackable>false</IsPackable>
-		<SpaRoot>..\coral-app\</SpaRoot>
+		<SpaRoot>..\coral-web\</SpaRoot>
 		<DefaultItemExcludes>$(DefaultItemExcludes);$(SpaRoot)node_modules\**</DefaultItemExcludes>
-		<SpaProxyServerUrl>http://localhost:8081</SpaProxyServerUrl>
-		<SpaProxyLaunchCommand>bun run web</SpaProxyLaunchCommand>
+		<SpaProxyServerUrl>http://localhost:5173</SpaProxyServerUrl>
+		<SpaProxyLaunchCommand>bun run dev</SpaProxyLaunchCommand>
 		<RuntimeIdentifiers>win-x64;osx-arm64;linux-x64</RuntimeIdentifiers>
 		<SkipSwaggerGen>false</SkipSwaggerGen>
 		<SkipFrontendBuild>false</SkipFrontendBuild>
@@ -68,9 +68,9 @@
     </Target>
 	
 	<Target Name="PublishRunWebpack" AfterTargets="ComputeFilesToPublish" Condition="'$(SkipFrontendBuild)' != 'true'">
-		<!-- Build coral-app frontend for web -->
+		<!-- Build the coral-web frontend (Vite) -->
 		<Exec WorkingDirectory="$(SpaRoot)" Command="bun install" />
-		<Exec WorkingDirectory="$(SpaRoot)" Command="bun run web:export" />
+		<Exec WorkingDirectory="$(SpaRoot)" Command="bun run build" />
 
 		<!-- Include the built files in publish output -->
 		<ItemGroup>
@@ -86,6 +86,6 @@
 	<Target Name="SwaggerDocumentGeneration" AfterTargets="PostBuildEvent" Condition="'$(SkipSwaggerGen)' != 'true'">
 		<Exec Command="dotnet tool restore" WorkingDirectory="$(ProjectDir)" />
 		<Exec Command="dotnet tool run swagger tofile --output openapi.json $(OutputPath)\$(AssemblyName).dll v1" WorkingDirectory="$(ProjectDir)" />
-		<Exec Command="bun run generate-client" WorkingDirectory="..\coral-app" />
+		<Exec Command="bun run generate-client" WorkingDirectory="..\coral-web" />
 	</Target>
 </Project>

@@ -23,7 +23,7 @@ jobs:
     - name: Setup Bun
       uses: oven-sh/setup-bun@v2
     - name: Install frontend dependencies
-      working-directory: src/coral-app
+      working-directory: src/coral-web
       run: bun install
     - name: Restore dependencies
       run: dotnet restore

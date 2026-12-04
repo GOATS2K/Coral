@@ -3,6 +3,7 @@ using Coral.Database.Models;
 using Coral.Dto.Models;
 using Coral.Services.Helpers;
 using Coral.Services.Models;
+using Diacritics.Extensions;
 using Microsoft.EntityFrameworkCore;
 using System.Text.RegularExpressions;
 
@@ -10,11 +11,35 @@ namespace Coral.Services
 {
     public interface ISearchService
     {
-        public Task<PaginatedCustomData<SearchResult>> Search(string query, int offset = 0, int limit = 100);
+        public Task<PaginatedCustomData<SearchResult>> Search(
+            string query, int offset = 0, int limit = 100, SearchType type = SearchType.All);
     }
 
+    /// <summary>
+    /// Full-text search over the FTS5 tables, ranked by bm25 (best first).
+    ///
+    /// Ranking, over the whole match set rather than the current page:
+    /// - Tracks: by bm25 of their search text (title, artists, album, year, genre…).
+    /// - Albums: direct album matches by bm25 (an album's search text includes its artists, label and year),
+    ///   then the albums of matching tracks, in the order of their best track.
+    /// - Artists: direct name matches by bm25, then the artists of matching tracks, in the order of their best track.
+    ///
+    /// Paging (offset/limit):
+    /// - type All: tracks are paged; artists, albums and the top result come once, on offset 0
+    ///   (the first `limit` of each). Later pages carry tracks only. AvailableRecords/TotalRecords count tracks.
+    /// - type Tracks, Albums or Artists: that list alone is paged, and AvailableRecords/TotalRecords count it.
+    ///
+    /// Top result: the first match by these rules, comparing names only (artist name, album name, track title),
+    /// ignoring case, diacritics and punctuation:
+    /// 1. the name is exactly the query: an artist, else an album, else a track;
+    /// 2. every query word starts a word of the name: an artist, else an album, else a track;
+    /// 3. otherwise the best track, else the best album, else the best artist.
+    /// Within a kind, candidates are the 20 best by bm25, tried in that order.
+    /// </summary>
     public class SearchService : ISearchService
     {
+        private const int TopResultCandidates = 20;
+
         private readonly CoralDbContext _context;
         private readonly IFavoritedMappingHelper _favoritedMappingHelper;
         private static readonly Regex _keywordExtractionRegex = RegexPatterns.KeywordExtraction();
@@ -25,127 +50,283 @@ namespace Coral.Services
             _favoritedMappingHelper = favoritedMappingHelper;
         }
 
-        public async Task<PaginatedCustomData<SearchResult>> Search(string query, int offset = 0, int limit = 100)
+        private record RankedTrack
+        {
+            public Guid Id { get; init; }
+            public Guid AlbumId { get; init; }
+        }
+
+        private record NamedCandidate(Guid Id, string Name);
+
+        private record CandidateList(SearchResultKind Kind, List<NamedCandidate> Names);
+
+        public async Task<PaginatedCustomData<SearchResult>> Search(
+            string query, int offset = 0, int limit = 100, SearchType type = SearchType.All)
         {
             var ftsQuery = BuildFts5Query(query);
             if (string.IsNullOrEmpty(ftsQuery))
             {
-                return new PaginatedCustomData<SearchResult>
-                {
-                    Data = new SearchResult { Albums = [], Artists = [], Tracks = [] },
-                    AvailableRecords = 0,
-                    ResultCount = 0,
-                    TotalRecords = 0
-                };
+                return new PaginatedCustomData<SearchResult> { Data = new SearchResult() };
             }
 
-            // Query FTS tables - track results drive discovery, album/artist results drive ranking
-            var trackIds = await QueryFts5<Guid>("TrackSearch", ftsQuery, offset, limit);
-            var totalTrackCount = await CountFts5("TrackSearch", ftsQuery);
-            var directAlbumIds = await QueryFts5<Guid>("AlbumSearch", ftsQuery, 0, limit);
-            var directArtistIds = await QueryFts5<Guid>("ArtistSearch", ftsQuery, 0, limit);
+            var rankedTracks = await _context.Database
+                .SqlQueryRaw<RankedTrack>(
+                    "SELECT t.Id AS Id, t.AlbumId AS AlbumId FROM TrackSearch "
+                    + "JOIN Tracks t ON t.Id = TrackSearch.id "
+                    + "WHERE TrackSearch MATCH {0} ORDER BY bm25(TrackSearch)", ftsQuery)
+                .ToListAsync();
+            var directAlbumIds = await RankedIds(
+                "SELECT id AS Value FROM AlbumSearch WHERE AlbumSearch MATCH {0} ORDER BY bm25(AlbumSearch)", ftsQuery);
+            var directArtistIds = await RankedIds(
+                "SELECT id AS Value FROM ArtistSearch WHERE ArtistSearch MATCH {0} ORDER BY bm25(ArtistSearch)", ftsQuery);
+            var trackArtistIds = await RankedIds(
+                "SELECT awr.ArtistId AS Value FROM TrackSearch "
+                + "JOIN ArtistWithRoleTrack x ON x.TracksId = TrackSearch.id "
+                + "JOIN ArtistsWithRoles awr ON awr.Id = x.ArtistsId "
+                + "WHERE TrackSearch MATCH {0} ORDER BY bm25(TrackSearch)", ftsQuery);
 
-            var directAlbumIdSet = directAlbumIds.ToHashSet();
-            var directArtistIdSet = directArtistIds.ToHashSet();
+            rankedTracks = rankedTracks.DistinctBy(t => t.Id).ToList();
+            var trackIds = rankedTracks.Select(t => t.Id).ToList();
+            var albumIds = directAlbumIds.Concat(rankedTracks.Select(t => t.AlbumId)).Distinct().ToList();
+            var artistIds = directArtistIds.Concat(trackArtistIds).Distinct().ToList();
 
-            // Fetch tracks with album/artist data included
-            var tracks = trackIds.Any()
-                ? await _context.Tracks
-                    .AsNoTracking()
-                    .Where(t => trackIds.Contains(t.Id))
-                    .Select(t => new TrackDto
-                    {
-                        Id = t.Id,
-                        Title = t.Title,
-                        DurationInSeconds = t.DurationInSeconds,
-                        Comment = t.Comment,
-                        TrackNumber = t.TrackNumber ?? 0,
-                        DiscNumber = t.DiscNumber ?? 0,
-                        Favorited = false, // Set via MapFavoritedToTracks
-                        Artists = t.Artists.Select(a => new ArtistWithRoleDto
-                        {
-                            Id = a.Artist.Id,
-                            Name = a.Artist.Name,
-                            Role = a.Role
-                        }).ToList(),
-                        Album = new SimpleAlbumDto
-                        {
-                            Id = t.Album.Id,
-                            Name = t.Album.Name,
-                            ReleaseYear = t.Album.ReleaseYear ?? 0,
-                            Type = t.Album.Type,
-                            CreatedAt = t.Album.CreatedAt,
-                            Favorited = t.Album.Favorite != null,
-                            Artists = t.Album.Artists
-                                .Where(a => a.Role == ArtistRole.Main)
-                                .Select(a => new SimpleArtistDto { Id = a.Artist.Id, Name = a.Artist.Name })
-                                .ToList(),
-                            Artworks = t.Album.Artwork != null ? new ArtworkDto
-                            {
-                                Small = "/api/artwork/" + t.Album.Artwork.Id + "?size=Small",
-                                Medium = "/api/artwork/" + t.Album.Artwork.Id + "?size=Medium",
-                                Original = "/api/artwork/" + t.Album.Artwork.Id + "?size=Original",
-                                Colors = t.Album.Artwork.Colors
-                            } : null
-                        },
-                        Genre = t.Genre != null ? new GenreDto { Id = t.Genre.Id, Name = t.Genre.Name } : null
-                    })
-                    .ToListAsync()
+            var firstPage = offset == 0;
+            var tracks = type is SearchType.All or SearchType.Tracks
+                ? await LoadTracks(trackIds.Skip(offset).Take(limit).ToList())
                 : [];
-
-            // Extract unique albums/artists discovered from tracks
-            var discoveredAlbums = tracks
-                .Select(t => t.Album)
-                .DistinctBy(a => a.Id)
-                .ToList();
-
-            var discoveredArtists = tracks
-                .SelectMany(t => t.Artists)
-                .Select(a => new SimpleArtistDto { Id = a.Id, Name = a.Name })
-                .DistinctBy(a => a.Id)
-                .ToList();
-
-            // Rank albums: direct FTS matches first (preserve bm25 order), then discovered
-            var albums = discoveredAlbums
-                .Where(a => directAlbumIdSet.Contains(a.Id))
-                .OrderBy(a => directAlbumIds.IndexOf(a.Id))
-                .Concat(discoveredAlbums.Where(a => !directAlbumIdSet.Contains(a.Id)))
-                .ToList();
-
-            // Rank artists: direct FTS matches first (preserve bm25 order), then discovered
-            var artists = discoveredArtists
-                .Where(a => directArtistIdSet.Contains(a.Id))
-                .OrderBy(a => directArtistIds.IndexOf(a.Id))
-                .Concat(discoveredArtists.Where(a => !directArtistIdSet.Contains(a.Id)))
-                .ToList();
+            var albums = type == SearchType.Albums || (type == SearchType.All && firstPage)
+                ? await LoadAlbums(albumIds.Skip(type == SearchType.All ? 0 : offset).Take(limit).ToList())
+                : [];
+            var artists = type == SearchType.Artists || (type == SearchType.All && firstPage)
+                ? await LoadArtists(artistIds.Skip(type == SearchType.All ? 0 : offset).Take(limit).ToList())
+                : [];
+            var topResult = type == SearchType.All && firstPage
+                ? await FindTopResult(query, directArtistIds, directAlbumIds, trackIds)
+                : null;
 
             await _favoritedMappingHelper.MapFavoritedToTracks(tracks);
+            if (topResult?.Track != null)
+            {
+                await _favoritedMappingHelper.MapFavoritedToTracks([topResult.Track]);
+            }
+
+            // the paged list's totals
+            var paged = type switch
+            {
+                SearchType.Albums => albumIds.Count,
+                SearchType.Artists => artistIds.Count,
+                _ => trackIds.Count,
+            };
+            var pageCount = type switch
+            {
+                SearchType.Albums => albums.Count,
+                SearchType.Artists => artists.Count,
+                _ => tracks.Count,
+            };
 
             return new PaginatedCustomData<SearchResult>
             {
-                Data = new SearchResult { Albums = albums, Artists = artists, Tracks = tracks },
-                AvailableRecords = Math.Max(0, totalTrackCount - offset - limit),
-                ResultCount = tracks.Count,
-                TotalRecords = totalTrackCount
+                Data = new SearchResult
+                {
+                    TopResult = topResult,
+                    Artists = artists,
+                    Albums = albums,
+                    Tracks = tracks,
+                    TotalArtists = artistIds.Count,
+                    TotalAlbums = albumIds.Count,
+                    TotalTracks = trackIds.Count,
+                },
+                AvailableRecords = Math.Max(0, paged - offset - pageCount),
+                ResultCount = pageCount,
+                TotalRecords = paged
             };
         }
 
-        private async Task<List<T>> QueryFts5<T>(string tableName, string ftsQuery, int offset, int limit)
+        private async Task<SearchTopResult?> FindTopResult(
+            string query, List<Guid> directArtistIds, List<Guid> directAlbumIds, List<Guid> trackIds)
         {
-            // Use raw SQL to query FTS5 virtual table
-            // bm25() returns negative values, lower = better match
-            var sql = $"SELECT id FROM {tableName} WHERE {tableName} MATCH {{0}} ORDER BY bm25({tableName}) LIMIT {{1}} OFFSET {{2}}";
-            return await _context.Database
-                .SqlQueryRaw<T>(sql, ftsQuery, limit, offset)
+            var artistCandidates = directArtistIds.Take(TopResultCandidates).ToList();
+            var albumCandidates = directAlbumIds.Take(TopResultCandidates).ToList();
+            var trackCandidates = trackIds.Take(TopResultCandidates).ToList();
+
+            var artistNames = await _context.Artists.AsNoTracking()
+                .Where(a => artistCandidates.Contains(a.Id))
+                .Select(a => new NamedCandidate(a.Id, a.Name))
                 .ToListAsync();
+            var albumNames = await _context.Albums.AsNoTracking()
+                .Where(a => albumCandidates.Contains(a.Id))
+                .Select(a => new NamedCandidate(a.Id, a.Name))
+                .ToListAsync();
+            var trackNames = await _context.Tracks.AsNoTracking()
+                .Where(t => trackCandidates.Contains(t.Id))
+                .Select(t => new NamedCandidate(t.Id, t.Title))
+                .ToListAsync();
+
+            CandidateList[] candidates =
+            [
+                new(SearchResultKind.Artist, InOrder(artistNames, artistCandidates)),
+                new(SearchResultKind.Album, InOrder(albumNames, albumCandidates)),
+                new(SearchResultKind.Track, InOrder(trackNames, trackCandidates)),
+            ];
+
+            var queryWords = Words(query);
+            Func<List<string>, bool>[] tiers =
+            [
+                name => name.SequenceEqual(queryWords),
+                name => queryWords.All(q => name.Any(w => w.StartsWith(q, StringComparison.Ordinal))),
+            ];
+
+            foreach (var tier in tiers)
+            {
+                foreach (var list in candidates)
+                {
+                    var match = list.Names.FirstOrDefault(n => tier(Words(n.Name)));
+                    if (match != null)
+                    {
+                        return await TopResult(list.Kind, match.Id);
+                    }
+                }
+            }
+
+            foreach (var list in candidates.Reverse())
+            {
+                if (list.Names.Count > 0)
+                {
+                    return await TopResult(list.Kind, list.Names[0].Id);
+                }
+            }
+
+            return null;
         }
 
-        private async Task<int> CountFts5(string tableName, string ftsQuery)
+        private async Task<SearchTopResult> TopResult(SearchResultKind kind, Guid id)
         {
-            var sql = $"SELECT COUNT(*) AS Value FROM {tableName} WHERE {tableName} MATCH {{0}}";
-            return await _context.Database
-                .SqlQueryRaw<int>(sql, ftsQuery)
-                .FirstAsync();
+            return kind switch
+            {
+                SearchResultKind.Artist => new SearchTopResult { Kind = kind, Artist = (await LoadArtists([id])).Single() },
+                SearchResultKind.Album => new SearchTopResult { Kind = kind, Album = (await LoadAlbums([id])).Single() },
+                _ => new SearchTopResult { Kind = kind, Track = (await LoadTracks([id])).Single() },
+            };
+        }
+
+        private static List<NamedCandidate> InOrder(List<NamedCandidate> loaded, List<Guid> order)
+        {
+            return loaded.OrderBy(c => order.IndexOf(c.Id)).ToList();
+        }
+
+        /// <summary>A name's words for comparing with the query: lower case, without diacritics or punctuation.</summary>
+        private static List<string> Words(string text)
+        {
+            return _keywordExtractionRegex.Matches(text.RemoveDiacritics())
+                .Select(m => m.Value.ToLowerInvariant())
+                .ToList();
+        }
+
+        private async Task<List<Guid>> RankedIds(string sql, string ftsQuery)
+        {
+            var ids = await _context.Database.SqlQueryRaw<Guid>(sql, ftsQuery).ToListAsync();
+            return ids.Distinct().ToList();
+        }
+
+        private async Task<List<SimpleArtistDto>> LoadArtists(List<Guid> ids)
+        {
+            if (ids.Count == 0)
+            {
+                return [];
+            }
+
+            var artists = await _context.Artists
+                .AsNoTracking()
+                .Where(a => ids.Contains(a.Id))
+                .Select(a => new SimpleArtistDto { Id = a.Id, Name = a.Name, Favorited = a.Favorite != null })
+                .ToListAsync();
+            return artists.OrderBy(a => ids.IndexOf(a.Id)).ToList();
+        }
+
+        private async Task<List<SimpleAlbumDto>> LoadAlbums(List<Guid> ids)
+        {
+            if (ids.Count == 0)
+            {
+                return [];
+            }
+
+            var albums = await _context.Albums
+                .AsNoTracking()
+                .Where(a => ids.Contains(a.Id))
+                .Select(a => new SimpleAlbumDto
+                {
+                    Id = a.Id,
+                    Name = a.Name,
+                    ReleaseYear = a.ReleaseYear ?? 0,
+                    Type = a.Type,
+                    CreatedAt = a.CreatedAt,
+                    Favorited = a.Favorite != null,
+                    Artists = a.Artists
+                        .Where(r => r.Role == ArtistRole.Main)
+                        .Select(r => new SimpleArtistDto { Id = r.Artist.Id, Name = r.Artist.Name })
+                        .ToList(),
+                    Artworks = a.Artwork != null ? new ArtworkDto
+                    {
+                        Small = "/api/artwork/" + a.Artwork.Id + "?size=Small",
+                        Medium = "/api/artwork/" + a.Artwork.Id + "?size=Medium",
+                        Original = "/api/artwork/" + a.Artwork.Id + "?size=Original",
+                        Colors = a.Artwork.Colors
+                    } : null
+                })
+                .ToListAsync();
+            return albums.OrderBy(a => ids.IndexOf(a.Id)).ToList();
+        }
+
+        private async Task<List<TrackDto>> LoadTracks(List<Guid> ids)
+        {
+            if (ids.Count == 0)
+            {
+                return [];
+            }
+
+            var tracks = await _context.Tracks
+                .AsNoTracking()
+                .Where(t => ids.Contains(t.Id))
+                .Select(t => new TrackDto
+                {
+                    Id = t.Id,
+                    Title = t.Title,
+                    DurationInSeconds = t.DurationInSeconds,
+                    Comment = t.Comment,
+                    TrackNumber = t.TrackNumber ?? 0,
+                    DiscNumber = t.DiscNumber ?? 0,
+                    Favorited = false, // Set via MapFavoritedToTracks
+                    Artists = t.Artists.Select(a => new ArtistWithRoleDto
+                    {
+                        Id = a.Artist.Id,
+                        Name = a.Artist.Name,
+                        Role = a.Role
+                    }).ToList(),
+                    Album = new SimpleAlbumDto
+                    {
+                        Id = t.Album.Id,
+                        Name = t.Album.Name,
+                        ReleaseYear = t.Album.ReleaseYear ?? 0,
+                        Type = t.Album.Type,
+                        CreatedAt = t.Album.CreatedAt,
+                        Favorited = t.Album.Favorite != null,
+                        Artists = t.Album.Artists
+                            .Where(a => a.Role == ArtistRole.Main)
+                            .Select(a => new SimpleArtistDto { Id = a.Artist.Id, Name = a.Artist.Name })
+                            .ToList(),
+                        Artworks = t.Album.Artwork != null ? new ArtworkDto
+                        {
+                            Small = "/api/artwork/" + t.Album.Artwork.Id + "?size=Small",
+                            Medium = "/api/artwork/" + t.Album.Artwork.Id + "?size=Medium",
+                            Original = "/api/artwork/" + t.Album.Artwork.Id + "?size=Original",
+                            Colors = t.Album.Artwork.Colors
+                        } : null
+                    },
+                    Genre = t.Genre != null ? new GenreDto { Id = t.Genre.Id, Name = t.Genre.Name } : null
+                })
+                .ToListAsync();
+            // the database returns them in its own order: put them back in bm25 order
+            return tracks.OrderBy(t => ids.IndexOf(t.Id)).ToList();
         }
 
         private string? BuildFts5Query(string query)

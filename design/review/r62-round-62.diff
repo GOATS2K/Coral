@@ -1,0 +1,251 @@
+diff --git a/src/coral-ios/Coral/Player/Downloads.swift b/src/coral-ios/Coral/Player/Downloads.swift
+index 80f0fe2..6e71794 100644
+--- a/src/coral-ios/Coral/Player/Downloads.swift
++++ b/src/coral-ios/Coral/Player/Downloads.swift
+@@ -175,6 +175,17 @@ final class Downloads {
+         }
+     }
+ 
++    /// Remove download (R62TrackMenuDownloaded): one track off the phone, from every download that has it.
++    func removeTrack(_ trackId: String) {
++        for k in items.indices.reversed() {
++            guard let j = items[k].entries.firstIndex(where: { $0.track.id == trackId }) else { continue }
++            try? FileManager.default.removeItem(at: file(items[k].entries[j]))
++            items[k].entries.remove(at: j)
++            if items[k].entries.isEmpty { items.remove(at: k) }
++        }
++        save()
++    }
++
+     func removeAll() {
+         for i in items { remove(i) }
+         for name in (try? FileManager.default.contentsOfDirectory(atPath: Self.dir.path)) ?? [] where name != "index.json" {
+diff --git a/src/coral-ios/Coral/Resources/Assets.xcassets/download-slash.imageset/Contents.json b/src/coral-ios/Coral/Resources/Assets.xcassets/download-slash.imageset/Contents.json
+new file mode 100644
+index 0000000..0dfb13a
+--- /dev/null
++++ b/src/coral-ios/Coral/Resources/Assets.xcassets/download-slash.imageset/Contents.json
+@@ -0,0 +1 @@
++{ "images" : [ { "filename" : "download-slash.svg", "idiom" : "universal" } ], "info" : { "author" : "xcode", "version" : 1 }, "properties" : { "preserves-vector-representation" : true, "template-rendering-intent" : "template" } }
+\ No newline at end of file
+diff --git a/src/coral-ios/Coral/Resources/Assets.xcassets/download-slash.imageset/download-slash.svg b/src/coral-ios/Coral/Resources/Assets.xcassets/download-slash.imageset/download-slash.svg
+new file mode 100644
+index 0000000..7c1db4f
+--- /dev/null
++++ b/src/coral-ios/Coral/Resources/Assets.xcassets/download-slash.imageset/download-slash.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10M7.5 9.5L12 14l4.5-4.5M5 19h14"/><path d="M4 3l16 18"/></svg>
+\ No newline at end of file
+diff --git a/src/coral-ios/Coral/UI/CollectionPages.swift b/src/coral-ios/Coral/UI/CollectionPages.swift
+index 987b73f..c947ea4 100644
+--- a/src/coral-ios/Coral/UI/CollectionPages.swift
++++ b/src/coral-ios/Coral/UI/CollectionPages.swift
+@@ -60,9 +60,10 @@ struct LibraryTrackRow: View {
+             Button(action: action) {
+                 HStack(spacing: 12) {
+                     Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 6).frame(width: 44, height: 44)
++                        .overlay { if playing { ArtPlayingBars(radius: 6) } }
+                     VStack(alignment: .leading, spacing: 1) {
+                         Text(track.title).font(.body.weight(playing ? .semibold : .regular)).lineLimit(1)
+-                            .foregroundStyle(playing ? accent.pageCoral : Theme.fg)
++                            .foregroundStyle(playing ? accent.playingText : Theme.fg)
+                         Text(track.artistLine).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
+                     }
+                     .frame(maxWidth: .infinity, alignment: .leading)
+diff --git a/src/coral-ios/Coral/UI/Components.swift b/src/coral-ios/Coral/UI/Components.swift
+index 9770839..326fde5 100644
+--- a/src/coral-ios/Coral/UI/Components.swift
++++ b/src/coral-ios/Coral/UI/Components.swift
+@@ -106,9 +106,10 @@ struct CoverTrackRow: View {
+         Button(action: action) {
+             HStack(spacing: 14) {
+                 Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 10).frame(width: 46, height: 46)
++                    .overlay { if on { ArtPlayingBars(radius: 10) } }
+                 VStack(alignment: .leading, spacing: 1) {
+                     (title ?? Text(track.title)).font(.callout.weight(.semibold)).lineLimit(1)
+-                        .foregroundStyle(on ? accent.coral : Theme.fg)
++                        .foregroundStyle(on ? accent.playingText : Theme.fg)
+                     (detail ?? Text("\(track.artistLine) · \(track.album.name)")).font(.footnote).foregroundStyle(Theme.dim).lineLimit(1)
+                 }
+                 Spacer(minLength: 0)
+diff --git a/src/coral-ios/Coral/UI/DownloadsView.swift b/src/coral-ios/Coral/UI/DownloadsView.swift
+index 9af6bde..30058a2 100644
+--- a/src/coral-ios/Coral/UI/DownloadsView.swift
++++ b/src/coral-ios/Coral/UI/DownloadsView.swift
+@@ -25,6 +25,9 @@ enum DownloadFormat {
+             return "\(name) • \(depth)-bit / \(rate)"
+         }
+         guard let rate else { return "\(name) • Mixed" }
++        // R62DownloadLossy: lossy files show their bitrate too.
++        let rates2 = Set(formats.map(\.bitrate))
++        if rates2.count == 1, let kbps = rates2.first, kbps > 0 { return "\(name) • \(kbps) kbps / \(rate)" }
+         return "\(name) • \(rate)"
+     }
+ 
+@@ -95,6 +98,13 @@ struct DownloadSheet: View {
+             .padding(.top, 16)
+             .accessibilityElement(children: .contain)
+             .accessibilityLabel("Quality")
++            if !showsAAC {
++                // R62DownloadLossy: only Original quality, and why.
++                Text("This album is already compressed, so Coral downloads it as it is.")
++                    .font(.footnote).foregroundStyle(accent.secondary)
++                    .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
++                    .padding(.top, 10).padding(.horizontal, 4)
++            }
+             Button {
+                 if let album, let tracks { app.downloads.download(album: album, tracks: tracks, quality: choice) } else { start(choice) }
+                 dismiss()
+@@ -111,7 +121,7 @@ struct DownloadSheet: View {
+         }
+         .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 20)
+         // R21DownloadQuality: one card, which iOS floats 8pt from the screen's edges, with the grabber.
+-        .presentationDetents([.height(showsAAC ? 352 : 280)])
++        .presentationDetents([.height(showsAAC ? 352 : 306)])
+         .presentationBackground(SheetColor.card)
+         .presentationDragIndicator(.visible)
+     }
+diff --git a/src/coral-ios/Coral/UI/LibraryPages.swift b/src/coral-ios/Coral/UI/LibraryPages.swift
+index 91c8c60..d13baac 100644
+--- a/src/coral-ios/Coral/UI/LibraryPages.swift
++++ b/src/coral-ios/Coral/UI/LibraryPages.swift
+@@ -728,6 +728,9 @@ struct TrackMenuItems: View {
+             Button {
+                 app.downloads.download(track: track, artwork: app.artwork(track.album.id), quality: app.downloadQuality.query ?? "original")
+             } label: { Label("Download", systemImage: "arrow.down.to.line") }
++        } else {
++            // R62TrackMenuDownloaded: no confirmation, it can be downloaded again.
++            Button { app.downloads.removeTrack(track.id) } label: { Label { Text("Remove download") } icon: { Image("download-slash") } }
+         }
+         Button { app.favourites.set(.track, track.id, !favourite) } label: {
+             Label(favourite ? "Remove from favourites" : "Add to favourites", systemImage: favourite ? "heart.slash" : "heart")
+diff --git a/src/coral-ios/Coral/UI/NowPlayingView.swift b/src/coral-ios/Coral/UI/NowPlayingView.swift
+index d9ab253..1005ad2 100644
+--- a/src/coral-ios/Coral/UI/NowPlayingView.swift
++++ b/src/coral-ios/Coral/UI/NowPlayingView.swift
+@@ -459,8 +459,9 @@ private struct SimilarRow: View {
+                 VStack(alignment: .leading, spacing: 0) {
+                     // R56Autoplaying: the autoplayed track that's playing, in the accent like the other lists.
+                     Text(track.title).font(.body.weight(playing ? .semibold : .regular)).lineLimit(1)
+-                        .foregroundStyle(playing ? accent.coral : Theme.fg)
+-                    Text("\(track.artistLine) · \(track.album.name)").font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
++                        .foregroundStyle(playing ? accent.playingText : Theme.fg)
++                    // R57SimilarMenu / R13ScrolledMoreLikeThis: the artist only.
++                    Text(track.artistLine).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
+                 }
+                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+             }
+diff --git a/src/coral-ios/Coral/UI/PlaylistViews.swift b/src/coral-ios/Coral/UI/PlaylistViews.swift
+index 532c73e..44c90f2 100644
+--- a/src/coral-ios/Coral/UI/PlaylistViews.swift
++++ b/src/coral-ios/Coral/UI/PlaylistViews.swift
+@@ -95,7 +95,12 @@ struct PlaylistsPage: View {
+     }
+ 
+     private func sorted(_ list: [PlaylistSummary]) -> [PlaylistSummary] {
+-        app.playlistSort == "name" ? list.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } : list
++        // R62PlaylistsSort: Recently changed (the default), Recently added, Name.
++        switch app.playlistSort {
++        case "name": list.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
++        case "added": list.sorted { $0.createdAt > $1.createdAt }
++        default: list.sorted { $0.updatedAt > $1.updatedAt }
++        }
+     }
+ 
+     private func row(_ p: PlaylistSummary, last: Bool) -> some View {
+@@ -143,9 +148,10 @@ struct PlaylistsControls: View {
+             Button { sorting = true } label: {
+                 Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg).frame(width: 44, height: 44)
+             }
+-            .buttonStyle(IconButtonStyle()).accessibilityLabel("Sort playlists")
++            .buttonStyle(IconButtonStyle())
++            .accessibilityLabel("Sort: \(["name": "name", "added": "recently added"][app.playlistSort] ?? "recently changed")")
+                 .sortMenu("Sort by", isPresented: $sorting, selection: $app.playlistSort,
+-                          options: [("recent", "Recently changed"), ("name", "Name")])
++                          options: [("recent", "Recently changed"), ("added", "Recently added"), ("name", "Name")])
+             Button { app.playlistsEditing = true } label: {
+                 Image(systemName: "pencil").font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.fg).frame(width: 44, height: 44)
+             }
+@@ -473,9 +479,10 @@ private struct PlaylistTrackRow: View {
+             Button(action: action) {
+                 HStack(spacing: 12) {
+                     Cover(url: app.api?.url((entry.artworks ?? app.artwork(t.album.id))?.small), radius: 6).frame(width: 40, height: 40)
++                        .overlay { if playing { ArtPlayingBars(radius: 6) } }
+                     VStack(alignment: .leading, spacing: 0) {
+                         Text(t.title).font(.callout.weight(playing ? .semibold : .regular)).lineLimit(1)
+-                            .foregroundStyle(playing ? accent.pageCoral : Theme.fg)
++                            .foregroundStyle(playing ? accent.playingText : Theme.fg)
+                         Text(t.artistLine).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
+                     }
+                     .frame(maxWidth: .infinity, alignment: .leading)
+diff --git a/src/coral-ios/Coral/UI/SettingsView.swift b/src/coral-ios/Coral/UI/SettingsView.swift
+index 0e253f9..3f667a2 100644
+--- a/src/coral-ios/Coral/UI/SettingsView.swift
++++ b/src/coral-ios/Coral/UI/SettingsView.swift
+@@ -922,6 +922,8 @@ private struct AddFolderSheet: View {
+     let error: String?
+     let add: (String) async -> Bool
+     @State private var saving = false
++    /// The path the server refused (R62AddFolderError).
++    @State private var failed: String?
+     @FocusState private var focused: Bool
+ 
+     var body: some View {
+@@ -937,13 +939,16 @@ private struct AddFolderSheet: View {
+             TextField("Folder on the server", text: $path)
+                 .font(.body).autocorrectionDisabled().textInputAutocapitalization(.never)
+                 .focused($focused).submitLabel(.done).onSubmit { if ok { submit() } }
+-                .tint(accent.coral)
++                .tint(SheetInk2.create)
+                 .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
+-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(PagePill.fill(false)))
+-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.fg.opacity(0.14), lineWidth: 1))
++                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(FolderField.fill))
++                // R62AddFolderError: a 1.5pt edge in the error colour.
++                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
++                    .strokeBorder(failed == nil ? FolderField.edge : FolderField.error, lineWidth: failed == nil ? 1 : 1.5))
+                 .padding(.top, 22)
+-            Text(error ?? "The folder’s path on the server")
+-                .font(.subheadline).foregroundStyle(error == nil ? SheetInk2.secondary : Color(UIColor(hex: 0xFF8A80)))
++            Text(failed.map { "Coral can’t find \($0) on the server. Check the path and that the server can read it." } ?? "The folder’s path on the server")
++                .font(.subheadline).foregroundStyle(failed == nil ? SheetInk2.secondary : FolderField.error)
++                .fixedSize(horizontal: false, vertical: true)
+                 .padding(.horizontal, 16).padding(.top, 10)
+             Spacer()
+         }
+@@ -956,9 +961,18 @@ private struct AddFolderSheet: View {
+ 
+     private func submit() {
+         saving = true
++        let tried = path.trimmingCharacters(in: .whitespaces)
+         Task {
+-            if await add(path) { dismiss() }
++            if await add(path) { dismiss() } else { failed = tried }
+             saving = false
+         }
+     }
+ }
++
++/// R62AddFolderLight / R62AddFolderError: the New playlist field's fill and edge; the error in #FF8A80 / #A3352E.
++private enum FolderField {
++    static func dyn(_ light: UIColor, _ dark: UIColor) -> Color { Color(UIColor { $0.userInterfaceStyle == .light ? light : dark }) }
++    static let fill = dyn(UIColor(hex: 0x111821, alpha: 0.056), UIColor(white: 1, alpha: 0.13))
++    static let edge = dyn(UIColor(hex: 0x111821, alpha: 0.098), UIColor(white: 1, alpha: 0.14))
++    static let error = dyn(UIColor(hex: 0xA3352E), UIColor(hex: 0xFF8A80))
++}
+diff --git a/src/coral-ios/Coral/UI/Theme.swift b/src/coral-ios/Coral/UI/Theme.swift
+index 0ac562b..0f788da 100644
+--- a/src/coral-ios/Coral/UI/Theme.swift
++++ b/src/coral-ios/Coral/UI/Theme.swift
+@@ -125,6 +125,11 @@ final class Accent {
+         let c = colors
+         return Color(UIColor { $0.userInterfaceStyle == .light ? c.accent(light: true) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.78) })
+     }
++    /// The playing title on artwork lists (R62PlaylistPlaying): litText on dark, hsl(hue 35% 36%) on light.
++    var playingText: Color {
++        let c = colors
++        return Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hue: c.hue, saturation: 0.35, lightness: 0.36) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.78) })
++    }
+     var coralGlow: Color { let c = colors; return Color(UIColor { c.accentGlow(light: $0.userInterfaceStyle == .light) }) }
+     /// The accent on the round 17 album, artist and discography pages: hsl(h 85% L).
+     var pageCoral: Color { let c = colors; return Color(UIColor { c.accent(light: $0.userInterfaceStyle == .light, page: true) }) }

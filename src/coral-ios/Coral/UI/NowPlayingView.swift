@@ -459,8 +459,9 @@ private struct SimilarRow: View {
                 VStack(alignment: .leading, spacing: 0) {
                     // R56Autoplaying: the autoplayed track that's playing, in the accent like the other lists.
                     Text(track.title).font(.body.weight(playing ? .semibold : .regular)).lineLimit(1)
-                        .foregroundStyle(playing ? accent.coral : Theme.fg)
-                    Text("\(track.artistLine) · \(track.album.name)").font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
+                        .foregroundStyle(playing ? accent.playingText : Theme.fg)
+                    // R57SimilarMenu / R13ScrolledMoreLikeThis: the artist only.
+                    Text(track.artistLine).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }

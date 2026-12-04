@@ -728,6 +728,9 @@ struct TrackMenuItems: View {
             Button {
                 app.downloads.download(track: track, artwork: app.artwork(track.album.id), quality: app.downloadQuality.query ?? "original")
             } label: { Label("Download", systemImage: "arrow.down.to.line") }
+        } else {
+            // R62TrackMenuDownloaded: no confirmation, it can be downloaded again.
+            Button { app.downloads.removeTrack(track.id) } label: { Label { Text("Remove download") } icon: { Image("download-slash") } }
         }
         Button { app.favourites.set(.track, track.id, !favourite) } label: {
             Label(favourite ? "Remove from favourites" : "Add to favourites", systemImage: favourite ? "heart.slash" : "heart")

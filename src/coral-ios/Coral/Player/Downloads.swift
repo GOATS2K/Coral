@@ -175,6 +175,17 @@ final class Downloads {
         }
     }
 
+    /// Remove download (R62TrackMenuDownloaded): one track off the phone, from every download that has it.
+    func removeTrack(_ trackId: String) {
+        for k in items.indices.reversed() {
+            guard let j = items[k].entries.firstIndex(where: { $0.track.id == trackId }) else { continue }
+            try? FileManager.default.removeItem(at: file(items[k].entries[j]))
+            items[k].entries.remove(at: j)
+            if items[k].entries.isEmpty { items.remove(at: k) }
+        }
+        save()
+    }
+
     func removeAll() {
         for i in items { remove(i) }
         for name in (try? FileManager.default.contentsOfDirectory(atPath: Self.dir.path)) ?? [] where name != "index.json" {

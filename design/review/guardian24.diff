@@ -1,0 +1,299 @@
+diff --git a/src/coral-ios/Coral/Player/Player.swift b/src/coral-ios/Coral/Player/Player.swift
+index 11cdcaa..67ab04a 100644
+--- a/src/coral-ios/Coral/Player/Player.swift
++++ b/src/coral-ios/Coral/Player/Player.swift
+@@ -260,6 +260,7 @@ final class Player {
+     }
+ 
+     func next() {
++        trace("next", reset: true)
+         guard let i = index, let n = nextIndex(after: i) else { return }
+         load(n)
+     }
+diff --git a/src/coral-ios/Coral/UI/Components.swift b/src/coral-ios/Coral/UI/Components.swift
+index f5865b6..52ffab9 100644
+--- a/src/coral-ios/Coral/UI/Components.swift
++++ b/src/coral-ios/Coral/UI/Components.swift
+@@ -167,43 +167,68 @@ struct NumberedRow: View {
+ 
+ /// R78TrackChange text: when `value` changes, the old content fades out (120 ms, ease-in), then the new fades in
+ /// (180 ms, ease-out). `lift` moves the old up and brings the new in from below (R69's compact bar).
+-/// Reduce Motion: 100 ms out, 100 ms in. Driven explicitly: insert/remove transitions didn't fade out here.
++/// Reduce Motion: a 200 ms crossfade. Runs on keyframes, which keep their own clock: withAnimation here
++/// completed at once (traced: "out done" 11 ms after the change), so the new title snapped in.
+ struct SwapFade<Value: Equatable, Content: View>: View {
+     let value: Value
+     var lift: CGFloat = 0
+     @ViewBuilder let content: (Value) -> Content
+     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+-    @State private var shown: Value
+-    @State private var visible = true
+-    @State private var entering = false
++    /// What was showing before the last change, until the swap point.
++    @State private var previous: Value?
+ 
+-    init(value: Value, lift: CGFloat = 0, @ViewBuilder content: @escaping (Value) -> Content) {
+-        self.value = value; self.lift = lift; self.content = content
+-        _shown = State(initialValue: value)
+-    }
++    private struct Frame { var opacity = 1.0; var offset: CGFloat = 0; var swapped = 1.0; var cross = 1.0 }
+ 
+     var body: some View {
+-        content(shown)
+-            .opacity(visible ? 1 : 0)
+-            .offset(y: visible || reduceMotion ? 0 : (entering ? lift : -lift))
+-            .onChange(of: value) { _, new in
+-                entering = false
+-                withAnimation(reduceMotion ? .easeInOut(duration: 0.1) : .easeIn(duration: 0.12)) { visible = false } completion: {
+-                    var t = Transaction(); t.disablesAnimations = true
+-                    withTransaction(t) { shown = new; entering = true }
+-                    withAnimation(reduceMotion ? .easeInOut(duration: 0.1) : .easeOut(duration: 0.18)) { visible = true }
++        let rm = reduceMotion, lift = reduceMotion ? 0 : self.lift
++        KeyframeAnimator(initialValue: Frame(), trigger: value) { f in
++            if reduceMotion {
++                // R78, Reduce Motion: a 200 ms crossfade, old and new overlapping.
++                ZStack(alignment: .topLeading) {
++                    if let previous, f.cross < 1 { content(previous).opacity(1 - f.cross).accessibilityHidden(true) }
++                    content(value).opacity(f.cross)
+                 }
++            } else {
++                content(f.swapped < 1 ? (previous ?? value) : value)
++                    .opacity(f.opacity)
++                    .offset(y: f.offset)
++            }
++        } keyframes: { _ in
++            // Keyframe builders take no if/else: Reduce Motion runs only `cross`, the others hold at rest.
++            KeyframeTrack(\.cross) {
++                MoveKeyframe(rm ? 0 : 1)
++                LinearKeyframe(1, duration: 0.2, timingCurve: .easeInOut)
++            }
++            KeyframeTrack(\.opacity) {
++                MoveKeyframe(1)
++                LinearKeyframe(rm ? 1 : 0, duration: 0.12, timingCurve: .easeIn)
++                LinearKeyframe(1, duration: 0.18, timingCurve: .easeOut)
+             }
++            KeyframeTrack(\.offset) {
++                MoveKeyframe(0)
++                LinearKeyframe(-lift, duration: 0.12, timingCurve: .easeIn)
++                MoveKeyframe(lift)
++                LinearKeyframe(0, duration: 0.18, timingCurve: .easeOut)
++            }
++            KeyframeTrack(\.swapped) {
++                MoveKeyframe(0)
++                LinearKeyframe(0, duration: 0.12)
++                MoveKeyframe(1)
++            }
++        }
++        .onChange(of: value) { old, _ in previous = old }
+     }
+ }
+ 
+-/// R70MoreLikeThisLoadingMore: a 20pt 270° arc, 2.2pt with a round cap, in the text colour, turning once a second.
++/// R70MoreLikeThisLoadingMore: a 270° arc in a 20pt box (15pt across, 1.83pt line, round cap, 90%), in the text colour, turning once a second.
+ struct ArcSpinner: View {
+     @State private var turning = false
+     var body: some View {
++        // The board's 20pt svg (viewBox 24, r 9, stroke 2.2): a 15pt arc with a 1.83pt line, at 90%.
+         Circle().trim(from: 0, to: 0.75)
+-            .stroke(style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+-            .frame(width: 20 - 2.2, height: 20 - 2.2)
++            .stroke(style: StrokeStyle(lineWidth: 1.83, lineCap: .round))
++            .frame(width: 15, height: 15)
++            .opacity(0.9)
+             .frame(width: 20, height: 20)
+             .rotationEffect(.degrees(turning ? 360 : 0))
+             .animation(.linear(duration: 1).repeatForever(autoreverses: false), value: turning)
+diff --git a/src/coral-ios/Coral/UI/LibraryPages.swift b/src/coral-ios/Coral/UI/LibraryPages.swift
+index 3b675e1..68d5aeb 100644
+--- a/src/coral-ios/Coral/UI/LibraryPages.swift
++++ b/src/coral-ios/Coral/UI/LibraryPages.swift
+@@ -785,7 +785,8 @@ struct TrackMenuItems: View {
+         // names. Go to Album closes the player first, and isn't on the album's own page.
+         if !onAlbumPage {
+             Button { app.nowPlayingOpen = false; app.path.append(.album(track.album.id)) } label: {
+-                Label("Go to Album", systemImage: "square.stack")
++                // The album glyph (R74/R79): the Albums tab's icon.
++                Label { Text("Go to Album") } icon: { Image("tab-albums") }
+             }
+         }
+         let artists = track.artists.filter(\.isMain).isEmpty ? track.artists : track.artists.filter(\.isMain)
+@@ -795,7 +796,7 @@ struct TrackMenuItems: View {
+             // R58TrackMenuArtists: several artists open a submenu (the system draws its trailing chevron).
+             Menu {
+                 ForEach(artists, id: \.id) { a in Button(a.name) { go(a.id, a.name) } }
+-            } label: { Label("Go to Artist", systemImage: "person.2") }
++            } label: { Label("Go to Artist", systemImage: "person") }
+         }
+     }
+ 
+diff --git a/src/coral-ios/Coral/UI/NowPlayingView.swift b/src/coral-ios/Coral/UI/NowPlayingView.swift
+index 21f93e7..c2802b9 100644
+--- a/src/coral-ios/Coral/UI/NowPlayingView.swift
++++ b/src/coral-ios/Coral/UI/NowPlayingView.swift
+@@ -40,7 +40,8 @@ struct NowPlayingView: View {
+         GeometryReader { geo in
+             let w = geo.size.width
+             ZStack(alignment: .top) {
+-                Wash(colors: accent.colors, glow: app.api?.url(player.current?.artwork?.medium), height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
++                Wash(colors: accent.colors, glow: app.api?.url(player.current?.artwork?.medium), height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom,
++                     settle: flight != nil || barHold != nil ? R69.settle : nil)
+                     .ignoresSafeArea()
+                 art(w)
+                 ScrollView(showsIndicators: false) {
+@@ -166,6 +167,7 @@ struct NowPlayingView: View {
+         let img = url.flatMap { ImageStore.shared.cached($0) } ?? NoCoverArt.image
+         // The old cover stays in the bar until the copy lands on it (the copy's completion swaps it under it).
+         barHold = app.api?.url(player.current?.artwork?.small)
++        accent.nextChange = R69.settle
+         flight = CoverFlight.Request(image: img, from: rect, to: barArt)
+         // This pass only starts the flight; the new track (and the re-render it costs) comes on the next one.
+         trace("flight set")
+@@ -413,6 +415,11 @@ struct PanelGlass: View {
+     }
+ }
+ 
++enum R69 {
++    /// R69MoreLikeThisTap: the wash, blur and accent settle over 600 ms, cubic-bezier(.2,.8,.2,1).
++    static let settle = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.6)
++}
++
+ /// The title and artist a SwapFade shows (R69, R78).
+ struct Swap: Equatable { let id: UUID?; let title: String; let artist: String }
+ 
+@@ -427,6 +434,8 @@ struct Wash: View {
+     var glowY: CGFloat = 330
+     /// The library pages' Wash (CoverColors.washStops `page`).
+     var page = false
++    /// R69MoreLikeThisTap's 600 ms settle, while a scrolled tap's copy is in the air.
++    var settle: Animation? = nil
+     @Environment(\.colorScheme) private var scheme
+     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+ 
+@@ -447,7 +456,7 @@ struct Wash: View {
+             }
+         }
+         // R78TrackChange: Now playing's wash and blur settle over 400 ms (ease-in-out); the library pages keep 600 ms.
+-        .animation(.easeInOut(duration: page ? 0.6 : (reduceMotion ? 0.2 : 0.4)), value: colors)
++        .animation(settle ?? .easeInOut(duration: page ? 0.6 : (reduceMotion ? 0.2 : 0.4)), value: colors)
+         .allowsHitTesting(false)
+         .accessibilityHidden(true)
+     }
+@@ -468,28 +477,36 @@ private struct QueueRow: View {
+ 
+     /// 0 upcoming, 1 played, 2 playing.
+     private var state: Int { playing ? 2 : played ? 1 : 0 }
++    /// The row's state before the last change (R78).
+     @State private var old: Int?
+-    @State private var oldOpacity = 0.0
+-    @State private var newOpacity = 1.0
++
++    private struct Fade { var old = 0.0; var new = 1.0 }
+ 
+     var body: some View {
++        let rm = reduceMotion
+         Button(action: action) {
+-            // R78TrackChange: when a row's state changes, the old state fades out over 0–180 ms (ease-in) while the
+-            // new fades in over 60–240 ms (ease-out), so Up next never goes blank. Reduce Motion: 200 ms crossfade.
+-            ZStack {
+-                if let old { content(old).opacity(oldOpacity).accessibilityHidden(true) }
+-                content(state).opacity(newOpacity)
++            // R78TrackChange: when a row's state changes, the old state fades out over 0–180 ms while the new fades
++            // in over 60–240 ms, both ease-in-out, so Up next never goes blank. Reduce Motion: 200 ms crossfade.
++            // On keyframes, which keep their own clock (withAnimation completed at once here).
++            KeyframeAnimator(initialValue: Fade(), trigger: state) { f in
++                ZStack {
++                    if let old, f.old > 0 { content(old).opacity(f.old).accessibilityHidden(true) }
++                    content(state).opacity(f.new)
++                }
++            } keyframes: { _ in
++                KeyframeTrack(\.old) {
++                    MoveKeyframe(1)
++                    LinearKeyframe(0, duration: rm ? 0.2 : 0.18, timingCurve: .easeInOut)
++                }
++                KeyframeTrack(\.new) {
++                    MoveKeyframe(0)
++                    LinearKeyframe(0, duration: rm ? 0 : 0.06)
++                    LinearKeyframe(1, duration: rm ? 0.2 : 0.18, timingCurve: .easeInOut)
++                }
+             }
+             .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+         }
+-        .onChange(of: state) { prev, _ in
+-            var t = Transaction(); t.disablesAnimations = true
+-            withTransaction(t) { old = prev; oldOpacity = 1; newOpacity = 0 }
+-            withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .easeIn(duration: 0.18)) { oldOpacity = 0 } completion: {
+-                if oldOpacity == 0 { old = nil }
+-            }
+-            withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .easeOut(duration: 0.18).delay(0.06)) { newOpacity = 1 }
+-        }
++        .onChange(of: state) { prev, _ in old = prev }
+         .buttonStyle(RowStyle())
+         .accessibilityLabel("\(title)\(subtitle.map { ", \($0)" } ?? "")")
+         .accessibilityAddTraits(playing ? .isSelected : [])
+@@ -552,7 +569,8 @@ private struct SimilarRow: View {
+     @Environment(Player.self) private var player
+     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+     @State private var coverRect: CGRect = .zero
+-    private var fadeIn: Animation { reduceMotion ? .easeOut(duration: 0.2) : .easeOut(duration: 0.2).delay(0.45) }
++    /// R69: the bars and accent title fade in over 200 ms, cubic-bezier(.2,.8,.2,1), once the copy has landed.
++    private var fadeIn: Animation { reduceMotion ? .easeOut(duration: 0.2) : .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.2).delay(0.45) }
+ 
+     var body: some View {
+         HStack(spacing: 4) {
+@@ -587,7 +605,7 @@ private struct SimilarRow: View {
+             Menu {
+                 TrackMenuItems(track: track)
+             } label: {
+-                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
++                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(playing ? accent.playingDots : accent.secondary)
+                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+             }
+             .tint(Theme.fg)
+diff --git a/src/coral-ios/Coral/UI/QueueView.swift b/src/coral-ios/Coral/UI/QueueView.swift
+index 5ef3d15..6a84379 100644
+--- a/src/coral-ios/Coral/UI/QueueView.swift
++++ b/src/coral-ios/Coral/UI/QueueView.swift
+@@ -151,7 +151,7 @@ struct QueueView: View {
+                 // R57QueueSimilarMenu: the whole track menu.
+                 TrackMenuItems(track: t)
+             } label: {
+-                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
++                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(playing ? accent.playingDots : accent.secondary)
+                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+             }
+             .tint(Theme.fg)
+diff --git a/src/coral-ios/Coral/UI/Theme.swift b/src/coral-ios/Coral/UI/Theme.swift
+index 6e526bb..e530c30 100644
+--- a/src/coral-ios/Coral/UI/Theme.swift
++++ b/src/coral-ios/Coral/UI/Theme.swift
+@@ -132,6 +132,12 @@ final class Accent {
+     }
+     /// R77LightPlayingText: hsl(h 35% 36%), its lightness lowered in 0.25% steps until relative luminance ≤ 0.11
+     /// (≥ 5.1:1 on the light glass), so yellow, green and cyan covers stay readable; reds and blues stay at 36%.
++    /// R77: a playing More like this row's ··· (light: the playing text colour; dark: the secondary).
++    var playingDots: Color {
++        let c = colors
++        return Color(UIColor { $0.userInterfaceStyle == .light ? Accent.playingLight(c.hue) : c.secondary(light: false) })
++    }
++
+     static func playingLight(_ hue: Double) -> UIColor {
+         var l = 0.36
+         while l > 0.05, CoverColors.relativeLuminance(hue, 0.35, l) > 0.11 { l -= 0.0025 }
+@@ -176,10 +182,16 @@ final class Accent {
+         }
+     }
+ 
++    /// R69MoreLikeThisTap: a scrolled tap settles the accent over 600 ms, cubic-bezier(.2,.8,.2,1), instead of
++    /// R78's 400 ms. Set by the tap; used by the next change only.
++    var nextChange: Animation?
++
+     private func apply(_ c: CoverColors) {
+         trace("accent apply")
+         // R78TrackChange: the accent (Pause, seek fill and knob, playing rows) settles over 400 ms, ease-in-out.
+-        withAnimation(.easeInOut(duration: UIAccessibility.isReduceMotionEnabled ? 0.2 : 0.4)) { colors = c }
++        let a = nextChange ?? .easeInOut(duration: UIAccessibility.isReduceMotionEnabled ? 0.2 : 0.4)
++        nextChange = nil
++        withAnimation(a) { colors = c }
+     }
+ }
+ 

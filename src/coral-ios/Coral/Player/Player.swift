@@ -260,6 +260,7 @@ final class Player {
     }
 
     func next() {
+        trace("next", reset: true)
         guard let i = index, let n = nextIndex(after: i) else { return }
         load(n)
     }

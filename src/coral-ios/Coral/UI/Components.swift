@@ -167,43 +167,68 @@ struct NumberedRow: View {
 
 /// R78TrackChange text: when `value` changes, the old content fades out (120 ms, ease-in), then the new fades in
 /// (180 ms, ease-out). `lift` moves the old up and brings the new in from below (R69's compact bar).
-/// Reduce Motion: 100 ms out, 100 ms in. Driven explicitly: insert/remove transitions didn't fade out here.
+/// Reduce Motion: a 200 ms crossfade. Runs on keyframes, which keep their own clock: withAnimation here
+/// completed at once (traced: "out done" 11 ms after the change), so the new title snapped in.
 struct SwapFade<Value: Equatable, Content: View>: View {
     let value: Value
     var lift: CGFloat = 0
     @ViewBuilder let content: (Value) -> Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shown: Value
-    @State private var visible = true
-    @State private var entering = false
+    /// What was showing before the last change, until the swap point.
+    @State private var previous: Value?
 
-    init(value: Value, lift: CGFloat = 0, @ViewBuilder content: @escaping (Value) -> Content) {
-        self.value = value; self.lift = lift; self.content = content
-        _shown = State(initialValue: value)
-    }
+    private struct Frame { var opacity = 1.0; var offset: CGFloat = 0; var swapped = 1.0; var cross = 1.0 }
 
     var body: some View {
-        content(shown)
-            .opacity(visible ? 1 : 0)
-            .offset(y: visible || reduceMotion ? 0 : (entering ? lift : -lift))
-            .onChange(of: value) { _, new in
-                entering = false
-                withAnimation(reduceMotion ? .easeInOut(duration: 0.1) : .easeIn(duration: 0.12)) { visible = false } completion: {
-                    var t = Transaction(); t.disablesAnimations = true
-                    withTransaction(t) { shown = new; entering = true }
-                    withAnimation(reduceMotion ? .easeInOut(duration: 0.1) : .easeOut(duration: 0.18)) { visible = true }
+        let rm = reduceMotion, lift = reduceMotion ? 0 : self.lift
+        KeyframeAnimator(initialValue: Frame(), trigger: value) { f in
+            if reduceMotion {
+                // R78, Reduce Motion: a 200 ms crossfade, old and new overlapping.
+                ZStack(alignment: .topLeading) {
+                    if let previous, f.cross < 1 { content(previous).opacity(1 - f.cross).accessibilityHidden(true) }
+                    content(value).opacity(f.cross)
                 }
+            } else {
+                content(f.swapped < 1 ? (previous ?? value) : value)
+                    .opacity(f.opacity)
+                    .offset(y: f.offset)
             }
+        } keyframes: { _ in
+            // Keyframe builders take no if/else: Reduce Motion runs only `cross`, the others hold at rest.
+            KeyframeTrack(\.cross) {
+                MoveKeyframe(rm ? 0 : 1)
+                LinearKeyframe(1, duration: 0.2, timingCurve: .easeInOut)
+            }
+            KeyframeTrack(\.opacity) {
+                MoveKeyframe(1)
+                LinearKeyframe(rm ? 1 : 0, duration: 0.12, timingCurve: .easeIn)
+                LinearKeyframe(1, duration: 0.18, timingCurve: .easeOut)
+            }
+            KeyframeTrack(\.offset) {
+                MoveKeyframe(0)
+                LinearKeyframe(-lift, duration: 0.12, timingCurve: .easeIn)
+                MoveKeyframe(lift)
+                LinearKeyframe(0, duration: 0.18, timingCurve: .easeOut)
+            }
+            KeyframeTrack(\.swapped) {
+                MoveKeyframe(0)
+                LinearKeyframe(0, duration: 0.12)
+                MoveKeyframe(1)
+            }
+        }
+        .onChange(of: value) { old, _ in previous = old }
     }
 }
 
-/// R70MoreLikeThisLoadingMore: a 20pt 270° arc, 2.2pt with a round cap, in the text colour, turning once a second.
+/// R70MoreLikeThisLoadingMore: a 270° arc in a 20pt box (15pt across, 1.83pt line, round cap, 90%), in the text colour, turning once a second.
 struct ArcSpinner: View {
     @State private var turning = false
     var body: some View {
+        // The board's 20pt svg (viewBox 24, r 9, stroke 2.2): a 15pt arc with a 1.83pt line, at 90%.
         Circle().trim(from: 0, to: 0.75)
-            .stroke(style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
-            .frame(width: 20 - 2.2, height: 20 - 2.2)
+            .stroke(style: StrokeStyle(lineWidth: 1.83, lineCap: .round))
+            .frame(width: 15, height: 15)
+            .opacity(0.9)
             .frame(width: 20, height: 20)
             .rotationEffect(.degrees(turning ? 360 : 0))
             .animation(.linear(duration: 1).repeatForever(autoreverses: false), value: turning)

@@ -7,7 +7,7 @@ import {
   autoplayAtom, contextAtom, currentAtom, durationAtom, indexAtom, interludeAtom, pausedAtom, positionAtom, queueAtom,
   repeatAtom, shuffleAtom, volumeAtom, type QueueItem,
 } from '../state/atoms'
-import { devicesAtom, meAtom, playingOnAtom, remoteAtom, setCommandSender, transferringAtom, wentOfflineAtom } from '../state/remote'
+import { devicesAtom, meAtom, playingOnAtom, remoteAtom, setCommandSender, transferFailedAtom, transferringAtom, wentOfflineAtom } from '../state/remote'
 import { contextDto, fromContextDto } from './context'
 import { dismissWentOffline, failureToast, problemToast, wentOfflineBanner } from './toasts'
 import type {
@@ -208,6 +208,9 @@ export function playHere() {
 
 function setDevices(d: PlaybackDevice[]) {
   store.set(devicesAtom, d)
+  // The device that went offline is back: its banner goes (README acaf816).
+  const off = store.get(wentOfflineAtom)
+  if (off && d.some((x) => x.id === off.id && x.isOnline)) { setWentOffline(null); mirror() }
   updatePlayingOn()
 }
 
@@ -242,6 +245,7 @@ function setWentOffline(d: PlaybackDevice | null) {
 
 function onTransferFailed(f: TransferFailed) {
   if (store.get(transferringAtom) === f.deviceId) store.set(transferringAtom, null)
+  store.set(transferFailedAtom, (n) => n + 1)
   failureToast(store.get(devicesAtom).find((d) => d.id === f.deviceId), f.reason)
 }
 

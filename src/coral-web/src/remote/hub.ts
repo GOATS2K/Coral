@@ -51,8 +51,13 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('pagehide', () => { if (answersTakeOver()) localStorage.removeItem(focusKey) })
 if (document.hasFocus() || !localStorage.getItem(focusKey)) markFocus()
 
-channel?.addEventListener('message', (e: MessageEvent<{ type: 'claim'; tab: string }>) => {
-  if (e.data.type !== 'claim' || e.data.tab === tabId || !engine.isLocalPlayer()) return
+type TabMessage = { type: 'claim' | 'who' | 'here'; tab: string }
+let playerTabSeen = false
+channel?.addEventListener('message', (e: MessageEvent<TabMessage>) => {
+  if (e.data.tab === tabId) return
+  if (e.data.type === 'who') { if (engine.isLocalPlayer()) channel.postMessage({ type: 'here', tab: tabId }); return }
+  if (e.data.type === 'here') { playerTabSeen = true; return }
+  if (!engine.isLocalPlayer()) return
   log('another tab plays now')
   engine.release()
   mirror()
@@ -89,7 +94,7 @@ export function startHub() {
   conn.on('DevicesChanged', (d: PlaybackDevice[]) => setDevices(d))
   conn.on('QueueChanged', (q: PlaybackQueue) => onQueue(q))
   conn.on('StateChanged', (s: PlaybackState) => onState(s))
-  conn.on('ExecuteCommand', (c: PlaybackCommand) => { if (engine.isLocalPlayer()) void execute(c) })
+  conn.on('ExecuteCommand', (c: PlaybackCommand) => { if (engine.isLocalPlayer()) execute(c) })
   conn.on('TakeOver', (t: TakeOver) => { if (answersTakeOver()) takeOver(t) })
   conn.on('Stop', () => {
     if (!engine.isLocalPlayer()) return
@@ -133,7 +138,7 @@ async function connect() {
 async function register() {
   if (!conn) return
   try {
-    const me = (await get(api.GET('/api/devices'))).find((d) => d.isCurrent)?.id ?? null
+    const me = (await get(api.GET('/api/Devices'))).find((d) => d.isCurrent)?.id ?? null
     store.set(meAtom, me)
     const snap = await conn.invoke<PlaybackSnapshot>('Register', true, true)
     log('registered as', me, snap)
@@ -142,9 +147,23 @@ async function register() {
     state = null
     onState(snap.state)
     if (engine.isLocalPlayer()) { reportQueue(); reportState() }
+    else if (snap.state.activeDeviceId === me) void adoptOrphanedPlayback()
   } catch (e) {
     log('register failed', e)
   }
+}
+
+/**
+ * The server says this browser plays, but this tab doesn't (it was reloaded, or the tab that played closed).
+ * If no other tab of ours plays either, pick the queue up here, paused, so remotes don't show playback nobody hears.
+ */
+async function adoptOrphanedPlayback() {
+  playerTabSeen = false
+  channel?.postMessage({ type: 'who', tab: tabId })
+  await new Promise((r) => setTimeout(r, 500))
+  if (playerTabSeen || engine.isLocalPlayer() || !state || !queue || state.activeDeviceId !== store.get(meAtom)) return
+  log('this browser was the player, but no tab plays: picking it up here, paused')
+  takeOver({ state, queue, play: false })
 }
 
 async function invoke(method: string, ...args: unknown[]) {
@@ -236,7 +255,7 @@ function updatePlayingOn() {
 // MARK: mirroring another player
 
 const toItem = (i: QueueItemDto): QueueItem | null => (i.track ? { key: i.itemId, track: i.track, auto: i.auto, playlistId: i.playlistId } : null)
-const repeatFrom = (r: RepeatMode) => (r === 'All' ? 'all' : r === 'One' ? 'one' : 'off') as 'off' | 'all' | 'one'
+const repeatFrom = (r: RepeatMode) => (r === 'All' ? 'all' : r === 'One' ? 'one' : 'off')
 let mirroredQueue = -1
 let mirroredTrack: string | null = null
 let ticker = 0
@@ -343,11 +362,13 @@ store.sub(queueAtom, () => { if (engine.isLocalPlayer()) { reportQueue(); report
 for (const a of [indexAtom, interludeAtom, shuffleAtom, repeatAtom, autoplayAtom, volumeAtom, contextAtom]) {
   store.sub(a, () => { if (engine.isLocalPlayer()) reportSoon() })
 }
-store.sub(pausedAtom, () => {
-  if (!engine.isLocalPlayer()) return
-  // A TakeOver that asked to play reports once the audio has started.
-  if (pendingTakeOver && !store.get(pausedAtom)) pendingTakeOver = false
-  reportSoon()
+store.sub(pausedAtom, () => { if (engine.isLocalPlayer()) reportSoon() })
+// A TakeOver that asked to play reports once the audio has started. Not from pausedAtom: a tab that
+// mirrored another device's playback already shows playing, so the atom doesn't change.
+engine.setStartedListener(() => {
+  if (!pendingTakeOver || !engine.isLocalPlayer()) return
+  pendingTakeOver = false
+  reportState()
 })
 // Seeks: the position jumped away from where the last report says it should be.
 store.sub(positionAtom, () => {
@@ -359,10 +380,10 @@ store.sub(positionAtom, () => {
 window.setInterval(() => { if (engine.isLocalPlayer() && !store.get(pausedAtom)) reportState() }, 10_000)
 
 /** A command from a remote, run here as if clicked. */
-async function execute(c: PlaybackCommand) {
+function execute(c: PlaybackCommand) {
   log('command', c)
   const items = store.get(queueAtom)
-  const tracks = (c as PlaybackCommand & { tracks?: Track[] | null }).tracks ?? []
+  const tracks: Track[] = c.tracks ?? []
   switch (c.kind) {
     case 'Play': if (store.get(pausedAtom)) engine.toggle(); break
     case 'Pause': if (!store.get(pausedAtom)) engine.toggle(); break

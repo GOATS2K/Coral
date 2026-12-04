@@ -6,6 +6,7 @@ const api = process.env.CORAL_API ?? 'http://127.0.0.1:5037'
 
 export default defineConfig({
   plugins: [react()],
-  server: { proxy: { '/api': { target: api, changeOrigin: true } } },
-  preview: { proxy: { '/api': { target: api, changeOrigin: true } } },
+  // /hubs: the playback hub (Play on), over WebSockets.
+  server: { proxy: { '/api': { target: api, changeOrigin: true }, '/hubs': { target: api, changeOrigin: true, ws: true } } },
+  preview: { proxy: { '/api': { target: api, changeOrigin: true }, '/hubs': { target: api, changeOrigin: true, ws: true } } },
 })

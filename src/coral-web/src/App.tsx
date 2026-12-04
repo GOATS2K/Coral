@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { BrowserRouter, Route, Routes, useNavigate } from 'react-router'
 import { api, get, setUnauthorizedHandler, type User } from './api/client'
 import { loadAlbums } from './lib/albums'
+import { startHub, stopHub } from './remote/hub'
 import { device, savedDeviceId, saveDeviceId, signedOutKey } from './lib/device'
 import { Album } from './pages/Album'
 import { Artist } from './pages/Artist'
@@ -55,7 +56,7 @@ function Shell() {
     void get(api.GET('/api/playlists')).then((p) => setPlaylists(p ?? []), (e: unknown) => console.warn('[app] playlists', e))
   }, [setPlaylists])
   return (
-    <div style={style} className={playing ? undefined : 'no-player'}>
+    <div id="shell" style={style} className={playing ? undefined : 'no-player'}>
       <div className="app">
         <Sidebar />
         <Rail />
@@ -136,6 +137,13 @@ export default function App() {
     })
     return () => { live = false }
   }, [tick, setUser])
+
+  // Play on: connected while signed in.
+  useEffect(() => {
+    if (!user) return
+    startHub()
+    return stopHub
+  }, [user])
 
   if (user === undefined) return null
   if (setup) return <Setup onDone={recheck} />

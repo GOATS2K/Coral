@@ -1,5 +1,6 @@
 import { useAtomValue } from 'jotai'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import * as engine from '../player/engine'
 import { transfer } from '../remote/hub'
 import { volumeAtom } from '../state/atoms'
@@ -29,7 +30,9 @@ export function PlayOnButton({ large }: { large?: boolean }) {
           <I.PlayOn size={large ? 22 : 20} />
         </button>
       )}
-      {open && <PlayOnMenu anchor={open} onClose={close} />}
+      {/* In a portal at the shell (which carries the playing colours): the player bar's backdrop filter
+          would otherwise be the containing block of the fixed menu. */}
+      {open && createPortal(<PlayOnMenu anchor={open} onClose={close} />, document.getElementById('shell') ?? document.body)}
     </>
   )
 }
@@ -54,21 +57,32 @@ function PlayOnMenu({ anchor, onClose }: { anchor: DOMRect; onClose: (refocus: b
   ]
 
   // Right-aligned to the control, 8px above it (the player bar) or below it (Now playing's top bar).
+  // Placed again whenever its height changes (devices arriving, the volume row).
   useLayoutEffect(() => {
     const el = panel.current
     if (!el) return
-    const h = el.offsetHeight
-    const left = Math.max(8, Math.min(anchor.right - 280, window.innerWidth - 288))
-    const top = anchor.top > window.innerHeight / 2 ? anchor.top - 8 - h : anchor.bottom + 8
-    setPlace({ left, top: Math.max(8, top) })
-  }, [anchor, devices.length])
+    const placeIt = () => {
+      const h = el.offsetHeight
+      const left = Math.max(8, Math.min(anchor.right - 280, window.innerWidth - 288))
+      const top = anchor.top > window.innerHeight / 2 ? anchor.top - 8 - h : anchor.bottom + 8
+      setPlace({ left, top: Math.max(8, top) })
+    }
+    placeIt()
+    const ro = new ResizeObserver(placeIt)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [anchor])
 
   useEffect(() => {
     panel.current?.querySelector<HTMLButtonElement>('button.dev:not(:disabled)')?.focus({ preventScroll: true })
     const away = (e: PointerEvent) => { if (!panel.current?.contains(e.target as Node)) onClose(false) }
+    const resize = () => onClose(false)
     window.addEventListener('pointerdown', away, true)
-    window.addEventListener('resize', () => onClose(false), { once: true })
-    return () => window.removeEventListener('pointerdown', away, true)
+    window.addEventListener('resize', resize)
+    return () => {
+      window.removeEventListener('pointerdown', away, true)
+      window.removeEventListener('resize', resize)
+    }
   }, [onClose])
 
   const onKey = (e: React.KeyboardEvent) => {

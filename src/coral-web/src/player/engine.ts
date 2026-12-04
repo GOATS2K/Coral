@@ -70,12 +70,18 @@ export function takeOver(queue: QueueItem[], index: number, interlude: QueueItem
   store.set(queueAtom, queue)
   store.set(indexAtom, index)
   store.set(interludeAtom, interlude)
+  // Picked up paused: the mirrored state may say playing, and audio that never played fires no pause event.
+  if (!play) store.set(pausedAtom, true)
   void load(play, at)
 }
 
 /** The browser refused to start audio (no click on this page yet): the hub declines a TakeOver with it. */
 let onPlayRejected: (() => void) | null = null
 export function setPlayRejectedListener(f: typeof onPlayRejected) { onPlayRejected = f }
+
+/** The audio started playing; the hub reports a TakeOver's first state then. */
+let onStarted: (() => void) | null = null
+export function setStartedListener(f: typeof onStarted) { onStarted = f }
 
 /** Another tab or device took over (Stop): stop the audio and leave the queue to the mirror. */
 export function release() {
@@ -467,6 +473,7 @@ audio.addEventListener('playing', () => {
   store.set(bufferingAtom, false)
 })
 audio.addEventListener('play', () => store.set(pausedAtom, false))
+audio.addEventListener('playing', () => onStarted?.())
 audio.addEventListener('pause', () => store.set(pausedAtom, true))
 audio.addEventListener('waiting', () => store.set(bufferingAtom, true))
 audio.addEventListener('timeupdate', () => {

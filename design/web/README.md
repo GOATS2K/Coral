@@ -32,14 +32,15 @@ Breakpoints:
 | Ground | `#0F1318` | `#E3E9EF` |
 | Text | `#EEF2F6` | `#111821` |
 | Secondary | `#9AA3AE` (on ground), `hsl(h 16% 82%)` on washes | `#4F5A67` |
-| Accent fill | `hsl(h 85% 66%)`, dark text `#10141A` on it | `hsl(h 35% 36%)`, white text on it |
-| Accent text | `hsl(h 85% 85%)` | `hsl(h 35% 36%)` |
+| Accent fill | `hsl(h 85% 66%)`, dark text `#10141A` on it | `hsl(h 35% L)`, white text on it |
+| Accent text | `hsl(h 85% 85%)` | `hsl(h 35% L)`, the same colour as the fill |
 | Brand (nothing playing / nav) | `#FF6B5E`, active nav text `#FF8A7F` | `#7C403C` |
 | Hairline | `rgba(255,255,255,.08)` | `rgba(17,24,33,.10)` |
 | Glass (bars) | `rgba(22,27,34,.72)` blur 24 saturate 1.6 | `rgba(236,241,246,.80)` |
 | Pill / tile | `rgba(255,255,255,.13)` / `.08` | `rgba(17,24,33,.07)` |
 | Art inner edge | white 12% | `#111821` 10% |
 
+- **Light accent L** starts at 36% and drops in 0.5% steps until it reaches 4.5:1 against the light Wash top `hsl(h 32% 84%)`. That leaves 36% for reds, blues and purples, and goes down to about 30% for yellows and greens (hues roughly 30–195). White on the fill then passes for every hue too. Added 2026-12-04 after the desktop worker measured about 3:1 for yellow covers.
 - **Hue** comes from the cover: pick by area × colourfulness, ignoring near-black and near-white. With no colourful area, fall back to coral (hue 5).
 - **Dark wash stops** at 0 / 45% / 70% / 100% of the wash height: `hsl(h 40% L)`, with L capped so luminance stays ≤ .075 / .055 / .032 before the ground.
 - **Light wash:** `hsl(h 32% 84%)` to `hsl(h 22% 88%)`, then the ground.

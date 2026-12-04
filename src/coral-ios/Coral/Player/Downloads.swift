@@ -123,7 +123,9 @@ final class Downloads {
     /// Bytes this app's downloads take on disk.
     var bytesOnDisk: Int64 {
         let names = (try? FileManager.default.contentsOfDirectory(at: Self.dir, includingPropertiesForKeys: [.fileSizeKey])) ?? []
-        return names.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+        // The music only: index.json isn't a download (NIT 12: it drew a Coral sliver at 0 KB).
+        return names.filter { $0.lastPathComponent != "index.json" }
+            .reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
     }
 
     func size(_ i: Item) -> Int64 { i.entries.reduce(0) { $0 + ($1.size ?? 0) } }

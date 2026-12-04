@@ -14,8 +14,8 @@ struct AlbumCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 Cover(url: app.api?.url(album.artworks?.medium), radius: 12, cardShadow: true)
                     .padding(.bottom, 8)
-                Text(album.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                Text(subtitle ?? album.artistLine).font(.system(size: 13)).foregroundStyle(tinted ? accent.secondary : Theme.dim).lineLimit(1)
+                Text(album.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(subtitle ?? album.artistLine).font(.footnote).foregroundStyle(tinted ? accent.secondary : Theme.dim).lineLimit(1)
             }
             .frame(width: width, alignment: .leading)
         }
@@ -32,7 +32,7 @@ struct SectionTitle: View {
     var hig = false
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.system(size: hig ? 22 : 20, weight: hig ? .bold : .semibold)).tracking(-0.2)
+            Text(title).font(hig ? .title2.weight(.bold) : .title3.weight(.semibold)).tracking(-0.2)
             Spacer()
             if let detail { Text(detail).font(.system(size: hig ? 15 : 14)).foregroundStyle(Theme.dim) }
         }
@@ -78,8 +78,8 @@ struct ArtistRow: View {
             HStack(spacing: 14) {
                 Cover(url: app.api?.url(app.artistCover(id)?.small), circle: true).frame(width: 52, height: 52)
                 VStack(alignment: .leading, spacing: 1) {
-                    name.font(.system(size: 17, weight: .semibold)).lineLimit(1)
-                    if let detail { Text(detail).font(.system(size: 13)).foregroundStyle(Theme.dim) }
+                    name.font(.headline).lineLimit(1)
+                    if let detail { Text(detail).font(.footnote).foregroundStyle(Theme.dim) }
                 }
                 Spacer(minLength: 0)
             }
@@ -107,13 +107,13 @@ struct CoverTrackRow: View {
             HStack(spacing: 14) {
                 Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 10).frame(width: 46, height: 46)
                 VStack(alignment: .leading, spacing: 1) {
-                    (title ?? Text(track.title)).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                    (title ?? Text(track.title)).font(.callout.weight(.semibold)).lineLimit(1)
                         .foregroundStyle(on ? accent.coral : Theme.fg)
-                    (detail ?? Text("\(track.artistLine) · \(track.album.name)")).font(.system(size: 13)).foregroundStyle(Theme.dim).lineLimit(1)
+                    (detail ?? Text("\(track.artistLine) · \(track.album.name)")).font(.footnote).foregroundStyle(Theme.dim).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if showDuration {
-                    Text(fmt(Double(track.durationInSeconds))).font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.dim)
+                    Text(fmt(Double(track.durationInSeconds))).font(.footnote).monospacedDigit().foregroundStyle(Theme.dim)
                 }
             }
             .frame(minHeight: 62)
@@ -142,17 +142,17 @@ struct NumberedRow: View {
                 Group {
                     if playing { EqBars(paused: player.paused) } else { Text("\(number)") }
                 }
-                .font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.dim)
+                .font(.caption).monospacedDigit().foregroundStyle(Theme.dim)
                 .frame(width: 20, alignment: .trailing)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(size: 16, weight: playing ? .semibold : .regular))
+                    Text(title).font(.callout.weight(playing ? .semibold : .regular))
                         .foregroundStyle(playing ? accent.lit : Theme.fg)
-                    if let subtitle { Text(subtitle).font(.system(size: 13)).foregroundStyle(Theme.dim) }
+                    if let subtitle { Text(subtitle).font(.footnote).foregroundStyle(Theme.dim) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .multilineTextAlignment(.leading)
                 if let duration {
-                    Text(fmt(Double(duration))).font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.dim)
+                    Text(fmt(Double(duration))).font(.footnote).monospacedDigit().foregroundStyle(Theme.dim)
                 }
             }
             .padding(.vertical, 6)
@@ -182,6 +182,32 @@ struct EqBars: View {
             .frame(width: 20, height: 14, alignment: .bottomTrailing)
         }
         .accessibilityLabel(paused ? "Paused" : "Playing")
+    }
+}
+
+/// The playing track on an artwork row: a 50% dark scrim over the cover and three white bars (3pt wide,
+/// up to 7/13/10pt), moving while it plays, so "playing" doesn't rest on the accent colour alone.
+struct ArtPlayingBars: View {
+    @Environment(Player.self) private var player
+    let radius: CGFloat
+    private let tops: [CGFloat] = [7, 13, 10]
+    var body: some View {
+        let paused = player.paused
+        RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.black.opacity(0.5))
+            .overlay {
+                TimelineView(.animation(paused: paused)) { tl in
+                    let t = tl.date.timeIntervalSinceReferenceDate
+                    HStack(alignment: .bottom, spacing: 2) {
+                        ForEach(0..<3) { i in
+                            let phase = (t / 1.1 + Double(i) * 0.25) * 2 * .pi
+                            RoundedRectangle(cornerRadius: 1).fill(.white)
+                                .frame(width: 3, height: paused ? tops[i] * 0.5 : tops[i] * (0.65 - 0.35 * cos(phase)))
+                        }
+                    }
+                    .frame(height: 13, alignment: .bottom)
+                }
+            }
+            .accessibilityHidden(true)
     }
 }
 
@@ -266,7 +292,7 @@ struct PillButton: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.fg)
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
                 .padding(.horizontal, 14).frame(height: 32)
                 .background(Capsule().fill(scheme == .light ? Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255).opacity(0.07) : Color.white.opacity(0.13)))
                 .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(scheme == .light ? 0.6 : 0.18), .clear], startPoint: .top, endPoint: .center), lineWidth: 1))

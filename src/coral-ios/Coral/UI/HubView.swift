@@ -33,7 +33,7 @@ struct HubView: View {
     private var avatar: some View {
         Button { app.accountOpen = true } label: {
             Text(String(app.username.prefix(1)).uppercased())
-                .font(.system(size: 14, weight: .semibold)).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
+                .font(.subheadline.weight(.semibold)).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
                 .frame(width: 32, height: 32).background(Circle().fill(accent.coral))
                 .frame(width: 44, height: 44)
         }
@@ -56,7 +56,7 @@ struct HubView: View {
                 avatar.padding(.trailing, -8)
             }
             .frame(height: 44)
-            Text(s.title).font(.system(size: 34, weight: .bold)).tracking(-0.7).frame(height: 41)
+            Text(s.title).font(.largeTitle.weight(.bold)).tracking(-0.7).frame(height: 41)
                 .accessibilityAddTraits(.isHeader)
         }
         .padding(.bottom, 16)
@@ -87,7 +87,7 @@ struct HubView: View {
             }
             .frame(width: ready ? 44 : 40, height: ready ? 44 : 40)
             .scaleEffect(ready ? 1 : min(1, 0.5 + pull / pullThreshold * 0.5))
-            Text(ready ? "Release to search" : "Pull to search").font(.system(size: 13, weight: .medium))
+            Text(ready ? "Release to search" : "Pull to search").font(.footnote)
         }
         .frame(height: max(0, pull))
         .opacity(pull > 8 ? 1 : 0)
@@ -139,7 +139,7 @@ struct HubView: View {
     private func inlineBar(_ s: Section) -> some View {
         let light = scheme == .light
         return ZStack {
-            Text(s.title).font(.system(size: 17, weight: .semibold)).accessibilityAddTraits(.isHeader)
+            Text(s.title).font(.headline).accessibilityAddTraits(.isHeader)
             HStack { Spacer(); avatar }
         }
         .padding(.leading, 16).padding(.trailing, 8)
@@ -212,10 +212,10 @@ struct HomePage: View {
                 VStack(alignment: .leading, spacing: 0) {
                     // R12HubTabBar: the accent "See all", on the title's baseline.
                     HStack(alignment: .firstTextBaseline) {
-                        Text("Recently added").font(.system(size: 22, weight: .bold)).tracking(-0.2).accessibilityAddTraits(.isHeader)
+                        Text("Recently added").font(.title2.weight(.bold)).tracking(-0.2).accessibilityAddTraits(.isHeader)
                         Spacer()
                         Button("See all") { app.path.append(Route.recentlyAdded) }
-                            .font(.system(size: 17)).foregroundStyle(accent.lit)
+                            .font(.body).foregroundStyle(accent.lit)
                             .accessibilityLabel("See all recently added")
                             .accessibilityIdentifier("home-recently-added")
                     }
@@ -235,7 +235,7 @@ struct HomePage: View {
                         Text(discoverFrom == nil
                              ? "Play a few albums and music you haven’t heard yet that sounds like them will show up here."
                              : "Nothing new that sounds like \(discoverFrom!.name) yet.")
-                            .font(.system(size: 15)).foregroundStyle(Theme.dim).lineSpacing(2)
+                            .font(.subheadline).foregroundStyle(Theme.dim).lineSpacing(2)
                     } else {
                         AlbumRail(albums: discover.map(\.album), small: true, margin: 16)
                     }
@@ -254,7 +254,7 @@ struct HomePage: View {
             SectionTitle(title: "Favourites", hig: true)
             if favs.isEmpty {
                 Text("Play a few albums and the artists you come back to will show up here.")
-                    .font(.system(size: 15)).foregroundStyle(Theme.dim).lineSpacing(2)
+                    .font(.subheadline).foregroundStyle(Theme.dim).lineSpacing(2)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 18) {
@@ -263,7 +263,7 @@ struct HomePage: View {
                                 VStack(spacing: 6) {
                                     Cover(url: app.api?.url(a.albums.first { $0.artworks != nil }?.artworks?.small), circle: true)
                                         .frame(width: 72, height: 72).shadow(color: .black.opacity(0.25), radius: 10, y: 8)
-                                    Text(a.name).font(.system(size: 13, weight: .semibold)).lineLimit(1).frame(maxWidth: 80)
+                                    Text(a.name).font(.footnote.weight(.semibold)).lineLimit(1).frame(maxWidth: 80)
                                 }
                                 .frame(width: 80)
                             }
@@ -297,11 +297,11 @@ struct LibraryStatus: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let e = app.libraryError {
-                Text(e).font(.system(size: 15)).lineSpacing(2).foregroundStyle(Theme.dim)
+                Text(e).font(.subheadline).lineSpacing(2).foregroundStyle(Theme.dim)
                 PillButton(title: "Try again") { Task { await app.loadLibrary() } }.padding(.vertical, -6)
             } else {
                 Spinner()
-                Text("Loading your library…").font(.system(size: 15)).foregroundStyle(Theme.dim)
+                Text("Loading your library…").font(.subheadline).foregroundStyle(Theme.dim)
             }
         }
         .padding(.top, 8)

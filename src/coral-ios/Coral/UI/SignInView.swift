@@ -115,7 +115,7 @@ struct SignInView: View {
 
             if let error {
                 // 15/20 like the boards: SF sets 15pt lines about 18pt apart, so 2pt between lines and half of it above and below.
-                Text(error.message).font(.system(size: 15)).lineSpacing(2).padding(.vertical, 1).foregroundStyle(Self.alert)
+                Text(error.message).font(.subheadline).lineSpacing(2).padding(.vertical, 1).foregroundStyle(Self.alert)
                     .padding(.top, 12).padding(.horizontal, 4)
                     .accessibilityAddTraits(.isStaticText)
             }
@@ -125,7 +125,7 @@ struct SignInView: View {
                     if busy { Spinner() }
                     Text(busy ? "Signing in" : "Sign in")
                 }
-                .font(.system(size: 17, weight: .semibold))
+                .font(.headline)
                 .foregroundStyle(filled ? Self.onCoral : Self.text.opacity(0.58))
                 .frame(maxWidth: .infinity).frame(height: 50)
                 .background(Capsule().fill(filled ? Self.coral : Color.white.opacity(0.10)))

@@ -80,7 +80,7 @@ struct QueueView: View {
 
     private var similarHeader: some View {
         HStack {
-            Text("More like this").font(.system(size: 17, weight: .semibold))
+            Text("More like this").font(.headline)
             Spacer()
             AutoplayButton()
         }
@@ -95,10 +95,11 @@ struct QueueView: View {
             Button { player.playNow(t) } label: {
                 HStack(spacing: 12) {
                     Cover(url: app.api?.url(app.artwork(t.album.id)?.small), radius: 6).frame(width: 40, height: 40)
+                        .overlay { if playing { ArtPlayingBars(radius: 6) } }
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(t.title).font(.system(size: 16, weight: playing ? .semibold : .regular))
+                        Text(t.title).font(.callout.weight(playing ? .semibold : .regular))
                             .foregroundStyle(playing ? accent.lit : Theme.fg).lineLimit(1)
-                        Text(t.artistLine).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
+                        Text(t.artistLine).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
@@ -129,9 +130,9 @@ struct QueueView: View {
         let mine = mine
         let total = mine.reduce(0) { $0 + Int($1.element.track.durationInSeconds) }
         return VStack(alignment: .leading, spacing: 0) {
-            Text("Queue").font(.system(size: 26, weight: .semibold)).tracking(-0.5)
+            Text("Queue").font(.title.weight(.semibold)).tracking(-0.5)
             Text("\(plural(mine.count, "track")) · \(queueDuration(total))")
-                .font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 4)
+                .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 4)
             HStack(spacing: 8) {
                 Button { player.shuffle = false; player.jump(to: 0) } label: {
                     HStack(spacing: 8) { Image(systemName: "play.fill").font(.system(size: 13)); Text("Play") }
@@ -150,7 +151,7 @@ struct QueueView: View {
                 }
                 .buttonStyle(PressStyle()).accessibilityLabel("Shuffle the queue")
                 Button { withAnimation(Theme.ease) { player.clearQueue() } } label: {
-                    Text("Clear").font(.system(size: 17, weight: .semibold)).padding(.horizontal, 18).frame(height: 44)
+                    Text("Clear").font(.headline).padding(.horizontal, 18).frame(height: 44)
                         .background(Capsule().fill(PagePill.glass(light)))
                         .overlay(Capsule().strokeBorder(PagePill.glassEdge(light), lineWidth: 1))
                 }
@@ -170,10 +171,11 @@ struct QueueView: View {
         return Button { player.jump(to: i) } label: {
             HStack(spacing: 12) {
                 Cover(url: app.api?.url(q.artwork?.small), radius: 6).frame(width: 40, height: 40)
+                    .overlay { if playing { ArtPlayingBars(radius: 6) } }
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(q.track.title).font(.system(size: 16, weight: playing ? .semibold : .regular))
+                    Text(q.track.title).font(.callout.weight(playing ? .semibold : .regular))
                         .foregroundStyle(playing ? accent.lit : Theme.fg).lineLimit(1)
-                    Text(q.track.artistLine).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
+                    Text(q.track.artistLine).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 ReorderHandle().stroke(accent.secondary, style: StrokeStyle(lineWidth: 2, lineCap: .round)).frame(width: 22, height: 22)
@@ -226,10 +228,10 @@ struct SwipeToRemove: ViewModifier {
                         if queue {
                             VStack(spacing: 2) {
                                 Image(systemName: "trash").font(.system(size: 18))
-                                Text("Remove").font(.system(size: 13, weight: .semibold))
+                                Text("Remove").font(.footnote.weight(.semibold))
                             }
                         } else {
-                            Text(title).font(.system(size: 15, weight: .semibold))
+                            Text(title).font(.subheadline.weight(.semibold))
                         }
                     }
                     .foregroundStyle(.white).lineLimit(1).fixedSize()

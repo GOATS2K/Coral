@@ -141,8 +141,8 @@ struct NowPlayingView: View {
                     HStack(spacing: 10) {
                         Cover(url: app.api?.url(item?.artwork?.small), radius: 8).frame(width: 40, height: 40)
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(item?.track.title ?? "").font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                            Text(item?.track.artistLine ?? "").font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
+                            Text(item?.track.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
+                            Text(item?.track.artistLine ?? "").font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
                         }
                         Spacer(minLength: 0)
                     }
@@ -178,9 +178,9 @@ struct NowPlayingView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(item?.track.title ?? "").font(.system(size: 26, weight: .semibold)).tracking(-0.52)
+                    Text(item?.track.title ?? "").font(.title.weight(.semibold)).tracking(-0.52)
                         .accessibilityIdentifier("np-title")
-                    Text(item?.track.artistLine ?? "").font(.system(size: 16)).foregroundStyle(accent.secondary)
+                    Text(item?.track.artistLine ?? "").font(.callout).foregroundStyle(accent.secondary)
                 }
                 Spacer(minLength: 0)
                 if let t = item?.track {
@@ -200,7 +200,7 @@ struct NowPlayingView: View {
                 // R13QueueLoadingError, with the room the user asked for: 24pt above, 28pt below.
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.circle").font(.system(size: 18)).padding(.top, 1)
-                    Text(e).font(.system(size: 15)).lineSpacing(2).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(e).font(.subheadline).lineSpacing(2).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .foregroundStyle(Theme.fg)
                 .padding(.top, 24)
@@ -253,7 +253,8 @@ struct NowPlayingView: View {
                     // R23NowPlayingModes: repeat this track is the repeat glyph with a 14pt accent "1" badge.
                     .overlay(alignment: .topTrailing) {
                         if player.repeatMode == .one {
-                            Text("1").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.onCoral)
+                            Text("1").font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(Color(UIColor { $0.userInterfaceStyle == .light ? .white : UIColor(hex: 0x10141A) }))
                                 .frame(minWidth: 14, minHeight: 14).background(Capsule().fill(accent.lit))
                                 .padding(.top, 6).padding(.trailing, 6)
                         }
@@ -280,7 +281,7 @@ struct NowPlayingView: View {
                     .modifier(SwipeToRemove(enabled: i != player.index) { withAnimation(Theme.ease) { player.remove(atOffsets: [i]) } })
             }
             HStack(alignment: .center) {
-                Text("More like this").font(.system(size: 17, weight: .semibold))
+                Text("More like this").font(.headline)
                 Spacer()
                 AutoplayButton()
             }
@@ -290,7 +291,7 @@ struct NowPlayingView: View {
             let similar = player.recommendations
             if similar.isEmpty, player.recommendationsLoaded {
                 Text("Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has.")
-                    .font(.system(size: 15)).lineSpacing(2).foregroundStyle(accent.secondary).padding(.top, 12)
+                    .font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary).padding(.top, 12)
             } else {
                 ForEach(similar) { t in
                     SimilarRow(track: t, playing: autoplaying && player.current?.track.id == t.id) { player.playNow(t) }
@@ -301,11 +302,11 @@ struct NowPlayingView: View {
 
     private func listHeader(_ title: String, _ detail: String? = nil, seeAll: (() -> Void)? = nil) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.system(size: 17, weight: .semibold))
+            Text(title).font(.headline)
             Spacer()
-            if let detail { Text(detail).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1) }
+            if let detail { Text(detail).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1) }
             if let seeAll {
-                Button(action: seeAll) { Text("See all").font(.system(size: 15)).foregroundStyle(accent.lit) }
+                Button(action: seeAll) { Text("See all").font(.subheadline).foregroundStyle(accent.lit) }
                     .buttonStyle(.plain).accessibilityLabel("See all of the queue")
             }
         }
@@ -394,15 +395,15 @@ private struct QueueRow: View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Group {
-                    if playing { EqBars(paused: player.paused) } else { Text("\(number)").font(.system(size: 13)).foregroundStyle(accent.secondary) }
+                    if playing { EqBars(paused: player.paused) } else { Text("\(number)").font(.footnote).foregroundStyle(accent.secondary) }
                 }
                 .frame(width: 20, alignment: .trailing)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(size: 16, weight: playing ? .semibold : .regular)).lineLimit(1)
-                    if let subtitle { Text(subtitle).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1) }
+                    Text(title).font(.callout.weight(playing ? .semibold : .regular)).lineLimit(1)
+                    if let subtitle { Text(subtitle).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1) }
                 }
                 Spacer(minLength: 0)
-                Text(fmt(Double(duration))).font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary)
+                Text(fmt(Double(duration))).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
             }
             .foregroundStyle(playing ? accent.coral : played ? accent.secondary : Theme.fg)
             .frame(height: subtitle == nil ? 46 : 58)
@@ -454,11 +455,12 @@ private struct SimilarRow: View {
             HStack(spacing: 12) {
                 // Tracks from the API carry no album artwork (SimpleTrackAlbumDto); take it from the library, like QueueRow.
                 Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 8).frame(width: 48, height: 48)
+                    .overlay { if playing { ArtPlayingBars(radius: 8) } }
                 VStack(alignment: .leading, spacing: 0) {
                     // R56Autoplaying: the autoplayed track that's playing, in the accent like the other lists.
-                    Text(track.title).font(.system(size: 17, weight: playing ? .semibold : .regular)).lineLimit(1)
+                    Text(track.title).font(.body.weight(playing ? .semibold : .regular)).lineLimit(1)
                         .foregroundStyle(playing ? accent.coral : Theme.fg)
-                    Text("\(track.artistLine) · \(track.album.name)").font(.system(size: 15)).foregroundStyle(accent.secondary).lineLimit(1)
+                    Text("\(track.artistLine) · \(track.album.name)").font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
@@ -556,7 +558,7 @@ private struct MoreOptionsMenu: View {
                             close(); onEqualizer()
                         }
                         groupGap
-                        Text("Artists").font(.system(size: 13)).foregroundStyle(accent.secondary)
+                        Text("Artists").font(.footnote).foregroundStyle(accent.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 2)
                         ForEach(Self.ordered(t.artists)) { a in
                             row("person", a.name, detail: a.role.rawValue) {
@@ -589,9 +591,9 @@ private struct MoreOptionsMenu: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: symbol).font(.system(size: 17)).frame(width: 20)
-                Text(label).font(.system(size: 16)).lineLimit(1).layoutPriority(1)
+                Text(label).font(.callout).lineLimit(1).layoutPriority(1)
                 Spacer(minLength: 8)
-                if let detail { Text(detail).font(.system(size: 14)).foregroundStyle(accent.secondary).lineLimit(1).frame(maxWidth: 180, alignment: .trailing) }
+                if let detail { Text(detail).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1).frame(maxWidth: 180, alignment: .trailing) }
             }
             .padding(.horizontal, 16)
             .frame(height: 46)
@@ -646,7 +648,7 @@ struct SeekBar: View {
                 Spacer()
                 Text("-" + fmt(max(0, d - t)))
             }
-            .font(.system(size: 13, weight: .medium)).monospacedDigit().opacity(0.8)
+            .font(.footnote).monospacedDigit().opacity(0.8)
         }
         .accessibilityElement()
         .accessibilityLabel("Seek")
@@ -675,8 +677,8 @@ struct MiniPlayer: View {
                     Cover(url: app.api?.url(item?.artwork?.small), radius: 8).frame(width: 34, height: 34)
                         .grayscale(failed ? 1 : 0).opacity(failed ? 0.5 : 1)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(item?.track.title ?? "").font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                        Text(failed ? "Can’t play this track · skipping" : item?.track.artistLine ?? "").font(.system(size: 12))
+                        Text(item?.track.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(failed ? "Can’t play this track · skipping" : item?.track.artistLine ?? "").font(.caption)
                             .foregroundStyle(failed ? coral : Theme.accessoryDim).lineLimit(1)
                     }
                     Spacer(minLength: 0)
@@ -822,7 +824,7 @@ struct PlayOnButton: View {
                 if let elsewhere {
                     HStack(spacing: 7) {
                         DevicesGlyph().frame(width: 20, height: 20)
-                        Text(elsewhere).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                        Text(elsewhere).font(.subheadline.weight(.semibold)).lineLimit(1)
                     }
                     .foregroundStyle(accent.onDarkGlass)
                     .padding(.leading, 11).padding(.trailing, 14).frame(height: 44)
@@ -861,12 +863,12 @@ private struct PlayOnMenu: View {
                     OverArtIcon(symbol: "ellipsis").accessibilityHidden(true)
                 }
                 VStack(spacing: 0) {
-                    Text("Play on").font(.system(size: 13)).foregroundStyle(accent.secondary)
+                    Text("Play on").font(.footnote).foregroundStyle(accent.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 2)
                     Button { close() } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "iphone").font(.system(size: 17)).frame(width: 20)
-                            Text("This iPhone").font(.system(size: 16)).lineLimit(1)
+                            Text("This iPhone").font(.callout).lineLimit(1)
                             Spacer(minLength: 8)
                             if elsewhere == nil {
                                 Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(accent.pageCoral)
@@ -879,7 +881,7 @@ private struct PlayOnMenu: View {
                     Color.black.opacity(0.22).frame(height: 8)
                     HStack(spacing: 12) {
                         Image(systemName: "airplay.video").font(.system(size: 17)).frame(width: 20)
-                        Text("AirPlay & Bluetooth").font(.system(size: 16)).lineLimit(1)
+                        Text("AirPlay & Bluetooth").font(.callout).lineLimit(1)
                         Spacer(minLength: 8)
                         Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium)).foregroundStyle(accent.secondary)
                     }

@@ -60,6 +60,9 @@ struct Cover: View {
                 }
             }
             .clipShape(shape)
+            // Refactoring UI × HIG: a hairline inside every cover, so dark art keeps its shape on a dark ground.
+            // Not on full-bleed art or mosaic tiles (radius 0), which have no edge of their own.
+            .overlay { if image != nil, circle || radius > 0 { shape.stroke(CoverEdge.color, lineWidth: 1).clipShape(shape) } }
             .modifier(CardShadow(enabled: cardShadow && image != nil))
             .task(id: url) {
                 missing = false
@@ -220,4 +223,9 @@ struct BlurredCover: View {
             withAnimation(.easeInOut(duration: 0.9)) { image = g }
         }
     }
+}
+
+/// The cover hairline: white 12% on dark, #111821 10% on light.
+enum CoverEdge {
+    static let color = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.10) : UIColor(white: 1, alpha: 0.12) })
 }

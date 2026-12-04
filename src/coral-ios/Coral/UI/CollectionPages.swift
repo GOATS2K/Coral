@@ -21,7 +21,7 @@ struct CollectionPage<Content: View, Trailing: View>: View {
                     .ignoresSafeArea()
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(title).font(.system(size: 34, weight: .bold)).tracking(-0.68).lineLimit(2)
+                        Text(title).font(.largeTitle.weight(.bold)).tracking(-0.68).lineLimit(2)
                             .accessibilityAddTraits(.isHeader)
                         content()
                     }
@@ -61,9 +61,9 @@ struct LibraryTrackRow: View {
                 HStack(spacing: 12) {
                     Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 6).frame(width: 44, height: 44)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(track.title).font(.system(size: 17, weight: playing ? .semibold : .regular)).lineLimit(1)
+                        Text(track.title).font(.body.weight(playing ? .semibold : .regular)).lineLimit(1)
                             .foregroundStyle(playing ? accent.pageCoral : Theme.fg)
-                        Text(track.artistLine).font(.system(size: 15)).foregroundStyle(accent.secondary).lineLimit(1)
+                        Text(track.artistLine).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -97,7 +97,7 @@ struct PageSegments<Value: Hashable>: View {
             ForEach(options, id: \.0) { value, label in
                 let on = selection == value
                 Button { withAnimation(.easeOut(duration: 0.18)) { selection = value } } label: {
-                    Text(label).font(.system(size: 17, weight: on ? .semibold : .regular))
+                    Text(label).font(.body.weight(on ? .semibold : .regular))
                         .foregroundStyle(on ? (light ? Color.white : Theme.onCoral) : Theme.fg)
                         .frame(maxWidth: .infinity).frame(height: 32)
                         .background(Capsule().fill(on ? AnyShapeStyle(accent.pageCoral) : AnyShapeStyle(Color.clear)))
@@ -180,7 +180,7 @@ struct FavouritesView: View {
         } else if !loaded {
             Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30)
         } else if empty {
-            Text(hint).font(.system(size: 15)).foregroundStyle(accent.secondary).padding(.top, 20)
+            Text(hint).font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 20)
         }
     }
 
@@ -210,8 +210,8 @@ private struct FavouriteArtistRow: View {
             HStack(spacing: 12) {
                 Cover(url: app.api?.url(app.artistCover(id)?.small), circle: true).frame(width: 48, height: 48)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(name).font(.system(size: 17)).lineLimit(1)
-                    if let count { Text(plural(count, "album")).font(.system(size: 15)).foregroundStyle(accent.secondary) }
+                    Text(name).font(.body).lineLimit(1)
+                    if let count { Text(plural(count, "album")).font(.subheadline).foregroundStyle(accent.secondary) }
                 }
                 Spacer(minLength: 8)
                 Chevron()
@@ -249,7 +249,7 @@ struct TracksView: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundStyle(accent.secondary)
                 TextField("", text: $query, prompt: Text("Find in tracks").foregroundStyle(accent.secondary))
-                    .font(.system(size: 17)).autocorrectionDisabled().textInputAutocapitalization(.never)
+                    .font(.body).autocorrectionDisabled().textInputAutocapitalization(.never)
                 if !query.isEmpty {
                     Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(accent.secondary) }
                         .accessibilityLabel("Clear")
@@ -259,7 +259,7 @@ struct TracksView: View {
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(PagePill.fill(scheme == .light)))
             .padding(.top, 14)
             if let all {
-                Text(plural(shown.count, "track")).font(.system(size: 15)).foregroundStyle(accent.secondary)
+                Text(plural(shown.count, "track")).font(.subheadline).foregroundStyle(accent.secondary)
                     .monospacedDigit().padding(.top, 12)
                 if !shown.isEmpty {
                     PlayShuffle(name: "all tracks", play: { startPlaying(player, shown, from: "Tracks") },
@@ -268,14 +268,14 @@ struct TracksView: View {
                 }
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: []) {
                     ForEach(groups, id: \.letter) { g in
-                        Text(g.letter).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.accessoryDim)
+                        Text(g.letter).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accessoryDim)
                             .frame(height: 38, alignment: .bottom).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
                         ForEach(g.tracks, id: \.offset) { i, t in
                             LibraryTrackRow(track: t) { startPlaying(player, shown, at: i, from: "Tracks") }
                         }
                     }
                 }
-                if all.isEmpty { Text("No tracks yet.").font(.system(size: 15)).foregroundStyle(accent.secondary).padding(.top, 20) }
+                if all.isEmpty { Text("No tracks yet.").font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 20) }
             } else if let e = app.library.tracksError {
                 PageError(message: e) { Task { await app.library.loadTracks(force: true) } }.padding(.top, 20)
             } else {
@@ -337,7 +337,7 @@ struct RecentlyPlayedView: View {
             } else if items == nil {
                 Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30)
             } else if items?.isEmpty == true {
-                Text("Albums and playlists you play show up here.").font(.system(size: 15)).foregroundStyle(accent.secondary).padding(.top, 20)
+                Text("Albums and playlists you play show up here.").font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 20)
             }
         }
         .task { await load() }
@@ -357,8 +357,8 @@ struct RecentlyPlayedView: View {
                     }
                 }
                 .padding(.bottom, 8)
-                Text(r.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                Text(r.subtitle).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
+                Text(r.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(r.subtitle).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
             }
         }
         .buttonStyle(PressStyle())
@@ -402,7 +402,7 @@ private struct CardSection<Cards: View>: View {
     @ViewBuilder let cards: () -> Cards
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.system(size: 22, weight: .bold)).tracking(-0.3).accessibilityAddTraits(.isHeader)
+            Text(title).font(.title2.weight(.bold)).tracking(-0.3).accessibilityAddTraits(.isHeader)
                 .padding(.bottom, 12)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], alignment: .leading, spacing: 20) {
                 cards()

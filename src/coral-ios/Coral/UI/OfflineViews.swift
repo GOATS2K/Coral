@@ -13,7 +13,7 @@ struct OfflinePill: View {
             Button { if app.offline { withAnimation(Theme.ease) { app.offlineInfo = true } } } label: {
                 HStack(spacing: 6) {
                     Image(systemName: app.offline ? "icloud.slash" : "icloud").font(.system(size: 13, weight: .semibold))
-                    Text(app.offline ? "Offline" : "Back online").font(.system(size: 13, weight: .semibold))
+                    Text(app.offline ? "Offline" : "Back online").font(.footnote.weight(.semibold))
                 }
                 .foregroundStyle(app.offline ? Theme.fg : accent.lit)
                 .padding(.horizontal, 10).frame(height: 28)
@@ -51,9 +51,9 @@ struct OfflineInfo: View {
 
     private var card: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("Can’t reach \(app.serverHost)", systemImage: "icloud.slash").font(.system(size: 17, weight: .semibold))
+            Label("Can’t reach \(app.serverHost)", systemImage: "icloud.slash").font(.headline)
             Text("Your downloads still play. Everything else comes back when the server does.")
-                .font(.system(size: 15)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                .font(.subheadline).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button { close(); app.accountOpen = true } label: { pill("Downloads") }
                 Button {
@@ -74,7 +74,7 @@ struct OfflineInfo: View {
     }
 
     private func pill(_ s: String) -> some View {
-        Text(s).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.fg)
+        Text(s).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
             .frame(maxWidth: .infinity).frame(height: 40)
             .background(Capsule().fill(PagePill.glass(scheme == .light)))
     }
@@ -88,8 +88,8 @@ struct ToastView: View {
             HStack(spacing: 12) {
                 Image(systemName: t.symbol).font(.system(size: 18)).foregroundStyle(Theme.dim)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(t.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                    if let d = t.detail { Text(d).font(.system(size: 13)).foregroundStyle(Theme.dim) }
+                    Text(t.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    if let d = t.detail { Text(d).font(.footnote).foregroundStyle(Theme.dim) }
                 }
                 Spacer(minLength: 0)
             }
@@ -120,14 +120,14 @@ struct QueueNoticeView: View {
         if let n = app.queueNotice {
             HStack(spacing: 10) {
                 Cover(url: app.api?.url(n.artwork?.small), radius: 16).frame(width: 32, height: 32).clipShape(Circle())
-                Text(n.text).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                Text(n.text).font(.subheadline.weight(.semibold)).lineLimit(1)
                 if let undo = n.undo {
                     (scheme == .light ? Color(UIColor(hex: 0x111821)).opacity(0.2) : Color.white.opacity(0.25)).frame(width: 1, height: 18)
                     Button("Undo") {
                         player.removeItem(undo)
                         withAnimation(Theme.ease) { app.queueNotice = nil }
                     }
-                    .font(.system(size: 15)).foregroundStyle(accent.lit)
+                    .font(.subheadline).foregroundStyle(accent.lit)
                 }
             }
             .padding(.leading, 6).padding(.trailing, 18).frame(height: 44)

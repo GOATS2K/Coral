@@ -18,6 +18,12 @@ public class Album : BaseTable
 {
     public string Name { get; set; } = null!;
     public List<ArtistWithRole> Artists { get; set; } = null!;
+
+    /// <summary>The same credits as Artists, with their order. Sort by AppearanceOrder when showing them.</summary>
+    public List<AlbumArtist> ArtistLinks { get; set; } = null!;
+
+    /// <summary>The album artist tag exactly as it is in the album's first track. Null when absent or not yet read.</summary>
+    public string? AlbumArtistTag { get; set; }
     public List<Track> Tracks { get; set; } = null!;
     public AlbumType? Type { get; set; }
 

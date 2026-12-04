@@ -17,40 +17,13 @@ namespace Coral.Database.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "9.0.9");
 
-            modelBuilder.Entity("AlbumArtistWithRole", b =>
-                {
-                    b.Property<Guid>("AlbumsId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<Guid>("ArtistsId")
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("AlbumsId", "ArtistsId");
-
-                    b.HasIndex("ArtistsId");
-
-                    b.ToTable("AlbumArtistWithRole");
-                });
-
-            modelBuilder.Entity("ArtistWithRoleTrack", b =>
-                {
-                    b.Property<Guid>("ArtistsId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<Guid>("TracksId")
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("ArtistsId", "TracksId");
-
-                    b.HasIndex("TracksId");
-
-                    b.ToTable("ArtistWithRoleTrack");
-                });
-
             modelBuilder.Entity("Coral.Database.Models.Album", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AlbumArtistTag")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("CatalogNumber")
@@ -100,6 +73,24 @@ namespace Coral.Database.Migrations
                     b.HasIndex("LabelId");
 
                     b.ToTable("Albums");
+                });
+
+            modelBuilder.Entity("Coral.Database.Models.AlbumArtist", b =>
+                {
+                    b.Property<Guid>("AlbumsId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ArtistsId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("AppearanceOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("AlbumsId", "ArtistsId");
+
+                    b.HasIndex("ArtistsId");
+
+                    b.ToTable("AlbumArtistWithRole", (string)null);
                 });
 
             modelBuilder.Entity("Coral.Database.Models.Artist", b =>
@@ -454,7 +445,12 @@ namespace Coral.Database.Migrations
                         .HasColumnType("TEXT")
                         .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("Playlists");
                 });
@@ -486,9 +482,9 @@ namespace Coral.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("PlaylistId");
-
                     b.HasIndex("TrackId");
+
+                    b.HasIndex("PlaylistId", "TrackId");
 
                     b.ToTable("PlaylistTracks");
                 });
@@ -525,6 +521,9 @@ namespace Coral.Database.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<Guid>("AlbumId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ArtistTag")
                         .HasColumnType("TEXT");
 
                     b.Property<Guid>("AudioFileId")
@@ -575,6 +574,24 @@ namespace Coral.Database.Migrations
                     b.HasIndex("AlbumId", "DiscNumber", "TrackNumber");
 
                     b.ToTable("Tracks");
+                });
+
+            modelBuilder.Entity("Coral.Database.Models.TrackArtist", b =>
+                {
+                    b.Property<Guid>("ArtistsId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("TracksId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("AppearanceOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ArtistsId", "TracksId");
+
+                    b.HasIndex("TracksId");
+
+                    b.ToTable("ArtistWithRoleTrack", (string)null);
                 });
 
             modelBuilder.Entity("Coral.Database.Models.TrackPlay", b =>
@@ -690,36 +707,6 @@ namespace Coral.Database.Migrations
                     b.ToTable("UserIntegrations");
                 });
 
-            modelBuilder.Entity("AlbumArtistWithRole", b =>
-                {
-                    b.HasOne("Coral.Database.Models.Album", null)
-                        .WithMany()
-                        .HasForeignKey("AlbumsId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Coral.Database.Models.ArtistWithRole", null)
-                        .WithMany()
-                        .HasForeignKey("ArtistsId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("ArtistWithRoleTrack", b =>
-                {
-                    b.HasOne("Coral.Database.Models.ArtistWithRole", null)
-                        .WithMany()
-                        .HasForeignKey("ArtistsId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Coral.Database.Models.Track", null)
-                        .WithMany()
-                        .HasForeignKey("TracksId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("Coral.Database.Models.Album", b =>
                 {
                     b.HasOne("Coral.Database.Models.RecordLabel", "Label")
@@ -727,6 +714,25 @@ namespace Coral.Database.Migrations
                         .HasForeignKey("LabelId");
 
                     b.Navigation("Label");
+                });
+
+            modelBuilder.Entity("Coral.Database.Models.AlbumArtist", b =>
+                {
+                    b.HasOne("Coral.Database.Models.Album", "Album")
+                        .WithMany("ArtistLinks")
+                        .HasForeignKey("AlbumsId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Coral.Database.Models.ArtistWithRole", "ArtistWithRole")
+                        .WithMany()
+                        .HasForeignKey("ArtistsId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Album");
+
+                    b.Navigation("ArtistWithRole");
                 });
 
             modelBuilder.Entity("Coral.Database.Models.ArtistWithRole", b =>
@@ -837,6 +843,16 @@ namespace Coral.Database.Migrations
                     b.Navigation("Artist");
                 });
 
+            modelBuilder.Entity("Coral.Database.Models.Playlist", b =>
+                {
+                    b.HasOne("Coral.Database.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Coral.Database.Models.PlaylistTrack", b =>
                 {
                     b.HasOne("Coral.Database.Models.Playlist", "Playlist")
@@ -881,6 +897,25 @@ namespace Coral.Database.Migrations
                     b.Navigation("Genre");
                 });
 
+            modelBuilder.Entity("Coral.Database.Models.TrackArtist", b =>
+                {
+                    b.HasOne("Coral.Database.Models.ArtistWithRole", "ArtistWithRole")
+                        .WithMany()
+                        .HasForeignKey("ArtistsId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Coral.Database.Models.Track", "Track")
+                        .WithMany("ArtistLinks")
+                        .HasForeignKey("TracksId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ArtistWithRole");
+
+                    b.Navigation("Track");
+                });
+
             modelBuilder.Entity("Coral.Database.Models.TrackPlay", b =>
                 {
                     b.HasOne("Coral.Database.Models.Device", "Device")
@@ -920,6 +955,8 @@ namespace Coral.Database.Migrations
 
             modelBuilder.Entity("Coral.Database.Models.Album", b =>
                 {
+                    b.Navigation("ArtistLinks");
+
                     b.Navigation("Artwork");
 
                     b.Navigation("Favorite");
@@ -952,6 +989,11 @@ namespace Coral.Database.Migrations
             modelBuilder.Entity("Coral.Database.Models.RecordLabel", b =>
                 {
                     b.Navigation("Releases");
+                });
+
+            modelBuilder.Entity("Coral.Database.Models.Track", b =>
+                {
+                    b.Navigation("ArtistLinks");
                 });
 
             modelBuilder.Entity("Coral.Database.Models.User", b =>

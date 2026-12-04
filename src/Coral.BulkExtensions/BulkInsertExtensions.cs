@@ -27,16 +27,19 @@ public static class BulkInsertExtensions
     /// <summary>
     /// Registers a many-to-many relationship between two entities.
     /// Junction table resolution is automatic via EF Core metadata.
+    /// joinValues sets other columns of the junction row, keyed by the join entity's property names
+    /// (e.g. { ["AppearanceOrder"] = 0 }). The first registration of a pair wins.
     /// </summary>
     public static void AddRelationshipBulk<TLeft, TRight>(
         this DbContext context,
         TLeft left,
-        TRight right)
+        TRight right,
+        IReadOnlyDictionary<string, object>? joinValues = null)
         where TLeft : BaseTable
         where TRight : BaseTable
     {
         var bulkContext = BulkContextStorage.GetOrCreate(context);
-        bulkContext.RegisterRelationship(left, right);
+        bulkContext.RegisterRelationship(left, right, joinValues);
     }
 
     /// <summary>

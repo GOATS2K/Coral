@@ -128,12 +128,19 @@ final class Accent {
     /// The playing title on artwork lists (R62PlaylistPlaying): litText on dark, hsl(hue 35% 36%) on light.
     var playingText: Color {
         let c = colors
-        return Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hue: c.hue, saturation: 0.35, lightness: 0.36) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.85) })
+        return Color(UIColor { $0.userInterfaceStyle == .light ? Accent.playingLight(c.hue) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.85) })
+    }
+    /// R77LightPlayingText: hsl(h 35% 36%), its lightness lowered in 0.25% steps until relative luminance ≤ 0.11
+    /// (≥ 5.1:1 on the light glass), so yellow, green and cyan covers stay readable; reds and blues stay at 36%.
+    static func playingLight(_ hue: Double) -> UIColor {
+        var l = 0.36
+        while l > 0.05, CoverColors.relativeLuminance(hue, 0.35, l) > 0.11 { l -= 0.0025 }
+        return UIColor(hue: hue, saturation: 0.35, lightness: l)
     }
     /// R68AlbumPlaying's bars: hsl(hue 85% 66%) on dark, hsl(hue 35% 36%) on light.
     var playingBars: Color {
         let c = colors
-        return Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hue: c.hue, saturation: 0.35, lightness: 0.36) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.66) })
+        return Color(UIColor { $0.userInterfaceStyle == .light ? Accent.playingLight(c.hue) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.66) })
     }
     var coralGlow: Color { let c = colors; return Color(UIColor { c.accentGlow(light: $0.userInterfaceStyle == .light) }) }
     /// The accent on the round 17 album, artist and discography pages: hsl(h 85% L).

@@ -69,6 +69,13 @@ export const PlayNext = (p: P) => <Stroke {...p}><path d="M4 6h10M4 11h10" /><pa
 export const AddToQueue = (p: P) => <Stroke {...p}><path d="M4 6h12M4 11h12M4 16h7" /><path d="M17 14v6M14 17h6" /></Stroke>
 export const Trash = (p: P) => <Stroke {...p}><path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l1 12a1.5 1.5 0 0 0 1.5 1.4h6a1.5 1.5 0 0 0 1.5-1.4l1-12" /></Stroke>
 export const Pencil = (p: P) => <Stroke {...p}><path d="M5 19l1-4L16 5l3 3L9 18z" /><path d="M14 7l3 3" /></Stroke>
+export const Devices = (p: P) => <Stroke {...p}><rect x="3" y="5" width="13" height="10" rx="1.5" /><path d="M1.5 18h16" /><rect x="17.5" y="9" width="5" height="10" rx="1.2" /></Stroke>
+export const Folder = (p: P) => <Stroke {...p}><path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /></Stroke>
+export const Waveform = (p: P) => <Stroke {...p}><path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 7v10M21 12h0" /></Stroke>
+export const Contrast = (p: P) => <Stroke {...p}><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" /></Stroke>
+export const Music = (p: P) => <Stroke {...p}><path d="M9 18V6l10-2v12" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="16" r="2.5" /></Stroke>
+export const ChevronDown = (p: P) => <Stroke {...p} width={2}><path d="M7 10l5 5 5-5" /></Stroke>
+export const Minus = (p: P) => <Stroke {...p}><path d="M5 12h14" /></Stroke>
 export const Sort = (p: P) => <Stroke {...p}><path d="M7 4v16M3.5 16.5L7 20l3.5-3.5M17 20V4M13.5 7.5L17 4l3.5 3.5" /></Stroke>
 export const Plus = (p: P) => <Stroke {...p}><path d="M12 5v14M5 12h14" /></Stroke>
 export const Note = (p: P) => <Stroke {...p}><path d="M9 18V6l10-2v12" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="16" r="2.5" /></Stroke>

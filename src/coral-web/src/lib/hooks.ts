@@ -1,5 +1,5 @@
 import { useAtomValue } from 'jotai'
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { coral, coverColors, coverVars, type CoverColors } from './color'
 import { art } from '../api/client'
 import { albumsAtom, currentAtom, isLightAtom } from '../state/atoms'
@@ -20,7 +20,8 @@ export function useLoad<T>(load: () => Promise<T>, key: unknown[]): Loadable<T> 
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...key, tick])
-  return { ...state, reload: () => setTick((t) => t + 1) }
+  const reload = useCallback(() => setTick((t) => t + 1), [])
+  return { ...state, reload }
 }
 
 /** The colours a cover lights, as CSS variables for a container's style. */

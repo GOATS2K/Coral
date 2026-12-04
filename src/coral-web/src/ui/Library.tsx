@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import type { SimpleAlbum, Track } from '../api/client'
 import { albumType, artistLine, plural } from '../lib/format'
@@ -6,37 +5,22 @@ import * as engine from '../player/engine'
 import type { PlaybackContext, View } from '../state/atoms'
 import { artistMenu } from '../lib/menus'
 import { menuProps } from '../state/menu'
+import { openMenuAt, type MenuSpec } from '../state/menu'
 import { Cover } from './Cover'
 import * as I from './icons'
 
 export type SortOption = { value: string; label: string }
 
-/** The top-bar sort button and its menu (the iOS R32 sort menu: a checkmark on the current order). */
+/** The top-bar sort button: opens the W4 menu (220px) with a checkmark column (Round W5 ruling for every sort). */
 export function SortMenu({ options, value, onChange }: { options: SortOption[]; value: string; onChange: (v: string) => void }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const away = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) } }
-    window.addEventListener('pointerdown', away)
-    window.addEventListener('keydown', esc, true)
-    return () => { window.removeEventListener('pointerdown', away); window.removeEventListener('keydown', esc, true) }
-  }, [open])
-  return (
-    <div className="menu-anchor" ref={ref}>
-      <button className="ib plain" aria-label="Sort" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><I.Sort size={20} /></button>
-      {open && (
-        <div className="menu" role="menu" aria-label="Sort by">
-          {options.map((o) => (
-            <button key={o.value} role="menuitemradio" aria-checked={o.value === value} onClick={() => { onChange(o.value); setOpen(false) }}>
-              <span className="check">{o.value === value && <I.Check />}</span>{o.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
+  const spec = (): MenuSpec => ({
+    label: 'Sort by', width: 220,
+    groups: [options.map((o) => ({
+      label: o.label, checked: o.value === value,
+      icon: o.value === value ? <I.Check /> : <span style={{ width: 18 }} />, onSelect: () => onChange(o.value),
+    }))],
+  })
+  return <button className="ib plain" aria-label="Sort" aria-haspopup="menu" onClick={(e) => openMenuAt(spec(), e.currentTarget, null, e.detail === 0)}><I.Sort size={20} /></button>
 }
 
 /** Grid / list switch: a small segmented pair in the top bar. */

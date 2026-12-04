@@ -53,7 +53,7 @@ export function Sidebar() {
       <div className="account">
         <span className="avatar" aria-hidden="true">{user?.username[0]?.toUpperCase()}</span>
         <span className="ell">{user?.username}</span>
-        <Link to="/settings" className="ib dim" aria-label="Settings" style={{ marginLeft: 'auto' }}><I.Gear size={20} /></Link>
+        <NavLink to="/settings" className="ib dim gear" aria-label="Settings" style={{ marginLeft: 'auto' }}><I.Gear size={20} /></NavLink>
       </div>
     </nav>
   )
@@ -138,7 +138,7 @@ export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, 
         {!topLevel.includes(location.pathname) && <button className="ib back" aria-label="Back" onClick={() => void navigate(-1)}><I.Back /></button>}
         {narrowTitle !== undefined ? narrowTitle : title}
         {actions && <div className="narrow-actions">{actions}</div>}
-        {title === 'Home' && <span className="avatar" aria-hidden="true">{user?.username[0]?.toUpperCase()}</span>}
+        {title === 'Home' && <Link to="/settings" className="avatar" aria-label="Settings">{user?.username[0]?.toUpperCase()}</Link>}
       </div>
       <div style={{ position: 'relative' }}>{children}</div>
     </div>

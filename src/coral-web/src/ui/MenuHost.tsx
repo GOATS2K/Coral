@@ -19,11 +19,11 @@ function fit(want: { x: number; y: number; flipX?: number; flipY?: number }, w: 
 }
 
 function items(panel: HTMLElement | null) {
-  return panel ? Array.from(panel.querySelectorAll<HTMLButtonElement>(':scope > button[role="menuitem"]:not([aria-disabled="true"])')) : []
+  return panel ? Array.from(panel.querySelectorAll<HTMLButtonElement>(':scope > button[role^="menuitem"]:not([aria-disabled="true"])')) : []
 }
 
-function Panel({ label, groups, place, onKey, onItemEnter, openIndex, sub, panelRef, onPick }: {
-  label: string; groups: MenuItem[][]; place: Place | null; sub?: boolean
+function Panel({ label, groups, place, width, onKey, onItemEnter, openIndex, sub, panelRef, onPick }: {
+  label: string; groups: MenuItem[][]; place: Place | null; sub?: boolean; width?: number
   onKey: (e: React.KeyboardEvent<HTMLDivElement>) => void
   onItemEnter: (item: MenuItem, index: number, el: HTMLButtonElement) => void
   onPick: (item: MenuItem, index: number, el: HTMLButtonElement) => void
@@ -33,14 +33,14 @@ function Panel({ label, groups, place, onKey, onItemEnter, openIndex, sub, panel
   let n = -1
   return (
     <div ref={panelRef} role="menu" tabIndex={-1} aria-label={label} className={`ctx-menu${sub ? ' sub' : ''}`} onKeyDown={onKey}
-      style={place ? { left: place.left, top: place.top } : { left: -9999, top: 0, visibility: 'hidden' }}>
+      style={{ ...(place ? { left: place.left, top: place.top } : { left: -9999, top: 0, visibility: 'hidden' }), ...(width ? { width } : {}) }}>
       {groups.filter((g) => g.length).map((group, gi) => (
         <Fragment key={gi}>
           {gi > 0 && <div role="separator" className="sep" />}
           {group.map((item) => {
             const i = ++n
             return (
-              <button key={i} role="menuitem" tabIndex={-1} className={item.destructive ? 'destructive' : undefined}
+              <button key={i} role={item.checked !== undefined ? 'menuitemradio' : 'menuitem'} aria-checked={item.checked} tabIndex={-1} className={item.destructive ? 'destructive' : undefined}
                 aria-disabled={item.disabled || undefined} aria-haspopup={item.submenu ? 'menu' : undefined}
                 aria-expanded={item.submenu ? openIndex === i : undefined}
                 onMouseEnter={(e) => onItemEnter(item, i, e.currentTarget)}
@@ -166,13 +166,13 @@ export function MenuHost() {
     else if (k === 'Tab') closeMenu()
     else if (k === 'ArrowRight' && !isSub) {
       const el = document.activeElement as HTMLButtonElement
-      const all = Array.from(panel.querySelectorAll<HTMLButtonElement>(':scope > button[role="menuitem"]'))
+      const all = Array.from(panel.querySelectorAll<HTMLButtonElement>(':scope > button[role^="menuitem"]'))
       const i = all.indexOf(el)
       const item = open.spec.groups.flat()[i]
       if (item?.submenu) openSub(item, i, el, true)
       else return
     } else if (k === 'ArrowLeft' && isSub) {
-      const parent = panel.previousElementSibling?.querySelectorAll<HTMLButtonElement>(':scope > button[role="menuitem"]')[subOpen?.index ?? 0]
+      const parent = panel.previousElementSibling?.querySelectorAll<HTMLButtonElement>(':scope > button[role^="menuitem"]')[subOpen?.index ?? 0]
       setSub(null)
       parent?.focus({ preventScroll: true })
     } else return
@@ -182,7 +182,7 @@ export function MenuHost() {
 
   return (
     <>
-      <Panel label={open.spec.label} groups={open.spec.groups} place={rootPlace} panelRef={root} openIndex={subOpen?.index ?? null}
+      <Panel label={open.spec.label} groups={open.spec.groups} width={open.spec.width} place={rootPlace} panelRef={root} openIndex={subOpen?.index ?? null}
         onKey={onKey} onPick={pick}
         onItemEnter={(item, i, el) => {
           el.focus({ preventScroll: true })

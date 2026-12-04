@@ -64,3 +64,7 @@ export const discographyViewAtom = atomWithStorage<View>('coral.discography.view
 export const discographySortAtom = atomWithStorage('coral.discography.sort', 'newest')
 export const artistsSortAtom = atomWithStorage('coral.artists.sort', 'name')
 export const tracksSortAtom = atomWithStorage('coral.tracks.sort', 'title')
+export const playlistsSortAtom = atomWithStorage('coral.playlists.sort', 'changed')
+/** One streaming quality on big screens (Round W5): original, or AAC at a bitrate for lossless sources. */
+export type StreamQuality = 'original' | '320' | '256' | '192' | '128'
+export const streamQualityAtom = atomWithStorage<StreamQuality>('coral.streamQuality', 'original')

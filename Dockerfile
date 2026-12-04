@@ -1,15 +1,10 @@
-# Stage 1: Frontend Build (Node + Bun for package management)
-# Metro bundler requires Node.js worker threads, so we use Node as runtime
-# but Bun for fast package installation
-FROM node:22-slim AS frontend-build
-RUN npm install -g bun
-WORKDIR /app/coral-app
-COPY src/coral-app/package.json src/coral-app/bun.lock* ./
-# Use Bun for fast install, trust postinstalls for native deps (SWC, etc.)
-RUN bun install --frozen-lockfile && bun pm trust @swc/core unrs-resolver --all
-COPY src/coral-app/ ./
-# Use bun run which delegates to Node for Metro bundler compatibility
-RUN bun run web:export
+# Stage 1: Frontend Build (coral-web: React + Vite, built with Bun)
+FROM oven/bun:1 AS frontend-build
+WORKDIR /app/coral-web
+COPY src/coral-web/package.json src/coral-web/bun.lock* ./
+RUN bun install --frozen-lockfile
+COPY src/coral-web/ ./
+RUN bun run build
 
 # Stage 2: Essentia CLI Build
 # Using Ubuntu Noble (24.04) because the pre-built Essentia library requires FFmpeg 6.x
@@ -49,7 +44,7 @@ RUN dotnet restore
 # Run tests to ensure build quality
 RUN dotnet test --no-restore --verbosity normal
 # Copy frontend build to wwwroot
-COPY --from=frontend-build /app/coral-app/dist/ src/Coral.Api/wwwroot/
+COPY --from=frontend-build /app/coral-web/dist/ src/Coral.Api/wwwroot/
 # Publish with skip flags (frontend/essentia built in dedicated Docker stages)
 RUN dotnet publish src/Coral.Api/Coral.Api.csproj -c Release -o /app/publish \
     -p:SkipFrontendBuild=true -p:SkipEssentiaBuild=true -p:SkipSwaggerGen=true --no-restore

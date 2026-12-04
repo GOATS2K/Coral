@@ -210,9 +210,7 @@ public static class CoralServer
         app.MapControllers();
         app.MapHub<LibraryHub>("/hubs/library");
         app.MapHub<Coral.Api.RemoteControl.PlaybackHub>("/hubs/playback");
-        // Map dynamic routes to their static HTML files
-        app.MapFallbackToFile("/albums/{id}", "albums/[albumId].html");
-        app.MapFallbackToFile("/artists/{id}", "artists/[artistId].html");
+        // The web client (coral-web) routes on the client: every other path gets its index.html
         app.MapFallbackToFile("index.html");
 
         return app;

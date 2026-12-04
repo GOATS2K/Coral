@@ -824,11 +824,18 @@ private struct SoundAnalysisPage: View {
         let done = Int(s.analysedTracks), total = Int(s.totalTracks)
         VStack(alignment: .leading, spacing: 0) {
             if s.analysing, total > 0 {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Analysing new tracks").font(.headline)
-                    Spacer()
-                    Text("\(done.formatted()) of \(total.formatted())").font(.subheadline).monospacedDigit()
-                        .foregroundStyle(Theme.accessoryDim)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Analysing new tracks").font(.headline)
+                        Spacer()
+                        Text("\(done.formatted()) of \(total.formatted())").font(.subheadline).monospacedDigit()
+                            .foregroundStyle(Theme.accessoryDim)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Analysing new tracks").font(.headline)
+                        Text("\(done.formatted()) of \(total.formatted())").font(.subheadline).monospacedDigit()
+                            .foregroundStyle(Theme.accessoryDim)
+                    }
                 }
                 ScanBar(fraction: Double(done) / Double(total), height: 8).padding(.top, 12)
                 if let left = timeLeft(done: done, total: total) {

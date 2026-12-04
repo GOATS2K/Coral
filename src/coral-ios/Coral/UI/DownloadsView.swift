@@ -213,6 +213,7 @@ struct TrackDownloadMark: View {
 /// R21Downloads / R21RemoveAll / R29DownloadsLight: storage, what's downloading, what's on the phone, and the
 /// download settings.
 struct DownloadsPage: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
@@ -247,9 +248,16 @@ struct DownloadsPage: View {
                     }
                 } label: {
                     HStack {
-                        Text("New downloads").font(.body).foregroundStyle(Theme.fg)
-                        Spacer()
-                        Text(app.downloadQuality == .ask ? "Ask" : app.downloadQuality.rawValue).font(.body).foregroundStyle(SettingsColor.value)
+                        let value = Text(app.downloadQuality == .ask ? "Ask" : app.downloadQuality.rawValue).font(.body).foregroundStyle(SettingsColor.value)
+                        // Larger Text (HIG): the value goes under the title at accessibility sizes, as in Settings.
+                        if typeSize.isAccessibilitySize {
+                            VStack(alignment: .leading, spacing: 2) { Text("New downloads").font(.body).foregroundStyle(Theme.fg); value }
+                            Spacer(minLength: 8)
+                        } else {
+                            Text("New downloads").font(.body).foregroundStyle(Theme.fg)
+                            Spacer()
+                            value
+                        }
                         Chevron()
                     }
                     .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
@@ -281,9 +289,16 @@ struct DownloadsPage: View {
         let total = (try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeTotalCapacityKey]).volumeTotalCapacity).flatMap { $0 }.map(Int64.init) ?? (coral + free)
         let other = max(0, total - coral - free)
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(byteSize(coral)).font(.title.weight(.bold)).monospacedDigit()
-                Text("on this iPhone").font(.subheadline).foregroundStyle(accent.secondary)
+            // Larger Text: these stack when they don't fit side by side.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(byteSize(coral)).font(.title.weight(.bold)).monospacedDigit()
+                    Text("on this iPhone").font(.subheadline).foregroundStyle(accent.secondary)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(byteSize(coral)).font(.title.weight(.bold)).monospacedDigit()
+                    Text("on this iPhone").font(.subheadline).foregroundStyle(accent.secondary)
+                }
             }
             GeometryReader { g in
                 let w = g.size.width
@@ -297,10 +312,9 @@ struct DownloadsPage: View {
                 .clipShape(Capsule())
             }
             .frame(height: 12).padding(.top, 12)
-            HStack(spacing: 16) {
-                legend(accent.coral, "Coral \(byteSize(coral))")
-                legend(StorageColor.other, "Other \(byteSize(other))")
-                legend(StorageColor.free, "Free \(byteSize(free))")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) { legends(coral, other, free) }
+                VStack(alignment: .leading, spacing: 6) { legends(coral, other, free) }
             }
             .padding(.top, 10)
         }
@@ -309,6 +323,12 @@ struct DownloadsPage: View {
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(SettingsColor.card))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(SettingsColor.ring, lineWidth: 1))
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func legends(_ coral: Int64, _ other: Int64, _ free: Int64) -> some View {
+        legend(accent.coral, "Coral \(byteSize(coral))")
+        legend(StorageColor.other, "Other \(byteSize(other))")
+        legend(StorageColor.free, "Free \(byteSize(free))")
     }
 
     private func legend(_ c: Color, _ s: String) -> some View {

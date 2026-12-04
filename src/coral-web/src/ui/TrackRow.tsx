@@ -6,6 +6,7 @@ import { trackArtwork } from '../lib/albums'
 import { duration } from '../lib/format'
 import { albumsAtom, pausedAtom } from '../state/atoms'
 import { Cover } from './Cover'
+import { isMenuKey, openMenuAt, openMenuAtPointer, type MenuSpec } from '../state/menu'
 import { Bars, More, Play } from './icons'
 
 export interface TrackRowProps {
@@ -16,7 +17,8 @@ export interface TrackRowProps {
   subtitle?: ReactNode
   playing: boolean
   onPlay: () => void
-  onMore?: (anchor: HTMLElement) => void
+  /** The row's menu: opened by ···, right-click, Shift+F10 or the Menu key. */
+  menu?: () => MenuSpec
   /** Leading content (the queue's drag handle). */
   lead?: ReactNode
   /** Extra row props (drag and drop). */
@@ -26,7 +28,7 @@ export interface TrackRowProps {
 }
 
 /** 52px rows: hover turns the number into ▶ and shows ···; the playing row has an accent title and bars. */
-export function TrackRow({ track, number, subtitle, playing, onPlay, onMore, lead, rowProps, className = '', alwaysShowMore }: TrackRowProps) {
+export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead, rowProps, className = '', alwaysShowMore }: TrackRowProps) {
   const paused = useAtomValue(pausedAtom)
   const albums = useAtomValue(albumsAtom)
   return (
@@ -34,7 +36,15 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, onMore, lea
       role="listitem"
       className={`tr${playing ? ' playing' : ''} ${className}`}
       onDoubleClick={onPlay}
-      onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onPlay()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && e.target === e.currentTarget) onPlay()
+        else if (menu && isMenuKey(e)) {
+          e.preventDefault()
+          const more = e.currentTarget.querySelector<HTMLElement>('.more')
+          if (more) openMenuAt(menu(), more, e.currentTarget, true)
+        }
+      }}
+      onContextMenu={menu ? (e) => openMenuAtPointer(menu(), e, e.currentTarget) : undefined}
       tabIndex={0}
       aria-label={track.title}
       {...rowProps}
@@ -57,7 +67,7 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, onMore, lea
       </div>
       <span className="d num">{duration(track.durationInSeconds)}</span>
       <button className="ib more" aria-label={`More options for ${track.title}`} style={alwaysShowMore ? { opacity: 1 } : undefined}
-        onClick={(e) => onMore?.(e.currentTarget)}><More size={18} /></button>
+        onClick={(e) => menu && openMenuAt(menu(), e.currentTarget, e.currentTarget.closest('.tr'), e.detail === 0)}><More size={18} /></button>
     </div>
   )
 }

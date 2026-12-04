@@ -176,12 +176,22 @@ export function clearQueue() {
   store.set(indexAtom, current ? 0 : -1)
 }
 
-export function addToQueue(tracks: Track[], playNext = false) {
+/** Returns the new entries' keys (for Undo). An empty queue just starts playing them. */
+export function addToQueue(tracks: Track[], playNext = false): string[] {
   const queue = store.get(queueAtom)
   const index = store.get(indexAtom)
   const items = tracks.map(item)
-  if (!queue.length) return playTracks(tracks)
+  if (!queue.length) {
+    playTracks(tracks)
+    return store.get(queueAtom).map((i) => i.key)
+  }
   store.set(queueAtom, playNext ? [...queue.slice(0, index + 1), ...items, ...queue.slice(index + 1)] : [...queue, ...items])
+  return items.map((i) => i.key)
+}
+
+/** Undo for Play next / Add to queue. */
+export function removeManyFromQueue(keys: string[]) {
+  for (const k of keys) removeFromQueue(k)
 }
 
 function stop() {

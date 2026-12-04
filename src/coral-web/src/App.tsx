@@ -1,6 +1,6 @@
 import { getDefaultStore, useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useEffect, useState } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router'
+import { BrowserRouter, Route, Routes, useNavigate } from 'react-router'
 import { api, get, setUnauthorizedHandler, type User } from './api/client'
 import { loadAlbums } from './lib/albums'
 import { device, signedOutKey } from './lib/device'
@@ -16,6 +16,9 @@ import { Search } from './pages/Search'
 import { currentAtom, isLightAtom, nowPlayingOpenAtom, playlistsAtom, systemDarkAtom, userAtom } from './state/atoms'
 import { NowPlayingPanel } from './ui/NowPlaying'
 import { PlayerBar } from './ui/Player'
+import { MenuHost } from './ui/MenuHost'
+import { ToastHost } from './ui/Toast'
+import { setNavigator } from './lib/nav'
 import { usePlayingStyle } from './lib/hooks'
 import { NarrowChrome, Page, Rail, Sidebar } from './ui/Shell'
 
@@ -43,6 +46,8 @@ function Shell() {
   const open = useAtomValue(nowPlayingOpenAtom)
   const playing = useAtomValue(currentAtom) !== null
   const setPlaylists = useSetAtom(playlistsAtom)
+  const navigate = useNavigate()
+  useEffect(() => setNavigator((to) => void navigate(to)), [navigate])
   useEffect(() => {
     void loadAlbums().catch((e: unknown) => console.warn('[app] albums', e))
     void get(api.GET('/api/playlists')).then((p) => setPlaylists(p ?? []), (e: unknown) => console.warn('[app] playlists', e))
@@ -76,6 +81,8 @@ function Shell() {
       </div>
       <PlayerBar />
       <NarrowChrome />
+      <ToastHost />
+      <MenuHost />
     </div>
   )
 }

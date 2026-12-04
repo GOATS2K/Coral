@@ -6,6 +6,8 @@ import { trackArtists, trackArtwork } from '../lib/albums'
 import { useFavourite } from '../lib/favourite'
 import { duration } from '../lib/format'
 import { useWindowed } from '../lib/windowed'
+import { queueMenu, trackMenu } from '../lib/menus'
+import { openMenuAt } from '../state/menu'
 import * as engine from '../player/engine'
 import {
   albumsAtom, autoplayAtom, currentAtom, durationAtom, indexAtom, interludeAtom, moreLikeThisAtom, pausedAtom, positionAtom, queueAtom,
@@ -80,7 +82,7 @@ export function NowPlayingPage() {
         {cover ? <img src={cover} alt={`Cover of ${track.album.name}`} /> : <div className="tile" role="img" aria-label={`Cover of ${track.album.name}`} />}
         <div className="npp-buttons">
           <button className="ib lg" aria-label="Close Now playing" onClick={close}><I.Down size={22} /></button>
-          <button className="ib lg" aria-label="More options"><I.More size={22} /></button>
+          <button className="ib lg" aria-label="More options" aria-haspopup="menu" onClick={(e) => openMenuAt(trackMenu(track), e.currentTarget, null, e.detail === 0)}><I.More size={22} /></button>
         </div>
       </div>
       <div className="npp-body">
@@ -111,7 +113,7 @@ export function NowPlayingPage() {
             <div className="h2"><h2>Up next</h2></div>
             <div role="list" className="npp-list">
               {rows.map((q, i) => (
-                <TrackRow key={q.key} track={q.track} number={i + 1} playing={i === index && !interlude} onPlay={() => engine.playIndex(i)} />
+                <TrackRow key={q.key} track={q.track} number={i + 1} playing={i === index && !interlude} onPlay={() => engine.playIndex(i)} menu={() => queueMenu(q)} />
               ))}
               {sentinel}
             </div>
@@ -123,7 +125,7 @@ export function NowPlayingPage() {
         </div>
         <div role="list" className="npp-list">
           {recs.slice(0, n).map((t) => (
-            <TrackRow key={t.id} track={t} playing={interlude?.track.id === t.id} subtitle={<TrackSubtitle track={t} album />} onPlay={() => engine.playInterlude(t)} />
+            <TrackRow key={t.id} track={t} playing={interlude?.track.id === t.id} subtitle={<TrackSubtitle track={t} album />} onPlay={() => engine.playInterlude(t)} menu={() => trackMenu(t)} />
           ))}
         </div>
         {recs.length > n && n < 90 && (

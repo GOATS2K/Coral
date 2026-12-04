@@ -1,0 +1,183 @@
+import { getDefaultStore } from 'jotai'
+import { api, get, type Artwork, type PlaylistSummary, type SimpleAlbum, type Track } from '../api/client'
+import * as engine from '../player/engine'
+import { albumsAtom, indexAtom, playlistsAtom, queueAtom, type QueueItem } from '../state/atoms'
+import type { MenuItem, MenuSpec } from '../state/menu'
+import { showToast } from '../state/toast'
+import { Mosaic } from '../ui/Cover'
+import * as I from '../ui/icons'
+import { trackArtwork } from './albums'
+import { isFavourite, setFavourite, type FavouriteKind } from './favourite'
+import { go } from './nav'
+import { albumTracks, artistTracks } from './tracks'
+
+/** Menus for tracks, queue rows, albums, artists and playlists (Round W4). */
+
+const store = getDefaultStore()
+type Load = Track[] | (() => Promise<Track[]>)
+const tracksOf = async (load: Load) => typeof load === 'function' ? load() : load
+
+/** Play next / Add to queue, then the toast with Undo. */
+async function enqueue(load: Load, playNext: boolean, artwork?: Artwork | null) {
+  try {
+    const tracks = await tracksOf(load)
+    if (!tracks.length) return
+    const keys = engine.addToQueue(tracks, playNext)
+    showToast({ text: playNext ? 'Playing next' : 'Added to queue', artwork, undo: () => engine.removeManyFromQueue(keys) })
+  } catch (e) {
+    console.warn('[menu] queue', e)
+  }
+}
+
+export async function refreshPlaylists() {
+  try {
+    store.set(playlistsAtom, (await get(api.GET('/api/playlists'))) ?? [])
+  } catch (e) {
+    console.warn('[menu] playlists', e)
+  }
+}
+
+async function addToPlaylist(playlistId: string, load: Load) {
+  try {
+    const trackIds = (await tracksOf(load)).map((t) => t.id)
+    await get(api.POST('/api/playlists/{playlistId}/tracks', { params: { path: { playlistId } }, body: { trackIds } }))
+    await refreshPlaylists()
+  } catch (e) {
+    console.warn('[menu] add to playlist', e)
+  }
+}
+
+/** Add to playlist ›: New playlist, then the playlists, most recently changed first. */
+function playlistItems(load: Load): MenuItem {
+  const lists = [...store.get(playlistsAtom)].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  return {
+    label: 'Add to playlist', icon: <I.Playlists />, submenuLabel: 'Add to playlist',
+    submenu: [
+      // The New playlist dialog arrives with Round W5.
+      [{ label: 'New playlist', icon: <I.Plus />, disabled: true }],
+      lists.map((p) => ({ label: p.name, icon: <Mosaic artworks={p.artworks} tiny />, onSelect: () => void addToPlaylist(p.id, load) })),
+    ],
+  }
+}
+
+function favouriteItem(kind: FavouriteKind, id: string, initial: boolean): MenuItem {
+  const on = isFavourite(kind, id, initial)
+  return { label: on ? 'Remove from favourites' : 'Add to favourites', icon: <I.Heart filled={on} />, onSelect: () => void setFavourite(kind, id, !on) }
+}
+
+/** Go to Artist; with 2+ artists a submenu of their names (iOS R79). */
+function artistItem(artists: { id: string; name: string }[]): MenuItem | null {
+  if (!artists.length) return null
+  if (artists.length === 1) return { label: 'Go to Artist', icon: <I.Person />, onSelect: () => go(`/artists/${artists[0].id}`) }
+  return {
+    label: 'Go to Artist', icon: <I.Person />, submenuLabel: 'Artists',
+    submenu: [artists.map((a) => ({ label: a.name, icon: <I.Person />, onSelect: () => go(`/artists/${a.id}`) }))],
+  }
+}
+
+const mainArtists = (t: Track) => {
+  const main = t.artists.filter((a) => a.role === 'Main')
+  return main.length ? main : t.artists
+}
+const artworkOf = (t: Track) => trackArtwork(t, store.get(albumsAtom))
+const compact = (items: (MenuItem | null | false)[]) => items.filter((x): x is MenuItem => !!x)
+
+export interface TrackMenuOptions {
+  /** On the album's own page Go to Album is hidden. */
+  albumId?: string
+  /** In a playlist: a last group with Remove from playlist. */
+  playlist?: { id: string; entryId: string; onRemoved: () => void }
+}
+
+export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
+  const groups: MenuItem[][] = [
+    [
+      { label: 'Play next', icon: <I.PlayNext />, onSelect: () => void enqueue([t], true, artworkOf(t)) },
+      { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue([t], false, artworkOf(t)) },
+      playlistItems([t]),
+      favouriteItem('track', t.id, t.favorited),
+    ],
+    compact([
+      opts.albumId !== t.album.id && { label: 'Go to Album', icon: <I.Albums />, onSelect: () => go(`/albums/${t.album.id}`) },
+      artistItem(mainArtists(t)),
+    ]),
+  ]
+  if (opts.playlist) {
+    const { id, entryId, onRemoved } = opts.playlist
+    groups.push([{
+      label: 'Remove from playlist', icon: <I.Trash />, destructive: true,
+      onSelect: () => void get(api.DELETE('/api/playlists/{playlistId}/tracks/{playlistTrackId}', { params: { path: { playlistId: id, playlistTrackId: entryId } } }))
+        .then(() => { onRemoved(); void refreshPlaylists() }, (e: unknown) => console.warn('[menu] remove from playlist', e)),
+    }])
+  }
+  return { label: `Options for ${t.title}`, groups }
+}
+
+/** A queue row: Play next moves it after the playing track. */
+export function queueMenu(q: QueueItem): MenuSpec {
+  const t = q.track
+  const playNext = () => {
+    const queue = store.get(queueAtom)
+    const from = queue.findIndex((x) => x.key === q.key)
+    const index = store.get(indexAtom)
+    if (from < 0) return
+    const to = from > index ? index + 1 : index
+    engine.moveInQueue(from, to)
+    showToast({ text: 'Playing next', artwork: artworkOf(t), undo: () => {
+      const now = store.get(queueAtom).findIndex((x) => x.key === q.key)
+      if (now >= 0) engine.moveInQueue(now, from)
+    } })
+  }
+  return {
+    label: `Options for ${t.title}`,
+    groups: [
+      [{ label: 'Play next', icon: <I.PlayNext />, onSelect: playNext }, playlistItems([t]), favouriteItem('track', t.id, t.favorited)],
+      compact([{ label: 'Go to Album', icon: <I.Albums />, onSelect: () => go(`/albums/${t.album.id}`) }, artistItem(mainArtists(t))]),
+      [{ label: 'Remove from queue', icon: <I.Trash />, destructive: true, onSelect: () => engine.removeFromQueue(q.key) }],
+    ],
+  }
+}
+
+export function albumMenu(a: SimpleAlbum): MenuSpec {
+  const load = () => albumTracks(a.id)
+  return {
+    label: `Options for ${a.name}`,
+    groups: [
+      [
+        { label: 'Play next', icon: <I.PlayNext />, onSelect: () => void enqueue(load, true, a.artworks) },
+        { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue(load, false, a.artworks) },
+        playlistItems(load),
+        favouriteItem('album', a.id, a.favorited),
+      ],
+      compact([artistItem(a.artists)]),
+    ],
+  }
+}
+
+export function artistMenu(a: { id: string; name: string; favorited: boolean }): MenuSpec {
+  const load = () => artistTracks(a.id)
+  return {
+    label: `Options for ${a.name}`,
+    groups: [
+      [
+        { label: 'Play next', icon: <I.PlayNext />, onSelect: () => void enqueue(load, true) },
+        { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue(load, false) },
+        favouriteItem('artist', a.id, a.favorited),
+      ],
+      [{ label: 'Discography', icon: <I.Grid />, onSelect: () => go(`/artists/${a.id}/discography`) }],
+    ],
+  }
+}
+
+export function playlistMenu(p: Pick<PlaylistSummary, 'id' | 'name' | 'artworks'>): MenuSpec {
+  const load = async () => (await get(api.GET('/api/playlists/{playlistId}', { params: { path: { playlistId: p.id } } })))
+    .tracks.sort((x, y) => x.position - y.position).map((x) => x.track)
+  return {
+    label: `Options for ${p.name}`,
+    groups: [
+      // Rename and Delete get their dialogs in Round W5.
+      [{ label: 'Rename', icon: <I.Pencil />, disabled: true }, { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue(load, false, p.artworks.find((x) => x.small)) }],
+      [{ label: 'Delete playlist', icon: <I.Trash />, destructive: true, disabled: true }],
+    ],
+  }
+}

@@ -1,6 +1,8 @@
 import { Link } from 'react-router'
 import type { PlaylistSummary, SimpleAlbum } from '../api/client'
 import { albumType, artistLine, plural } from '../lib/format'
+import { albumMenu, playlistMenu } from '../lib/menus'
+import { menuProps } from '../state/menu'
 import { Cover, Mosaic } from './Cover'
 
 export function AlbumCard({ album, subtitle = 'artist', subtitleText }: { album: SimpleAlbum; subtitle?: 'artist' | 'type'; subtitleText?: string }) {
@@ -8,7 +10,7 @@ export function AlbumCard({ album, subtitle = 'artist', subtitleText }: { album:
     ? [albumType(album.type), album.releaseYear || null].filter(Boolean).join(' · ')
     : artistLine(album.artists, album.type))
   return (
-    <Link to={`/albums/${album.id}`} className="card">
+    <Link to={`/albums/${album.id}`} className="card" {...menuProps(() => albumMenu(album))}>
       <Cover artwork={album.artworks} alt={`Cover of ${album.name}`} />
       <b className="ell">{album.name}</b>
       <i className="ell sub">{sub}</i>
@@ -18,7 +20,7 @@ export function AlbumCard({ album, subtitle = 'artist', subtitleText }: { album:
 
 export function PlaylistCard({ playlist, subtitle }: { playlist: PlaylistSummary; subtitle?: string }) {
   return (
-    <Link to={`/playlists/${playlist.id}`} className="card">
+    <Link to={`/playlists/${playlist.id}`} className="card" {...menuProps(() => playlistMenu(playlist))}>
       <Mosaic artworks={playlist.artworks} />
       <b className="ell">{playlist.name}</b>
       <i className="ell sub">{subtitle ?? plural(playlist.trackCount, 'track')}</i>

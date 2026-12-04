@@ -4,6 +4,8 @@ import type { SimpleAlbum, Track } from '../api/client'
 import { albumType, artistLine, plural } from '../lib/format'
 import * as engine from '../player/engine'
 import type { PlaybackContext, View } from '../state/atoms'
+import { artistMenu } from '../lib/menus'
+import { menuProps } from '../state/menu'
 import { Cover } from './Cover'
 import * as I from './icons'
 
@@ -48,9 +50,9 @@ export function ViewSwitch({ value, onChange }: { value: View; onChange: (v: Vie
 }
 
 /** Artists-page cell: 48px person tile, name 17/400, "N albums". */
-export function ArtistCell({ id, name, albums }: { id: string; name: string; albums?: number }) {
+export function ArtistCell({ id, name, albums, favorited = false }: { id: string; name: string; albums?: number; favorited?: boolean }) {
   return (
-    <Link to={`/artists/${id}`} className="artist-cell">
+    <Link to={`/artists/${id}`} className="artist-cell" {...menuProps(() => artistMenu({ id, name, favorited }))}>
       <div className="person" aria-hidden="true"><I.Person size={20} /></div>
       <span>
         <b className="ell">{name}</b>

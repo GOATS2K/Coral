@@ -4,6 +4,8 @@ import { Link } from 'react-router'
 import { useFavourite } from '../lib/favourite'
 import { trackArtwork } from '../lib/albums'
 import { duration } from '../lib/format'
+import { trackMenu } from '../lib/menus'
+import { openMenuAtPointer } from '../state/menu'
 import * as engine from '../player/engine'
 import {
   albumsAtom, bufferingAtom, currentAtom, durationAtom, nowPlayingOpenAtom, pausedAtom, playerErrorAtom, positionAtom,
@@ -45,7 +47,7 @@ export function PlayerBar() {
 
   return (
     <div className="player" role="region" aria-label="Player">
-      <div className="now">
+      <div className="now" onContextMenu={track ? (e) => openMenuAtPointer(trackMenu(track), e) : undefined}>
         {track && (
           <>
             <Cover artwork={trackArtwork(track, albums)} alt={`Cover of ${track.album.name}`} size="small" className="" />

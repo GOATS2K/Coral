@@ -11,6 +11,8 @@ import {
   albumsAtom, albumsSortAtom, albumsViewAtom, artistsSortAtom, contextAtom, currentAtom, discographySortAtom, discographyViewAtom,
   pausedAtom, tracksSortAtom,
 } from '../state/atoms'
+import { playlistMenu, trackMenu } from '../lib/menus'
+import type { MenuSpec } from '../state/menu'
 import { AlbumCard, PlaylistCard } from '../ui/Cards'
 import { Mosaic } from '../ui/Cover'
 import { HeroButtons } from '../ui/Hero'
@@ -23,7 +25,9 @@ const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensiti
 const newest = (x: SimpleAlbum, y: SimpleAlbum) => (y.releaseYear || 0) - (x.releaseYear || 0) || y.createdAt.localeCompare(x.createdAt)
 
 /** Rows with 40px art, title, artist and duration (Playlist, Favourites, Tracks). */
-function TrackList({ tracks, context, all }: { tracks: Track[]; context: { kind: 'playlist' | 'favourites' | 'tracks'; id: string }; all?: Track[] }) {
+function TrackList({ tracks, context, all, menuFor }: {
+  tracks: Track[]; context: { kind: 'playlist' | 'favourites' | 'tracks'; id: string }; all?: Track[]; menuFor?: (t: Track, i: number) => MenuSpec
+}) {
   const current = useAtomValue(currentAtom)
   const playing = useAtomValue(contextAtom)
   const queue = all ?? tracks
@@ -32,7 +36,7 @@ function TrackList({ tracks, context, all }: { tracks: Track[]; context: { kind:
     <div role="list" className="tracks">
       {tracks.map((t, i) => (
         <TrackRow key={`${t.id}-${i}`} track={t} playing={current?.track.id === t.id && (here || !playing)} subtitle={<TrackSubtitle track={t} />}
-          onPlay={() => engine.playTracks(queue, i, context)} />
+          onPlay={() => engine.playTracks(queue, i, context)} menu={() => menuFor ? menuFor(t, i) : trackMenu(t)} />
       ))}
     </div>
   )
@@ -48,7 +52,8 @@ export function Playlist() {
   const context = useAtomValue(contextAtom)
   const paused = useAtomValue(pausedAtom)
   if (!p) return <Page title="Playlist" wash="plain">{playlist.error && <p className="status">{playlist.error}</p>}</Page>
-  const tracks = [...p.tracks].sort((a, b) => a.position - b.position).map((x) => x.track)
+  const entries = [...p.tracks].sort((a, b) => a.position - b.position)
+  const tracks = entries.map((x) => x.track)
   const here = context?.kind === 'playlist' && context.id === p.id
   return (
     <Page title={p.name} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(p.artworks.find((a) => a.small), 'small')} style={style}>
@@ -58,13 +63,14 @@ export function Playlist() {
           <h1>{p.name}</h1>
           <span className="details num">{['Playlist', plural(p.trackCount, 'track'), p.durationInSeconds ? totalLength(p.durationInSeconds) : null].filter(Boolean).join(' · ')}</span>
           {tracks.length > 0 && (
-            <HeroButtons more playing={here && !paused}
+            <HeroButtons menu={() => playlistMenu(p)} playing={here && !paused}
               onPlay={() => here ? engine.toggle() : engine.playTracks(tracks, 0, { kind: 'playlist', id: p.id }, false)}
               onShuffle={() => engine.playTracks(tracks, 0, { kind: 'playlist', id: p.id }, true)} />
           )}
         </div>
       </div>
-      <TrackList tracks={tracks} context={{ kind: 'playlist', id: p.id }} />
+      <TrackList tracks={tracks} context={{ kind: 'playlist', id: p.id }}
+        menuFor={(t, i) => trackMenu(t, { playlist: { id: p.id, entryId: entries[i].id, onRemoved: playlist.reload } })} />
     </Page>
   )
 }
@@ -93,7 +99,7 @@ export function Favourites() {
       {tab === 'Tracks' && <TrackList tracks={list} context={{ kind: 'favourites', id: 'favourites' }} />}
       {tab === 'Albums' && <div className="cards wrap">{(albums.data ?? []).map((a) => <AlbumCard key={a.id} album={a} />)}</div>}
       {tab === 'Artists' && (
-        <div className="artist-grid">{[...(artists.data ?? [])].sort((a, b) => byName(a.name, b.name)).map((a) => <ArtistCell key={a.id} id={a.id} name={a.name} albums={counts.get(a.id)} />)}</div>
+        <div className="artist-grid">{[...(artists.data ?? [])].sort((a, b) => byName(a.name, b.name)).map((a) => <ArtistCell key={a.id} id={a.id} name={a.name} albums={counts.get(a.id)} favorited={a.favorited} />)}</div>
       )}
     </Page>
   )
@@ -202,7 +208,7 @@ export function Artists() {
     <Page title="Artists" actions={<SortMenu options={artistSorts} value={sort} onChange={setSort} />}>
       <h1 className="page-title">Artists</h1>
       {list.error && <p className="status">{list.error}</p>}
-      <div className="artist-grid">{shown.map((a) => <ArtistCell key={a.id} id={a.id} name={a.name} albums={counts.get(a.id) ?? 0} />)}</div>
+      <div className="artist-grid">{shown.map((a) => <ArtistCell key={a.id} id={a.id} name={a.name} albums={counts.get(a.id) ?? 0} favorited={a.favorited} />)}</div>
       {sentinel}
     </Page>
   )

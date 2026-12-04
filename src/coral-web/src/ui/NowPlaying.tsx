@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { art } from '../api/client'
 import { trackArtwork, trackArtists } from '../lib/albums'
+import { queueMenu, trackMenu } from '../lib/menus'
+import { openMenuAt } from '../state/menu'
 import * as engine from '../player/engine'
 import { albumsAtom, autoplayAtom, currentAtom, indexAtom, moreLikeThisAtom, nowPlayingOpenAtom, queueAtom } from '../state/atoms'
 import * as I from './icons'
@@ -42,7 +44,7 @@ export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
       <div className="sleeve-shade" />
       <div className="sleeve-buttons">
         <button className="ib" aria-label="Close Now playing" onClick={() => setOpen(false)}><I.Close /></button>
-        <button className="ib" aria-label="More options"><I.More /></button>
+        <button className="ib" aria-label="More options" aria-haspopup="menu" onClick={(e) => track && openMenuAt(trackMenu(track), e.currentTarget, null, e.detail === 0)}><I.More /></button>
       </div>
       <div className="panel">
         {track ? (
@@ -58,7 +60,7 @@ export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
             <div className="h2"><h2>Up next</h2><Link to="/queue">See all</Link></div>
             <div role="list">
               {upNext.map((q, i) => (
-                <TrackRow key={q.key} track={q.track} playing={false} subtitle={trackArtists(q.track)} onPlay={() => engine.playIndex(index + 1 + i)} />
+                <TrackRow key={q.key} track={q.track} playing={false} subtitle={trackArtists(q.track)} onPlay={() => engine.playIndex(index + 1 + i)} menu={() => queueMenu(q)} />
               ))}
             </div>
             <div className="h2" style={{ alignItems: 'center', marginTop: 16 }}>
@@ -67,7 +69,7 @@ export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
             </div>
             <div role="list">
               {recs.slice(0, n).map((t) => (
-                <TrackRow key={t.id} track={t} playing={false} subtitle={trackArtists(t)} onPlay={() => engine.playInterlude(t)} />
+                <TrackRow key={t.id} track={t} playing={false} subtitle={trackArtists(t)} onPlay={() => engine.playInterlude(t)} menu={() => trackMenu(t)} />
               ))}
             </div>
             {recs.length > n && n < 90 && (

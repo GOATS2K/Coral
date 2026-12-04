@@ -5,6 +5,7 @@ import { api, get, type Schemas } from '../api/client'
 import { rememberAlbums } from '../lib/albums'
 import { artistLine } from '../lib/format'
 import { useLoad } from '../lib/hooks'
+import { trackMenu } from '../lib/menus'
 import * as engine from '../player/engine'
 import { currentAtom } from '../state/atoms'
 import { AlbumCard, Section } from '../ui/Cards'
@@ -73,7 +74,7 @@ export function Search() {
                   <div className="h2"><h2>Tracks</h2><button className="link" onClick={() => setFilter('Tracks')}>See all</button></div>
                   <div role="list" style={{ margin: '0 -12px' }}>
                     {tracks.slice(0, 4).map((t, i) => (
-                      <TrackRow key={t.id} track={t} playing={current?.track.id === t.id} subtitle={<TrackSubtitle track={t} album />}
+                      <TrackRow key={t.id} track={t} playing={current?.track.id === t.id} subtitle={<TrackSubtitle track={t} album />} menu={() => trackMenu(t)}
                         onPlay={() => engine.playTracks(tracks, i, { kind: 'search', id: q })} />
                     ))}
                   </div>
@@ -96,7 +97,7 @@ export function Search() {
       {r && filter === 'Tracks' && (
         <div role="list" className="tracks">
           {tracks.map((t, i) => (
-            <TrackRow key={t.id} track={t} playing={current?.track.id === t.id} subtitle={<TrackSubtitle track={t} album />}
+            <TrackRow key={t.id} track={t} playing={current?.track.id === t.id} subtitle={<TrackSubtitle track={t} album />} menu={() => trackMenu(t)}
               onPlay={() => engine.playTracks(tracks, i, { kind: 'search', id: q })} />
           ))}
         </div>

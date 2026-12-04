@@ -183,3 +183,4 @@ These apply to web and desktop. Where a board still shows the old text, the ruli
 - **"Various Artists"** is title-cased everywhere, replacing the earlier sentence-case "Various artists".
 - **Track number 0** shows no number. The API will serve null instead of 0 (additive change by the Backend Agent); treat both as no number.
 - **Up next and Queue** number rows by their position in the queue, not the album track number, and list them in queue order.
+- **Album track order:** sort by disc number, then track number; a track with no track number falls back to its track index. The user: "Use discnumber.tracknumber by default, track index if no tracknumber is provided". The Backend Agent is adding this as a new additive sort field. Queues built from an album use the same order.

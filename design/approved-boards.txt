@@ -347,3 +347,8 @@ R64QueueScrolled
 R64QueueScrolledLight
 R26Playlists
 R29PlaylistsLight
+# Round 65, canvas 1796365696-1c49 (rollback 1796363002-c620), delegated: same relay and quote. Dark accent text hsl(h 85% 85%); boards updated in place:
+R36Queue
+R36QueueSwipe
+R56QueueAutoplay
+R57QueueSimilarMenu

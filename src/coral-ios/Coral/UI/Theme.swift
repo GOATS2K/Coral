@@ -119,16 +119,16 @@ final class Accent {
     func hsl(_ saturation: Double, _ lightness: Double) -> Color {
         Color(UIColor(hue: colors.hue, saturation: saturation, lightness: lightness))
     }
-    /// Accent text over washes and glass (See all, the playing title): hsl(hue 85% 78%) on dark, for ≥4.7:1
-    /// even on a bright wash; the accent on light.
+    /// Accent text over washes and glass (See all, the playing title): hsl(hue 85% 85%) on dark (Round 65: ≥4.5:1 for every hue
+    /// at wash luminance 0.075); the accent on light.
     var litText: Color {
         let c = colors
-        return Color(UIColor { $0.userInterfaceStyle == .light ? c.accent(light: true) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.78) })
+        return Color(UIColor { $0.userInterfaceStyle == .light ? c.accent(light: true) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.85) })
     }
     /// The playing title on artwork lists (R62PlaylistPlaying): litText on dark, hsl(hue 35% 36%) on light.
     var playingText: Color {
         let c = colors
-        return Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hue: c.hue, saturation: 0.35, lightness: 0.36) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.78) })
+        return Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hue: c.hue, saturation: 0.35, lightness: 0.36) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.85) })
     }
     var coralGlow: Color { let c = colors; return Color(UIColor { c.accentGlow(light: $0.userInterfaceStyle == .light) }) }
     /// The accent on the round 17 album, artist and discography pages: hsl(h 85% L).

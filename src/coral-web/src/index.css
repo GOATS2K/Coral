@@ -338,7 +338,8 @@ i.split .yr { flex: none; white-space: pre; }
 .npp-buttons { position: absolute; left: 16px; right: 16px; top: 16px; display: flex; justify-content: space-between; }
 .npp-buttons .group { display: flex; gap: 8px; align-items: center; }
 /* iOS R84: on the cover, the pill is 44px glass like the round buttons, the name in accent. */
-.npp-buttons .playon-pill { height: 44px; padding: 0 16px 0 14px; border-radius: 22px; font-size: 15px; background: rgba(10, 12, 16, .32); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+/* Over cover art the fill is .82 in every state, so the accent name keeps 4.5:1 on bright covers (iOS eaa4825, README f6ca339). */
+.npp-buttons .playon-pill { height: 44px; padding: 0 16px 0 14px; border-radius: 22px; font-size: 15px; background: rgba(10, 12, 16, .82); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
 .npp-buttons .ib { color: #F4F6F8; background: rgba(10, 12, 16, .32); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
 .npp-body { position: relative; max-width: 640px; margin: 0 auto; padding: 24px 16px 0; }
 .npp-title { display: flex; align-items: flex-start; gap: 8px; }
@@ -736,3 +737,5 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .player .now .on-device { display: flex; align-items: center; gap: 4px; color: var(--accent-text); font-weight: 600; }
 .mini .t .on-device { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-text); font-weight: 600; font-style: normal; }
 .dlg-note { margin: 8px 0 0; font-size: 13px; line-height: 18px; color: var(--secondary); }
+.dlg-note.error { color: var(--error); }
+.dlg-buttons .pill.accent { box-shadow: none; padding: 0 20px; }

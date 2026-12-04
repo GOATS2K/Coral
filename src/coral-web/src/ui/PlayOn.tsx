@@ -50,15 +50,15 @@ function PlayOnMenu({ anchor, onClose }: { anchor: DOMRect; onClose: (refocus: b
   const [sheet] = useState(() => window.matchMedia('(max-width: 767px)').matches)
 
   const self = devices.find((d) => d.id === me)
-  // This device first, then online devices (the active one first), then offline ones; each by last active, newest first (b8ba102).
+  // Online devices only (1c4c710): this device first, then the active one, then the rest by last active, newest first.
   const recent = (d: (typeof devices)[number]) => (d.lastActiveAt ? Date.parse(d.lastActiveAt) : 0)
-  const others = devices.filter((d) => d.id !== me && d.canPlay).sort((a, b) =>
-    Number(b.isOnline) - Number(a.isOnline) || Number(b.id === playingOn?.id) - Number(a.id === playingOn?.id) || recent(b) - recent(a))
+  const others = devices.filter((d) => d.id !== me && d.canPlay && d.isOnline).sort((a, b) =>
+    Number(b.id === playingOn?.id) - Number(a.id === playingOn?.id) || recent(b) - recent(a))
   // This browser is active while it plays here (in any of its tabs), or nothing plays elsewhere.
   const selfActive = !playingOn && !(remote && !self?.isActive)
   const rows = [
-    { id: me ?? 'me', name: 'This browser', kind: 'Web' as const, online: true, active: selfActive, volume: true },
-    ...others.map((d) => ({ id: d.id, name: d.name, kind: d.kind, online: d.isOnline, active: playingOn?.id === d.id, volume: d.supportsVolume })),
+    { id: me ?? 'me', name: 'This browser', kind: 'Web' as const, active: selfActive, volume: true },
+    ...others.map((d) => ({ id: d.id, name: d.name, kind: d.kind, active: playingOn?.id === d.id, volume: d.supportsVolume })),
   ]
 
   // Right-aligned to the control, 8px above it (the player bar) or below it (Now playing's top bar).
@@ -79,7 +79,7 @@ function PlayOnMenu({ anchor, onClose }: { anchor: DOMRect; onClose: (refocus: b
   }, [anchor, sheet])
 
   useEffect(() => {
-    panel.current?.querySelector<HTMLButtonElement>('button.dev:not(:disabled)')?.focus({ preventScroll: true })
+    panel.current?.querySelector<HTMLButtonElement>('button.dev')?.focus({ preventScroll: true })
     const away = (e: PointerEvent) => { if (!panel.current?.contains(e.target as Node)) onClose(false) }
     const resize = () => onClose(false)
     // Esc closes it even when focus has left the menu.
@@ -95,7 +95,7 @@ function PlayOnMenu({ anchor, onClose }: { anchor: DOMRect; onClose: (refocus: b
   }, [onClose])
 
   const onKey = (e: React.KeyboardEvent) => {
-    const list = Array.from(panel.current?.querySelectorAll<HTMLElement>('button.dev:not(:disabled), .slider') ?? [])
+    const list = Array.from(panel.current?.querySelectorAll<HTMLElement>('button.dev, .slider') ?? [])
     const at = list.indexOf(document.activeElement as HTMLElement)
     if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); onClose(true) }
     else if (e.key === 'ArrowDown' && !(document.activeElement as HTMLElement).classList.contains('slider')) { e.preventDefault(); list[(at + 1) % list.length]?.focus() }
@@ -108,12 +108,12 @@ function PlayOnMenu({ anchor, onClose }: { anchor: DOMRect; onClose: (refocus: b
       {sheet && <div className="grabber" aria-hidden="true" />}
       {rows.map((r, i) => (
         <div key={r.id}>
-          <button className={`dev${r.active ? ' active' : ''}`} role="menuitemradio" aria-checked={r.active} disabled={!r.online}
+          <button className={`dev${r.active ? ' active' : ''}`} role="menuitemradio" aria-checked={r.active}
             onClick={() => { if (!r.active && me) transfer(r.id); onClose(true) }}>
             <span className="g"><I.DeviceGlyph kind={r.kind} /></span>
             <span className="name">{r.name}</span>
             <span className="end">
-              {transferring === r.id ? <Spinner label={`Connecting to ${r.name}`} /> : !r.online ? 'Offline' : r.active ? <I.Check size={18} /> : null}
+              {transferring === r.id ? <Spinner label={`Connecting to ${r.name}`} /> : r.active ? <I.Check size={18} /> : null}
             </span>
           </button>
           {r.active && r.volume && (

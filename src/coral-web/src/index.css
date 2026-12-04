@@ -727,9 +727,7 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .playon-menu .dev .name { font-size: 15px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .playon-menu .dev .end { margin-left: auto; display: flex; color: var(--accent-text); font-size: 13px; }
 .playon-menu .dev.active, .playon-menu .dev.active .g { color: var(--accent-text); }
-.playon-menu .dev:hover:not(:disabled), .playon-menu .dev:focus-visible { background: var(--row-hover); outline: none; }
-.playon-menu .dev:disabled { opacity: .4; }
-.playon-menu .dev:disabled .end { color: var(--secondary); }
+.playon-menu .dev:hover, .playon-menu .dev:focus-visible { background: var(--row-hover); outline: none; }
 .playon-menu .vol-row { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 12px 4px 44px; color: var(--secondary); }
 .playon-menu .vol-row .slider { flex: 1; }
 .playon-menu .hint { padding: 0 10px 8px 44px; font-size: 13px; line-height: 18px; color: var(--secondary); }

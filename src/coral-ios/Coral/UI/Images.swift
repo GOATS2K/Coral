@@ -70,7 +70,8 @@ struct Cover: View {
                 missing = false
                 guard let url else { image = nil; return }
                 if let c = ImageStore.shared.cached(url) {
-                    if let d = crossfade, image != nil { withAnimation(.easeInOut(duration: d)) { image = c } } else { image = c }
+                    // R78TrackChange: the new cover crossfades over the old, ease-out.
+                    if let d = crossfade, image != nil { withAnimation(.easeOut(duration: d)) { image = c } } else { image = c }
                     return
                 }
                 let img = await ImageStore.shared.image(url)

@@ -214,7 +214,7 @@ final class CoralUITests: XCTestCase {
     func testRound69() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
-        app.buttons["Search"].firstMatch.tap()
+        for _ in 0..<3 where !app.textFields["Artists, albums, tracks"].exists { app.buttons["Search"].firstMatch.tap(); sleep(2) }
         let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(albumName)
@@ -246,6 +246,30 @@ final class CoralUITests: XCTestCase {
         app.buttons["Back to the top"].firstMatch.tap(); sleep(2)
         XCTAssertTrue(upNext.waitForExistence(timeout: 5), "Up next changed")
         shot("r69-top")
+    }
+
+    /// Round 78: Next on an unscrolled Now playing changes the track in place (recorded for the timing).
+    func testRound78() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        for _ in 0..<3 where !app.textFields["Artists, albums, tracks"].exists { app.buttons["Search"].firstMatch.tap(); sleep(2) }
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        app.buttons["Play \(albumName)"].firstMatch.tap()
+        openNowPlaying(); sleep(4)
+        let title = app.staticTexts["np-title"].firstMatch
+        let before = title.label
+        shot("r78-before")
+        app.buttons["np-next"].tap()
+        usleep(100_000); shot("r78-100ms")
+        sleep(3); shot("r78-after")
+        XCTAssertNotEqual(title.label, before, "the track didn't change")
+        let playing = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '2, ' OR label BEGINSWITH %@", title.label)).firstMatch
+        XCTAssertTrue(playing.exists, "Up next lost its rows")
     }
 
     /// Round 70: More like this shows 10, and Show more adds the next 10.

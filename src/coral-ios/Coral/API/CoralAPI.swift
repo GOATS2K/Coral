@@ -186,6 +186,15 @@ private struct ServerDates: DateTranscoder {
     }
 }
 
+/// Track-change timing (R69/R78): milliseconds since the last `trace(reset: true)`.
+@MainActor var traceStart = CACurrentMediaTime()
+@MainActor func trace(_ s: String, reset: Bool = false) {
+    #if DEBUG
+    if reset { traceStart = CACurrentMediaTime() }
+    NSLog("[Coral] TRACE %6.1f ms %@", (CACurrentMediaTime() - traceStart) * 1000, s)
+    #endif
+}
+
 func console(_ s: String) {
     #if DEBUG
     NSLog("[Coral] %@", s)

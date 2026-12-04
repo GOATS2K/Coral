@@ -177,7 +177,9 @@ final class Accent {
     }
 
     private func apply(_ c: CoverColors) {
-        withAnimation(.easeInOut(duration: 0.6)) { colors = c }
+        trace("accent apply")
+        // R78TrackChange: the accent (Pause, seek fill and knob, playing rows) settles over 400 ms, ease-in-out.
+        withAnimation(.easeInOut(duration: UIAccessibility.isReduceMotionEnabled ? 0.2 : 0.4)) { colors = c }
     }
 }
 

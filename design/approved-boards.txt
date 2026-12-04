@@ -385,3 +385,6 @@ R74SimilarMenuAlbum
 R74SimilarMenuAlbumLight
 # Round 77, canvas 1796384391-625f (rollback 1796382298-f1ea), delegated: relayed by the iOS design agent quoting "We've designed enough of this application together, you know what you have to do." From the guardian's round 23 contrast finding (4.41:1 on Youths of Today).
 R77LightPlayingText
+# Round 78, canvas 1796385419-134f (rollback 1796384759-8d38): the user approved it ("Yes." to drawing and sending it), relayed by the iOS design agent. Same timing for R69's compact bar text, and every part starts at the tap (delegated ruling).
+R78TrackChange
+R78TrackChangeLight

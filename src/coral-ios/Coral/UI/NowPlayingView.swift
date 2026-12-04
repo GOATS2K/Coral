@@ -839,6 +839,14 @@ struct BufferSweep: View {
 
 @Observable final class SheetScroll { var y: CGFloat = 0 }
 
+/// BUG 38: reads a page's scroll offset in a view of its own, so a scroll frame redraws only what follows the
+/// offset (the wash's glow, the art's dimming) and not the page with its track list.
+struct OffsetReader<Content: View>: View {
+    let scroll: SheetScroll
+    @ViewBuilder let content: (CGFloat) -> Content
+    var body: some View { content(scroll.y) }
+}
+
 /// While the sheet is pulled down past its top, the pinned art moves down with the finger, so the whole
 /// screen visibly follows the pull that will close it.
 private struct PullFollow: ViewModifier {

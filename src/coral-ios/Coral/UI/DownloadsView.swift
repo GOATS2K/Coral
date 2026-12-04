@@ -209,8 +209,8 @@ struct TrackDownloadMark: View {
     let item: Downloads.Item?
 
     var body: some View {
-        if let item, let e = item.entries.first(where: { $0.track.id == trackId }) {
-            if app.downloads.isOnDisk(e) {
+        if item != nil {
+            if app.downloads.local(trackId) != nil {
                 Image(systemName: "arrow.down.to.line").font(.system(size: 12, weight: .semibold)).foregroundStyle(accent.secondary)
                     .accessibilityLabel("Downloaded")
             } else if app.downloads.written[trackId] != nil {

@@ -5,14 +5,14 @@ import SwiftUI
 struct Sleeve<Art: View, Panel: View>: View {
     @ViewBuilder let art: Art
     @ViewBuilder let panel: Panel
-    @State private var dim: CGFloat = 0
+    @State private var pageScroll = SheetScroll()
 
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width
             ZStack(alignment: .topLeading) {
                 art.frame(width: w, height: w).clipped()
-                    .overlay(Theme.ground.opacity(dim))
+                    .overlay(OffsetReader(scroll: pageScroll) { y in Theme.ground.opacity(min(0.85, max(0, y / w))) })
                     .ignoresSafeArea(edges: .top)
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 0) {
@@ -23,9 +23,7 @@ struct Sleeve<Art: View, Panel: View>: View {
                             .glass(UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
                     }
                 }
-                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
-                    dim = min(0.85, max(0, y / w))
-                }
+                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in pageScroll.y = y }
                 FloatingBack()
             }
         }

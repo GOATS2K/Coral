@@ -241,21 +241,26 @@ struct Glass<S: InsettableShape>: ViewModifier {
 
 /// The canvas's neutral ".lg" glass capsule (R17Discography's layout switch): it doesn't take on the Wash's colour.
 /// Dark: rgba(28,33,40,.42), white .12 ring, .28 top light, .06 bottom light. Light: white .55, ink .08 ring, white .9 top light.
-struct LgGlass: View {
+struct LgGlass<S: InsettableShape>: View {
+    var shape: S
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         let light = scheme == .light
         let ink = Color(UIColor(hex: 0x111821))
-        Capsule().fill(.ultraThinMaterial)
-            .overlay(Capsule().fill(light ? Color.white.opacity(0.55) : Color(red: 28 / 255, green: 33 / 255, blue: 40 / 255).opacity(0.42)))
-            .overlay(Capsule().strokeBorder(light ? ink.opacity(0.08) : Color.white.opacity(0.12), lineWidth: 1))
+        shape.fill(.ultraThinMaterial)
+            .overlay(shape.fill(light ? Color.white.opacity(0.55) : Color(red: 28 / 255, green: 33 / 255, blue: 40 / 255).opacity(0.42)))
+            .overlay(shape.strokeBorder(light ? ink.opacity(0.08) : Color.white.opacity(0.12), lineWidth: 1))
             .overlay {
-                Capsule().strokeBorder(LinearGradient(stops: [.init(color: .white.opacity(light ? 0.9 : 0.28), location: 0), .init(color: .clear, location: 0.12),
+                shape.strokeBorder(LinearGradient(stops: [.init(color: .white.opacity(light ? 0.9 : 0.28), location: 0), .init(color: .clear, location: 0.12),
                                                              .init(color: .clear, location: 0.88), .init(color: .white.opacity(light ? 0 : 0.06), location: 1)],
                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1)
             }
             .shadow(color: light ? ink.opacity(0.14) : .black.opacity(0.35), radius: 12, y: 8)
     }
+}
+
+extension LgGlass where S == Capsule {
+    init() { shape = Capsule() }
 }
 
 extension View {

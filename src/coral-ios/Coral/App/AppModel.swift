@@ -48,7 +48,11 @@ final class AppModel {
     private(set) var offline = false {
         didSet {
             guard offline != oldValue else { return }
-            if !offline { backOnline = true; Task { try? await Task.sleep(for: .seconds(3)); backOnline = false } }
+            if !offline {
+                backOnline = true; Task { try? await Task.sleep(for: .seconds(3)); backOnline = false }
+                // R82: lists refill in place when the server is back.
+                Task { await playlists.load(); await loadLibrary() }
+            }
         }
     }
     /// R24BackOnline: "Back online" for a few seconds after the server comes back.
@@ -300,6 +304,20 @@ final class AppModel {
     // R82 (revised): offline, everything stays listed; what has no files on the phone is greyed (.4) and doesn't play.
 
     func greyed(album id: String) -> Bool { offline && !downloads.hasAlbum(id) }
+
+    /// Offline, downloading needs the server: a tap on Download says so (shared copy with desktop). True when offline.
+    func explainOfflineDownload() -> Bool {
+        guard offline else { return false }
+        toast = Toast(symbol: "icloud.slash", title: "You’re offline", detail: "You can download music when you’re back online.")
+        return true
+    }
+
+    /// Finding 57: a tap on a greyed track says why it doesn't play (R24AlbumOfflineTap). True when it was greyed.
+    func explainGreyed(_ t: Track) -> Bool {
+        guard greyed(track: t.id) else { return false }
+        toast = Toast(symbol: "icloud.slash", title: t.title, detail: "It’ll play when you’re back online.", suffix: " isn’t downloaded")
+        return true
+    }
     func greyed(track id: String) -> Bool { offline && downloads.local(id) == nil }
     func greyed(artist id: String) -> Bool {
         offline && !(artists.first { $0.id == id }?.albums.contains { downloads.hasAlbum($0.id) } ?? false)

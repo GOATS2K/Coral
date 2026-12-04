@@ -37,7 +37,12 @@ struct PlaylistsPage: View {
 
                 Text("Your playlists").font(.title2.weight(.bold)).tracking(-0.3)
                     .padding(.top, 24).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
-                Button { app.newPlaylist = NewPlaylistRequest() } label: {
+                Button {
+                    // R82PlaylistsOffline: greyed offline; a tap says why (R24AlbumOfflineTap's banner).
+                    if app.offline {
+                        app.toast = Toast(symbol: "icloud.slash", title: "You’re offline", detail: "You can make playlists when you’re back online.")
+                    } else { app.newPlaylist = NewPlaylistRequest() }
+                } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "plus").font(.system(size: 20, weight: .regular))
                             .frame(width: 48, height: 48)
@@ -49,6 +54,7 @@ struct PlaylistsPage: View {
                     .overlay(alignment: .bottom) { if !list.isEmpty { PlaylistsLine.color.frame(height: 0.5) } }
                 }
                 .buttonStyle(RowStyle())
+                .greyed(app.offline)
             }
             ForEach(list) { p in
                 row(p, last: p.id == list.last?.id)

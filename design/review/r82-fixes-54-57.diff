@@ -1,0 +1,534 @@
+diff --git a/src/coral-ios/Coral/App/AppModel.swift b/src/coral-ios/Coral/App/AppModel.swift
+index 1f62586..2c4478c 100644
+--- a/src/coral-ios/Coral/App/AppModel.swift
++++ b/src/coral-ios/Coral/App/AppModel.swift
+@@ -48,7 +48,11 @@ final class AppModel {
+     private(set) var offline = false {
+         didSet {
+             guard offline != oldValue else { return }
+-            if !offline { backOnline = true; Task { try? await Task.sleep(for: .seconds(3)); backOnline = false } }
++            if !offline {
++                backOnline = true; Task { try? await Task.sleep(for: .seconds(3)); backOnline = false }
++                // R82: lists refill in place when the server is back.
++                Task { await playlists.load(); await loadLibrary() }
++            }
+         }
+     }
+     /// R24BackOnline: "Back online" for a few seconds after the server comes back.
+@@ -300,6 +304,20 @@ final class AppModel {
+     // R82 (revised): offline, everything stays listed; what has no files on the phone is greyed (.4) and doesn't play.
+ 
+     func greyed(album id: String) -> Bool { offline && !downloads.hasAlbum(id) }
++
++    /// Offline, downloading needs the server: a tap on Download says so (shared copy with desktop). True when offline.
++    func explainOfflineDownload() -> Bool {
++        guard offline else { return false }
++        toast = Toast(symbol: "icloud.slash", title: "You’re offline", detail: "You can download music when you’re back online.")
++        return true
++    }
++
++    /// Finding 57: a tap on a greyed track says why it doesn't play (R24AlbumOfflineTap). True when it was greyed.
++    func explainGreyed(_ t: Track) -> Bool {
++        guard greyed(track: t.id) else { return false }
++        toast = Toast(symbol: "icloud.slash", title: t.title, detail: "It’ll play when you’re back online.", suffix: " isn’t downloaded")
++        return true
++    }
+     func greyed(track id: String) -> Bool { offline && downloads.local(id) == nil }
+     func greyed(artist id: String) -> Bool {
+         offline && !(artists.first { $0.id == id }?.albums.contains { downloads.hasAlbum($0.id) } ?? false)
+diff --git a/src/coral-ios/Coral/App/CoralApp.swift b/src/coral-ios/Coral/App/CoralApp.swift
+index f06a84d..31bff62 100644
+--- a/src/coral-ios/Coral/App/CoralApp.swift
++++ b/src/coral-ios/Coral/App/CoralApp.swift
+@@ -61,11 +61,11 @@ struct RootView: View {
+                 }
+             }
+         }
+-        .overlay(alignment: .top) { ToastView().animation(Theme.ease, value: app.toast) }
+-        // Above the tab bar and mini player (R23PlayingNextAdded: its bottom edge 180pt up the screen).
++        // Above the tab bar and mini player (R23PlayingNextAdded, R24AlbumOfflineTap: their bottom edge 180pt up the screen).
+         .overlay(alignment: .bottom) {
+             QueueNoticeView().padding(.bottom, 146).animation(Theme.ease, value: app.queueNotice)
+         }
++        .overlay(alignment: .bottom) { ToastView().padding(.bottom, 146).animation(Theme.ease, value: app.toast) }
+         .overlay { OfflineInfo() }
+         .modifier(StatusBarScheme(scheme: app.heroStatusBar && !app.nowPlayingOpen && !app.searchOpen ? .dark : nil))
+         .animation(Theme.ease, value: app.offline)
+diff --git a/src/coral-ios/Coral/App/OfflineLibrary.swift b/src/coral-ios/Coral/App/OfflineLibrary.swift
+index f75c968..7a2f933 100644
+--- a/src/coral-ios/Coral/App/OfflineLibrary.swift
++++ b/src/coral-ios/Coral/App/OfflineLibrary.swift
+@@ -114,14 +114,16 @@ final class OfflineLibrary {
+             let f = s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+             return f.hasPrefix(q) ? 0 : f.contains(q) ? 1 : nil
+         }
+-        func ranked<T>(_ xs: [T], _ name: (T) -> String) -> [T] {
+-            xs.compactMap { x in rank(name(x)).map { (x, $0) } }.sorted { $0.1 < $1.1 }.map(\.0)
++        // Finding 54: as online, an album or track also matches on its artists (ranked after its own name).
++        func ranked<T>(_ xs: [T], _ name: (T) -> String, artists: (T) -> String = { _ in "" }) -> [T] {
++            xs.compactMap { x in (rank(name(x)) ?? rank(artists(x)).map { $0 + 2 }).map { (x, $0) } }
++                .sorted { $0.1 < $1.1 }.map(\.0)
+         }
+         let artists = ranked(app.artists, \.name).map { ArtistRef(id: $0.id, name: $0.name, favorited: false) }
+-        let albums = ranked(app.albums, \.name)
++        let albums = ranked(app.albums, \.name, artists: \.artistLine)
+         var seen = Set<String>()
+         let known = (self.tracks + details.values.flatMap(\.tracks)).filter { seen.insert($0.id).inserted }
+-        let tracks: [Components.Schemas.TrackDto] = ranked(known, \.title).compactMap { t in
++        let tracks: [Components.Schemas.TrackDto] = ranked(known, \.title, artists: { $0.artists.map(\.name).joined(separator: " ") }).compactMap { t in
+             guard let a = app.albumsById[t.album.id] else { return nil }
+             return .init(id: t.id, title: t.title, durationInSeconds: t.durationInSeconds, trackNumber: t.trackNumber,
+                          discNumber: t.discNumber, sortIndex: t.sortIndex, artists: t.artists, album: a, genre: t.genre,
+diff --git a/src/coral-ios/Coral/App/Playlists.swift b/src/coral-ios/Coral/App/Playlists.swift
+index a8e2373..aa2836a 100644
+--- a/src/coral-ios/Coral/App/Playlists.swift
++++ b/src/coral-ios/Coral/App/Playlists.swift
+@@ -16,14 +16,30 @@ final class Playlists {
+     var error: String?
+     @ObservationIgnored weak var app: AppModel?
+ 
++    /// Finding 55: the list as last loaded, for offline (R82PlaylistsOffline).
++    private struct Saved: Codable { var list: [PlaylistSummary]; var favourites: Components.Schemas.FavoritesSummaryDto? }
++    private static var file: URL {
++        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "Offline", directoryHint: .isDirectory)
++        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
++        return d.appending(path: "playlists.json")
++    }
++
++    init() {
++        if let d = try? Data(contentsOf: Self.file), let s = try? JSONDecoder().decode(Saved.self, from: d) {
++            list = s.list; favourites = s.favourites
++        }
++    }
++
+     func load() async {
+-        guard let api = app?.api else { return }
++        // Offline the saved list stands; it reloads when the server is back (AppModel.offline).
++        guard let app, let api = app.api, !app.offline else { return }
+         async let summary = try? api.run { try await $0.favoritesSummary().ok.body.json }
+         do {
+             list = try await api.run { try await $0.getPlaylists().ok.body.json }
+             error = nil
+         } catch { self.error = error.localizedDescription }
+         favourites = await summary ?? favourites
++        if let list, let d = try? JSONEncoder().encode(Saved(list: list, favourites: favourites)) { try? d.write(to: Self.file, options: .atomic) }
+     }
+ 
+     @discardableResult
+@@ -108,7 +124,7 @@ final class Playlists {
+         }
+     }
+ 
+-    func reset() { list = nil; details = [:]; favourites = nil }
++    func reset() { list = nil; details = [:]; favourites = nil; try? FileManager.default.removeItem(at: Self.file) }
+ }
+ 
+ extension Playlist {
+@@ -139,4 +155,6 @@ struct Toast: Equatable, Identifiable {
+     var symbol: String
+     var title: String
+     var detail: String?
++    /// Kept whole after the title, which alone is shortened to fit two lines (R24AlbumOfflineTap: " isn't downloaded").
++    var suffix: String? = nil
+ }
+diff --git a/src/coral-ios/Coral/UI/DownloadsView.swift b/src/coral-ios/Coral/UI/DownloadsView.swift
+index 6560298..645577c 100644
+--- a/src/coral-ios/Coral/UI/DownloadsView.swift
++++ b/src/coral-ios/Coral/UI/DownloadsView.swift
+@@ -165,7 +165,8 @@ struct DownloadCircle: View {
+         let light = scheme == .light
+         let p = item.map { app.downloads.progress($0) }
+         Button {
+-            if item == nil { start() } else { confirm = true }
++            // R82AlbumOffline: a new download needs the server; the circle dims and a tap says why.
++            if item == nil { if !app.explainOfflineDownload() { start() } } else { confirm = true }
+         } label: {
+             ZStack {
+                 if let p, p.complete {
+@@ -186,6 +187,7 @@ struct DownloadCircle: View {
+             .frame(width: 44, height: 44)
+         }
+         .buttonStyle(PressStyle())
++        .opacity(app.offline && item == nil ? 0.4 : 1)
+         .accessibilityLabel(label(p))
+         .confirmationDialog(p?.complete == true ? "Remove \(name) from this iPhone?" : "Stop downloading \(name)?",
+                             isPresented: $confirm, titleVisibility: .visible) {
+diff --git a/src/coral-ios/Coral/UI/HubView.swift b/src/coral-ios/Coral/UI/HubView.swift
+index 4c84373..fae9413 100644
+--- a/src/coral-ios/Coral/UI/HubView.swift
++++ b/src/coral-ios/Coral/UI/HubView.swift
+@@ -203,14 +203,13 @@ struct HomePage: View {
+     @State private var discover: [AlbumRecommendation] = []
+     @State private var discoverFrom: Album?
+     @State private var sample: [Album] = []
+-    @State private var trying = false
+     @Environment(\.colorScheme) private var scheme
+ 
+     var body: some View {
+         LazyVStack(alignment: .leading, spacing: 28) {
+             // R82HomeOffline: offline, Home is as online, with albums that have no files on the phone greyed.
+             if app.albums.isEmpty {
+-                if app.offline { offlineEmpty } else { LibraryStatus() }
++                if app.offline { OfflineEmpty() } else { LibraryStatus() }
+             } else {
+                 VStack(alignment: .leading, spacing: 0) {
+                     // R12HubTabBar: the accent "See all", on the title's baseline.
+@@ -249,28 +248,6 @@ struct HomePage: View {
+         .task(id: app.history.lastAlbum) { await loadDiscover() }
+     }
+ 
+-    /// R63HomeOfflineEmpty: offline before the library has ever loaded on this phone.
+-    private var offlineEmpty: some View {
+-        // R63HomeOfflineEmpty: centred, 32pt from each side, about a third of the way down.
+-        VStack(spacing: 0) {
+-            Text("Nothing downloaded yet").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+-            Text("Coral can’t reach your server. Music you download plays here when you’re offline.")
+-                .font(.subheadline).foregroundStyle(accent.secondary).multilineTextAlignment(.center)
+-                .fixedSize(horizontal: false, vertical: true)
+-                .padding(.top, 8)
+-            Button { Task { trying = true; await app.checkServer(); trying = false } } label: {
+-                Text(trying ? "Trying…" : "Try again").font(.headline).foregroundStyle(Theme.fg)
+-                    .padding(.horizontal, 22).padding(.vertical, 6).frame(minHeight: 44)
+-                    .background(Capsule().fill(scheme == .light ? Color(UIColor(hex: 0x111821, alpha: 0.084)) : Color.white.opacity(0.12)))
+-            }
+-            .buttonStyle(PressStyle()).padding(.top, 20)
+-        }
+-        .frame(maxWidth: .infinity)
+-        // The page already insets 16pt on the left; 16 more each side centres it 32pt in (R63HomeOfflineEmpty).
+-        .padding(.horizontal, 16)
+-        .padding(.top, 140)
+-    }
+-
+     @ViewBuilder private func favourites(_ pool: [LibraryArtist], hideEmpty: Bool = false) -> some View {
+         let favs = pool.filter { app.history.artists[$0.id] != nil }
+             .sorted { app.history.artists[$0.id]! > app.history.artists[$1.id]! }
+@@ -325,15 +302,8 @@ struct LibraryStatus: View {
+     var body: some View {
+         VStack(alignment: .leading, spacing: 14) {
+             if app.offline {
+-                // R82: an offline tab before the library has ever loaded: R63HomeOfflineEmpty, centred as on its board.
+-                VStack(spacing: 8) {
+-                    Text("Nothing downloaded yet").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+-                    Text("Coral can’t reach your server. Music you download plays here when you’re offline.")
+-                        .font(.subheadline).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
+-                        .fixedSize(horizontal: false, vertical: true)
+-                }
+-                .frame(maxWidth: .infinity)
+-                .padding(.horizontal, 16).padding(.top, 140)
++                // R82: an offline tab before the library has ever loaded shows R63HomeOfflineEmpty as drawn.
++                OfflineEmpty()
+             } else if let e = app.libraryError {
+                 Text(e).font(.subheadline).lineSpacing(2).foregroundStyle(Theme.dim)
+                 PillButton(title: "Try again") { Task { await app.loadLibrary() } }.padding(.vertical, -6)
+diff --git a/src/coral-ios/Coral/UI/LibraryPages.swift b/src/coral-ios/Coral/UI/LibraryPages.swift
+index dcf5305..f959452 100644
+--- a/src/coral-ios/Coral/UI/LibraryPages.swift
++++ b/src/coral-ios/Coral/UI/LibraryPages.swift
+@@ -31,7 +31,8 @@ struct AlbumView: View {
+                 // The glow sits under the art (330) and rides up with the panel (R17AlbumSimilar: -120).
+                 OffsetReader(scroll: pageScroll) { y in Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + top + geo.safeAreaInsets.bottom, glowY: max(-120, 330 - y), page: true) }
+                     .ignoresSafeArea()
+-                Cover(url: app.api?.url(album?.artworks?.original), radius: 0)
++                // Finding 56: offline, the medium cover, which cards have cached (or the download kept).
++                Cover(url: app.api?.url(app.offline ? album?.artworks?.medium : album?.artworks?.original), radius: 0)
+                     .frame(width: w, height: w)
+                     .clipped()
+                     .overlay(alignment: .top) { ArtScrim() }
+@@ -124,14 +125,14 @@ struct AlbumView: View {
+                         .padding(.top, -6).padding(.trailing, -10)
+                 }
+                 HStack {
++                    // R82NotDownloaded / R82AlbumOffline: nothing of it to play until the server is back.
+                     PlayShuffle(name: album.name, context: .album(id), play: { start(at: 0) }, shuffle: { start(shuffled: true) })
++                        .disabled(nothingHere).opacity(nothingHere ? 0.4 : 1)
+                     Spacer(minLength: 8)
++                    // R82AlbumOffline: downloading needs the server; the circle dims itself offline.
+                     DownloadCircle(name: album.name, item: app.downloads.item(.album, album.id)) { download(album) }
+                 }
+                 .padding(.top, 16)
+-                // R82NotDownloaded / R82AlbumOffline: nothing of it to play until the server is back.
+-                .disabled(nothingHere)
+-                .opacity(nothingHere ? 0.4 : 1)
+             }
+             if notDownloaded {
+                 NotDownloaded(noun: "album") { reload += 1 }.padding(.top, 20)
+@@ -167,7 +168,9 @@ struct AlbumView: View {
+                         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, i == 0 ? 8 : 22).padding(.bottom, 6)
+                         .accessibilityAddTraits(.isHeader)
+                 }
+-                AlbumTrackRow(track: t, albumArtist: d.album.artistLine, download: app.downloads.item(.album, id)) { start(at: i) }
++                AlbumTrackRow(track: t, albumArtist: d.album.artistLine, download: app.downloads.item(.album, id)) {
++                    if !app.explainGreyed(t) { start(at: i) }
++                }
+             }
+         }
+         .overlay(alignment: .top) { Theme.line.frame(height: 1) }
+@@ -387,6 +390,7 @@ struct ArtistView: View {
+                         HStack {
+                             PlayShuffle(name: name, context: .artist(id), play: { Task { await play(releases, shuffled: false) } },
+                                         shuffle: { Task { await play(releases, shuffled: true) } })
++                                .disabled(!playable).opacity(playable ? 1 : 0.4)
+                             Spacer(minLength: 8)
+                             // R33Artist: the album page's download circle, for everything by the artist.
+                             DownloadCircle(name: name, item: app.downloads.item(.artist, id)) {
+@@ -395,8 +399,6 @@ struct ArtistView: View {
+                             }
+                         }
+                         .padding(.top, 17)
+-                        .disabled(!playable)
+-                        .opacity(playable ? 1 : 0.4)
+                         if offline, releases.isEmpty {
+                             NotDownloaded(noun: "artist") { reload += 1 }.padding(.top, 20)
+                         }
+@@ -411,7 +413,7 @@ struct ArtistView: View {
+                         if !mostPlayed.isEmpty {
+                             PageSectionHeader(title: "Your most played").padding(.top, 32)
+                             ForEach(Array(mostPlayed.prefix(mostPlayedShown).enumerated()), id: \.element.id) { i, t in
+-                                MostPlayedRow(rank: i + 1, track: t) { start(mostPlayed, at: i) }
++                                MostPlayedRow(rank: i + 1, track: t) { if !app.explainGreyed(t) { start(mostPlayed, at: i) } }
+                             }
+                             if mostPlayed.count > mostPlayedShown {
+                                 GlassPill(title: "Show more") { withAnimation(.easeOut(duration: 0.2)) { mostPlayedShown += 5 } }
+@@ -838,6 +840,7 @@ struct TrackMenuItems: View {
+         Button { app.nowPlayingOpen = false; app.addToPlaylist = track } label: { Label("Add to playlist", systemImage: "music.note.list") }
+         if app.downloads.local(track.id) == nil {
+             Button {
++                if app.explainOfflineDownload() { return }
+                 // New downloads = Ask: choose the quality, as for albums and artists.
+                 if let q = app.downloadQuality.query {
+                     app.downloads.download(track: track, artwork: app.artwork(track.album.id), quality: q)
+diff --git a/src/coral-ios/Coral/UI/OfflineViews.swift b/src/coral-ios/Coral/UI/OfflineViews.swift
+index 5f4d80a..d71c96e 100644
+--- a/src/coral-ios/Coral/UI/OfflineViews.swift
++++ b/src/coral-ios/Coral/UI/OfflineViews.swift
+@@ -83,24 +83,28 @@ struct OfflineInfo: View {
+     }
+ }
+ 
+-/// R24AlbumOfflineTap's notice, near the top, gone after three seconds.
++/// R24AlbumOfflineTap's banner: .lg glass, radius 20, 16pt from the sides, its bottom edge 180pt up the screen (above
++/// the mini player and tab bar), gone after three seconds.
+ struct ToastView: View {
+     @Environment(AppModel.self) private var app
+     var body: some View {
+         if let t = app.toast {
+             HStack(spacing: 12) {
+-                Image(systemName: t.symbol).font(.system(size: 18)).foregroundStyle(Theme.dim)
++                Image(systemName: t.symbol).font(.system(size: 22)).foregroundStyle(Theme.fg)
+                 VStack(alignment: .leading, spacing: 1) {
+-                    Text(t.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+-                    if let d = t.detail { Text(d).font(.footnote).foregroundStyle(Theme.dim) }
++                    if let suffix = t.suffix {
++                        FittedTitle(subject: t.title, suffix: suffix)
++                    } else {
++                        Text(t.title).font(.subheadline.weight(.semibold)).lineLimit(1)
++                    }
++                    if let d = t.detail { Text(d).font(.footnote).foregroundStyle(Theme.accessoryDim).lineLimit(t.suffix == nil ? nil : 1) }
+                 }
+                 Spacer(minLength: 0)
+             }
+-            .padding(.horizontal, 16).padding(.vertical, 12)
+-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.regularMaterial))
+-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.edge, lineWidth: 1))
++            .padding(.horizontal, 14).padding(.vertical, 12)
++            .background(LgGlass(shape: RoundedRectangle(cornerRadius: 20, style: .continuous)))
+             .padding(.horizontal, 16)
+-            .transition(.move(edge: .top).combined(with: .opacity))
++            .transition(.move(edge: .bottom).combined(with: .opacity))
+             .task(id: t.id) {
+                 UIAccessibility.post(notification: .announcement, argument: [t.title, t.detail].compactMap { $0 }.joined(separator: ". "))
+                 try? await Task.sleep(for: .seconds(3))
+@@ -162,7 +166,7 @@ struct NotDownloaded: View {
+     var body: some View {
+         VStack(alignment: .leading, spacing: 14) {
+             Text("This \(noun) isn’t downloaded. It opens when Coral can reach \(app.serverHost) again.")
+-                .font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary)
++                .font(.subheadline).foregroundStyle(accent.secondary)
+                 .fixedSize(horizontal: false, vertical: true)
+             HStack(spacing: 8) {
+                 PillButton(title: "Downloads") { app.settingsOpensDownloads = true; app.accountOpen = true }
+@@ -189,3 +193,64 @@ struct Greyed: ViewModifier {
+ extension View {
+     func greyed(_ on: Bool) -> some View { modifier(Greyed(on: on)) }
+ }
++
++/// R63HomeOfflineEmpty: offline before the library has ever loaded (Home, and the tabs, R82). Centred, 32pt from each
++/// side, about a third of the way down; body #C9D0D8 (accessoryDim); Try again asks the server.
++struct OfflineEmpty: View {
++    @Environment(AppModel.self) private var app
++    @Environment(\.colorScheme) private var scheme
++    @State private var trying = false
++    var body: some View {
++        VStack(spacing: 0) {
++            Text("Nothing downloaded yet").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
++            Text("Coral can’t reach your server. Music you download plays here when you’re offline.")
++                .font(.subheadline).foregroundStyle(Theme.accessoryDim).multilineTextAlignment(.center)
++                .fixedSize(horizontal: false, vertical: true)
++                .padding(.top, 8)
++            Button { Task { trying = true; await app.checkServer(); trying = false } } label: {
++                Text(trying ? "Trying…" : "Try again").font(.headline).foregroundStyle(Theme.fg)
++                    .padding(.horizontal, 22).padding(.vertical, 6).frame(minHeight: 44)
++                    .background(Capsule().fill(scheme == .light ? Color(UIColor(hex: 0x111821, alpha: 0.084)) : Color.white.opacity(0.12)))
++            }
++            .buttonStyle(PressStyle()).padding(.top, 20)
++        }
++        .frame(maxWidth: .infinity)
++        // The page already insets 16pt on the left; 16 more each side centres it 32pt in.
++        .padding(.horizontal, 16)
++        .padding(.top, 140)
++    }
++}
++
++/// R24AlbumOfflineTap (ruling): the whole title, "(feat. …)" included, on up to two lines; when title and suffix don't
++/// fit, only the title is shortened with "…", so the suffix (" isn't downloaded") always shows.
++struct FittedTitle: View {
++    let subject: String
++    let suffix: String
++    @State private var width: CGFloat = 0
++
++    var body: some View {
++        Text(fitted).font(.subheadline.weight(.semibold)).lineLimit(2)
++            .fixedSize(horizontal: false, vertical: true)
++            .frame(maxWidth: .infinity, alignment: .leading)
++            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
++    }
++
++    private var fitted: String {
++        let whole = subject + suffix
++        guard width > 0 else { return whole }
++        let font = UIFont.systemFont(ofSize: UIFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)
++        func fits(_ s: String) -> Bool {
++            let h = (s as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
++                                                 options: [.usesLineFragmentOrigin], attributes: [.font: font], context: nil).height
++            return h <= font.lineHeight * 2 + 1
++        }
++        if fits(whole) { return whole }
++        let chars = Array(subject)
++        var lo = 0, hi = chars.count
++        while lo < hi {
++            let mid = (lo + hi + 1) / 2
++            if fits(String(chars[..<mid]).trimmingCharacters(in: .whitespaces) + "…" + suffix) { lo = mid } else { hi = mid - 1 }
++        }
++        return String(chars[..<lo]).trimmingCharacters(in: .whitespaces) + "…" + suffix
++    }
++}
+diff --git a/src/coral-ios/Coral/UI/PlaylistViews.swift b/src/coral-ios/Coral/UI/PlaylistViews.swift
+index 6f0f945..909913d 100644
+--- a/src/coral-ios/Coral/UI/PlaylistViews.swift
++++ b/src/coral-ios/Coral/UI/PlaylistViews.swift
+@@ -37,7 +37,12 @@ struct PlaylistsPage: View {
+ 
+                 Text("Your playlists").font(.title2.weight(.bold)).tracking(-0.3)
+                     .padding(.top, 24).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
+-                Button { app.newPlaylist = NewPlaylistRequest() } label: {
++                Button {
++                    // R82PlaylistsOffline: greyed offline; a tap says why (R24AlbumOfflineTap's banner).
++                    if app.offline {
++                        app.toast = Toast(symbol: "icloud.slash", title: "You’re offline", detail: "You can make playlists when you’re back online.")
++                    } else { app.newPlaylist = NewPlaylistRequest() }
++                } label: {
+                     HStack(spacing: 12) {
+                         Image(systemName: "plus").font(.system(size: 20, weight: .regular))
+                             .frame(width: 48, height: 48)
+@@ -49,6 +54,7 @@ struct PlaylistsPage: View {
+                     .overlay(alignment: .bottom) { if !list.isEmpty { PlaylistsLine.color.frame(height: 0.5) } }
+                 }
+                 .buttonStyle(RowStyle())
++                .greyed(app.offline)
+             }
+             ForEach(list) { p in
+                 row(p, last: p.id == list.last?.id)
+diff --git a/src/coral-ios/Coral/UI/SearchView.swift b/src/coral-ios/Coral/UI/SearchView.swift
+index f596223..03dba3f 100644
+--- a/src/coral-ios/Coral/UI/SearchView.swift
++++ b/src/coral-ios/Coral/UI/SearchView.swift
+@@ -223,6 +223,7 @@ struct SearchView: View {
+         ForEach(songs) { t in
+             SearchSongRow(track: t, last: t.id == songs.last?.id, term: term) {
+                 remember(.song(t))
++                if app.explainGreyed(t) { return }
+                 player.play(tracks: all, at: all.firstIndex { $0.id == t.id } ?? 0, from: "Search")
+             }
+         }
+@@ -512,8 +513,8 @@ private struct SearchSongRow: View {
+             .padding(.trailing, -12)
+             .accessibilityLabel("More options for \(track.title)")
+         }
+-        .greyed(app.greyed(track: track.id))
+-        // R28SearchResults: no line under the section's last row.
++        // R28SearchResults: no line under the section's last row. R82SearchOffline: the line greys with its row.
+         .overlay(alignment: .bottom) { if !last { Hairline() } }
++        .greyed(app.greyed(track: track.id))
+     }
+ }
+diff --git a/src/coral-ios/Coral/UI/Theme.swift b/src/coral-ios/Coral/UI/Theme.swift
+index 2cfc5b5..a420962 100644
+--- a/src/coral-ios/Coral/UI/Theme.swift
++++ b/src/coral-ios/Coral/UI/Theme.swift
+@@ -241,16 +241,17 @@ struct Glass<S: InsettableShape>: ViewModifier {
+ 
+ /// The canvas's neutral ".lg" glass capsule (R17Discography's layout switch): it doesn't take on the Wash's colour.
+ /// Dark: rgba(28,33,40,.42), white .12 ring, .28 top light, .06 bottom light. Light: white .55, ink .08 ring, white .9 top light.
+-struct LgGlass: View {
++struct LgGlass<S: InsettableShape>: View {
++    var shape: S
+     @Environment(\.colorScheme) private var scheme
+     var body: some View {
+         let light = scheme == .light
+         let ink = Color(UIColor(hex: 0x111821))
+-        Capsule().fill(.ultraThinMaterial)
+-            .overlay(Capsule().fill(light ? Color.white.opacity(0.55) : Color(red: 28 / 255, green: 33 / 255, blue: 40 / 255).opacity(0.42)))
+-            .overlay(Capsule().strokeBorder(light ? ink.opacity(0.08) : Color.white.opacity(0.12), lineWidth: 1))
++        shape.fill(.ultraThinMaterial)
++            .overlay(shape.fill(light ? Color.white.opacity(0.55) : Color(red: 28 / 255, green: 33 / 255, blue: 40 / 255).opacity(0.42)))
++            .overlay(shape.strokeBorder(light ? ink.opacity(0.08) : Color.white.opacity(0.12), lineWidth: 1))
+             .overlay {
+-                Capsule().strokeBorder(LinearGradient(stops: [.init(color: .white.opacity(light ? 0.9 : 0.28), location: 0), .init(color: .clear, location: 0.12),
++                shape.strokeBorder(LinearGradient(stops: [.init(color: .white.opacity(light ? 0.9 : 0.28), location: 0), .init(color: .clear, location: 0.12),
+                                                              .init(color: .clear, location: 0.88), .init(color: .white.opacity(light ? 0 : 0.06), location: 1)],
+                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1)
+             }
+@@ -258,6 +259,10 @@ struct LgGlass: View {
+     }
+ }
+ 
++extension LgGlass where S == Capsule {
++    init() { shape = Capsule() }
++}
++
+ extension View {
+     func glass<S: InsettableShape>(_ shape: S) -> some View { modifier(Glass(shape: shape)) }
+     func glass(radius: CGFloat) -> some View { glass(RoundedRectangle(cornerRadius: radius, style: .continuous)) }
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index cf26cf1..c427e91 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -27,6 +27,11 @@ final class CoralUITests: XCTestCase {
+         app.launch()
+     }
+ 
++    /// Measures XCTest's own per-test overhead (launch and teardown) with nothing in between.
++    func testLaunchOnly() {
++        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
++    }
++
+     func shot(_ name: String) {
+         guard let shots else { return }
+         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: shots.appending(path: "\(name).png"))
+@@ -554,6 +559,16 @@ final class CoralUITests: XCTestCase {
+         XCTAssertGreaterThan(menus.count, 1, "offline album hides tracks that aren't downloaded")
+         XCTAssertGreaterThan(greyed.count, 0, "no greyed tracks on the album page")
+         XCTAssertFalse(app.staticTexts["Sonically similar"].exists, "Sonically similar shows offline")
++
++        // R24AlbumOfflineTap: a greyed track says why it doesn't play; so does Download offline.
++        greyed.firstMatch.tap()
++        let notDownloaded = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'n’t downloaded'")).firstMatch
++        XCTAssertTrue(notDownloaded.waitForExistence(timeout: 5), "no banner for a greyed track")
++        shot("r82-banner-track")
++        _ = notDownloaded.waitForNonExistence(timeout: 6)
++        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Download'")).firstMatch.tap()
++        XCTAssertTrue(app.staticTexts["You’re offline"].waitForExistence(timeout: 5), "no banner for Download offline")
++        shot("r82-banner-download")
+     }
+ 
+     /// R19/R26: make a playlist, add a track from an album's track menu, open it, remove the track, delete it.

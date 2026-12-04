@@ -83,24 +83,28 @@ struct OfflineInfo: View {
     }
 }
 
-/// R24AlbumOfflineTap's notice, near the top, gone after three seconds.
+/// R24AlbumOfflineTap's banner: .lg glass, radius 20, 16pt from the sides, its bottom edge 180pt up the screen (above
+/// the mini player and tab bar), gone after three seconds.
 struct ToastView: View {
     @Environment(AppModel.self) private var app
     var body: some View {
         if let t = app.toast {
             HStack(spacing: 12) {
-                Image(systemName: t.symbol).font(.system(size: 18)).foregroundStyle(Theme.dim)
+                Image(systemName: t.symbol).font(.system(size: 22)).foregroundStyle(Theme.fg)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(t.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    if let d = t.detail { Text(d).font(.footnote).foregroundStyle(Theme.dim) }
+                    if let suffix = t.suffix {
+                        FittedTitle(subject: t.title, suffix: suffix)
+                    } else {
+                        Text(t.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    }
+                    if let d = t.detail { Text(d).font(.footnote).foregroundStyle(Theme.accessoryDim).lineLimit(t.suffix == nil ? nil : 1) }
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.regularMaterial))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.edge, lineWidth: 1))
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .background(LgGlass(shape: RoundedRectangle(cornerRadius: 20, style: .continuous)))
             .padding(.horizontal, 16)
-            .transition(.move(edge: .top).combined(with: .opacity))
+            .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: t.id) {
                 UIAccessibility.post(notification: .announcement, argument: [t.title, t.detail].compactMap { $0 }.joined(separator: ". "))
                 try? await Task.sleep(for: .seconds(3))
@@ -162,7 +166,7 @@ struct NotDownloaded: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("This \(noun) isn’t downloaded. It opens when Coral can reach \(app.serverHost) again.")
-                .font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary)
+                .font(.subheadline).foregroundStyle(accent.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 PillButton(title: "Downloads") { app.settingsOpensDownloads = true; app.accountOpen = true }
@@ -188,4 +192,65 @@ struct Greyed: ViewModifier {
 
 extension View {
     func greyed(_ on: Bool) -> some View { modifier(Greyed(on: on)) }
+}
+
+/// R63HomeOfflineEmpty: offline before the library has ever loaded (Home, and the tabs, R82). Centred, 32pt from each
+/// side, about a third of the way down; body #C9D0D8 (accessoryDim); Try again asks the server.
+struct OfflineEmpty: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.colorScheme) private var scheme
+    @State private var trying = false
+    var body: some View {
+        VStack(spacing: 0) {
+            Text("Nothing downloaded yet").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+            Text("Coral can’t reach your server. Music you download plays here when you’re offline.")
+                .font(.subheadline).foregroundStyle(Theme.accessoryDim).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 8)
+            Button { Task { trying = true; await app.checkServer(); trying = false } } label: {
+                Text(trying ? "Trying…" : "Try again").font(.headline).foregroundStyle(Theme.fg)
+                    .padding(.horizontal, 22).padding(.vertical, 6).frame(minHeight: 44)
+                    .background(Capsule().fill(scheme == .light ? Color(UIColor(hex: 0x111821, alpha: 0.084)) : Color.white.opacity(0.12)))
+            }
+            .buttonStyle(PressStyle()).padding(.top, 20)
+        }
+        .frame(maxWidth: .infinity)
+        // The page already insets 16pt on the left; 16 more each side centres it 32pt in.
+        .padding(.horizontal, 16)
+        .padding(.top, 140)
+    }
+}
+
+/// R24AlbumOfflineTap (ruling): the whole title, "(feat. …)" included, on up to two lines; when title and suffix don't
+/// fit, only the title is shortened with "…", so the suffix (" isn't downloaded") always shows.
+struct FittedTitle: View {
+    let subject: String
+    let suffix: String
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        Text(fitted).font(.subheadline.weight(.semibold)).lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    private var fitted: String {
+        let whole = subject + suffix
+        guard width > 0 else { return whole }
+        let font = UIFont.systemFont(ofSize: UIFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)
+        func fits(_ s: String) -> Bool {
+            let h = (s as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                                                 options: [.usesLineFragmentOrigin], attributes: [.font: font], context: nil).height
+            return h <= font.lineHeight * 2 + 1
+        }
+        if fits(whole) { return whole }
+        let chars = Array(subject)
+        var lo = 0, hi = chars.count
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2
+            if fits(String(chars[..<mid]).trimmingCharacters(in: .whitespaces) + "…" + suffix) { lo = mid } else { hi = mid - 1 }
+        }
+        return String(chars[..<lo]).trimmingCharacters(in: .whitespaces) + "…" + suffix
+    }
 }

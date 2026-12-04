@@ -31,7 +31,8 @@ struct AlbumView: View {
                 // The glow sits under the art (330) and rides up with the panel (R17AlbumSimilar: -120).
                 OffsetReader(scroll: pageScroll) { y in Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + top + geo.safeAreaInsets.bottom, glowY: max(-120, 330 - y), page: true) }
                     .ignoresSafeArea()
-                Cover(url: app.api?.url(album?.artworks?.original), radius: 0)
+                // Finding 56: offline, the medium cover, which cards have cached (or the download kept).
+                Cover(url: app.api?.url(app.offline ? album?.artworks?.medium : album?.artworks?.original), radius: 0)
                     .frame(width: w, height: w)
                     .clipped()
                     .overlay(alignment: .top) { ArtScrim() }
@@ -124,14 +125,14 @@ struct AlbumView: View {
                         .padding(.top, -6).padding(.trailing, -10)
                 }
                 HStack {
+                    // R82NotDownloaded / R82AlbumOffline: nothing of it to play until the server is back.
                     PlayShuffle(name: album.name, context: .album(id), play: { start(at: 0) }, shuffle: { start(shuffled: true) })
+                        .disabled(nothingHere).opacity(nothingHere ? 0.4 : 1)
                     Spacer(minLength: 8)
+                    // R82AlbumOffline: downloading needs the server; the circle dims itself offline.
                     DownloadCircle(name: album.name, item: app.downloads.item(.album, album.id)) { download(album) }
                 }
                 .padding(.top, 16)
-                // R82NotDownloaded / R82AlbumOffline: nothing of it to play until the server is back.
-                .disabled(nothingHere)
-                .opacity(nothingHere ? 0.4 : 1)
             }
             if notDownloaded {
                 NotDownloaded(noun: "album") { reload += 1 }.padding(.top, 20)
@@ -167,7 +168,9 @@ struct AlbumView: View {
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, i == 0 ? 8 : 22).padding(.bottom, 6)
                         .accessibilityAddTraits(.isHeader)
                 }
-                AlbumTrackRow(track: t, albumArtist: d.album.artistLine, download: app.downloads.item(.album, id)) { start(at: i) }
+                AlbumTrackRow(track: t, albumArtist: d.album.artistLine, download: app.downloads.item(.album, id)) {
+                    if !app.explainGreyed(t) { start(at: i) }
+                }
             }
         }
         .overlay(alignment: .top) { Theme.line.frame(height: 1) }
@@ -387,6 +390,7 @@ struct ArtistView: View {
                         HStack {
                             PlayShuffle(name: name, context: .artist(id), play: { Task { await play(releases, shuffled: false) } },
                                         shuffle: { Task { await play(releases, shuffled: true) } })
+                                .disabled(!playable).opacity(playable ? 1 : 0.4)
                             Spacer(minLength: 8)
                             // R33Artist: the album page's download circle, for everything by the artist.
                             DownloadCircle(name: name, item: app.downloads.item(.artist, id)) {
@@ -395,8 +399,6 @@ struct ArtistView: View {
                             }
                         }
                         .padding(.top, 17)
-                        .disabled(!playable)
-                        .opacity(playable ? 1 : 0.4)
                         if offline, releases.isEmpty {
                             NotDownloaded(noun: "artist") { reload += 1 }.padding(.top, 20)
                         }
@@ -411,7 +413,7 @@ struct ArtistView: View {
                         if !mostPlayed.isEmpty {
                             PageSectionHeader(title: "Your most played").padding(.top, 32)
                             ForEach(Array(mostPlayed.prefix(mostPlayedShown).enumerated()), id: \.element.id) { i, t in
-                                MostPlayedRow(rank: i + 1, track: t) { start(mostPlayed, at: i) }
+                                MostPlayedRow(rank: i + 1, track: t) { if !app.explainGreyed(t) { start(mostPlayed, at: i) } }
                             }
                             if mostPlayed.count > mostPlayedShown {
                                 GlassPill(title: "Show more") { withAnimation(.easeOut(duration: 0.2)) { mostPlayedShown += 5 } }
@@ -838,6 +840,7 @@ struct TrackMenuItems: View {
         Button { app.nowPlayingOpen = false; app.addToPlaylist = track } label: { Label("Add to playlist", systemImage: "music.note.list") }
         if app.downloads.local(track.id) == nil {
             Button {
+                if app.explainOfflineDownload() { return }
                 // New downloads = Ask: choose the quality, as for albums and artists.
                 if let q = app.downloadQuality.query {
                     app.downloads.download(track: track, artwork: app.artwork(track.album.id), quality: q)

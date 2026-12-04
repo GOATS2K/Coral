@@ -514,9 +514,11 @@ public class Snapshots
 
         // The iPhone takes over at this track's position.
         var position = (int)(player.Position * 1000);
+        var context = Player.Hub(player.Context);
         hub.Events!.Stop();
         hub.Events!.DevicesChanged(Devices(phone));
-        hub.Events!.StateChanged(FakeHubData.State(2, phone, player.Current?.Id, true, position));
+        // From this album, as the iPhone reports it: the album's rows and pill show it playing.
+        hub.Events!.StateChanged(FakeHubData.State(2, phone, player.Current?.Id, true, position, context: context));
         await Pump(TimeSpan.FromSeconds(1.5));
         Assert.True(shell.PlayOn.IsElsewhere);
         Snap(window, $"{t}-81-playing-on-iphone");

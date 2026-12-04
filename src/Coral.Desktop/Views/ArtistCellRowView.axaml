@@ -1,0 +1,30 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:v="using:Coral.Desktop.Views"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.ArtistCellRowView"
+             x:DataType="vm:ArtistCellRow">
+  <!-- Four 64px Artists cells: 48px person tile r6, name 17/400, "N albums" 13. -->
+  <ItemsControl ItemsSource="{Binding Cells}" Margin="-12,0,-12,4">
+    <ItemsControl.ItemsPanel>
+      <ItemsPanelTemplate><UniformGrid Rows="1" Columns="4" /></ItemsPanelTemplate>
+    </ItemsControl.ItemsPanel>
+    <ItemsControl.ItemTemplate>
+      <DataTemplate DataType="vm:ArtistCellViewModel">
+        <Button Classes="plain cell" Command="{Binding OpenCommand}" c:Offline.Target="{Binding Target}" Margin="0,0,24,0">
+          <DockPanel>
+            <Border DockPanel.Dock="Left" Width="48" Height="48" CornerRadius="6" Background="{DynamicResource Tile}" Margin="0,0,14,0">
+              <c:Icon Data="{x:Static t:Icons.Person}" Size="22" StrokeWidth="1.5" Foreground="{DynamicResource Secondary}" />
+            </Border>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="{Binding Name}" FontSize="17" LineHeight="22" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="t13 dim" Text="{Binding Albums}" IsVisible="{Binding HasAlbums}" />
+            </StackPanel>
+          </DockPanel>
+        </Button>
+      </DataTemplate>
+    </ItemsControl.ItemTemplate>
+  </ItemsControl>
+</UserControl>

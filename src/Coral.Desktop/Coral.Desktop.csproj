@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>WinExe</OutputType>
+		<TargetFramework>net9.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+		<ApplicationManifest>app.manifest</ApplicationManifest>
+		<AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+		<AssemblyName>Coral.Desktop</AssemblyName>
+		<RootNamespace>Coral.Desktop</RootNamespace>
+		<!-- macOS, Windows and Linux: dotnet publish -r osx-arm64 | osx-x64 | win-x64 | win-arm64 | linux-x64 | linux-arm64 -->
+		<RuntimeIdentifiers>osx-arm64;osx-x64;win-x64;win-arm64;linux-x64;linux-arm64</RuntimeIdentifiers>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<AvaloniaResource Include="Assets\**" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Avalonia" Version="11.3.23" />
+		<PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
+		<PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
+		<PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.23" />
+		<PackageReference Include="Avalonia.Diagnostics" Version="11.3.23" Condition="'$(Configuration)' == 'Debug'" />
+		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+		<PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="9.0.23" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="Coral.Desktop.Tests" />
+	</ItemGroup>
+
+</Project>

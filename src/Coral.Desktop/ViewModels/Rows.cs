@@ -1,0 +1,66 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Coral.Desktop.Api;
+
+namespace Coral.Desktop.ViewModels;
+
+/// <summary>A card in a card row: an album, a playlist (2×2 mosaic) or an artist.</summary>
+public sealed partial class CardViewModel(string title, string subtitle, Uri? cover, IReadOnlyList<Uri>? mosaic, Action open)
+{
+    public string Title { get; } = title;
+    public string Subtitle { get; } = subtitle;
+    public Uri? Cover { get; } = cover;
+    public IReadOnlyList<Uri>? Mosaic { get; } = mosaic;
+    public bool IsPerson { get; init; }
+    /// <summary>Album cards: " · 2024" after the artist; the artist truncates, the year stays whole.</summary>
+    public string? Year { get; init; }
+    public bool HasYear => Year is not null;
+    /// <summary>What its ··· and right-click menu is about (W4); null has no menu.</summary>
+    public MenuTarget? Target { get; init; }
+
+    [RelayCommand]
+    private void Open() => open();
+}
+
+/// <summary>A 52px track row. <see cref="IsPlaying"/> follows the player.</summary>
+public sealed partial class TrackRowViewModel : ObservableObject
+{
+    private readonly Action _play;
+
+    public TrackRowViewModel(SimpleTrackDto track, int index, string? subtitle, Uri? cover, Action play)
+    {
+        Track = track;
+        Index = index;
+        Subtitle = subtitle;
+        Cover = cover;
+        _play = play;
+    }
+
+    public SimpleTrackDto Track { get; }
+    /// <summary>Position in its list (0-based); the number column shows Index + 1 or the track number.</summary>
+    public int Index { get; }
+    public string Number { get; init; } = "";
+    public string Title => Track.Title;
+    public string? Subtitle { get; }
+    public bool HasSubtitle => !string.IsNullOrEmpty(Subtitle);
+    public Uri? Cover { get; }
+    public bool HasCover => Cover is not null;
+    public string Duration => ModelExtensions.Time(Track.DurationInSeconds);
+    /// <summary>The queue entry this row stands for (Queue page and Up next only).</summary>
+    public Guid? QueueId { get; init; }
+    /// <summary>Playlist page rows: the playlist and the entry (W4 Remove from playlist).</summary>
+    public Guid? PlaylistId { get; init; }
+    public Guid? PlaylistTrackId { get; init; }
+
+    public TrackTarget Target => new(Track, QueueId, PlaylistId, PlaylistTrackId);
+
+    [ObservableProperty] private bool _isPlaying;
+
+    /// <summary>Offline, a track that isn't downloaded says so instead of playing (shared offline rulings).</summary>
+    [RelayCommand]
+    private void Play()
+    {
+        if (Services.DownloadStore.Current is { } store && store.Missing(Target)) DownloadMarks.Blocked?.Invoke(Target);
+        else _play();
+    }
+}

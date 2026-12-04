@@ -1,0 +1,102 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:s="using:Coral.Desktop.Services"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.SettingsView"
+             x:DataType="vm:SettingsPageViewModel">
+  <!-- W5 Settings: Account and Sessions; Server (admins); App (Appearance, Streaming quality); Sign out. -->
+  <StackPanel Classes="settings">
+    <TextBlock Classes="h1" Text="Settings" Margin="0,0,0,24" />
+
+    <Border Classes="setCard">
+      <StackPanel>
+        <Button Classes="plain setRow" Height="76" Command="{Binding OpenAccountCommand}">
+          <DockPanel>
+            <Border DockPanel.Dock="Left" Width="52" Height="52" CornerRadius="26" Background="{DynamicResource AvatarFill}" Margin="0,0,14,0">
+              <TextBlock Text="{Binding Initial}" Foreground="{DynamicResource AvatarText}" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="18" Foreground="{DynamicResource Secondary}" />
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="{Binding Username}" FontSize="17" FontWeight="SemiBold" />
+              <TextBlock Classes="t13 dim" Text="{Binding AccountLine}" />
+            </StackPanel>
+          </DockPanel>
+        </Button>
+        <Border Classes="setRule" />
+        <Button Classes="plain setRow" Command="{Binding OpenSessionsCommand}">
+          <DockPanel>
+            <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Devices}" />
+            <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="18" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
+            <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding Sessions}" />
+            <TextBlock Text="Sessions" VerticalAlignment="Center" />
+          </DockPanel>
+        </Button>
+      </StackPanel>
+    </Border>
+
+    <StackPanel IsVisible="{Binding IsAdmin}">
+      <TextBlock Classes="setHeader" Text="Server" />
+      <Border Classes="setCard">
+        <StackPanel>
+          <Button Classes="plain setRow" Command="{Binding OpenFoldersCommand}">
+            <DockPanel>
+              <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Folder}" />
+              <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="18" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
+              <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding Folders}" />
+              <TextBlock Text="Music folders" VerticalAlignment="Center" />
+            </DockPanel>
+          </Button>
+          <Border Classes="setRule inset" />
+          <Button Classes="plain setRow" Command="{Binding OpenAnalysisCommand}">
+            <DockPanel>
+              <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Waveform}" />
+              <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="18" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
+              <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding Analysis}" />
+              <TextBlock Text="Sound analysis" VerticalAlignment="Center" />
+            </DockPanel>
+          </Button>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+
+    <TextBlock Classes="setHeader" Text="App" />
+    <Border Classes="setCard">
+      <StackPanel>
+        <Border Classes="setRow">
+          <DockPanel>
+            <Panel DockPanel.Dock="Left" Margin="0,0,14,0">
+              <c:Icon Data="{x:Static t:Icons.Appearance}" Size="22" Foreground="{DynamicResource Secondary}" />
+              <c:Icon Data="{x:Static t:Icons.AppearanceHalf}" Size="22" Filled="True" Foreground="{DynamicResource Secondary}" />
+            </Panel>
+            <Border DockPanel.Dock="Right" CornerRadius="17" Padding="2" Background="{DynamicResource Pill}" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Classes="plain appearance" Content="Match system" Command="{Binding SetAppearanceCommand}" CommandParameter="{x:Static s:Appearance.System}"
+                        Classes.on="{Binding Appearance, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static s:Appearance.System}}" />
+                <Button Classes="plain appearance" Content="Light" Command="{Binding SetAppearanceCommand}" CommandParameter="{x:Static s:Appearance.Light}"
+                        Classes.on="{Binding Appearance, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static s:Appearance.Light}}" />
+                <Button Classes="plain appearance" Content="Dark" Command="{Binding SetAppearanceCommand}" CommandParameter="{x:Static s:Appearance.Dark}"
+                        Classes.on="{Binding Appearance, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static s:Appearance.Dark}}" />
+              </StackPanel>
+            </Border>
+            <TextBlock Text="Appearance" VerticalAlignment="Center" />
+          </DockPanel>
+        </Border>
+        <Border Classes="setRule inset" />
+        <Button Name="QualityButton" Classes="plain setRow" Click="OnQuality">
+          <DockPanel>
+            <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Note}" />
+            <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.ChevronDown}" Size="14" StrokeWidth="2" Foreground="{DynamicResource Secondary}" Margin="6,0,0,0" />
+            <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding Quality}" />
+            <TextBlock Text="Streaming quality" VerticalAlignment="Center" />
+          </DockPanel>
+        </Button>
+      </StackPanel>
+    </Border>
+
+    <Border Classes="setCard">
+      <Button Classes="plain setRow center" Content="Sign out" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).SignOutHereCommand}" />
+    </Border>
+  </StackPanel>
+</UserControl>

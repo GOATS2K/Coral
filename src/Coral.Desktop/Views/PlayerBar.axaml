@@ -1,0 +1,147 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             xmlns:pb="using:Coral.Desktop.Playback"
+             x:Class="Coral.Desktop.Views.PlayerBar"
+             x:DataType="vm:ShellViewModel">
+  <!-- 88px, glass with a top hairline. Left 300 / centre 520 / right 300. -->
+  <Border Background="{DynamicResource Glass}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0" Padding="16,0">
+    <Grid ColumnDefinitions="300,*,520,*,300" DataContext="{Binding NowPlaying}" x:DataType="vm:NowPlayingViewModel">
+      <!-- Track: 56px art r6, title 15/600, artist 13 link, heart. -->
+      <DockPanel Grid.Column="0" IsVisible="{Binding HasTrack}" VerticalAlignment="Center" Classes="menuSource" Background="Transparent">
+        <c:Cover DockPanel.Dock="Left" Width="56" Height="56" Radius="6" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" />
+        <Button DockPanel.Dock="Right" Classes="plain ib dim" Classes.on="{Binding Favorited}" Command="{Binding ToggleFavoriteCommand}"
+                ToolTip.Tip="Add to favourites">
+          <Panel>
+            <c:Icon Data="{x:Static t:Icons.Heart}" Size="18" IsVisible="{Binding !Favorited}" />
+            <c:Icon Data="{x:Static t:Icons.Heart}" Filled="True" Size="18" IsVisible="{Binding Favorited}" />
+          </Panel>
+        </Button>
+        <StackPanel Margin="12,0,4,0" VerticalAlignment="Center">
+          <TextBlock Classes="t15 b" Text="{Binding Title}" />
+          <Panel IsVisible="{Binding !HasError}">
+            <TextBlock Classes="t13 dim link" Text="{Binding Artist}" Name="ArtistLink"
+                       IsVisible="{Binding !$parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn.IsElsewhere}" />
+            <!-- W8: while another device plays, its glyph and name in accent, 13/600. -->
+            <StackPanel Orientation="Horizontal" Spacing="6" DataContext="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn}"
+                        x:DataType="pb:RemoteControl" IsVisible="{Binding IsElsewhere}">
+              <c:Icon Data="{Binding PlayingGlyph}" Size="14" StrokeWidth="2" Foreground="{DynamicResource Now.AccentText}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding PlayingOn.Name, FallbackValue=''}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Now.AccentText}"
+                         TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            </StackPanel>
+          </Panel>
+          <TextBlock Classes="t13" Text="{Binding Error}" Foreground="{DynamicResource Error}" IsVisible="{Binding HasError}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </DockPanel>
+
+      <!-- Controls and seek bar. -->
+      <StackPanel Grid.Column="2" Spacing="6" VerticalAlignment="Center" IsEnabled="{Binding HasTrack}">
+        <StackPanel Orientation="Horizontal" Spacing="20" HorizontalAlignment="Center">
+          <Button Classes="plain ib dim" Classes.on="{Binding Shuffle}" Command="{Binding ToggleShuffleCommand}" ToolTip.Tip="Shuffle">
+            <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="20" />
+          </Button>
+          <Button Classes="plain ib" Command="{Binding PreviousCommand}" ToolTip.Tip="Previous track">
+            <c:Icon Data="{x:Static t:Icons.Previous}" Size="20" />
+          </Button>
+          <Button Classes="plain" Width="40" Height="40" CornerRadius="20" HorizontalContentAlignment="Center"
+                  Background="{DynamicResource Now.AccentFill}" Foreground="{DynamicResource OnAccent}" Command="{Binding ToggleCommand}"
+                  ToolTip.Tip="{Binding IsPlaying, Converter={x:Static c:Converters.PlayPauseLabel}}">
+            <Panel>
+              <c:Icon Data="{x:Static t:Icons.Pause}" Size="18" IsVisible="{Binding IsPlaying}" />
+              <c:Icon Data="{x:Static t:Icons.Play}" Size="18" IsVisible="{Binding !IsPlaying}" />
+            </Panel>
+          </Button>
+          <Button Classes="plain ib" Command="{Binding NextCommand}" ToolTip.Tip="Next track">
+            <c:Icon Data="{x:Static t:Icons.Next}" Size="20" />
+          </Button>
+          <Button Classes="plain ib dim" Classes.on="{Binding RepeatOn}" Command="{Binding CycleRepeatCommand}" ToolTip.Tip="Repeat">
+            <Panel>
+              <c:Icon Data="{x:Static t:Icons.Repeat}" Size="20" />
+              <TextBlock Text="1" FontSize="9" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding RepeatOne}" />
+            </Panel>
+          </Button>
+        </StackPanel>
+        <Grid ColumnDefinitions="36,*,36" ColumnSpacing="10">
+          <TextBlock Grid.Column="0" Classes="num dim" FontSize="12" Text="{Binding Elapsed}" TextAlignment="Right" />
+          <c:Bar Grid.Column="1" Height="12" Value="{Binding Progress}" Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Now.AccentFill}" />
+          <TextBlock Grid.Column="2" Classes="num dim" FontSize="12" Text="{Binding Remaining}" />
+        </Grid>
+      </StackPanel>
+
+      <!-- Up next toggle, volume, mini player. -->
+      <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+        <!-- W8 Play on: a 36px icon button; while another device plays, a pill with its glyph and name in accent. -->
+        <Panel DataContext="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn}" x:DataType="pb:RemoteControl"
+               VerticalAlignment="Center">
+          <Button Name="PlayOnButton" Classes="plain" Classes.ib="{Binding !IsElsewhere}" Classes.dim="{Binding !IsElsewhere}"
+                  Classes.playOnPill="{Binding IsElsewhere}" ToolTip.Tip="Play on" AutomationProperties.Name="{Binding Label}">
+            <Panel>
+              <c:Icon Data="{x:Static t:Icons.PlayOn}" Size="20" IsVisible="{Binding !IsElsewhere}" />
+              <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsElsewhere}">
+                <c:Icon Data="{Binding PlayingGlyph}" Size="16" StrokeWidth="2" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding PlayingOn.Name, FallbackValue=''}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Panel>
+            <Button.Flyout>
+              <Flyout Placement="TopEdgeAlignedRight" FlyoutPresenterClasses="coral">
+                <!-- The W4 menu surface, 280px, right edges aligned, 8px above the player bar (the button sits 26px
+                     below the bar's top edge; the left and top margins are shadow room). -->
+                <Border Name="PlayOnMenu" Classes="menuPanel" Background="{DynamicResource MenuBg}" Padding="6" Margin="24,40,0,34" Width="280">
+                  <StackPanel>
+                    <ItemsControl ItemsSource="{Binding Rows}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="pb:DeviceRow">
+                          <StackPanel>
+                            <Button Classes="plain deviceRow" Classes.active="{Binding IsActive}" IsEnabled="{Binding IsEnabled}"
+                                    Command="{Binding $parent[ItemsControl].((pb:RemoteControl)DataContext).PickCommand}" CommandParameter="{Binding}"
+                                    AutomationProperties.Name="{Binding Name}">
+                              <DockPanel>
+                                <c:Icon DockPanel.Dock="Left" Classes="glyph" Data="{Binding Glyph}" Size="22" Margin="0,0,12,0" VerticalAlignment="Center" />
+                                <Panel DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center">
+                                  <c:Icon Data="{x:Static t:Icons.Check}" Size="18" StrokeWidth="2.2" IsVisible="{Binding ShowsCheck}" />
+                                  <Path Classes="spinner" Width="16" Height="16" Stretch="Uniform" Data="M11,1.25 A9.75,9.75 0 0 1 20.75,11"
+                                        Stroke="{DynamicResource Secondary}" StrokeThickness="2" StrokeLineCap="Round" IsVisible="{Binding IsConnecting}" />
+                                  <TextBlock Text="Offline" FontSize="13" Foreground="{DynamicResource Secondary}" IsVisible="{Binding IsOffline}" />
+                                </Panel>
+                                <TextBlock Text="{Binding Name}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                              </DockPanel>
+                            </Button>
+                            <!-- The active device's volume (SetVolume when it's another device). -->
+                            <DockPanel Height="32" Margin="44,0,12,4" IsVisible="{Binding ShowsVolume}">
+                              <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Volume}" Size="16" Margin="0,0,10,0" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center" />
+                              <c:Bar Height="12" VerticalAlignment="Center" Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Text}"
+                                     Value="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).NowPlaying.Volume, Converter={x:Static c:Converters.Percent}}" />
+                            </DockPanel>
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="Open Coral on another device to play there." FontSize="13" Foreground="{DynamicResource Secondary}"
+                               TextWrapping="Wrap" Margin="44,0,10,8" IsVisible="{Binding NoOtherDevices}" />
+                  </StackPanel>
+                </Border>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+        </Panel>
+        <Button Name="UpNextButton" Classes="plain ib dim" ToolTip.Tip="Up next" IsEnabled="{Binding HasTrack}">
+          <c:Icon Data="{x:Static t:Icons.UpNext}" Size="20" />
+        </Button>
+        <Button Classes="plain ib dim" ToolTip.Tip="Volume" Name="MuteButton" IsVisible="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn.ShowsVolume}">
+          <c:Icon Data="{x:Static t:Icons.Volume}" Size="20" />
+        </Button>
+        <c:Bar Width="96" Height="12" Margin="0,0,8,0" Value="{Binding Volume, Converter={x:Static c:Converters.Percent}}"
+               IsVisible="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn.ShowsVolume}"
+               Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Text}" VerticalAlignment="Center" />
+        <Button Name="MiniButton" Classes="plain ib dim" ToolTip.Tip="Open mini player" IsEnabled="{Binding HasTrack}">
+          <Panel>
+            <c:Icon Data="{x:Static t:Icons.MiniPlayer}" Size="20" />
+            <c:Icon Data="{x:Static t:Icons.MiniPlayerFill}" Size="20" />
+          </Panel>
+        </Button>
+      </StackPanel>
+    </Grid>
+  </Border>
+</UserControl>

@@ -1,0 +1,64 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             x:Class="Coral.Desktop.Views.PageStateView"
+             x:DataType="vm:PageViewModel">
+  <!-- W6: a page still loading after 300ms (spinner or skeleton), or one that couldn't load (message + Try again). -->
+  <Panel Margin="32,0,32,24">
+    <StackPanel IsVisible="{Binding !ShowSkeleton}" HorizontalAlignment="Left">
+      <TextBlock Classes="h1" Text="{Binding Heading}" Margin="0,0,0,24" IsVisible="{Binding Heading, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding ShowSpinner}">
+        <Panel Width="22" Height="22">
+          <Ellipse Stroke="{DynamicResource Hairline}" StrokeThickness="2.5" />
+          <Path Classes="spinner" Width="22" Height="22" Data="M11,1.25 A9.75,9.75 0 0 1 20.75,11" Stroke="{DynamicResource Secondary}" StrokeThickness="2.5" StrokeLineCap="Round" />
+        </Panel>
+        <TextBlock Text="{Binding LoadingText}" FontSize="15" Foreground="{DynamicResource Page.Secondary}" VerticalAlignment="Center" />
+      </StackPanel>
+      <StackPanel Spacing="16" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <TextBlock Text="{Binding Error}" FontSize="15" Foreground="{DynamicResource Page.Secondary}" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left" />
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <Button Classes="plain dlgButton" Content="Downloads" Command="{Binding OpenDownloadsCommand}" IsVisible="{Binding ShowDownloadsButton}" />
+          <Button Classes="plain dlgButton" HorizontalAlignment="Left" Command="{Binding TryAgainCommand}">
+            <Panel>
+              <TextBlock Text="Try again" IsVisible="{Binding !Retrying}" />
+              <TextBlock Text="Trying…" IsVisible="{Binding Retrying}" />
+            </Panel>
+          </Button>
+        </StackPanel>
+      </StackPanel>
+    </StackPanel>
+
+    <!-- Album, artist, playlist: the header (232px art, title, details, two pills) and 8 row bars; no shimmer. -->
+    <StackPanel IsVisible="{Binding ShowSkeleton}" Margin="0,8,0,0">
+      <StackPanel.Styles>
+        <Style Selector="Border.bone">
+          <Setter Property="Background" Value="{DynamicResource Skeleton}" />
+          <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
+      </StackPanel.Styles>
+      <DockPanel Height="232" Margin="0,0,0,40">
+        <Border Classes="bone" DockPanel.Dock="Left" Width="232" Height="232" CornerRadius="8" Margin="0,0,32,0" />
+        <StackPanel VerticalAlignment="Bottom">
+          <Border Classes="bone" Width="420" Height="44" CornerRadius="10" Margin="0,0,0,12" />
+          <Border Classes="bone" Width="160" Height="18" CornerRadius="9" Margin="0,0,0,12" />
+          <Border Classes="bone" Width="240" Height="14" CornerRadius="7" Margin="0,0,0,24" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <Border Classes="bone" Width="104" Height="40" CornerRadius="20" />
+            <Border Classes="bone" Width="118" Height="40" CornerRadius="20" />
+          </StackPanel>
+        </StackPanel>
+      </DockPanel>
+      <ItemsControl ItemsSource="{x:Static vm:PageSkeleton.Rows}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="x:Double">
+            <DockPanel Height="52">
+              <Border Classes="bone" DockPanel.Dock="Left" Width="24" Height="13" CornerRadius="6.5" Margin="0,0,16,0" />
+              <Border Classes="bone" DockPanel.Dock="Right" Width="36" Height="13" CornerRadius="6.5" />
+              <Border Classes="bone" Width="{Binding}" Height="13" CornerRadius="6.5" />
+            </DockPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </Panel>
+</UserControl>

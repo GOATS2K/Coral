@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:v="using:Coral.Desktop.Views"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.AlbumsView"
+             x:DataType="vm:AlbumsPageViewModel">
+  <!-- W3 Albums: h1, then the 6-column card grid (row gap 28) or the R32 list. -->
+  <StackPanel Margin="32,0,32,24">
+    <TextBlock Classes="h1" Text="Albums" Margin="0,0,0,20" />
+    <ItemsControl ItemsSource="{Binding GridRows}" IsVisible="{Binding !ListView}">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:CardGridRow"><v:CardGridRowView /></DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <ItemsControl ItemsSource="{Binding ListRows}" IsVisible="{Binding ListView}" Margin="-12,0">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:ListRowViewModel"><v:ListRowView /></DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <!-- Downloaded only hid everything. -->
+    <v:FilterEmptyView />
+  </StackPanel>
+</UserControl>

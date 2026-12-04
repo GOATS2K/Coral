@@ -1,0 +1,684 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Coral.Desktop.Api;
+using Coral.Desktop.Playback;
+
+namespace Coral.Desktop.ViewModels;
+
+/// <summary>A titled card row ("Recently added", "Releases"...), hidden when empty.</summary>
+public sealed partial class CardSection(string title, IReadOnlyList<CardViewModel> cards, string? seeAll = null, Action? openAll = null, string? emptyLine = null)
+{
+    public string Title { get; } = title;
+    /// <summary>W7: recommendations hide offline (Sonically similar, More like this).</summary>
+    public bool ServerOnly { get; init; }
+    /// <summary>W6: a section waiting on plays keeps its header and says so in one line.</summary>
+    public string? EmptyLine { get; } = cards.Count == 0 ? emptyLine : null;
+    public IReadOnlyList<CardViewModel> Cards { get; } = cards;
+    public string? SeeAll { get; } = seeAll;
+    /// <summary>"See all" shows only where there's a page to go to.</summary>
+    public bool HasSeeAll => SeeAll is not null && openAll is not null;
+
+    [RelayCommand]
+    private void OpenAll() => openAll?.Invoke();
+}
+
+// MARK: Home
+
+/// <summary>W1 Home: Recently added, Most played, New to you, Playlists. Empty sections are hidden.</summary>
+public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewModel(shell)
+{
+    public override string Heading => "Home";
+    public override string? LoadingText => "Loading your library…";
+    public override NavSection Section => NavSection.Home;
+    public ObservableCollection<CardSection> Sections { get; } = [];
+
+    /// <summary>W6 (R27): the server has no music yet.</summary>
+    [ObservableProperty] private bool _noMusic;
+    [ObservableProperty] private bool _isAdmin;
+
+    protected override async Task Load()
+    {
+        Sections.Clear();
+        var recent = Api.RecentlyAddedAlbums();
+        var most = Api.MostPlayedAlbums(6);
+        var forYou = Api.AlbumRecommendations(12);
+        var playlists = Api.Playlists();
+        var me = Api.Me();
+        await Task.WhenAll(recent, most, forYou, playlists, me);
+        var recentAlbums = recent.Result;
+        IsAdmin = me.Result.Role == UserRole.Admin;
+        NoMusic = recentAlbums.Count == 0;
+        if (NoMusic) return;
+        Add("Recently added", recentAlbums.Take(6).Select(a => Shell.AlbumCard(a)), "See all", () => Shell.GoAlbumsCommand.Execute(null));
+        Add("Most played", most.Result.Take(6).Select(a => Shell.AlbumCard(a)));
+        var newToYou = forYou.Result.Select(r => r.Album).Where(a => recentAlbums.All(x => x.Id != a.Id)).Take(6).ToList();
+        Sections.Add(new CardSection("New to you", newToYou.Select(a => Shell.AlbumCard(a)).ToList(),
+            emptyLine: "Play a few albums and music you haven’t heard yet that sounds like them will show up here."));
+        Add("Playlists", playlists.Result.Take(6).Select(p =>
+            new CardViewModel(p.Name, ModelExtensions.Count(p.TrackCount, "track"), null, Shell.Mosaic(p.Artworks), () => Shell.OpenPlaylist(p.Id, p.Name))),
+            "See all", () => Shell.GoPlaylistsCommand.Execute(null));
+    }
+
+    /// <summary>"Add a music folder": Settings › Music folders.</summary>
+    [RelayCommand]
+    private void AddMusicFolder() => Shell.Navigate(new MusicFoldersPageViewModel(Shell));
+
+    private void Add(string title, IEnumerable<CardViewModel> cards, string? seeAll = null, Action? openAll = null)
+    {
+        var list = cards.ToList();
+        if (list.Count > 0) Sections.Add(new CardSection(title, list, seeAll, openAll));
+    }
+}
+
+// MARK: Album
+
+/// <summary>W1 Album: Wash header, tracks, Sonically similar, More by.</summary>
+public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : PageViewModel(shell)
+{
+    public override bool HasSkeleton => true;
+    public override NavSection Section => NavSection.Albums;
+    public override Uri? LightingCover => Shell.AlbumArt(Id, "Medium");
+
+    public Guid Id { get; } = id;
+    [ObservableProperty] private AlbumDto? _album;
+    [ObservableProperty] private bool _favorited;
+
+    public Uri? Cover => Shell.AlbumArt(Id, "Original");
+    public string Title => Album?.Name ?? "";
+    public string ArtistLine => Album?.ArtistLine() ?? "";
+    private string _details = "";
+    /// <summary>Offline (W7): "&lt;year&gt; · N of M tracks downloaded".</summary>
+    public string Details => Download is { Offline: true } d && Album is { } a
+        ? string.Join(" · ", new[] { a.ReleaseYear > 0 ? a.ReleaseYear.ToString() : null, $"{d.LocalCount} of {ModelExtensions.Count(a.Tracks.Count, "track")} downloaded" }.OfType<string>())
+        : _details;
+    public ObservableCollection<TrackRowViewModel> Tracks { get; } = [];
+    public ObservableCollection<CardSection> Sections { get; } = [];
+
+    /// <summary>W7: the download circle and the page's offline state; null in embedded mode.</summary>
+    public PageDownload? Download { get; private set; }
+
+    public bool IsContext => Shell.Player.Context is { Kind: PlaybackContextKind.Album } c && c.Id == Id;
+    /// <summary>Playback context: the page the queue was started from shows Pause while playing.</summary>
+    public bool ShowsPause => IsContext && !Shell.Player.Paused;
+
+    protected override async Task Load()
+    {
+        var album = await Api.Album(Id);
+        Album = album;
+        Favorited = Shell.IsFavourite(Id, album.Favorited);
+        _details = DetailsLine(album);
+        if (Shell.HasDownloads)
+        {
+            Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Album, Id, () => Shell.DownloadAlbum(album), () => Ordered)
+            {
+                OfflineClick = Shell.ShowOfflineDownload,
+            };
+            Download.Changed += () => OnPropertyChanged(nameof(Details));
+            OnPropertyChanged(nameof(Download));
+        }
+        var tracks = album.Tracks.AlbumOrder();
+        var compilation = album.Type == AlbumType.Compilation;
+        for (var i = 0; i < tracks.Count; i++)
+        {
+            var index = i;
+            Tracks.Add(new TrackRowViewModel(tracks[i], i, compilation ? tracks[i].ArtistLine() : null, null, () => PlayAt(index))
+            {
+                // An untagged track (0) shows no number (2026-12-04 ruling).
+                Number = tracks[i].TrackNumber > 0 ? tracks[i].TrackNumber.ToString() : "",
+            });
+        }
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(ArtistLine));
+        // The tracks are in: Play/Shuffle and the offline details line count what's on this computer.
+        Download?.Refresh();
+        OnPropertyChanged(nameof(Details));
+        PlayerChanged();
+        Shell.Player.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(Player.Paused) or nameof(Player.Context)) OnPropertyChanged(nameof(ShowsPause));
+        };
+
+        try
+        {
+            var similar = await Api.RecommendationsForAlbum(Id);
+            var cards = similar.Where(r => r.Album.Id != Id).Take(6).Select(r => Shell.AlbumCard(r.Album)).ToList();
+            if (cards.Count > 0) Sections.Add(new CardSection("Sonically similar", cards) { ServerOnly = true });
+        }
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] similar: {e.Message}");
+        }
+        await AddMoreBy(album);
+    }
+
+    /// <summary>
+    /// "More by &lt;artist&gt;" (iOS R71): the main artist's other releases, at most 4, with See discography.
+    /// Not for compilations.
+    /// </summary>
+    private async Task AddMoreBy(AlbumDto album)
+    {
+        if (album.Type == AlbumType.Compilation || album.Artists.Count == 0) return;
+        var artist = album.Artists[0];
+        try
+        {
+            var a = await Api.Artist(artist.Id);
+            var others = a.Releases.Where(r => r.Id != album.Id).OrderByDescending(r => r.ReleaseYear).Take(4)
+                .Select(r => Shell.AlbumCard(r, r.TypeAndYear())).ToList();
+            if (others.Count > 0) Sections.Add(new CardSection($"More by {artist.Name}", others, "See discography", () => Shell.OpenDiscography(artist.Id, artist.Name)));
+        }
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] more by: {e.Message}");
+        }
+    }
+
+    /// <summary>"Drum & Bass · 2021 · 8 tracks · 39 min"; the genre leads when more than half the tracks share it.</summary>
+    internal static string DetailsLine(AlbumDto album)
+    {
+        var parts = new List<string>();
+        var genre = album.Tracks.Select(t => FirstGenre(t.Genre?.Name)).OfType<string>().GroupBy(g => g).MaxBy(g => g.Count());
+        if (genre is not null && genre.Count() * 2 > album.Tracks.Count) parts.Add(genre.Key);
+        if (album.ReleaseYear > 0) parts.Add(album.ReleaseYear.ToString());
+        parts.Add(ModelExtensions.Count(album.Tracks.Count, "track"));
+        parts.Add(ModelExtensions.Length(album.Tracks.Sum(t => t.DurationInSeconds)));
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>
+    /// A multi-value genre tag counts as its first value: cut at the first ';', '/' or ',' and trimmed
+    /// (finding 39, README 996c25a), until every server splits genre tags itself.
+    /// </summary>
+    internal static string? FirstGenre(string? genre)
+    {
+        if (genre is null) return null;
+        var cut = genre.IndexOfAny([';', '/', ',']);
+        var first = (cut < 0 ? genre : genre[..cut]).Trim();
+        return first.Length > 0 ? first : null;
+    }
+
+    private IReadOnlyList<SimpleTrackDto> Ordered => Tracks.Select(t => t.Track).ToList();
+    private PlaybackContext Ctx => new(PlaybackContextKind.Album, Id);
+
+    private void PlayAt(int i) => Shell.Play(Ordered, i, Ctx);
+
+    /// <summary>Offline with nothing here downloaded: Play and Shuffle (dimmed) say so instead.</summary>
+    private bool NothingToPlay()
+    {
+        if (Download is not { CanPlay: false }) return false;
+        Shell.ShowNothingDownloaded();
+        return true;
+    }
+
+    [RelayCommand]
+    private void PlayOrPause()
+    {
+        if (NothingToPlay()) return;
+        if (IsContext) Shell.Player.Toggle();
+        else
+        {
+            Shell.Player.Shuffle = false;
+            PlayAt(0);
+        }
+    }
+
+    [RelayCommand]
+    private void ShufflePlay()
+    {
+        if (!NothingToPlay()) Shell.Player.ShufflePlay(Ordered.Select(t => new QueueItem(t, null)).ToList(), Ctx);
+    }
+
+    [RelayCommand]
+    private async Task ToggleFavorite()
+    {
+        var want = !Favorited;
+        Favorited = want;
+        Shell.NoteFavourite(Id, want);
+        try { await Api.SetFavoriteAlbum(Id, want); }
+        catch (CoralApiException e) { Favorited = !want; Shell.NoteFavourite(Id, !want); Shell.Failed(e); }
+    }
+
+    /// <summary>The artist line: one artist opens; 2+ album artists open the W4 chooser; compilations don't link.</summary>
+    [RelayCommand]
+    private void OpenArtist()
+    {
+        if (Album is { Type: not AlbumType.Compilation } a) Shell.ChooseArtist(a.Artists);
+    }
+
+    public override void PlayerChanged()
+    {
+        var current = Shell.Player.Current?.Track.Id;
+        foreach (var row in Tracks) row.IsPlaying = IsContext && row.Track.Id == current;
+        OnPropertyChanged(nameof(ShowsPause));
+    }
+}
+
+// MARK: Artist
+
+/// <summary>W1 Artist: person-glyph tile, Releases, Your most played (two columns), Appears on.</summary>
+public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, string name) : PageViewModel(shell)
+{
+    public override bool HasSkeleton => true;
+    public override NavSection Section => NavSection.Artists;
+    public Guid Id { get; } = id;
+    [ObservableProperty] private string _name = name;
+    [ObservableProperty] private bool _favorited;
+    public ObservableCollection<CardSection> Releases { get; } = [];
+    public ObservableCollection<CardSection> AppearsOn { get; } = [];
+    public ObservableCollection<TrackRowViewModel> MostPlayedLeft { get; } = [];
+    public ObservableCollection<TrackRowViewModel> MostPlayedRight { get; } = [];
+    public bool HasMostPlayed => MostPlayedLeft.Count > 0;
+    private List<SimpleTrackDto> _mostPlayed = [];
+    private ArtistDto? _artist;
+
+    protected override async Task Load()
+    {
+        var artist = await Api.Artist(Id);
+        _artist = artist;
+        Name = artist.Name;
+        Favorited = Shell.IsFavourite(Id, artist.Favorited);
+        var releases = artist.Releases.OrderByDescending(r => r.ReleaseYear).Take(6).Select(r => Shell.AlbumCard(r, r.TypeAndYear())).ToList();
+        if (releases.Count > 0) Releases.Add(new CardSection("Releases", releases, "See discography", () => Shell.OpenDiscography(Id, Name)));
+        var appears = artist.FeaturedIn.Concat(artist.RemixerIn).Concat(artist.InCompilation)
+            .DistinctBy(a => a.Id).Take(6).Select(a => Shell.AlbumCard(a)).ToList();
+        if (appears.Count > 0) AppearsOn.Add(new CardSection("Appears on", appears));
+        try
+        {
+            var most = await Api.MostPlayedArtistTracks(Id, 10);
+            _mostPlayed = most.Data.Select(p => p.Track.Simple()).ToList();
+            for (var i = 0; i < _mostPlayed.Count; i++)
+            {
+                var index = i;
+                var t = _mostPlayed[i];
+                var row = new TrackRowViewModel(t, i, t.Album.Name, Shell.AlbumArt(t.Album.Id), () => Shell.Play(_mostPlayed, index, null));
+                (i < 5 ? MostPlayedLeft : MostPlayedRight).Add(row);
+            }
+            OnPropertyChanged(nameof(HasMostPlayed));
+            PlayerChanged();
+        }
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] most played: {e.Message}");
+        }
+    }
+
+    /// <summary>Every track of the artist's releases, newest release first.</summary>
+    private async Task<List<SimpleTrackDto>> AllTracks()
+    {
+        if (_artist is null) return [];
+        var albums = await Task.WhenAll(_artist.Releases.OrderByDescending(r => r.ReleaseYear).Select(r => Api.Album(r.Id)));
+        return albums.SelectMany(a => a.Tracks.AlbumOrder()).ToList();
+    }
+
+    [RelayCommand]
+    private async Task Play()
+    {
+        Shell.Player.Shuffle = false;
+        Shell.Play(await AllTracks(), 0, null);
+    }
+
+    [RelayCommand]
+    private async Task ShufflePlay() => Shell.Player.ShufflePlay((await AllTracks()).Select(t => new QueueItem(t, null)).ToList());
+
+    [RelayCommand]
+    private async Task ToggleFavorite()
+    {
+        var want = !Favorited;
+        Favorited = want;
+        Shell.NoteFavourite(Id, want);
+        try { await Api.SetFavoriteArtist(Id, want); }
+        catch (CoralApiException e) { Favorited = !want; Shell.NoteFavourite(Id, !want); Shell.Failed(e); }
+    }
+
+    public override void PlayerChanged()
+    {
+        var current = Shell.Player.Current?.Track.Id;
+        foreach (var row in MostPlayedLeft.Concat(MostPlayedRight)) row.IsPlaying = row.Track.Id == current;
+    }
+}
+
+// MARK: Playlists
+
+public sealed partial class LibraryCard(string title, string? detail, string icon, bool accent, Action open) : ObservableObject
+{
+    public string Title { get; } = title;
+    public string? Detail { get; } = detail;
+    public string Icon { get; } = icon;
+    public bool Accent { get; } = accent;
+
+    /// <summary>Offline, none of its tracks downloaded (Recently played, Tracks): .4, and a click says why.</summary>
+    [ObservableProperty] private bool _dimmed;
+    public Action? Blocked { get; init; }
+
+    [RelayCommand]
+    private void Open()
+    {
+        if (Dimmed && Blocked is not null) Blocked();
+        else open();
+    }
+}
+
+/// <summary>W1 Playlists: Favourites / Recently played / Tracks cards, then Your playlists.</summary>
+public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageViewModel(shell)
+{
+    public override string Heading => "Playlists";
+    public override NavSection Section => NavSection.Playlists;
+    public override bool HasWash => false;
+    public ObservableCollection<LibraryCard> Library { get; } = [];
+    public ObservableCollection<CardViewModel> Playlists { get; } = [];
+    private IReadOnlyList<PlaylistSummaryDto> _playlists = [];
+
+    /// <summary>W5: the sort menu (Recently changed, Recently added, Name) and the "New playlist" pill.</summary>
+    public override IReadOnlyList<string> SortOrders => ["Recently changed", "Recently added", "Name"];
+    public override bool HasNewPlaylist => true;
+    public override string? FilterKey => "Playlists";
+
+    public override void Resort()
+    {
+        IEnumerable<PlaylistSummaryDto> sorted = CurrentSort switch
+        {
+            "Recently added" => _playlists.OrderByDescending(p => p.CreatedAt),
+            "Name" => _playlists.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase),
+            _ => _playlists.OrderByDescending(p => p.UpdatedAt),
+        };
+        Playlists.Clear();
+        foreach (var p in sorted.Where(p => Shows(new PlaylistTarget(p.Id, p.Name))))
+        {
+            var playlist = p;
+            Playlists.Add(new CardViewModel(p.Name, ModelExtensions.Count(p.TrackCount, "track"), null, Shell.Mosaic(p.Artworks), () => Shell.OpenPlaylist(playlist.Id, playlist.Name))
+            {
+                Target = new PlaylistTarget(p.Id, p.Name),
+            });
+        }
+        FilterResult(Playlists.Count, _playlists.Count, "playlists");
+    }
+
+    protected override async Task Load()
+    {
+        Library.Clear();
+        var summary = Api.FavoritesSummary();
+        var playlists = Api.Playlists();
+        var tracks = Api.Search("", SearchType.Tracks, 1);
+        await Task.WhenAll(summary, playlists);
+        var s = summary.Result;
+        Library.Add(new LibraryCard("Favourites",
+            $"{ModelExtensions.Count(s.Tracks, "track")} · {ModelExtensions.Count(s.Albums, "album")} · {ModelExtensions.Count(s.Artists, "artist")}",
+            Theme.Icons.Heart, true, () => Shell.GoFavouritesCommand.Execute(null)));
+        _recent = new LibraryCard("Recently played", null, Theme.Icons.Clock, false, () => Shell.GoRecentlyPlayedCommand.Execute(null))
+        {
+            Blocked = Shell.ShowNothingDownloaded,
+        };
+        Library.Add(_recent);
+        int? total = null;
+        try { total = (await tracks).TotalTracks; }
+        catch (CoralApiException) { }
+        _tracksCard = new LibraryCard("Tracks", total is { } n ? ModelExtensions.Count(n, "track") : null, Theme.Icons.Note, false, () => Shell.GoTracksCommand.Execute(null))
+        {
+            Blocked = Shell.ShowNothingDownloaded,
+        };
+        Library.Add(_tracksCard);
+        try { _recentPlays = await Api.RecentlyPlayed(100); }
+        catch (CoralApiException) { _recentPlays = null; }
+        if (!_hooked)
+        {
+            _hooked = true;
+            Shell.Downloads.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(Services.DownloadStore.Offline) or nameof(Services.DownloadStore.Version)) DimLibrary();
+            };
+        }
+        DimLibrary();
+        _playlists = playlists.Result;
+        NoPlaylists = _playlists.Count == 0;
+        Resort();
+    }
+
+    /// <summary>W6: none yet: a "New playlist" row and how else to make one.</summary>
+    [ObservableProperty] private bool _noPlaylists;
+
+    private LibraryCard? _recent, _tracksCard;
+    private IReadOnlyList<RecentlyPlayedDto>? _recentPlays;
+    private bool _hooked;
+
+    /// <summary>
+    /// Offline (shared rulings): Favourites, Recently played and Tracks stay listed; Recently played and Tracks grey
+    /// out when none of their tracks is downloaded. Unknown recents (never cached) count as nothing downloaded only
+    /// when nothing at all is.
+    /// </summary>
+    private void DimLibrary()
+    {
+        var store = Shell.Downloads;
+        var anyLocal = store.LocalTracks().Any();
+        if (_tracksCard is not null) _tracksCard.Dimmed = store.Offline && !anyLocal;
+        if (_recent is not null)
+            _recent.Dimmed = store.Offline && (_recentPlays is { } plays
+                ? !plays.Any(r => store.HasLocal(r.Kind == RecentlyPlayedKind.Playlist ? Services.DownloadScope.Playlist : Services.DownloadScope.Album, r.Id))
+                : !anyLocal);
+    }
+}
+
+// MARK: Search
+
+public enum SearchFilter { All, Tracks, Albums, Artists }
+
+/// <summary>W1 Search: pills All / Tracks / Albums / Artists; Top result (no Play), Tracks, Albums.</summary>
+public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageViewModel(shell)
+{
+    public override bool HasWash => false;
+    public override string? FilterKey => "Search";
+
+    /// <summary>Downloaded only changed: search again.</summary>
+    public override void Resort() => _ = Run();
+    [ObservableProperty] private string _query = "";
+    [ObservableProperty] private SearchFilter _filter = SearchFilter.All;
+    [ObservableProperty] private SearchTopResult? _top;
+    public ObservableCollection<TrackRowViewModel> Tracks { get; } = [];
+    public ObservableCollection<CardViewModel> Albums { get; } = [];
+    public ObservableCollection<CardViewModel> Artists { get; } = [];
+    private CancellationTokenSource? _cts;
+    private List<SimpleTrackDto> _tracks = [];
+
+    public bool ShowTop => Filter == SearchFilter.All && Top is not null;
+    public bool ShowTracks => Filter is SearchFilter.All or SearchFilter.Tracks && Tracks.Count > 0;
+    /// <summary>The Top result and Tracks row: shown when either has something (a Top result can be all there is).</summary>
+    public bool ShowTopRow => ShowTop || ShowTracks;
+    public bool ShowAlbums => Filter is SearchFilter.All or SearchFilter.Albums && Albums.Count > 0;
+    public bool ShowArtists => Filter is SearchFilter.Artists && Artists.Count > 0;
+    /// <summary>All shows 4 tracks beside the Top result and one row of albums, each with See all; the pills show everything.</summary>
+    public IEnumerable<TrackRowViewModel> ShownTracks => Filter == SearchFilter.All ? Tracks.Take(4) : Tracks;
+    public IEnumerable<CardViewModel> ShownAlbums => Filter == SearchFilter.All ? Albums.Take(Shell.CardColumns) : Albums;
+    public bool MoreTracks => Filter == SearchFilter.All && Tracks.Count > 4;
+    public bool MoreAlbums => Filter == SearchFilter.All && Albums.Count > Shell.CardColumns;
+    public string TopTitle => Top?.Artist?.Name ?? Top?.Album?.Name ?? Top?.Track?.Title ?? "";
+    public string TopKind => Top?.Kind switch { SearchResultKind.Artist => "Artist", SearchResultKind.Album => "Album", _ => "Track" };
+    public bool TopIsArtist => Top?.Kind == SearchResultKind.Artist;
+    public Uri? TopCover => Top?.Album is { } a ? Shell.Art(a.Artworks) : Top?.Track is { } t ? Shell.AlbumArt(t.Album.Id, "Medium") : null;
+
+    partial void OnQueryChanged(string value) => _ = Run();
+    partial void OnFilterChanged(SearchFilter value) => Visibility();
+    partial void OnTopChanged(SearchTopResult? value)
+    {
+        OnPropertyChanged(nameof(ShowTop));
+        OnPropertyChanged(nameof(ShowTopRow));
+        OnPropertyChanged(nameof(TopTitle));
+        OnPropertyChanged(nameof(TopKind));
+        OnPropertyChanged(nameof(TopIsArtist));
+        OnPropertyChanged(nameof(TopCover));
+    }
+
+    [RelayCommand] private void SetFilter(SearchFilter f) => Filter = f;
+
+    [RelayCommand]
+    private void OpenTop()
+    {
+        if (Top?.Artist is { } a) Shell.OpenArtist(a.Id, a.Name);
+        else if (Top?.Album is { } al) Shell.OpenAlbum(al.Id);
+        else if (Top?.Track is { } t) Shell.OpenAlbum(t.Album.Id);
+    }
+
+    protected override Task Load() => Run();
+
+    private async Task Run()
+    {
+        _cts?.Cancel();
+        var cts = _cts = new CancellationTokenSource();
+        var q = Query.Trim();
+        if (q.Length == 0)
+        {
+            Clear();
+            return;
+        }
+        try
+        {
+            await Task.Delay(200, cts.Token);
+            var r = await Api.Search(q, SearchType.All, 24, cts.Token);
+            if (cts.IsCancellationRequested) return;
+            Clear();
+            Top = r.TopResult is { } top && Shows(TopTarget(top)) ? top : null;
+            var found = r.Tracks.Where(t => Shows(new TrackTarget(t.Simple()))).ToList();
+            _tracks = found.Select(t => t.Simple()).ToList();
+            for (var i = 0; i < _tracks.Count; i++)
+            {
+                var index = i;
+                var t = found[i];
+                Tracks.Add(new TrackRowViewModel(_tracks[i], i, $"{t.ArtistLine()} · {t.Album.Name}", Shell.AlbumArt(t.Album.Id), () => Shell.Play(_tracks, index, null)));
+            }
+            foreach (var a in r.Albums.Where(a => Shows(ShellViewModel.AlbumTarget(a)))) Albums.Add(Shell.AlbumCard(a));
+            foreach (var a in r.Artists.Where(a => Shows(new ArtistTarget(a.Id, a.Name))))
+            {
+                var artist = a;
+                Artists.Add(new CardViewModel(a.Name, "Artist", null, null, () => Shell.OpenArtist(artist.Id, artist.Name))
+                {
+                    IsPerson = true,
+                    Target = new ArtistTarget(artist.Id, artist.Name),
+                });
+            }
+            PlayerChanged();
+            var none = Top is null && Tracks.Count == 0 && Albums.Count == 0 && Artists.Count == 0;
+            // Downloaded only: say so, with the way out, instead of "No results".
+            FilteredOut = none && DownloadedOnly
+                ? new FilterEmpty($"Nothing downloaded matches “{q}”", "Show everything")
+                : null;
+            NoResults = none && FilteredOut is null ? $"No results for “{q}”" : null;
+            Visibility();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (CoralApiException e)
+        {
+            Error = e.Message;
+        }
+        catch (Exception e)
+        {
+            // Run is fired and forgotten: without this, a bug here leaves a blank page and no trace.
+            Console.Error.WriteLine($"[Coral] search: {e}");
+        }
+    }
+
+    private static MenuTarget? TopTarget(SearchTopResult top) =>
+        top.Artist is { } a ? new ArtistTarget(a.Id, a.Name)
+        : top.Album is { } al ? ShellViewModel.AlbumTarget(al)
+        : top.Track is { } t ? new TrackTarget(t.Simple())
+        : null;
+
+    /// <summary>W6: "No results for “term”", centred 120px down, with a hint.</summary>
+    [ObservableProperty] private string? _noResults;
+
+    private void Clear()
+    {
+        NoResults = null;
+        FilteredOut = null;
+        Top = null;
+        Tracks.Clear();
+        Albums.Clear();
+        Artists.Clear();
+        Visibility();
+    }
+
+    private void Visibility()
+    {
+        OnPropertyChanged(nameof(ShowTop));
+        OnPropertyChanged(nameof(ShowTracks));
+        OnPropertyChanged(nameof(ShowTopRow));
+        OnPropertyChanged(nameof(ShowAlbums));
+        OnPropertyChanged(nameof(ShowArtists));
+        OnPropertyChanged(nameof(ShownTracks));
+        OnPropertyChanged(nameof(ShownAlbums));
+        OnPropertyChanged(nameof(MoreTracks));
+        OnPropertyChanged(nameof(MoreAlbums));
+    }
+
+    public override void PlayerChanged()
+    {
+        var current = Shell.Player.Current?.Track.Id;
+        foreach (var row in Tracks) row.IsPlaying = row.Track.Id == current;
+    }
+}
+
+// MARK: Queue
+
+/// <summary>W1 Queue: 2×2 mosaic header, Pause / Shuffle / Clear, the whole user queue with drag handles.</summary>
+public sealed partial class QueuePageViewModel(ShellViewModel shell) : PageViewModel(shell)
+{
+    public override string Heading => "Queue";
+    public ObservableCollection<TrackRowViewModel> Rows { get; } = [];
+    public IReadOnlyList<Uri> Mosaic { get; private set; } = [];
+    public string Details { get; private set; } = "";
+    public bool ShowsPause => !Shell.Player.Paused && Shell.Player.Current is not null;
+    public bool NoUpNext { get; private set; }
+    public string UpNextEmpty => Shell.NowPlaying.UpNextEmpty;
+
+    protected override Task Load()
+    {
+        Shell.Player.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Player.Paused)) OnPropertyChanged(nameof(ShowsPause));
+        };
+        PlayerChanged();
+        return Task.CompletedTask;
+    }
+
+    public override void PlayerChanged()
+    {
+        Rows.Clear();
+        var queue = Shell.Player.Queue;
+        var mine = Enumerable.Range(0, queue.Count).Where(i => !queue[i].Auto).ToList();
+        for (var n = 0; n < mine.Count; n++)
+        {
+            var qi = mine[n];
+            var item = queue[qi];
+            Rows.Add(new TrackRowViewModel(item.Track, n, item.Track.ArtistLine(), Shell.AlbumArt(item.Track.Album.Id), () => Shell.Player.Jump(qi))
+            {
+                QueueId = item.Id,
+                IsPlaying = qi == Shell.Player.Index,
+            });
+        }
+        Mosaic = mine.Select(i => queue[i].Track.Album.Id).Distinct().Take(4).Select(id => Shell.AlbumArt(id, "Medium")).OfType<Uri>().ToList();
+        Details = $"{ModelExtensions.Count(mine.Count, "track")} · {ModelExtensions.Length(mine.Sum(i => queue[i].Track.DurationInSeconds))}";
+        // W6: after Clear (or at the end), nothing follows the playing track.
+        NoUpNext = Shell.Player.Index is { } at && !mine.Any(i => i > at);
+        OnPropertyChanged(nameof(NoUpNext));
+        OnPropertyChanged(nameof(UpNextEmpty));
+        OnPropertyChanged(nameof(Mosaic));
+        OnPropertyChanged(nameof(Details));
+        OnPropertyChanged(nameof(ShowsPause));
+    }
+
+    [RelayCommand]
+    private void PlayOrPause()
+    {
+        if (Shell.Player.Current is not null) Shell.Player.Toggle();
+    }
+
+    [RelayCommand]
+    private void ShuffleQueue()
+    {
+        var items = Shell.Player.Queue.Where(q => !q.Auto).Select(q => q with { }).ToList();
+        if (items.Count > 0) Shell.Player.ShufflePlay(items, Shell.Player.Context);
+    }
+
+    [RelayCommand] private void Clear() => Shell.Player.ClearQueue();
+
+    public void Move(int from, int to) => Shell.Player.Move(from, to);
+}

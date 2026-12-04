@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:v="using:Coral.Desktop.Views"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.RecentlyPlayedView"
+             x:DataType="vm:RecentlyPlayedPageViewModel">
+  <!-- W3 Recently played: h1, then card grids grouped by day and month. -->
+  <StackPanel Margin="32,0,32,24">
+    <TextBlock Classes="h1" Text="Recently played" Margin="0,0,0,16" />
+    <ItemsControl ItemsSource="{Binding Groups}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:CardSection"><v:CardRow /></DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

@@ -1,0 +1,110 @@
+using System.Runtime.InteropServices;
+using Avalonia;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Coral.Desktop.Theme;
+
+namespace Coral.Desktop.Services;
+
+/// <summary>
+/// Downloads and caches cover art (the artwork endpoints need no token), decoded at the size it is drawn at.
+/// Also works out each cover's colours for the accent and the Wash.
+/// </summary>
+public sealed class ImageStore
+{
+    public static ImageStore Shared { get; } = new();
+
+    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(30) };
+    private readonly Dictionary<string, Task<Bitmap?>> _bitmaps = [];
+    private readonly Dictionary<Uri, Task<CoverColors>> _colors = [];
+    private readonly LinkedList<string> _order = [];
+    private const int MaxBitmaps = 400;
+
+    /// <summary>The image at <paramref name="url"/>, decoded to <paramref name="width"/> pixels wide (0: as is).</summary>
+    public Task<Bitmap?> Get(Uri url, int width)
+    {
+        var key = $"{url}|{width}";
+        if (_bitmaps.TryGetValue(key, out var t)) return t;
+        t = Load(url, width);
+        _bitmaps[key] = t;
+        _order.AddLast(key);
+        while (_order.Count > MaxBitmaps)
+        {
+            _bitmaps.Remove(_order.First!.Value);
+            _order.RemoveFirst();
+        }
+        return t;
+    }
+
+    private async Task<Bitmap?> Load(Uri url, int width)
+    {
+        try
+        {
+            var bytes = await Bytes(url);
+            return await Task.Run(() =>
+            {
+                using var ms = new MemoryStream(bytes);
+                return width > 0 ? Bitmap.DecodeToWidth(ms, width, BitmapInterpolationMode.HighQuality) : new Bitmap(ms);
+            });
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or ArgumentException or InvalidOperationException)
+        {
+            Console.Error.WriteLine($"[Coral] image {url.AbsolutePath}: {e.Message}");
+            return null;
+        }
+    }
+
+    private readonly Dictionary<Uri, Task<byte[]>> _bytes = [];
+
+    private Task<byte[]> Bytes(Uri url)
+    {
+        if (_bytes.TryGetValue(url, out var t) && !t.IsFaulted) return t;
+        t = _http.GetByteArrayAsync(url);
+        _bytes[url] = t;
+        // Keep only a few raw files around; decoded bitmaps are what's reused.
+        if (_bytes.Count > 64) _bytes.Remove(_bytes.Keys.First());
+        return t;
+    }
+
+    /// <summary>The cover's colours (hue picked from 80×80 pixels), or coral when it can't be read.</summary>
+    public Task<CoverColors> Colors(Uri? url)
+    {
+        if (url is null) return Task.FromResult(CoverColors.None);
+        if (_colors.TryGetValue(url, out var t)) return t;
+        t = ComputeColors(url);
+        _colors[url] = t;
+        return t;
+    }
+
+    private async Task<CoverColors> ComputeColors(Uri url)
+    {
+        var bmp = await Get(url, 80);
+        if (bmp is null) return CoverColors.None;
+        return await Task.Run(() => FromBitmap(bmp));
+    }
+
+    /// <summary>Reads the decoded (80px wide) cover's pixels; Skia decodes to BGRA or RGBA, premultiplied or not (opaque covers either way).</summary>
+    private static CoverColors FromBitmap(Bitmap bmp)
+    {
+        var size = bmp.PixelSize;
+        var stride = size.Width * 4;
+        var buf = new byte[stride * size.Height];
+        var handle = GCHandle.Alloc(buf, GCHandleType.Pinned);
+        try
+        {
+            bmp.CopyPixels(new PixelRect(size), handle.AddrOfPinnedObject(), buf.Length, stride);
+        }
+        finally
+        {
+            handle.Free();
+        }
+        var rgba = bmp.Format == PixelFormat.Rgba8888;
+        var pixels = new List<Rgb>(size.Width * size.Height);
+        for (var i = 0; i + 3 < buf.Length; i += 4)
+        {
+            double c0 = buf[i] / 255d, c1 = buf[i + 1] / 255d, c2 = buf[i + 2] / 255d;
+            pixels.Add(rgba ? new Rgb(c0, c1, c2) : new Rgb(c2, c1, c0));
+        }
+        return CoverColors.FromPixels(pixels);
+    }
+}

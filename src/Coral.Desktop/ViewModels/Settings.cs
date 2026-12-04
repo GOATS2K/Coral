@@ -1,0 +1,396 @@
+using System.Collections.ObjectModel;
+using Avalonia;
+using Avalonia.Styling;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Coral.Desktop.Api;
+using Coral.Desktop.Services;
+
+namespace Coral.Desktop.ViewModels;
+
+/// <summary>
+/// W5 Settings: a 640px column of cards. Account (76px row, "host · role") and Sessions; Server (admins only): Music
+/// folders and Sound analysis; App: Appearance (Match system / Light / Dark) and Streaming quality; Sign out.
+/// </summary>
+public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageViewModel(shell)
+{
+    public override string Heading => "Settings";
+    public override NavSection Section => NavSection.Settings;
+    public override bool HasWash => false;
+
+    [ObservableProperty] private string _username = shell.Username;
+    [ObservableProperty] private string _accountLine = "";
+    [ObservableProperty] private bool _isAdmin;
+    [ObservableProperty] private string _sessions = "";
+    [ObservableProperty] private string _folders = "";
+    [ObservableProperty] private string _analysis = "";
+
+    public string Initial => Username.Length > 0 ? Username[..1].ToUpperInvariant() : "";
+    public string Quality => Shell.Prefs.Bitrate is { } br ? $"{br} kbps" : "Original";
+
+    public Appearance Appearance
+    {
+        get => Shell.Prefs.Appearance;
+        set
+        {
+            Shell.SetAppearance(value);
+            OnPropertyChanged();
+        }
+    }
+
+    [RelayCommand] private void SetAppearance(Appearance a) => Appearance = a;
+
+    protected override async Task Load()
+    {
+        var me = await Api.Me();
+        Username = me.Username;
+        AccountLine = $"{Api.Base.Authority} · {ShellViewModel.RoleName(me.Role)}";
+        IsAdmin = me.Role == UserRole.Admin;
+        var devices = Api.Devices();
+        if (IsAdmin)
+        {
+            var folders = Api.MusicFolders();
+            var analysis = Api.SoundAnalysis();
+            Folders = (await folders).Count.ToString("N0");
+            Analysis = $"{(await analysis).MaxConcurrentInstances} at once";
+        }
+        Sessions = (await devices).Count(d => d.HasActiveSession).ToString("N0");
+    }
+
+    /// <summary>Streaming quality: the W4 menu with a checkmark column.</summary>
+    public IReadOnlyList<MenuEntry> QualityMenu() =>
+        new int?[] { null, 320, 256, 192, 128 }.Select(br => new MenuEntry(br is { } b ? $"{b} kbps" : "Original", null, () =>
+        {
+            Shell.SetBitrate(br);
+            OnPropertyChanged(nameof(Quality));
+        }) { Checked = br == Shell.Prefs.Bitrate }).ToList();
+
+    [RelayCommand] private void OpenAccount() => Shell.Navigate(new AccountPageViewModel(Shell));
+    [RelayCommand] private void OpenSessions() => Shell.Navigate(new SessionsPageViewModel(Shell));
+    [RelayCommand] private void OpenFolders() => Shell.Navigate(new MusicFoldersPageViewModel(Shell));
+    [RelayCommand] private void OpenAnalysis() => Shell.Navigate(new SoundAnalysisPageViewModel(Shell));
+
+    partial void OnUsernameChanged(string value) => OnPropertyChanged(nameof(Initial));
+}
+
+/// <summary>W5 Account: 88px initial, name 22/700 and role; a Username / Role card; Change password.</summary>
+public sealed partial class AccountPageViewModel(ShellViewModel shell) : PageViewModel(shell)
+{
+    public override string Heading => "Account";
+    public override NavSection Section => NavSection.Settings;
+    public override bool HasWash => false;
+
+    [ObservableProperty] private string _username = shell.Username;
+    [ObservableProperty] private string _role = "";
+
+    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(ChangePasswordCommand))] [NotifyPropertyChangedFor(nameof(Mismatch), nameof(Footer), nameof(FooterIsError))]
+    private string _current = "";
+
+    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(ChangePasswordCommand))] [NotifyPropertyChangedFor(nameof(Mismatch), nameof(Footer), nameof(FooterIsError))]
+    private string _new = "";
+
+    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(ChangePasswordCommand))] [NotifyPropertyChangedFor(nameof(Mismatch), nameof(Footer), nameof(FooterIsError))]
+    private string _repeat = "";
+
+    /// <summary>The server's answer to the last attempt, if it failed.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Footer), nameof(FooterIsError))] private string? _error;
+
+    public bool Mismatch => Repeat.Length > 0 && New != Repeat;
+
+    /// <summary>Under the card (iOS copy): the mismatch, the server's answer, or what happens to other sessions.</summary>
+    public string Footer => Mismatch ? "The new passwords don’t match." : Error ?? "Your other sessions stay signed in.";
+    public bool FooterIsError => Mismatch || Error is not null;
+
+    public string Initial => Username.Length > 0 ? Username[..1].ToUpperInvariant() : "";
+
+    protected override async Task Load()
+    {
+        var me = await Api.Me();
+        Username = me.Username;
+        Role = ShellViewModel.RoleName(me.Role);
+    }
+
+    private bool CanChange() => Current.Length > 0 && New.Length > 0 && New == Repeat;
+
+    [RelayCommand(CanExecute = nameof(CanChange))]
+    private async Task ChangePassword()
+    {
+        try
+        {
+            Error = null;
+            await Api.ChangePassword(Current, New);
+            Current = New = Repeat = "";
+            Shell.ShowToast(new ToastViewModel(null, "Password changed", null));
+        }
+        catch (CoralApiException e)
+        {
+            Error = e.Unauthorized ? "The current password is wrong." : e.Message;
+            if (e.Unreachable) Shell.Failed(e);
+        }
+    }
+
+    partial void OnUsernameChanged(string value) => OnPropertyChanged(nameof(Initial));
+}
+
+/// <summary>A session row: the device, "kind · last seen", and Sign out for other sessions.</summary>
+public sealed partial class SessionRow(DeviceDto device, Func<SessionRow, Task> signOut)
+{
+    public DeviceDto Device { get; } = device;
+    public string Name => Device.Name;
+    public string Line => $"{SessionsPageViewModel.Kind(Device)} · {(Device.IsCurrent ? "Active now" : SessionsPageViewModel.Ago(Device.LastSeenAt, DateTimeOffset.Now))}";
+
+    [RelayCommand]
+    private Task SignOut() => signOut(this);
+}
+
+/// <summary>W5 Sessions: "This computer", then "Other sessions" with Sign out each and "Sign out all other sessions".</summary>
+public sealed partial class SessionsPageViewModel(ShellViewModel shell) : PageViewModel(shell)
+{
+    public override string Heading => "Sessions";
+    public override NavSection Section => NavSection.Settings;
+    public override bool HasWash => false;
+
+    [ObservableProperty] private SessionRow? _current;
+    public ObservableCollection<SessionRow> Others { get; } = [];
+    [ObservableProperty] private bool _hasOthers;
+
+    protected override async Task Load()
+    {
+        var devices = await Api.Devices();
+        Current = devices.FirstOrDefault(d => d.IsCurrent) is { } me ? new SessionRow(me, _ => Task.CompletedTask) : null;
+        Others.Clear();
+        foreach (var d in devices.Where(d => !d.IsCurrent && d.HasActiveSession).OrderByDescending(d => d.LastSeenAt))
+            Others.Add(new SessionRow(d, SignOutOne));
+        HasOthers = Others.Count > 0;
+    }
+
+    /// <summary>W8 (iOS R85): the This computer row's Rename pill.</summary>
+    [RelayCommand]
+    private void Rename()
+    {
+        if (Current is not { } me) return;
+        Shell.Modal = new RenameDeviceDialog(me.Name, async name =>
+        {
+            await Api.RenameDevice(me.Device.Id, name);
+            Shell.Modal = null;
+            await Load();
+        });
+    }
+
+    private async Task SignOutOne(SessionRow row) => await Shell.Guarded(async () =>
+    {
+        await Api.SignOutDevice(row.Device.Id);
+        Others.Remove(row);
+        HasOthers = Others.Count > 0;
+    });
+
+    [RelayCommand]
+    private async Task SignOutOthers() => await Shell.Guarded(async () =>
+    {
+        await Api.SignOutOtherDevices();
+        Others.Clear();
+        HasOthers = false;
+    });
+
+    /// <summary>The board's kinds: Web for browsers, the platform for phone apps, Desktop for computer apps.</summary>
+    public static string Kind(DeviceDto d) => d switch
+    {
+        { Type: DeviceType.Web } => "Web",
+        { Os: DeviceOs.iOS } => "iOS",
+        { Os: DeviceOs.Android } => "Android",
+        _ => "Desktop",
+    };
+
+    /// <summary>"Active now", "5 minutes ago", "2 hours ago", "Yesterday", "12 days ago", "3 weeks ago", "2 months ago".</summary>
+    public static string Ago(DateTimeOffset when, DateTimeOffset now)
+    {
+        var s = Math.Max(0, (now - when).TotalSeconds);
+        static string N(double n, string unit) => ModelExtensions.Count((int)n, unit) + " ago";
+        return s switch
+        {
+            < 120 => "Active now",
+            < 3600 => N(s / 60, "minute"),
+            < 86_400 => N(s / 3600, "hour"),
+            < 172_800 => "Yesterday",
+            < 86_400 * 14 => N(s / 86_400, "day"),
+            < 86_400 * 60 => N(s / (86_400 * 7), "week"),
+            _ => s / (86_400 * 30) < 24 ? N(s / (86_400 * 30), "month") : N(s / (86_400 * 365), "year"),
+        };
+    }
+}
+
+/// <summary>A music folder row: path, then its track count or "Scanning · n of m".</summary>
+public sealed record FolderRow(string Path, string Detail);
+
+/// <summary>W5 Music folders: the folders, the add row (/path/to/music and Add), and "Scan all folders now".</summary>
+public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : PageViewModel(shell)
+{
+    public override string Heading => "Music folders";
+    public override NavSection Section => NavSection.Settings;
+    public override bool HasWash => false;
+
+    public ObservableCollection<FolderRow> Folders { get; } = [];
+
+    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(AddCommand))] private string _newPath = "";
+    [ObservableProperty] private string? _message;
+    private bool _watching;
+
+    protected override async Task Load()
+    {
+        var folders = await Api.MusicFolders();
+        Folders.Clear();
+        foreach (var f in folders) Folders.Add(new FolderRow(f.Path, Detail(f)));
+        if (folders.Any(f => f.Scan is { CompletedAt: null }) && !_watching) _ = Watch();
+    }
+
+    internal static string Detail(MusicFolderDto f) => f.Scan is { CompletedAt: null } scan
+        ? $"Scanning · {scan.TracksAdded + scan.TracksUpdated:N0} of {scan.ExpectedTracks:N0}"
+        : ModelExtensions.Count(f.TrackCount, "track");
+
+    /// <summary>While a scan runs and the page is open, the counts follow it.</summary>
+    private async Task Watch()
+    {
+        _watching = true;
+        try
+        {
+            while (Shell.CurrentPage == this)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2));
+                var folders = await Api.MusicFolders();
+                for (var i = 0; i < folders.Count && i < Folders.Count; i++) Folders[i] = new FolderRow(folders[i].Path, Detail(folders[i]));
+                if (!folders.Any(f => f.Scan is { CompletedAt: null })) break;
+            }
+        }
+        catch (CoralApiException e)
+        {
+            Shell.Failed(e);
+        }
+        finally
+        {
+            _watching = false;
+        }
+    }
+
+    private bool CanAdd() => !string.IsNullOrWhiteSpace(NewPath);
+
+    [RelayCommand(CanExecute = nameof(CanAdd))]
+    private async Task Add()
+    {
+        Message = null;
+        try
+        {
+            await Api.AddMusicFolder(NewPath.Trim());
+            NewPath = "";
+            await Reload();
+        }
+        catch (CoralApiException e)
+        {
+            Message = e.Message;
+            if (e.Unreachable) Shell.Failed(e);
+        }
+    }
+
+    [RelayCommand]
+    private async Task ScanAll() => await Shell.Guarded(async () =>
+    {
+        await Api.ScanAll();
+        await Reload();
+    });
+}
+
+/// <summary>
+/// W5 Sound analysis (iOS R20): progress or "Up to date", then "Tracks at once" with − and +. Changing it writes the
+/// server's config, so it's sent only from the user's own press, 400ms after the last one.
+/// </summary>
+public sealed partial class SoundAnalysisPageViewModel(ShellViewModel shell) : PageViewModel(shell)
+{
+    public override string Heading => "Sound analysis";
+    public override NavSection Section => NavSection.Settings;
+    public override bool HasWash => false;
+
+    [ObservableProperty] private SoundAnalysisStatusDto? _status;
+    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(LessCommand), nameof(MoreCommand))] private int _atOnce = 1;
+    private int _sendVersion;
+
+    public bool Analysing => Status is { Analysing: true, TotalTracks: > 0 };
+    public string Progress => Status is { } s ? $"{s.AnalysedTracks:N0} of {s.TotalTracks:N0}" : "";
+    public double Fraction => Status is { TotalTracks: > 0 } s ? (double)s.AnalysedTracks / s.TotalTracks : 0;
+    public string Footer => Status is { } s
+        ? $"More is faster but uses more of the server’s processor. The server has {ModelExtensions.Count(s.CpuCores, "core")}."
+        : "";
+
+    protected override async Task Load()
+    {
+        Status = await Api.SoundAnalysis();
+        AtOnce = Status.MaxConcurrentInstances;
+        if (Analysing) _ = Watch();
+    }
+
+    partial void OnStatusChanged(SoundAnalysisStatusDto? value)
+    {
+        OnPropertyChanged(nameof(Analysing));
+        OnPropertyChanged(nameof(Progress));
+        OnPropertyChanged(nameof(Fraction));
+        OnPropertyChanged(nameof(Footer));
+    }
+
+    private async Task Watch()
+    {
+        try
+        {
+            while (Shell.CurrentPage == this && Analysing)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(3));
+                Status = await Api.SoundAnalysis();
+            }
+        }
+        catch (CoralApiException e)
+        {
+            Shell.Failed(e);
+        }
+    }
+
+    private bool CanLess() => AtOnce > 1;
+    private bool CanMore() => Status is { } s && AtOnce < Math.Max(1, s.CpuCores);
+
+    [RelayCommand(CanExecute = nameof(CanLess))] private void Less() => Change(AtOnce - 1);
+    [RelayCommand(CanExecute = nameof(CanMore))] private void More() => Change(AtOnce + 1);
+
+    private void Change(int n)
+    {
+        AtOnce = n;
+        _ = Send(++_sendVersion, n);
+    }
+
+    private async Task Send(int version, int n)
+    {
+        await Task.Delay(400);
+        if (version != _sendVersion) return;
+        await Shell.Guarded(() => Api.SetSoundAnalysisConcurrency(n));
+    }
+}
+
+public sealed partial class ShellViewModel
+{
+    [RelayCommand] private void GoSettings() => Navigate(new SettingsPageViewModel(this));
+
+    public static string RoleName(UserRole role) => role == UserRole.Admin ? "Admin" : "User";
+
+    public void SetAppearance(Appearance a)
+    {
+        SavePrefs(Prefs with { Appearance = a });
+        ApplyAppearance(a);
+    }
+
+    public void ApplyAppearance(Appearance a)
+    {
+        if (Application.Current is { } app)
+            app.RequestedThemeVariant = a switch { Appearance.Light => ThemeVariant.Light, Appearance.Dark => ThemeVariant.Dark, _ => ThemeVariant.Default };
+    }
+
+    public void SetBitrate(int? bitrate)
+    {
+        SavePrefs(Prefs with { Bitrate = bitrate });
+        Player.Bitrate = bitrate;
+    }
+}

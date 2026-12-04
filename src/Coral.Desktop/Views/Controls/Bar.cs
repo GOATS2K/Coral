@@ -1,0 +1,99 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Data;
+using Avalonia.Input;
+using Avalonia.Media;
+
+namespace Coral.Desktop.Views.Controls;
+
+/// <summary>
+/// The boards' 4px seek and volume bars: a rounded track with a filled part. Click or drag sets <see cref="Value"/>
+/// (0...1); while dragging, <see cref="IsDragging"/> is set so the bound value can hold off live updates.
+/// </summary>
+public sealed class Bar : Control
+{
+    public static readonly StyledProperty<double> ValueProperty =
+        AvaloniaProperty.Register<Bar, double>(nameof(Value), defaultBindingMode: BindingMode.TwoWay);
+    public static readonly StyledProperty<IBrush?> TrackProperty = AvaloniaProperty.Register<Bar, IBrush?>(nameof(Track));
+    public static readonly StyledProperty<IBrush?> FillProperty = AvaloniaProperty.Register<Bar, IBrush?>(nameof(Fill));
+    public static readonly StyledProperty<double> ThicknessProperty = AvaloniaProperty.Register<Bar, double>(nameof(Thickness), 4);
+    public static readonly DirectProperty<Bar, bool> IsDraggingProperty =
+        AvaloniaProperty.RegisterDirect<Bar, bool>(nameof(IsDragging), b => b.IsDragging, (b, v) => b.IsDragging = v, defaultBindingMode: BindingMode.OneWayToSource);
+
+    private bool _dragging;
+    private double _dragValue;
+
+    static Bar()
+    {
+        AffectsRender<Bar>(ValueProperty, TrackProperty, FillProperty, ThicknessProperty);
+        FocusableProperty.OverrideDefaultValue<Bar>(true);
+    }
+
+    public Bar()
+    {
+        Cursor = new Cursor(StandardCursorType.Hand);
+    }
+
+    public double Value { get => GetValue(ValueProperty); set => SetValue(ValueProperty, value); }
+    public IBrush? Track { get => GetValue(TrackProperty); set => SetValue(TrackProperty, value); }
+    public IBrush? Fill { get => GetValue(FillProperty); set => SetValue(FillProperty, value); }
+    public double Thickness { get => GetValue(ThicknessProperty); set => SetValue(ThicknessProperty, value); }
+    public bool IsDragging { get => _dragging; set => SetAndRaise(IsDraggingProperty, ref _dragging, value); }
+
+    /// <summary>Raised when the user lets go, with the chosen value.</summary>
+    public event EventHandler<double>? Committed;
+
+    public override void Render(DrawingContext context)
+    {
+        var w = Bounds.Width;
+        var h = Bounds.Height;
+        context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
+        var t = Thickness;
+        var y = (h - t) / 2;
+        if (Track is { } track) context.DrawRectangle(track, null, new RoundedRect(new Rect(0, y, w, t), t / 2));
+        var v = Math.Clamp(IsDragging ? _dragValue : Value, 0, 1);
+        if (Fill is { } fill && v > 0) context.DrawRectangle(fill, null, new RoundedRect(new Rect(0, y, Math.Max(t, w * v), t), t / 2));
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        e.Pointer.Capture(this);
+        IsDragging = true;
+        Follow(e);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (IsDragging) Follow(e);
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (!IsDragging) return;
+        Follow(e);
+        IsDragging = false;
+        e.Pointer.Capture(null);
+        Value = _dragValue;
+        Committed?.Invoke(this, _dragValue);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        var step = e.Key switch { Key.Left or Key.Down => -0.05, Key.Right or Key.Up => 0.05, _ => 0 };
+        if (step == 0) return;
+        Value = Math.Clamp(Value + step, 0, 1);
+        e.Handled = true;
+    }
+
+    private void Follow(PointerEventArgs e)
+    {
+        _dragValue = Bounds.Width > 0 ? Math.Clamp(e.GetPosition(this).X / Bounds.Width, 0, 1) : 0;
+        InvalidateVisual();
+    }
+}

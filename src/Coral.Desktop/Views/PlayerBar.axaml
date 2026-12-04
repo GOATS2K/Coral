@@ -117,8 +117,13 @@
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <TextBlock Text="Open Coral on another device to play there." FontSize="13" Foreground="{DynamicResource Secondary}"
-                               TextWrapping="Wrap" Margin="44,0,10,8" IsVisible="{Binding NoOtherDevices}" />
+                    <!-- Alone (W8, README 7ed41cf): the W4 hairline, then 13/18 secondary text lined up with the names,
+                         8px below the hairline and 10px above the menu's edge (4 + the panel's 6). -->
+                    <StackPanel IsVisible="{Binding NoOtherDevices}">
+                      <Border Height="1" Margin="10,5,10,0" Background="{DynamicResource Hairline}" />
+                      <TextBlock Text="Open Coral on another device to play there." FontSize="13" LineHeight="18" Foreground="{DynamicResource Secondary}"
+                                 TextWrapping="Wrap" Margin="44,8,10,4" />
+                    </StackPanel>
                   </StackPanel>
                 </Border>
               </Flyout>

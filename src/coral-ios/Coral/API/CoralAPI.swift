@@ -202,10 +202,26 @@ enum Keychain {
 /// A short log of sign-in events (keychain results, 401s, sign-outs), kept in UserDefaults so it can be read off
 /// a device. Diagnostics for "the app forgets my session"; the last 40 entries.
 enum AuthLog {
-    static func add(_ s: String) {
-        var log = UserDefaults.standard.stringArray(forKey: "authLog") ?? []
+    static func add(_ s: String) { DeviceLog.add(s, to: "authLog") }
+}
+
+/// Playback failures (UserDefaults "playLog"): the track, the URL without its signature, and mpv's or the
+/// server's error, so a track that wouldn't play can be traced on the server afterwards.
+enum PlayLog {
+    static func add(_ s: String) { DeviceLog.add(s, to: "playLog") }
+
+    /// A link without its query string (the signature and expiry).
+    static func strip(_ url: URL) -> String {
+        url.isFileURL ? "file:" + url.lastPathComponent : (url.host() ?? "") + url.path()
+    }
+}
+
+/// A short rolling log kept on the device; read it with `xcrun devicectl device copy from … app.coral.ios.plist`.
+enum DeviceLog {
+    static func add(_ s: String, to key: String) {
+        var log = UserDefaults.standard.stringArray(forKey: key) ?? []
         log.append("\(Date().formatted(.iso8601)) \(s)")
-        UserDefaults.standard.set(Array(log.suffix(40)), forKey: "authLog")
+        UserDefaults.standard.set(Array(log.suffix(60)), forKey: key)
     }
 }
 

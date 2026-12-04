@@ -35,6 +35,7 @@ filter:
     - GetSoundAnalysis
     - SetSoundAnalysisConcurrency
     - GetMusicFolders
+    - AddMusicFolder
     - Refresh
     - SignOutOtherDevices
     - GetStream

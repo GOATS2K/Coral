@@ -15,7 +15,6 @@ struct NowPlayingView: View {
     @State private var offset = SheetScroll()
     @State private var scrolled = false
     @State private var topH: CGFloat = 64
-    @State private var similar: [Track] = []
     @State private var scroll = ScrollPosition(edge: .top)
     @State private var menuOpen = false
     @State private var playOnOpen = false
@@ -83,7 +82,6 @@ struct NowPlayingView: View {
                 }
             }
         }
-        .task(id: player.current?.track.id) { await loadSimilar() }
         .modifier(StatusBarScheme(scheme: menuOpen || playOnOpen || !scrolled ? .dark : nil))
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
             elsewhere = PlayOn.elsewhere()
@@ -257,21 +255,35 @@ struct NowPlayingView: View {
 
     /// One continuous list under the controls: the queue (played tracks in the secondary colour), then More like this.
     private var upNext: some View {
-        let multiAlbum = Set(player.queue.map(\.track.album.id)).count > 1
+        // Autoplayed tracks (R56) aren't the user's queue: they show, highlighted, in More like this instead.
+        let mine = player.queue.enumerated().filter { !$0.element.auto }
+        let multiAlbum = Set(mine.map(\.element.track.album.id)).count > 1
+        let autoplaying = player.current?.auto == true
         return LazyVStack(alignment: .leading, spacing: 0) {
             listHeader("Up next", seeAll: { withAnimation(Theme.ease) { queueOpen = true } })
-            ForEach(Array(player.queue.enumerated()), id: \.element.id) { i, q in
-                QueueRow(number: multiAlbum ? i + 1 : Int(q.track.trackNumber), title: q.track.title,
+            ForEach(Array(mine.enumerated()), id: \.element.element.id) { n, e in
+                let (i, q) = (e.offset, e.element)
+                QueueRow(number: multiAlbum ? n + 1 : Int(q.track.trackNumber), title: q.track.title,
                          subtitle: multiAlbum ? q.track.artistLine : nil, duration: Int(q.track.durationInSeconds),
                          playing: i == player.index, played: (player.index ?? 0) > i) { player.jump(to: i) }
                     .modifier(SwipeToRemove(enabled: i != player.index) { withAnimation(Theme.ease) { player.remove(atOffsets: [i]) } })
             }
-            listHeader("More like this").padding(.top, 22).id("similar")
-            if similar.isEmpty {
+            HStack(alignment: .center) {
+                Text("More like this").font(.system(size: 17, weight: .semibold))
+                Spacer()
+                AutoplayButton()
+            }
+            .padding(.bottom, 6)
+            .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+            .padding(.top, 16).id("similar")
+            let similar = player.recommendations
+            if similar.isEmpty, player.recommendationsLoaded {
                 Text("Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has.")
                     .font(.system(size: 15)).lineSpacing(2).foregroundStyle(accent.secondary).padding(.top, 12)
             } else {
-                ForEach(similar) { t in SimilarRow(track: t) { player.playNow(t) } }
+                ForEach(similar) { t in
+                    SimilarRow(track: t, playing: autoplaying && player.current?.track.id == t.id) { player.playNow(t) }
+                }
             }
         }
     }
@@ -304,11 +316,6 @@ struct NowPlayingView: View {
         }
     }
 
-    private func loadSimilar() async {
-        guard let current = player.current?.track, let api = app.api else { return similar = [] }
-        let recs = (try? await api.run { try await $0.recommendationsForTrack(path: .init(trackId: current.id)).ok.body.json }) ?? []
-        similar = Track.moreLikeThis(recs, for: current)
-    }
 }
 
 /// The 44pt control in a dark frosted circle, readable over any cover (R8 `.tb`).
@@ -405,27 +412,71 @@ private struct QueueRow: View {
 }
 
 /// More like this row (R13ScrolledMoreLikeThis): 64pt, 48pt art, 17pt title, 15pt "artist · album", inset hairline.
+/// R56: the ∞ Autoplay switch beside More like this. Lit when on; dimmed and disabled while repeat is on.
+struct AutoplayButton: View {
+    @Environment(Player.self) private var player
+    @Environment(Accent.self) private var accent
+
+    var body: some View {
+        let on = player.autoplay && !player.repeatAll
+        Button { player.autoplay.toggle() } label: {
+            Image(systemName: "infinity").font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(on ? Color(red: 0.955, green: 0.462, blue: 0.445) : accent.secondary)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(Color.white.opacity(on ? 0.14 : 0)))
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .padding(.trailing, -10).padding(.vertical, -4)
+        .disabled(player.repeatAll)
+        .opacity(player.repeatAll ? 0.35 : 1)
+        .accessibilityLabel("Autoplay")
+        .accessibilityValue(player.autoplay ? "On" : "Off")
+        .accessibilityAddTraits(player.autoplay ? .isSelected : [])
+    }
+}
+
 private struct SimilarRow: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     let track: Track
+    var playing = false
     let action: () -> Void
+    @Environment(Player.self) private var player
+    @State private var favourite: Bool?
 
     var body: some View {
+        HStack(spacing: 4) {
         Button(action: action) {
             HStack(spacing: 12) {
                 // Tracks from the API carry no album artwork (SimpleTrackAlbumDto); take it from the library, like QueueRow.
                 Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 8).frame(width: 48, height: 48)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(track.title).font(.system(size: 17)).lineLimit(1)
+                    // R56Autoplaying: the autoplayed track that's playing, in the accent like the other lists.
+                    Text(track.title).font(.system(size: 17, weight: playing ? .semibold : .regular)).lineLimit(1)
+                        .foregroundStyle(playing ? accent.coral : Theme.fg)
                     Text("\(track.artistLine) · \(track.album.name)").font(.system(size: 15)).foregroundStyle(accent.secondary).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .overlay(alignment: .bottom) { Theme.edge.opacity(1.6).frame(height: 0.5) }
             }
             .frame(height: 64)
         }
         .buttonStyle(RowStyle())
+        .accessibilityAddTraits(playing ? .isSelected : [])
+            // R34TrackMenu on a recommendation: Play next and Add to queue move it into the queue.
+            Menu {
+                Button { player.playNext(track) } label: { Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward") }
+                TrackMenuItems(track: track, favourite: favourite ?? track.favorited) { favourite = $0 }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(accent.secondary)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .tint(Theme.fg)
+            .padding(.trailing, -10)
+            .accessibilityLabel("More options for \(track.title)")
+        }
+        // The hairline runs under the text and the ···, from the art's edge.
+        .overlay(alignment: .bottom) { Theme.edge.opacity(1.6).frame(height: 0.5).padding(.leading, 60) }
     }
 }
 

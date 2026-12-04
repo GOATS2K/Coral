@@ -252,12 +252,8 @@ struct DownloadsPage: View {
         }
         .navigationTitle("Downloads")
         .plainBack("Settings")
-        .confirmationDialog("Remove all downloads", isPresented: $confirmAll, titleVisibility: .hidden) {
-            Button("Remove all downloads", role: .destructive) { d.removeAll() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Frees \(byteSize(d.bytesOnDisk)) on this iPhone. Your music stays on the server.")
-        }
+        .bottomActionSheet(isPresented: $confirmAll, message: "Frees \(byteSize(d.bytesOnDisk)) on this iPhone. Your music stays on the server.",
+                           action: "Remove all downloads") { d.removeAll() }
     }
 
     private func storage(_ d: Downloads) -> some View {

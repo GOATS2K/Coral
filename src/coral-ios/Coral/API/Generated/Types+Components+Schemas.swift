@@ -4,6 +4,21 @@ import Foundation
 extension Components {
     /// Types generated from the `#/components/schemas` section of the OpenAPI document.
     internal enum Schemas {
+        /// - Remark: Generated from `#/components/schemas/AddMusicFolderRequest`.
+        internal struct AddMusicFolderRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AddMusicFolderRequest/path`.
+            internal var path: Swift.String
+            /// Creates a new `AddMusicFolderRequest`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            internal init(path: Swift.String) {
+                self.path = path
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case path
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/AlbumDto`.
         internal struct AlbumDto: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/AlbumDto/id`.

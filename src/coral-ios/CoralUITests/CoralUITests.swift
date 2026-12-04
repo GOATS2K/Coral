@@ -2,6 +2,8 @@ import XCTest
 
 /// Drives the real app against a running Coral server. Configure with environment variables:
 /// CORAL_TEST_SERVER, CORAL_TEST_USER, CORAL_TEST_PASSWORD, CORAL_TEST_SHOTS (folder for screenshots).
+private extension String { func repeated(_ n: Int) -> String { String(repeating: self, count: n) } }
+
 final class CoralUITests: XCTestCase {
     let env = ProcessInfo.processInfo.environment
     var app: XCUIApplication!
@@ -64,6 +66,78 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 20), "signed out instead of refreshing")
         XCTAssertFalse(app.textFields["server"].exists)
         shot("refresh-hub")
+    }
+
+    /// The bugs from the user's screenshots (2026-12-04): an artist opened from search stays open; picking another
+    /// track while one plays keeps the playing state; More like this has no tracks from the playing album and
+    /// every row has a ··· menu.
+    func testScreenshotBugs() {
+        signIn()
+        let artist = env["CORAL_TEST_ARTIST"] ?? "Technimatic"
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        // Search from the Artists tab, open the artist from Top result.
+        app.buttons["Artists"].firstMatch.tap(); sleep(2)
+        app.buttons["Search"].firstMatch.tap()
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(artist)
+        let top = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Top result: " + artist)).firstMatch
+        XCTAssertTrue(top.waitForExistence(timeout: 10))
+        top.tap()
+        XCTAssertTrue(app.buttons["Play \(artist)"].firstMatch.waitForExistence(timeout: 10), "the artist page didn't open")
+        sleep(3); shot("bug-artist")
+        XCTAssertTrue(app.buttons["Play \(artist)"].firstMatch.exists, "the artist page closed again")
+
+        // Play the album, then pick another track while it plays.
+        app.buttons["Search"].firstMatch.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(XCUIKeyboardKey.delete.rawValue.repeated(artist.count + 2) + albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        app.buttons["Play \(albumName)"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["np-play"].waitForExistence(timeout: 10))
+        sleep(4)
+        let third = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "3, ")).firstMatch
+        XCTAssertTrue(third.waitForExistence(timeout: 5))
+        third.tap(); sleep(5)
+        shot("bug-switched")
+        XCTAssertEqual(app.buttons["np-play"].label, "Pause", "playing, but the play button says Play")
+
+        // More like this: nothing from this album, and a ··· on each row.
+        app.swipeUp(); sleep(2); shot("bug-similar")
+        let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
+        XCTAssertGreaterThan(menus.count, 5, "More like this rows have no menu")
+        let sameAlbum = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "· " + albumName))
+        XCTAssertEqual(sameAlbum.count, 0, "More like this lists tracks from the playing album")
+    }
+
+    /// R56: the last track of an album hands over to More like this; the playing recommendation is highlighted.
+    func testAutoplay() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        let last = env["CORAL_TEST_LAST"] ?? "For Your Sampling Pleasure"
+        let firstRec = env["CORAL_TEST_REC"] ?? "Youths of Today"
+        app.buttons["Search"].firstMatch.tap()
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", last)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        if !app.buttons["Close player"].waitForExistence(timeout: 5) { app.buttons["Open player"].firstMatch.tap() }
+        XCTAssertTrue(app.buttons["Autoplay"].firstMatch.waitForExistence(timeout: 10))
+        sleep(4); shot("ap-last")
+        app.buttons["np-next"].tap(); sleep(5)
+        app.swipeUp(); sleep(1)
+        // The first recommendation plays and is highlighted in More like this.
+        let rec = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", firstRec)).firstMatch
+        if !rec.waitForExistence(timeout: 5) { print("TREE-START"); print(app.debugDescription); print("TREE-END") }
+        shot("ap-playing")
+        XCTAssertTrue(rec.isSelected, "the first recommendation isn't the one playing")
     }
 
     /// R21: download an album from its page (asking for the quality), then see it in Settings → Downloads.

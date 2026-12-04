@@ -29,7 +29,7 @@ struct SettingsSheet: View {
                     }
                     .buttonStyle(RowStyle())
                     .accessibilityLabel("\(app.username), \(app.role?.rawValue ?? ""). Account")
-                    SettingsSeparator(inset: 16)
+                    SettingsSeparator(inset: 0)
                     SettingsLink(icon: "laptopcomputer.and.iphone", title: "Sessions", value: sessions.map(String.init), last: true) { SessionsPage() }
                 }
                 if app.role == .admin {
@@ -44,11 +44,11 @@ struct SettingsSheet: View {
                     SettingsCard {
                         SettingsLink(icon: "circle.lefthalf.filled", title: "Appearance", value: app.theme == .system ? "Match iPhone" : app.theme.rawValue) { AppearancePage() }
                         SettingsLink(icon: "play", title: "Playback") { PlaybackPage() }
-                        SettingsLink(icon: "arrow.down.circle", title: "Downloads",
-                                     value: app.downloads.items.isEmpty ? nil : byteSize(app.downloads.bytesOnDisk)) { DownloadsPage() }
-                        SettingsLink(icon: "slider.horizontal.3", title: "Equalizer", value: player.equalizer.currentCurve?.name, last: true) {
+                        SettingsLink(icon: "slider.horizontal.3", title: "Equalizer", value: player.equalizer.currentCurve?.name) {
                             EqualizerPage(device: player.equalizer.current).plainBack("Settings")
                         }
+                        SettingsLink(icon: "arrow.down.to.line", title: "Downloads",
+                                     value: app.downloads.items.isEmpty ? nil : byteSize(app.downloads.bytesOnDisk), last: true) { DownloadsPage() }
                     }
                 }
                 SignOutCard()
@@ -60,8 +60,8 @@ struct SettingsSheet: View {
                     Button { dismiss() } label: {
                         Text("Done").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.fg)
                             .padding(.horizontal, 18).frame(height: 44)
-                            .background(Capsule().fill(PagePill.fill(scheme == .light)))
-                            .overlay(Capsule().strokeBorder(PagePill.sheen(scheme == .light), lineWidth: 1))
+                            .background(Capsule().fill(PagePill.glass(scheme == .light)))
+                            .overlay(Capsule().strokeBorder(PagePill.glassEdge(scheme == .light), lineWidth: 1))
                     }
                     .buttonStyle(PressStyle())
                 }
@@ -336,7 +336,7 @@ enum SettingsColor {
     /// The card's colour as an opaque fill, for rows that slide over a swipe action (R20Sessions).
     static let cardOpaque = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0xF4F6F8) : UIColor(hex: 0x20252C) })
     /// Row values and footnotes.
-    static let value = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x4F5A67) : UIColor(hex: 0xB0B9C4) })
+    static let value = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x5B6673) : UIColor(hex: 0xB0B9C4) })
 }
 
 struct SettingsCard<Content: View>: View {
@@ -408,7 +408,7 @@ struct SettingsLink<Destination: View>: View {
                     if let value { Text(value).font(.system(size: 17)).foregroundStyle(SettingsColor.value).lineLimit(1) }
                     Chevron()
                 }
-                .padding(.horizontal, 16).frame(height: 52).contentShape(Rectangle())
+                .padding(.leading, 16).padding(.trailing, 14).frame(height: 52).contentShape(Rectangle())
             }
             .buttonStyle(RowStyle())
             if !last { SettingsSeparator(inset: icon == nil ? 16 : 58) }
@@ -427,7 +427,7 @@ private struct SettingsValueRow: View {
                 Spacer()
                 Text(value).font(.system(size: 17)).foregroundStyle(SettingsColor.value)
             }
-            .padding(.horizontal, 16).frame(height: 52)
+            .padding(.leading, 16).padding(.trailing, 14).frame(height: 52)
             .accessibilityElement(children: .combine)
             if !last { SettingsSeparator(inset: 16) }
         }
@@ -529,12 +529,8 @@ private struct SessionsPage: View {
         .plainBack("Settings")
         .task { await load() }
         // R20SessionsSignOutAll: an action sheet from the bottom of the page, not a popover on the button.
-        .confirmationDialog("Sign out all other sessions", isPresented: $confirmAll, titleVisibility: .hidden) {
-            Button("Sign out \(plural(others.count, "session"))", role: .destructive) { signOutOthers() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("\(ListFormatter.localizedString(byJoining: others.map(\.name))) will have to sign in again.")
-        }
+        .bottomActionSheet(isPresented: $confirmAll, message: "\(joinedList(others.map(\.name))) will have to sign in again.",
+                           action: "Sign out \(plural(others.count, "session"))") { signOutOthers() }
     }
 
     private func load() async {
@@ -644,6 +640,9 @@ private struct MusicFoldersPage: View {
     @Environment(AppModel.self) private var app
     @State private var folders: [MusicFolder]?
     @State private var starting = false
+    @State private var adding = false
+    @State private var newPath = ""
+    @State private var addError: String?
 
     private var scanning: Bool { folders?.contains { $0.scan.map { $0.completedAt == nil && !$0.isFailed } ?? false } ?? false }
 
@@ -651,7 +650,19 @@ private struct MusicFoldersPage: View {
         SettingsPage {
             if let folders {
                 SettingsCard {
-                    ForEach(folders, id: \.id) { f in folderRow(f, last: f.id == folders.last?.id) }
+                    ForEach(folders, id: \.id) { f in folderRow(f, last: false) }
+                    // R20MusicFolders: Add folder, in the accent. The server's path is typed in (no picker yet).
+                    Button { newPath = ""; adding = true } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "plus").font(.system(size: 16, weight: .medium)).frame(width: 30, height: 30)
+                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(red: 1, green: 107 / 255, blue: 94 / 255).opacity(0.18)))
+                            Text("Add folder").font(.system(size: 17))
+                            Spacer()
+                        }
+                        .foregroundStyle(Color(UIColor(hex: 0xFF8A80)))
+                        .padding(.leading, 16).padding(.trailing, 14).frame(height: 52).contentShape(Rectangle())
+                    }
+                    .buttonStyle(RowStyle())
                 } footer: { "Folders on the server that Coral watches for music. New files show up on their own." }
                 SettingsCard {
                     Button { scanAll() } label: {
@@ -668,6 +679,11 @@ private struct MusicFoldersPage: View {
         }
         .navigationTitle("Music folders")
         .plainBack("Settings")
+        .alert("Add folder", isPresented: $adding) {
+            TextField("Folder on the server", text: $newPath).autocorrectionDisabled().textInputAutocapitalization(.never)
+            Button("Cancel", role: .cancel) {}
+            Button("Add") { add(newPath) }
+        } message: { Text(addError ?? "The folder’s path on the server, for example /music or P:\\Music.") }
         .task {
             await poll(every: { scanning || starting }) {
                 if let f = try? await app.api?.run({ try await $0.getMusicFolders().ok.body.json }) { folders = f }
@@ -687,7 +703,7 @@ private struct MusicFoldersPage: View {
                     let done = Int(scan.tracksAdded + scan.tracksUpdated)
                     let total = max(Int(scan.expectedTracks), done)
                     Text("Scanning · \(done.formatted()) of \(total.formatted())").font(.system(size: 13)).foregroundStyle(Theme.accessoryDim)
-                    ScanBar(fraction: total > 0 ? Double(done) / Double(total) : 0, height: 4).padding(.top, 9)
+                    ScanBar(fraction: total > 0 ? Double(done) / Double(total) : 0, height: 4).padding(.top, 6)
                 } else {
                     // A folder never scanned since the server started recording it reports year 1.
                     Text(f.lastScan.timeIntervalSince1970 > 0 ? "Checked \(ago(f.lastScan))" : "Never checked")
@@ -701,6 +717,21 @@ private struct MusicFoldersPage: View {
         .padding(.leading, 16).padding(.trailing, 14)
         .frame(minHeight: 64)
         .accessibilityElement(children: .combine)
+    }
+
+    private func add(_ path: String) {
+        let path = path.trimmingCharacters(in: .whitespaces)
+        guard !path.isEmpty else { return }
+        Task {
+            do {
+                _ = try await app.api?.run { try await $0.addMusicFolder(body: .json(.init(path: path))).created.body.json }
+                addError = nil
+                folders = (try? await app.api?.run { try await $0.getMusicFolders().ok.body.json }) ?? folders
+            } catch {
+                addError = error.localizedDescription
+                adding = true
+            }
+        }
     }
 
     private func scanAll() {
@@ -832,7 +863,7 @@ private struct PlusMinus: View {
     var body: some View {
         HStack(spacing: 0) {
             step("minus", "Fewer", -1)
-            SettingsColor.line.frame(width: 1, height: 18)
+            Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.14) : .white.withAlphaComponent(0.2) }).frame(width: 1, height: 18)
             step("plus", "More", 1)
         }
         .background(Capsule().fill(SettingsColor.tile))

@@ -1,0 +1,272 @@
+using AutoMapper;
+using AutoMapper.QueryableExtensions;
+using Coral.Database;
+using Coral.Database.Models;
+using Coral.Dto.History;
+using Coral.Dto.Models;
+using Coral.Services.Helpers;
+using Coral.Services.Models;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+
+namespace Coral.Services;
+
+public interface IHistoryService
+{
+    /// <summary>
+    /// Records that a user played a track. Returns false if the track does not exist.
+    /// Plays that started recently also raise the track playback event (Last.fm scrobbling).
+    /// </summary>
+    Task<bool> LogPlay(Guid userId, Guid? deviceId, Guid trackId, DateTime? playedAtUtc = null);
+
+    /// <summary>
+    /// Albums the user has not played yet, ranked by how similar they sound to what the user
+    /// has played recently and often. Empty when the user has no history or none of the
+    /// played albums have embeddings yet.
+    /// </summary>
+    Task<List<AlbumRecommendationDto>> GetAlbumRecommendations(Guid userId, int limit);
+
+    /// <summary>
+    /// The user's most played tracks that the artist appears on in any role (main, guest, remixer),
+    /// by play count, then most recent play. Returns null if the artist does not exist.
+    /// </summary>
+    Task<PaginatedQuery<PlayedTrackDto>?> GetMostPlayedTracksByArtist(Guid userId, Guid artistId, int offset, int limit);
+}
+
+public class HistoryService : IHistoryService
+{
+    /// <summary>Plays older than this are history being synced, not a track starting now.</summary>
+    public static readonly TimeSpan LivePlayWindow = TimeSpan.FromMinutes(5);
+
+    /// <summary>How many of the latest plays decide the seed albums.</summary>
+    public const int SeedPlayWindow = 500;
+
+    /// <summary>How many seed albums (with recommendations) feed the result.</summary>
+    public const int MaxSeedAlbums = 5;
+
+    /// <summary>How many seed albums to try at most, so albums without embeddings don't starve the result.</summary>
+    public const int MaxSeedAttempts = 10;
+
+    /// <summary>A play counts half as much towards its album's seed weight after this many days.</summary>
+    public const double RecencyHalfLifeDays = 14;
+
+    public const int MaxLimit = 50;
+
+    private readonly CoralDbContext _context;
+    private readonly ILibraryService _libraryService;
+    private readonly IPlaybackService _playbackService;
+    private readonly IMemoryCache _memoryCache;
+    private readonly TimeProvider _timeProvider;
+    private readonly IMapper _mapper;
+    private readonly IArtworkMappingHelper _artworkMappingHelper;
+    private readonly IFavoritedMappingHelper _favoritedMappingHelper;
+
+    public HistoryService(
+        CoralDbContext context,
+        ILibraryService libraryService,
+        IPlaybackService playbackService,
+        IMemoryCache memoryCache,
+        TimeProvider timeProvider,
+        IMapper mapper,
+        IArtworkMappingHelper artworkMappingHelper,
+        IFavoritedMappingHelper favoritedMappingHelper)
+    {
+        _context = context;
+        _libraryService = libraryService;
+        _playbackService = playbackService;
+        _memoryCache = memoryCache;
+        _timeProvider = timeProvider;
+        _mapper = mapper;
+        _artworkMappingHelper = artworkMappingHelper;
+        _favoritedMappingHelper = favoritedMappingHelper;
+    }
+
+    public async Task<bool> LogPlay(Guid userId, Guid? deviceId, Guid trackId, DateTime? playedAtUtc = null)
+    {
+        if (!await _context.Tracks.AnyAsync(t => t.Id == trackId))
+            return false;
+
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var playedAt = playedAtUtc ?? now;
+
+        _context.TrackPlays.Add(new TrackPlay
+        {
+            UserId = userId,
+            TrackId = trackId,
+            DeviceId = deviceId,
+            PlayedAt = playedAt,
+        });
+        await _context.SaveChangesAsync();
+
+        // Only a track starting now is a playback event. Older plays being synced would confuse
+        // listeners like the Last.fm plugin, which times scrobbles from one event to the next.
+        if (now - playedAt <= LivePlayWindow)
+        {
+            var track = await _libraryService.GetTrackDto(trackId);
+            if (track != null)
+                _playbackService.RegisterPlayback(track);
+        }
+
+        return true;
+    }
+
+    private record SeedAlbum(Guid AlbumId, double Weight);
+
+    private record Candidate(SimpleAlbumDto Album)
+    {
+        public double Score { get; set; }
+        public int BestSimilarity { get; set; }
+    }
+
+    public async Task<List<AlbumRecommendationDto>> GetAlbumRecommendations(Guid userId, int limit)
+    {
+        limit = Math.Clamp(limit, 1, MaxLimit);
+
+        var recentPlays = await _context.TrackPlays
+            .Where(p => p.UserId == userId)
+            .OrderByDescending(p => p.PlayedAt)
+            .Take(SeedPlayWindow)
+            .Select(p => new { p.Track.AlbumId, p.PlayedAt })
+            .ToListAsync();
+
+        if (recentPlays.Count == 0)
+            return new List<AlbumRecommendationDto>();
+
+        // Every play adds to its album's weight, halving every RecencyHalfLifeDays:
+        // albums played often and lately weigh the most.
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var seeds = recentPlays
+            .GroupBy(p => p.AlbumId)
+            .Select(g => new SeedAlbum(g.Key, g.Sum(p =>
+                Math.Pow(0.5, Math.Max(0, (now - p.PlayedAt).TotalDays) / RecencyHalfLifeDays))))
+            .OrderByDescending(s => s.Weight)
+            .Take(MaxSeedAttempts)
+            .ToList();
+
+        var playedAlbumIds = (await _context.TrackPlays
+                .Where(p => p.UserId == userId)
+                .Select(p => p.Track.AlbumId)
+                .Distinct()
+                .ToListAsync())
+            .ToHashSet();
+
+        var candidates = new Dictionary<Guid, Candidate>();
+        double totalSeedWeight = 0;
+        var seedsUsed = 0;
+
+        foreach (var seed in seeds)
+        {
+            if (seedsUsed == MaxSeedAlbums)
+                break;
+
+            var similarAlbums = await GetSimilarAlbums(seed.AlbumId);
+            if (similarAlbums.Count == 0)
+                continue; // no embeddings for this album (yet)
+
+            seedsUsed++;
+            totalSeedWeight += seed.Weight;
+
+            foreach (var similar in similarAlbums)
+            {
+                if (playedAlbumIds.Contains(similar.Album.Id))
+                    continue;
+
+                if (!candidates.TryGetValue(similar.Album.Id, out var candidate))
+                {
+                    candidate = new Candidate(similar.Album);
+                    candidates[similar.Album.Id] = candidate;
+                }
+
+                candidate.Score += seed.Weight * similar.SimilarityPercentage / 100.0;
+                candidate.BestSimilarity = Math.Max(candidate.BestSimilarity, similar.SimilarityPercentage);
+            }
+        }
+
+        // Albums similar to several heavily played seeds rank first; the percentage shown is the
+        // album's closest match to any one seed, so the similarity label stays meaningful.
+        return candidates.Values
+            .OrderByDescending(c => c.Score)
+            .ThenByDescending(c => c.BestSimilarity)
+            .Take(limit)
+            .Select(c => new AlbumRecommendationDto
+            {
+                Album = c.Album,
+                SimilarityPercentage = c.BestSimilarity,
+            })
+            .ToList();
+    }
+
+    public async Task<PaginatedQuery<PlayedTrackDto>?> GetMostPlayedTracksByArtist(Guid userId, Guid artistId, int offset, int limit)
+    {
+        if (!await _context.Artists.AnyAsync(a => a.Id == artistId))
+            return null;
+
+        offset = Math.Max(0, offset);
+        limit = Math.Clamp(limit, 1, MaxLimit);
+
+        var trackPlayCounts = _context.TrackPlays
+            .Where(p => p.UserId == userId && p.Track.Artists.Any(a => a.ArtistId == artistId))
+            .GroupBy(p => p.TrackId)
+            .Select(g => new { TrackId = g.Key, PlayCount = g.Count(), LastPlayedAt = g.Max(p => p.PlayedAt) });
+
+        var totalRecords = await trackPlayCounts.CountAsync();
+        var page = await trackPlayCounts
+            .OrderByDescending(t => t.PlayCount)
+            .ThenByDescending(t => t.LastPlayedAt)
+            .ThenBy(t => t.TrackId)
+            .Skip(offset)
+            .Take(limit)
+            .ToListAsync();
+
+        var trackIds = page.Select(t => t.TrackId).ToList();
+        var tracks = await _context.Tracks
+            .Where(t => trackIds.Contains(t.Id))
+            .ProjectTo<TrackDto>(_mapper.ConfigurationProvider)
+            .ToDictionaryAsync(t => t.Id);
+
+        await _artworkMappingHelper.MapArtworksToAlbums(tracks.Values.Select(t => t.Album));
+        await _favoritedMappingHelper.MapFavoritedToTracks(tracks.Values);
+
+        var data = page
+            .Where(t => tracks.ContainsKey(t.TrackId))
+            .Select(t => new PlayedTrackDto
+            {
+                Track = tracks[t.TrackId],
+                PlayCount = t.PlayCount,
+                LastPlayedAt = t.LastPlayedAt,
+            })
+            .ToList();
+
+        return new PaginatedQuery<PlayedTrackDto>
+        {
+            TotalRecords = totalRecords,
+            ResultCount = data.Count,
+            AvailableRecords = Math.Max(0, totalRecords - (offset + page.Count)),
+            Data = data,
+        };
+    }
+
+    /// <summary>
+    /// Recommendations for one album, sharing the cache of GET api/albums/{albumId}/recommendations.
+    /// </summary>
+    private async Task<List<AlbumRecommendationDto>> GetSimilarAlbums(Guid albumId)
+    {
+        var cacheKey = AlbumRecommendationsCacheKey(albumId);
+        if (_memoryCache.TryGetValue<List<AlbumRecommendationDto>>(cacheKey, out var cached) && cached != null)
+            return cached;
+
+        var recommendations = await _libraryService.GetRecommendationsForAlbum(albumId);
+        if (recommendations.Count > 0)
+        {
+            _memoryCache.Set(cacheKey, recommendations, new MemoryCacheEntryOptions
+            {
+                SlidingExpiration = TimeSpan.FromHours(2),
+                Size = 1
+            });
+        }
+
+        return recommendations;
+    }
+
+    public static string AlbumRecommendationsCacheKey(Guid albumId) => $"album_recs:{albumId}";
+}

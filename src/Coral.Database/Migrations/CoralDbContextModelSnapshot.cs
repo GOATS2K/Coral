@@ -571,6 +571,45 @@ namespace Coral.Database.Migrations
                     b.ToTable("Tracks");
                 });
 
+            modelBuilder.Entity("Coral.Database.Models.TrackPlay", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<Guid?>("DeviceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("PlayedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("TrackId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeviceId");
+
+                    b.HasIndex("TrackId");
+
+                    b.HasIndex("UserId", "PlayedAt");
+
+                    b.ToTable("TrackPlays");
+                });
+
             modelBuilder.Entity("Coral.Database.Models.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -834,6 +873,32 @@ namespace Coral.Database.Migrations
                     b.Navigation("AudioFile");
 
                     b.Navigation("Genre");
+                });
+
+            modelBuilder.Entity("Coral.Database.Models.TrackPlay", b =>
+                {
+                    b.HasOne("Coral.Database.Models.Device", "Device")
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Coral.Database.Models.Track", "Track")
+                        .WithMany()
+                        .HasForeignKey("TrackId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Coral.Database.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Device");
+
+                    b.Navigation("Track");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Coral.Database.Models.UserIntegration", b =>

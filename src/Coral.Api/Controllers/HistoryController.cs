@@ -1,0 +1,104 @@
+using System.Security.Claims;
+using Coral.Dto;
+using Coral.Dto.Auth;
+using Coral.Dto.History;
+using Coral.Dto.Models;
+using Coral.Services;
+using Coral.Services.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Coral.Api.Controllers;
+
+[Route("api/history")]
+[ApiController]
+[Authorize]
+public class HistoryController : ControllerBase
+{
+    private readonly IHistoryService _historyService;
+
+    public HistoryController(IHistoryService historyService)
+    {
+        _historyService = historyService;
+    }
+
+    [HttpPost]
+    [Route("plays")]
+    [EndpointSummary("Log that the current user played a track.")]
+    [EndpointDescription(
+        "Call once when a track starts playing. Stores the play in the user's history and, when playedAt is "
+        + "omitted or within the last 5 minutes, raises the playback event used for Last.fm scrobbling. "
+        + "Plays sent later (e.g. synced after being offline) are only stored.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> LogPlay([FromBody] LogPlayRequest request)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized(new ApiError("Invalid user claims"));
+
+        var playedAt = request.PlayedAt?.UtcDateTime;
+        if (playedAt > DateTime.UtcNow + HistoryService.LivePlayWindow)
+            return BadRequest(new ApiError("playedAt is in the future"));
+
+        var logged = await _historyService.LogPlay(userId, GetDeviceId(), request.TrackId, playedAt);
+        if (!logged)
+            return NotFound(new ApiError($"Track {request.TrackId} not found"));
+
+        return NoContent();
+    }
+
+    [HttpGet]
+    [Route("recommendations/albums")]
+    [EndpointSummary("Albums for the current user, based on their playback history.")]
+    [EndpointDescription(
+        "Albums the user has never played, ranked by how similar they sound to the albums the user played most "
+        + "and most recently. Each played album's weight is the sum of its plays, each halving in weight every 14 days; "
+        + "the top albums with embeddings are used as seeds, and a candidate scores the seed weight times its similarity "
+        + "summed over the seeds it is similar to. similarityPercentage is the candidate's closest match to any one seed. "
+        + "Returns an empty list when the user has no history or none of the played albums have embeddings yet "
+        + "(clients can fall back to e.g. recently added albums).")]
+    public async Task<ActionResult<List<AlbumRecommendationDto>>> AlbumRecommendations([FromQuery] int limit = 20)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized(new ApiError("Invalid user claims"));
+
+        return Ok(await _historyService.GetAlbumRecommendations(userId, limit));
+    }
+
+    [HttpGet]
+    [Route("artists/{artistId}/tracks")]
+    [EndpointSummary("The current user's most played tracks by an artist.")]
+    [EndpointDescription(
+        "Tracks the artist appears on in any role (main, guest or remixer) that the current user has played, "
+        + "ranked by play count, ties broken by the most recent play. availableRecords is how many more follow "
+        + "this page. Empty when the user hasn't played the artist; 404 if the artist doesn't exist.")]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PaginatedQuery<PlayedTrackDto>>> MostPlayedArtistTracks(
+        Guid artistId,
+        [FromQuery] int limit = 5,
+        [FromQuery] int offset = 0)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized(new ApiError("Invalid user claims"));
+
+        var result = await _historyService.GetMostPlayedTracksByArtist(userId, artistId, offset, limit);
+        if (result == null)
+            return NotFound(new ApiError($"Artist {artistId} not found"));
+
+        return Ok(result);
+    }
+
+    private bool TryGetUserId(out Guid userId)
+    {
+        return Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out userId);
+    }
+
+    private Guid? GetDeviceId()
+    {
+        return Guid.TryParse(User.FindFirst(AuthConstants.ClaimTypes.DeviceId)?.Value, out var deviceId)
+            ? deviceId
+            : null;
+    }
+}

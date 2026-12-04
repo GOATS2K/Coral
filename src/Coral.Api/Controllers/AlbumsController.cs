@@ -89,7 +89,7 @@ public class AlbumsController : ControllerBase
     [Route("{albumId}/recommendations")]
     public async Task<ActionResult<List<AlbumRecommendationDto>>> RecommendationsForAlbum(Guid albumId)
     {
-        var cacheKey = $"album_recs:{albumId}";
+        var cacheKey = HistoryService.AlbumRecommendationsCacheKey(albumId);
 
         if (_memoryCache.TryGetValue<List<AlbumRecommendationDto>>(cacheKey, out var cachedRecommendations))
         {

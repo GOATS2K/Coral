@@ -182,7 +182,7 @@ export function Account() {
           {(mismatch || message) && (
             <p className="set-footer" role={mismatch || message?.error ? 'alert' : 'status'}>{mismatch ? 'The new passwords don’t match.' : message?.text}</p>
           )}
-          <div className="set-actions"><button className="pill text primary" disabled={!ready}>Change password</button></div>
+          <div className="set-actions"><button className="pill text accent" disabled={!ready}>Change password</button></div>
         </form>
       </div>
     </Page>
@@ -461,7 +461,7 @@ function RenameDevice({ device, onClose }: { device: Device; onClose: (renamed: 
     }
   }
   return (
-    <Dialog title="Rename this browser" confirm="Save" accent busy={busy} onCancel={() => onClose(false)} onConfirm={() => void save()}>
+    <Dialog title="Rename this browser" confirm="Save" busy={busy} onCancel={() => onClose(false)} onConfirm={() => void save()}>
       <input className="field" aria-label="Name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
       <p className={`dlg-note${failed ? ' error' : ''}`} role={failed ? 'alert' : undefined}>
         {failed ? 'Couldn’t rename this browser. Try again.' : 'Your other devices show this name in Play on.'}</p>

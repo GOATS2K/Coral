@@ -730,7 +730,8 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .playon-menu .dev:hover, .playon-menu .dev:focus-visible { background: var(--row-hover); outline: none; }
 .playon-menu .vol-row { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 12px 4px 44px; color: var(--secondary); }
 .playon-menu .vol-row .slider { flex: 1; }
-.playon-menu .hint { padding: 0 10px 8px 44px; font-size: 13px; line-height: 18px; color: var(--secondary); }
+.playon-menu .sep { height: 1px; background: var(--hairline); margin: 5px 10px; }
+.playon-menu .hint { padding: 8px 10px 10px 44px; font-size: 13px; line-height: 18px; color: var(--secondary); }
 .playon-menu .ring { width: 18px; height: 18px; }
 .player .now .on-device { display: flex; align-items: center; gap: 4px; color: var(--accent-text); font-weight: 600; }
 .mini .t .on-device { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-text); font-weight: 600; font-style: normal; }

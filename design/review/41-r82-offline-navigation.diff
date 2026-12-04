@@ -1,0 +1,23 @@
+~ R24HubOffline.dc.html 
+- Playlists offline · an Offline pill where the download pill sits; downloaded playlists marked, the rest dimmed
++ Playlists offline · an Offline pill where the download pill sits; downloaded playlists marked, the rest dimmed · superseded by R82PlaylistsOffline (hidden, not dimmed)
+~ R24AlbumOffline.dc.html 
+- Album offline · downloaded tracks play, the rest are dimmed; the download button gets the rest later
++ Album offline · downloaded tracks play, the rest are dimmed; the download button gets the rest later · superseded by R82AlbumOffline (downloaded tracks only)
+~ R53AlbumOfflineLight.dc.html 
+- Album offline · light
++ Album offline · light · superseded by R82AlbumOfflineLight
++ R82ArtistsOffline.dc.html : Artists offline · only artists with downloaded music; letters with none are hidden; the Offline pill at top left (R24HubOffline), sort and account stay
++ R82ArtistsOfflineLight.dc.html : Artists offline · only artists with downloaded music; letters with none are hidden; the Offline pill at top left (R24HubOffline), sort and account stay · light
++ R82AlbumsOffline.dc.html : Albums offline · only downloaded albums, including partly downloaded ones; same grid, sort and grid/list
++ R82AlbumsOfflineLight.dc.html : Albums offline · only downloaded albums, including partly downloaded ones; same grid, sort and grid/list · light
++ R82PlaylistsOffline.dc.html : Playlists offline · only downloaded playlists; the rest are hidden, not dimmed (replaces R24HubOffline's dimming); New playlist stays
++ R82PlaylistsOfflineLight.dc.html : Playlists offline · only downloaded playlists; the rest are hidden, not dimmed (replaces R24HubOffline's dimming); New playlist stays · light
++ R82AlbumOffline.dc.html : Album offline · only the downloaded tracks, with their own numbers; the details line reads “2021 · 3 of 8 tracks downloaded” (replaces R24AlbumOffline's dimmed rows); Sonically similar and More by are hidden
++ R82AlbumOfflineLight.dc.html : Album offline · only the downloaded tracks, with their own numbers; the details line reads “2021 · 3 of 8 tracks downloaded” (replaces R24AlbumOffline's dimmed rows); Sonically similar and More by are hidden · light
++ R82SearchOffline.dc.html : Search offline · searches your downloads only; under the filters the Offline pill and “Searching your downloads”
++ R82SearchOfflineLight.dc.html : Search offline · searches your downloads only; under the filters the Offline pill and “Searching your downloads” · light
++ R82NotDownloaded.dc.html : A link to something not downloaded (Go to, Recently played, a playlist row) · the page says so: “This album isn’t downloaded. It opens when Coral can reach saturn again.” with Downloads (the R21 Downloads list) and Try again; Play, Shuffle and Download dimmed; the Offline pill centred in the nav bar. Replaces the generic error when offline
++ R82NotDownloadedLight.dc.html : A link to something not downloaded (Go to, Recently played, a playlist row) · the page says so: “This album isn’t downloaded. It opens when Coral can reach saturn again.” with Downloads (the R21 Downloads list) and Try again; Play, Shuffle and Download dimmed; the Offline pill centred in the nav bar. Replaces the generic error when offline · light
++ note final34: Round 82 · final 2026-12-04 (the user asked for it): offline, or when the server can't be reached, every tab, page and search shows only downloaded music. Home is R63HomeOffline; More like this and Sonically similar are hidden
+Canvas rollback: 1796387018-b185 (before), 1796397072-58f5 (after)

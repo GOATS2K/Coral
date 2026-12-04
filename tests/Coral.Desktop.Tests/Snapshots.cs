@@ -127,6 +127,7 @@ public class Snapshots
             await SnapMenus(window, shell, firstAlbum, t);
             await SnapSettings(window, shell, t);
             await SnapStates(window, shell, firstAlbum, t);
+            await SnapDownloads(window, shell, firstAlbum, home.Sections.SelectMany(c => c.Cards).Where(c => !c.IsPerson).Skip(1).First(), t);
 
             window.OpenMiniPlayer();
             await Pump(TimeSpan.FromSeconds(1.5));
@@ -366,6 +367,66 @@ public class Snapshots
         await Pump(TimeSpan.FromSeconds(1));
         Snap(window, $"{t}-55-search-none");
         shell.SearchText = "";
+    }
+
+    /// <summary>
+    /// W7: the quality dialog, the album downloading and downloaded, Downloads, Downloaded only (R83), and offline
+    /// (Albums greyed, the downloaded album, one not downloaded, the Offline popover). Downloads into a scratch folder.
+    /// </summary>
+    private async Task SnapDownloads(MainWindow window, ShellViewModel shell, CardViewModel firstAlbum, CardViewModel otherAlbum, string t)
+    {
+        firstAlbum.OpenCommand.Execute(null);
+        await Settle(shell);
+        var album = (AlbumPageViewModel)shell.CurrentPage!;
+        shell.SavePrefs(shell.Prefs with { NewDownloads = DownloadQuality.Ask });
+        shell.DownloadAlbum(album.Album!);
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-60-download-quality");
+        var dialog = (DownloadQualityDialog)shell.Modal!;
+        if (shell.Downloads.State(DownloadScope.Album, album.Id) == DownloadState.None)
+        {
+            dialog.ConfirmCommand.Execute(null);
+            await Pump(TimeSpan.FromSeconds(1.5));
+            Snap(window, $"{t}-61-album-downloading");
+            await Pump(TimeSpan.FromSeconds(120), () => shell.Downloads.State(DownloadScope.Album, album.Id) == DownloadState.Downloaded);
+            _report.Add($"download: {album.Title} {shell.Downloads.State(DownloadScope.Album, album.Id)}, {shell.Downloads.BytesOnDisk} bytes");
+        }
+        else shell.Modal = null;
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-62-album-downloaded");
+
+        shell.GoDownloadsCommand.Execute(null);
+        await Settle(shell);
+        Snap(window, $"{t}-63-downloads");
+
+        shell.GoAlbumsCommand.Execute(null);
+        await Settle(shell);
+        shell.CurrentPage!.DownloadedOnly = true;
+        window.ShowSortMenu();
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-64-albums-downloaded-only");
+        CloseMenus(window);
+        shell.CurrentPage!.DownloadedOnly = false;
+
+        shell.GoOffline();
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-65-offline-albums");
+        shell.GoOffline();
+        firstAlbum.OpenCommand.Execute(null);
+        await Settle(shell);
+        Snap(window, $"{t}-66-offline-album");
+        shell.GoOffline();
+        otherAlbum.OpenCommand.Execute(null);
+        await Settle(shell);
+        Snap(window, $"{t}-67-not-downloaded");
+        shell.GoOffline(); // the test server is reachable, so the 5s watch may have reconnected
+        await Pump(TimeSpan.FromSeconds(0.3));
+        window.FindControl<Button>("OfflinePill")!.Flyout!.ShowAt(window.FindControl<Button>("OfflinePill")!);
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-68-offline-popover");
+        window.FindControl<Button>("OfflinePill")!.Flyout!.Hide();
+        await shell.RetryOfflineCommand.ExecuteAsync(null);
+        await Pump(TimeSpan.FromSeconds(0.5));
     }
 
     private static IEnumerable<Button> Buttons(Window w, string cls) =>

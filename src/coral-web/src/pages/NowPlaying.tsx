@@ -16,6 +16,7 @@ import {
 import * as I from '../ui/icons'
 import { Slider } from '../ui/Slider'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
+import { CrossfadeCover, TrackSwap } from '../ui/TrackChange'
 import { EmptyLine } from '../ui/States'
 
 /**
@@ -82,7 +83,7 @@ export function NowPlayingPage() {
         </div>
       )}
       <div className="npp-art">
-        {cover ? <img src={cover} alt={`Cover of ${track.album.name}`} /> : <div className="tile" role="img" aria-label={`Cover of ${track.album.name}`} />}
+        <CrossfadeCover className="npp-cover" src={cover} alt={`Cover of ${track.album.name}`} />
         <div className="npp-buttons">
           <button className="ib lg" aria-label="Close Now playing" onClick={close}><I.Down size={22} /></button>
           <button className="ib lg" aria-label="More options" aria-haspopup="menu" onClick={(e) => openMenuAt(trackMenu(track), e.currentTarget, null, e.detail === 0)}><I.More size={22} /></button>
@@ -90,10 +91,10 @@ export function NowPlayingPage() {
       </div>
       <div className="npp-body">
         <div className="npp-title">
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <TrackSwap id={track.id} style={{ flex: 1, minWidth: 0 }}>
             <h1>{track.title}</h1>
             {cantPlay ? <span className="cant-play">Can’t play this track · skipping</span> : <Link to={`/artists/${track.artists.find((a) => a.role === 'Main')?.id ?? track.artists[0]?.id}`}>{trackArtists(track)}</Link>}
-          </div>
+          </TrackSwap>
           <button className="ib lg" aria-label={fav ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={fav}
             style={fav ? { color: 'var(--accent-text)' } : undefined} onClick={() => void toggleFav()}><I.Heart filled={fav} size={22} /></button>
         </div>

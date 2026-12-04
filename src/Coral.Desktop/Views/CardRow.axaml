@@ -8,6 +8,12 @@
              x:DataType="vm:CardSection">
   <!-- Section header 22/700, then 6 cards per row (4 with Now playing open), gap 24. -->
   <StackPanel Margin="0,0,0,40">
+    <StackPanel.IsVisible>
+      <MultiBinding Converter="{x:Static BoolConverters.Or}">
+        <Binding Path="!ServerOnly" />
+        <Binding Path="!$parent[Window].((vm:ShellViewModel)DataContext).Offline" FallbackValue="True" />
+      </MultiBinding>
+    </StackPanel.IsVisible>
     <DockPanel Margin="0,0,0,16">
       <Button DockPanel.Dock="Right" Classes="plain seeAll" Content="{Binding SeeAll}" Command="{Binding OpenAllCommand}" IsVisible="{Binding HasSeeAll}" />
       <TextBlock Classes="h2" Text="{Binding Title}" />

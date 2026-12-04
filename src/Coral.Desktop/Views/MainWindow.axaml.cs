@@ -51,6 +51,12 @@ public partial class MainWindow : Window
     {
         if (Shell?.CurrentPage is not { HasSort: true } page) return;
         var entries = page.SortChoices.Select(c => new MenuEntry(c.Label, null, () => c.PickCommand.Execute(null)) { Checked = c.IsSelected }).ToList();
+        // W7 (iOS R83): a separator, then the Downloaded only checkbox row.
+        if (page.HasDownloadedOnly)
+        {
+            entries.Add(MenuEntry.Separator);
+            entries.Add(new MenuEntry("Downloaded only", null, () => page.DownloadedOnly = !page.DownloadedOnly) { Checked = page.DownloadedOnly });
+        }
         MenuHost.Show(SortButton, entries, atPointer: false, width: 220);
     }
 

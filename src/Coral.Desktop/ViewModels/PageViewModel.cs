@@ -4,7 +4,7 @@ using Coral.Desktop.Api;
 
 namespace Coral.Desktop.ViewModels;
 
-public enum NavSection { None, Home, Artists, Albums, Playlists, Settings }
+public enum NavSection { None, Home, Artists, Albums, Playlists, Downloads, Settings }
 
 /// <summary>A row of the top bar's sort menu (iOS R32 glass menu): a label, ticked when it's the current order.</summary>
 public sealed partial class SortChoice(string label, bool selected, Action pick)
@@ -69,6 +69,39 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     [RelayCommand] private void ShowGrid() => ListView = false;
     [RelayCommand] private void ShowList() => ListView = true;
 
+    // MARK: Downloaded only (W7, iOS R83)
+
+    /// <summary>The screen's key for its remembered Downloaded only switch; null where it doesn't apply.</summary>
+    public virtual string? FilterKey => null;
+
+    /// <summary>Remote-server mode only (there are downloads).</summary>
+    public bool HasDownloadedOnly => FilterKey is not null && Shell.HasDownloads;
+
+    /// <summary>Lists only what's on this computer; per screen, remembered, online too.</summary>
+    public bool DownloadedOnly
+    {
+        get => HasDownloadedOnly && Shell.Prefs.DownloadedOnly?.Contains(FilterKey!) == true;
+        set
+        {
+            if (!HasDownloadedOnly || value == DownloadedOnly) return;
+            var keys = (Shell.Prefs.DownloadedOnly ?? []).Where(k => k != FilterKey).ToList();
+            if (value) keys.Add(FilterKey!);
+            Shell.SavePrefs(Shell.Prefs with { DownloadedOnly = keys });
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SortLabel));
+            Resort();
+        }
+    }
+
+    [RelayCommand] private void ToggleDownloadedOnly() => DownloadedOnly = !DownloadedOnly;
+
+    /// <summary>The sort button's accessible name.</summary>
+    public string SortLabel => DownloadedOnly ? "Sort and filter, Downloaded only on" : HasDownloadedOnly ? "Sort and filter" : "Sort";
+
+    /// <summary>Whether a row passes the Downloaded only filter.</summary>
+    protected bool Shows(MenuTarget? target) =>
+        !DownloadedOnly || DownloadMarks.Of(target) is { } r && Shell.Downloads.HasLocal(r.Scope, r.Id);
+
     /// <summary>The sort order, the view or the card columns changed: rebuild what's shown.</summary>
     public virtual void Resort()
     {
@@ -82,6 +115,11 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     /// <summary>Still loading after 300ms (a faster load shows nothing): the spinner or the skeleton.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowContent), nameof(ShowSkeleton), nameof(ShowSpinner))]
     private bool _showLoading;
+
+    /// <summary>W7: a page never cached, offline, offers Downloads beside Try again.</summary>
+    [ObservableProperty] private bool _showDownloadsButton;
+
+    [RelayCommand] private void OpenDownloads() => Shell.GoDownloadsCommand.Execute(null);
 
     /// <summary>Try again is running: the pill reads "Trying…".</summary>
     [ObservableProperty] private bool _retrying;
@@ -119,7 +157,11 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
             _loaded = false;
             // A page that's showing keeps what it has; the failure goes to the shell (the offline card).
             if (_everLoaded) Shell.Failed(e);
-            else Error = e.Unreachable ? "Couldn’t reach the server." : e.Message;
+            else
+            {
+                Error = e.Unreachable ? "Couldn’t reach the server." : e.Message;
+                ShowDownloadsButton = e.Unreachable && Shell.HasDownloads;
+            }
         }
         finally
         {

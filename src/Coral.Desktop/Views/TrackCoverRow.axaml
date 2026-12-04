@@ -7,7 +7,7 @@
              x:Class="Coral.Desktop.Views.TrackCoverRow"
              x:DataType="vm:TrackRowViewModel">
   <!-- A 52px row with 40px art (Artist's most played, Search, Queue); the playing one shows bars over its art. -->
-  <Button Classes="plain tr" Command="{Binding PlayCommand}">
+  <Button Classes="plain tr" Command="{Binding PlayCommand}" c:Offline.Target="{Binding Target}">
     <Grid ColumnDefinitions="Auto,40,*,Auto,32" ColumnSpacing="16">
       <ContentPresenter Grid.Column="0" Content="{Binding $parent[v:TrackCoverRow].Leading}" />
       <Panel Grid.Column="1" Width="40" Height="40">
@@ -20,7 +20,10 @@
         <TextBlock Classes="t15 title" Classes.playing="{Binding IsPlaying}" Text="{Binding Title}" />
         <TextBlock Classes="t13 pageDim" Text="{Binding Subtitle}" IsVisible="{Binding HasSubtitle}" />
       </StackPanel>
-      <TextBlock Grid.Column="3" Classes="num t13 pageDim" Text="{Binding Duration}" VerticalAlignment="Center" />
+      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="10">
+        <c:DownloadMark TrackId="{Binding Track.Id}" Foreground="{DynamicResource Page.Secondary}" />
+        <TextBlock Classes="num t13 pageDim" Text="{Binding Duration}" VerticalAlignment="Center" />
+      </StackPanel>
       <Button Grid.Column="4" Classes="plain more hoverOnly" ToolTip.Tip="More"><c:Icon Data="{x:Static t:Icons.More}" Size="18" /></Button>
     </Grid>
   </Button>

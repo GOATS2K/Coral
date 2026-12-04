@@ -10,6 +10,8 @@ namespace Coral.Desktop.ViewModels;
 public sealed partial class CardSection(string title, IReadOnlyList<CardViewModel> cards, string? seeAll = null, Action? openAll = null, string? emptyLine = null)
 {
     public string Title { get; } = title;
+    /// <summary>W7: recommendations hide offline (Sonically similar, More like this).</summary>
+    public bool ServerOnly { get; init; }
     /// <summary>W6: a section waiting on plays keeps its header and says so in one line.</summary>
     public string? EmptyLine { get; } = cards.Count == 0 ? emptyLine : null;
     public IReadOnlyList<CardViewModel> Cards { get; } = cards;
@@ -85,9 +87,16 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
     public Uri? Cover => Shell.AlbumArt(Id, "Original");
     public string Title => Album?.Name ?? "";
     public string ArtistLine => Album?.ArtistLine() ?? "";
-    public string Details { get; private set; } = "";
+    private string _details = "";
+    /// <summary>Offline (W7): "&lt;year&gt; · N of M tracks downloaded".</summary>
+    public string Details => Download is { Offline: true } d && Album is { } a
+        ? string.Join(" · ", new[] { a.ReleaseYear > 0 ? a.ReleaseYear.ToString() : null, $"{d.LocalCount} of {ModelExtensions.Count(a.Tracks.Count, "track")} downloaded" }.OfType<string>())
+        : _details;
     public ObservableCollection<TrackRowViewModel> Tracks { get; } = [];
     public ObservableCollection<CardSection> Sections { get; } = [];
+
+    /// <summary>W7: the download circle and the page's offline state; null in embedded mode.</summary>
+    public PageDownload? Download { get; private set; }
 
     public bool IsContext => Shell.Player.Context is { Kind: PlaybackContextKind.Album } c && c.Id == Id;
     /// <summary>Playback context: the page the queue was started from shows Pause while playing.</summary>
@@ -98,7 +107,13 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         var album = await Api.Album(Id);
         Album = album;
         Favorited = Shell.IsFavourite(Id, album.Favorited);
-        Details = DetailsLine(album);
+        _details = DetailsLine(album);
+        if (Shell.HasDownloads)
+        {
+            Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Album, Id, () => Shell.DownloadAlbum(album), () => Ordered);
+            Download.Changed += () => OnPropertyChanged(nameof(Details));
+            OnPropertyChanged(nameof(Download));
+        }
         var tracks = album.Tracks.AlbumOrder();
         var compilation = album.Type == AlbumType.Compilation;
         for (var i = 0; i < tracks.Count; i++)
@@ -123,7 +138,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         {
             var similar = await Api.RecommendationsForAlbum(Id);
             var cards = similar.Where(r => r.Album.Id != Id).Take(6).Select(r => Shell.AlbumCard(r.Album)).ToList();
-            if (cards.Count > 0) Sections.Add(new CardSection("Sonically similar", cards));
+            if (cards.Count > 0) Sections.Add(new CardSection("Sonically similar", cards) { ServerOnly = true });
         }
         catch (CoralApiException e)
         {
@@ -331,6 +346,7 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
     /// <summary>W5: the sort menu (Recently changed, Recently added, Name) and the "New playlist" pill.</summary>
     public override IReadOnlyList<string> SortOrders => ["Recently changed", "Recently added", "Name"];
     public override bool HasNewPlaylist => true;
+    public override string? FilterKey => "Playlists";
 
     public override void Resort()
     {
@@ -341,7 +357,7 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
             _ => _playlists.OrderByDescending(p => p.UpdatedAt),
         };
         Playlists.Clear();
-        foreach (var p in sorted)
+        foreach (var p in sorted.Where(p => Shows(new PlaylistTarget(p.Id, p.Name))))
         {
             var playlist = p;
             Playlists.Add(new CardViewModel(p.Name, ModelExtensions.Count(p.TrackCount, "track"), null, Shell.Mosaic(p.Artworks), () => Shell.OpenPlaylist(playlist.Id, playlist.Name))
@@ -384,6 +400,10 @@ public enum SearchFilter { All, Tracks, Albums, Artists }
 public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override bool HasWash => false;
+    public override string? FilterKey => "Search";
+
+    /// <summary>Downloaded only changed: search again.</summary>
+    public override void Resort() => _ = Run();
     [ObservableProperty] private string _query = "";
     [ObservableProperty] private SearchFilter _filter = SearchFilter.All;
     [ObservableProperty] private SearchTopResult? _top;
@@ -445,16 +465,17 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
             var r = await Api.Search(q, SearchType.All, 24, cts.Token);
             if (cts.IsCancellationRequested) return;
             Clear();
-            Top = r.TopResult;
-            _tracks = r.Tracks.Select(t => t.Simple()).ToList();
+            Top = r.TopResult is { } top && Shows(TopTarget(top)) ? top : null;
+            var found = r.Tracks.Where(t => Shows(new TrackTarget(t.Simple()))).ToList();
+            _tracks = found.Select(t => t.Simple()).ToList();
             for (var i = 0; i < _tracks.Count; i++)
             {
                 var index = i;
-                var t = r.Tracks[i];
+                var t = found[i];
                 Tracks.Add(new TrackRowViewModel(_tracks[i], i, $"{t.ArtistLine()} · {t.Album.Name}", Shell.AlbumArt(t.Album.Id), () => Shell.Play(_tracks, index, null)));
             }
-            foreach (var a in r.Albums) Albums.Add(Shell.AlbumCard(a));
-            foreach (var a in r.Artists)
+            foreach (var a in r.Albums.Where(a => Shows(ShellViewModel.AlbumTarget(a)))) Albums.Add(Shell.AlbumCard(a));
+            foreach (var a in r.Artists.Where(a => Shows(new ArtistTarget(a.Id, a.Name))))
             {
                 var artist = a;
                 Artists.Add(new CardViewModel(a.Name, "Artist", null, null, () => Shell.OpenArtist(artist.Id, artist.Name))
@@ -475,6 +496,12 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
             Error = e.Message;
         }
     }
+
+    private static MenuTarget? TopTarget(SearchTopResult top) =>
+        top.Artist is { } a ? new ArtistTarget(a.Id, a.Name)
+        : top.Album is { } al ? ShellViewModel.AlbumTarget(al)
+        : top.Track is { } t ? new TrackTarget(t.Simple())
+        : null;
 
     /// <summary>W6: "No results for “term”", centred 120px down, with a hint.</summary>
     [ObservableProperty] private string? _noResults;

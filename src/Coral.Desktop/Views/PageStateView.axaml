@@ -16,12 +16,15 @@
       </StackPanel>
       <StackPanel Spacing="16" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
         <TextBlock Text="{Binding Error}" FontSize="15" Foreground="{DynamicResource Page.Secondary}" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left" />
-        <Button Classes="plain dlgButton" HorizontalAlignment="Left" Command="{Binding TryAgainCommand}">
-          <Panel>
-            <TextBlock Text="Try again" IsVisible="{Binding !Retrying}" />
-            <TextBlock Text="Trying…" IsVisible="{Binding Retrying}" />
-          </Panel>
-        </Button>
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <Button Classes="plain dlgButton" Content="Downloads" Command="{Binding OpenDownloadsCommand}" IsVisible="{Binding ShowDownloadsButton}" />
+          <Button Classes="plain dlgButton" HorizontalAlignment="Left" Command="{Binding TryAgainCommand}">
+            <Panel>
+              <TextBlock Text="Try again" IsVisible="{Binding !Retrying}" />
+              <TextBlock Text="Trying…" IsVisible="{Binding Retrying}" />
+            </Panel>
+          </Button>
+        </StackPanel>
       </StackPanel>
     </StackPanel>
 

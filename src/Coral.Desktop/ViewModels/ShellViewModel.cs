@@ -14,6 +14,8 @@ public sealed partial class SidebarPlaylist(PlaylistSummaryDto playlist, IReadOn
     public PlaylistSummaryDto Playlist { get; } = playlist;
     public string Name => Playlist.Name;
     public IReadOnlyList<Uri> Mosaic { get; } = mosaic;
+    /// <summary>W7 offline: greyed when none of it is on disk.</summary>
+    public MenuTarget Target => new PlaylistTarget(Playlist.Id, Playlist.Name);
 }
 
 /// <summary>
@@ -35,13 +37,33 @@ public sealed partial class ShellViewModel : ObservableObject
     private readonly List<PageViewModel> _history = [];
     private int _at = -1;
 
-    public ShellViewModel(Player player, SessionStore sessions, Lighting? lighting, PreferencesStore? preferences = null)
+    /// <summary>Where GET answers are cached for offline browsing (W7); null keeps no cache (tests).</summary>
+    private readonly string? _cacheRoot;
+
+    public ShellViewModel(Player player, SessionStore sessions, Lighting? lighting, PreferencesStore? preferences = null,
+        DownloadStore? downloads = null, string? cacheRoot = null)
     {
         Player = player;
         _sessions = sessions;
         _preferences = preferences;
+        _cacheRoot = cacheRoot;
         Prefs = preferences?.Load() ?? new Preferences();
         Player.Bitrate = Prefs.Bitrate;
+        var scratch = Path.Combine(Path.GetTempPath(), "coral-downloads", Guid.NewGuid().ToString("N"));
+        Downloads = downloads ?? new DownloadStore(() => Api, scratch, scratch);
+        DownloadStore.Current = Downloads;
+        Player.LocalFile = Downloads.Local;
+        // R83: a filtered screen picks up music as it lands on (or leaves) this computer.
+        var local = -1;
+        Downloads.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(DownloadStore.Version)) return;
+            var now = Downloads.LocalTracks().Count();
+            if (now == local) return;
+            local = now;
+            if (CurrentPage is { DownloadedOnly: true } page) page.Resort();
+        };
+        Player.IsOffline = () => Offline;
         Lighting = lighting;
         NowPlaying = new NowPlayingViewModel(this);
         SignIn = new SignInViewModel(this);
@@ -50,6 +72,14 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public Player Player { get; }
     public Lighting? Lighting { get; }
+    /// <summary>W7 downloads.</summary>
+    public DownloadStore Downloads { get; }
+
+    /// <summary>
+    /// W7: Downloads exist only when the server runs in another process. The app doesn't host one yet (embedded mode),
+    /// so for now this is always true.
+    /// </summary>
+    public bool HasDownloads => true;
     public NowPlayingViewModel NowPlaying { get; }
     public SignInViewModel SignIn { get; }
 
@@ -60,6 +90,9 @@ public sealed partial class ShellViewModel : ObservableObject
     public string Initial => Username.Length > 0 ? Username[..1].ToUpperInvariant() : "";
 
     partial void OnUsernameChanged(string value) => OnPropertyChanged(nameof(Initial));
+
+    private static string Hash(string s) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(s)))[..16];
 
     // MARK: Session
 
@@ -99,7 +132,10 @@ public sealed partial class ShellViewModel : ObservableObject
         Username = session.Username;
         Api = new CoralApi(server, new Tokens(session.AccessToken, session.RefreshToken),
             onTokens: t => _sessions.Save(session with { AccessToken = t.Access, RefreshToken = t.Refresh }),
-            onSignedOut: () => Avalonia.Threading.Dispatcher.UIThread.Post(SignOut));
+            onSignedOut: () => Avalonia.Threading.Dispatcher.UIThread.Post(SignOut),
+            cache: _cacheRoot is null ? null : Path.Combine(_cacheRoot, Hash(server.ToString())),
+            onServedFromCache: () => Avalonia.Threading.Dispatcher.UIThread.Post(GoOffline));
+        Downloads.Resume();
         _history.Clear();
         _at = -1;
         GoHome();
@@ -218,6 +254,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
     [RelayCommand] private void GoHome() => Navigate(new HomePageViewModel(this));
     [RelayCommand] private void GoPlaylists() => Navigate(new PlaylistsPageViewModel(this));
+    [RelayCommand] private void GoDownloads() => Navigate(new DownloadsPageViewModel(this));
     [RelayCommand] private void GoQueue() => Navigate(new QueuePageViewModel(this));
     [RelayCommand] private void GoArtists() => Navigate(new ArtistsPageViewModel(this));
     [RelayCommand] private void GoAlbums() => Navigate(new AlbumsPageViewModel(this));

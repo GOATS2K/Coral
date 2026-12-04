@@ -17,6 +17,11 @@
               Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:SearchFilter.Albums}">Albums</Button>
       <Button Classes="plain filter" Classes.selected="{Binding Filter, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:SearchFilter.Artists}}"
               Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:SearchFilter.Artists}">Artists</Button>
+      <!-- W7 (iOS R83): Downloaded only, a 36px ↓ toggle, filled while on. -->
+      <Button Classes="plain ib glass" Classes.filled="{Binding DownloadedOnly}" IsVisible="{Binding HasDownloadedOnly}"
+              Command="{Binding ToggleDownloadedOnlyCommand}" ToolTip.Tip="Downloaded only" AutomationProperties.Name="Downloaded only">
+        <c:Icon Data="{x:Static t:Icons.Download}" Size="18" />
+      </Button>
     </StackPanel>
 
     <!-- W6: no results. -->

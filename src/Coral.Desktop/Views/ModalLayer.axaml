@@ -85,6 +85,40 @@
             </StackPanel>
           </Border>
         </DataTemplate>
+        <!-- W7 quality: the W5 dialog at 440px; 68px r12 options, the chosen one with a 2px accent ring. -->
+        <DataTemplate DataType="vm:DownloadQualityDialog">
+          <Border Classes="dialog" Width="440" Margin="0,240,0,0" Padding="24">
+            <StackPanel>
+              <TextBlock Classes="h2" Text="{Binding Title}" Margin="0,0,0,16" TextWrapping="Wrap" />
+              <TextBlock Classes="num" Text="{Binding Subtitle}" FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" Margin="0,-8,0,20"
+                         IsVisible="{Binding Subtitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <ItemsControl ItemsSource="{Binding Options}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><StackPanel Spacing="12" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="vm:QualityOption">
+                    <Button Classes="plain qualityOption" Classes.selected="{Binding Selected}"
+                            Command="{Binding $parent[ItemsControl].((vm:DownloadQualityDialog)DataContext).ChooseCommand}" CommandParameter="{Binding}">
+                      <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Classes="num" Text="{Binding Size}" FontSize="15" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        <StackPanel VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Title}" FontSize="17" LineHeight="22" FontWeight="SemiBold" />
+                          <TextBlock Text="{Binding Detail}" FontSize="13" LineHeight="18" Foreground="{DynamicResource Secondary}" IsVisible="{Binding HasDetail}" />
+                        </StackPanel>
+                      </DockPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" Margin="0,24,0,0">
+                <Button Classes="plain dlgButton cancel" Content="Cancel"
+                        Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+                <Button Classes="plain dlgButton primary" Content="Download" Command="{Binding ConfirmCommand}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
       </ContentControl.DataTemplates>
     </ContentControl>
   </Panel>

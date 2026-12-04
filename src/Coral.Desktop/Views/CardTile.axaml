@@ -7,7 +7,7 @@
              x:Class="Coral.Desktop.Views.CardTile"
              x:DataType="vm:CardViewModel">
   <!-- A W1 card: square art (or mosaic, or person tile), title 15/600, subtitle 13. -->
-  <Button Classes="plain card" Command="{Binding OpenCommand}">
+  <Button Classes="plain card" Command="{Binding OpenCommand}" c:Offline.Target="{Binding Target}">
     <StackPanel>
       <c:Square>
         <Panel>

@@ -32,6 +32,8 @@ public sealed partial class ArtistCellViewModel(string name, int albums, Action 
     public string Albums => ModelExtensions.Count(albums, "album");
     public bool HasAlbums => albums > 0;
     public Guid? Id { get; init; }
+    /// <summary>W7 offline: greyed when none of the artist's music is on this computer.</summary>
+    public MenuTarget? Target => Id is { } id ? new ArtistTarget(id, Name) : null;
 
     [RelayCommand]
     private void Open() => open();
@@ -68,10 +70,17 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
 
     public Guid Id { get; }
     [ObservableProperty] private string _title;
-    [ObservableProperty] private string _details = "";
+    private string _details = "";
+    /// <summary>Offline (W7): "Playlist · N of M tracks downloaded".</summary>
+    public string Details => Download is { Offline: true } d
+        ? $"Playlist · {d.LocalCount} of {ModelExtensions.Count(_tracks.Count, "track")} downloaded"
+        : _details;
     [ObservableProperty] private IReadOnlyList<Uri> _mosaic = [];
     public ObservableCollection<TrackRowViewModel> Tracks { get; } = [];
     private List<SimpleTrackDto> _tracks = [];
+
+    /// <summary>W7: the download circle and the page's offline state; null in embedded mode.</summary>
+    public PageDownload? Download { get; private set; }
 
     private PlaybackContext Ctx => new(PlaybackContextKind.Playlist, Id);
     public bool IsContext => Shell.Player.Context == Ctx;
@@ -81,7 +90,13 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
     {
         var p = await Api.Playlist(Id);
         Title = p.Name;
-        Details = $"Playlist · {ModelExtensions.Count(p.TrackCount, "track")} · {ModelExtensions.Length(p.DurationInSeconds)}";
+        _details = $"Playlist · {ModelExtensions.Count(p.TrackCount, "track")} · {ModelExtensions.Length(p.DurationInSeconds)}";
+        if (Shell.HasDownloads && Download is null)
+        {
+            Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Playlist, Id, () => _ = DownloadThis(), () => _tracks);
+            Download.Changed += () => OnPropertyChanged(nameof(Details));
+            OnPropertyChanged(nameof(Download));
+        }
         Mosaic = Shell.Mosaic(p.Artworks);
         var entries = p.Tracks.OrderBy(t => t.Position).ToList();
         _tracks = entries.Select(t => t.Track).ToList();
@@ -96,9 +111,12 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
                 PlaylistTrackId = entries[i].Id,
             });
         }
+        OnPropertyChanged(nameof(Details));
         Relight();
         PlayerChanged();
     }
+
+    private async Task DownloadThis() => Shell.DownloadPlaylist(await Api.Playlist(Id));
 
     [RelayCommand]
     private void PlayOrPause()
@@ -346,6 +364,7 @@ public sealed partial class ArtistsPageViewModel(ShellViewModel shell) : PageVie
     public override NavSection Section => NavSection.Artists;
     public override bool HasWash => false;
     public override IReadOnlyList<string> SortOrders => ["Name", "Most albums"];
+    public override string? FilterKey => "Artists";
     public ObservableCollection<ArtistCellRow> Rows { get; } = [];
     private List<ArtistCellViewModel> _cells = [];
 
@@ -370,9 +389,10 @@ public sealed partial class ArtistsPageViewModel(ShellViewModel shell) : PageVie
 
     public override void Resort()
     {
+        var cells = _cells.Where(c => Shows(c.Target));
         var sorted = CurrentSort == "Most albums"
-            ? _cells.OrderByDescending(c => c.AlbumCount).ThenBy(c => c.Name, Grid.Text)
-            : _cells.OrderBy(c => c.Name, Grid.Text);
+            ? cells.OrderByDescending(c => c.AlbumCount).ThenBy(c => c.Name, Grid.Text)
+            : cells.OrderBy(c => c.Name, Grid.Text);
         Rows.Clear();
         foreach (var r in sorted.Chunk(4)) Rows.Add(new ArtistCellRow(r));
     }
@@ -387,6 +407,7 @@ public sealed partial class AlbumsPageViewModel(ShellViewModel shell) : PageView
     public override NavSection Section => NavSection.Albums;
     public override bool HasWash => false;
     public override IReadOnlyList<string> SortOrders => ["Recently added", "Title", "Artist", "Year"];
+    public override string? FilterKey => "Albums";
     public override bool HasViewSwitch => true;
     public ObservableCollection<CardGridRow> GridRows { get; } = [];
     public ObservableCollection<ListRowViewModel> ListRows { get; } = [];
@@ -408,7 +429,7 @@ public sealed partial class AlbumsPageViewModel(ShellViewModel shell) : PageView
 
     public override void Resort()
     {
-        var sorted = Sorted(_albums, CurrentSort).ToList();
+        var sorted = Sorted(_albums, CurrentSort).Where(a => Shows(new AlbumTarget(a.Id, a.Name, a.Artists, null))).ToList();
         GridRows.Clear();
         ListRows.Clear();
         if (ListView)

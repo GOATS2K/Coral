@@ -27,7 +27,7 @@ public class MenuTests
     public void TrackMenuHasTheW4Order()
     {
         var menu = _shell.TrackMenu(new TrackTarget(Make.Track("A")));
-        Assert.Equal(["Play next", "Add to queue", "Add to playlist", "Add to favourites", "—", "Go to Album", "Go to Artist"], Labels(menu));
+        Assert.Equal(["Play next", "Add to queue", "Add to playlist", "Download", "Add to favourites", "—", "Go to Album", "Go to Artist"], Labels(menu));
         Assert.Equal("New playlist", menu[2].Children![0].Label);
     }
 
@@ -35,7 +35,7 @@ public class MenuTests
     public void QueueRowMenuEndsWithADestructiveRemove()
     {
         var menu = _shell.TrackMenu(new TrackTarget(Make.Track("A"), QueueId: Guid.NewGuid()));
-        Assert.Equal(["Play next", "Add to playlist", "Add to favourites", "—", "Go to Album", "Go to Artist", "—", "Remove from queue"], Labels(menu));
+        Assert.Equal(["Play next", "Add to playlist", "Download", "Add to favourites", "—", "Go to Album", "Go to Artist", "—", "Remove from queue"], Labels(menu));
         Assert.True(menu[^1].Destructive);
     }
 
@@ -74,9 +74,9 @@ public class MenuTests
     [Fact]
     public void ArtistAndPlaylistMenus()
     {
-        Assert.Equal(["Play next", "Add to queue", "Add to favourites", "—", "Discography"], Labels(_shell.ArtistMenu(new ArtistTarget(Guid.NewGuid(), "X"))));
+        Assert.Equal(["Play next", "Add to queue", "Download", "Add to favourites", "—", "Discography"], Labels(_shell.ArtistMenu(new ArtistTarget(Guid.NewGuid(), "X"))));
         var playlist = _shell.PlaylistMenu(new PlaylistTarget(Guid.NewGuid(), "P"));
-        Assert.Equal(["Rename", "Add to queue", "—", "Delete playlist"], Labels(playlist));
+        Assert.Equal(["Rename", "Add to queue", "Download", "—", "Delete playlist"], Labels(playlist));
         Assert.True(playlist[^1].Destructive);
     }
 

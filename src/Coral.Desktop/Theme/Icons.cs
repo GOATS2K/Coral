@@ -111,4 +111,10 @@ public static class Icons
 
     /// <summary>The ⌄ after a value that opens a menu.</summary>
     public const string ChevronDown = "M7 10l5 5 5-5";
+    /// <summary>W7 Download: ↓ onto a line.</summary>
+    public const string Download = "M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14";
+    /// <summary>W7 Offline pill: a cloud with a slash.</summary>
+    public const string CloudOff = "M4 4l16 16M8.2 8.3A4.6 4.6 0 0 0 7 17.5h9.5M19.3 16.1A3.3 3.3 0 0 0 17 10.6h-.4A5 5 0 0 0 10.6 6.6";
+    /// <summary>W7 Downloads page trash (the boards' outline).</summary>
+    public const string TrashW7 = "M5 7h14M10 4h4M7 7l.8 12a1 1 0 0 0 1 1h6.4a1 1 0 0 0 1-1L17 7";
 }

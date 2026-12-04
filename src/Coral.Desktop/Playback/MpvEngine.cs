@@ -39,6 +39,15 @@ public sealed unsafe class MpvEngine : IAudioEngine
         Option("input-default-bindings", "no");
         Option("terminal", "no");
         Option("audio-client-name", "Coral");
+        // No user config and no scripts: an audio engine needs none of mpv's Lua/JS extras, and loading LuaJIT
+        // inside the .NET process can crash mpv_initialize (seen in the test host).
+        Option("config", "no");
+        Option("load-scripts", "no");
+        Option("ytdl", "no");
+        Option("osc", "no");
+        Option("input-terminal", "no");
+        foreach (var builtin in new[] { "auto-profiles", "console", "stats-overlay", "select", "commands", "positioning" })
+            Option($"load-{builtin}", "no");
         if (Environment.GetEnvironmentVariable("CORAL_MPV_AO") is { Length: > 0 } ao) Option("ao", ao);
         Check(LibMpv.RequestLogMessages(_ctx, Environment.GetEnvironmentVariable("CORAL_MPV_LOG") ?? "warn"), "log");
         Check(LibMpv.Initialize(_ctx), "initialize");

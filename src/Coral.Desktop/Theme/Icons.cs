@@ -75,8 +75,6 @@ public static class Icons
     public const string MiniPlayerFill = "M13,12 h4.5 a1,1 0 0 1 1,1 v2.5 a1,1 0 0 1 -1,1 h-4.5 a1,1 0 0 1 -1,-1 v-2.5 a1,1 0 0 1 1,-1 z";
     /// <summary>Stroked.</summary>
     public const string Chevron = "M9 6l6 6-6 6";
-    /// <summary>Filled.</summary>
-    public const string HeartFill = "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z";
 
-    public static readonly IReadOnlySet<string> Filled = new HashSet<string> { Pause, More, Play, Previous, Next, MiniPlayerFill, HeartFill };
+    public static readonly IReadOnlySet<string> Filled = new HashSet<string> { Pause, More, Play, Previous, Next, MiniPlayerFill };
 }

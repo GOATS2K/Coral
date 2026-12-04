@@ -269,6 +269,7 @@ The user: "You may re-introduce the concept of remote control again." The contra
   - **Order:** "This browser" or "This computer" first, then the user's other devices by name. Web and desktop have no platform output picker, so nothing follows.
   - **Active device:** accent text with a ✓. If it supports volume, a 32px volume slider sits under its row; it's the active device's volume (SetVolume). The iPhone has none.
   - **Offline devices:** stay listed, greyed at .4 and disabled, with "Offline" (13px) trailing.
+  - **No other devices at all:** a 13px secondary line under "This browser" reads "Open Coral on another device to play there." It never shows otherwise, because offline devices stay listed.
   - **Connecting:** clicking a row transfers playback (`Transfer(id, play: isPlaying)`). A ring replaces the ✓ position on the target row for up to 10 s.
 - **While another device plays:**
   - The player bar's second line (the artist line) shows the device glyph and name in accent, 13/600, instead of the artist.
@@ -277,8 +278,8 @@ The user: "You may re-introduce the concept of remote control again." The contra
   - Track lists, the Now playing panel and Up next show the remote state as usual.
 - **Banners:** these use the W4 toast as two lines with the kind glyph.
   - **Playing device went offline** (after the 20 s grace): "<device> went offline" / "Pick up where it stopped.", with a 32px accent "Play here" pill. It stays until acted on or until anything plays. The player bar shows paused, and its Play also resumes here.
-  - **Transfer failed:** "Couldn’t play on <device>" / "The music stayed on this browser." ("this computer" on desktop).
-  - **NeedsUserGesture:** "Couldn’t play on <browser name>" / "Click in the Coral tab to start playing."
+  - **Timeout:** "Couldn’t play on <device>" / "It didn’t respond. Check that Coral is open there."
+  - **NeedsUserGesture:** "Couldn’t play on <browser name>" / "Click in the Coral tab there, then try again."
   - **Nothing playable** (trackId null): "Nothing here is downloaded on <device>" / "It’ll play when it’s back online."
   - Several per-track problems in a row collapse into one: "Some tracks couldn’t play on <device>".
   - The music keeps playing where it was: the old device stops only once the new one has started.

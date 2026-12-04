@@ -63,7 +63,7 @@ extension Components {
             /// - Remark: Generated from `#/components/schemas/AlbumDto/tracks`.
             internal var tracks: [Components.Schemas.SimpleTrackDto]
             /// - Remark: Generated from `#/components/schemas/AlbumDto/genres`.
-            internal var genres: [Components.Schemas.GenreDto]
+            internal var genres: [Components.Schemas.GenreDto]?
             /// Creates a new `AlbumDto`.
             ///
             /// - Parameters:
@@ -87,7 +87,7 @@ extension Components {
                 createdAt: Foundation.Date,
                 favorited: Swift.Bool,
                 tracks: [Components.Schemas.SimpleTrackDto],
-                genres: [Components.Schemas.GenreDto]
+                genres: [Components.Schemas.GenreDto]? = nil
             ) {
                 self.id = id
                 self.name = name
@@ -341,21 +341,27 @@ extension Components {
             internal var requiresSetup: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/AuthStatusResponse/isAuthenticated`.
             internal var isAuthenticated: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/AuthStatusResponse/localSignInAvailable`.
+            internal var localSignInAvailable: Swift.Bool?
             /// Creates a new `AuthStatusResponse`.
             ///
             /// - Parameters:
             ///   - requiresSetup:
             ///   - isAuthenticated:
+            ///   - localSignInAvailable:
             internal init(
                 requiresSetup: Swift.Bool,
-                isAuthenticated: Swift.Bool
+                isAuthenticated: Swift.Bool,
+                localSignInAvailable: Swift.Bool? = nil
             ) {
                 self.requiresSetup = requiresSetup
                 self.isAuthenticated = isAuthenticated
+                self.localSignInAvailable = localSignInAvailable
             }
             internal enum CodingKeys: String, CodingKey {
                 case requiresSetup
                 case isAuthenticated
+                case localSignInAvailable
             }
         }
         /// - Remark: Generated from `#/components/schemas/ChangePasswordRequest`.
@@ -1498,12 +1504,16 @@ extension Components {
             internal var trackNumber: Swift.Int32
             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/discNumber`.
             internal var discNumber: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/sortIndex`.
+            internal var sortIndex: Swift.Int32?
             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/album`.
             internal var album: Components.Schemas.SimpleTrackAlbumDto
             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/artists`.
             internal var artists: [Components.Schemas.ArtistWithRoleDto]
             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/genre`.
             internal var genre: Components.Schemas.GenreDto?
+            /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/genres`.
+            internal var genres: [Components.Schemas.GenreDto]?
             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/favorited`.
             internal var favorited: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/format`.
@@ -1516,9 +1526,11 @@ extension Components {
             ///   - durationInSeconds:
             ///   - trackNumber:
             ///   - discNumber:
+            ///   - sortIndex:
             ///   - album:
             ///   - artists:
             ///   - genre:
+            ///   - genres:
             ///   - favorited:
             ///   - format:
             internal init(
@@ -1527,9 +1539,11 @@ extension Components {
                 durationInSeconds: Swift.Int32,
                 trackNumber: Swift.Int32,
                 discNumber: Swift.Int32,
+                sortIndex: Swift.Int32? = nil,
                 album: Components.Schemas.SimpleTrackAlbumDto,
                 artists: [Components.Schemas.ArtistWithRoleDto],
                 genre: Components.Schemas.GenreDto? = nil,
+                genres: [Components.Schemas.GenreDto]? = nil,
                 favorited: Swift.Bool,
                 format: Components.Schemas.AudioFormatDto
             ) {
@@ -1538,9 +1552,11 @@ extension Components {
                 self.durationInSeconds = durationInSeconds
                 self.trackNumber = trackNumber
                 self.discNumber = discNumber
+                self.sortIndex = sortIndex
                 self.album = album
                 self.artists = artists
                 self.genre = genre
+                self.genres = genres
                 self.favorited = favorited
                 self.format = format
             }
@@ -1550,9 +1566,11 @@ extension Components {
                 case durationInSeconds
                 case trackNumber
                 case discNumber
+                case sortIndex
                 case album
                 case artists
                 case genre
+                case genres
                 case favorited
                 case format
             }
@@ -1784,12 +1802,16 @@ extension Components {
             internal var trackNumber: Swift.Int32
             /// - Remark: Generated from `#/components/schemas/TrackDto/discNumber`.
             internal var discNumber: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/TrackDto/sortIndex`.
+            internal var sortIndex: Swift.Int32?
             /// - Remark: Generated from `#/components/schemas/TrackDto/artists`.
             internal var artists: [Components.Schemas.ArtistWithRoleDto]
             /// - Remark: Generated from `#/components/schemas/TrackDto/album`.
             internal var album: Components.Schemas.SimpleAlbumDto
             /// - Remark: Generated from `#/components/schemas/TrackDto/genre`.
             internal var genre: Components.Schemas.GenreDto?
+            /// - Remark: Generated from `#/components/schemas/TrackDto/genres`.
+            internal var genres: [Components.Schemas.GenreDto]?
             /// - Remark: Generated from `#/components/schemas/TrackDto/favorited`.
             internal var favorited: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/TrackDto/format`.
@@ -1803,9 +1825,11 @@ extension Components {
             ///   - comment:
             ///   - trackNumber:
             ///   - discNumber:
+            ///   - sortIndex:
             ///   - artists:
             ///   - album:
             ///   - genre:
+            ///   - genres:
             ///   - favorited:
             ///   - format:
             internal init(
@@ -1815,9 +1839,11 @@ extension Components {
                 comment: Swift.String? = nil,
                 trackNumber: Swift.Int32,
                 discNumber: Swift.Int32,
+                sortIndex: Swift.Int32? = nil,
                 artists: [Components.Schemas.ArtistWithRoleDto],
                 album: Components.Schemas.SimpleAlbumDto,
                 genre: Components.Schemas.GenreDto? = nil,
+                genres: [Components.Schemas.GenreDto]? = nil,
                 favorited: Swift.Bool,
                 format: Components.Schemas.AudioFormatDto
             ) {
@@ -1827,9 +1853,11 @@ extension Components {
                 self.comment = comment
                 self.trackNumber = trackNumber
                 self.discNumber = discNumber
+                self.sortIndex = sortIndex
                 self.artists = artists
                 self.album = album
                 self.genre = genre
+                self.genres = genres
                 self.favorited = favorited
                 self.format = format
             }
@@ -1840,9 +1868,11 @@ extension Components {
                 case comment
                 case trackNumber
                 case discNumber
+                case sortIndex
                 case artists
                 case album
                 case genre
+                case genres
                 case favorited
                 case format
             }

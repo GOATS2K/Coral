@@ -51,9 +51,9 @@ extension Album {
     /// The generator names the `type` property `_type`.
     var type: AlbumType? { _type }
 
-    /// R17: compilations read "Various artists"; otherwise the main artists, the last two joined with "&".
+    /// R17 (bug 3, title case): compilations read "Various Artists"; otherwise the main artists, the last two joined with "&".
     var artistLine: String {
-        type == .compilation ? "Various artists" : ArtistRef.line(artists)
+        type == .compilation ? "Various Artists" : ArtistRef.line(artists)
     }
 }
 
@@ -109,5 +109,23 @@ extension Track {
             let key = t.title.lowercased().trimmingCharacters(in: .whitespaces) + "|" + ArtistRef.line(t.artists).lowercased()
             return seen.insert(key).inserted
         }
+    }
+}
+
+extension Track {
+    /// An album's tracks in play order: disc, then track number, then the server's order. Bug 2: `sorted` isn't
+    /// stable, so untagged tracks (number 0) came out shuffled; and a track without a disc tag (0) counts as disc 1
+    /// instead of sorting ahead of the whole album.
+    /// A server with sortIndex (local main b3c97a9 on) gives the album's order itself.
+    static func albumOrder(_ tracks: [Track]) -> [Track] {
+        if tracks.allSatisfy({ $0.sortIndex != nil }) {
+            return tracks.sorted { ($0.sortIndex ?? 0) < ($1.sortIndex ?? 0) }
+        }
+        return tracks.enumerated().sorted { a, b in
+            let da = max(1, a.element.discNumber), db = max(1, b.element.discNumber)
+            if da != db { return da < db }
+            if a.element.trackNumber != b.element.trackNumber { return a.element.trackNumber < b.element.trackNumber }
+            return a.offset < b.offset
+        }.map(\.element)
     }
 }

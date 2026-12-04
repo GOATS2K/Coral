@@ -10,6 +10,7 @@ struct SettingsSheet: View {
     @State private var folders: Int?
     @State private var atOnce: Int32?
     @Environment(\.colorScheme) private var scheme
+    @State private var showDownloads = false
 
     var body: some View {
         NavigationStack {
@@ -53,6 +54,8 @@ struct SettingsSheet: View {
                 }
                 SignOutCard()
             }
+            .navigationDestination(isPresented: $showDownloads) { DownloadsPage() }
+            .onAppear { if app.settingsOpensDownloads { app.settingsOpensDownloads = false; showDownloads = true } }
             .navigationTitle("Settings")
             .toolbar {
                 // R20Settings: Done is a glass pill, 44pt high.

@@ -1,0 +1,609 @@
+diff --git a/src/coral-ios/Coral/API/Generated/Types+Components+Schemas.swift b/src/coral-ios/Coral/API/Generated/Types+Components+Schemas.swift
+index 232f20d..6916b58 100644
+--- a/src/coral-ios/Coral/API/Generated/Types+Components+Schemas.swift
++++ b/src/coral-ios/Coral/API/Generated/Types+Components+Schemas.swift
+@@ -63,7 +63,7 @@ extension Components {
+             /// - Remark: Generated from `#/components/schemas/AlbumDto/tracks`.
+             internal var tracks: [Components.Schemas.SimpleTrackDto]
+             /// - Remark: Generated from `#/components/schemas/AlbumDto/genres`.
+-            internal var genres: [Components.Schemas.GenreDto]
++            internal var genres: [Components.Schemas.GenreDto]?
+             /// Creates a new `AlbumDto`.
+             ///
+             /// - Parameters:
+@@ -87,7 +87,7 @@ extension Components {
+                 createdAt: Foundation.Date,
+                 favorited: Swift.Bool,
+                 tracks: [Components.Schemas.SimpleTrackDto],
+-                genres: [Components.Schemas.GenreDto]
++                genres: [Components.Schemas.GenreDto]? = nil
+             ) {
+                 self.id = id
+                 self.name = name
+@@ -341,21 +341,27 @@ extension Components {
+             internal var requiresSetup: Swift.Bool
+             /// - Remark: Generated from `#/components/schemas/AuthStatusResponse/isAuthenticated`.
+             internal var isAuthenticated: Swift.Bool
++            /// - Remark: Generated from `#/components/schemas/AuthStatusResponse/localSignInAvailable`.
++            internal var localSignInAvailable: Swift.Bool?
+             /// Creates a new `AuthStatusResponse`.
+             ///
+             /// - Parameters:
+             ///   - requiresSetup:
+             ///   - isAuthenticated:
++            ///   - localSignInAvailable:
+             internal init(
+                 requiresSetup: Swift.Bool,
+-                isAuthenticated: Swift.Bool
++                isAuthenticated: Swift.Bool,
++                localSignInAvailable: Swift.Bool? = nil
+             ) {
+                 self.requiresSetup = requiresSetup
+                 self.isAuthenticated = isAuthenticated
++                self.localSignInAvailable = localSignInAvailable
+             }
+             internal enum CodingKeys: String, CodingKey {
+                 case requiresSetup
+                 case isAuthenticated
++                case localSignInAvailable
+             }
+         }
+         /// - Remark: Generated from `#/components/schemas/ChangePasswordRequest`.
+@@ -1498,12 +1504,16 @@ extension Components {
+             internal var trackNumber: Swift.Int32
+             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/discNumber`.
+             internal var discNumber: Swift.Int32
++            /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/sortIndex`.
++            internal var sortIndex: Swift.Int32?
+             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/album`.
+             internal var album: Components.Schemas.SimpleTrackAlbumDto
+             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/artists`.
+             internal var artists: [Components.Schemas.ArtistWithRoleDto]
+             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/genre`.
+             internal var genre: Components.Schemas.GenreDto?
++            /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/genres`.
++            internal var genres: [Components.Schemas.GenreDto]?
+             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/favorited`.
+             internal var favorited: Swift.Bool
+             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/format`.
+@@ -1516,9 +1526,11 @@ extension Components {
+             ///   - durationInSeconds:
+             ///   - trackNumber:
+             ///   - discNumber:
++            ///   - sortIndex:
+             ///   - album:
+             ///   - artists:
+             ///   - genre:
++            ///   - genres:
+             ///   - favorited:
+             ///   - format:
+             internal init(
+@@ -1527,9 +1539,11 @@ extension Components {
+                 durationInSeconds: Swift.Int32,
+                 trackNumber: Swift.Int32,
+                 discNumber: Swift.Int32,
++                sortIndex: Swift.Int32? = nil,
+                 album: Components.Schemas.SimpleTrackAlbumDto,
+                 artists: [Components.Schemas.ArtistWithRoleDto],
+                 genre: Components.Schemas.GenreDto? = nil,
++                genres: [Components.Schemas.GenreDto]? = nil,
+                 favorited: Swift.Bool,
+                 format: Components.Schemas.AudioFormatDto
+             ) {
+@@ -1538,9 +1552,11 @@ extension Components {
+                 self.durationInSeconds = durationInSeconds
+                 self.trackNumber = trackNumber
+                 self.discNumber = discNumber
++                self.sortIndex = sortIndex
+                 self.album = album
+                 self.artists = artists
+                 self.genre = genre
++                self.genres = genres
+                 self.favorited = favorited
+                 self.format = format
+             }
+@@ -1550,9 +1566,11 @@ extension Components {
+                 case durationInSeconds
+                 case trackNumber
+                 case discNumber
++                case sortIndex
+                 case album
+                 case artists
+                 case genre
++                case genres
+                 case favorited
+                 case format
+             }
+@@ -1784,12 +1802,16 @@ extension Components {
+             internal var trackNumber: Swift.Int32
+             /// - Remark: Generated from `#/components/schemas/TrackDto/discNumber`.
+             internal var discNumber: Swift.Int32
++            /// - Remark: Generated from `#/components/schemas/TrackDto/sortIndex`.
++            internal var sortIndex: Swift.Int32?
+             /// - Remark: Generated from `#/components/schemas/TrackDto/artists`.
+             internal var artists: [Components.Schemas.ArtistWithRoleDto]
+             /// - Remark: Generated from `#/components/schemas/TrackDto/album`.
+             internal var album: Components.Schemas.SimpleAlbumDto
+             /// - Remark: Generated from `#/components/schemas/TrackDto/genre`.
+             internal var genre: Components.Schemas.GenreDto?
++            /// - Remark: Generated from `#/components/schemas/TrackDto/genres`.
++            internal var genres: [Components.Schemas.GenreDto]?
+             /// - Remark: Generated from `#/components/schemas/TrackDto/favorited`.
+             internal var favorited: Swift.Bool
+             /// - Remark: Generated from `#/components/schemas/TrackDto/format`.
+@@ -1803,9 +1825,11 @@ extension Components {
+             ///   - comment:
+             ///   - trackNumber:
+             ///   - discNumber:
++            ///   - sortIndex:
+             ///   - artists:
+             ///   - album:
+             ///   - genre:
++            ///   - genres:
+             ///   - favorited:
+             ///   - format:
+             internal init(
+@@ -1815,9 +1839,11 @@ extension Components {
+                 comment: Swift.String? = nil,
+                 trackNumber: Swift.Int32,
+                 discNumber: Swift.Int32,
++                sortIndex: Swift.Int32? = nil,
+                 artists: [Components.Schemas.ArtistWithRoleDto],
+                 album: Components.Schemas.SimpleAlbumDto,
+                 genre: Components.Schemas.GenreDto? = nil,
++                genres: [Components.Schemas.GenreDto]? = nil,
+                 favorited: Swift.Bool,
+                 format: Components.Schemas.AudioFormatDto
+             ) {
+@@ -1827,9 +1853,11 @@ extension Components {
+                 self.comment = comment
+                 self.trackNumber = trackNumber
+                 self.discNumber = discNumber
++                self.sortIndex = sortIndex
+                 self.artists = artists
+                 self.album = album
+                 self.genre = genre
++                self.genres = genres
+                 self.favorited = favorited
+                 self.format = format
+             }
+@@ -1840,9 +1868,11 @@ extension Components {
+                 case comment
+                 case trackNumber
+                 case discNumber
++                case sortIndex
+                 case artists
+                 case album
+                 case genre
++                case genres
+                 case favorited
+                 case format
+             }
+diff --git a/src/coral-ios/Coral/API/Models.swift b/src/coral-ios/Coral/API/Models.swift
+index 2cd8906..9b62998 100644
+--- a/src/coral-ios/Coral/API/Models.swift
++++ b/src/coral-ios/Coral/API/Models.swift
+@@ -51,9 +51,9 @@ extension Album {
+     /// The generator names the `type` property `_type`.
+     var type: AlbumType? { _type }
+ 
+-    /// R17: compilations read "Various artists"; otherwise the main artists, the last two joined with "&".
++    /// R17 (bug 3, title case): compilations read "Various Artists"; otherwise the main artists, the last two joined with "&".
+     var artistLine: String {
+-        type == .compilation ? "Various artists" : ArtistRef.line(artists)
++        type == .compilation ? "Various Artists" : ArtistRef.line(artists)
+     }
+ }
+ 
+@@ -111,3 +111,21 @@ extension Track {
+         }
+     }
+ }
++
++extension Track {
++    /// An album's tracks in play order: disc, then track number, then the server's order. Bug 2: `sorted` isn't
++    /// stable, so untagged tracks (number 0) came out shuffled; and a track without a disc tag (0) counts as disc 1
++    /// instead of sorting ahead of the whole album.
++    /// A server with sortIndex (local main b3c97a9 on) gives the album's order itself.
++    static func albumOrder(_ tracks: [Track]) -> [Track] {
++        if tracks.allSatisfy({ $0.sortIndex != nil }) {
++            return tracks.sorted { ($0.sortIndex ?? 0) < ($1.sortIndex ?? 0) }
++        }
++        return tracks.enumerated().sorted { a, b in
++            let da = max(1, a.element.discNumber), db = max(1, b.element.discNumber)
++            if da != db { return da < db }
++            if a.element.trackNumber != b.element.trackNumber { return a.element.trackNumber < b.element.trackNumber }
++            return a.offset < b.offset
++        }.map(\.element)
++    }
++}
+diff --git a/src/coral-ios/Coral/App/AppModel.swift b/src/coral-ios/Coral/App/AppModel.swift
+index 84b2f17..b07b695 100644
+--- a/src/coral-ios/Coral/App/AppModel.swift
++++ b/src/coral-ios/Coral/App/AppModel.swift
+@@ -38,6 +38,8 @@ enum Route: Hashable {
+ 
+ @MainActor @Observable
+ final class AppModel {
++    /// The offline card's Downloads button (bug 5): Settings opens straight onto its Downloads page.
++    var settingsOpensDownloads = false
+     private(set) var api: CoralAPI? { didSet { if api != nil { watchServer() } else { probing?.cancel(); offline = false } } }
+ 
+     // MARK: Offline (R24)
+diff --git a/src/coral-ios/Coral/Player/Player.swift b/src/coral-ios/Coral/Player/Player.swift
+index 67ab04a..9cee306 100644
+--- a/src/coral-ios/Coral/Player/Player.swift
++++ b/src/coral-ios/Coral/Player/Player.swift
+@@ -15,11 +15,13 @@ struct QueueItem: Identifiable, Hashable {
+ 
+ /// R68: the album or playlist page the queue was started from. On that page Play becomes Pause.
+ struct PlaybackContext: Equatable {
+-    enum Kind { case album, playlist }
++    enum Kind { case album, playlist, artist }
+     let kind: Kind
+     let id: String
+     static func album(_ id: some CustomStringConvertible) -> Self { .init(kind: .album, id: id.description) }
+     static func playlist(_ id: some CustomStringConvertible) -> Self { .init(kind: .playlist, id: id.description) }
++    /// Finding 50: the artist page's Play and its Most played rows.
++    static func artist(_ id: some CustomStringConvertible) -> Self { .init(kind: .artist, id: id.description) }
+ }
+ 
+ /// The play queue and everything that reflects it: mpv, the lock screen and Control Center.
+diff --git a/src/coral-ios/Coral/UI/Components.swift b/src/coral-ios/Coral/UI/Components.swift
+index ed5fcd0..8c61dea 100644
+--- a/src/coral-ios/Coral/UI/Components.swift
++++ b/src/coral-ios/Coral/UI/Components.swift
+@@ -15,7 +15,16 @@ struct AlbumCard: View {
+                 Cover(url: app.api?.url(album.artworks?.medium), radius: 12, cardShadow: true)
+                     .padding(.bottom, 8)
+                 Text(album.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+-                Text(subtitle ?? album.artistLine).font(.footnote).foregroundStyle(tinted ? accent.secondary : Theme.dim).lineLimit(1)
++                Group {
++                    if let subtitle { Text(subtitle).lineLimit(1) } else {
++                        // Bug 1: "Artist · Year"; a long artist truncates and the year stays whole (as R73).
++                        HStack(spacing: 0) {
++                            Text(album.artistLine).lineLimit(1)
++                            if album.releaseYear > 0 { Text(" · \(String(album.releaseYear))").lineLimit(1).fixedSize() }
++                        }
++                    }
++                }
++                .font(.footnote).foregroundStyle(tinted ? accent.secondary : Theme.dim)
+             }
+             .frame(width: width, alignment: .leading)
+         }
+@@ -174,53 +183,39 @@ struct SwapFade<Value: Equatable, Content: View>: View {
+     var lift: CGFloat = 0
+     @ViewBuilder let content: (Value) -> Content
+     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+-    /// What was showing before the last change, and what it changed to, set together (so the keyframes never
+-    /// start on a frame without them).
++    /// What was showing before the last change, and what it changed to, set together with the time of the change.
+     @State private var previous: Value?
+     @State private var current: Value?
+-    @State private var changes = 0
+-
+-    private struct Frame { var opacity = 1.0; var offset: CGFloat = 0; var swapped = 1.0; var cross = 1.0 }
++    @State private var changedAt = Date.distantPast
++    @State private var fading = false
+ 
+     var body: some View {
+-        let rm = reduceMotion, lift = reduceMotion ? 0 : self.lift
+         let value = current ?? self.value
+-        KeyframeAnimator(initialValue: Frame(), trigger: changes) { f in
++        let lift = reduceMotion ? 0 : self.lift
++        // Computed from the time of the change (finding 49), so a view that wasn't being drawn shows its resting state.
++        TimelineView(.animation(paused: !fading)) { ctx in
++            let t = ctx.date.timeIntervalSince(changedAt)
+             if reduceMotion {
+                 // R78, Reduce Motion: a 200 ms crossfade, old and new overlapping.
++                let x = min(1, max(0, t / 0.2)), cross = x * x * (3 - 2 * x)
+                 ZStack(alignment: .topLeading) {
+-                    if let previous, f.cross < 1 { content(previous).opacity(1 - f.cross).accessibilityHidden(true) }
+-                    content(value).opacity(f.cross)
++                    if let previous, cross < 1 { content(previous).opacity(1 - cross).accessibilityHidden(true) }
++                    content(value).opacity(cross)
+                 }
++            } else if t < 0.12, let previous {
++                // Out: 120 ms ease-in, lifting by `lift`.
++                let x = t / 0.12, e = x * x
++                content(previous).opacity(1 - e).offset(y: -lift * e)
+             } else {
+-                content(f.swapped < 1 ? (previous ?? value) : value)
+-                    .opacity(f.opacity)
+-                    .offset(y: f.offset)
+-            }
+-        } keyframes: { _ in
+-            // Keyframe builders take no if/else: Reduce Motion runs only `cross`, the others hold at rest.
+-            KeyframeTrack(\.cross) {
+-                MoveKeyframe(rm ? 0 : 1)
+-                LinearKeyframe(1, duration: 0.2, timingCurve: .easeInOut)
+-            }
+-            KeyframeTrack(\.opacity) {
+-                MoveKeyframe(1)
+-                LinearKeyframe(rm ? 1 : 0, duration: 0.12, timingCurve: .easeIn)
+-                LinearKeyframe(1, duration: 0.18, timingCurve: .easeOut)
+-            }
+-            KeyframeTrack(\.offset) {
+-                MoveKeyframe(0)
+-                LinearKeyframe(-lift, duration: 0.12, timingCurve: .easeIn)
+-                MoveKeyframe(lift)
+-                LinearKeyframe(0, duration: 0.18, timingCurve: .easeOut)
+-            }
+-            KeyframeTrack(\.swapped) {
+-                MoveKeyframe(0)
+-                LinearKeyframe(0, duration: 0.12)
+-                MoveKeyframe(1)
++                // In: 180 ms ease-out, from `lift` below.
++                let x = min(1, max(0, (t - 0.12) / 0.18)), e = 1 - (1 - x) * (1 - x)
++                content(value).opacity(e).offset(y: lift * (1 - e))
+             }
+         }
+-        .onChange(of: self.value) { old, new in previous = old; current = new; changes += 1 }
++        .onChange(of: self.value) { old, new in
++            previous = old; current = new; changedAt = Date(); fading = true
++            Task { try? await Task.sleep(for: .milliseconds(350)); if Date().timeIntervalSince(changedAt) >= 0.35 { fading = false } }
++        }
+     }
+ }
+ 
+diff --git a/src/coral-ios/Coral/UI/LibraryPages.swift b/src/coral-ios/Coral/UI/LibraryPages.swift
+index 68d5aeb..f199b5e 100644
+--- a/src/coral-ios/Coral/UI/LibraryPages.swift
++++ b/src/coral-ios/Coral/UI/LibraryPages.swift
+@@ -208,7 +208,7 @@ struct AlbumView: View {
+     private func sorted(_ d: AlbumDetail) -> [Track] {
+         // BUG 38: sorted once per load.
+         if ordered.count == d.tracks.count { return ordered }
+-        return d.tracks.sorted { ($0.discNumber, $0.trackNumber) < ($1.discNumber, $1.trackNumber) }
++        return Track.albumOrder(d.tracks)
+     }
+ 
+     /// R73: the genre more than half the album's tracks have (each track's own genre), or nil.
+@@ -271,7 +271,10 @@ private struct AlbumTrackRow: View {
+             HStack(spacing: 14) {
+                 Group {
+                     // R68AlbumPlaying: bars hsl(h 85% 66%) / hsl(h 35% 36%) in place of the number.
+-                    if playing { EqBars(paused: player.paused, color: accent.playingBars) } else { Text("\(track.trackNumber)") }
++                    if playing { EqBars(paused: player.paused, color: accent.playingBars) } else {
++                        // Bug 4: 0 means the file has no track tag; show no number rather than "0".
++                        Text(track.trackNumber > 0 ? "\(track.trackNumber)" : "")
++                    }
+                 }
+                 .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
+                 .frame(minWidth: numberWidth, alignment: .trailing).fixedSize()
+@@ -346,7 +349,7 @@ struct ArtistView: View {
+                                 .padding(.trailing, -10)
+                         }
+                         HStack {
+-                            PlayShuffle(name: name, play: { Task { await play(releases, shuffled: false) } },
++                            PlayShuffle(name: name, context: .artist(id), play: { Task { await play(releases, shuffled: false) } },
+                                         shuffle: { Task { await play(releases, shuffled: true) } })
+                             Spacer(minLength: 8)
+                             // R33Artist: the album page's download circle, for everything by the artist.
+@@ -425,7 +428,7 @@ struct ArtistView: View {
+ 
+     private func start(_ tracks: [Track], at i: Int) {
+         player.shuffle = false
+-        player.play(tracks: tracks, at: i, from: name)
++        player.play(tracks: tracks, at: i, from: name, context: .artist(id))
+     }
+ 
+     /// Plays everything the artist released, newest first; shuffle mixes all of it.
+@@ -442,11 +445,11 @@ struct ArtistView: View {
+             for await r in g { out.append(r) }
+             return out.sorted { $0.0 < $1.0 }.compactMap(\.1)
+         }
+-        let tracks = details.flatMap { d in d.tracks.sorted { ($0.discNumber, $0.trackNumber) < ($1.discNumber, $1.trackNumber) } }
++        let tracks = details.flatMap { d in Track.albumOrder(d.tracks) }
+         guard !tracks.isEmpty else { return }
+         if enqueue { return tracks.forEach { player.enqueue($0) } }
+         player.shuffle = shuffled
+-        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : 0, from: name)
++        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : 0, from: name, context: .artist(id))
+     }
+ }
+ 
+@@ -458,16 +461,23 @@ private struct MostPlayedRow: View {
+     let rank: Int
+     let track: Track
+     let action: () -> Void
++    private var playing: Bool { player.current?.track.id == track.id }
+ 
+     var body: some View {
+         HStack(spacing: 12) {
+             Button(action: action) {
+                 HStack(spacing: 12) {
+-                    Text("\(rank)").font(.subheadline).monospacedDigit().foregroundStyle(accent.secondary)
+-                        .frame(width: 18)
++                    // Finding 50: the playing track shows bars and the accent title, keyed to the current track.
++                    Group {
++                        if playing { EqBars(paused: player.paused, color: accent.playingBars) } else {
++                            Text("\(rank)").font(.subheadline).monospacedDigit().foregroundStyle(accent.secondary)
++                        }
++                    }
++                    .frame(width: 18)
+                     Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 6).frame(width: 44, height: 44)
+                     VStack(alignment: .leading, spacing: 0) {
+-                        Text(track.title).font(.callout).lineLimit(1)
++                        Text(track.title).font(.callout.weight(playing ? .semibold : .regular)).lineLimit(1)
++                            .foregroundStyle(playing ? accent.playingText : Theme.fg)
+                         Text(track.album.name).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
+                     }
+                     .frame(maxWidth: .infinity, alignment: .leading)
+@@ -476,7 +486,8 @@ private struct MostPlayedRow: View {
+                 .contentShape(Rectangle())
+             }
+             .buttonStyle(RowStyle())
+-            .accessibilityLabel("\(rank). \(track.title), \(track.album.name)")
++            .accessibilityLabel("\(rank). \(track.title), \(track.album.name)\(playing ? ", Playing" : "")")
++            .accessibilityAddTraits(playing ? .isSelected : [])
+             Menu {
+                 TrackMenuItems(track: track)
+             } label: {
+@@ -571,7 +582,9 @@ struct DiscographyView: View {
+             .map { g in ReleaseGroup(title: g.title, albums: oldestFirst ? g.albums.reversed() : g.albums) }
+         let isOwn = Set(detail?.releases.map(\.id) ?? [])
+         let subtitle: (Album) -> String = { a in
+-            isOwn.contains(a.id) ? ReleaseGroup.kindYear(a) : [a.artistLine, yearText(a)].filter { !$0.isEmpty }.joined(separator: " · ")
++            // Bug 1 refinement: the artist's own releases are in a section that names the artist (and its kind):
++            // the year only. Others' releases keep "Artist · Year".
++            isOwn.contains(a.id) ? yearText(a) : [a.artistLine, yearText(a)].filter { !$0.isEmpty }.joined(separator: " · ")
+         }
+         GeometryReader { geo in
+             ZStack(alignment: .top) {
+@@ -909,7 +922,8 @@ struct PlayShuffle: View {
+     var body: some View {
+         let light = scheme == .light
+         HStack(spacing: fill ? 12 : 8) {
+-            let here = context != nil && player.context == context && player.current != nil
++            // Finding 49/50: a More like this pick or autoplay isn't this page's playback any more.
++            let here = context != nil && player.context == context && player.current != nil && player.current?.auto != true
+             let pause = here && !player.paused
+             Button { here ? player.toggle() : play() } label: {
+                 HStack(spacing: 8) {
+diff --git a/src/coral-ios/Coral/UI/NowPlayingView.swift b/src/coral-ios/Coral/UI/NowPlayingView.swift
+index 050a1c5..c6590ae 100644
+--- a/src/coral-ios/Coral/UI/NowPlayingView.swift
++++ b/src/coral-ios/Coral/UI/NowPlayingView.swift
+@@ -158,7 +158,7 @@ struct NowPlayingView: View {
+     }
+ 
+     private func playSimilar(_ t: Track, from rect: CGRect) {
+-        trace("tap More like this: \(t.title)", reset: true)
++        trace("tap More like this: \(t.title) (\(t.id)); playing was \(player.current?.track.title ?? "nothing") (\(player.current?.track.id ?? "-"))", reset: true)
+         anchor = rect == .zero ? nil : (t.id, rect.minY)
+         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if anchor?.id == t.id { anchor = nil } }
+         let url = app.api?.url(app.artwork(t.album.id)?.small)
+@@ -342,7 +342,8 @@ struct NowPlayingView: View {
+             listHeader("Up next", seeAll: { withAnimation(Theme.ease) { queueOpen = true } })
+             ForEach(Array(mine.enumerated()), id: \.element.element.id) { n, e in
+                 let (i, q) = (e.offset, e.element)
+-                QueueRow(number: multiAlbum ? n + 1 : Int(q.track.trackNumber), title: q.track.title,
++                // Bug 2: the number is the track's place in the queue, never its album track number.
++                QueueRow(number: n + 1, title: q.track.title,
+                          subtitle: multiAlbum ? q.track.artistLine : nil, duration: Int(q.track.durationInSeconds),
+                          playing: i == player.index, played: (player.index ?? 0) > i) { player.jump(to: i) }
+                     .modifier(SwipeToRemove(enabled: i != player.index) { withAnimation(Theme.ease) { player.remove(atOffsets: [i]) } })
+@@ -422,6 +423,11 @@ enum R69 {
+     static let settle = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.6)
+ }
+ 
++/// Ease-in-out (smoothstep) of x, clamped to 0…1.
++enum Fade {
++    static func curve(_ x: Double) -> Double { let x = min(1, max(0, x)); return x * x * (3 - 2 * x) }
++}
++
+ /// The title and artist a SwapFade shows (R69, R78).
+ struct Swap: Equatable { let id: UUID?; let title: String; let artist: String }
+ 
+@@ -482,35 +488,30 @@ private struct QueueRow: View {
+     /// The states the fade shows, set together when the state changes (R78); `shown` nil until the first change.
+     @State private var old: Int?
+     @State private var shown: Int?
+-    @State private var changes = 0
+-
+-    private struct Fade { var old = 0.0; var new = 1.0 }
++    @State private var changedAt = Date.distantPast
++    @State private var fading = false
+ 
+     var body: some View {
+-        let rm = reduceMotion
+         Button(action: action) {
+             // R78TrackChange: when a row's state changes, the old state fades out over 0–180 ms while the new fades
+             // in over 60–240 ms, both ease-in-out, so Up next never goes blank. Reduce Motion: 200 ms crossfade.
+-            // On keyframes, which keep their own clock (withAnimation completed at once here).
+-            KeyframeAnimator(initialValue: Fade(), trigger: changes) { f in
++            // Computed from the time of the change, so a row that was offscreen (finding 49: More like this taps
++            // happen scrolled down) draws its resting state instead of a fade frozen at its start.
++            TimelineView(.animation(paused: !fading)) { ctx in
++                let t = ctx.date.timeIntervalSince(changedAt)
++                let o = reduceMotion ? Fade.curve(1 - t / 0.2) : 1 - Fade.curve(t / 0.18)
++                let n = reduceMotion ? Fade.curve(t / 0.2) : Fade.curve((t - 0.06) / 0.18)
+                 ZStack {
+-                    if let old, f.old > 0 { content(old).opacity(f.old).accessibilityHidden(true) }
+-                    content(shown ?? state).opacity(f.new)
+-                }
+-            } keyframes: { _ in
+-                KeyframeTrack(\.old) {
+-                    MoveKeyframe(1)
+-                    LinearKeyframe(0, duration: rm ? 0.2 : 0.18, timingCurve: .easeInOut)
+-                }
+-                KeyframeTrack(\.new) {
+-                    MoveKeyframe(0)
+-                    LinearKeyframe(0, duration: rm ? 0 : 0.06)
+-                    LinearKeyframe(1, duration: rm ? 0.2 : 0.18, timingCurve: .easeInOut)
++                    if let old, o > 0 { content(old).opacity(o).accessibilityHidden(true) }
++                    content(shown ?? state).opacity(n)
+                 }
+             }
+             .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+         }
+-        .onChange(of: state) { prev, new in old = prev; shown = new; changes += 1 }
++        .onChange(of: state) { prev, new in
++            old = prev; shown = new; changedAt = Date(); fading = true
++            Task { try? await Task.sleep(for: .milliseconds(300)); if Date().timeIntervalSince(changedAt) >= 0.3 { fading = false; old = nil } }
++        }
+         .buttonStyle(RowStyle())
+         .accessibilityLabel("\(title)\(subtitle.map { ", \($0)" } ?? "")")
+         .accessibilityAddTraits(playing ? .isSelected : [])
+@@ -575,6 +576,8 @@ private struct SimilarRow: View {
+     @State private var coverRect: CGRect = .zero
+     /// R69: the bars and accent title fade in over 200 ms, cubic-bezier(.2,.8,.2,1), once the copy has landed.
+     private var fadeIn: Animation { reduceMotion ? .easeOut(duration: 0.2) : .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.2).delay(0.45) }
++    /// Finding 49: the row that was playing lets go at once, with R78's 120 ms fade-out (it used the 450 ms delay too).
++    private var fadeOut: Animation { reduceMotion ? .easeInOut(duration: 0.2) : .easeIn(duration: 0.12) }
+ 
+     var body: some View {
+         HStack(spacing: 4) {
+@@ -585,14 +588,14 @@ private struct SimilarRow: View {
+                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("np")) } action: { coverRect = $0; moved($0) }
+                     .overlay {
+                         // R69: the bars fade in over 200 ms once the flying cover has landed.
+-                        if playing { ArtPlayingBars(radius: 8).transition(.opacity.animation(fadeIn)) }
++                        if playing { ArtPlayingBars(radius: 8).transition(.asymmetric(insertion: .opacity.animation(fadeIn), removal: .opacity.animation(fadeOut))) }
+                     }
+                 VStack(alignment: .leading, spacing: 0) {
+                     // R56Autoplaying: the autoplayed track that's playing, in the accent like the other lists.
+                     Text(track.title).font(.body.weight(playing ? .semibold : .regular)).lineLimit(1)
+                         .foregroundStyle(playing ? accent.playingText : Theme.fg)
+                         // Only the colour and weight animate; the row's layout never does.
+-                        .animation(fadeIn, value: playing)
++                        .animation(playing ? fadeIn : fadeOut, value: playing)
+                     // R57SimilarMenu / R13ScrolledMoreLikeThis: the artist only.
+                     Text(track.artistLine).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
+                 }
+diff --git a/src/coral-ios/Coral/UI/OfflineViews.swift b/src/coral-ios/Coral/UI/OfflineViews.swift
+index 488f94e..24504f9 100644
+--- a/src/coral-ios/Coral/UI/OfflineViews.swift
++++ b/src/coral-ios/Coral/UI/OfflineViews.swift
+@@ -55,7 +55,8 @@ struct OfflineInfo: View {
+             Text("Your downloads still play. Everything else comes back when the server does.")
+                 .font(.subheadline).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+             HStack(spacing: 8) {
+-                Button { close(); app.accountOpen = true } label: { pill("Downloads") }
++                // Bug 5: Downloads opens the downloads page itself, not the top of Settings.
++                Button { close(); app.settingsOpensDownloads = true; app.accountOpen = true } label: { pill("Downloads") }
+                 Button {
+                     trying = true
+                     Task { await app.checkServer(); trying = false; if !app.offline { close() } }
+diff --git a/src/coral-ios/Coral/UI/SettingsView.swift b/src/coral-ios/Coral/UI/SettingsView.swift
+index 0514a89..2791207 100644
+--- a/src/coral-ios/Coral/UI/SettingsView.swift
++++ b/src/coral-ios/Coral/UI/SettingsView.swift
+@@ -10,6 +10,7 @@ struct SettingsSheet: View {
+     @State private var folders: Int?
+     @State private var atOnce: Int32?
+     @Environment(\.colorScheme) private var scheme
++    @State private var showDownloads = false
+ 
+     var body: some View {
+         NavigationStack {
+@@ -53,6 +54,8 @@ struct SettingsSheet: View {
+                 }
+                 SignOutCard()
+             }
++            .navigationDestination(isPresented: $showDownloads) { DownloadsPage() }
++            .onAppear { if app.settingsOpensDownloads { app.settingsOpensDownloads = false; showDownloads = true } }
+             .navigationTitle("Settings")
+             .toolbar {
+                 // R20Settings: Done is a glass pill, 44pt high.

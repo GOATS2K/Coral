@@ -158,7 +158,7 @@ struct NowPlayingView: View {
     }
 
     private func playSimilar(_ t: Track, from rect: CGRect) {
-        trace("tap More like this: \(t.title)", reset: true)
+        trace("tap More like this: \(t.title) (\(t.id)); playing was \(player.current?.track.title ?? "nothing") (\(player.current?.track.id ?? "-"))", reset: true)
         anchor = rect == .zero ? nil : (t.id, rect.minY)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if anchor?.id == t.id { anchor = nil } }
         let url = app.api?.url(app.artwork(t.album.id)?.small)
@@ -342,7 +342,8 @@ struct NowPlayingView: View {
             listHeader("Up next", seeAll: { withAnimation(Theme.ease) { queueOpen = true } })
             ForEach(Array(mine.enumerated()), id: \.element.element.id) { n, e in
                 let (i, q) = (e.offset, e.element)
-                QueueRow(number: multiAlbum ? n + 1 : Int(q.track.trackNumber), title: q.track.title,
+                // Bug 2: the number is the track's place in the queue, never its album track number.
+                QueueRow(number: n + 1, title: q.track.title,
                          subtitle: multiAlbum ? q.track.artistLine : nil, duration: Int(q.track.durationInSeconds),
                          playing: i == player.index, played: (player.index ?? 0) > i) { player.jump(to: i) }
                     .modifier(SwipeToRemove(enabled: i != player.index) { withAnimation(Theme.ease) { player.remove(atOffsets: [i]) } })
@@ -422,6 +423,11 @@ enum R69 {
     static let settle = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.6)
 }
 
+/// Ease-in-out (smoothstep) of x, clamped to 0…1.
+enum Fade {
+    static func curve(_ x: Double) -> Double { let x = min(1, max(0, x)); return x * x * (3 - 2 * x) }
+}
+
 /// The title and artist a SwapFade shows (R69, R78).
 struct Swap: Equatable { let id: UUID?; let title: String; let artist: String }
 
@@ -482,35 +488,30 @@ private struct QueueRow: View {
     /// The states the fade shows, set together when the state changes (R78); `shown` nil until the first change.
     @State private var old: Int?
     @State private var shown: Int?
-    @State private var changes = 0
-
-    private struct Fade { var old = 0.0; var new = 1.0 }
+    @State private var changedAt = Date.distantPast
+    @State private var fading = false
 
     var body: some View {
-        let rm = reduceMotion
         Button(action: action) {
             // R78TrackChange: when a row's state changes, the old state fades out over 0–180 ms while the new fades
             // in over 60–240 ms, both ease-in-out, so Up next never goes blank. Reduce Motion: 200 ms crossfade.
-            // On keyframes, which keep their own clock (withAnimation completed at once here).
-            KeyframeAnimator(initialValue: Fade(), trigger: changes) { f in
+            // Computed from the time of the change, so a row that was offscreen (finding 49: More like this taps
+            // happen scrolled down) draws its resting state instead of a fade frozen at its start.
+            TimelineView(.animation(paused: !fading)) { ctx in
+                let t = ctx.date.timeIntervalSince(changedAt)
+                let o = reduceMotion ? Fade.curve(1 - t / 0.2) : 1 - Fade.curve(t / 0.18)
+                let n = reduceMotion ? Fade.curve(t / 0.2) : Fade.curve((t - 0.06) / 0.18)
                 ZStack {
-                    if let old, f.old > 0 { content(old).opacity(f.old).accessibilityHidden(true) }
-                    content(shown ?? state).opacity(f.new)
-                }
-            } keyframes: { _ in
-                KeyframeTrack(\.old) {
-                    MoveKeyframe(1)
-                    LinearKeyframe(0, duration: rm ? 0.2 : 0.18, timingCurve: .easeInOut)
-                }
-                KeyframeTrack(\.new) {
-                    MoveKeyframe(0)
-                    LinearKeyframe(0, duration: rm ? 0 : 0.06)
-                    LinearKeyframe(1, duration: rm ? 0.2 : 0.18, timingCurve: .easeInOut)
+                    if let old, o > 0 { content(old).opacity(o).accessibilityHidden(true) }
+                    content(shown ?? state).opacity(n)
                 }
             }
             .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
         }
-        .onChange(of: state) { prev, new in old = prev; shown = new; changes += 1 }
+        .onChange(of: state) { prev, new in
+            old = prev; shown = new; changedAt = Date(); fading = true
+            Task { try? await Task.sleep(for: .milliseconds(300)); if Date().timeIntervalSince(changedAt) >= 0.3 { fading = false; old = nil } }
+        }
         .buttonStyle(RowStyle())
         .accessibilityLabel("\(title)\(subtitle.map { ", \($0)" } ?? "")")
         .accessibilityAddTraits(playing ? .isSelected : [])
@@ -575,6 +576,8 @@ private struct SimilarRow: View {
     @State private var coverRect: CGRect = .zero
     /// R69: the bars and accent title fade in over 200 ms, cubic-bezier(.2,.8,.2,1), once the copy has landed.
     private var fadeIn: Animation { reduceMotion ? .easeOut(duration: 0.2) : .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.2).delay(0.45) }
+    /// Finding 49: the row that was playing lets go at once, with R78's 120 ms fade-out (it used the 450 ms delay too).
+    private var fadeOut: Animation { reduceMotion ? .easeInOut(duration: 0.2) : .easeIn(duration: 0.12) }
 
     var body: some View {
         HStack(spacing: 4) {
@@ -585,14 +588,14 @@ private struct SimilarRow: View {
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("np")) } action: { coverRect = $0; moved($0) }
                     .overlay {
                         // R69: the bars fade in over 200 ms once the flying cover has landed.
-                        if playing { ArtPlayingBars(radius: 8).transition(.opacity.animation(fadeIn)) }
+                        if playing { ArtPlayingBars(radius: 8).transition(.asymmetric(insertion: .opacity.animation(fadeIn), removal: .opacity.animation(fadeOut))) }
                     }
                 VStack(alignment: .leading, spacing: 0) {
                     // R56Autoplaying: the autoplayed track that's playing, in the accent like the other lists.
                     Text(track.title).font(.body.weight(playing ? .semibold : .regular)).lineLimit(1)
                         .foregroundStyle(playing ? accent.playingText : Theme.fg)
                         // Only the colour and weight animate; the row's layout never does.
-                        .animation(fadeIn, value: playing)
+                        .animation(playing ? fadeIn : fadeOut, value: playing)
                     // R57SimilarMenu / R13ScrolledMoreLikeThis: the artist only.
                     Text(track.artistLine).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
                 }

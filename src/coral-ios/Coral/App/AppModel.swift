@@ -38,6 +38,8 @@ enum Route: Hashable {
 
 @MainActor @Observable
 final class AppModel {
+    /// The offline card's Downloads button (bug 5): Settings opens straight onto its Downloads page.
+    var settingsOpensDownloads = false
     private(set) var api: CoralAPI? { didSet { if api != nil { watchServer() } else { probing?.cancel(); offline = false } } }
 
     // MARK: Offline (R24)

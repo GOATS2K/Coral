@@ -32,8 +32,14 @@ public record DeviceInfo(
 public record LoginResponse(
     string? AccessToken,  // null for web (cookie is set)
     Guid DeviceId,
-    UserDto User
+    UserDto User,
+    string? RefreshToken = null  // native clients only: trade it for a new access token at POST /api/auth/refresh
 );
+
+public record RefreshRequest(string RefreshToken);
+
+/// <summary>A new access token. RefreshToken is the one to keep using (today the same one that was sent).</summary>
+public record RefreshResponse(string AccessToken, string RefreshToken);
 
 public record AuthStatusResponse(
     bool RequiresSetup,
@@ -63,7 +69,8 @@ public record DeviceDto
 public record AuthResult(
     User User,
     Device Device,
-    string Token
+    string Token,
+    string? RefreshToken = null
 );
 
 public record SessionValidationResult(

@@ -83,6 +83,10 @@ button:disabled { cursor: default; }
 h1, h2, h3, p { margin: 0; }
 .num { font-variant-numeric: tabular-nums; }
 .ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* "Artist · Year": the artist truncates, the year stays whole. */
+i.split, .card i.split { display: flex; min-width: 0; white-space: nowrap; }
+i.split .ell { min-width: 0; }
+i.split .yr { flex: none; white-space: pre; }
 .secondary { color: var(--secondary); }
 .on-wash .secondary, .on-wash .sub { color: var(--wash-secondary); }
 

@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router'
 import { api, art, get, type Album as AlbumDto } from '../api/client'
 import { remember, rememberAlbums } from '../lib/albums'
 import { plural, totalLength } from '../lib/format'
+import { albumOrder } from '../lib/tracks'
 import { useCoverStyle, useLoad } from '../lib/hooks'
 import { albumMenu, trackMenu } from '../lib/menus'
 import * as engine from '../player/engine'
@@ -51,7 +52,7 @@ export function Album() {
 
   if (!a) return <Page title="Album" wash="plain"><PageState load={album} title="Album" label="Loading album" /></Page>
 
-  const tracks = [...a.tracks].sort((x, y) => x.discNumber - y.discNumber || x.trackNumber - y.trackNumber)
+  const tracks = albumOrder(a.tracks)
   const compilation = a.type === 'Compilation' || a.artists.length > 3
   const playingHere = context?.kind === 'album' && context.id === a.id
   // "More by <artist>" (iOS R71): at most 4 other releases.
@@ -64,7 +65,7 @@ export function Album() {
         <Cover artwork={a.artworks} alt={`Cover of ${a.name}`} className="art" />
         <div className="meta">
           <h1>{a.name}</h1>
-          {compilation ? <span className="by">Various artists</span> : a.artists.length > 1 ? (
+          {compilation ? <span className="by">Various Artists</span> : a.artists.length > 1 ? (
             <button className="by link" aria-haspopup="dialog" onClick={() => setChooser(true)}>{andList(a.artists.map((x) => x.name))}</button>
           ) : (
             <span className="by">{a.artists.map((ar) => <Link key={ar.id} to={`/artists/${ar.id}`}>{ar.name}</Link>)}</span>
@@ -81,7 +82,7 @@ export function Album() {
       </div>
       <div role="list" className="tracks">
         {tracks.map((t, i) => (
-          <TrackRow key={t.id} track={t} number={t.trackNumber || i + 1} playing={isPlaying(t.id)} menu={() => trackMenu(t, { albumId: a.id })}
+          <TrackRow key={t.id} track={t} number={t.trackNumber ?? 0} playing={isPlaying(t.id)} menu={() => trackMenu(t, { albumId: a.id })}
             subtitle={compilation || t.artists.some((x) => x.role === 'Main' && !a.artists.some((y) => y.id === x.id)) ? <TrackSubtitle track={t} /> : undefined}
             onPlay={() => engine.playTracks(tracks, i, { kind: 'album', id: a.id })} />
         ))}

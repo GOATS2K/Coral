@@ -11,6 +11,7 @@ import * as I from './icons'
 import { useFavourite } from '../lib/favourite'
 import { TrackRow } from './TrackRow'
 import { EmptyLine } from './States'
+import { CrossfadeCover, TrackSwap } from './TrackChange'
 
 /**
  * The 360px Now playing panel: the full-bleed sleeve, then a glass panel with the title, Up next (4 rows, See all →
@@ -41,9 +42,7 @@ export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
   return (
     <aside className="np" aria-label="Now playing" style={style}>
       <div className="np-wash" aria-hidden="true" />
-      {track ? (
-        <img className="sleeve" src={art(trackArtwork(track, albums), 'medium')} alt={`Cover of ${track.album.name}`} />
-      ) : <div className="sleeve" style={{ background: 'var(--tile)' }} />}
+      <CrossfadeCover className="sleeve" src={track ? art(trackArtwork(track, albums), 'medium') : undefined} alt={track ? `Cover of ${track.album.name}` : ''} />
       <div className="sleeve-shade" />
       <div className="sleeve-buttons">
         <button className="ib" aria-label="Close Now playing" onClick={() => setOpen(false)}><I.Close /></button>
@@ -53,10 +52,10 @@ export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
         {track ? (
           <>
             <div className="titlerow">
-              <div style={{ flex: 1, minWidth: 0 }}>
+              <TrackSwap id={track.id} style={{ flex: 1, minWidth: 0 }}>
                 <h2>{track.title}</h2>
                 {cantPlay ? <span className="cant-play">Can’t play this track · skipping</span> : <Link to={`/artists/${track.artists[0]?.id}`}>{trackArtists(track)}</Link>}
-              </div>
+              </TrackSwap>
               <button className="ib" aria-label={fav ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={fav}
                 style={{ marginRight: -6, color: fav ? 'var(--accent-text)' : undefined }} onClick={() => void toggleFav()}><I.Heart filled={fav} /></button>
             </div>

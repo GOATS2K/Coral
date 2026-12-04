@@ -20,7 +20,11 @@ import { PageState } from '../ui/States'
 /** The details line starts with the genre when more than half the tracks share it (iOS R73). */
 function details(a: AlbumDto) {
   const counts = new Map<string, number>()
-  for (const t of a.tracks) if (t.genre) counts.set(t.genre.name, (counts.get(t.genre.name) ?? 0) + 1)
+  // Finding 39: until every server splits multi-value tags, count the part before the first ';', '/' or ','.
+  for (const t of a.tracks) {
+    const g = t.genre?.name.split(/[;/,]/)[0].trim()
+    if (g) counts.set(g, (counts.get(g) ?? 0) + 1)
+  }
   const top = [...counts].sort((x, y) => y[1] - x[1])[0]
   const genre = top && top[1] > a.tracks.length / 2 ? top[0] : null
   const length = a.tracks.reduce((s, t) => s + t.durationInSeconds, 0)

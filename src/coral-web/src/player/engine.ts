@@ -110,9 +110,18 @@ export function next(auto = false) {
   }
 }
 
+/**
+ * Finding 42: Previous restarts the track only once it has really played 3 s since it started (or was last restarted);
+ * otherwise it goes back. Counted from timeupdate steps, so a seek or a late report from the track before doesn't count.
+ */
+let played = 0
+let lastTime: number | null = null
+function resetPlayed() { played = 0; lastTime = null }
+
 export function previous() {
-  if (audio.currentTime > 3 || store.get(indexAtom) <= 0) {
+  if (played >= 3 || store.get(indexAtom) <= 0) {
     audio.currentTime = 0
+    resetPlayed()
     return
   }
   playIndex(store.get(indexAtom) - 1)
@@ -241,6 +250,7 @@ async function load(autoplay: boolean) {
   const current = store.get(currentAtom)
   const token = ++loadToken
   detach()
+  resetPlayed()
   store.set(positionAtom, 0)
   store.set(durationAtom, current?.track.durationInSeconds ?? 0)
   store.set(playerErrorAtom, null)
@@ -349,7 +359,11 @@ audio.addEventListener('play', () => store.set(pausedAtom, false))
 audio.addEventListener('pause', () => store.set(pausedAtom, true))
 audio.addEventListener('waiting', () => store.set(bufferingAtom, true))
 audio.addEventListener('timeupdate', () => {
-  store.set(positionAtom, audio.currentTime)
+  const t = audio.currentTime
+  // Only small forward steps count as playing: the first report after a change, seeks and stale reports don't.
+  if (lastTime !== null && t > lastTime && t - lastTime < 1.5) played += t - lastTime
+  lastTime = t
+  store.set(positionAtom, t)
   const cur = store.get(currentAtom)
   // A play counts after 30 s or half the track, whichever comes first.
   if (cur && audio.currentTime >= Math.min(30, cur.track.durationInSeconds / 2)) logPlay(cur.track)

@@ -127,7 +127,11 @@ export function coverVars(c: CoverColors, light: boolean): Record<string, string
     let l = 0.36
     while (l > 0.1 && (top + 0.05) / (luminance(h, 0.35, l) + 0.05) < 4.5) l -= 0.005
     const accent = hsl(h, 0.35, l)
+    // iOS R77: the playing row's title and bars start at 36% and drop 0.25% until luminance is at most 0.11.
+    let p = 0.36
+    while (p > 0.1 && luminance(h, 0.35, p) > 0.11) p -= 0.0025
     return {
+      '--playing': hsl(h, 0.35, p),
       '--accent': accent,
       '--accent-ink': '#FFFFFF',
       '--accent-text': accent,
@@ -148,6 +152,7 @@ export function coverVars(c: CoverColors, light: boolean): Record<string, string
     '--accent': hsl(h, 0.85, l),
     '--accent-ink': '#10141A',
     '--accent-text': hsl(h, 0.85, 0.85),
+    '--playing': hsl(h, 0.85, 0.85),
     '--accent-glow': `hsl(${h} 60% 50% / .3)`,
     '--wash-secondary': hsl(h, 0.16, 0.82),
     '--wash-0': wash[0],

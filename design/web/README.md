@@ -247,3 +247,12 @@ The user: "Allow the user to show only offline content on those screens too." Th
 - **Storage bar colours:**
   - Dark: Other `rgba(255,255,255,.32)`, Free `rgba(255,255,255,.13)`.
   - Light: Other `rgba(17,24,33,.28)` (#47111821), Free `rgba(17,24,33,.07)` (#12111821), as drawn. The legend labels carry the meaning, so the faint Free swatch is fine.
+
+### Shared offline rulings from iOS (2026-12-04, iOS commit 18552a5)
+
+- **One disabled opacity, on web and desktop:** everything greyed or disabled uses opacity .4: buttons, pills, rows, cards and icons. It replaces the W5 disabled-button text colour (`rgba(…, .38)`) and any .35.
+- **Clicking a greyed item offline is never silent (desktop):** show the W4 toast (the queue toast's surface and position) with a cloud-slash glyph. The text matches iOS:
+  - a track: "<title> isn’t downloaded" / "It’ll play when you’re back online.";
+  - an album, playlist or artist with nothing local: "Nothing here is downloaded" / "It’ll play when you’re back online.".
+- **New playlist offline (desktop):** the Playlists "New playlist" button and row are greyed (.4), not hidden. Clicking shows the toast "You’re offline" / "You can make playlists when you’re back online.".
+- **Playlists page offline:** Favourites, Recently played and Tracks stay listed. Recently played and Tracks grey out when none of their tracks is downloaded.

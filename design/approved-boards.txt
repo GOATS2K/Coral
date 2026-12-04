@@ -368,3 +368,9 @@ R69MoreLikeThisTap
 R70MoreLikeThisShowMore
 R70MoreLikeThisShowMoreLight
 R70MoreLikeThisLoadingMore
+# Round 72, canvas 1796380841-9f00 (rollback 1796380608-8eac), delegated: relayed by the iOS design agent quoting "We've designed enough of this application together, you know what you have to do." From "Search needs an inset margin." Search field top = safe area + 8; boards updated in place:
+R28SearchRecent
+R28SearchResults
+R28SearchNothing
+R42SearchResultsLight
+R42SearchNothingLight

@@ -534,7 +534,7 @@ struct NewPlaylistSheet: View {
             HStack {
                 Button("Cancel") { dismiss() }.font(.body).foregroundStyle(Theme.fg)
                 Spacer()
-                Button("Create") { create() }.font(.headline).foregroundStyle(ok ? SheetInk2.create : Theme.dim).disabled(!ok)
+                Button("Create") { create() }.font(.headline).foregroundStyle(ok ? SheetInk2.create : NewPlaylistInk.disabled).disabled(!ok)
             }
             .overlay { SheetTitle(text: "New playlist") }
             .frame(height: 44).padding(.horizontal, 16).padding(.top, 12)
@@ -551,7 +551,9 @@ struct NewPlaylistSheet: View {
                 }
             }
             .frame(width: 148, height: 148).padding(.top, 20)
-            TextField("Playlist name", text: $name).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
+            // R63NewPlaylistEmpty: the placeholder in the field's font, #9AA3AE dark / #4F5A67 light.
+            TextField("", text: $name, prompt: Text("Playlist name").foregroundStyle(NewPlaylistInk.placeholder))
+                .font(.title3.weight(.semibold)).multilineTextAlignment(.center)
                 .focused($focused).submitLabel(.done).onSubmit { if ok { create() } }
                 .tint(accent.coral)
                 .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
@@ -773,4 +775,11 @@ struct SheetTitle: View {
         Text(text).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
             .padding(.horizontal, side).accessibilityAddTraits(.isHeader)
     }
+}
+
+/// R63NewPlaylistEmpty / Light.
+enum NewPlaylistInk {
+    private static func dyn(_ light: UIColor, _ dark: UIColor) -> Color { Color(UIColor { $0.userInterfaceStyle == .light ? light : dark }) }
+    static let placeholder = dyn(UIColor(hex: 0x4F5A67), UIColor(hex: 0x9AA3AE))
+    static let disabled = dyn(UIColor(hex: 0x111821, alpha: 0.28), UIColor(hex: 0xEEF2F6, alpha: 0.3))
 }

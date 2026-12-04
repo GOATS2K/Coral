@@ -223,6 +223,14 @@ The user: "Desktop clients that aren't also hosting the server should be able to
   - On an album or playlist page, missing tracks are greyed, and downloaded tracks keep their ↓. The details line reads "<year> · N of M tracks downloaded".
   - With nothing downloaded on the page, Play and Shuffle are disabled at .4.
   - More like this and Sonically similar hide, since they need the server. The download circle and server-only actions dim to .4.
-  - Search shows "Only downloaded music plays" under the field.
+  - Search shows no extra text: "Only downloaded music plays" lives only in the Offline pill's popover and accessibility label.
   - If a page's data was never cached, use the W6 error state with Downloads and Try again.
   - Everything restores in place on reconnect.
+
+### iOS Round 83 on desktop: "Downloaded only" (2026-12-04)
+
+The user: "Allow the user to show only offline content on those screens too." This applies to desktop in remote-server mode only (board `AvaDownloadedOnly`, canvas 1796398135-a0de, roll back to 1796397874-10be).
+
+- **Artists, Albums and Playlists:** the sort menu gets a separator, then a "Downloaded only" checkbox row. While it's on, the sort button is filled (text-colour circle with a ground-colour glyph), and its label reads "Sort and filter, Downloaded only on".
+- **Search:** an icon toggle (the ↓ glyph, 36px circle, filled while on) after the scope pills.
+- **Behaviour:** the setting is per screen, remembered, and works online too. By default everything is listed, with missing items greyed while offline. Home and album pages are never filtered.

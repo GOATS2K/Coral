@@ -261,9 +261,10 @@ namespace Coral.Services
                     Type = a.Type,
                     CreatedAt = a.CreatedAt,
                     Favorited = a.Favorite != null,
-                    Artists = a.Artists
-                        .Where(r => r.Role == ArtistRole.Main)
-                        .Select(r => new SimpleArtistDto { Id = r.Artist.Id, Name = r.Artist.Name })
+                    Artists = a.ArtistLinks
+                        .Where(l => l.ArtistWithRole.Role == ArtistRole.Main)
+                        .OrderBy(l => l.AppearanceOrder)
+                        .Select(l => new SimpleArtistDto { Id = l.ArtistWithRole.Artist.Id, Name = l.ArtistWithRole.Artist.Name })
                         .ToList(),
                     Artworks = a.Artwork != null ? new ArtworkDto
                     {
@@ -296,12 +297,14 @@ namespace Coral.Services
                     TrackNumber = t.TrackNumber ?? 0,
                     DiscNumber = t.DiscNumber ?? 0,
                     Favorited = false, // Set via MapFavoritedToTracks
-                    Artists = t.Artists.Select(a => new ArtistWithRoleDto
-                    {
-                        Id = a.Artist.Id,
-                        Name = a.Artist.Name,
-                        Role = a.Role
-                    }).ToList(),
+                    Artists = t.ArtistLinks
+                        .OrderBy(l => l.AppearanceOrder)
+                        .Select(l => new ArtistWithRoleDto
+                        {
+                            Id = l.ArtistWithRole.Artist.Id,
+                            Name = l.ArtistWithRole.Artist.Name,
+                            Role = l.ArtistWithRole.Role
+                        }).ToList(),
                     Album = new SimpleAlbumDto
                     {
                         Id = t.Album.Id,
@@ -310,9 +313,10 @@ namespace Coral.Services
                         Type = t.Album.Type,
                         CreatedAt = t.Album.CreatedAt,
                         Favorited = t.Album.Favorite != null,
-                        Artists = t.Album.Artists
-                            .Where(a => a.Role == ArtistRole.Main)
-                            .Select(a => new SimpleArtistDto { Id = a.Artist.Id, Name = a.Artist.Name })
+                        Artists = t.Album.ArtistLinks
+                            .Where(l => l.ArtistWithRole.Role == ArtistRole.Main)
+                            .OrderBy(l => l.AppearanceOrder)
+                            .Select(l => new SimpleArtistDto { Id = l.ArtistWithRole.Artist.Id, Name = l.ArtistWithRole.Artist.Name })
                             .ToList(),
                         Artworks = t.Album.Artwork != null ? new ArtworkDto
                         {

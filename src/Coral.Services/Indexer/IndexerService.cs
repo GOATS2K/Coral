@@ -41,8 +41,6 @@ public class IndexerService : IIndexerService
     private const int DirectoriesPerBatch = 50; // ~500-1000 tracks per batch
     private static readonly string[] ImageFileFormats = [".jpg", ".png"];
 
-    private static readonly Regex RemixerParsingRegex = RegexPatterns.RemixerParsing();
-    private static readonly Regex FeaturingArtistParsingRegex = RegexPatterns.FeaturingArtistParsing();
 
     public IndexerService(
         CoralDbContext context,
@@ -113,6 +111,13 @@ public class IndexerService : IIndexerService
 
     private async Task<List<IndexEvent>> IndexAlbumBulk(List<ATL.Track> tracks, MusicLibrary library)
     {
+        // In album order, so album credits come out in the order they first appear
+        tracks = tracks
+            .OrderBy(t => t.DiscNumber ?? 0)
+            .ThenBy(t => t.TrackNumber ?? 0)
+            .ThenBy(t => t.Path, StringComparer.Ordinal)
+            .ToList();
+
         // Parse all artists for all tracks (deduplicated automatically by BulkInsertContext caching)
         var artistsForTracks = new Dictionary<ATL.Track, List<ArtistWithRole>>();
         foreach (var track in tracks)
@@ -121,8 +126,8 @@ public class IndexerService : IIndexerService
             artistsForTracks.Add(track, artists);
         }
 
-        // Collect all unique album artists from all tracks (for various artist releases)
-        var allArtistsWithRoles = artistsForTracks.Values.SelectMany(a => a).ToList();
+        // Collect all unique album artists from all tracks (for various artist releases), in order of appearance
+        var allArtistsWithRoles = tracks.SelectMany(t => artistsForTracks[t]).ToList();
         var albumArtists = allArtistsWithRoles
             .GroupBy(a => a.ArtistId)
             .Select(g => g.First()) // Take first occurrence of each unique artist
@@ -270,14 +275,15 @@ public class IndexerService : IIndexerService
                 AlbumId = album.Id,
                 AudioFile = audioFile,
                 AudioFileId = audioFile.Id,
+                ArtistTag = TextSanitizer.SanitizeForUtf8(atlTrack.Artist),
                 SearchText = searchText,
                 CreatedAt = DateTime.UtcNow
             });
 
-        // Register track-artist relationships for new tracks
-        foreach (var artistWithRole in artists)
+        // Register track-artist relationships for new tracks, in the order they appear
+        for (var i = 0; i < artists.Count; i++)
         {
-            _context.AddRelationshipBulk(track, artistWithRole);
+            _context.AddRelationshipBulk(track, artists[i], AppearanceOrder(i));
         }
 
         _logger.LogDebug("Created new track: {TrackPath}", atlTrack.Path);
@@ -294,17 +300,15 @@ public class IndexerService : IIndexerService
         // Query existing artist IDs directly from the database without loading the collection
         // This avoids tracking the ArtistWithRole entities, which would cause conflicts later
         // when we try to add new artists with the same IDs
-        var existingArtistIds = await _context.ArtistsWithRoles
-            .Where(awr => awr.Tracks.Any(t => t.Id == existingTrack.Id))
-            .OrderBy(awr => awr.ArtistId)
-            .ThenBy(awr => awr.Role)
-            .Select(awr => new { awr.ArtistId, awr.Role })
+        // In appearance order, so a change of order alone also counts as a change
+        var existingArtistIds = await _context.Set<TrackArtist>()
+            .Where(l => l.TracksId == existingTrack.Id)
+            .OrderBy(l => l.AppearanceOrder)
+            .Select(l => new { l.ArtistWithRole.ArtistId, l.ArtistWithRole.Role })
             .AsNoTracking()
             .ToListAsync();
 
         var newArtistIds = newArtists
-            .OrderBy(a => a.ArtistId)
-            .ThenBy(a => a.Role)
             .Select(a => new { a.ArtistId, a.Role })
             .ToList();
 
@@ -333,6 +337,7 @@ public class IndexerService : IIndexerService
         existingTrack.TrackNumber = atlTrack.TrackNumber;
         existingTrack.DurationInSeconds = atlTrack.Duration;
         existingTrack.Isrc = TextSanitizer.SanitizeForUtf8(atlTrack.ISRC);
+        existingTrack.ArtistTag = TextSanitizer.SanitizeForUtf8(atlTrack.Artist);
 
         // Update album - instead of creating a new album when metadata changes,
         // update the existing album's properties to preserve artwork and other data
@@ -393,25 +398,23 @@ public class IndexerService : IIndexerService
         // Update artist relationships if changed
         if (artistsChanged)
         {
-            // Load the Artists collection so we can clear it
-            // We must load it here because we didn't load it earlier (to avoid tracking conflicts)
-            await _context.Entry(existingTrack).Collection(t => t.Artists).LoadAsync();
-
-            // Clear existing artist relationships (EF Core will handle the junction table)
-            existingTrack.Artists.Clear();
-
-            // Query for ArtistWithRole entities fresh from the database by their IDs
-            // We fetch them fresh to get clean instances that aren't being tracked yet
-            var artistIds = newArtists.Select(a => a.Id).ToList();
-            var freshArtists = await _context.ArtistsWithRoles
-                .Where(awr => artistIds.Contains(awr.Id))
-                .ToListAsync();
-
-            // Add the freshly-queried artist relationships
-            foreach (var artistWithRole in freshArtists)
+            // Replace the track's credits with the new ones, in the order they appear.
+            // The link rows are written by key, so no ArtistWithRole entity gets tracked.
+            await _context.Set<TrackArtist>()
+                .Where(l => l.TracksId == existingTrack.Id)
+                .ExecuteDeleteAsync();
+            // Rows added by an earlier update of this track in the same scan are still tracked: forget them
+            foreach (var entry in _context.ChangeTracker.Entries<TrackArtist>()
+                         .Where(e => e.Entity.TracksId == existingTrack.Id).ToList())
             {
-                existingTrack.Artists.Add(artistWithRole);
+                entry.State = EntityState.Detached;
             }
+            _context.Set<TrackArtist>().AddRange(newArtists.DistinctBy(a => a.Id).Select((artist, i) => new TrackArtist
+            {
+                TracksId = existingTrack.Id,
+                ArtistsId = artist.Id,
+                AppearanceOrder = i,
+            }));
 
             _logger.LogDebug("Track {TrackPath} artists changed", atlTrack.Path);
         }
@@ -522,23 +525,12 @@ public class IndexerService : IIndexerService
 
     private async Task<List<ArtistWithRole>> ParseArtistsBulk(string artist, string title)
     {
-        var parsedFeaturingArtists = ParseFeaturingArtists(title);
-        var parsedRemixers = ParseRemixers(title);
-
-        var guestArtists = !string.IsNullOrEmpty(parsedFeaturingArtists)
-            ? await GetArtistWithRoleBulk(SplitArtist(parsedFeaturingArtists), ArtistRole.Guest)
-            : new List<ArtistWithRole>();
-
-        var remixers = !string.IsNullOrEmpty(parsedRemixers)
-            ? await GetArtistWithRoleBulk(SplitArtist(parsedRemixers), ArtistRole.Remixer)
-            : new List<ArtistWithRole>();
-
-        var mainArtists = await GetArtistWithRoleBulk(SplitArtist(artist), ArtistRole.Main);
-
+        // In the order they appear: the artist tag, then artists featured in the title, then remixers
         var artistList = new List<ArtistWithRole>();
-        artistList.AddRange(guestArtists);
-        artistList.AddRange(mainArtists);
-        artistList.AddRange(remixers);
+        foreach (var credit in ArtistCredits.Parse(artist, title))
+        {
+            artistList.AddRange(await GetArtistWithRoleBulk([credit.Name], credit.Role));
+        }
 
         return artistList;
     }
@@ -597,41 +589,26 @@ public class IndexerService : IIndexerService
                 TrackTotal = atlTrack.TrackTotal,
                 CatalogNumber = sanitizedCatalogNumber,
                 Label = label,
+                AlbumArtistTag = AlbumArtistTag(atlTrack),
                 SearchText = searchText,
                 CreatedAt = DateTime.UtcNow
             });
 
-        // Register album-artist relationships if not already present
-        foreach (var artistWithRole in artists)
+        // Register album-artist relationships if not already present, in the order they appear
+        for (var i = 0; i < artists.Count; i++)
         {
-            _context.AddRelationshipBulk(album, artistWithRole);
+            _context.AddRelationshipBulk(album, artists[i], AppearanceOrder(i));
         }
 
         return album;
     }
     
-    private List<string> SplitArtist(string? artistName)
-    {
-        if (artistName == null) return new List<string>();
-        string[] splitChars = [",", "&", ";", " x ", " feat. ", " ft. ", " Feat. ", " Ft. "];
-        var split = artistName.Split(splitChars, StringSplitOptions.TrimEntries);
-        return split.Distinct().ToList();
-    }
+    private static Dictionary<string, object> AppearanceOrder(int order) =>
+        new() { [nameof(TrackArtist.AppearanceOrder)] = order };
 
-    private static string? ParseRemixers(string title)
-    {
-        // supports both (artist remix) and [artist remix]
-        var remixerMatch = RemixerParsingRegex.Match(title).Groups.Values.Where(a => !string.IsNullOrEmpty(a.Value));
-        var parsedRemixers = remixerMatch.LastOrDefault()?.Value.Trim();
-        return parsedRemixers;
-    }
-
-    private static string? ParseFeaturingArtists(string title)
-    {
-        var featuringMatch = FeaturingArtistParsingRegex.Match(title);
-        var parsedFeaturingArtists = featuringMatch.Groups.Values.LastOrDefault()?.Value.Trim();
-        return parsedFeaturingArtists;
-    }
+    /// <summary>The album artist tag as written, or null when the file has none.</summary>
+    internal static string? AlbumArtistTag(ATL.Track atlTrack) =>
+        string.IsNullOrWhiteSpace(atlTrack.AlbumArtist) ? null : TextSanitizer.SanitizeForUtf8(atlTrack.AlbumArtist);
 
     private async Task<string?> GetAlbumArtwork(ATL.Track atlTrack)
     {

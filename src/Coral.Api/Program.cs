@@ -37,6 +37,7 @@ builder.Services.AddHostedService<ScanWorker>();
 builder.Services.AddHostedService<FileSystemWatcherWorker>();
 builder.Services.AddHostedService<ScheduledTasksWorker>();
 builder.Services.AddHostedService<AudioFormatBackfillWorker>();
+builder.Services.AddHostedService<ArtistOrderBackfillWorker>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddAutoMapper(opt =>
 {

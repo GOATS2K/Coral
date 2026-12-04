@@ -100,7 +100,7 @@ public class StreamController : ControllerBase
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ApiError>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult> GetFile(
@@ -116,7 +116,7 @@ public class StreamController : ControllerBase
                      && _signedUrlService.ValidateSignature(trackId, expires.Value, signature);
         if (!signed && User.Identity?.IsAuthenticated != true)
         {
-            return Unauthorized();
+            return Unauthorized(new ApiError("A valid signature or sign-in is required."));
         }
 
         var parsed = DeliveryResolver.Parse(delivery, codecs, quality, isDownload: true);
@@ -217,7 +217,7 @@ public class StreamController : ControllerBase
         var extension = Path.GetExtension(fileName);
         if (!AllowedHlsExtensions.Contains(extension))
         {
-            return BadRequest();
+            return BadRequest(new ApiError("Not an HLS file."));
         }
 
         var fullPath = Path.Combine(ApplicationConfiguration.HLSDirectory, jobId.ToString(), fileName);
@@ -248,7 +248,7 @@ public class StreamController : ControllerBase
             }
             catch (FileNotFoundException)
             {
-                return NotFound();
+                return NotFound(new ApiError("HLS file not found."));
             }
             catch (IOException ex) when (attempt < MaxRetries)
             {

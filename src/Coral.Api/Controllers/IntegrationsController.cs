@@ -1,3 +1,4 @@
+using Coral.Dto;
 using System.Security.Claims;
 using Coral.Dto.Integrations;
 using Coral.Services.Integrations;
@@ -35,7 +36,7 @@ public class IntegrationsController : ControllerBase
         var userId = GetCurrentUserId();
         if (userId == null)
         {
-            return Unauthorized();
+            return Unauthorized(new ApiError("Invalid user claims"));
         }
 
         var integrations = await _integrationService.GetUserIntegrationsAsync(userId.Value);

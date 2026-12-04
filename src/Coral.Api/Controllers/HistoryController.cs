@@ -59,6 +59,8 @@ public class HistoryController : ControllerBase
         + "summed over the seeds it is similar to. similarityPercentage is the candidate's closest match to any one seed. "
         + "Returns an empty list when the user has no history or none of the played albums have embeddings yet "
         + "(clients can fall back to e.g. recently added albums).")]
+    [ProducesResponseType<List<AlbumRecommendationDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<List<AlbumRecommendationDto>>> AlbumRecommendations([FromQuery] int limit = 20)
     {
         if (!TryGetUserId(out var userId))
@@ -74,6 +76,8 @@ public class HistoryController : ControllerBase
         "Tracks the artist appears on in any role (main, guest or remixer) that the current user has played, "
         + "ranked by play count, ties broken by the most recent play. availableRecords is how many more follow "
         + "this page. Empty when the user hasn't played the artist; 404 if the artist doesn't exist.")]
+    [ProducesResponseType<PaginatedQuery<PlayedTrackDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<PaginatedQuery<PlayedTrackDto>>> MostPlayedArtistTracks(
         Guid artistId,

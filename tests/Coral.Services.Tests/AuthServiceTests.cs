@@ -446,4 +446,31 @@ public class AuthServiceTests(DatabaseFixture fixture) : TransactionTestBase(fix
         Assert.Contains(claims, c => c.Type == AuthConstants.ClaimTypes.DeviceId && c.Value == device.Id.ToString());
         Assert.Contains(claims, c => c.Type == AuthConstants.ClaimTypes.Role && c.Value == user.Role.ToString());
     }
+
+    // Signing in without a password (local network)
+
+    [Fact]
+    public async Task LocalLogin_SignsInAsTheOldestAdmin_WithATokenAndDevice()
+    {
+        var owner = await UserService.CreateUserAsync("owner", "password123");       // first user: admin
+        var laterAdmin = await UserService.CreateUserAsync("second-admin", "password123", UserRole.Admin);
+        await UserService.CreateUserAsync("listener", "password123");
+        // Created in the same second in a test: make the order explicit
+        owner.CreatedAt = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        laterAdmin.CreatedAt = new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        await TestDatabase.Context.SaveChangesAsync();
+
+        var result = await AuthService.LocalLoginAsync(new LocalLoginRequest(CreateDeviceInfo("Desktop")));
+
+        Assert.NotNull(result);
+        Assert.Equal(owner.Id, result.User.Id);
+        Assert.False(string.IsNullOrEmpty(result.Token));
+        Assert.Equal("Desktop", result.Device.Name);
+    }
+
+    [Fact]
+    public async Task LocalLogin_BeforeSetup_IsNull()
+    {
+        Assert.Null(await AuthService.LocalLoginAsync(new LocalLoginRequest(CreateDeviceInfo())));
+    }
 }

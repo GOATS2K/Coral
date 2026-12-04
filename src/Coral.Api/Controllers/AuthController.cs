@@ -5,6 +5,9 @@ using Coral.Dto;
 using Coral.Dto.Auth;
 using Coral.Services;
 using Coral.Services.Exceptions;
+using Coral.Services.Helpers;
+using Coral.Configuration.Models;
+using Microsoft.Extensions.Options;
 using Coral.Api.Attributes;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -21,9 +24,12 @@ public class AuthController : ControllerBase
     private readonly IUserService _userService;
     private readonly IDeviceService _deviceService;
     private readonly IMapper _mapper;
+    private readonly IOptions<ServerConfiguration> _serverConfiguration;
 
-    public AuthController(IAuthService authService, IUserService userService, IDeviceService deviceService, IMapper mapper)
+    public AuthController(IAuthService authService, IUserService userService, IDeviceService deviceService, IMapper mapper,
+        IOptions<ServerConfiguration> serverConfiguration)
     {
+        _serverConfiguration = serverConfiguration;
         _authService = authService;
         _userService = userService;
         _deviceService = deviceService;
@@ -35,11 +41,12 @@ public class AuthController : ControllerBase
     public async Task<ActionResult<AuthStatusResponse>> GetStatus()
     {
         var requiresSetup = await _userService.IsFirstUserAsync();
+        var localSignIn = !requiresSetup && LocalSignInAllowed();
 
         // Check if user has a valid session (not just a valid cookie)
         var isAuthenticated = false;
         if (User.Identity?.IsAuthenticated != true) 
-            return Ok(new AuthStatusResponse(requiresSetup, isAuthenticated));
+            return Ok(new AuthStatusResponse(requiresSetup, isAuthenticated, localSignIn));
         
         var deviceIdClaim = User.FindFirst(AuthConstants.ClaimTypes.DeviceId)?.Value;
         var tokenIdClaim = User.FindFirst(JwtRegisteredClaimNames.Jti)?.Value
@@ -47,13 +54,52 @@ public class AuthController : ControllerBase
 
         if (!Guid.TryParse(deviceIdClaim, out var deviceId) ||
             !Guid.TryParse(tokenIdClaim, out var tokenId))
-            return Ok(new AuthStatusResponse(requiresSetup, isAuthenticated));
+            return Ok(new AuthStatusResponse(requiresSetup, isAuthenticated, localSignIn));
         
         var result = await _authService.ValidateAndExtendSessionAsync(deviceId, tokenId);
         isAuthenticated = result.IsValid;
 
-        return Ok(new AuthStatusResponse(requiresSetup, isAuthenticated));
+        return Ok(new AuthStatusResponse(requiresSetup, isAuthenticated, localSignIn));
     }
+
+    [HttpPost("local")]
+    [AllowAnonymous]
+    [SkipSessionValidation]
+    [EndpointSummary("Sign in without a password, from this machine or the local network.")]
+    [EndpointDescription(
+        "For clients connecting from this machine, a private network (10/8, 172.16/12, 192.168/16, link-local, "
+        + "IPv6 unique local) or Tailscale (100.64/10): signs in as the server's owner (its first admin) and answers "
+        + "like login. GET /api/auth/status says whether it's available (localSignInAvailable). 403 when the client "
+        + "isn't local or the server turned it off (Auth:LocalNetworkSignIn); 409 before setup.")]
+    [ProducesResponseType<LoginResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<LoginResponse>> LocalLogin([FromBody] LocalLoginRequest request)
+    {
+        if (!_serverConfiguration.Value.Auth.LocalNetworkSignIn)
+            return StatusCode(StatusCodes.Status403Forbidden,
+                new ApiError("This server doesn't allow signing in without a password"));
+        if (!LocalSignInAllowed())
+            return StatusCode(StatusCodes.Status403Forbidden,
+                new ApiError("Signing in without a password is only possible from this machine or the local network"));
+
+        var result = await _authService.LocalLoginAsync(request);
+        if (result == null)
+            return Conflict(new ApiError("Set up Coral first"));
+
+        var userDto = _mapper.Map<UserDto>(result.User);
+        if (IsWebClient(request.Device))
+        {
+            await SignInWithCookieAsync(result);
+            return Ok(new LoginResponse(null, result.Device.Id, userDto));
+        }
+
+        return Ok(new LoginResponse(result.Token, result.Device.Id, userDto, result.RefreshToken));
+    }
+
+    private bool LocalSignInAllowed() =>
+        _serverConfiguration.Value.Auth.LocalNetworkSignIn
+        && LocalNetwork.IsLocal(HttpContext.Connection.RemoteIpAddress);
 
     [HttpPost("register")]
     [SkipSessionValidation]

@@ -11,6 +11,12 @@ public record LoginRequest(
     Guid? DeviceId = null
 );
 
+/// <summary>Sign in without a password, from this machine or the local network.</summary>
+public record LocalLoginRequest(
+    DeviceInfo Device,
+    Guid? DeviceId = null
+);
+
 public record RegisterRequest(
     string Username,
     string Password,
@@ -41,9 +47,14 @@ public record RefreshRequest(string RefreshToken);
 /// <summary>A new access token. RefreshToken is the one to keep using (today the same one that was sent).</summary>
 public record RefreshResponse(string AccessToken, string RefreshToken);
 
+/// <param name="LocalSignInAvailable">
+/// This client may sign in without a password (POST /api/auth/local): it connects from this machine, the local
+/// network or Tailscale, the server allows it, and setup is done.
+/// </param>
 public record AuthStatusResponse(
     bool RequiresSetup,
-    bool IsAuthenticated
+    bool IsAuthenticated,
+    bool LocalSignInAvailable
 );
 
 // Entity DTOs

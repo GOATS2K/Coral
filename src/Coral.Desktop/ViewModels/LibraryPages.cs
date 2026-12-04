@@ -411,6 +411,7 @@ public sealed partial class ArtistsPageViewModel(ShellViewModel shell) : PageVie
             : cells.OrderBy(c => c.Name, Grid.Text);
         Rows.Clear();
         foreach (var r in sorted.Chunk(4)) Rows.Add(new ArtistCellRow(r));
+        FilterResult(Rows.Count, _cells.Count, "artists");
     }
 }
 
@@ -457,6 +458,7 @@ public sealed partial class AlbumsPageViewModel(ShellViewModel shell) : PageView
             }
         else
             foreach (var r in Grid.Rows(sorted.Select(a => Shell.AlbumCard(a)), Shell.CardColumns)) GridRows.Add(r);
+        FilterResult(sorted.Count, _albums.Count, "albums");
     }
 }
 

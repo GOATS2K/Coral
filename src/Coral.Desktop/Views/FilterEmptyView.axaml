@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             x:Class="Coral.Desktop.Views.FilterEmptyView"
+             x:DataType="vm:PageViewModel">
+  <!-- Downloaded only hides everything: the W6 empty state (22/700 title, centred 96px down) with a pill that
+       turns the filter off; no subtitle (README 0b5ab16). -->
+  <StackPanel Width="440" Margin="0,96,0,0" HorizontalAlignment="Center" Spacing="8"
+              IsVisible="{Binding FilteredOut, Converter={x:Static ObjectConverters.IsNotNull}}">
+    <TextBlock Text="{Binding FilteredOut.Title, FallbackValue=''}" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center"
+               TextTrimming="CharacterEllipsis" />
+    <Button Classes="plain smallPill" HorizontalAlignment="Center" Margin="0,8,0,0" Content="{Binding FilteredOut.Pill, FallbackValue=''}"
+            Command="{Binding ShowEverythingCommand}" />
+  </StackPanel>
+</UserControl>

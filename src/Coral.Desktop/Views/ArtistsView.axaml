@@ -15,5 +15,7 @@
         <DataTemplate DataType="vm:ArtistCellRow"><v:ArtistCellRowView /></DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
+    <!-- Downloaded only hid everything. -->
+    <v:FilterEmptyView />
   </StackPanel>
 </UserControl>

@@ -115,5 +115,7 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
     </StackPanel>
+    <!-- Downloaded only hid everything. -->
+    <v:FilterEmptyView />
   </StackPanel>
 </UserControl>

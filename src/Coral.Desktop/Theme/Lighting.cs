@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using Coral.Desktop.Services;
 
 namespace Coral.Desktop.Theme;
@@ -10,6 +11,8 @@ namespace Coral.Desktop.Theme;
 /// The covers lighting the app, published as dynamic resources so every window follows them:
 /// <c>Now.*</c> from the playing track's cover (player bar, Now playing, mini player), and <c>Page.*</c> from the open
 /// page's own cover (Album) or, for pages without one, the playing cover. Recomputed when the theme flips.
+/// A track change moves the colours over 400 ms ease-in-out (iOS R78) by tweening the published brushes in place;
+/// theme flips, page changes and reduced motion swap them at once.
 /// </summary>
 public sealed class Lighting
 {
@@ -18,6 +21,25 @@ public sealed class Lighting
     private CoverColors? _page;
     private Uri? _nowUrl, _pageUrl;
     private bool _pageOwn;
+    private readonly Dictionary<string, CoverBrushes> _brushes = [];
+    private DispatcherTimer? _tween;
+
+    /// <summary>The brushes published under one prefix; a tween changes their colours, so bindings stay put.</summary>
+    private sealed record CoverBrushes(SolidColorBrush Fill, SolidColorBrush Glow, SolidColorBrush Text, SolidColorBrush Playing,
+        SolidColorBrush Secondary, LinearGradientBrush Wash);
+
+    /// <summary>The colours behind one prefix's brushes.</summary>
+    private sealed record CoverPalette(Color Fill, Color Glow, Color Text, Color Playing, Color Secondary, IReadOnlyList<Color> Wash)
+    {
+        public static CoverPalette Of(CoverBrushes b) => new(b.Fill.Color, b.Glow.Color, b.Text.Color, b.Playing.Color, b.Secondary.Color,
+            b.Wash.GradientStops.Select(s => s.Color).ToList());
+    }
+
+    /// <summary>What one prefix should show, and whether to move there (a track change) or swap.</summary>
+    private sealed record Target(string Prefix, CoverColors Colours, bool Animate);
+
+    /// <summary>One prefix's brushes moving between two palettes.</summary>
+    private sealed record Move(CoverBrushes Brushes, CoverPalette From, CoverPalette To);
 
     public Lighting(Application app)
     {
@@ -35,7 +57,7 @@ public sealed class Lighting
         var c = await ImageStore.Shared.Colors(cover);
         if (_nowUrl != cover) return;
         _now = c;
-        Apply();
+        Apply(animateNow: true);
     }
 
     /// <summary>The open page's cover; null makes the page follow the playing cover.</summary>
@@ -55,28 +77,84 @@ public sealed class Lighting
         Apply();
     }
 
-    private void Apply()
+    private void Apply(bool animateNow = false)
     {
         var light = IsLight;
-        var r = _app.Resources;
-        Publish(r, "Now", _now, light);
-        Publish(r, "Page", _pageOwn && _page is { } p ? p : _now, light);
-        Publish(r, "SignIn", CoverColors.None, light);
+        var pageFollowsNow = !(_pageOwn && _page is not null);
+        Target[] targets =
+        [
+            new("Now", _now, animateNow),
+            new("Page", pageFollowsNow ? _now : _page.GetValueOrDefault(), animateNow && pageFollowsNow),
+            new("SignIn", CoverColors.None, false),
+        ];
+        _tween?.Stop();
+        _tween = null;
+        var moves = new List<Move>();
+        foreach (var target in targets)
+        {
+            var to = PaletteOf(target.Colours, light);
+            if (target.Animate && !Motion.Reduced && _brushes.TryGetValue(target.Prefix, out var b) && b.Wash.GradientStops.Count == to.Wash.Count)
+                moves.Add(new Move(b, CoverPalette.Of(b), to));
+            else
+                Publish(target.Prefix, to, light);
+        }
+        if (moves.Count > 0) Tween(moves);
     }
 
-    private static void Publish(IResourceDictionary r, string prefix, CoverColors c, bool light)
+    private static CoverPalette PaletteOf(CoverColors c, bool light)
     {
         var fill = c.AccentFill(light);
-        r[$"{prefix}.AccentFill"] = new SolidColorBrush(fill);
-        r[$"{prefix}.AccentGlow"] = new SolidColorBrush(Color.FromArgb(light ? (byte)77 : (byte)89, fill.R, fill.G, fill.B));
-        r[$"{prefix}.AccentText"] = new SolidColorBrush(c.AccentText(light));
-        r[$"{prefix}.Secondary"] = new SolidColorBrush(c.SecondaryOnWash(light));
+        return new CoverPalette(fill, Color.FromArgb(light ? (byte)77 : (byte)89, fill.R, fill.G, fill.B), c.AccentText(light),
+            c.PlayingText(light), c.SecondaryOnWash(light), c.Wash(light).Select(s => s.Color).ToList());
+    }
+
+    private void Publish(string prefix, CoverPalette p, bool light)
+    {
         var wash = new LinearGradientBrush
         {
             StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
             EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
         };
-        foreach (var stop in c.Wash(light)) wash.GradientStops.Add(stop);
+        var offsets = CoverColors.None.Wash(light).Select(s => s.Offset).ToList();
+        for (var i = 0; i < p.Wash.Count; i++) wash.GradientStops.Add(new GradientStop(p.Wash[i], offsets[i]));
+        var b = new CoverBrushes(new SolidColorBrush(p.Fill), new SolidColorBrush(p.Glow), new SolidColorBrush(p.Text),
+            new SolidColorBrush(p.Playing), new SolidColorBrush(p.Secondary), wash);
+        _brushes[prefix] = b;
+        var r = _app.Resources;
+        r[$"{prefix}.AccentFill"] = b.Fill;
+        r[$"{prefix}.AccentGlow"] = b.Glow;
+        r[$"{prefix}.AccentText"] = b.Text;
+        r[$"{prefix}.PlayingText"] = b.Playing;
+        r[$"{prefix}.Secondary"] = b.Secondary;
         r[$"{prefix}.Wash"] = wash;
+    }
+
+    private void Tween(List<Move> moves)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var timer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, (_, _) => { });
+        timer.Tick += (_, _) =>
+        {
+            var t = Math.Min(1, clock.Elapsed / Motion.Colours);
+            var e = Motion.EaseInOut.Ease(t);
+            foreach (var (b, from, to) in moves)
+            {
+                b.Fill.Color = Mix(from.Fill, to.Fill, e);
+                b.Glow.Color = Mix(from.Glow, to.Glow, e);
+                b.Text.Color = Mix(from.Text, to.Text, e);
+                b.Playing.Color = Mix(from.Playing, to.Playing, e);
+                b.Secondary.Color = Mix(from.Secondary, to.Secondary, e);
+                for (var i = 0; i < to.Wash.Count; i++) b.Wash.GradientStops[i].Color = Mix(from.Wash[i], to.Wash[i], e);
+            }
+            if (t >= 1) timer.Stop();
+        };
+        _tween = timer;
+        timer.Start();
+    }
+
+    private static Color Mix(Color a, Color b, double t)
+    {
+        byte M(byte x, byte y) => (byte)Math.Round(x + (y - x) * t);
+        return Color.FromArgb(M(a.A, b.A), M(a.R, b.R), M(a.G, b.G), M(a.B, b.B));
     }
 }

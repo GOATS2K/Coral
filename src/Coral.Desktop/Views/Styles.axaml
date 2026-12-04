@@ -185,7 +185,7 @@
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="TextBlock.title.playing">
-    <Setter Property="Foreground" Value="{DynamicResource Page.AccentText}" />
+    <Setter Property="Foreground" Value="{DynamicResource Page.PlayingText}" />
   </Style>
   <Style Selector="TextBlock.dim">
     <Setter Property="Foreground" Value="{DynamicResource Secondary}" />

@@ -77,6 +77,7 @@ public class PlayerTests
     public void Previous_PastThreeSeconds_RestartsTheTrack()
     {
         _player.Play(_tracks, _ => null, start: 1);
+        _player.Handle(new EngineEvent.FileLoaded());
         _player.Handle(new EngineEvent.TimePos(42));
         _engine.Calls.Clear();
 
@@ -90,6 +91,20 @@ public class PlayerTests
     public void Previous_InTheFirstSeconds_GoesBackATrack()
     {
         _player.Play(_tracks, _ => null, start: 1);
+
+        _player.Previous();
+
+        Assert.Equal(0, _player.Index);
+    }
+
+    [Fact]
+    public void Previous_IgnoresALatePositionFromTheTrackBefore()
+    {
+        _player.Play(_tracks, _ => null, start: 0);
+        _player.Handle(new EngineEvent.FileLoaded());
+        _player.Handle(new EngineEvent.TimePos(150));
+        _player.Next();
+        _player.Handle(new EngineEvent.TimePos(151)); // the old track's, arriving after the change
 
         _player.Previous();
 

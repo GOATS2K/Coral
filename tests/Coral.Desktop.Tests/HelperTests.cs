@@ -105,8 +105,18 @@ public class FormattingTests
         };
 
         Assert.Equal("Drum & Bass · 2021 · 3 tracks · 15 min", AlbumPageViewModel.DetailsLine(Album("Drum & Bass", "Drum & Bass", null)));
-        Assert.Equal("2021 · 2 tracks · 10 min", AlbumPageViewModel.DetailsLine(Album("Drum & Bass", "House")));
+        Assert.Equal("2021 · 2 tracks · 10 min", AlbumPageViewModel.DetailsLine(Album("Drum & Bass", "House")));        // Finding 39: a multi-value tag counts as its first value.
+        Assert.Equal("Dancehall · 2021 · 3 tracks · 15 min", AlbumPageViewModel.DetailsLine(Album("Dancehall; Reggae", "Dancehall/Ragga", " Dancehall , Pop")));
     }
+
+    [Theory]
+    [InlineData("Dancehall;Reggae", "Dancehall")]
+    [InlineData("Hip-Hop / Rap", "Hip-Hop")]
+    [InlineData("Rock, Pop", "Rock")]
+    [InlineData(" House ", "House")]
+    [InlineData(";Reggae", null)]
+    [InlineData(null, null)]
+    public void FirstGenre_CutsAtTheFirstSeparator(string? tag, string? expected) => Assert.Equal(expected, AlbumPageViewModel.FirstGenre(tag));
 }
 
 public class RecommendTests

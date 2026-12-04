@@ -24,12 +24,27 @@ public readonly record struct CoverColors(double Hue, double Saturation)
     /// Light mode's accent, for fill and text (README Tokens, 54c646c): hsl(h 35% L), L from 36% down in 0.5% steps
     /// until it reaches 4.5:1 on the light Wash top hsl(h 32% 84%). Reds, blues and purples keep 36%.
     /// </summary>
-    private Color LightAccent()
+    private Color LightAccent() => Hsl(Hue, 0.35, LightAccentLightness());
+
+    private double LightAccentLightness()
     {
         var wash = Hsl(Hue, 0.32, 0.84);
         var l = 0.36;
         while (l > 0.05 && Contrast(Hsl(Hue, 0.35, l), wash) < 4.5) l -= 0.005;
-        return Hsl(Hue, 0.35, l);
+        return l;
+    }
+
+    /// <summary>
+    /// The playing track's title and bars. Dark: the accent text. Light (iOS R77, README 996c25a): hsl(h 35% L),
+    /// L from 36% down in 0.25% steps until luminance is at most 0.11, so yellow, green and cyan clear 5:1;
+    /// never lighter than the light accent, so it still reads on the Wash. Reds and blues keep 36%.
+    /// </summary>
+    public Color PlayingText(bool light)
+    {
+        if (!light) return AccentText(false);
+        var l = 0.36;
+        while (l > 0.05 && Luminance(Hsl(Hue, 0.35, l)) > 0.11) l -= 0.0025;
+        return Hsl(Hue, 0.35, Math.Min(l, LightAccentLightness()));
     }
 
     /// <summary>Secondary text on washes: hsl(h 16% 82%) dark; light mode uses the plain secondary.</summary>

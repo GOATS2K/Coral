@@ -37,6 +37,11 @@ public sealed partial class Player : ObservableObject
     private List<int> _loaded = [];
     private int _generation;
     private bool _idle = true;
+    /// <summary>
+    /// Set when Load swaps the track, cleared when the new file has loaded. Until then a position report is the
+    /// old track's, arriving late, so it's ignored (finding 42): Previous must not take it as 3 s played.
+    /// </summary>
+    private bool _awaitingFile;
     private List<Guid> _unshuffled = [];
     private string? _seed;
     private readonly HashSet<Guid> _played = [];
@@ -270,10 +275,11 @@ public sealed partial class Player : ObservableObject
         if (Index is { } i && NextIndex(i) is { } n) Load(n);
     }
 
+    /// <summary>Restarts the track once it has really played 3 s since the change; otherwise goes back one.</summary>
     public void Previous()
     {
         if (Index is not { } i) return;
-        if (Position > 3) Seek(0);
+        if (!_awaitingFile && Position > 3) Seek(0);
         else if (i > 0) Load(i - 1);
         else if (Repeat == RepeatMode.All) Load(_queue.Count - 1);
         else Seek(0);
@@ -326,6 +332,7 @@ public sealed partial class Player : ObservableObject
         var gen = ++_generation;
         Index = i;
         Position = 0;
+        _awaitingFile = true;
         Duration = _queue[i].Track.DurationInSeconds;
         Error = null;
         Buffering = true;
@@ -473,6 +480,7 @@ public sealed partial class Player : ObservableObject
                 Paused = p.Paused;
                 break;
             case EngineEvent.TimePos t:
+                if (_awaitingFile) break;
                 // Plenty for the seek bar, and keeps bindings quiet.
                 if (Math.Abs(t.Seconds - Position) >= 0.25 || t.Seconds < Position) Position = t.Seconds;
                 break;
@@ -484,6 +492,7 @@ public sealed partial class Player : ObservableObject
                 break;
             case EngineEvent.FileLoaded:
                 Buffering = false;
+                _awaitingFile = false;
                 break;
             case EngineEvent.Idle idle:
                 _idle = idle.IsIdle;

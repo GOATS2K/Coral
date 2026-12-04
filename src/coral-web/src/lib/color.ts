@@ -122,7 +122,10 @@ const hsl = (h: number, s: number, l: number) => `hsl(${((h % 360) + 360) % 360}
 export function coverVars(c: CoverColors, light: boolean): Record<string, string> {
   const h = c.hue
   if (light) {
-    const l = Math.min(0.36, lightnessAtMost(h, 0.35, 0.07))
+    // README Tokens (54c646c): start at 36% and step down 0.5% until 4.5:1 on the wash top hsl(h 32% 84%).
+    const top = luminance(h, 0.32, 0.84)
+    let l = 0.36
+    while (l > 0.1 && (top + 0.05) / (luminance(h, 0.35, l) + 0.05) < 4.5) l -= 0.005
     const accent = hsl(h, 0.35, l)
     return {
       '--accent': accent,

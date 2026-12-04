@@ -316,6 +316,44 @@ public class AuthServiceTests(DatabaseFixture fixture) : TransactionTestBase(fix
     }
 
     [Fact]
+    public async Task GenerateToken_HasNoLifetime_SoOnlyTheDatabaseSessionDecidesValidity()
+    {
+        // arrange
+        var user = await UserService.CreateUserAsync("lifetimeuser", "password123");
+        var device = new Device
+        {
+            UserId = user.Id,
+            Name = "Phone",
+            Type = DeviceType.Native,
+            OS = OS.iOS,
+            TokenId = Guid.NewGuid(),
+            SessionExpiresAt = DateTime.UtcNow.AddDays(30),
+            LastSeenAt = DateTime.UtcNow
+        };
+        TestDatabase.Context.Devices.Add(device);
+        await TestDatabase.Context.SaveChangesAsync();
+
+        // act
+        var token = AuthService.GenerateToken(user, device);
+
+        // assert: JwtSecurityTokenHandler stamps a 60-minute exp unless told not to
+        var jwtToken = new JwtSecurityTokenHandler().ReadJwtToken(token);
+        Assert.DoesNotContain(jwtToken.Claims, c => c.Type is JwtRegisteredClaimNames.Exp or JwtRegisteredClaimNames.Nbf);
+
+        // the API's validation (ValidateLifetime on, no exp required) accepts it, now and at any later time
+        var parameters = new Microsoft.IdentityModel.Tokens.TokenValidationParameters
+        {
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new Microsoft.IdentityModel.Tokens.SymmetricSecurityKey(Convert.FromBase64String(TestJwtSettings.Secret)),
+            ValidateIssuer = false,
+            ValidateAudience = false,
+            ValidateLifetime = true,
+            RequireExpirationTime = false,
+        };
+        new JwtSecurityTokenHandler().ValidateToken(token, parameters, out _);
+    }
+
+    [Fact]
     public async Task GenerateToken_HasExpectedClaims()
     {
         // arrange

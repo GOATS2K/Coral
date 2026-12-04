@@ -139,7 +139,9 @@ public class AuthService : IAuthService
 
     public string GenerateToken(User user, Device device)
     {
-        var tokenHandler = new JwtSecurityTokenHandler();
+        // Without this the handler stamps nbf/iat/exp with a 60-minute lifetime even though Expires is unset,
+        // and the API (ValidateLifetime) then rejects the token after an hour. Validity is the database session's.
+        var tokenHandler = new JwtSecurityTokenHandler { SetDefaultTimesOnTokenCreation = false };
         var key = Convert.FromBase64String(_jwtSettings.Secret);
 
         var tokenDescriptor = new SecurityTokenDescriptor

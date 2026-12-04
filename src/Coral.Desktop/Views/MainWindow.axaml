@@ -233,7 +233,7 @@
         </Border>
 
         <!-- W4 toast: centred over the content, 20px above the player bar; 4 seconds, longer while hovered. -->
-        <Border Name="ToastPill" Classes="toast" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,20"
+        <Border Name="ToastPill" Classes="toast" Classes.wide="{Binding Toast.OpensMenu, FallbackValue=False}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,20"
                 IsVisible="{Binding Toast, Converter={x:Static ObjectConverters.IsNotNull}}">
           <!-- A DockPanel, not a horizontal StackPanel, so the text gets a finite width to wrap in. -->
           <DockPanel>
@@ -242,7 +242,7 @@
             <c:Icon DockPanel.Dock="Left" Data="{Binding Toast.Icon, FallbackValue={x:Null}}" Size="20" Margin="0,0,12,0" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center"
                     IsVisible="{Binding Toast.HasIcon, FallbackValue=False}" />
             <Button DockPanel.Dock="Right" Classes="plain undo" Content="Undo" Margin="12,0,0,0" Command="{Binding UndoToastCommand}" IsVisible="{Binding Toast.HasUndo, FallbackValue=False}" />
-            <Button DockPanel.Dock="Right" Classes="plain bannerPill" Content="{Binding Toast.Pill, FallbackValue=''}" Margin="12,0,0,0" Command="{Binding ToastPillCommand}" IsVisible="{Binding Toast.HasPill, FallbackValue=False}" />
+            <Button Name="BannerPill" DockPanel.Dock="Right" Classes="plain bannerPill" Classes.quiet="{Binding Toast.OpensMenu, FallbackValue=False}" Content="{Binding Toast.Pill, FallbackValue=''}" Margin="12,0,0,0" Command="{Binding ToastPillCommand}" IsVisible="{Binding Toast.HasPill, FallbackValue=False}" />
             <StackPanel VerticalAlignment="Center" Margin="0,0,4,0">
               <c:TailFitText Name="ToastLine" Head="{Binding Toast.Text, FallbackValue=''}" Tail="{Binding Toast.Tail, FallbackValue=''}" MaxLines="2"
                              FontSize="15" FontWeight="SemiBold" />

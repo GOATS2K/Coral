@@ -450,6 +450,10 @@
     <Setter Property="BorderThickness" Value="0.5" />
     <Setter Property="BoxShadow" Value="{DynamicResource ToastShadow}" />
   </Style>
+  <!-- W9: the "can't play audio" banner keeps its second line on one line (board AvaCantPlay). -->
+  <Style Selector="Border.toast.wide">
+    <Setter Property="MaxWidth" Value="560" />
+  </Style>
   <Style Selector="Button.undo">
     <Setter Property="Height" Value="34" />
     <Setter Property="Padding" Value="14,0" />
@@ -670,6 +674,11 @@
     <Setter Property="Background" Value="{DynamicResource Now.AccentFill}" />
     <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
     <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- W9 "Play on…": the quiet pill (board AvaCantPlay); after .bannerPill so it wins. -->
+  <Style Selector="Button.bannerPill.quiet">
+    <Setter Property="Background" Value="{DynamicResource Pill}" />
+    <Setter Property="Foreground" Value="{DynamicResource Text}" />
   </Style>
   <Style Selector="FlyoutPresenter.coral">
     <Setter Property="Background" Value="Transparent" />

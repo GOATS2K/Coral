@@ -10,6 +10,9 @@ public interface IDeviceService
 {
     Task<List<DeviceDto>> GetUserDevicesAsync(Guid userId, Guid? currentDeviceId = null);
     Task<bool> DeleteDeviceAsync(Guid userId, Guid deviceId);
+
+    /// <summary>Signs out and removes every device of the user except `currentDeviceId`. Returns how many.</summary>
+    Task<int> DeleteOtherDevicesAsync(Guid userId, Guid currentDeviceId);
 }
 
 public class DeviceService : IDeviceService
@@ -51,5 +54,21 @@ public class DeviceService : IDeviceService
         _context.Devices.Remove(device);
         await _context.SaveChangesAsync();
         return true;
+    }
+
+    public async Task<int> DeleteOtherDevicesAsync(Guid userId, Guid currentDeviceId)
+    {
+        var others = await _context.Devices
+            .Where(d => d.UserId == userId && d.Id != currentDeviceId)
+            .ToListAsync();
+
+        foreach (var device in others)
+        {
+            _sessionCache.InvalidateSession(device.Id);
+        }
+
+        _context.Devices.RemoveRange(others);
+        await _context.SaveChangesAsync();
+        return others.Count;
     }
 }

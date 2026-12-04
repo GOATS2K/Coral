@@ -265,8 +265,11 @@ final class Player {
     }
 
     func previous() {
+        trace("previous: index \(index.map(String.init) ?? "nil") of \(queue.count), position \(position), auto \(current?.auto ?? false)", reset: true)
         guard let i = index else { return }
-        if position > 3 { return seek(to: 0) }
+        // Finding 42: only restart a track that has really played 3 s; a late time-pos from the track before
+        // (or an HLS offset) can make `position` read high right after a change.
+        if position > 3, Date().timeIntervalSince(loadedAt) > 3 { return seek(to: 0) }
         if i > 0 { load(i - 1) } else if repeatAll { load(queue.count - 1) } else { seek(to: 0) }
     }
 
@@ -283,8 +286,12 @@ final class Player {
         return repeatAll ? 0 : nil
     }
 
+    /// When the playing track last changed (finding 42).
+    @ObservationIgnored private var loadedAt = Date.distantPast
+
     private func load(_ i: Int) {
-        trace("load start")
+        loadedAt = Date()
+        trace("load start \(i): \(queue[i].track.title)")
         defer { trace("load end") }
         generation += 1
         let gen = generation
@@ -445,6 +452,7 @@ final class Player {
         case .timePos(let t):
             // mpv reports many times a second; a quarter second is plenty for the seek bar and keeps
             // the main thread free while scrolling.
+            if Date().timeIntervalSince(loadedAt) < 3, t - position > 5 { trace("time-pos jumped \(position) → \(t) right after a track change") }
             if abs(t - position) >= 0.25 || t < position { position = t }
         case .duration(let d):
             if d > 0 { duration = d; updateNowPlaying() }
@@ -494,12 +502,14 @@ final class Player {
         case .playlistPos(let p):
             // mpv moved on to the entry we appended: the next track started on its own.
             // (Not after a track failed: that stops on the failed track, see .endFile.)
+            trace("mpv playlist-pos \(p), loaded \(loaded), index \(index.map(String.init) ?? "nil")")
             guard !canSkipError, p > 0, p < loaded.count else { return }
             let n = loaded[p]
             playing = appended
             for _ in 0..<p { mpv.command(["playlist-remove", "0"]) }
             loaded = Array(loaded[p...])
             index = n
+            loadedAt = Date()
             position = 0
             duration = Double(queue[n].track.durationInSeconds)
             loadArtwork(queue[n])

@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import * as engine from '../player/engine'
 import { transfer } from '../remote/hub'
 import { volumeAtom } from '../state/atoms'
-import { devicesAtom, meAtom, playingOnAtom, remoteAtom, transferringAtom } from '../state/remote'
+import { devicesAtom, meAtom, playingOnAtom, remoteAtom, transferFailedAtom, transferringAtom } from '../state/remote'
 import * as I from './icons'
 import { Slider } from './Slider'
 import { Spinner } from './States'
@@ -19,6 +19,10 @@ export function PlayOnButton({ large }: { large?: boolean }) {
   const ref = useRef<HTMLButtonElement>(null)
   const toggle = () => setOpen(open ? null : ref.current?.getBoundingClientRect() ?? null)
   const close = useCallback((refocus: boolean) => { setOpen(null); if (refocus) ref.current?.focus() }, [])
+  // A failed transfer closes the menu before its banner shows (README acaf816).
+  const failed = useAtomValue(transferFailedAtom)
+  const [seenFailed, setSeenFailed] = useState(failed)
+  if (failed !== seenFailed) { setSeenFailed(failed); setOpen(null) }
   return (
     <>
       {playingOn ? (

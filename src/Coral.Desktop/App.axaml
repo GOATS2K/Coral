@@ -1,0 +1,72 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Coral.Desktop.App"
+             Name="Coral"
+             RequestedThemeVariant="Default">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <!-- design/web/README.md "Tokens". -->
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="Ground" Color="#0F1318" />
+          <SolidColorBrush x:Key="Text" Color="#EEF2F6" />
+          <SolidColorBrush x:Key="Secondary" Color="#9AA3AE" />
+          <SolidColorBrush x:Key="Brand" Color="#FF6B5E" />
+          <SolidColorBrush x:Key="BrandNav" Color="#FF8A7F" />
+          <SolidColorBrush x:Key="Hairline" Color="#14FFFFFF" />
+          <SolidColorBrush x:Key="Glass" Color="#B8161B22" />
+          <SolidColorBrush x:Key="Pill" Color="#21FFFFFF" />
+          <SolidColorBrush x:Key="PillSheen" Color="#2EFFFFFF" />
+          <SolidColorBrush x:Key="Tile" Color="#14FFFFFF" />
+          <SolidColorBrush x:Key="SearchField" Color="#12FFFFFF" />
+          <SolidColorBrush x:Key="RowHover" Color="#0FFFFFFF" />
+          <SolidColorBrush x:Key="ArtEdge" Color="#1FFFFFFF" />
+          <SolidColorBrush x:Key="SliderTrack" Color="#29FFFFFF" />
+          <SolidColorBrush x:Key="OnAccent" Color="#10141A" />
+          <SolidColorBrush x:Key="Error" Color="#FF8A80" />
+          <SolidColorBrush x:Key="FieldGroup" Color="#0DFFFFFF" />
+          <SolidColorBrush x:Key="SidebarSolid" Color="#14181D" />
+          <SolidColorBrush x:Key="SidebarMac" Color="#A8161A20" />
+          <SolidColorBrush x:Key="SidebarWindows" Color="#CC0F1318" />
+          <SolidColorBrush x:Key="DotA" Color="#46505C" />
+          <SolidColorBrush x:Key="DotB" Color="#3A434E" />
+          <x:Double x:Key="DotOpacity">0.3</x:Double>
+          <SolidColorBrush x:Key="CaptionHover" Color="#1AFFFFFF" />
+          <SolidColorBrush x:Key="DisabledText" Color="#61EEF2F6" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="Ground" Color="#E3E9EF" />
+          <SolidColorBrush x:Key="Text" Color="#111821" />
+          <SolidColorBrush x:Key="Secondary" Color="#4F5A67" />
+          <SolidColorBrush x:Key="Brand" Color="#7C403C" />
+          <SolidColorBrush x:Key="BrandNav" Color="#7C403C" />
+          <SolidColorBrush x:Key="Hairline" Color="#1A111821" />
+          <SolidColorBrush x:Key="Glass" Color="#CCECF1F6" />
+          <SolidColorBrush x:Key="Pill" Color="#12111821" />
+          <SolidColorBrush x:Key="PillSheen" Color="#00FFFFFF" />
+          <SolidColorBrush x:Key="Tile" Color="#12111821" />
+          <SolidColorBrush x:Key="SearchField" Color="#12111821" />
+          <SolidColorBrush x:Key="RowHover" Color="#0F111821" />
+          <SolidColorBrush x:Key="ArtEdge" Color="#1A111821" />
+          <SolidColorBrush x:Key="SliderTrack" Color="#24111821" />
+          <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="Error" Color="#A3352E" />
+          <SolidColorBrush x:Key="FieldGroup" Color="#8CFFFFFF" />
+          <SolidColorBrush x:Key="SidebarSolid" Color="#EAEFF4" />
+          <SolidColorBrush x:Key="SidebarMac" Color="#99ECF0F4" />
+          <SolidColorBrush x:Key="SidebarWindows" Color="#CCE3E9EF" />
+          <SolidColorBrush x:Key="DotA" Color="#B9C3CD" />
+          <SolidColorBrush x:Key="DotB" Color="#C6CED7" />
+          <x:Double x:Key="DotOpacity">0.3</x:Double>
+          <SolidColorBrush x:Key="CaptionHover" Color="#14111821" />
+          <SolidColorBrush x:Key="DisabledText" Color="#61111821" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <FontFamily x:Key="Inter">fonts:Inter#Inter</FontFamily>
+    </ResourceDictionary>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme />
+    <StyleInclude Source="avares://Coral.Desktop/Views/Styles.axaml" />
+  </Application.Styles>
+</Application>

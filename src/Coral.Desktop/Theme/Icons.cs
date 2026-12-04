@@ -1,0 +1,82 @@
+// Generated from the icons in design/web/boards (24×24 viewBox, stroke 1.75 unless filled).
+namespace Coral.Desktop.Theme;
+
+public static class Icons
+{
+    /// <summary>Stroked.</summary>
+    public const string Back = "M15 6l-6 6 6 6";
+    /// <summary>Stroked.</summary>
+    public const string Forward = "M9 6l6 6-6 6";
+    /// <summary>Filled.</summary>
+    public const string Pause = "M7.3,4.5 h1.4 a1.3,1.3 0 0 1 1.3,1.3 v12.4 a1.3,1.3 0 0 1 -1.3,1.3 h-1.4 a1.3,1.3 0 0 1 -1.3,-1.3 v-12.4 a1.3,1.3 0 0 1 1.3,-1.3 z M15.3,4.5 h1.4 a1.3,1.3 0 0 1 1.3,1.3 v12.4 a1.3,1.3 0 0 1 -1.3,1.3 h-1.4 a1.3,1.3 0 0 1 -1.3,-1.3 v-12.4 a1.3,1.3 0 0 1 1.3,-1.3 z";
+    /// <summary>Stroked.</summary>
+    public const string Shuffle = "M3 7h3c5 0 6 10 11 10h4M3 17h3c2 0 3.2-1.6 4.2-3.4M13.8 9.4C14.8 7.6 16 7 18 7h3 M18 4l3 3-3 3M18 14l3 3-3 3";
+    /// <summary>Stroked.</summary>
+    public const string Heart = "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z";
+    /// <summary>Filled.</summary>
+    public const string More = "M3.4,12 a1.6,1.6 0 1 0 3.2,0 a1.6,1.6 0 1 0 -3.2,0 z M10.4,12 a1.6,1.6 0 1 0 3.2,0 a1.6,1.6 0 1 0 -3.2,0 z M17.4,12 a1.6,1.6 0 1 0 3.2,0 a1.6,1.6 0 1 0 -3.2,0 z";
+    /// <summary>Filled.</summary>
+    public const string Play = "M8 5.6a1 1 0 0 1 1.5-.9l10 6.4a1 1 0 0 1 0 1.8l-10 6.4A1 1 0 0 1 8 18.4z";
+    /// <summary>Stroked.</summary>
+    public const string Search = "M4.5,11 a6.5,6.5 0 1 0 13,0 a6.5,6.5 0 1 0 -13,0 z M20 20l-4.2-4.2";
+    /// <summary>Stroked.</summary>
+    public const string Home = "M4 10.5L12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z";
+    /// <summary>Stroked.</summary>
+    public const string Person = "M8.2,8.5 a3.8,3.8 0 1 0 7.6,0 a3.8,3.8 0 1 0 -7.6,0 z M4.5 20c.8-3.6 3.8-5.5 7.5-5.5s6.7 1.9 7.5 5.5";
+    /// <summary>Stroked.</summary>
+    public const string Albums = "M6,7 h9 a2,2 0 0 1 2,2 v9 a2,2 0 0 1 -2,2 h-9 a2,2 0 0 1 -2,-2 v-9 a2,2 0 0 1 2,-2 z M7 4h11a2 2 0 0 1 2 2v11 M8.3,13.5 a2.2,2.2 0 1 0 4.4,0 a2.2,2.2 0 1 0 -4.4,0 z";
+    /// <summary>Stroked.</summary>
+    public const string Playlists = "M4 6h11M4 11h11M4 16h6 M18 18.5V9l3-1 M14,18.5 a2,2 0 1 0 4,0 a2,2 0 1 0 -4,0 z";
+    /// <summary>Stroked.</summary>
+    public const string Clock = "M4,12 a8,8 0 1 0 16,0 a8,8 0 1 0 -16,0 z M12 7.5V12l3 2";
+    /// <summary>Stroked.</summary>
+    public const string Settings = "M9,12 a3,3 0 1 0 6,0 a3,3 0 1 0 -6,0 z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z";
+    /// <summary>Filled.</summary>
+    public const string Previous = "M5.5 5.5a1 1 0 0 1 2 0v13a1 1 0 0 1-2 0zM19.3 5.6a1 1 0 0 1 1.5.9v11a1 1 0 0 1-1.5.9l-9.2-5.5a1 1 0 0 1 0-1.8z";
+    /// <summary>Filled.</summary>
+    public const string Next = "M18.5 5.5a1 1 0 0 0-2 0v13a1 1 0 0 0 2 0zM4.7 5.6a1 1 0 0 0-1.5.9v11a1 1 0 0 0 1.5.9l9.2-5.5a1 1 0 0 0 0-1.8z";
+    /// <summary>Stroked.</summary>
+    public const string Repeat = "M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3";
+    /// <summary>Stroked.</summary>
+    public const string UpNext = "M4 6h12M4 11h12M4 16h7 M15 14.5v5l4-2.5z";
+    /// <summary>Stroked.</summary>
+    public const string Volume = "M4 9.5h3l4.5-4v13l-4.5-4H4z M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11";
+    /// <summary>Stroked.</summary>
+    public const string Expand = "M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5";
+    /// <summary>Stroked.</summary>
+    public const string Server = "M6,4.5 h12 a2,2 0 0 1 2,2 v2 a2,2 0 0 1 -2,2 h-12 a2,2 0 0 1 -2,-2 v-2 a2,2 0 0 1 2,-2 z M6,13.5 h12 a2,2 0 0 1 2,2 v2 a2,2 0 0 1 -2,2 h-12 a2,2 0 0 1 -2,-2 v-2 a2,2 0 0 1 2,-2 z M7.5 7.5h.01M7.5 16.5h.01";
+    /// <summary>Stroked.</summary>
+    public const string Warning = "M12 4l9 16H3z M12 10v4.5M12 17.5h.01";
+    /// <summary>Stroked.</summary>
+    public const string Lock = "M7,10.5 h10 a2,2 0 0 1 2,2 v5.5 a2,2 0 0 1 -2,2 h-10 a2,2 0 0 1 -2,-2 v-5.5 a2,2 0 0 1 2,-2 z M8 10.5V8a4 4 0 0 1 8 0v2.5";
+    /// <summary>Stroked.</summary>
+    public const string Eye = "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z M9,12 a3,3 0 1 0 6,0 a3,3 0 1 0 -6,0 z";
+    /// <summary>Stroked.</summary>
+    public const string Minimize = "M6 12h12";
+    /// <summary>Stroked.</summary>
+    public const string Maximize = "M8,6.5 h8 a1.5,1.5 0 0 1 1.5,1.5 v8 a1.5,1.5 0 0 1 -1.5,1.5 h-8 a1.5,1.5 0 0 1 -1.5,-1.5 v-8 a1.5,1.5 0 0 1 1.5,-1.5 z";
+    /// <summary>Stroked.</summary>
+    public const string Close = "M7 7l10 10M17 7L7 17";
+    /// <summary>Stroked.</summary>
+    public const string CloseLarge = "M6 6l12 12M18 6L6 18";
+    /// <summary>Stroked.</summary>
+    public const string Autoplay = "M7.5 15.5c-2 0-3.5-1.6-3.5-3.5s1.5-3.5 3.5-3.5c3.5 0 5.5 7 9 7 2 0 3.5-1.6 3.5-3.5s-1.5-3.5-3.5-3.5c-3.5 0-5.5 7-9 7z";
+    /// <summary>Stroked.</summary>
+    public const string Sort = "M7 4v16M3.5 16.5L7 20l3.5-3.5M17 20V4M13.5 7.5L17 4l3.5 3.5";
+    /// <summary>Stroked.</summary>
+    public const string Plus = "M12 5v14M5 12h14";
+    /// <summary>Stroked.</summary>
+    public const string Note = "M9 18V6l10-2v12 M4,18 a2.5,2.5 0 1 0 5,0 a2.5,2.5 0 1 0 -5,0 z M14,16 a2.5,2.5 0 1 0 5,0 a2.5,2.5 0 1 0 -5,0 z";
+    /// <summary>Stroked.</summary>
+    public const string Drag = "M5 9h14M5 15h14";
+    /// <summary>Stroked.</summary>
+    public const string MiniPlayer = "M5.5,5 h13 a2.5,2.5 0 0 1 2.5,2.5 v9 a2.5,2.5 0 0 1 -2.5,2.5 h-13 a2.5,2.5 0 0 1 -2.5,-2.5 v-9 a2.5,2.5 0 0 1 2.5,-2.5 z";
+    /// <summary>Filled.</summary>
+    public const string MiniPlayerFill = "M13,12 h4.5 a1,1 0 0 1 1,1 v2.5 a1,1 0 0 1 -1,1 h-4.5 a1,1 0 0 1 -1,-1 v-2.5 a1,1 0 0 1 1,-1 z";
+    /// <summary>Stroked.</summary>
+    public const string Chevron = "M9 6l6 6-6 6";
+    /// <summary>Filled.</summary>
+    public const string HeartFill = "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z";
+
+    public static readonly IReadOnlySet<string> Filled = new HashSet<string> { Pause, More, Play, Previous, Next, MiniPlayerFill, HeartFill };
+}

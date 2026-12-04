@@ -1,0 +1,320 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Coral.Desktop.Api;
+
+/// <summary>A failed API call, carrying the server's <see cref="ApiError"/> (or one written for the failure).</summary>
+public sealed class CoralApiException(ApiError error, HttpStatusCode? status = null, Exception? inner = null)
+    : Exception(error.Error, inner)
+{
+    public ApiError Error { get; } = error;
+    public HttpStatusCode? Status { get; } = status;
+    /// <summary>The server answered /api/Auth/status with requiresSetup.</summary>
+    public bool NeedsSetup { get; init; }
+    public bool Unreachable => Status is null && !NeedsSetup;
+    public bool Unauthorized => Status == HttpStatusCode.Unauthorized;
+
+    public static CoralApiException UnreachableServer(Exception inner) =>
+        new(new ApiError { Error = "Couldn’t reach the server. Check the address and that Coral is running." }, null, inner);
+}
+
+/// <summary>The access and refresh tokens of a signed-in device.</summary>
+public sealed record Tokens(string Access, string? Refresh);
+
+/// <summary>The calls the app makes. An interface so view models and the player can be tested with substitutes.</summary>
+public interface ICoralApi
+{
+    Uri Base { get; }
+    Task<IReadOnlyList<SimpleAlbumDto>> RecentlyAddedAlbums(CancellationToken ct = default);
+    Task<IReadOnlyList<RecentlyPlayedDto>> RecentlyPlayed(int limit, CancellationToken ct = default);
+    Task<IReadOnlyList<AlbumRecommendationDto>> AlbumRecommendations(int limit, CancellationToken ct = default);
+    Task<IReadOnlyList<SimpleAlbumDto>> MostPlayedAlbums(int limit, CancellationToken ct = default);
+    Task<SimpleAlbumDtoPaginatedQuery> Albums(int limit, int offset, CancellationToken ct = default);
+    Task<AlbumDto> Album(Guid id, CancellationToken ct = default);
+    Task<IReadOnlyList<AlbumRecommendationDto>> RecommendationsForAlbum(Guid id, CancellationToken ct = default);
+    Task<ArtistDto> Artist(Guid id, CancellationToken ct = default);
+    Task<PlayedTrackDtoPaginatedQuery> MostPlayedArtistTracks(Guid id, int limit, CancellationToken ct = default);
+    Task<IReadOnlyList<PlaylistSummaryDto>> Playlists(CancellationToken ct = default);
+    Task<FavoritesSummaryDto> FavoritesSummary(CancellationToken ct = default);
+    Task<SearchResult> Search(string query, SearchType type, int limit, CancellationToken ct = default);
+    Task<IReadOnlyList<SimpleTrackDto>> RecommendationsForTrack(Guid id, CancellationToken ct = default);
+    Task<StreamDto> Stream(Guid trackId, string delivery, string quality, CancellationToken ct = default);
+    Task LogPlay(Guid trackId, Guid? playlistId, CancellationToken ct = default);
+    Task SetFavoriteTrack(Guid trackId, bool favorite, CancellationToken ct = default);
+    Task SetFavoriteAlbum(Guid albumId, bool favorite, CancellationToken ct = default);
+    Task SetFavoriteArtist(Guid artistId, bool favorite, CancellationToken ct = default);
+    Task<UserDto> Me(CancellationToken ct = default);
+    /// <summary>A server-relative path (artwork, stream links) made absolute against <see cref="Base"/>.</summary>
+    Uri? Resolve(string? relative);
+}
+
+/// <summary>
+/// Coral's REST API with the bearer token a native client gets from /api/Auth/login. A 401 is answered by one
+/// refresh and a retry; a failed refresh calls <c>onSignedOut</c>. Every failure comes out as a
+/// <see cref="CoralApiException"/>.
+/// </summary>
+public sealed class CoralApi : ICoralApi
+{
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    private readonly HttpClient _http;
+    private readonly Action<Tokens> _onTokens;
+    private readonly Action _onSignedOut;
+    private readonly SemaphoreSlim _refreshLock = new(1, 1);
+    private Tokens _tokens;
+
+    public Uri Base { get; }
+
+    public CoralApi(Uri baseUri, Tokens tokens, Action<Tokens> onTokens, Action onSignedOut, HttpMessageHandler? handler = null)
+    {
+        Base = baseUri;
+        _tokens = tokens;
+        _onTokens = onTokens;
+        _onSignedOut = onSignedOut;
+        _http = NewClient(baseUri, handler);
+    }
+
+    private static HttpClient NewClient(Uri baseUri, HttpMessageHandler? handler) =>
+        new(handler ?? new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }, disposeHandler: handler is null)
+        {
+            BaseAddress = baseUri,
+            Timeout = TimeSpan.FromSeconds(15),
+        };
+
+    /// <summary>
+    /// A server address as typed ("saturn", "100.80.166.36:5031", "https://coral.example.com") as a base URI,
+    /// or null when it can't be one.
+    /// </summary>
+    public static Uri? Normalize(string? server)
+    {
+        var s = server?.Trim() ?? "";
+        if (s.Length == 0 || s.Any(char.IsWhiteSpace)) return null;
+        if (!s.Contains("://")) s = "http://" + s;
+        s = s.TrimEnd('/');
+        if (!Uri.TryCreate(s, UriKind.Absolute, out var uri)) return null;
+        if (uri.Scheme is not ("http" or "https") || string.IsNullOrEmpty(uri.Host)) return null;
+        return new Uri(uri.GetLeftPart(UriPartial.Path).TrimEnd('/') + "/");
+    }
+
+    /// <summary>Signs in as a native device; the server answers with a token pair instead of a cookie.</summary>
+    public static async Task<LoginResponse> Login(Uri server, string username, string password, Guid? deviceId,
+        HttpMessageHandler? handler = null, CancellationToken ct = default)
+    {
+        using var http = NewClient(server, handler);
+        var status = await Send<AuthStatusResponse>(http, () => new HttpRequestMessage(HttpMethod.Get, "api/Auth/status"), ct);
+        if (status.RequiresSetup)
+            throw new CoralApiException(new ApiError { Error = "This server hasn’t been set up yet. Use Coral’s web UI to complete setup." }) { NeedsSetup = true };
+        var body = new LoginRequest
+        {
+            Username = username,
+            Password = password,
+            DeviceId = deviceId,
+            Device = new DeviceInfo { Name = Environment.MachineName, Type = DeviceType.Native, Os = CurrentOs() },
+        };
+        try
+        {
+            return await Send<LoginResponse>(http, () => new HttpRequestMessage(HttpMethod.Post, "api/Auth/login") { Content = JsonContent.Create(body, options: Json) }, ct);
+        }
+        catch (CoralApiException e) when (e.Unauthorized)
+        {
+            throw new CoralApiException(new ApiError { Error = "Wrong username or password." }, e.Status, e);
+        }
+    }
+
+    private static DeviceOs CurrentOs() =>
+        System.OperatingSystem.IsMacOS() ? DeviceOs.MacOS : System.OperatingSystem.IsWindows() ? DeviceOs.Windows : DeviceOs.Linux;
+
+    public Uri? Resolve(string? relative) =>
+        string.IsNullOrEmpty(relative) ? null : Uri.TryCreate(Base, relative, out var u) ? u : null;
+
+    // MARK: Endpoints
+
+    public Task<IReadOnlyList<SimpleAlbumDto>> RecentlyAddedAlbums(CancellationToken ct = default) =>
+        Get<IReadOnlyList<SimpleAlbumDto>>("api/albums/recently-added", ct);
+
+    public Task<IReadOnlyList<RecentlyPlayedDto>> RecentlyPlayed(int limit, CancellationToken ct = default) =>
+        Get<IReadOnlyList<RecentlyPlayedDto>>($"api/history/recent?limit={limit}", ct);
+
+    public Task<IReadOnlyList<AlbumRecommendationDto>> AlbumRecommendations(int limit, CancellationToken ct = default) =>
+        Get<IReadOnlyList<AlbumRecommendationDto>>($"api/history/recommendations/albums?limit={limit}", ct);
+
+    public Task<IReadOnlyList<SimpleAlbumDto>> MostPlayedAlbums(int limit, CancellationToken ct = default) =>
+        Get<IReadOnlyList<SimpleAlbumDto>>($"api/history/albums/most-played?limit={limit}", ct);
+
+    public Task<SimpleAlbumDtoPaginatedQuery> Albums(int limit, int offset, CancellationToken ct = default) =>
+        Get<SimpleAlbumDtoPaginatedQuery>($"api/albums?limit={limit}&offset={offset}", ct);
+
+    public Task<AlbumDto> Album(Guid id, CancellationToken ct = default) => Get<AlbumDto>($"api/albums/{id}", ct);
+
+    public Task<IReadOnlyList<AlbumRecommendationDto>> RecommendationsForAlbum(Guid id, CancellationToken ct = default) =>
+        Get<IReadOnlyList<AlbumRecommendationDto>>($"api/albums/{id}/recommendations", ct);
+
+    public Task<ArtistDto> Artist(Guid id, CancellationToken ct = default) => Get<ArtistDto>($"api/artists/{id}", ct);
+
+    public Task<PlayedTrackDtoPaginatedQuery> MostPlayedArtistTracks(Guid id, int limit, CancellationToken ct = default) =>
+        Get<PlayedTrackDtoPaginatedQuery>($"api/history/artists/{id}/tracks?limit={limit}", ct);
+
+    public Task<IReadOnlyList<PlaylistSummaryDto>> Playlists(CancellationToken ct = default) =>
+        Get<IReadOnlyList<PlaylistSummaryDto>>("api/playlists", ct);
+
+    public Task<FavoritesSummaryDto> FavoritesSummary(CancellationToken ct = default) =>
+        Get<FavoritesSummaryDto>("api/favorites/summary", ct);
+
+    public async Task<SearchResult> Search(string query, SearchType type, int limit, CancellationToken ct = default) =>
+        (await Get<SearchResultPaginatedCustomData>($"api/search?query={Uri.EscapeDataString(query)}&type={type}&limit={limit}", ct)).Data;
+
+    public Task<IReadOnlyList<SimpleTrackDto>> RecommendationsForTrack(Guid id, CancellationToken ct = default) =>
+        Get<IReadOnlyList<SimpleTrackDto>>($"api/tracks/{id}/recommendations", ct);
+
+    public Task<StreamDto> Stream(Guid trackId, string delivery, string quality, CancellationToken ct = default) =>
+        Get<StreamDto>($"api/stream/tracks/{trackId}?delivery={Uri.EscapeDataString(delivery)}&quality={Uri.EscapeDataString(quality)}", ct);
+
+    public Task LogPlay(Guid trackId, Guid? playlistId, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Post, "api/history/plays")
+        {
+            Content = JsonContent.Create(new LogPlayRequest { TrackId = trackId, PlaylistId = playlistId }, options: Json),
+        }, ct);
+
+    public Task SetFavoriteTrack(Guid trackId, bool favorite, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(favorite ? HttpMethod.Post : HttpMethod.Delete, $"api/favorites/tracks/{trackId}"), ct);
+
+    public Task SetFavoriteAlbum(Guid albumId, bool favorite, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(favorite ? HttpMethod.Post : HttpMethod.Delete, $"api/favorites/albums/{albumId}"), ct);
+
+    public Task SetFavoriteArtist(Guid artistId, bool favorite, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(favorite ? HttpMethod.Post : HttpMethod.Delete, $"api/favorites/artists/{artistId}"), ct);
+
+    public Task<UserDto> Me(CancellationToken ct = default) => Get<UserDto>("api/Auth/me", ct);
+
+    // MARK: Plumbing
+
+    private Task<T> Get<T>(string path, CancellationToken ct) =>
+        Authorized(() => new HttpRequestMessage(HttpMethod.Get, path), r => Read<T>(r, ct), ct);
+
+    private Task Send(Func<HttpRequestMessage> request, CancellationToken ct) =>
+        Authorized(request, _ => Task.FromResult(true), ct);
+
+    /// <summary>Sends with the bearer token; on 401, refreshes once and replays.</summary>
+    private async Task<T> Authorized<T>(Func<HttpRequestMessage> request, Func<HttpResponseMessage, Task<T>> read, CancellationToken ct)
+    {
+        var sent = _tokens.Access;
+        using (var response = await SendRaw(_http, Bearer(request(), sent), ct))
+        {
+            if (response.StatusCode != HttpStatusCode.Unauthorized)
+                return await read(await EnsureSuccess(response, ct));
+        }
+        var fresh = await RefreshAfter(sent, ct);
+        if (fresh is null)
+        {
+            _onSignedOut();
+            throw new CoralApiException(new ApiError { Error = "Your session ended. Sign in again." }, HttpStatusCode.Unauthorized);
+        }
+        using var retry = await SendRaw(_http, Bearer(request(), fresh), ct);
+        if (retry.StatusCode == HttpStatusCode.Unauthorized) _onSignedOut();
+        return await read(await EnsureSuccess(retry, ct));
+    }
+
+    private static HttpRequestMessage Bearer(HttpRequestMessage m, string token)
+    {
+        m.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return m;
+    }
+
+    /// <summary>One refresh at a time; a request that failed with an already-replaced token just uses the new one.</summary>
+    private async Task<string?> RefreshAfter(string sent, CancellationToken ct)
+    {
+        await _refreshLock.WaitAsync(ct);
+        try
+        {
+            if (_tokens.Access != sent) return _tokens.Access;
+            if (_tokens.Refresh is not { } refresh) return null;
+            try
+            {
+                var r = await Send<RefreshResponse>(_http, () => new HttpRequestMessage(HttpMethod.Post, "api/Auth/refresh")
+                {
+                    Content = JsonContent.Create(new RefreshRequest { RefreshToken = refresh }, options: Json),
+                }, ct);
+                _tokens = new Tokens(r.AccessToken, r.RefreshToken);
+                _onTokens(_tokens);
+                return _tokens.Access;
+            }
+            catch (CoralApiException e) when (!e.Unreachable)
+            {
+                Console.Error.WriteLine($"[Coral] refresh failed: {e.Message}");
+                return null;
+            }
+        }
+        finally
+        {
+            _refreshLock.Release();
+        }
+    }
+
+    private static async Task<T> Send<T>(HttpClient http, Func<HttpRequestMessage> request, CancellationToken ct)
+    {
+        using var response = await SendRaw(http, request(), ct);
+        return await Read<T>(await EnsureSuccess(response, ct), ct);
+    }
+
+    private static async Task<HttpResponseMessage> SendRaw(HttpClient http, HttpRequestMessage request, CancellationToken ct)
+    {
+        try
+        {
+            return await http.SendAsync(request, ct);
+        }
+        catch (HttpRequestException e)
+        {
+            throw CoralApiException.UnreachableServer(e);
+        }
+        catch (TaskCanceledException e) when (!ct.IsCancellationRequested)
+        {
+            throw CoralApiException.UnreachableServer(e);
+        }
+        finally
+        {
+            request.Dispose();
+        }
+    }
+
+    private static async Task<HttpResponseMessage> EnsureSuccess(HttpResponseMessage response, CancellationToken ct)
+    {
+        if (response.IsSuccessStatusCode) return response;
+        var text = await response.Content.ReadAsStringAsync(ct);
+        throw new CoralApiException(ErrorFrom(text, response.StatusCode), response.StatusCode);
+    }
+
+    /// <summary>Most endpoints answer errors with ApiError ({"error": ...}); a few still send {"message": ...}.</summary>
+    internal static ApiError ErrorFrom(string body, HttpStatusCode status)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            foreach (var key in new[] { "error", "message" })
+                if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String)
+                    return new ApiError { Error = v.GetString()! };
+        }
+        catch (JsonException)
+        {
+        }
+        return new ApiError { Error = $"The server answered with an error ({(int)status})." };
+    }
+
+    private static async Task<T> Read<T>(HttpResponseMessage response, CancellationToken ct)
+    {
+        try
+        {
+            return (await response.Content.ReadFromJsonAsync<T>(Json, ct))!;
+        }
+        catch (JsonException e)
+        {
+            Console.Error.WriteLine($"[Coral] {response.RequestMessage?.RequestUri?.AbsolutePath}: {e.Message}");
+            throw new CoralApiException(new ApiError { Error = "The server sent something this app doesn’t understand." }, response.StatusCode, e);
+        }
+    }
+}

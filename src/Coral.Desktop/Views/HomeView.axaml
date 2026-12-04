@@ -1,0 +1,16 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:v="using:Coral.Desktop.Views"
+             x:Class="Coral.Desktop.Views.HomeView"
+             x:DataType="vm:HomePageViewModel">
+  <StackPanel Margin="32,0,32,24">
+    <TextBlock Classes="h1" Text="Home" Margin="0,0,0,24" />
+    <TextBlock Classes="dim" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" />
+    <ItemsControl ItemsSource="{Binding Sections}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:CardSection"><v:CardRow /></DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

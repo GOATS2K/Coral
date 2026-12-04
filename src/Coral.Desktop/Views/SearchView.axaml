@@ -1,0 +1,113 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:v="using:Coral.Desktop.Views"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.SearchView"
+             x:DataType="vm:SearchPageViewModel">
+  <StackPanel Margin="32,0,32,24">
+    <!-- Pills: All / Tracks / Albums / Artists. -->
+    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,24">
+      <StackPanel.Styles>
+        <Style Selector="Button.filter">
+          <Setter Property="Height" Value="32" />
+          <Setter Property="CornerRadius" Value="16" />
+          <Setter Property="Padding" Value="14,0" />
+          <Setter Property="FontWeight" Value="SemiBold" />
+          <Setter Property="FontSize" Value="14" />
+          <Setter Property="Background" Value="{DynamicResource Pill}" />
+        </Style>
+        <Style Selector="Button.filter.selected">
+          <Setter Property="Background" Value="{DynamicResource Text}" />
+          <Setter Property="Foreground" Value="{DynamicResource Ground}" />
+        </Style>
+      </StackPanel.Styles>
+      <Button Classes="plain filter" Classes.selected="{Binding Filter, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:SearchFilter.All}}"
+              Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:SearchFilter.All}">All</Button>
+      <Button Classes="plain filter" Classes.selected="{Binding Filter, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:SearchFilter.Tracks}}"
+              Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:SearchFilter.Tracks}">Tracks</Button>
+      <Button Classes="plain filter" Classes.selected="{Binding Filter, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:SearchFilter.Albums}}"
+              Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:SearchFilter.Albums}">Albums</Button>
+      <Button Classes="plain filter" Classes.selected="{Binding Filter, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:SearchFilter.Artists}}"
+              Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:SearchFilter.Artists}">Artists</Button>
+    </StackPanel>
+
+    <!-- Top result (no Play) beside Tracks. -->
+    <Grid ColumnDefinitions="*,*" ColumnSpacing="32" Margin="0,0,0,40" IsVisible="{Binding ShowTracks}">
+      <StackPanel Grid.Column="0" IsVisible="{Binding ShowTop}">
+        <TextBlock Classes="h2" Text="Top result" Margin="0,0,0,16" />
+        <Button Classes="plain" CornerRadius="12" Background="{DynamicResource Tile}" Padding="20" Height="216" Command="{Binding OpenTopCommand}" VerticalContentAlignment="Stretch">
+          <DockPanel>
+            <Panel DockPanel.Dock="Top" Width="96" Height="96" HorizontalAlignment="Left">
+              <Border CornerRadius="8" Background="{DynamicResource Pill}" IsVisible="{Binding TopIsArtist}">
+                <c:Icon Data="{x:Static t:Icons.Person}" Size="44" StrokeWidth="1.25" Foreground="{DynamicResource Secondary}" />
+              </Border>
+              <c:Cover Source="{Binding TopCover}" Radius="8" Edge="{DynamicResource ArtEdge}" IsVisible="{Binding !TopIsArtist}" />
+            </Panel>
+            <StackPanel VerticalAlignment="Bottom">
+              <TextBlock Text="{Binding TopTitle}" FontSize="28" FontWeight="Bold" LetterSpacing="-0.4" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="t13 dim" Text="{Binding TopKind}" />
+            </StackPanel>
+          </DockPanel>
+        </Button>
+      </StackPanel>
+      <StackPanel Grid.Column="{Binding ShowTop, Converter={x:Static c:Converters.Column}}" Grid.ColumnSpan="{Binding ShowTop, Converter={x:Static c:Converters.Span}}">
+        <TextBlock Classes="h2" Text="Tracks" Margin="0,0,0,16" />
+        <ItemsControl ItemsSource="{Binding Tracks}" Margin="-12,0">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:TrackRowViewModel"><v:TrackCoverRow /></DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Grid>
+
+    <StackPanel IsVisible="{Binding ShowAlbums}">
+      <TextBlock Classes="h2" Text="Albums" Margin="0,0,0,16" />
+      <ItemsControl ItemsSource="{Binding Albums}" Margin="0,0,-24,0">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <UniformGrid Columns="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CardColumns}" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:CardViewModel">
+            <Button Classes="plain card" Command="{Binding OpenCommand}" Margin="0,0,24,24">
+              <StackPanel>
+                <c:Square><c:Cover Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" /></c:Square>
+                <TextBlock Classes="t15 b" Text="{Binding Title}" Margin="0,10,0,0" />
+                <TextBlock Classes="t13 dim" Text="{Binding Subtitle}" />
+              </StackPanel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+
+    <StackPanel IsVisible="{Binding ShowArtists}">
+      <TextBlock Classes="h2" Text="Artists" Margin="0,0,0,16" />
+      <ItemsControl ItemsSource="{Binding Artists}" Margin="0,0,-24,0">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <UniformGrid Columns="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CardColumns}" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:CardViewModel">
+            <Button Classes="plain card" Command="{Binding OpenCommand}" Margin="0,0,24,24">
+              <StackPanel>
+                <c:Square>
+                  <Border CornerRadius="8" Background="{DynamicResource Tile}">
+                    <c:Icon Data="{x:Static t:Icons.Person}" Size="64" StrokeWidth="1.25" Foreground="{DynamicResource Secondary}" />
+                  </Border>
+                </c:Square>
+                <TextBlock Classes="t15 b" Text="{Binding Title}" Margin="0,10,0,0" />
+                <TextBlock Classes="t13 dim" Text="{Binding Subtitle}" />
+              </StackPanel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

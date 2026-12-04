@@ -111,7 +111,10 @@ struct RootView: View {
                         case .album(let id): AlbumView(id: id)
                         case .artist(let id, let name): ArtistView(id: id, name: name)
                         case .discography(let id, let name, let filter): DiscographyView(id: id, name: name, filter: filter)
-                        case .playlist: PlaylistView()
+                        case .playlist: FavouritesView()
+                        case .tracks: TracksView()
+                        case .recentlyPlayed: RecentlyPlayedView()
+                        case .recentlyAdded: RecentlyAddedView()
                         case .userPlaylist(let id): UserPlaylistView(id: id)
                         }
                     }

@@ -122,6 +122,38 @@ final class CoralUITests: XCTestCase {
     }
 
     /// R56: the last track of an album hands over to More like this; the playing recommendation is highlighted.
+    /// R26: Favourites (three segments), Recently played, Tracks, and Home's Recently added.
+    func testCollectionPages() {
+        signIn()
+        func open(_ prefix: String) {
+            let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+            XCTAssertTrue(b.waitForExistence(timeout: 8), "no \(prefix)")
+            b.tap(); sleep(3)
+        }
+        func back() { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back to'")).firstMatch.tap(); sleep(2) }
+        app.buttons["Playlists"].firstMatch.tap(); sleep(3)
+        shot("c-tab")
+        open("Favourites")
+        XCTAssertTrue(app.staticTexts["Favourites"].firstMatch.exists)
+        shot("c-fav-tracks")
+        app.buttons["segment-Albums"].tap(); sleep(2); shot("c-fav-albums")
+        app.buttons["segment-Artists"].tap(); sleep(2); shot("c-fav-artists")
+        back()
+        open("Recently played"); shot("c-recent")
+        back()
+        open("Tracks")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' tracks'")).firstMatch.waitForExistence(timeout: 20))
+        shot("c-tracks")
+        let field = app.textFields.firstMatch
+        field.tap(); field.typeText("a"); sleep(1); shot("c-tracks-find")
+        back()
+        app.buttons["Home"].firstMatch.tap(); sleep(2)
+        let added = app.buttons["home-recently-added"]
+        XCTAssertTrue(added.waitForExistence(timeout: 8)); added.tap(); sleep(3)
+        XCTAssertTrue(app.staticTexts["Recently added"].firstMatch.exists)
+        shot("c-added")
+    }
+
     /// R23PlayingNextAdded: Play next confirms with a pill, and Undo takes the track back out.
     func testPlayNextUndo() {
         signIn()

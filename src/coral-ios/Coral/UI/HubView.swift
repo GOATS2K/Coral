@@ -198,6 +198,7 @@ struct PullScroll<Content: View>: View {
 // MARK: Sections
 
 struct HomePage: View {
+    @Environment(Accent.self) private var accent
     @Environment(AppModel.self) private var app
     @State private var discover: [AlbumRecommendation] = []
     @State private var discoverFrom: Album?
@@ -209,7 +210,16 @@ struct HomePage: View {
                 LibraryStatus()
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    SectionTitle(title: "Recently added", hig: true)
+                    // R12HubTabBar: the accent "See all", on the title's baseline.
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Recently added").font(.system(size: 22, weight: .bold)).tracking(-0.2).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        Button("See all") { app.path.append(Route.recentlyAdded) }
+                            .font(.system(size: 17)).foregroundStyle(accent.lit)
+                            .accessibilityLabel("See all recently added")
+                            .accessibilityIdentifier("home-recently-added")
+                    }
+                    .padding(.bottom, 12)
                     AlbumRail(albums: Array(app.albums.prefix(24)), margin: 16)
                 }
                 if !sample.isEmpty {

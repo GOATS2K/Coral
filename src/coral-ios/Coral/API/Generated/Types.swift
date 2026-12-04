@@ -87,12 +87,18 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /api/favorites/tracks/{trackId}`.
     /// - Remark: Generated from `#/paths//api/favorites/tracks/{trackId}/delete(RemoveFavoriteTrack)`.
     func removeFavoriteTrack(_ input: Operations.RemoveFavoriteTrack.Input) async throws -> Operations.RemoveFavoriteTrack.Output
+    /// - Remark: HTTP `GET /api/favorites/albums`.
+    /// - Remark: Generated from `#/paths//api/favorites/albums/get(FavoriteAlbums)`.
+    func favoriteAlbums(_ input: Operations.FavoriteAlbums.Input) async throws -> Operations.FavoriteAlbums.Output
     /// - Remark: HTTP `POST /api/favorites/albums/{albumId}`.
     /// - Remark: Generated from `#/paths//api/favorites/albums/{albumId}/post(FavoriteAlbum)`.
     func favoriteAlbum(_ input: Operations.FavoriteAlbum.Input) async throws -> Operations.FavoriteAlbum.Output
     /// - Remark: HTTP `DELETE /api/favorites/albums/{albumId}`.
     /// - Remark: Generated from `#/paths//api/favorites/albums/{albumId}/delete(RemoveFavoriteAlbum)`.
     func removeFavoriteAlbum(_ input: Operations.RemoveFavoriteAlbum.Input) async throws -> Operations.RemoveFavoriteAlbum.Output
+    /// - Remark: HTTP `GET /api/favorites/artists`.
+    /// - Remark: Generated from `#/paths//api/favorites/artists/get(FavoriteArtists)`.
+    func favoriteArtists(_ input: Operations.FavoriteArtists.Input) async throws -> Operations.FavoriteArtists.Output
     /// - Remark: HTTP `POST /api/favorites/artists/{artistId}`.
     /// - Remark: Generated from `#/paths//api/favorites/artists/{artistId}/post(FavoriteArtist)`.
     func favoriteArtist(_ input: Operations.FavoriteArtist.Input) async throws -> Operations.FavoriteArtist.Output
@@ -427,6 +433,11 @@ extension APIProtocol {
     internal func removeFavoriteTrack(path: Operations.RemoveFavoriteTrack.Input.Path) async throws -> Operations.RemoveFavoriteTrack.Output {
         try await removeFavoriteTrack(Operations.RemoveFavoriteTrack.Input(path: path))
     }
+    /// - Remark: HTTP `GET /api/favorites/albums`.
+    /// - Remark: Generated from `#/paths//api/favorites/albums/get(FavoriteAlbums)`.
+    internal func favoriteAlbums(headers: Operations.FavoriteAlbums.Input.Headers = .init()) async throws -> Operations.FavoriteAlbums.Output {
+        try await favoriteAlbums(Operations.FavoriteAlbums.Input(headers: headers))
+    }
     /// - Remark: HTTP `POST /api/favorites/albums/{albumId}`.
     /// - Remark: Generated from `#/paths//api/favorites/albums/{albumId}/post(FavoriteAlbum)`.
     internal func favoriteAlbum(path: Operations.FavoriteAlbum.Input.Path) async throws -> Operations.FavoriteAlbum.Output {
@@ -436,6 +447,11 @@ extension APIProtocol {
     /// - Remark: Generated from `#/paths//api/favorites/albums/{albumId}/delete(RemoveFavoriteAlbum)`.
     internal func removeFavoriteAlbum(path: Operations.RemoveFavoriteAlbum.Input.Path) async throws -> Operations.RemoveFavoriteAlbum.Output {
         try await removeFavoriteAlbum(Operations.RemoveFavoriteAlbum.Input(path: path))
+    }
+    /// - Remark: HTTP `GET /api/favorites/artists`.
+    /// - Remark: Generated from `#/paths//api/favorites/artists/get(FavoriteArtists)`.
+    internal func favoriteArtists(headers: Operations.FavoriteArtists.Input.Headers = .init()) async throws -> Operations.FavoriteArtists.Output {
+        try await favoriteArtists(Operations.FavoriteArtists.Input(headers: headers))
     }
     /// - Remark: HTTP `POST /api/favorites/artists/{artistId}`.
     /// - Remark: Generated from `#/paths//api/favorites/artists/{artistId}/post(FavoriteArtist)`.

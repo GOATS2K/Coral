@@ -23,27 +23,13 @@ struct PlaylistsPage: View {
         let list = sorted(store.list ?? [])
         VStack(alignment: .leading, spacing: 0) {
             if !app.playlistsEditing {
-                // Favourites: the heart tile, and what's in it.
-                Button { app.path.append(Route.playlist) } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: "heart.fill").font(.system(size: 20)).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
-                            .frame(width: 48, height: 48)
-                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(accent.coral))
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Favourites").font(.system(size: 17))
-                            if let f = store.favourites {
-                                Text([(f.tracks, "track"), (f.albums, "album"), (f.artists, "artist")].filter { $0.0 > 0 }
-                                    .map { plural(Int($0.0), $0.1) }.joined(separator: " · "))
-                                    .font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
-                            }
-                        }
-                        Spacer(minLength: 8)
-                        Chevron()
-                    }
-                    .frame(height: 64).contentShape(Rectangle())
-                    .overlay(alignment: .bottom) { Theme.line.frame(height: 1).padding(.leading, 62) }
-                }
-                .buttonStyle(RowStyle())
+                // R26Playlists: Favourites (the heart tile, and what's in it), Recently played, Tracks.
+                libraryRow(.playlist, symbol: "heart", title: "Favourites", detail: store.favourites.map { f in
+                    [(f.tracks, "track"), (f.albums, "album"), (f.artists, "artist")].filter { $0.0 > 0 }
+                        .map { plural(Int($0.0), $0.1) }.joined(separator: " · ")
+                }, coral: true)
+                libraryRow(.recentlyPlayed, symbol: "clock", title: "Recently played", detail: nil)
+                libraryRow(.tracks, symbol: "music.note", title: "Tracks", detail: app.library.tracks.map { plural($0.count, "track") })
 
                 Text("Your playlists").font(.system(size: 22, weight: .bold)).tracking(-0.3)
                     .padding(.top, 24).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
@@ -72,11 +58,36 @@ struct PlaylistsPage: View {
             }
         }
         .task { await store.load() }
+        .task { await app.library.loadTracks() }
         .bottomActionSheet(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                            message: "“\(deleting?.name ?? "")” will be deleted. The tracks stay in your library.",
                            action: "Delete playlist") {
             if let p = deleting { Task { await store.delete(p.id) } }
         }
+    }
+
+    private func libraryRow(_ route: Route, symbol: String, title: String, detail: String?, coral: Bool = false) -> some View {
+        let light = scheme == .light
+        return Button { app.path.append(route) } label: {
+            HStack(spacing: 14) {
+                Image(systemName: symbol).font(.system(size: 22, weight: .regular))
+                    .foregroundStyle(coral ? (light ? Color.white : Theme.onCoral) : Theme.fg)
+                    .frame(width: 48, height: 48)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(coral ? AnyShapeStyle(accent.coral.opacity(0.9)) : AnyShapeStyle(PagePill.fill(light))))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.system(size: 17))
+                    if let detail, !detail.isEmpty {
+                        Text(detail).font(.system(size: 15)).foregroundStyle(accent.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 8)
+                Chevron()
+            }
+            .frame(height: 64).contentShape(Rectangle())
+            .overlay(alignment: .bottom) { Hairline() }
+        }
+        .buttonStyle(RowStyle())
     }
 
     private func downloaded(_ p: PlaylistSummary) -> Bool {

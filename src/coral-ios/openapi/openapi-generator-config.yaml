@@ -36,6 +36,8 @@ filter:
     - SetSoundAnalysisConcurrency
     - GetMusicFolders
     - AddMusicFolder
+    - FavoriteArtists
+    - FavoriteAlbums
     - RecentlyPlayed
     - RecentlyAddedAlbums
     - Tracks

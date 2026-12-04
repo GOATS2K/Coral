@@ -1,0 +1,153 @@
+import SwiftUI
+import UIKit
+
+@main
+struct CoralApp: App {
+    @State private var app = AppModel()
+    @State private var player = Player()
+    @State private var accent = Accent()
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environment(app)
+                .environment(player)
+                .environment(accent)
+                .onAppear { player.app = app }
+        }
+    }
+}
+
+struct RootView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    @Environment(Accent.self) private var accent
+    @State private var screenH: CGFloat = 1000
+
+    var body: some View {
+        @Bindable var app = app
+        ZStack(alignment: .bottom) {
+            Theme.ground.ignoresSafeArea()
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenH = $0 }
+            if app.api == nil {
+                // Signed in, each tab draws its own copy (the tab view's background is opaque).
+                DotGrid()
+                CoverGlow()
+            }
+            if app.api == nil {
+                SignInView().transition(.opacity)
+            } else {
+                TabView(selection: $app.tab) {
+                    ForEach(Section.library, id: \.self) { s in
+                        // R12HubTabBar's outline icons, a touch heavier when selected.
+                        Tab(s.title, image: s.tabImage + (app.tab == s ? "-on" : ""), value: s) { stack(s) }
+                    }
+                    Tab(Section.search.title, image: Section.search.tabImage, value: Section.search, role: Self.searchRole) {
+                        NavigationStack {
+                            SearchView()
+                                .toolbar(.hidden, for: .navigationBar)
+                                .containerBackground(.clear, for: .navigation)
+                        }
+                        .background { AppBackground(active: app.tab == .search) }
+                    }
+                }
+                .tabViewBottomAccessory(isEnabled: player.current != nil) { MiniPlayer() }
+                .tint(accent.coral)
+                if app.nowPlayingOpen && player.current != nil {
+                    // Move by the full screen height: .move(edge:) only moves by the frame inside the safe
+                    // area, which left the part under the status bar showing at the bottom.
+                    NowPlayingView().transition(.offset(y: screenH + 100))
+                        .zIndex(10)
+                }
+            }
+        }
+        .foregroundStyle(Theme.fg)
+        .preferredColorScheme(app.theme == .system ? nil : app.theme == .light ? .light : .dark)
+        .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.55), value: app.nowPlayingOpen)
+        .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.5), value: player.current == nil)
+        .animation(.easeInOut(duration: 0.4), value: app.api == nil)
+        .sheet(isPresented: $app.accountOpen) { AccountSheet() }
+        // The hub and Now playing are lit by what's playing; album and artist pages light themselves.
+        .onChange(of: lightSource) { _, _ in relight() }
+        // Closing Now playing over a library page: the page's own cover lights it again.
+        .onChange(of: app.nowPlayingOpen) { _, open in if !open, !app.path.isEmpty { accent.light(accent.page) } }
+        .onAppear { relight() }
+        #if DEBUG
+        .task(id: app.api == nil) { await debugAutoplay() }
+        #endif
+    }
+
+    /// R12HubTabBar draws search as its own glass circle beside the bar. On iOS 27 that is the prominent tab role;
+    /// before it, the search role (which iOS 26 keeps inside the bar).
+    private static var searchRole: TabRole {
+        if #available(iOS 27, *) { .prominent } else { .search }
+    }
+
+    /// One library section's navigation stack. Its root is the swipeable hub, opened at this section.
+    private func stack(_ s: Section) -> some View {
+        NavigationStack(path: Binding(get: { app.paths[s] ?? [] }, set: { app.paths[s] = $0 })) {
+            HubView(section: s)
+                .toolbar(.hidden, for: .navigationBar)
+                // Let the dot grid and cover glow show through the navigation and tab containers.
+                .containerBackground(.clear, for: .navigation)
+                .navigationDestination(for: Route.self) { r in
+                    Group {
+                        switch r {
+                        case .album(let id): AlbumView(id: id)
+                        case .artist(let id, let name): ArtistView(id: id, name: name)
+                        case .discography(let id, let name, let filter): DiscographyView(id: id, name: name, filter: filter)
+                        case .playlist: PlaylistView()
+                        }
+                    }
+                    .containerBackground(.clear, for: .navigation)
+                }
+        }
+        .background { AppBackground(active: app.tab == s) }
+    }
+
+    #if DEBUG
+    /// `-autoplay-album <id>` starts an album on launch, for testing playback without the UI.
+    private func debugAutoplay() async {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "-autoplay-album"), i + 1 < args.count, let api = app.api,
+              let d: AlbumDetail = try? await api.get("api/albums/\(args[i + 1])") else { return }
+        player.play(tracks: d.tracks.sorted { ($0.discNumber, $0.trackNumber) < ($1.discNumber, $1.trackNumber) }, from: d.name)
+    }
+    #endif
+
+    private var lightSource: String {
+        "\(app.nowPlayingOpen)|\(app.path.count)|\(player.current?.artwork?.medium ?? "")"
+    }
+
+    private func relight() {
+        if app.nowPlayingOpen || app.path.isEmpty {
+            accent.light(app.api?.url(player.current?.artwork?.medium))
+        }
+    }
+}
+
+/// Keep the edge swipe back working while the navigation bar is hidden.
+extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
+    override open func viewDidLoad() {
+        super.viewDidLoad()
+        interactivePopGestureRecognizer?.delegate = self
+    }
+
+    public func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        viewControllers.count > 1
+    }
+}
+
+/// The ground, the breathing dot grid and the cover glow behind a tab's pages. Only the visible tab animates.
+struct AppBackground: View {
+    @Environment(AppModel.self) private var app
+    let active: Bool
+    var body: some View {
+        ZStack {
+            Theme.ground
+            DotGrid(paused: !active || app.nowPlayingOpen)
+            CoverGlow()
+        }
+        .ignoresSafeArea()
+    }
+}

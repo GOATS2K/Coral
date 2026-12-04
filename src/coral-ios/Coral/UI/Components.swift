@@ -1,0 +1,276 @@
+import SwiftUI
+
+struct AlbumCard: View {
+    @Environment(AppModel.self) private var app
+    let album: Album
+    var width: CGFloat? = nil
+    var subtitle: String? = nil
+    /// R17 pages tint the caption with the cover (`.card i`: hsl(h 16% 82%) / hsl(h 18% 30%)); the hub keeps it neutral.
+    var tinted = false
+    @Environment(Accent.self) private var accent
+
+    var body: some View {
+        Button { app.path.append(Route.album(album.id)) } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                Cover(url: app.api?.url(album.artworks?.medium), radius: 12, cardShadow: true)
+                    .padding(.bottom, 8)
+                Text(album.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                Text(subtitle ?? album.artistLine).font(.system(size: 13)).foregroundStyle(tinted ? accent.secondary : Theme.dim).lineLimit(1)
+            }
+            .frame(width: width, alignment: .leading)
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel("\(album.name) by \(album.artistLine)")
+    }
+}
+
+/// Section header: title with a dim qualifier.
+struct SectionTitle: View {
+    let title: String
+    var detail: String? = nil
+    /// Round 11/12 HIG metrics (the hub): Title 2 (22/28 bold), 15pt detail, 12pt gap.
+    var hig = false
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.system(size: hig ? 22 : 20, weight: hig ? .bold : .semibold)).tracking(-0.2)
+            Spacer()
+            if let detail { Text(detail).font(.system(size: hig ? 15 : 14)).foregroundStyle(Theme.dim) }
+        }
+        .padding(.bottom, hig ? 12 : 16)
+    }
+}
+
+/// Horizontal rail of album cards that runs to the screen edges.
+struct AlbumRail: View {
+    let albums: [Album]
+    var small = false
+    /// The page's side margin, which the rail bleeds past. The hub uses round 11/12's HIG metrics:
+    /// 16pt margins, 12pt gaps, 171pt large cards.
+    var margin: CGFloat = 24
+    var tinted = false
+    var subtitle: ((Album) -> String)? = nil
+    var body: some View {
+        let hig = margin == 16
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: hig ? 12 : 18) {
+                ForEach(albums) { a in AlbumCard(album: a, width: small ? 132 : (hig ? 171 : 168), subtitle: subtitle?(a), tinted: tinted) }
+            }
+            .scrollTargetLayout()
+            .padding(.horizontal, margin)
+            // Room for the cards' shadows, which the scroll view would otherwise clip to a hard edge.
+            .padding(.vertical, 20)
+        }
+        .scrollTargetBehavior(.viewAligned)
+        .padding(.horizontal, -margin)
+        .padding(.vertical, -20)
+    }
+}
+
+struct ArtistRow: View {
+    @Environment(AppModel.self) private var app
+    let id: UUID
+    let name: Text
+    let plainName: String
+    let detail: String?
+
+    var body: some View {
+        Button { app.path.append(Route.artist(id, plainName)) } label: {
+            HStack(spacing: 14) {
+                Cover(url: app.api?.url(app.artistCover(id)?.small), circle: true).frame(width: 52, height: 52)
+                VStack(alignment: .leading, spacing: 1) {
+                    name.font(.system(size: 17, weight: .semibold)).lineLimit(1)
+                    if let detail { Text(detail).font(.system(size: 13)).foregroundStyle(Theme.dim) }
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 72)
+            .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+        }
+        .buttonStyle(RowStyle())
+    }
+}
+
+/// A track with its own cover (search results, playlists).
+struct CoverTrackRow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    @Environment(Accent.self) private var accent
+    let track: Track
+    var title: Text? = nil
+    var detail: Text? = nil
+    var showDuration = false
+    let action: () -> Void
+
+    var body: some View {
+        let on = player.current?.track.id == track.id
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Cover(url: app.api?.url((track.album.artworks ?? app.artwork(track.album.id))?.small), radius: 10).frame(width: 46, height: 46)
+                VStack(alignment: .leading, spacing: 1) {
+                    (title ?? Text(track.title)).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                        .foregroundStyle(on ? accent.coral : Theme.fg)
+                    (detail ?? Text("\(track.artistLine) · \(track.album.name)")).font(.system(size: 13)).foregroundStyle(Theme.dim).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if showDuration {
+                    Text(fmt(Double(track.durationInSeconds))).font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.dim)
+                }
+            }
+            .frame(minHeight: 62)
+            .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+        }
+        .buttonStyle(RowStyle())
+    }
+}
+
+/// A numbered track row (album sleeve, up next). The playing track shows equaliser bars instead of its number.
+struct NumberedRow: View {
+    @Environment(Player.self) private var player
+    @Environment(Accent.self) private var accent
+    let number: Int
+    let title: String
+    let subtitle: String?
+    let duration: Int?
+    let playing: Bool
+    var played = false
+    var compact = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Group {
+                    if playing { EqBars(paused: player.paused) } else { Text("\(number)") }
+                }
+                .font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.dim)
+                .frame(width: 20, alignment: .trailing)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.system(size: 16, weight: playing ? .semibold : .regular))
+                        .foregroundStyle(playing ? accent.coral : Theme.fg)
+                    if let subtitle { Text(subtitle).font(.system(size: 13)).foregroundStyle(Theme.dim) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .multilineTextAlignment(.leading)
+                if let duration {
+                    Text(fmt(Double(duration))).font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.dim)
+                }
+            }
+            .padding(.vertical, 6)
+            .frame(minHeight: compact ? 46 : 54)
+            .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+            .opacity(played ? 0.45 : 1)
+        }
+        .buttonStyle(RowStyle())
+    }
+}
+
+/// Three coral bars bouncing out of phase; they hold still while paused.
+struct EqBars: View {
+    @Environment(Accent.self) private var accent
+    let paused: Bool
+    var body: some View {
+        TimelineView(.animation(paused: paused)) { tl in
+            let t = tl.date.timeIntervalSinceReferenceDate
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(0..<3) { i in
+                    let phase = (t / 1.1 + Double(i) * 0.25) * 2 * .pi
+                    // Paused: all three rest low (R15NowPlayingPaused, scaleY .35).
+                    RoundedRectangle(cornerRadius: 1).fill(accent.coral)
+                        .frame(width: 3, height: paused ? 14 * 0.35 : 14 * (0.65 - 0.35 * cos(phase)))
+                }
+            }
+            .frame(width: 20, height: 14, alignment: .bottomTrailing)
+        }
+        .accessibilityLabel(paused ? "Paused" : "Playing")
+    }
+}
+
+/// The large coral play button.
+struct CoralButton: View {
+    @Environment(Accent.self) private var accent
+    let symbol: String
+    var size: CGFloat = 60
+    var iconSize: CGFloat = 24
+    let label: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: iconSize, weight: .bold))
+                .foregroundStyle(Theme.onCoral)
+                .frame(width: size, height: size)
+                .background(Circle().fill(accent.coral))
+                .shadow(color: accent.coralGlow, radius: 15, y: 10)
+        }
+        .buttonStyle(IconButtonStyle())
+        .accessibilityLabel(label)
+    }
+}
+
+struct IconButton: View {
+    let symbol: String
+    var size: CGFloat = 20
+    var weight: Font.Weight = .regular
+    let label: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: size, weight: weight)).frame(width: 44, height: 44)
+        }
+        .buttonStyle(IconButtonStyle())
+        .accessibilityLabel(label)
+    }
+}
+
+/// Back button floating over cover art.
+struct FloatingBack: View {
+    @Environment(AppModel.self) private var app
+    var overArt = true
+    var body: some View {
+        Button { if !app.path.isEmpty { app.path.removeLast() } } label: {
+            Image(systemName: "chevron.left").font(.system(size: 19, weight: .medium))
+                .foregroundStyle(overArt ? Theme.onArt : Theme.fg)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(.ultraThinMaterial))
+                .background(Circle().fill(overArt ? Color.black.opacity(0.28) : Theme.glass))
+        }
+        .buttonStyle(IconButtonStyle())
+        .accessibilityLabel("Back")
+        .padding(.leading, 12)
+        .padding(.top, 10)
+    }
+}
+
+/// Emphasises the matching part of a search result in the accent colour.
+func highlight(_ text: String, _ term: String, _ color: Color) -> Text {
+    guard !term.isEmpty, let r = text.range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) else { return Text(text) }
+    var a = AttributedString(text)
+    if let ar = Range(r, in: a) { a[ar].foregroundColor = color }
+    return Text(a)
+}
+
+/// Album card shadow (R12 `.card img`): 0 8px 20px, black .3 in dark, ink .18 in light.
+struct CardShadow: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    var enabled = true
+    func body(content: Content) -> some View {
+        content.shadow(color: !enabled ? .clear : scheme == .light ? Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255).opacity(0.18) : .black.opacity(0.3), radius: 10, y: 8)
+    }
+}
+
+/// A small glass pill button (R16: Skip, Try again): 32pt high, 15pt semibold.
+struct PillButton: View {
+    @Environment(\.colorScheme) private var scheme
+    let title: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.fg)
+                .padding(.horizontal, 14).frame(height: 32)
+                .background(Capsule().fill(scheme == .light ? Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255).opacity(0.07) : Color.white.opacity(0.13)))
+                .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(scheme == .light ? 0.6 : 0.18), .clear], startPoint: .top, endPoint: .center), lineWidth: 1))
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+    }
+}

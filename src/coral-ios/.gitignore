@@ -1,0 +1,8 @@
+Coral.xcodeproj/
+build/
+DerivedData/
+*.xcuserstate
+build-sim/
+build-device/
+build-client/
+.DS_Store

@@ -1,0 +1,223 @@
+import CoreImage
+import SwiftUI
+import UIKit
+
+/// Album art cache: decoded images in memory, raw bytes in a disk-backed URLCache.
+actor ImageStore {
+    static let shared = ImageStore()
+
+    // NSCache is thread-safe, so cached lookups can skip the actor hop.
+    nonisolated(unsafe) private let memory = NSCache<NSURL, UIImage>()
+    private var inflight: [URL: Task<UIImage?, Never>] = [:]
+    private let session: URLSession = {
+        let c = URLSessionConfiguration.default
+        c.urlCache = URLCache(memoryCapacity: 32 << 20, diskCapacity: 512 << 20)
+        c.requestCachePolicy = .returnCacheDataElseLoad
+        return URLSession(configuration: c)
+    }()
+
+    init() { memory.countLimit = 400 }
+
+    nonisolated func cached(_ url: URL) -> UIImage? { memory.object(forKey: url as NSURL) }
+
+    func image(_ url: URL) async -> UIImage? {
+        if let img = memory.object(forKey: url as NSURL) { return img }
+        if let t = inflight[url] { return await t.value }
+        let t = Task<UIImage?, Never> {
+            guard let (data, _) = try? await session.data(from: url), let img = UIImage(data: data) else { return nil }
+            return await img.byPreparingForDisplay() ?? img
+        }
+        inflight[url] = t
+        let img = await t.value
+        inflight[url] = nil
+        if let img { memory.setObject(img, forKey: url as NSURL) }
+        return img
+    }
+}
+
+/// A square cover. Albums without art get a quiet glass tile with a note.
+struct Cover: View {
+    let url: URL?
+    var radius: CGFloat = 16
+    var circle = false
+    /// Album cards: the R12 card shadow, on real covers only (R16NoCover's tile has none).
+    var cardShadow = false
+    @State private var image: UIImage?
+    /// The cover couldn't be fetched (or the album has none): show the no-cover tile.
+    @State private var missing = false
+
+    private var shape: AnyShape { circle ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: radius, style: .continuous)) }
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
+                } else {
+                    // While a cover loads: the plain frosted tile; only an album without one gets the note.
+                    NoCover(shape: shape, showNote: url == nil || missing)
+                }
+            }
+            .clipShape(shape)
+            .modifier(CardShadow(enabled: cardShadow && image != nil))
+            .task(id: url) {
+                missing = false
+                guard let url else { image = nil; return }
+                if let c = ImageStore.shared.cached(url) { image = c; return }
+                let img = await ImageStore.shared.image(url)
+                if img == nil { missing = true }
+                withAnimation(.easeOut(duration: 0.25)) { image = img }
+            }
+    }
+}
+
+/// An album without a cover (R16NoCover): a frosted tile with a hairline edge, a brighter top edge and an
+/// outline note. Without the note it is the placeholder while a cover loads.
+struct NoCover: View {
+    @Environment(\.colorScheme) private var scheme
+    var shape: AnyShape = AnyShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    var showNote = true
+
+    var body: some View {
+        let light = scheme == .light
+        let edge = Color.white.opacity(light ? 0.75 : 0.10)
+        GeometryReader { g in
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                    .overlay(light ? Color.white.opacity(0.34) : Color(red: 30 / 255, green: 36 / 255, blue: 44 / 255).opacity(0.36))
+                if showNote {
+                    Image("no-cover").resizable().scaledToFit()
+                        .frame(width: min(30, g.size.width * 0.4))
+                        .foregroundStyle(Theme.dim)
+                }
+            }
+            .overlay(alignment: .top) { edge.frame(height: 1) }
+            .clipShape(shape)
+            .overlay { shape.stroke(edge, lineWidth: 2).clipShape(shape) }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(showNote ? "No cover" : "")
+        .accessibilityHidden(!showNote)
+    }
+}
+
+extension UIImage {
+    /// The cover's main colour, picked like the canvas does (render_matrix.py): an 8-colour median-cut palette
+    /// of an 80×80 copy, ignoring near-black, near-white and grey, scored by area^0.6 × (0.08 + chroma).
+    /// Plus the mean luminance.
+    nonisolated func coverColors() -> CoverColors {
+        let n = 80
+        var px = [UInt8](repeating: 0, count: n * n * 4)
+        guard let cg = cgImage,
+              let ctx = CGContext(data: &px, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { return .none }
+        ctx.interpolationQuality = .high
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: n, height: n))
+        var pixels: [SIMD3<Double>] = []
+        pixels.reserveCapacity(n * n)
+        var lumSum = 0.0
+        for i in stride(from: 0, to: px.count, by: 4) {
+            let p = SIMD3(Double(px[i]), Double(px[i + 1]), Double(px[i + 2])) / 255
+            pixels.append(p)
+            lumSum += 0.299 * p.x + 0.587 * p.y + 0.114 * p.z
+        }
+        // Median cut: keep splitting the most populous box that still varies, along its widest channel.
+        var boxes = [pixels]
+        while boxes.count < 8 {
+            boxes.sort { $0.count > $1.count }
+            var split: (index: Int, channel: Int)?
+            for (i, b) in boxes.enumerated() {
+                let lo = b.reduce(SIMD3(repeating: 1.0)) { pointwiseMin($0, $1) }
+                let hi = b.reduce(SIMD3(repeating: 0.0)) { pointwiseMax($0, $1) }
+                let r = hi - lo
+                if r.max() > 0 { split = (i, r.x >= r.y && r.x >= r.z ? 0 : r.y >= r.z ? 1 : 2); break }
+            }
+            guard let split else { break }
+            let b = boxes.remove(at: split.index).sorted { $0[split.channel] < $1[split.channel] }
+            boxes += [Array(b[..<(b.count / 2)]), Array(b[(b.count / 2)...])]
+        }
+        let total = Double(n * n)
+        var best: (score: Double, h: Double, s: Double)?
+        var biggest: (share: Double, h: Double, s: Double) = (0, 5, 1)
+        for b in boxes where !b.isEmpty {
+            let m = b.reduce(SIMD3(repeating: 0.0), +) / Double(b.count)
+            let mx = m.max(), mn = m.min(), d = mx - mn, l = (mx + mn) / 2
+            let s = d == 0 ? 0 : d / (1 - abs(2 * l - 1))
+            var h = 0.0
+            if d > 0 {
+                h = mx == m.x ? ((m.y - m.z) / d).truncatingRemainder(dividingBy: 6) : mx == m.y ? (m.z - m.x) / d + 2 : (m.x - m.y) / d + 4
+                h = (h * 60 + 360).truncatingRemainder(dividingBy: 360)
+            }
+            let share = Double(b.count) / total
+            if share > biggest.share { biggest = (share, h, s) }
+            guard d > 0.04, l > 0.06, l < 0.94 else { continue }
+            let score = pow(share, 0.6) * (0.08 + d)
+            if score > (best?.score ?? -1) { best = (score, h, s) }
+        }
+        let pick = best.map { ($0.h, $0.s) } ?? (biggest.h, biggest.s)
+        return CoverColors(hue: pick.0.rounded(), saturation: pick.1, meanLuminance: lumSum / total)
+    }
+}
+
+/// The blurred, saturated light-source version of a cover, computed once per URL with Core Image.
+/// A small blurred image scaled up looks the same as blurring the full view live, at a fraction of the cost.
+actor GlowStore {
+    static let shared = GlowStore()
+    private var cache: [String: UIImage] = [:]
+    private let context = CIContext(options: [.cacheIntermediates: false])
+    static let side: CGFloat = 96
+    static let margin: CGFloat = 30
+    /// How much larger than its frame the glow image is drawn: the cover fills the frame, the faded margin spills over.
+    static let bleed = (side + 2 * margin) / side
+
+    // NSCache is thread-safe, so views can read it synchronously without hopping onto the actor.
+    nonisolated(unsafe) private let memo = NSCache<NSString, UIImage>()
+    nonisolated private static func key(_ url: URL, _ brightness: Double) -> String { "\(url.absoluteString)|\(Int(brightness * 100))" }
+    nonisolated func cached(_ url: URL, brightness: Double = 1) -> UIImage? { memo.object(forKey: Self.key(url, brightness) as NSString) }
+
+    /// `brightness` multiplies the colours (CSS brightness()), used to bring a cover's mean to mid-grey.
+    func glow(_ url: URL, brightness: Double = 1) async -> UIImage? {
+        let key = Self.key(url, brightness)
+        if let g = cache[key] { return g }
+        guard let src = await ImageStore.shared.image(url), let cg = src.cgImage else { return nil }
+        let side = Self.side, m = Self.margin
+        var img = CIImage(cgImage: cg)
+        img = img.transformed(by: CGAffineTransform(scaleX: side / img.extent.width, y: side / img.extent.height))
+        img = img.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.8])
+        if brightness != 1 {
+            let k = CGFloat(brightness)
+            img = img.applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: k, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: k, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: k, w: 0)])
+        }
+        // Blur onto transparency (no clamping) so the glow fades out at its edges like a live blur,
+        // instead of ending in a hard line where the cover's square ends.
+        img = img.applyingGaussianBlur(sigma: 10).cropped(to: CGRect(x: -m, y: -m, width: side + 2 * m, height: side + 2 * m))
+        guard let out = context.createCGImage(img, from: img.extent) else { return nil }
+        let g = UIImage(cgImage: out)
+        cache[key] = g
+        memo.setObject(g, forKey: key as NSString)
+        return g
+    }
+}
+
+struct BlurredCover: View {
+    let url: URL?
+    var brightness: Double = 1
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(uiImage: image).resizable().interpolation(.high).scaleEffect(GlowStore.bleed).id(image).transition(.opacity)
+            }
+        }
+        .task(id: "\(url?.absoluteString ?? "")|\(brightness)") {
+            guard let url else { return withAnimation(.easeInOut(duration: 0.9)) { image = nil } }
+            if let c = GlowStore.shared.cached(url, brightness: brightness) { image = c; return }
+            let g = await GlowStore.shared.glow(url, brightness: brightness)
+            withAnimation(.easeInOut(duration: 0.9)) { image = g }
+        }
+    }
+}

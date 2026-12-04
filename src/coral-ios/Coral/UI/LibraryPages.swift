@@ -1,0 +1,908 @@
+import SwiftUI
+
+// Album, artist and discography pages, built from canvas round 17 (R17Album, R17AlbumSimilar,
+// R17AlbumSimilarNone, R17AlbumLight, R17AlbumSimilarLight, R17Artist, R17ArtistScrolled, R17ArtistLight,
+// R17Discography): R13's sleeve and R11's HIG layout on R12's tab bar. Each page lights the accent with its own cover.
+
+// MARK: Album
+
+struct AlbumView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    @Environment(Accent.self) private var accent
+    let id: UUID
+    @State private var detail: AlbumDetail?
+    @State private var error: String?
+    /// nil while loading; empty when Coral hasn't analysed the album (the server answers 404).
+    @State private var similar: [Album]?
+    @State private var favourite: Bool?
+    @State private var y: CGFloat = 0
+    @State private var reload = 0
+
+    var body: some View {
+        let album = detail?.album ?? app.albumsById[id]
+        GeometryReader { geo in
+            let w = geo.size.width
+            let top = geo.safeAreaInsets.top
+            let scrolled = y > w - top - 52
+            ZStack(alignment: .top) {
+                // The glow sits under the art (330) and rides up with the panel (R17AlbumSimilar: -120).
+                Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + top + geo.safeAreaInsets.bottom, glowY: max(-120, 330 - y), page: true)
+                    .ignoresSafeArea()
+                Cover(url: app.api?.url(album?.artworks?.original), radius: 0)
+                    .frame(width: w, height: w)
+                    .clipped()
+                    .overlay(alignment: .top) { ArtScrim() }
+                    // The glass slides over the art; the art darkens as it is covered (R17AlbumSimilar).
+                    .overlay(ArtCover(progress: max(0, y / w)))
+                    .ignoresSafeArea(edges: .top)
+                    .accessibilityLabel(album.map { "Cover of \($0.name) by \($0.artistLine)" } ?? "")
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 0) {
+                        Color.clear.frame(height: w - top)
+                        panel(album)
+                            .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
+                            .background(alignment: .top) { PanelGlass().padding(.bottom, -1200) }
+                    }
+                }
+                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, v in y = v }
+                if scrolled {
+                    PageBar(back: app.backTitle(.album(id)), title: album?.name, frosted: true, menu: { menu(album) })
+                        .transition(.opacity)
+                } else {
+                    HStack {
+                        Button { app.path.removeLast() } label: { OverArtIcon(symbol: "chevron.left") }
+                            .buttonStyle(IconButtonStyle()).accessibilityLabel("Back")
+                        Spacer()
+                        Menu { menu(album) } label: { OverArtIcon(symbol: "ellipsis") }.tint(Theme.fg).accessibilityLabel("More options")
+                    }
+                    .padding(.horizontal, 16).frame(height: 44)
+                }
+            }
+            .animation(.easeOut(duration: 0.18), value: scrolled)
+            .modifier(StatusBarScheme(scheme: scrolled ? nil : .dark))
+        }
+        .overlay(alignment: .bottom) { BottomScrim() }
+        .toolbar(.hidden, for: .navigationBar)
+        .onAppear { accent.lightPage(app.api?.url(album?.artworks?.medium)) }
+        .task(id: reload) {
+            guard let api = app.api else { return }
+            async let recs: [AlbumRecommendation]? = try? await api.get("api/albums/\(id)/recommendations")
+            do { detail = try await api.get("api/albums/\(id)") } catch { self.error = error.localizedDescription }
+            accent.lightPage(api.url(detail?.artworks?.medium))
+            similar = (await recs ?? []).map(\.album).filter { $0.id != id }
+        }
+    }
+
+    private func panel(_ album: Album?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let album {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(album.name).font(.system(size: 26, weight: .semibold)).tracking(-0.52)
+                            .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                        if let a = mainArtist(album) {
+                            Button { app.path.append(.artist(a.id, a.name)) } label: {
+                                Text(album.artistLine).font(.system(size: 16)).foregroundStyle(accent.secondary).multilineTextAlignment(.leading)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        Text(meta(album)).font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 2)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    FavouriteButton(on: favourite ?? album.favorited ?? false, name: album.name) { toggleFavourite($0) }
+                        .padding(.top, -6).padding(.trailing, -10)
+                }
+                PlayShuffle(name: album.name, play: { start(at: 0) }, shuffle: { start(shuffled: true) }).padding(.top, 16)
+            }
+            if let detail {
+                tracks(detail).padding(.top, 16)
+                similarSection.padding(.top, 32)
+            } else if let error {
+                PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20)
+            } else {
+                Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30)
+            }
+        }
+        .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 32)
+    }
+
+    private func tracks(_ d: AlbumDetail) -> some View {
+        let tracks = sorted(d)
+        let discs = Set(tracks.map(\.discNumber)).count > 1
+        return VStack(spacing: 0) {
+            ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
+                if discs, i == 0 || tracks[i - 1].discNumber != t.discNumber {
+                    Text("Disc \(t.discNumber)").font(.system(size: 13, weight: .semibold)).foregroundStyle(accent.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, i == 0 ? 8 : 22).padding(.bottom, 6)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                AlbumTrackRow(track: t, albumArtist: d.album.artistLine) { start(at: i) }
+            }
+        }
+        .overlay(alignment: .top) { Theme.line.frame(height: 1) }
+    }
+
+    @ViewBuilder private var similarSection: some View {
+        if let similar {
+            VStack(alignment: .leading, spacing: 0) {
+                PageSectionHeader(title: "Sonically similar")
+                if similar.isEmpty {
+                    // R17AlbumSimilarNone, same voice as R15MoreLikeThisEmpty.
+                    Text("Coral hasn’t analysed how this album sounds yet. Similar albums show up here once it has.")
+                        .font(.system(size: 15)).lineSpacing(4).foregroundStyle(accent.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.trailing, 16)
+                } else {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 20) {
+                        ForEach(similar) { a in AlbumCard(album: a, tinted: true) }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func menu(_ album: Album?) -> some View {
+        Button { enqueueAll() } label: { Label("Add to queue", systemImage: "text.badge.plus") }.disabled(detail == nil)
+        if let album, let a = mainArtist(album) {
+            Button { app.path.append(.artist(a.id, a.name)) } label: { Label("Go to \(a.name)", systemImage: "person") }
+        }
+    }
+
+    private func mainArtist(_ a: Album) -> ArtistRef? { a.artists.first { $0.role == nil || $0.role == "Main" } ?? a.artists.first }
+
+    private func sorted(_ d: AlbumDetail) -> [Track] {
+        d.tracks.sorted { ($0.discNumber, $0.trackNumber) < ($1.discNumber, $1.trackNumber) }
+    }
+
+    private func meta(_ a: Album) -> String {
+        var parts: [String] = []
+        if let y = a.releaseYear, y > 0 { parts.append(String(y)) }
+        if let d = detail {
+            parts.append(plural(d.tracks.count, "track"))
+            parts.append(longDuration(d.tracks.reduce(0) { $0 + $1.durationInSeconds }))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func start(at i: Int = 0, shuffled: Bool = false) {
+        guard let d = detail, !d.tracks.isEmpty else { return }
+        let tracks = sorted(d)
+        player.shuffle = shuffled
+        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: d.name)
+        app.nowPlayingOpen = true
+    }
+
+    private func enqueueAll() {
+        guard let d = detail else { return }
+        for t in sorted(d) { player.enqueue(t) }
+    }
+
+    private func toggleFavourite(_ on: Bool) {
+        favourite = !on
+        Task {
+            let ok = await app.api?.call("api/favorites/albums/\(id)", method: on ? "DELETE" : "POST") ?? false
+            if !ok { favourite = on }
+        }
+    }
+}
+
+/// R17 track row: 13pt number column, 16pt title as tagged, a 13pt artist line when it differs from the album's, 13pt duration.
+/// 46pt, 56pt with the second line. The playing track shows the equaliser and an accent title.
+private struct AlbumTrackRow: View {
+    @Environment(Player.self) private var player
+    @Environment(Accent.self) private var accent
+    @Environment(AppModel.self) private var app
+    @State private var favourite: Bool?
+    let track: Track
+    let albumArtist: String
+    let action: () -> Void
+
+    var body: some View {
+        let playing = player.current?.track.id == track.id
+        let sub = subtitle
+        HStack(spacing: 4) {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Group {
+                    if playing { EqBars(paused: player.paused) } else { Text("\(track.trackNumber)") }
+                }
+                .font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary)
+                .frame(width: 20, alignment: .trailing)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(track.title).font(.system(size: 16, weight: playing ? .semibold : .regular)).lineLimit(1)
+                        .foregroundStyle(playing ? accent.pageCoral : Theme.fg)
+                    if let sub { Text(sub).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(fmt(Double(track.durationInSeconds))).font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowStyle())
+            // R34TrackMenu: a 44pt ··· in the secondary colour, 4pt after the duration, its dots at the margin.
+            Menu {
+                TrackMenuItems(track: track, favourite: favourite ?? track.favorited ?? false) { favourite = $0 }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(accent.secondary)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .tint(Theme.fg)
+            .padding(.trailing, -10)
+            .accessibilityLabel("More options for \(track.title)")
+        }
+        .frame(height: sub == nil ? 46 : 56)
+        .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+    }
+
+    /// The title stays exactly as tagged ("feat." included); only a track by someone other than the album
+    /// artist gets a second line, with its artists.
+    private var subtitle: String? {
+        track.artistLine != albumArtist ? track.artistLine : nil
+    }
+}
+
+// MARK: Artist
+
+/// R33Artist: name and favourite, Play / Shuffle, the four newest releases, See discography, your most played
+/// songs, then Featured in / Remixer in / Appears in rails.
+struct ArtistView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    @Environment(Accent.self) private var accent
+    let id: UUID
+    let name: String
+    @State private var detail: ArtistDetail?
+    @State private var error: String?
+    @State private var favourite: Bool?
+    @State private var scrolled = false
+    @State private var reload = 0
+    @State private var mostPlayedShown = 5
+
+    var body: some View {
+        let releases = detail?.releases ?? app.artists.first { $0.id == id }?.albums ?? []
+        let mostPlayed = app.mostPlayed(artist: id)
+        GeometryReader { geo in
+            ZStack(alignment: .top) {
+                Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom, glowY: -200, page: true)
+                    .ignoresSafeArea()
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 8) {
+                            Text(name).font(.system(size: 34, weight: .bold)).tracking(-0.68).lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+                            FavouriteButton(on: favourite ?? detail?.favorited ?? false, name: name) { toggleFavourite($0) }
+                                .padding(.trailing, -10)
+                        }
+                        PlayShuffle(name: name, play: { Task { await play(releases, shuffled: false) } },
+                                    shuffle: { Task { await play(releases, shuffled: true) } })
+                            .padding(.top, 17)
+                        if !releases.isEmpty {
+                            PageSectionHeader(title: "Releases").padding(.top, 13)
+                            ForEach(ReleaseGroup.newest(releases).prefix(4)) { a in
+                                ReleaseRow(album: a, subtitle: ReleaseGroup.kindYear(a), art: 64)
+                            }
+                            GlassPill(title: "See discography") { app.path.append(.discography(id, name)) }
+                                .frame(maxWidth: .infinity).padding(.top, 12)
+                        }
+                        if !mostPlayed.isEmpty {
+                            PageSectionHeader(title: "Your most played").padding(.top, 32)
+                            ForEach(Array(mostPlayed.prefix(mostPlayedShown).enumerated()), id: \.element.id) { i, t in
+                                MostPlayedRow(rank: i + 1, track: t) { start(mostPlayed, at: i) }
+                            }
+                            if mostPlayed.count > mostPlayedShown {
+                                GlassPill(title: "Show more") { withAnimation(.easeOut(duration: 0.2)) { mostPlayedShown += 5 } }
+                                    .frame(maxWidth: .infinity).padding(.top, 12)
+                            }
+                        }
+                        if let detail {
+                            ForEach(ReleaseGroup.others(detail), id: \.title) { g in
+                                VStack(alignment: .leading, spacing: 0) {
+                                    PageSectionHeader(title: g.title) { app.path.append(.discography(id, name, filter: g.title)) }
+                                    AlbumRail(albums: g.albums, small: true, margin: 16, tinted: true, subtitle: { a in
+                                        [a.artistLine, yearText(a)].filter { !$0.isEmpty }.joined(separator: " · ")
+                                    })
+                                }
+                                .padding(.top, 32)
+                            }
+                        }
+                        if let error { PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20) }
+                        if releases.isEmpty, detail == nil, error == nil {
+                            Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30)
+                        }
+                    }
+                    .padding(.horizontal, 16).padding(.top, 3).padding(.bottom, 32)
+                }
+                .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 44 } action: { _, v in
+                    withAnimation(.easeOut(duration: 0.18)) { scrolled = v }
+                }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    PageBar(back: app.backTitle(.artist(id, name)), title: scrolled ? name : nil, frosted: scrolled, menu: { menu(releases) })
+                }
+            }
+        }
+        .overlay(alignment: .bottom) { BottomScrim() }
+        .toolbar(.hidden, for: .navigationBar)
+        .onAppear { accent.lightPage(app.api?.url(Self.cover(releases)?.medium)) }
+        .task(id: reload) {
+            do { detail = try await app.api?.get("api/artists/\(id)") } catch { self.error = error.localizedDescription }
+            if let d = detail { accent.lightPage(app.api?.url(Self.cover(d.releases)?.medium)) }
+        }
+    }
+
+    /// The newest release with a cover lights the page, and its discography.
+    static func cover(_ releases: [Album]) -> Artwork? {
+        ReleaseGroup.newest(releases).first { $0.artworks != nil }?.artworks
+    }
+
+    @ViewBuilder private func menu(_ releases: [Album]) -> some View {
+        Button { app.path.append(.discography(id, name)) } label: { Label("Discography", systemImage: "square.grid.2x2") }
+        Button { Task { await play(releases, shuffled: false, enqueue: true) } } label: { Label("Add to queue", systemImage: "text.badge.plus") }
+    }
+
+    private func toggleFavourite(_ on: Bool) {
+        favourite = !on
+        Task {
+            let ok = await app.api?.call("api/favorites/artists/\(id)", method: on ? "DELETE" : "POST") ?? false
+            if !ok { favourite = on }
+        }
+    }
+
+    private func start(_ tracks: [Track], at i: Int) {
+        player.shuffle = false
+        player.play(tracks: tracks, at: i, from: name)
+        app.nowPlayingOpen = true
+    }
+
+    /// Plays everything the artist released, newest first; shuffle mixes all of it.
+    private func play(_ releases: [Album], shuffled: Bool, enqueue: Bool = false) async {
+        guard let api = app.api, !releases.isEmpty else { return }
+        let ordered = ReleaseGroup.newest(releases)
+        let details = await withTaskGroup(of: (Int, AlbumDetail?).self) { g in
+            for (i, a) in ordered.prefix(30).enumerated() { g.addTask { (i, try? await api.get("api/albums/\(a.id)")) } }
+            var out: [(Int, AlbumDetail?)] = []
+            for await r in g { out.append(r) }
+            return out.sorted { $0.0 < $1.0 }.compactMap(\.1)
+        }
+        let tracks = details.flatMap { d in d.tracks.sorted { ($0.discNumber, $0.trackNumber) < ($1.discNumber, $1.trackNumber) } }
+        guard !tracks.isEmpty else { return }
+        if enqueue { return tracks.forEach { player.enqueue($0) } }
+        player.shuffle = shuffled
+        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : 0, from: name)
+        app.nowPlayingOpen = true
+    }
+}
+
+/// R33ArtistScrolled: rank, 44pt art, 16pt title over a 13pt album name, More options.
+private struct MostPlayedRow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    @Environment(Accent.self) private var accent
+    @State private var favourite: Bool?
+    let rank: Int
+    let track: Track
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button(action: action) {
+                HStack(spacing: 12) {
+                    Text("\(rank)").font(.system(size: 15)).monospacedDigit().foregroundStyle(accent.secondary)
+                        .frame(width: 18)
+                    Cover(url: app.api?.url((track.album.artworks ?? app.artwork(track.album.id))?.small), radius: 6).frame(width: 44, height: 44)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(track.title).font(.system(size: 16)).lineLimit(1)
+                        Text(track.album.name).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(height: 60)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(RowStyle())
+            .accessibilityLabel("\(rank). \(track.title), \(track.album.name)")
+            Menu {
+                TrackMenuItems(track: track, favourite: favourite ?? track.favorited ?? false) { favourite = $0 }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(accent.secondary)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .tint(Theme.fg)
+            .padding(.trailing, 4)
+            .accessibilityLabel("More options for \(track.title)")
+        }
+    }
+}
+
+private func yearText(_ a: Album) -> String { a.releaseYear.flatMap { $0 > 0 ? String($0) : nil } ?? "" }
+
+/// The artist's releases split the way R33Artist and R33Discography show them.
+struct ReleaseGroup {
+    let title: String
+    let albums: [Album]
+
+    private static func kindOrder(_ a: Album) -> Int {
+        switch a.type { case "EP", "MiniAlbum": 1; case "Single": 2; default: 0 }
+    }
+
+    /// Newest year first, then albums, EPs, singles, then title (R33Artist).
+    static func newest(_ releases: [Album]) -> [Album] {
+        releases.sorted {
+            let y0 = $0.releaseYear ?? 0, y1 = $1.releaseYear ?? 0
+            if y0 != y1 { return y0 > y1 }
+            if kindOrder($0) != kindOrder($1) { return kindOrder($0) < kindOrder($1) }
+            return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
+    }
+
+    static func own(_ releases: [Album]) -> [ReleaseGroup] {
+        let sorted = newest(releases)
+        return [ReleaseGroup(title: "Albums", albums: sorted.filter { kindOrder($0) == 0 }),
+                ReleaseGroup(title: "EPs", albums: sorted.filter { kindOrder($0) == 1 }),
+                ReleaseGroup(title: "Singles", albums: sorted.filter { kindOrder($0) == 2 })].filter { !$0.albums.isEmpty }
+    }
+
+    static func others(_ d: ArtistDetail) -> [ReleaseGroup] {
+        var seen = Set(d.releases.map(\.id))
+        func fresh(_ a: [Album]) -> [Album] { newest(a).filter { seen.insert($0.id).inserted } }
+        return [ReleaseGroup(title: "Featured in", albums: fresh(d.featuredIn)),
+                ReleaseGroup(title: "Remixer in", albums: fresh(d.remixerIn)),
+                ReleaseGroup(title: "Appears in", albums: fresh(d.inCompilation))].filter { !$0.albums.isEmpty }
+    }
+
+    static func typeLabel(_ a: Album) -> String {
+        switch a.type {
+        case "EP", "MiniAlbum": "EP"
+        case "Single": "Single"
+        case "Compilation": "Compilation"
+        default: "Album"
+        }
+    }
+
+    /// "EP · 2022"
+    static func kindYear(_ a: Album) -> String {
+        [typeLabel(a), yearText(a)].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+// MARK: Discography
+
+/// R33Discography: a list by default; Albums, EPs and Singles sections, newest first. Picking a chip collapses
+/// the chips to ✕ and that chip, and shows its one section.
+struct DiscographyView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    @Environment(\.colorScheme) private var scheme
+    let id: UUID
+    let name: String
+    @State var filter: String
+    @State private var detail: ArtistDetail?
+    @State private var error: String?
+    @State private var oldestFirst = false
+    @State private var reload = 0
+    @State private var scrolled = false
+    /// Grid or list, remembered for the whole app.
+    @AppStorage("libraryLayout") private var layout = "list"
+
+    init(id: UUID, name: String, filter: String = "All") {
+        self.id = id; self.name = name; _filter = State(initialValue: filter)
+    }
+
+    var body: some View {
+        let own = detail.map { ReleaseGroup.own($0.releases) } ?? []
+        let groups = own + (detail.map { ReleaseGroup.others($0) } ?? [])
+        let shown = (filter == "All" ? own : groups.filter { $0.title == filter })
+            .map { g in ReleaseGroup(title: g.title, albums: oldestFirst ? g.albums.reversed() : g.albums) }
+        let isOwn = Set(detail?.releases.map(\.id) ?? [])
+        let subtitle: (Album) -> String = { a in
+            isOwn.contains(a.id) ? ReleaseGroup.kindYear(a) : [a.artistLine, yearText(a)].filter { !$0.isEmpty }.joined(separator: " · ")
+        }
+        GeometryReader { geo in
+            ZStack(alignment: .top) {
+                Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom, glowY: -200, page: true)
+                    .ignoresSafeArea()
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Discography").font(.system(size: 34, weight: .bold)).tracking(-0.68).accessibilityAddTraits(.isHeader)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                if filter == "All" {
+                                    ForEach(groups, id: \.title) { g in chip(g.title) }
+                                } else {
+                                    clearChip
+                                    chip(filter)
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                        }
+                        // The chips keep 44pt hit targets but draw 34pt: take the difference back.
+                        .padding(.horizontal, -16).padding(.top, 12 - 5).padding(.bottom, -5)
+                        ForEach(shown, id: \.title) { g in
+                            VStack(alignment: .leading, spacing: 0) {
+                                PageSectionHeader(title: g.title)
+                                if layout == "grid" {
+                                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 20) {
+                                        ForEach(g.albums) { a in AlbumCard(album: a, subtitle: subtitle(a), tinted: true) }
+                                    }
+                                } else {
+                                    LazyVStack(spacing: 0) {
+                                        ForEach(g.albums) { a in ReleaseRow(album: a, subtitle: subtitle(a), art: 72) }
+                                    }
+                                }
+                            }
+                            .padding(.top, 24)
+                        }
+                        if let error { PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20) }
+                        if detail == nil, error == nil { Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30) }
+                    }
+                    .padding(.horizontal, 16).padding(.top, 3).padding(.bottom, 32)
+                }
+                .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 44 } action: { _, v in
+                    withAnimation(.easeOut(duration: 0.18)) { scrolled = v }
+                }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    PageBar(back: app.backTitle(.discography(id, name, filter: filter)), title: scrolled ? "Discography" : nil, frosted: scrolled, trailing: { controls })
+                }
+            }
+        }
+        .overlay(alignment: .bottom) { BottomScrim() }
+        .toolbar(.hidden, for: .navigationBar)
+        .onAppear { accent.lightPage(app.api?.url(ArtistView.cover(app.artists.first { $0.id == id }?.albums ?? [])?.medium)) }
+        .task(id: reload) {
+            do { detail = try await app.api?.get("api/artists/\(id)") } catch { self.error = error.localizedDescription }
+            if let d = detail { accent.lightPage(app.api?.url(ArtistView.cover(d.releases)?.medium)) }
+        }
+    }
+
+    private func chip(_ title: String) -> some View {
+        let on = filter == title
+        let light = scheme == .light
+        return Button { withAnimation(.easeOut(duration: 0.18)) { filter = title } } label: {
+            Text(title).font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(on ? (light ? Color.white : Theme.onCoral) : Theme.fg)
+                .padding(.horizontal, 14).frame(height: 34)
+                .background(Capsule().fill(on ? AnyShapeStyle(accent.pageCoral) : AnyShapeStyle(PagePill.fill(light))))
+                .overlay(Capsule().strokeBorder(PagePill.sheen(light, hidden: on), lineWidth: 1))
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// R33DiscographyEPs: ✕ goes back to every release.
+    private var clearChip: some View {
+        let light = scheme == .light
+        return Button { withAnimation(.easeOut(duration: 0.18)) { filter = "All" } } label: {
+            Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.fg)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(PagePill.fill(light)))
+                .overlay(Circle().strokeBorder(PagePill.sheen(light), lineWidth: 1))
+                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .padding(.horizontal, -5)
+        .accessibilityLabel("Show all releases")
+    }
+
+    /// Sort, then the grid/list switch in a glass capsule.
+    private var controls: some View {
+        HStack(spacing: 4) {
+            Button { oldestFirst.toggle() } label: {
+                Image(systemName: "arrow.up.arrow.down").font(.system(size: 18, weight: .medium)).frame(width: 44, height: 44)
+            }
+            .buttonStyle(IconButtonStyle())
+            .accessibilityLabel(oldestFirst ? "Sort: oldest first" : "Sort: newest first")
+            HStack(spacing: 2) {
+                segment("square.grid.2x2", "grid", "Grid")
+                segment("layout-list", "list", "List")
+            }
+            .padding(4)
+            .background(LgGlass())
+        }
+    }
+
+    private func segment(_ symbol: String, _ value: String, _ label: String) -> some View {
+        let on = layout == value
+        let light = scheme == .light
+        return Button { layout = value } label: {
+            Group {
+                if symbol == "layout-list" {
+                    Image(symbol).resizable().renderingMode(.template).frame(width: 20, height: 20)
+                } else {
+                    Image(systemName: symbol).font(.system(size: 17, weight: .medium))
+                }
+            }
+            .foregroundStyle(Theme.fg)
+                .frame(width: 44, height: 36)
+                .background(Capsule().fill(on ? AnyShapeStyle(PagePill.fill(light)) : AnyShapeStyle(Color.clear)))
+                .overlay(Capsule().strokeBorder(PagePill.sheen(light, hidden: !on), lineWidth: 1))
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// R33 release row: cover (64pt on the artist page, 72pt in the discography) with the card shadow, 17pt title,
+/// 15pt kind · year, 8pt above and below the cover, no separator.
+private struct ReleaseRow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    let album: Album
+    let subtitle: String
+    let art: CGFloat
+    var body: some View {
+        Button { app.path.append(.album(album.id)) } label: {
+            HStack(spacing: 14) {
+                Cover(url: app.api?.url(album.artworks?.small), radius: 10, cardShadow: true).frame(width: art, height: art)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(album.name).font(.system(size: 17)).lineLimit(1)
+                    Text(subtitle).font(.system(size: 15)).foregroundStyle(accent.secondary).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(height: art + 16)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowStyle())
+        .accessibilityLabel("\(album.name), \(subtitle)")
+    }
+}
+
+/// R33 glass pill (See discography, Show more): 40pt, 15pt semibold.
+private struct GlassPill: View {
+    @Environment(\.colorScheme) private var scheme
+    let title: String
+    let action: () -> Void
+    var body: some View {
+        let light = scheme == .light
+        Button(action: action) {
+            Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.fg)
+                .padding(.horizontal, 20).frame(height: 40)
+                .background(Capsule().fill(PagePill.fill(light)))
+                .overlay(Capsule().strokeBorder(PagePill.sheen(light), lineWidth: 1))
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .padding(.vertical, -2)
+    }
+}
+
+// MARK: Shared pieces
+
+/// R34TrackMenu, one group: Play next, Add to queue, Add to playlist, Download, Add to favourites, Go to the artist.
+/// Play next, Add to playlist and Download wait for their features; the rest are here.
+struct TrackMenuItems: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    let track: Track
+    let favourite: Bool
+    let setFavourite: (Bool) -> Void
+
+    var body: some View {
+        Button { player.enqueue(track) } label: { Label("Add to queue", systemImage: "text.badge.plus") }
+        Button { toggleFavourite() } label: {
+            Label(favourite ? "Remove from favourites" : "Add to favourites", systemImage: favourite ? "heart.slash" : "heart")
+        }
+        if let a = track.artists.first(where: { $0.role == nil || $0.role == "Main" }) ?? track.artists.first {
+            Button { app.nowPlayingOpen = false; app.path.append(.artist(a.id, a.name)) } label: { Label("Go to \(a.name)", systemImage: "person") }
+        }
+    }
+
+    private func toggleFavourite() {
+        let was = favourite
+        setFavourite(!was)
+        Task {
+            let ok = await app.api?.call("api/favorites/tracks/\(track.id)", method: was ? "DELETE" : "POST") ?? false
+            if !ok { setFavourite(was) }
+        }
+    }
+}
+
+/// R11/R17 navigation bar: back button carrying the previous page's title (in the accent), an optional inline
+/// title, and More options or page controls. Frosted with a hairline once content is under it.
+struct PageBar<Trailing: View>: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    @Environment(\.colorScheme) private var scheme
+    let back: String
+    let title: String?
+    let frosted: Bool
+    let trailing: Trailing
+
+    init(back: String, title: String?, frosted: Bool, @ViewBuilder menu: () -> some View) where Trailing == AnyView {
+        self.back = back; self.title = title; self.frosted = frosted
+        let items = menu()
+        trailing = AnyView(Menu { items } label: {
+            Image(systemName: "ellipsis").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44)
+        }
+        .tint(Theme.fg)
+        .accessibilityLabel("More options"))
+    }
+
+    init(back: String, title: String?, frosted: Bool, @ViewBuilder trailing: () -> Trailing) {
+        self.back = back; self.title = title; self.frosted = frosted; self.trailing = trailing()
+    }
+
+    var body: some View {
+        let light = scheme == .light
+        // The inline title takes the room between the back button and the trailing controls (R17AlbumSimilar).
+        HStack(spacing: 0) {
+                Button { if !app.path.isEmpty { app.path.removeLast() } } label: {
+                    HStack(spacing: 0) {
+                        Image(systemName: "chevron.left").font(.system(size: 19, weight: .medium)).frame(width: 30, height: 44)
+                        Text(back).font(.system(size: 17)).lineLimit(1)
+                    }
+                    .foregroundStyle(accent.pageCoral)
+                    .frame(maxWidth: 110, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Back to \(back)")
+                .layoutPriority(1)
+                Text(title ?? "").font(.system(size: 17, weight: .semibold)).lineLimit(1)
+                    .frame(maxWidth: .infinity).padding(.horizontal, 4)
+                    .accessibilityAddTraits(.isHeader).accessibilityHidden(title == nil)
+                trailing.foregroundStyle(Theme.fg)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 44)
+        .frame(maxWidth: .infinity)
+        .background {
+            if frosted {
+                Rectangle().fill(.ultraThinMaterial)
+                    .overlay(light ? Color(UIColor(hex: 0xE3E9EF)).opacity(0.6) : Color(UIColor(hex: 0x0F1318)).opacity(0.55))
+                    .overlay(alignment: .bottom) { (light ? Color(UIColor(hex: 0x111821)).opacity(0.12) : Color.white.opacity(0.14)).frame(height: 0.5) }
+                    .ignoresSafeArea(edges: .top)
+                    .transition(.opacity)
+            }
+        }
+    }
+}
+
+/// Title 2 section header (22/28 bold) with an optional "See all ›".
+struct PageSectionHeader: View {
+    @Environment(Accent.self) private var accent
+    let title: String
+    var seeAll: (() -> Void)? = nil
+    var body: some View {
+        HStack {
+            Text(title).font(.system(size: 22, weight: .bold)).tracking(-0.22).accessibilityAddTraits(.isHeader)
+            Spacer()
+            if let seeAll {
+                Button(action: seeAll) {
+                    HStack(spacing: 2) {
+                        Text("See all")
+                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+                    }
+                    .font(.system(size: 15)).foregroundStyle(accent.secondary)
+                    .frame(minHeight: 44).padding(.leading, 12).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("See all \(title)")
+            }
+        }
+        .frame(height: 28)
+        .padding(.bottom, 12)
+    }
+}
+
+/// R17: Play in the accent, Shuffle in glass; 44pt pills, 17pt semibold.
+struct PlayShuffle: View {
+    @Environment(Accent.self) private var accent
+    @Environment(\.colorScheme) private var scheme
+    let name: String
+    let play: () -> Void
+    let shuffle: () -> Void
+    var body: some View {
+        let light = scheme == .light
+        HStack(spacing: 8) {
+            Button(action: play) {
+                HStack(spacing: 8) { Image(systemName: "play.fill").font(.system(size: 13)); Text("Play") }
+                    .foregroundStyle(light ? Color.white : Theme.onCoral)
+                    .modifier(PagePill())
+                    .background(Capsule().fill(accent.pageCoral).shadow(color: accent.pageCoralGlow, radius: 9, y: 6))
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel("Play \(name)")
+            Button(action: shuffle) {
+                HStack(spacing: 8) { Image(systemName: "shuffle").font(.system(size: 14, weight: .medium)); Text("Shuffle") }
+                    .foregroundStyle(Theme.fg)
+                    .modifier(PagePill())
+                    .background(Capsule().fill(PagePill.fill(light)))
+                    .overlay(Capsule().strokeBorder(PagePill.sheen(light), lineWidth: 1))
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel("Shuffle \(name)")
+        }
+    }
+}
+
+struct PagePill: ViewModifier {
+    func body(content: Content) -> some View {
+        content.font(.system(size: 17, weight: .semibold))
+            .padding(.leading, 16).padding(.trailing, 20).frame(height: 44)
+    }
+    /// R16/R17 glass pill: white .13 on dark, ink .07 on light.
+    static func fill(_ light: Bool) -> Color {
+        light ? Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255).opacity(0.07) : Color.white.opacity(0.13)
+    }
+    /// The lit top edge.
+    static func sheen(_ light: Bool, hidden: Bool = false) -> LinearGradient {
+        LinearGradient(colors: [Color.white.opacity(hidden ? 0 : light ? 0.6 : 0.18), .clear], startPoint: .top, endPoint: .center)
+    }
+}
+
+struct FavouriteButton: View {
+    @Environment(Accent.self) private var accent
+    let on: Bool
+    let name: String
+    let toggle: (Bool) -> Void
+    var body: some View {
+        Button { toggle(on) } label: {
+            Image(systemName: on ? "heart.fill" : "heart").font(.system(size: 15, weight: .medium))
+                .foregroundStyle(on ? accent.pageCoral : Theme.fg).frame(width: 44, height: 44)
+        }
+        .buttonStyle(IconButtonStyle())
+        .accessibilityLabel(on ? "Remove \(name) from favourites" : "Add \(name) to favourites")
+    }
+}
+
+/// R8 scrim over the top of full-bleed art: 170pt, rgba(8,10,14) at .66 / .46 / .18 / 0.
+struct ArtScrim: View {
+    var body: some View {
+        let c = Color(red: 8 / 255, green: 10 / 255, blue: 14 / 255)
+        LinearGradient(stops: [.init(color: c.opacity(0.66), location: 0), .init(color: c.opacity(0.46), location: 0.32),
+                               .init(color: c.opacity(0.18), location: 0.66), .init(color: c.opacity(0), location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+            .frame(height: 170)
+            .allowsHitTesting(false)
+    }
+}
+
+/// R12HubTabBar: content fades into the ground behind the mini player and tab bar.
+struct BottomScrim: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let g = scheme == .light ? Color(UIColor(hex: 0xE3E9EF)) : Color(UIColor(hex: 0x0F1318))
+        LinearGradient(stops: [.init(color: g.opacity(0), location: 0), .init(color: g.opacity(0.7), location: 0.55),
+                               .init(color: g.opacity(0.9), location: 1)], startPoint: .top, endPoint: .bottom)
+            .frame(height: 190)
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// R17PageError: the server's message and a Try again pill (R16HomeLoadError's pattern).
+struct PageError: View {
+    @Environment(Accent.self) private var accent
+    let message: String
+    let retry: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(message).font(.system(size: 15)).lineSpacing(2).foregroundStyle(accent.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            PillButton(title: "Try again", action: retry)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// The art as the panel covers it: darkened in dark mode (R17AlbumSimilar, brightness .15), faded into the
+/// ground in light mode (R17AlbumSimilarLight, opacity .25).
+struct ArtCover: View {
+    @Environment(\.colorScheme) private var scheme
+    let progress: CGFloat
+    var body: some View {
+        Group {
+            if scheme == .light {
+                ZStack { Color.black.opacity(0.1 * min(1, progress * 4)); Theme.ground.opacity(min(0.75, progress)) }
+            } else {
+                Color.black.opacity(min(0.85, progress))
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}

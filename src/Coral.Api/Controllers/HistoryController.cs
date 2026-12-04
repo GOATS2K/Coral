@@ -42,11 +42,30 @@ public class HistoryController : ControllerBase
         if (playedAt > DateTime.UtcNow + HistoryService.LivePlayWindow)
             return BadRequest(new ApiError("playedAt is in the future"));
 
-        var logged = await _historyService.LogPlay(userId, GetDeviceId(), request.TrackId, playedAt);
+        var logged = await _historyService.LogPlay(userId, GetDeviceId(), request.TrackId, playedAt, request.PlaylistId);
         if (!logged)
             return NotFound(new ApiError($"Track {request.TrackId} not found"));
 
         return NoContent();
+    }
+
+    [HttpGet]
+    [Route("recent")]
+    [EndpointSummary("What the current user played recently: albums and playlists, newest first.")]
+    [EndpointDescription(
+        "One entry per playlist the user played from (plays logged with a playlistId) and one per album for every "
+        + "other play, each dated by its newest play. limit is 1-100.")]
+    [ProducesResponseType<List<RecentlyPlayedDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<List<RecentlyPlayedDto>>> RecentlyPlayed([FromQuery] int limit = 50)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized(new ApiError("Invalid user claims"));
+        if (limit is < 1 or > 100)
+            return BadRequest(new ApiError("limit must be between 1 and 100"));
+
+        return Ok(await _historyService.GetRecentlyPlayed(userId, limit));
     }
 
     [HttpGet]

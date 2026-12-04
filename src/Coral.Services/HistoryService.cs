@@ -17,7 +17,13 @@ public interface IHistoryService
     /// Records that a user played a track. Returns false if the track does not exist.
     /// Plays that started recently also raise the track playback event (Last.fm scrobbling).
     /// </summary>
-    Task<bool> LogPlay(Guid userId, Guid? deviceId, Guid trackId, DateTime? playedAtUtc = null);
+    Task<bool> LogPlay(Guid userId, Guid? deviceId, Guid trackId, DateTime? playedAtUtc = null, Guid? playlistId = null);
+
+    /// <summary>
+    /// What the user played recently, newest first: one entry per playlist played from, and one per album for
+    /// every other play, each dated by its newest play.
+    /// </summary>
+    Task<List<RecentlyPlayedDto>> GetRecentlyPlayed(Guid userId, int limit);
 
     /// <summary>
     /// Albums the user has not played yet, ranked by how similar they sound to what the user
@@ -81,10 +87,15 @@ public class HistoryService : IHistoryService
         _favoritedMappingHelper = favoritedMappingHelper;
     }
 
-    public async Task<bool> LogPlay(Guid userId, Guid? deviceId, Guid trackId, DateTime? playedAtUtc = null)
+    public async Task<bool> LogPlay(Guid userId, Guid? deviceId, Guid trackId, DateTime? playedAtUtc = null, Guid? playlistId = null)
     {
         if (!await _context.Tracks.AnyAsync(t => t.Id == trackId))
             return false;
+
+        // Only the user's own playlists and the shared Liked Songs; anything else is dropped, not refused
+        if (playlistId != null && !await _context.Playlists.AnyAsync(p =>
+                p.Id == playlistId && (p.UserId == userId || p.UserId == null)))
+            playlistId = null;
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         var playedAt = playedAtUtc ?? now;
@@ -95,6 +106,7 @@ public class HistoryService : IHistoryService
             TrackId = trackId,
             DeviceId = deviceId,
             PlayedAt = playedAt,
+            PlaylistId = playlistId,
         });
         await _context.SaveChangesAsync();
 
@@ -269,4 +281,78 @@ public class HistoryService : IHistoryService
     }
 
     public static string AlbumRecommendationsCacheKey(Guid albumId) => $"album_recs:{albumId}";
+
+    private record RecentEntry(Guid? PlaylistId, Guid? AlbumId, DateTime LastPlayedAt);
+
+    public async Task<List<RecentlyPlayedDto>> GetRecentlyPlayed(Guid userId, int limit)
+    {
+        // A play from a playlist counts for the playlist; any other play for the track's album
+        var grouped = await _context.TrackPlays
+            .Where(p => p.UserId == userId)
+            .Select(p => new
+            {
+                p.PlaylistId,
+                AlbumId = p.PlaylistId == null ? (Guid?)p.Track.AlbumId : null,
+                p.PlayedAt,
+            })
+            .GroupBy(p => new { p.PlaylistId, p.AlbumId })
+            .Select(g => new { g.Key.PlaylistId, g.Key.AlbumId, LastPlayedAt = g.Max(p => p.PlayedAt) })
+            .OrderByDescending(e => e.LastPlayedAt)
+            .Take(limit)
+            .ToListAsync();
+        var entries = grouped.Select(e => new RecentEntry(e.PlaylistId, e.AlbumId, e.LastPlayedAt)).ToList();
+
+        var albumIds = entries.Where(e => e.AlbumId != null).Select(e => e.AlbumId!.Value).ToList();
+        var albums = await _context.Albums
+            .Where(a => albumIds.Contains(a.Id))
+            .Select(a => new
+            {
+                a.Id,
+                a.Name,
+                Artists = a.ArtistLinks
+                    .Where(l => l.ArtistWithRole.Role == ArtistRole.Main)
+                    .OrderBy(l => l.AppearanceOrder)
+                    .Select(l => l.ArtistWithRole.Artist.Name)
+                    .ToList(),
+            })
+            .ToDictionaryAsync(a => a.Id);
+        var albumArtworks = await PlaylistArtwork.ByAlbum(_context, _mapper, albumIds);
+
+        var playlistIds = entries.Where(e => e.PlaylistId != null).Select(e => e.PlaylistId!.Value).ToList();
+        var playlistNames = await _context.Playlists
+            .Where(p => playlistIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, p => p.Name);
+        var mosaics = await PlaylistArtwork.Mosaics(_context, _mapper, playlistIds);
+
+        var recent = new List<RecentlyPlayedDto>();
+        foreach (var entry in entries)
+        {
+            if (entry.PlaylistId is { } playlistId && playlistNames.TryGetValue(playlistId, out var playlistName))
+            {
+                recent.Add(new RecentlyPlayedDto
+                {
+                    Kind = RecentlyPlayedKind.Playlist,
+                    Id = playlistId,
+                    Name = playlistName,
+                    Subtitle = "Playlist",
+                    Artworks = mosaics.GetValueOrDefault(playlistId, []),
+                    LastPlayedAt = entry.LastPlayedAt,
+                });
+            }
+            else if (entry.AlbumId is { } albumId && albums.TryGetValue(albumId, out var album))
+            {
+                recent.Add(new RecentlyPlayedDto
+                {
+                    Kind = RecentlyPlayedKind.Album,
+                    Id = albumId,
+                    Name = album.Name,
+                    Subtitle = string.Join(", ", album.Artists),
+                    Artworks = albumArtworks.TryGetValue(albumId, out var artwork) ? [artwork] : [],
+                    LastPlayedAt = entry.LastPlayedAt,
+                });
+            }
+        }
+
+        return recent;
+    }
 }

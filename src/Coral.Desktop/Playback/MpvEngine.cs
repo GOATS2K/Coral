@@ -42,12 +42,13 @@ public sealed unsafe class MpvEngine : IAudioEngine
         // No user config and no scripts: an audio engine needs none of mpv's Lua/JS extras, and loading LuaJIT
         // inside the .NET process can crash mpv_initialize (seen in the test host).
         Option("config", "no");
-        Option("load-scripts", "no");
-        Option("ytdl", "no");
-        Option("osc", "no");
+        // These exist only in mpv builds with Lua/JS scripting (Homebrew's); Coral's own audio-only build has none.
+        ScriptingOption("load-scripts", "no");
+        ScriptingOption("ytdl", "no");
+        ScriptingOption("osc", "no");
         Option("input-terminal", "no");
         foreach (var builtin in new[] { "auto-profiles", "console", "stats-overlay", "select", "commands", "positioning" })
-            Option($"load-{builtin}", "no");
+            ScriptingOption($"load-{builtin}", "no");
         if (Environment.GetEnvironmentVariable("CORAL_MPV_AO") is { Length: > 0 } ao) Option("ao", ao);
         Check(LibMpv.RequestLogMessages(_ctx, Environment.GetEnvironmentVariable("CORAL_MPV_LOG") ?? "warn"), "log");
         Check(LibMpv.Initialize(_ctx), "initialize");
@@ -64,6 +65,15 @@ public sealed unsafe class MpvEngine : IAudioEngine
     }
 
     private void Option(string name, string value) => Check(LibMpv.SetOptionString(_ctx, name, value), $"option {name}");
+
+    /// <summary>MPV_ERROR_OPTION_NOT_FOUND: the build doesn't have the feature, so there's nothing to turn off.</summary>
+    private const int OptionNotFound = -5;
+
+    private void ScriptingOption(string name, string value)
+    {
+        var status = LibMpv.SetOptionString(_ctx, name, value);
+        if (status != OptionNotFound) Check(status, $"option {name}");
+    }
 
     private static void Check(int status, string what)
     {

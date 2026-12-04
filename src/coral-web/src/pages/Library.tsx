@@ -110,7 +110,8 @@ function dayGroup(when: Date, now: Date) {
   const weekStart = start - ((now.getDay() + 6) % 7) * day
   if (t >= weekStart) return 'Earlier this week'
   if (t >= new Date(now.getFullYear(), now.getMonth(), 1).getTime()) return 'Earlier this month'
-  return 'Older'
+  // Then one group per month: "November", or "November 2025" when it isn't this year (W3 rulings).
+  return when.toLocaleDateString('en-GB', when.getFullYear() === now.getFullYear() ? { month: 'long' } : { month: 'long', year: 'numeric' })
 }
 
 export function Recent() {

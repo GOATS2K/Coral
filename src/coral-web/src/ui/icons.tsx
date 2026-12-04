@@ -17,6 +17,7 @@ type P = { size?: number }
 
 export const Back = (p: P) => <Stroke {...p}><path d="M15 6l-6 6 6 6" /></Stroke>
 export const Forward = (p: P) => <Stroke {...p}><path d="M9 6l6 6-6 6" /></Stroke>
+export const Down = (p: P) => <Stroke {...p}><path d="M6 9l6 6 6-6" /></Stroke>
 export const Chevron = (p: P) => <Stroke {...p}><path d="M9 6l6 6-6 6" /></Stroke>
 export const Pause = (p: P) => <Fill {...p}><rect x="6" y="4.5" width="4" height="15" rx="1.3" /><rect x="14" y="4.5" width="4" height="15" rx="1.3" /></Fill>
 export const Play = (p: P) => <Fill {...p}><path d="M8 5.6a1 1 0 0 1 1.5-.9l10 6.4a1 1 0 0 1 0 1.8l-10 6.4A1 1 0 0 1 8 18.4z" /></Fill>

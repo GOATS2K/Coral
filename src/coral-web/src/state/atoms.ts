@@ -1,0 +1,78 @@
+import { atom } from 'jotai'
+import { atomWithStorage } from 'jotai/utils'
+import type { SimpleAlbum, Track, User } from '../api/client'
+
+// MARK: session and appearance
+
+export const userAtom = atom<User | null | undefined>(undefined) // undefined: still checking
+export const themeAtom = atomWithStorage<'system' | 'dark' | 'light'>('coral.theme', 'system')
+export const systemDarkAtom = atom(true)
+export const isLightAtom = atom((get) => {
+  const t = get(themeAtom)
+  return t === 'light' || (t === 'system' && !get(systemDarkAtom))
+})
+
+/** Every album with its artwork, loaded once: tracks carry only their album's id, so rows look covers up here. */
+export const albumsAtom = atom<Map<string, SimpleAlbum>>(new Map())
+
+// MARK: player
+
+export interface QueueItem {
+  /** Unique per queue entry, so the same track can be queued twice. */
+  key: string
+  track: Track
+  /** Added by autoplay (More like this), not by the user. */
+  auto?: boolean
+  /** The playlist it was queued from, for play logging. */
+  playlistId?: string | null
+}
+
+/** Where the queue was started from: that page shows Pause on its accent pill while playing (iOS rule). */
+export interface PlaybackContext {
+  kind: 'album' | 'playlist' | 'artist' | 'search' | 'tracks' | 'favourites' | 'discography'
+  id: string
+}
+
+export const queueAtom = atom<QueueItem[]>([])
+export const indexAtom = atom(-1)
+/** A track from More like this plays without joining the queue; when it ends the queue carries on. */
+export const interludeAtom = atom<QueueItem | null>(null)
+export const contextAtom = atom<PlaybackContext | null>(null)
+
+export const currentAtom = atom<QueueItem | null>((get) => get(interludeAtom) ?? get(queueAtom)[get(indexAtom)] ?? null)
+
+export const pausedAtom = atom(true)
+export const bufferingAtom = atom(false)
+export const positionAtom = atom(0)
+export const durationAtom = atom(0)
+export const playerErrorAtom = atom<string | null>(null)
+/** The playing track can't be played: its artist line says so, and the player skips it after 2 seconds (Round W6). */
+export const cantPlayAtom = atom(false)
+
+export const shuffleAtom = atomWithStorage('coral.shuffle', false)
+export const repeatAtom = atomWithStorage<'off' | 'all' | 'one'>('coral.repeat', 'off')
+export const volumeAtom = atomWithStorage('coral.volume', 0.8)
+export const autoplayAtom = atomWithStorage('coral.autoplay', true)
+
+export const nowPlayingOpenAtom = atomWithStorage('coral.nowPlayingOpen', false)
+
+/** More like this for the playing track. */
+export const moreLikeThisAtom = atom<Track[]>([])
+/** The track More like this was last loaded for: with no tracks, that one hasn't been analysed yet. */
+export const moreLikeThisForAtom = atom<string | null>(null)
+
+/** The sidebar's playlists. */
+export const playlistsAtom = atom<import('../api/client').PlaylistSummary[]>([])
+
+/** Library page settings (sort order, grid or list), kept per page. */
+export type View = 'grid' | 'list'
+export const albumsViewAtom = atomWithStorage<View>('coral.albums.view', 'grid')
+export const albumsSortAtom = atomWithStorage('coral.albums.sort', 'added')
+export const discographyViewAtom = atomWithStorage<View>('coral.discography.view', 'grid')
+export const discographySortAtom = atomWithStorage('coral.discography.sort', 'newest')
+export const artistsSortAtom = atomWithStorage('coral.artists.sort', 'name')
+export const tracksSortAtom = atomWithStorage('coral.tracks.sort', 'title')
+export const playlistsSortAtom = atomWithStorage('coral.playlists.sort', 'changed')
+/** One streaming quality on big screens (Round W5): original, or AAC at a bitrate for lossless sources. */
+export type StreamQuality = 'original' | '320' | '256' | '192' | '128'
+export const streamQualityAtom = atomWithStorage<StreamQuality>('coral.streamQuality', 'original')

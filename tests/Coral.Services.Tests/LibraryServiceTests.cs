@@ -70,5 +70,69 @@ namespace Coral.Services.Tests
             // assert
             Assert.NotNull(artwork);
         }
-    }
+    
+
+        private async Task<Coral.Database.Models.Track> AddRelease(string albumName, string title, Coral.Database.Models.Artist artist)
+        {
+            var source = TestDatabase.Believe;
+            var track = new Coral.Database.Models.Track
+            {
+                Title = title,
+                Album = new Coral.Database.Models.Album { Name = albumName, CreatedAt = DateTime.UtcNow },
+                Artists = new List<Coral.Database.Models.ArtistWithRole>
+                {
+                    new() { Artist = artist, Role = Coral.Database.Models.ArtistRole.Main }
+                },
+                DurationInSeconds = 200,
+                CreatedAt = DateTime.UtcNow,
+                AudioFile = new Coral.Database.Models.AudioFile
+                {
+                    FilePath = "",
+                    AudioMetadata = source.AudioFile.AudioMetadata,
+                    Library = source.AudioFile.Library,
+                },
+            };
+            TestDatabase.Context.Tracks.Add(track);
+            await TestDatabase.Context.SaveChangesAsync();
+            return track;
+        }
+
+        [Fact]
+        public async Task GetRecommendationsForTrack_LeavesOutTheSeedsReleaseAndRepeatsOfTheSameSong()
+        {
+            // arrange: the seed is Believe (Tatora), on the single "Believe / Blank Pages"
+            var seed = TestDatabase.Believe;
+            var believeOnAlbum = await AddRelease("Tatora LP", "believe", TestDatabase.Tatora);
+            var souljahOnCompilation = await AddRelease("Compilation", "LIL SOULJAH (feat. Slay)", TestDatabase.Lenzman);
+            var differentArtistSameTitle = await AddRelease("Covers", "Believe", TestDatabase.Satl);
+
+            var embeddings = Substitute.For<IEmbeddingService>();
+            embeddings.GetSimilarTracksAsync(seed.Id, Arg.Any<int>(), Arg.Any<double>()).Returns(new List<(Guid, double)>
+            {
+                (seed.Id, 0.0),
+                (TestDatabase.BlankPages.Id, 0.01),       // same release as the seed
+                (believeOnAlbum.Id, 0.02),                // the seed's song on another release
+                (TestDatabase.LilSouljah.Id, 0.03),
+                (souljahOnCompilation.Id, 0.04),          // the same song again
+                (differentArtistSameTitle.Id, 0.05),      // a different song with the same title
+                (TestDatabase.Zusterliefde.Id, 0.06),
+            });
+            var service = new LibraryService(
+                TestDatabase.Context,
+                TestDatabase.Mapper,
+                new ScanChannel(),
+                Substitute.For<ILogger<LibraryService>>(),
+                embeddings,
+                Substitute.For<IArtworkMappingHelper>(),
+                Substitute.For<IFavoritedMappingHelper>());
+
+            // act
+            var recommendations = await service.GetRecommendationsForTrack(seed.Id);
+
+            // assert
+            Assert.Equal(
+                new[] { TestDatabase.LilSouljah.Id, differentArtistSameTitle.Id, TestDatabase.Zusterliefde.Id },
+                recommendations.Select(t => t.Id));
+        }
+}
 }

@@ -17,7 +17,8 @@ public sealed class BulkInsertContext : IAsyncDisposable
     private readonly BulkInsertOptions _options;
     private readonly ILogger? _logger;
     private readonly Dictionary<Type, object> _entityCaches = new();
-    private readonly HashSet<RelationshipRegistration> _relationships = new();
+    // Each relationship once, with the extra join-table values of its first registration (null when none)
+    private readonly Dictionary<RelationshipRegistration, IReadOnlyDictionary<string, object>?> _relationships = new();
 
     // Metadata caches for performance
     private readonly Dictionary<(Type, Type), JunctionTableInfo> _junctionTableCache = new();
@@ -152,7 +153,10 @@ public sealed class BulkInsertContext : IAsyncDisposable
     /// Registers a many-to-many relationship between two entities.
     /// Junction table info is resolved automatically from EF Core metadata.
     /// </summary>
-    public void RegisterRelationship<TLeft, TRight>(TLeft left, TRight right)
+    public void RegisterRelationship<TLeft, TRight>(
+        TLeft left,
+        TRight right,
+        IReadOnlyDictionary<string, object>? joinValues = null)
         where TLeft : Database.Models.BaseTable
         where TRight : Database.Models.BaseTable
     {
@@ -175,8 +179,15 @@ public sealed class BulkInsertContext : IAsyncDisposable
         var leftKey = GetPrimaryKey(left);
         var rightKey = GetPrimaryKey(right);
 
-        // Store relationship for bulk insert (HashSet automatically deduplicates)
-        _relationships.Add(new RelationshipRegistration(junctionInfo, leftKey, rightKey));
+        foreach (var property in joinValues?.Keys ?? Enumerable.Empty<string>())
+        {
+            if (!junctionInfo.ColumnNames.ContainsKey(property))
+                throw new InvalidOperationException(
+                    $"Junction table {junctionInfo.TableName} has no property {property}");
+        }
+
+        // Store relationship for bulk insert; the first registration of a pair wins
+        _relationships.TryAdd(new RelationshipRegistration(junctionInfo, leftKey, rightKey), joinValues);
     }
 
     private JunctionTableInfo ResolveJunctionTable<TLeft, TRight>()
@@ -238,7 +249,9 @@ public sealed class BulkInsertContext : IAsyncDisposable
             LeftColumnName: leftColumnName!,
             RightColumnName: rightColumnName!,
             LeftType: typeof(TLeft),
-            RightType: typeof(TRight)
+            RightType: typeof(TRight),
+            ColumnNames: joinEntityType.GetProperties()
+                .ToDictionary(p => p.Name, p => p.GetColumnName())
         );
 
         // Cache for future lookups
@@ -580,15 +593,19 @@ public sealed class BulkInsertContext : IAsyncDisposable
         if (_relationships.Count == 0)
             return;
 
+        // One insert per junction table and set of extra columns
         var groupedRelationships = _relationships
-            .GroupBy(r => r.JunctionInfo, new JunctionTableInfoComparer())
+            .GroupBy(r => new JunctionGroupKey(
+                r.Key.JunctionInfo.TableName,
+                string.Join("\n", (r.Value?.Keys ?? Enumerable.Empty<string>()).Order())))
             .ToList();
 
         foreach (var group in groupedRelationships)
         {
-            var junctionInfo = group.Key;
+            var junctionInfo = group.First().Key.JunctionInfo;
+            var valueColumns = (group.First().Value?.Keys ?? Enumerable.Empty<string>()).Order().ToList();
             var records = group
-                .Select(r => (Left: r.LeftKey, Right: r.RightKey))
+                .Select(r => new JunctionRecord(r.Key.LeftKey, r.Key.RightKey, r.Value))
                 .ToList();
 
             if (records.Count == 0)
@@ -601,10 +618,11 @@ public sealed class BulkInsertContext : IAsyncDisposable
             var sw = System.Diagnostics.Stopwatch.StartNew();
 
             // SQLite bulk insert (no provider abstraction)
-            await BulkInsertJunctionRecordsSqliteAsync(junctionInfo, records, ct);
+            await BulkInsertJunctionRecordsSqliteAsync(junctionInfo, valueColumns, records, ct);
 
             var relationshipKey = $"{junctionInfo.LeftType.Name} <-> {junctionInfo.RightType.Name}";
-            stats.RelationshipsInserted[relationshipKey] = records.Count;
+            stats.RelationshipsInserted[relationshipKey] =
+                stats.RelationshipsInserted.GetValueOrDefault(relationshipKey) + records.Count;
 
             _logger?.LogInformation("✓ Inserted {Count:N0} relationships in {Time:F2}s ({Rate:N0} records/sec)",
                 records.Count, sw.Elapsed.TotalSeconds,
@@ -612,15 +630,25 @@ public sealed class BulkInsertContext : IAsyncDisposable
         }
     }
 
+    private record JunctionGroupKey(string TableName, string ValueColumns);
+
+    private record JunctionRecord(Guid Left, Guid Right, IReadOnlyDictionary<string, object>? Values);
+
     private async Task BulkInsertJunctionRecordsSqliteAsync(
         JunctionTableInfo junctionInfo,
-        List<(Guid Left, Guid Right)> records,
+        List<string> valueProperties,
+        List<JunctionRecord> records,
         CancellationToken ct)
     {
         var fullTableName = $"\"{junctionInfo.TableName}\"";
+        var columns = new List<string> { junctionInfo.LeftColumnName, junctionInfo.RightColumnName };
+        columns.AddRange(valueProperties.Select(p => junctionInfo.ColumnNames[p]));
+        var placeholders = new List<string> { "@left", "@right" };
+        placeholders.AddRange(valueProperties.Select((_, i) => $"@v{i}"));
 
         // SQLite uses INSERT OR IGNORE instead of ON CONFLICT DO NOTHING
-        var sql = $"INSERT OR IGNORE INTO {fullTableName} (\"{junctionInfo.LeftColumnName}\", \"{junctionInfo.RightColumnName}\") VALUES (@left, @right)";
+        var sql = $"INSERT OR IGNORE INTO {fullTableName} ({string.Join(", ", columns.Select(c => $"\"{c}\""))}) "
+                  + $"VALUES ({string.Join(", ", placeholders)})";
 
         var connection = _dbContext.Database.GetDbConnection();
         if (connection.State != System.Data.ConnectionState.Open)
@@ -636,6 +664,13 @@ public sealed class BulkInsertContext : IAsyncDisposable
         rightParam.ParameterName = "@right";
         command.Parameters.Add(leftParam);
         command.Parameters.Add(rightParam);
+        var valueParams = valueProperties.Select((_, i) =>
+        {
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = $"@v{i}";
+            command.Parameters.Add(parameter);
+            return parameter;
+        }).ToList();
 
         // Batch in chunks with transactions
         var chunks = records.Chunk(_options.JunctionBatchSize);
@@ -645,10 +680,14 @@ public sealed class BulkInsertContext : IAsyncDisposable
             using var transaction = await connection.BeginTransactionAsync(ct);
             command.Transaction = transaction;
 
-            foreach (var (left, right) in chunk)
+            foreach (var record in chunk)
             {
-                leftParam.Value = left;
-                rightParam.Value = right;
+                leftParam.Value = record.Left;
+                rightParam.Value = record.Right;
+                for (var i = 0; i < valueProperties.Count; i++)
+                {
+                    valueParams[i].Value = record.Values![valueProperties[i]];
+                }
                 await command.ExecuteNonQueryAsync(ct);
             }
 

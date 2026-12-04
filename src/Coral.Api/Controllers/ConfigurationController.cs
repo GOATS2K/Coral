@@ -1,13 +1,19 @@
 using Coral.Configuration;
 using Coral.Configuration.Models;
 using Coral.Dto;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Coral.Api.Controllers;
 
+/// <summary>The server configuration file. Admins only: it holds file paths and server settings.</summary>
 [ApiController]
 [Route("api/[controller]")]
+[Authorize]
+[AdminOnly]
 [Produces("application/json")]
+[ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+[ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
 public class ConfigurationController : ControllerBase
 {
     /// <summary>The server configuration. The JWT secret is never returned: jwt.secret is always empty.</summary>

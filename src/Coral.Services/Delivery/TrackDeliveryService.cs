@@ -174,7 +174,7 @@ public class TrackDeliveryService : ITrackDeliveryService
             throw new ArgumentException("Sync jobs use original delivery.", nameof(options));
         }
 
-        var trackIds = await GetTrackIds(scope, id);
+        var trackIds = await GetTrackIds(userId, scope, id);
         if (trackIds == null)
         {
             return null;
@@ -364,7 +364,7 @@ public class TrackDeliveryService : ITrackDeliveryService
     }
 
     /// <summary>Track ids in listing order, or null when the album, artist, playlist or track doesn't exist.</summary>
-    private async Task<List<Guid>?> GetTrackIds(SyncJobScope scope, Guid id)
+    private async Task<List<Guid>?> GetTrackIds(Guid userId, SyncJobScope scope, Guid id)
     {
         switch (scope)
         {
@@ -396,7 +396,7 @@ public class TrackDeliveryService : ITrackDeliveryService
                     .ToListAsync();
 
             case SyncJobScope.Playlist:
-                if (!await _context.Playlists.AnyAsync(p => p.Id == id))
+                if (!await _context.Playlists.AnyAsync(p => p.Id == id && (p.UserId == null || p.UserId == userId)))
                 {
                     return null;
                 }

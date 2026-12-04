@@ -96,6 +96,46 @@ public class CoralDbContext : DbContext
         modelBuilder.Entity<Models.ArtistWithRole>()
             .HasIndex(a => new { a.ArtistId, a.Role });
 
+        // Playlists belong to a user; deleting the user deletes their playlists
+        modelBuilder.Entity<Models.Playlist>()
+            .HasOne(p => p.User)
+            .WithMany()
+            .HasForeignKey(p => p.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // Membership lookups. Not unique: a track can be in a playlist more than once
+        // (Liked Songs keeps one of each in code)
+        modelBuilder.Entity<Models.PlaylistTrack>()
+            .HasIndex(pt => new { pt.PlaylistId, pt.TrackId });
+
+        // Credits: the many-to-many tables carry each credit's place in the tags (AppearanceOrder).
+        // Table and column names are the ones EF Core gave the original implicit join tables.
+        modelBuilder.Entity<Models.Track>()
+            .HasMany(t => t.Artists)
+            .WithMany(a => a.Tracks)
+            .UsingEntity<Models.TrackArtist>(
+                right => right.HasOne(l => l.ArtistWithRole).WithMany().HasForeignKey(l => l.ArtistsId),
+                left => left.HasOne(l => l.Track).WithMany(t => t.ArtistLinks).HasForeignKey(l => l.TracksId),
+                join =>
+                {
+                    join.ToTable("ArtistWithRoleTrack");
+                    join.HasKey(l => new { l.ArtistsId, l.TracksId });
+                    join.HasIndex(l => l.TracksId);
+                });
+
+        modelBuilder.Entity<Models.Album>()
+            .HasMany(a => a.Artists)
+            .WithMany(a => a.Albums)
+            .UsingEntity<Models.AlbumArtist>(
+                right => right.HasOne(l => l.ArtistWithRole).WithMany().HasForeignKey(l => l.ArtistsId),
+                left => left.HasOne(l => l.Album).WithMany(a => a.ArtistLinks).HasForeignKey(l => l.AlbumsId),
+                join =>
+                {
+                    join.ToTable("AlbumArtistWithRole");
+                    join.HasKey(l => new { l.AlbumsId, l.ArtistsId });
+                    join.HasIndex(l => l.ArtistsId);
+                });
+
         // Auth: Unique indexes
         modelBuilder.Entity<User>()
             .HasIndex(u => u.Username)

@@ -1,0 +1,187 @@
+# Canvas boards the user has approved for implementation.
+# Canvas: https://claude.ai/artifact/EvGjhxJFf6WxGgWeg8sE98 ("Coral — Metro-inspired iOS player concept")
+# Format: <board path>  <date>  <what was approved>. Only add a line after the user approves the board in conversation.
+R12HubTabBar.dc.html  2026-12-03  approved with "keep swiping": sideways swipe between sections stays on top of the native tab bar
+R13NowPlayingLight.dc.html  2026-12-03  approved
+R13MoreOptions.dc.html  2026-12-03  approved
+R13ScrolledMoreLikeThis.dc.html  2026-12-03  approved
+R13QueueLoadingError.dc.html  2026-12-03  approved with a change (more margin around the disconnection notice: 24pt above, 28pt below), revised board confirmed
+R15NowPlayingPaused.dc.html  2026-12-03  approved
+R15MoreLikeThisEmpty.dc.html  2026-12-03  approved with a change: no "by sound" subtext on section headers (board updated)
+R15HomeSections.dc.html  2026-12-03  approved with a change: no "most played"/"by sound" header subtext (board updated)
+R15HomeFirstRun.dc.html  2026-12-03  approved with a change: no header subtext (board updated)
+R15HubLight.dc.html  2026-12-03  approved with a change: no "from your library" header subtext (board updated)
+# 2026-12-03: the user asked to drop the grey section-header subtext everywhere ("by sound", "from your library"); R12HubTabBar and R13ScrolledMoreLikeThis were edited to match, their approvals stand with that change.
+R16PullSearchPulling.dc.html  2026-12-03  approved
+R16PullSearchArmed.dc.html  2026-12-03  approved
+R16PullSearchArmedLight.dc.html  2026-12-03  approved
+R16CantPlay.dc.html  2026-12-03  approved
+R16CantPlayLight.dc.html  2026-12-03  approved
+R16NoCover.dc.html  2026-12-03  approved
+R16NoCoverLight.dc.html  2026-12-03  approved
+R16NewToYouNone.dc.html  2026-12-03  approved
+R16HomeLoading.dc.html  2026-12-03  approved
+R16HomeLoadError.dc.html  2026-12-03  approved
+# 2026-12-03: sign in. The user said "Build the other session's sign in page and use the new logo." (R18Login boards), then, asked whether to
+# publish and approve the round 20 sign-in states together with R18Login and to raise the disabled Sign in text to 58%, answered "Yes to both."
+R18Login.dc.html  2026-12-03  approved with a change: disabled "Sign in" text at 58% opacity (was 50%, 4.3:1), board updated
+R18LoginTyping.dc.html  2026-12-03  approved
+R18LoginSigningIn.dc.html  2026-12-03  approved
+R18LoginError.dc.html  2026-12-03  approved
+R20LoginWrongPassword.dc.html  2026-12-03  approved, copy chosen by the user: "Username or password is incorrect"
+R20LoginBadAddress.dc.html  2026-12-03  approved, copy chosen by the user: "Please enter a valid server address"
+R20LoginNeedsSetup.dc.html  2026-12-03  approved, copy from the user's wording: "This server hasn’t been set up yet. Use Coral’s web UI to complete setup."
+R20LoginOtherError.dc.html  2026-12-03  approved, copy from the user's wording: "Something went wrong signing you in. Check your server logs for details."
+R20LoginPasswordShown.dc.html  2026-12-03  approved
+# 2026-12-03: round 17. Asked "Round Play button or the pills? … Do you approve the rest of round 17?", the user answered "Yes, pills and the rest of round 17 looks great." R17AlbumRoundPlay (round 56pt Play) was the rejected option; the artist page keeps its pills too.
+R17Album.dc.html  2026-12-03  approved (track titles exactly as tagged, no "with" line, at the user's request)
+R17AlbumSimilar.dc.html  2026-12-03  approved
+R17AlbumSimilarNone.dc.html  2026-12-03  approved
+R17AlbumLight.dc.html  2026-12-03  approved
+R17AlbumSimilarLight.dc.html  2026-12-03  approved
+R17AlbumPlaying.dc.html  2026-12-03  approved (track titles exactly as tagged, no "with" line, at the user's request)
+R17AlbumMenu.dc.html  2026-12-03  approved
+R17PageLoading.dc.html  2026-12-03  approved
+R17PageError.dc.html  2026-12-03  approved
+R17Artist.dc.html  2026-12-03  approved
+R17ArtistScrolled.dc.html  2026-12-03  approved
+R17ArtistLight.dc.html  2026-12-03  approved
+R17Discography.dc.html  2026-12-03  approved
+R17DiscographyScrolled.dc.html  2026-12-03  approved
+R17DiscographyList.dc.html  2026-12-03  approved
+R17DiscographyLight.dc.html  2026-12-03  approved
+
+# 2026-12-04: the user said "All final items have been approved in the design session so you may work on all of them. Approval is only needed when you're designing ad-hoc."
+# Every board on the canvas's Final page (version 1796340598-4aa6) is approved. The R17 artist and discography boards above are superseded by R33 (now on Explorations).
+R27HomeEmpty.dc.html  2026-12-04  approved (Final page)
+R27HomeScanning.dc.html  2026-12-04  approved (Final page)
+R27HomeEmptyUser.dc.html  2026-12-04  approved (Final page)
+R31MiniPlaying.dc.html  2026-12-04  approved (Final page)
+R31MiniPaused.dc.html  2026-12-04  approved (Final page)
+R31MiniLoading.dc.html  2026-12-04  approved (Final page)
+R31MiniCantPlay.dc.html  2026-12-04  approved (Final page)
+R31MiniPlayingLight.dc.html  2026-12-04  approved (Final page)
+R31MiniPausedLight.dc.html  2026-12-04  approved (Final page)
+R32Artists.dc.html  2026-12-04  approved (Final page)
+R32Albums.dc.html  2026-12-04  approved (Final page)
+R32AlbumsList.dc.html  2026-12-04  approved (Final page)
+R32AlbumsSort.dc.html  2026-12-04  approved (Final page)
+R32ArtistsLight.dc.html  2026-12-04  approved (Final page)
+R32AlbumsLight.dc.html  2026-12-04  approved (Final page)
+R32AlbumsListLight.dc.html  2026-12-04  approved (Final page)
+R33Artist.dc.html  2026-12-04  approved (Final page)
+R33ArtistScrolled.dc.html  2026-12-04  approved (Final page)
+R33ArtistLight.dc.html  2026-12-04  approved (Final page)
+R33Discography.dc.html  2026-12-04  approved (Final page)
+R33DiscographyEPs.dc.html  2026-12-04  approved (Final page)
+R33DiscographyGrid.dc.html  2026-12-04  approved (Final page)
+R33DiscographyLight.dc.html  2026-12-04  approved (Final page)
+R23AlbumMenuPlayNext.dc.html  2026-12-04  approved (Final page)
+R23NowPlayingModes.dc.html  2026-12-04  approved (Final page)
+R23Queue.dc.html  2026-12-04  approved (Final page)
+R23QueueSwipe.dc.html  2026-12-04  approved (Final page)
+R23PlayingNextAdded.dc.html  2026-12-04  approved (Final page)
+R26Playlists.dc.html  2026-12-04  approved (Final page)
+R19PlaylistsEdit.dc.html  2026-12-04  approved (Final page)
+R19Playlist.dc.html  2026-12-04  approved (Final page)
+R19PlaylistSwipe.dc.html  2026-12-04  approved (Final page)
+R19PlaylistEdit.dc.html  2026-12-04  approved (Final page)
+R19PlaylistRecs.dc.html  2026-12-04  approved (Final page)
+R19AddToPlaylist.dc.html  2026-12-04  approved (Final page)
+R19NewPlaylist.dc.html  2026-12-04  approved (Final page)
+R29PlaylistsLight.dc.html  2026-12-04  approved (Final page)
+R29PlaylistLight.dc.html  2026-12-04  approved (Final page)
+R26Favourites.dc.html  2026-12-04  approved (Final page)
+R26RecentlyPlayed.dc.html  2026-12-04  approved (Final page)
+R26RecentlyAdded.dc.html  2026-12-04  approved (Final page)
+R26Songs.dc.html  2026-12-04  approved (Final page)
+R28SearchRecent.dc.html  2026-12-04  approved (Final page)
+R28SearchResults.dc.html  2026-12-04  approved (Final page)
+R28SearchNothing.dc.html  2026-12-04  approved (Final page)
+R20Settings.dc.html  2026-12-04  approved (Final page)
+R20SettingsListener.dc.html  2026-12-04  approved (Final page)
+R27Account.dc.html  2026-12-04  approved (Final page)
+R27ChangePassword.dc.html  2026-12-04  approved (Final page)
+R20Sessions.dc.html  2026-12-04  approved (Final page)
+R20SessionsSignOutAll.dc.html  2026-12-04  approved (Final page)
+R27LastFm.dc.html  2026-12-04  approved (Final page)
+R27LastFmConnected.dc.html  2026-12-04  approved (Final page)
+R20Users.dc.html  2026-12-04  approved (Final page)
+R20AddUser.dc.html  2026-12-04  approved (Final page)
+R20MusicFolders.dc.html  2026-12-04  approved (Final page)
+R20SoundAnalysis.dc.html  2026-12-04  approved (Final page)
+R20Appearance.dc.html  2026-12-04  approved (Final page)
+R29SettingsLight.dc.html  2026-12-04  approved (Final page)
+R20Playback.dc.html  2026-12-04  approved (Final page)
+R20QualityMobile.dc.html  2026-12-04  approved (Final page)
+R17EqEntry.dc.html  2026-12-04  approved (Final page)
+R17Equalizer.dc.html  2026-12-04  approved (Final page)
+R17EqDrag.dc.html  2026-12-04  approved (Final page)
+R17EqSwitched.dc.html  2026-12-04  approved (Final page)
+R17EqPreampManual.dc.html  2026-12-04  approved (Final page)
+R22AbxIntro.dc.html  2026-12-04  approved (Final page)
+R22AbxPassage.dc.html  2026-12-04  approved (Final page)
+R22AbxTrial.dc.html  2026-12-04  approved (Final page)
+R22AbxRound.dc.html  2026-12-04  approved (Final page)
+R22AbxResult.dc.html  2026-12-04  approved (Final page)
+R29PlaybackLight.dc.html  2026-12-04  approved (Final page)
+R29EqualizerLight.dc.html  2026-12-04  approved (Final page)
+R29AbxTrialLight.dc.html  2026-12-04  approved (Final page)
+R29AbxResultLight.dc.html  2026-12-04  approved (Final page)
+R21AlbumMenuDownload.dc.html  2026-12-04  approved (Final page)
+R21DownloadQuality.dc.html  2026-12-04  approved (Final page)
+R21AlbumDownloading.dc.html  2026-12-04  approved (Final page)
+R21PlaylistDownloaded.dc.html  2026-12-04  approved (Final page)
+R21Downloads.dc.html  2026-12-04  approved (Final page)
+R21DownloadsScrolled.dc.html  2026-12-04  approved (Final page)
+R21RemoveAll.dc.html  2026-12-04  approved (Final page)
+R22LiveInApp.dc.html  2026-12-04  approved (Final page)
+R22LiveIsland.dc.html  2026-12-04  approved (Final page)
+R22LiveIslandExpanded.dc.html  2026-12-04  approved (Final page)
+R22LiveLockScreen.dc.html  2026-12-04  approved (Final page)
+R29DownloadsLight.dc.html  2026-12-04  approved (Final page)
+R24HubOffline.dc.html  2026-12-04  approved (Final page)
+R24OfflineInfo.dc.html  2026-12-04  approved (Final page)
+R24AlbumOffline.dc.html  2026-12-04  approved (Final page)
+R24AlbumOfflineTap.dc.html  2026-12-04  approved (Final page)
+R24BackOnline.dc.html  2026-12-04  approved (Final page)
+R28SleepMenu.dc.html  2026-12-04  approved (Final page)
+R28SleepTimer.dc.html  2026-12-04  approved (Final page)
+R28SleepRunning.dc.html  2026-12-04  approved (Final page)
+R25LockScreen.dc.html  2026-12-04  approved (Final page)
+R25NowPlayingOutput.dc.html  2026-12-04  approved (Final page)
+R25OutputPicker.dc.html  2026-12-04  approved (Final page)
+R25HeadphonesOut.dc.html  2026-12-04  approved (Final page)
+R25CarPlaylists.dc.html  2026-12-04  approved (Final page)
+R25CarNowPlaying.dc.html  2026-12-04  approved (Final page)
+# 2026-12-04: canvas version 1796340872-2ce0 added R34TrackMenu to the Final page (covered by the user's Final-page statement above). R17AlbumMenu moved to Explorations and is superseded by R34TrackMenu.
+R34TrackMenu.dc.html  2026-12-04  approved (Final page)
+# 2026-12-04: canvas 1796341442-4d9c. R35 Play on boards on Final, covered by the user's Final-page statement above (the design session also relayed the user's reply "Now we're talking, much nicer."). Now playing boards changed to add the Play on button. Sleep timer (R28Sleep*), R25NowPlayingOutput and R25OutputPicker moved to Explorations: superseded.
+R35NowPlaying.dc.html  2026-12-04  approved (Final page)
+R35PlayOnMenu.dc.html  2026-12-04  approved (Final page)
+R35AirPlayPicker.dc.html  2026-12-04  approved (Final page)
+R35PlayingElsewhere.dc.html  2026-12-04  approved (Final page)
+R35PlayOnMenuElsewhere.dc.html  2026-12-04  approved (Final page)
+R15NowPlayingPaused.dc.html  2026-12-04  approved again with the Play on button (Final page)
+R23NowPlayingModes.dc.html  2026-12-04  approved again with the Play on button (Final page)
+R13MoreOptions.dc.html  2026-12-04  approved again with the Play on button (Final page)
+R16CantPlay.dc.html  2026-12-04  approved again with the Play on button (Final page)
+R13QueueLoadingError.dc.html  2026-12-04  approved again with the Play on button (Final page)
+R13NowPlayingLight.dc.html  2026-12-04  approved again with the Play on button (Final page)
+R16CantPlayLight.dc.html  2026-12-04  approved again with the Play on button (Final page)
+# 2026-12-04: canvas 1796342250-22b0. R36 full-screen queue on Final, covered by the user's Final-page statement (design session relayed: "Full screen queue looks great"). Now playing boards gained "See all" on Up next; R23PlayingNextAdded rebuilt on the album page; R19PlaylistEdit/R19PlaylistsEdit lost the remove circles (swipe to remove). R23Queue, R23QueueSwipe and R36QueueEdit are superseded.
+R36Queue.dc.html  2026-12-04  approved (Final page)
+R36QueueSwipe.dc.html  2026-12-04  approved (Final page)
+R36QueueLight.dc.html  2026-12-04  approved (Final page)
+R36UpNextSwipe.dc.html  2026-12-04  approved (Final page)
+R35NowPlaying.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+R35PlayingElsewhere.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+R15NowPlayingPaused.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+R23NowPlayingModes.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+R16CantPlay.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+R13QueueLoadingError.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+R13NowPlayingLight.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+R16CantPlayLight.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+R23PlayingNextAdded.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+R19PlaylistEdit.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+R19PlaylistsEdit.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)

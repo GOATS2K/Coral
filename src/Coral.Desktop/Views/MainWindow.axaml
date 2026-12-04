@@ -22,7 +22,7 @@
 
   <Panel>
     <!-- Signed in: sidebar, content, Now playing panel, player bar. -->
-    <Grid RowDefinitions="*,88" ColumnDefinitions="240,*,Auto" IsVisible="{Binding IsSignedIn}">
+    <Grid RowDefinitions="*,Auto" ColumnDefinitions="240,*,Auto" IsVisible="{Binding IsSignedIn}">
 
       <!-- Sidebar: vibrancy/Mica tint, or solid on Linux (set in code). -->
       <Border Name="Sidebar" Grid.Row="0" Grid.Column="0" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
@@ -142,7 +142,8 @@
                          IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).NowPlayingOpen}" />
 
       <!-- Player bar: 88px, full width, glass with a top hairline. -->
-      <v:PlayerBar Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" />
+      <!-- Hidden until something has been queued; then the content gives up 88px for good. -->
+      <v:PlayerBar Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Height="88" IsVisible="{Binding NowPlaying.ShowsBar}" />
     </Grid>
 
     <!-- Signed out: Round W2 sign-in inside the window chrome. -->

@@ -1,0 +1,139 @@
+using System.Net;
+using Avalonia.Media;
+using Coral.Desktop.Api;
+using Coral.Desktop.Theme;
+using Coral.Desktop.ViewModels;
+
+namespace Coral.Desktop.Tests;
+
+public class CoverColorsTests
+{
+    private static readonly Color Ink = Color.Parse("#10141A");
+    public static TheoryData<double> Hues() => new() { 0, 5, 30, 60, 90, 120, 180, 210, 240, 270, 300, 330 };
+
+    [Theory, MemberData(nameof(Hues))]
+    public void AccentFill_KeepsItsLabelReadable(double hue)
+    {
+        var c = new CoverColors(hue, 1);
+        Assert.True(CoverColors.Contrast(c.AccentFill(light: false), Ink) >= 4.5);
+        Assert.True(CoverColors.Contrast(c.AccentFill(light: true), Colors.White) >= 4.5);
+    }
+
+    [Theory, MemberData(nameof(Hues))]
+    public void AccentText_ReadsOnTheTopOfTheWash(double hue)
+    {
+        var c = new CoverColors(hue, 1);
+        Assert.True(CoverColors.Contrast(c.AccentText(light: false), c.Wash(light: false)[0].Color) >= 4.5);
+        Assert.True(CoverColors.Contrast(c.AccentText(light: true), c.Wash(light: true)[0].Color) >= 4.5);
+        Assert.True(CoverColors.Contrast(c.SecondaryOnWash(light: false), c.Wash(light: false)[0].Color) >= 4.5);
+    }
+
+    [Theory, MemberData(nameof(Hues))]
+    public void DarkWash_StaysUnderItsLuminanceCaps(double hue)
+    {
+        var stops = new CoverColors(hue, 1).Wash(light: false);
+        Assert.True(CoverColors.Luminance(stops[0].Color) <= 0.0755);
+        Assert.True(CoverColors.Luminance(stops[1].Color) <= 0.0555);
+        Assert.True(CoverColors.Luminance(stops[2].Color) <= 0.0325);
+    }
+
+    [Fact]
+    public void FromPixels_PicksTheColourfulAreaOverGrey()
+    {
+        var pixels = new List<Rgb>();
+        for (var i = 0; i < 4800; i++) pixels.Add(new Rgb(0.5, 0.5, 0.5));
+        for (var i = 0; i < 1600; i++) pixels.Add(new Rgb(0.12, 0.24, 0.86));
+
+        var c = CoverColors.FromPixels(pixels);
+
+        Assert.InRange(c.Hue, 220, 240);
+    }
+
+    [Fact]
+    public void FromPixels_WithNothing_IsCoral() => Assert.Equal(CoverColors.None, CoverColors.FromPixels([]));
+}
+
+public class ApiHelperTests
+{
+    [Theory]
+    [InlineData("saturn", "http://saturn/")]
+    [InlineData("100.80.166.36:5031", "http://100.80.166.36:5031/")]
+    [InlineData(" https://coral.example.com/ ", "https://coral.example.com/")]
+    [InlineData("http://host/coral", "http://host/coral/")]
+    public void Normalize_MakesABaseUri(string typed, string expected) =>
+        Assert.Equal(expected, CoralApi.Normalize(typed)!.ToString());
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("two words")]
+    [InlineData("ftp://host")]
+    public void Normalize_RejectsWhatCantBeAServer(string typed) => Assert.Null(CoralApi.Normalize(typed));
+
+    [Theory]
+    [InlineData("{\"error\":\"Nope\"}", "Nope")]
+    [InlineData("{\"message\":\"Old style\"}", "Old style")]
+    [InlineData("<html>", "The server answered with an error (502).")]
+    public void ErrorFrom_ReadsEitherShape(string body, string expected) =>
+        Assert.Equal(expected, CoralApi.ErrorFrom(body, HttpStatusCode.BadGateway).Error);
+}
+
+public class FormattingTests
+{
+    [Theory]
+    [InlineData(new[] { "A" }, "A")]
+    [InlineData(new[] { "A", "B" }, "A & B")]
+    [InlineData(new[] { "A", "B", "C" }, "A, B & C")]
+    public void ArtistLine_JoinsNames(string[] names, string expected) => Assert.Equal(expected, ModelExtensions.ArtistLine(names));
+
+    [Theory]
+    [InlineData(254, "4:14")]
+    [InlineData(3723, "1:02:03")]
+    public void Time_FormatsClock(double seconds, string expected) => Assert.Equal(expected, ModelExtensions.Time(seconds));
+
+    [Theory]
+    [InlineData(2340, "39 min")]
+    [InlineData(4320, "1 h 12 min")]
+    public void Length_FormatsDuration(int seconds, string expected) => Assert.Equal(expected, ModelExtensions.Length(seconds));
+
+    [Fact]
+    public void DetailsLine_LeadsWithTheGenreMostTracksShare()
+    {
+        AlbumDto Album(params string?[] genres) => new()
+        {
+            Id = Guid.NewGuid(), Name = "A", Artists = [], ReleaseYear = 2021, CreatedAt = DateTimeOffset.Now, Favorited = false,
+            Genres = [], Tracks = genres.Select(g => Make.Track("t", seconds: 300, genre: g)).ToList(),
+        };
+
+        Assert.Equal("Drum & Bass · 2021 · 3 tracks · 15 min", AlbumPageViewModel.DetailsLine(Album("Drum & Bass", "Drum & Bass", null)));
+        Assert.Equal("2021 · 2 tracks · 10 min", AlbumPageViewModel.DetailsLine(Album("Drum & Bass", "House")));
+    }
+}
+
+public class RecommendTests
+{
+    [Fact]
+    public void MoreLikeThis_DropsTheTrackItsAlbumAndDuplicates()
+    {
+        var album = Guid.NewGuid();
+        var current = Make.Track("Now", album);
+        var sameAlbum = Make.Track("Sibling", album);
+        var a = Make.Track("Other", artist: "X");
+        var dupe = Make.Track("other ", artist: "X");
+
+        var result = Recommend.MoreLikeThis([current, sameAlbum, a, dupe], current);
+
+        Assert.Equal([a], result);
+    }
+
+    [Fact]
+    public void Shared_PrefersTracksInSeveralLists()
+    {
+        var shared = Make.Track("Shared");
+        var onlyA = Make.Track("A");
+        var onlyB = Make.Track("B");
+
+        var result = Recommend.Shared([[onlyA, shared], [onlyB, shared]]);
+
+        Assert.Equal([shared], result);
+    }
+}

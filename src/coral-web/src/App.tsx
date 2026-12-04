@@ -7,10 +7,11 @@ import { Album } from './pages/Album'
 import { Artist } from './pages/Artist'
 import { SignIn, Setup } from './pages/Auth'
 import { Home } from './pages/Home'
+import { Albums, Artists, Discography, Favourites, Playlist, Recent, Tracks } from './pages/Library'
 import { Playlists } from './pages/Playlists'
 import { Queue } from './pages/Queue'
 import { Search } from './pages/Search'
-import { isLightAtom, nowPlayingOpenAtom, playlistsAtom, systemDarkAtom, userAtom } from './state/atoms'
+import { currentAtom, isLightAtom, nowPlayingOpenAtom, playlistsAtom, systemDarkAtom, userAtom } from './state/atoms'
 import { NowPlayingPanel } from './ui/NowPlaying'
 import { PlayerBar } from './ui/Player'
 import { usePlayingStyle } from './lib/hooks'
@@ -38,13 +39,14 @@ function Pending({ title }: { title: string }) {
 function Shell() {
   const style = usePlayingStyle()
   const open = useAtomValue(nowPlayingOpenAtom)
+  const playing = useAtomValue(currentAtom) !== null
   const setPlaylists = useSetAtom(playlistsAtom)
   useEffect(() => {
     void loadAlbums().catch((e: unknown) => console.warn('[app] albums', e))
     void get(api.GET('/api/playlists')).then((p) => setPlaylists(p ?? []), (e: unknown) => console.warn('[app] playlists', e))
   }, [setPlaylists])
   return (
-    <div style={style}>
+    <div style={style} className={playing ? undefined : 'no-player'}>
       <div className="app">
         <Sidebar />
         <Rail />
@@ -56,18 +58,19 @@ function Shell() {
             <Route path="/playlists" element={<Playlists />} />
             <Route path="/search" element={<Search />} />
             <Route path="/queue" element={<Queue />} />
-            <Route path="/albums" element={<Pending title="Albums" />} />
-            <Route path="/artists" element={<Pending title="Artists" />} />
-            <Route path="/playlists/:id" element={<Pending title="Playlist" />} />
-            <Route path="/favourites" element={<Pending title="Favourites" />} />
-            <Route path="/recent" element={<Pending title="Recently played" />} />
-            <Route path="/tracks" element={<Pending title="Tracks" />} />
+            <Route path="/albums" element={<Albums />} />
+            <Route path="/artists" element={<Artists />} />
+            <Route path="/artists/:id/discography" element={<Discography />} />
+            <Route path="/playlists/:id" element={<Playlist />} />
+            <Route path="/favourites" element={<Favourites />} />
+            <Route path="/recent" element={<Recent />} />
+            <Route path="/tracks" element={<Tracks />} />
             <Route path="/settings" element={<Pending title="Settings" />} />
             <Route path="/now-playing" element={<Pending title="Now playing" />} />
             <Route path="*" element={<Pending title="Not found" />} />
           </Routes>
         </div>
-        {open && <NowPlayingPanel style={style} />}
+        {open && playing && <NowPlayingPanel style={style} />}
       </div>
       <PlayerBar />
       <NarrowChrome />

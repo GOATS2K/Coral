@@ -293,7 +293,7 @@ struct PillButton: View {
     var body: some View {
         Button(action: action) {
             Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
-                .padding(.horizontal, 14).frame(height: 32)
+                .padding(.horizontal, 14).padding(.vertical, 4).frame(minHeight: 32)
                 .background(Capsule().fill(scheme == .light ? Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255).opacity(0.07) : Color.white.opacity(0.13)))
                 .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(scheme == .light ? 0.6 : 0.18), .clear], startPoint: .top, endPoint: .center), lineWidth: 1))
                 .frame(minHeight: 44)

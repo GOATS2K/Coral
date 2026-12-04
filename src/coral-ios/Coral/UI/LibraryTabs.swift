@@ -60,7 +60,7 @@ private struct ArtistListRow: View {
                 }
                 Spacer(minLength: 0)
             }
-            .frame(height: 64)
+            .padding(.vertical, 6).frame(minHeight: 64)
             .contentShape(Rectangle())
             .overlay(alignment: .bottom) { Hairline() }
         }
@@ -193,7 +193,7 @@ private struct AlbumListRow: View {
                 }
                 Spacer(minLength: 0)
             }
-            .frame(height: 72)
+            .padding(.vertical, 6).frame(minHeight: 72)
             .contentShape(Rectangle())
             .overlay(alignment: .bottom) { Hairline() }
         }

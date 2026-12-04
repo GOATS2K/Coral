@@ -252,14 +252,14 @@ private struct AlbumTrackRow: View {
             Menu {
                 TrackMenuItems(track: track)
             } label: {
-                Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(accent.secondary)
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
+                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
+                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .tint(Theme.fg)
             .padding(.trailing, -10)
             .accessibilityLabel("More options for \(track.title)")
         }
-        .frame(height: sub == nil ? 46 : 56)
+        .padding(.vertical, 6).frame(minHeight: sub == nil ? 46 : 56)
         // R24AlbumOffline: offline, tracks that aren't on the phone are dimmed (tapping one says why).
         .opacity(app.offline && app.downloads.local(track.id) == nil ? 0.4 : 1)
         .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
@@ -431,7 +431,7 @@ private struct MostPlayedRow: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(height: 60)
+                .padding(.vertical, 6).frame(minHeight: 60)
                 .contentShape(Rectangle())
             }
             .buttonStyle(RowStyle())
@@ -439,8 +439,8 @@ private struct MostPlayedRow: View {
             Menu {
                 TrackMenuItems(track: track)
             } label: {
-                Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(accent.secondary)
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
+                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
+                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .tint(Theme.fg)
             .padding(.trailing, 4)
@@ -595,7 +595,7 @@ struct DiscographyView: View {
         return Button { withAnimation(.easeOut(duration: 0.18)) { filter = title } } label: {
             Text(title).font(.subheadline.weight(.semibold))
                 .foregroundStyle(on ? (light ? Color.white : Theme.onCoral) : Theme.fg)
-                .padding(.horizontal, 14).frame(height: 34)
+                .padding(.horizontal, 14).padding(.vertical, 4).frame(minHeight: 34)
                 .background(Capsule().fill(on ? AnyShapeStyle(accent.pageCoral) : AnyShapeStyle(PagePill.fill(light))))
                 .overlay(Capsule().strokeBorder(PagePill.sheen(light, hidden: on), lineWidth: 1))
                 .frame(minHeight: 44).contentShape(Rectangle())
@@ -693,7 +693,7 @@ private struct GlassPill: View {
         let light = scheme == .light
         Button(action: action) {
             Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
-                .padding(.horizontal, 20).frame(height: 40)
+                .padding(.horizontal, 20).padding(.vertical, 4).frame(minHeight: 40)
                 .background(Capsule().fill(PagePill.fill(light)))
                 .overlay(Capsule().strokeBorder(PagePill.sheen(light), lineWidth: 1))
                 .frame(minHeight: 44).contentShape(Rectangle())
@@ -829,7 +829,7 @@ struct PageSectionHeader: View {
                 .accessibilityLabel("See all \(title)")
             }
         }
-        .frame(height: 28)
+        .padding(.vertical, 4).frame(minHeight: 28)
         .padding(.bottom, 12)
     }
 }
@@ -847,7 +847,7 @@ struct PlayShuffle: View {
         let light = scheme == .light
         HStack(spacing: fill ? 12 : 8) {
             Button(action: play) {
-                HStack(spacing: 8) { Image(systemName: "play.fill").font(.system(size: 13)); Text("Play") }
+                HStack(spacing: 8) { Image(systemName: "play.fill").font(.footnote); Text("Play") }
                     .frame(maxWidth: fill ? .infinity : nil)
                     .foregroundStyle(light ? Color.white : Theme.onCoral)
                     .modifier(PagePill())
@@ -856,7 +856,7 @@ struct PlayShuffle: View {
             .buttonStyle(PressStyle())
             .accessibilityLabel("Play \(name)")
             Button(action: shuffle) {
-                HStack(spacing: 8) { Image(systemName: "shuffle").font(.system(size: 14, weight: .medium)); Text("Shuffle") }
+                HStack(spacing: 8) { Image(systemName: "shuffle").font(.subheadline.weight(.medium)); Text("Shuffle") }
                     .frame(maxWidth: fill ? .infinity : nil)
                     .foregroundStyle(Theme.fg)
                     .modifier(PagePill())
@@ -872,7 +872,7 @@ struct PlayShuffle: View {
 struct PagePill: ViewModifier {
     func body(content: Content) -> some View {
         content.font(.headline)
-            .padding(.leading, 16).padding(.trailing, 20).frame(height: 44)
+            .padding(.leading, 16).padding(.trailing, 20).padding(.vertical, 6).frame(minHeight: 44)
     }
     /// R16/R17 glass pill: white .13 on dark, ink .07 on light.
     static func fill(_ light: Bool) -> Color {

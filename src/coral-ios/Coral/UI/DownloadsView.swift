@@ -101,7 +101,7 @@ struct DownloadSheet: View {
             } label: {
                 HStack(spacing: 8) { Image(systemName: "arrow.down.to.line").font(.system(size: 16, weight: .semibold)); Text("Download") }
                     .font(.headline).foregroundStyle(Theme.onCoral)
-                    .frame(maxWidth: .infinity).frame(height: 50)
+                    .frame(maxWidth: .infinity).padding(.vertical, 6).frame(minHeight: 50)
                     .background(Capsule().fill(accent.coral))
             }
             .buttonStyle(PressStyle())
@@ -130,7 +130,7 @@ struct DownloadSheet: View {
                 if let size { Text(size).font(.body).monospacedDigit() }
             }
             .foregroundStyle(Theme.fg)
-            .padding(.horizontal, 16).frame(height: detail == nil ? 50 : 70)
+            .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: detail == nil ? 50 : 70)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.fg.opacity(on ? 0.12 : 0.06)))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(on ? accent.coral : Theme.fg.opacity(0.1), lineWidth: on ? 2 : 1))
             .contentShape(Rectangle())
@@ -252,18 +252,18 @@ struct DownloadsPage: View {
                         Text(app.downloadQuality == .ask ? "Ask" : app.downloadQuality.rawValue).font(.body).foregroundStyle(SettingsColor.value)
                         Chevron()
                     }
-                    .padding(.leading, 16).padding(.trailing, 14).frame(height: 52).contentShape(Rectangle())
+                    .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
                 }
                 SettingsSeparator(inset: 16)
                 Toggle(isOn: $app.downloadOnMobile) { Text("Download on mobile data").font(.body) }
                     .tint(accent.coral)
-                    .padding(.leading, 16).padding(.trailing, 14).frame(height: 52)
+                    .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52)
             } footer: { "Ask lets you choose Original quality or AAC each time. Downloads keep playing when you’re offline." }
             if !d.items.isEmpty {
                 SettingsCard {
                     Button { confirmAll = true } label: {
                         Text("Remove all downloads").font(.body).foregroundStyle(accent.coral)
-                            .frame(maxWidth: .infinity).frame(height: 52).contentShape(Rectangle())
+                            .frame(maxWidth: .infinity).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
                     }
                     .buttonStyle(RowStyle())
                 }
@@ -395,7 +395,7 @@ struct DownloadsPage: View {
             Spacer(minLength: 8)
             Text(byteSize(app.downloads.size(i))).font(.subheadline).monospacedDigit().foregroundStyle(SettingsColor.value)
         }
-        .padding(.leading, 16).padding(.trailing, 16).frame(height: 64)
+        .padding(.leading, 16).padding(.trailing, 16).padding(.vertical, 6).frame(minHeight: 64)
         .background(SettingsColor.cardOpaque)
         .overlay(alignment: .bottom) { if !last { SettingsColor.line.frame(height: 0.5).padding(.leading, 76) } }
         .accessibilityElement(children: .combine)

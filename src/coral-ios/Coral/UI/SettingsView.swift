@@ -145,7 +145,7 @@ private struct ChangePasswordPage: View {
                     if busy { ProgressView().tint(Theme.onCoral) } else { Text("Change password") }
                 }
                 .font(.headline).foregroundStyle(Theme.onCoral)
-                .frame(maxWidth: .infinity).frame(height: 50)
+                .frame(maxWidth: .infinity).padding(.vertical, 6).frame(minHeight: 50)
                 .background(Capsule().fill(accent.coral))
                 .opacity(ready || busy ? 1 : 0.5)
             }
@@ -160,7 +160,7 @@ private struct ChangePasswordPage: View {
         SecureField(prompt, text: text)
             .textContentType(content)
             .font(.body)
-            .padding(.horizontal, 16).frame(height: 52)
+            .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
     }
 
     private func change() async {
@@ -205,7 +205,7 @@ private struct AppearancePage: View {
                     Text("Match iPhone").font(.body)
                 }
                 .tint(accent.coral)
-                .padding(.horizontal, 16).frame(height: 52)
+                .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
             } footer: { "Follows the iPhone’s own light and dark setting." }
         }
         .navigationTitle("Appearance")
@@ -268,7 +268,7 @@ private struct PlaybackPage: View {
             SettingsCard {
                 Toggle(isOn: $app.gapless) { Text("Gapless playback").font(.body) }
                     .tint(accent.coral)
-                    .padding(.horizontal, 16).frame(height: 52)
+                    .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
             } footer: { "Albums that run into each other play without a gap." }
             SettingsCard {
                 HStack(spacing: 8) {
@@ -277,7 +277,7 @@ private struct PlaybackPage: View {
                     Text(plural(app.loadAhead, "track")).font(.body).monospacedDigit()
                     PlusMinus(label: "Tracks to load ahead", value: $app.loadAhead, range: AppModel.loadAheadRange)
                 }
-                .padding(.leading, 16).padding(.trailing, 14).frame(height: 52)
+                .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52)
             } footer: { "How many upcoming tracks Coral downloads before they play. More helps on patchy connections." }
             SettingsSection("Streaming quality") {
                 SettingsCard {
@@ -382,13 +382,15 @@ struct SettingsSeparator: View {
 
 struct Chevron: View {
     var body: some View {
-        Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(SettingsColor.value)
+        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(SettingsColor.value)
             .accessibilityHidden(true)
     }
 }
 
 /// 52pt row: optional 30pt icon tile, title, value, chevron; hairline under all but the last row.
 struct SettingsLink<Destination: View>: View {
+    @Environment(\.dynamicTypeSize) private var size
+    @ScaledMetric(relativeTo: .body) private var tile: CGFloat = 30
     var icon: String? = nil
     let title: String
     var value: String? = nil
@@ -400,15 +402,24 @@ struct SettingsLink<Destination: View>: View {
             NavigationLink { destination() } label: {
                 HStack(spacing: 12) {
                     if let icon {
-                        Image(systemName: icon).font(.system(size: 15, weight: .medium)).frame(width: 30, height: 30)
+                        Image(systemName: icon).font(.subheadline).frame(width: tile, height: tile)
                             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(SettingsColor.tile))
                     }
-                    Text(title).font(.body).lineLimit(1)
-                    Spacer(minLength: 8)
-                    if let value { Text(value).font(.body).foregroundStyle(SettingsColor.value).lineLimit(1) }
+                    // Larger Text (HIG): at accessibility sizes the value goes under the title.
+                    if size.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(title).font(.body)
+                            if let value { Text(value).font(.body).foregroundStyle(SettingsColor.value) }
+                        }
+                        Spacer(minLength: 8)
+                    } else {
+                        Text(title).font(.body).lineLimit(1)
+                        Spacer(minLength: 8)
+                        if let value { Text(value).font(.body).foregroundStyle(SettingsColor.value).lineLimit(1) }
+                    }
                     Chevron()
                 }
-                .padding(.leading, 16).padding(.trailing, 14).frame(height: 52).contentShape(Rectangle())
+                .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
             }
             .buttonStyle(RowStyle())
             if !last { SettingsSeparator(inset: icon == nil ? 16 : 58) }
@@ -422,12 +433,19 @@ private struct SettingsValueRow: View {
     var last = false
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(title).font(.body)
-                Spacer()
-                Text(value).font(.body).foregroundStyle(SettingsColor.value)
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Text(title).font(.body).lineLimit(1)
+                    Spacer()
+                    Text(value).font(.body).foregroundStyle(SettingsColor.value).lineLimit(1)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.body)
+                    Text(value).font(.body).foregroundStyle(SettingsColor.value)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.leading, 16).padding(.trailing, 14).frame(height: 52)
+            .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52)
             .accessibilityElement(children: .combine)
             if !last { SettingsSeparator(inset: 16) }
         }
@@ -446,9 +464,9 @@ private struct Checklist<T: RawRepresentable & Hashable>: View where T.RawValue 
                     HStack {
                         Text(o.rawValue).font(.body)
                         Spacer()
-                        if o == selection { Image(systemName: "checkmark").font(.system(size: 16, weight: .semibold)).foregroundStyle(accent.coral) }
+                        if o == selection { Image(systemName: "checkmark").font(.callout.weight(.semibold)).foregroundStyle(accent.coral) }
                     }
-                    .padding(.horizontal, 16).frame(height: 52).contentShape(Rectangle())
+                    .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
                 }
                 .buttonStyle(RowStyle())
                 .accessibilityAddTraits(o == selection ? .isSelected : [])
@@ -477,7 +495,7 @@ private struct SignOutCard: View {
         SettingsCard {
             Button { app.signOut() } label: {
                 Text("Sign out").font(.body).foregroundStyle(accent.coral)
-                    .frame(maxWidth: .infinity).frame(height: 52).contentShape(Rectangle())
+                    .frame(maxWidth: .infinity).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
             }
             .buttonStyle(RowStyle())
         }
@@ -517,7 +535,7 @@ private struct SessionsPage: View {
                 SettingsCard {
                     Button { confirmAll = true } label: {
                         Text("Sign out all other sessions").font(.body).foregroundStyle(accent.coral)
-                            .frame(maxWidth: .infinity).frame(height: 52).contentShape(Rectangle())
+                            .frame(maxWidth: .infinity).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
                     }
                     .buttonStyle(RowStyle())
                 }
@@ -574,7 +592,7 @@ private struct DeviceRow: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 16).frame(height: 64)
+            .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 64)
             .background(SettingsColor.cardOpaque)
             .accessibilityElement(children: .combine)
             if !last { SettingsSeparator(inset: 68) }
@@ -665,14 +683,14 @@ private struct MusicFoldersPage: View {
                             Spacer()
                         }
                         .foregroundStyle(addColor)
-                        .padding(.leading, 16).padding(.trailing, 14).frame(height: 52).contentShape(Rectangle())
+                        .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
                     }
                     .buttonStyle(RowStyle())
                 } footer: { "Folders on the server that Coral watches for music. New files show up on their own." }
                 SettingsCard {
                     Button { scanAll() } label: {
                         Text("Scan all folders now").font(.body)
-                            .frame(maxWidth: .infinity).frame(height: 52).contentShape(Rectangle())
+                            .frame(maxWidth: .infinity).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
                     }
                     .buttonStyle(RowStyle())
                     .disabled(starting || scanning)
@@ -772,7 +790,7 @@ private struct SoundAnalysisPage: View {
                         Text("\(concurrency)").font(.body).monospacedDigit()
                         PlusMinus(label: "Tracks analysed at once", value: $concurrency, range: 1...max(1, Int(status.cpuCores)))
                     }
-                    .padding(.leading, 16).padding(.trailing, 14).frame(height: 52)
+                    .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52)
                 } footer: {
                     "More is faster but uses more of the server’s processor. The server has \(plural(Int(status.cpuCores), "core"))."
                 }
@@ -907,13 +925,13 @@ private struct AddFolderSheet: View {
                 Spacer()
                 Button("Add") { submit() }.font(.headline).foregroundStyle(ok ? SheetInk2.create : Theme.dim).disabled(!ok)
             }
-            .overlay { Text("Add folder").font(.headline).accessibilityAddTraits(.isHeader) }
+            .overlay { SheetTitle(text: "Add folder") }
             .frame(height: 44).padding(.top, 12)
             TextField("Folder on the server", text: $path)
                 .font(.body).autocorrectionDisabled().textInputAutocapitalization(.never)
                 .focused($focused).submitLabel(.done).onSubmit { if ok { submit() } }
                 .tint(accent.coral)
-                .padding(.horizontal, 16).frame(height: 52)
+                .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
                 .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(PagePill.fill(false)))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.fg.opacity(0.14), lineWidth: 1))
                 .padding(.top, 22)

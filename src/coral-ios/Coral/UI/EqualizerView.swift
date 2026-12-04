@@ -64,7 +64,7 @@ struct EqualizerPage: View {
                 .labelsHidden().tint(accent.coral)
                 .accessibilityLabel("Equalizer on for this device")
         }
-        .padding(.horizontal, 12).frame(height: 64)
+        .padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 64)
         .modifier(EqCard(radius: 16))
     }
 
@@ -76,7 +76,7 @@ struct EqualizerPage: View {
                     Button { player.equalizer.choose(device, p) } label: {
                         Text(p.rawValue).font(.subheadline.weight(on ? .semibold : .regular))
                             .foregroundStyle(on ? Theme.onCoral : Theme.fg)
-                            .padding(.horizontal, 14).frame(height: 32)
+                            .padding(.horizontal, 14).padding(.vertical, 4).frame(minHeight: 32)
                             .background(Capsule().fill(on ? AnyShapeStyle(accent.coral) : AnyShapeStyle(EqColor.pill)))
                             .overlay(Capsule().strokeBorder(EqColor.pillRing.opacity(on ? 0 : 1)))
                             .frame(height: 44).contentShape(Rectangle())
@@ -147,9 +147,9 @@ struct EqualizerPage: View {
                         Spacer(minLength: 8)
                         Sparkline(gains: o.curve.on ? o.curve.gains : Array(repeating: 0, count: 10)).frame(width: 56, height: 24)
                             .accessibilityHidden(true)
-                        Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(EqColor.secondary(accent))
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(EqColor.secondary(accent))
                     }
-                    .frame(height: 64).contentShape(Rectangle())
+                    .padding(.vertical, 6).frame(minHeight: 64).contentShape(Rectangle())
                 }
                 .buttonStyle(RowStyle())
                 .overlay(alignment: .bottom) { EqColor.rowLine.frame(height: 0.5).padding(.leading, 60) }
@@ -345,7 +345,7 @@ struct EqSwitchedBanner: View {
             .lineLimit(1).fixedSize()
             Sparkline(gains: curve.gains).frame(width: 56, height: 24).accessibilityHidden(true)
             Button(action: edit) {
-                Text("Edit").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 40)
+                Text("Edit").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).padding(.vertical, 4).frame(minHeight: 40)
                     .background(Capsule().fill(Color.white.opacity(0.14)))
             }
             .buttonStyle(PressStyle())
@@ -353,7 +353,7 @@ struct EqSwitchedBanner: View {
             .accessibilityLabel("Edit equalizer for \(curve.name)")
         }
         .foregroundStyle(Color(UIColor(hex: 0xEEF2F6)))
-        .padding(.horizontal, 8).frame(height: 56)
+        .padding(.horizontal, 8).padding(.vertical, 6).frame(minHeight: 56)
         .background(Capsule().fill(.ultraThinMaterial).overlay(Capsule().fill(Color(UIColor(hex: 0x1E242C, alpha: 0.78)))))
         .overlay(Capsule().strokeBorder(Color.white.opacity(0.1)))
         .shadow(color: .black.opacity(0.4), radius: 20, y: 16)

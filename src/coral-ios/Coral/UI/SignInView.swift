@@ -127,7 +127,7 @@ struct SignInView: View {
                 }
                 .font(.headline)
                 .foregroundStyle(filled ? Self.onCoral : Self.text.opacity(0.58))
-                .frame(maxWidth: .infinity).frame(height: 50)
+                .frame(maxWidth: .infinity).padding(.vertical, 6).frame(minHeight: 50)
                 .background(Capsule().fill(filled ? Self.coral : Color.white.opacity(0.10)))
                 .shadow(color: filled ? Self.coral.opacity(0.35) : .clear, radius: 12, y: 8)
             }
@@ -161,7 +161,7 @@ struct SignInView: View {
                 trailing()
             }
             .padding(.trailing, 12)
-            .frame(height: 52)
+            .padding(.vertical, 6).frame(minHeight: 52)
             .overlay(alignment: .bottom) { if divider { Color.white.opacity(0.14).frame(height: 0.5) } }
         }
         .padding(.leading, 16)

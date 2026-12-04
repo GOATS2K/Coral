@@ -72,14 +72,14 @@ struct LibraryTrackRow: View {
             .buttonStyle(RowStyle())
             .accessibilityAddTraits(playing ? .isSelected : [])
             Menu { TrackMenuItems(track: track) } label: {
-                Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(accent.secondary)
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
+                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
+                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .tint(Theme.fg)
             .padding(.trailing, -12)
             .accessibilityLabel("More options for \(track.title)")
         }
-        .frame(height: 60)
+        .padding(.vertical, 6).frame(minHeight: 60)
         .overlay(alignment: .bottom) { Hairline() }
     }
 }
@@ -99,7 +99,7 @@ struct PageSegments<Value: Hashable>: View {
                 Button { withAnimation(.easeOut(duration: 0.18)) { selection = value } } label: {
                     Text(label).font(.body.weight(on ? .semibold : .regular))
                         .foregroundStyle(on ? (light ? Color.white : Theme.onCoral) : Theme.fg)
-                        .frame(maxWidth: .infinity).frame(height: 32)
+                        .frame(maxWidth: .infinity).padding(.vertical, 4).frame(minHeight: 32)
                         .background(Capsule().fill(on ? AnyShapeStyle(accent.pageCoral) : AnyShapeStyle(Color.clear)))
                         .contentShape(Rectangle())
                 }
@@ -216,7 +216,7 @@ private struct FavouriteArtistRow: View {
                 Spacer(minLength: 8)
                 Chevron()
             }
-            .frame(height: 64).contentShape(Rectangle())
+            .padding(.vertical, 6).frame(minHeight: 64).contentShape(Rectangle())
             .overlay(alignment: .bottom) { Hairline() }
         }
         .buttonStyle(RowStyle())
@@ -255,7 +255,7 @@ struct TracksView: View {
                         .accessibilityLabel("Clear")
                 }
             }
-            .padding(.horizontal, 12).frame(height: 36)
+            .padding(.horizontal, 12).padding(.vertical, 4).frame(minHeight: 36)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(PagePill.fill(scheme == .light)))
             .padding(.top, 14)
             if let all {

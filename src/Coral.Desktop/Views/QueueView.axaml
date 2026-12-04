@@ -50,5 +50,6 @@
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
+    <TextBlock Text="{Binding UpNextEmpty}" IsVisible="{Binding NoUpNext}" FontSize="15" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,16,0,0" />
   </StackPanel>
 </UserControl>

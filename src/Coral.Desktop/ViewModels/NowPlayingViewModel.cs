@@ -41,6 +41,10 @@ public sealed partial class NowPlayingViewModel : ObservableObject
                 break;
             case nameof(Player.Autoplay):
                 OnPropertyChanged(nameof(Autoplay));
+                OnPropertyChanged(nameof(UpNextEmpty));
+                break;
+            case nameof(Player.RecommendationsLoaded):
+                OnPropertyChanged(nameof(NoMoreLikeThis));
                 break;
             case nameof(Player.Volume):
                 OnPropertyChanged(nameof(Volume));
@@ -119,7 +123,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
         catch (CoralApiException e)
         {
             Favorited = !want;
-            Console.Error.WriteLine($"[Coral] favourite: {e.Message}");
+            _shell.Failed(e);
         }
     }
 
@@ -131,6 +135,13 @@ public sealed partial class NowPlayingViewModel : ObservableObject
 
     public ObservableCollection<TrackRowViewModel> MoreLikeThis { get; } = [];
     public bool HasMoreLikeThis => MoreLikeThis.Count > 0;
+
+    /// <summary>W6: nothing queued after this track. With autoplay on, More like this carries on.</summary>
+    public bool NoUpNext => HasTrack && !HasUpNext;
+    public string UpNextEmpty => Autoplay ? "Nothing up next. More like this keeps playing when this track ends." : "Nothing up next.";
+
+    /// <summary>W6: the recommendations came back empty: the track hasn't been analysed.</summary>
+    public bool NoMoreLikeThis => HasTrack && !HasMoreLikeThis && Player.RecommendationsLoaded;
     public bool CanShowMore => Player.CanShowMore;
 
     private Guid? _favoriteFor;
@@ -170,6 +181,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
             }
         }
         OnPropertyChanged(nameof(HasUpNext));
+        OnPropertyChanged(nameof(NoUpNext));
         RefreshRecommendations();
     }
 
@@ -186,6 +198,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
             });
         }
         OnPropertyChanged(nameof(HasMoreLikeThis));
+        OnPropertyChanged(nameof(NoMoreLikeThis));
         OnPropertyChanged(nameof(CanShowMore));
     }
 }

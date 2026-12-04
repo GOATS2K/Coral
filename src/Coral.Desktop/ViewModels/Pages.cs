@@ -7,9 +7,11 @@ using Coral.Desktop.Playback;
 namespace Coral.Desktop.ViewModels;
 
 /// <summary>A titled card row ("Recently added", "Releases"...), hidden when empty.</summary>
-public sealed partial class CardSection(string title, IReadOnlyList<CardViewModel> cards, string? seeAll = null, Action? openAll = null)
+public sealed partial class CardSection(string title, IReadOnlyList<CardViewModel> cards, string? seeAll = null, Action? openAll = null, string? emptyLine = null)
 {
     public string Title { get; } = title;
+    /// <summary>W6: a section waiting on plays keeps its header and says so in one line.</summary>
+    public string? EmptyLine { get; } = cards.Count == 0 ? emptyLine : null;
     public IReadOnlyList<CardViewModel> Cards { get; } = cards;
     public string? SeeAll { get; } = seeAll;
     /// <summary>"See all" shows only where there's a page to go to.</summary>
@@ -29,31 +31,36 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
     public override NavSection Section => NavSection.Home;
     public ObservableCollection<CardSection> Sections { get; } = [];
 
+    /// <summary>W6 (R27): the server has no music yet.</summary>
+    [ObservableProperty] private bool _noMusic;
+    [ObservableProperty] private bool _isAdmin;
+
     protected override async Task Load()
     {
+        Sections.Clear();
         var recent = Api.RecentlyAddedAlbums();
         var most = Api.MostPlayedAlbums(6);
         var forYou = Api.AlbumRecommendations(12);
         var playlists = Api.Playlists();
-        await Task.WhenAll(recent, most, forYou, playlists);
+        var me = Api.Me();
+        await Task.WhenAll(recent, most, forYou, playlists, me);
         var recentAlbums = recent.Result;
+        IsAdmin = me.Result.Role == UserRole.Admin;
+        NoMusic = recentAlbums.Count == 0;
+        if (NoMusic) return;
         Add("Recently added", recentAlbums.Take(6).Select(a => Shell.AlbumCard(a)), "See all", () => Shell.GoAlbumsCommand.Execute(null));
         Add("Most played", most.Result.Take(6).Select(a => Shell.AlbumCard(a)));
         var newToYou = forYou.Result.Select(r => r.Album).Where(a => recentAlbums.All(x => x.Id != a.Id)).Take(6).ToList();
-        if (newToYou.Count == 0) newToYou = await Unplayed(recentAlbums);
-        Add("New to you", newToYou.Select(a => Shell.AlbumCard(a)));
+        Sections.Add(new CardSection("New to you", newToYou.Select(a => Shell.AlbumCard(a)).ToList(),
+            emptyLine: "Play a few albums and music you haven’t heard yet that sounds like them will show up here."));
         Add("Playlists", playlists.Result.Take(6).Select(p =>
             new CardViewModel(p.Name, ModelExtensions.Count(p.TrackCount, "track"), null, Shell.Mosaic(p.Artworks), () => Shell.OpenPlaylist(p.Id, p.Name))),
             "See all", () => Shell.GoPlaylistsCommand.Execute(null));
     }
 
-    /// <summary>Like iOS: a fresh handful of albums with covers, beyond the ones in Recently added.</summary>
-    private async Task<List<SimpleAlbumDto>> Unplayed(IReadOnlyList<SimpleAlbumDto> recent)
-    {
-        var page = await Api.Albums(200, 0);
-        return page.Data.Where(a => a.Artworks is not null && recent.All(r => r.Id != a.Id))
-            .OrderBy(_ => Random.Shared.Next()).Take(6).ToList();
-    }
+    /// <summary>"Add a music folder": Settings › Music folders.</summary>
+    [RelayCommand]
+    private void AddMusicFolder() => Shell.Navigate(new MusicFoldersPageViewModel(Shell));
 
     private void Add(string title, IEnumerable<CardViewModel> cards, string? seeAll = null, Action? openAll = null)
     {
@@ -348,8 +355,12 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
         catch (CoralApiException) { }
         Library.Add(new LibraryCard("Tracks", total is { } n ? ModelExtensions.Count(n, "track") : null, Theme.Icons.Note, false, () => Shell.GoTracksCommand.Execute(null)));
         _playlists = playlists.Result;
+        NoPlaylists = _playlists.Count == 0;
         Resort();
     }
+
+    /// <summary>W6: none yet: a "New playlist" row and how else to make one.</summary>
+    [ObservableProperty] private bool _noPlaylists;
 }
 
 // MARK: Search
@@ -440,6 +451,7 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
                 });
             }
             PlayerChanged();
+            NoResults = Top is null && Tracks.Count == 0 && Albums.Count == 0 && Artists.Count == 0 ? $"No results for “{q}”" : null;
             Visibility();
         }
         catch (OperationCanceledException)
@@ -451,8 +463,12 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
         }
     }
 
+    /// <summary>W6: "No results for “term”", centred 120px down, with a hint.</summary>
+    [ObservableProperty] private string? _noResults;
+
     private void Clear()
     {
+        NoResults = null;
         Top = null;
         Tracks.Clear();
         Albums.Clear();
@@ -489,6 +505,8 @@ public sealed partial class QueuePageViewModel(ShellViewModel shell) : PageViewM
     public IReadOnlyList<Uri> Mosaic { get; private set; } = [];
     public string Details { get; private set; } = "";
     public bool ShowsPause => !Shell.Player.Paused && Shell.Player.Current is not null;
+    public bool NoUpNext { get; private set; }
+    public string UpNextEmpty => Shell.NowPlaying.UpNextEmpty;
 
     protected override Task Load()
     {
@@ -517,6 +535,10 @@ public sealed partial class QueuePageViewModel(ShellViewModel shell) : PageViewM
         }
         Mosaic = mine.Select(i => queue[i].Track.Album.Id).Distinct().Take(4).Select(id => Shell.AlbumArt(id, "Medium")).OfType<Uri>().ToList();
         Details = $"{ModelExtensions.Count(mine.Count, "track")} · {ModelExtensions.Length(mine.Sum(i => queue[i].Track.DurationInSeconds))}";
+        // W6: after Clear (or at the end), nothing follows the playing track.
+        NoUpNext = Shell.Player.Index is { } at && !mine.Any(i => i > at);
+        OnPropertyChanged(nameof(NoUpNext));
+        OnPropertyChanged(nameof(UpNextEmpty));
         OnPropertyChanged(nameof(Mosaic));
         OnPropertyChanged(nameof(Details));
         OnPropertyChanged(nameof(ShowsPause));

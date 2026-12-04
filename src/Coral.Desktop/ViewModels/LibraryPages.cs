@@ -146,11 +146,30 @@ public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : Page
     public bool OnArtists => Tab == FavouritesTab.Artists;
     public bool CanPlay => _tracks.Count > 0;
 
+    /// <summary>W6: an empty tab keeps the pills, hides Play and Shuffle, and says how to fill it.</summary>
+    public bool TabEmpty => IsLoaded && Tab switch
+    {
+        FavouritesTab.Albums => _albums.Count == 0,
+        FavouritesTab.Artists => _artists.Count == 0,
+        _ => _tracks.Count == 0,
+    };
+    public bool ShowPlay => !TabEmpty && CanPlay;
+    public string EmptyLine => Tab switch
+    {
+        FavouritesTab.Albums => "Albums you favourite show up here. Click ♡ on any album.",
+        FavouritesTab.Artists => "Artists you favourite show up here. Click ♡ on any artist.",
+        _ => "Tracks you favourite show up here. Click ♡ in the player, on Now playing or in any track’s ··· menu.",
+    };
+    private bool IsLoaded { get; set; }
+
     partial void OnTabChanged(FavouritesTab value)
     {
         OnPropertyChanged(nameof(OnTracks));
         OnPropertyChanged(nameof(OnAlbums));
         OnPropertyChanged(nameof(OnArtists));
+        OnPropertyChanged(nameof(TabEmpty));
+        OnPropertyChanged(nameof(ShowPlay));
+        OnPropertyChanged(nameof(EmptyLine));
     }
 
     [RelayCommand] private void SetTab(FavouritesTab tab) => Tab = tab;
@@ -172,7 +191,10 @@ public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : Page
         _albums = albums.Result.Select(a => Shell.AlbumCard(a)).ToList();
         var counts = ArtistsPageViewModel.AlbumCounts(all.Result);
         _artists = artists.Result.Select(a => Shell.ArtistCell(a, counts)).ToList();
+        IsLoaded = true;
         OnPropertyChanged(nameof(CanPlay));
+        OnPropertyChanged(nameof(TabEmpty));
+        OnPropertyChanged(nameof(ShowPlay));
         Resort();
         PlayerChanged();
     }

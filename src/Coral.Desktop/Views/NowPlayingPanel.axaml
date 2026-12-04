@@ -37,10 +37,11 @@
           </DockPanel>
 
           <!-- Up next: 4 rows, See all → Queue page. -->
-          <DockPanel Margin="0,24,0,8" IsVisible="{Binding HasUpNext}">
-            <Button Name="SeeAllButton" DockPanel.Dock="Right" Classes="plain" Foreground="{DynamicResource Now.AccentText}" FontWeight="SemiBold">See all</Button>
+          <DockPanel Margin="0,24,0,8" IsVisible="{Binding HasTrack}">
+            <Button Name="SeeAllButton" DockPanel.Dock="Right" Classes="plain" Foreground="{DynamicResource Now.AccentText}" FontWeight="SemiBold" IsVisible="{Binding HasUpNext}">See all</Button>
             <TextBlock Text="Up next" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" />
           </DockPanel>
+          <TextBlock Text="{Binding UpNextEmpty}" IsVisible="{Binding NoUpNext}" FontSize="15" Foreground="{DynamicResource Now.Secondary}" TextWrapping="Wrap" />
           <ItemsControl ItemsSource="{Binding UpNext}" Margin="-8,0">
             <ItemsControl.ItemTemplate>
               <DataTemplate DataType="vm:TrackRowViewModel">
@@ -62,7 +63,7 @@
           </ItemsControl>
 
           <!-- More like this, with the ∞ autoplay toggle. -->
-          <DockPanel Margin="0,24,0,8" IsVisible="{Binding HasMoreLikeThis}">
+          <DockPanel Margin="0,24,0,8" IsVisible="{Binding HasTrack}">
             <Button DockPanel.Dock="Right" Classes="plain" Width="32" Height="32" CornerRadius="16" HorizontalContentAlignment="Center"
                     Command="{Binding ToggleAutoplayCommand}" ToolTip.Tip="Autoplay"
                     Background="{DynamicResource Pill}" Classes.autoOn="{Binding Autoplay}">
@@ -76,6 +77,8 @@
             </Button>
             <TextBlock Text="More like this" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" />
           </DockPanel>
+          <TextBlock Text="Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has." IsVisible="{Binding NoMoreLikeThis}"
+                     FontSize="15" Foreground="{DynamicResource Now.Secondary}" TextWrapping="Wrap" />
           <ItemsControl ItemsSource="{Binding MoreLikeThis}" Margin="-8,0">
             <ItemsControl.ItemTemplate>
               <DataTemplate DataType="vm:TrackRowViewModel">

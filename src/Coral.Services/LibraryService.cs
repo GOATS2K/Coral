@@ -235,22 +235,46 @@ namespace Coral.Services
                 .Select(t => t.TrackId)
                 .ToList();
 
-            // Fetch full track info from SQLite
+            // Fetch full track info from SQLite, the seed included
             var tracks = await _context.Tracks
-                .Where(t => trackIds.Contains(t.Id))
+                .Where(t => trackIds.Contains(t.Id) || t.Id == trackId)
                 .ProjectTo<SimpleTrackDto>(_mapper.ConfigurationProvider)
                 .ToListAsync();
 
-            // Maintain order from similarity results
             var trackDict = tracks.ToDictionary(t => t.Id);
+            trackDict.TryGetValue(trackId, out var seed);
+
+            // In similarity order, leaving out the seed's own release, the seed's song on other releases,
+            // and any song already listed from another release
+            var seen = new HashSet<string>();
+            if (seed != null) seen.Add(SongKey(seed));
             var orderedTracks = trackIds
-                .Where(id => trackDict.ContainsKey(id))
+                .Where(id => id != trackId && trackDict.ContainsKey(id))
                 .Select(id => trackDict[id])
+                .Where(t => seed == null || t.Album.Id != seed.Album.Id)
+                .Where(t => seen.Add(SongKey(t)))
                 .ToList();
 
             await _favoritedMappingHelper.MapFavoritedToTracks(orderedTracks);
 
             return orderedTracks;
+        }
+
+        /// <summary>The same song on different releases: same title and main artists, ignoring case.</summary>
+        private static string SongKey(SimpleTrackDto track)
+        {
+            var mainArtists = track.Artists
+                .Where(a => a.Role == ArtistRole.Main)
+                .Select(a => a.Name.ToLowerInvariant())
+                .Order();
+            return $"{track.Title.Trim().ToLowerInvariant()}\n{string.Join('\n', mainArtists)}";
+        }
+
+        /// <summary>The same album released more than once: same name and artists, ignoring case.</summary>
+        private static string AlbumKey(SimpleAlbumDto album)
+        {
+            var artists = album.Artists.Select(a => a.Name.ToLowerInvariant()).Order();
+            return $"{album.Name.Trim().ToLowerInvariant()}\n{string.Join('\n', artists)}";
         }
 
         private record AlbumSimilarityScore
@@ -439,9 +463,10 @@ namespace Coral.Services
                 });
             }
 
-            // Sort by similarity score (highest first)
+            // Sort by similarity score (highest first); one entry per album when it was released more than once
             recommendations = recommendations
                 .OrderByDescending(r => r.SimilarityPercentage)
+                .DistinctBy(r => AlbumKey(r.Album))
                 .ToList();
 
             // Populate artwork for all recommended albums

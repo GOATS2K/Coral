@@ -56,6 +56,9 @@ public sealed partial class NowPlayingViewModel : ObservableObject
     }
 
     public bool HasTrack => Player.Current is not null;
+
+    /// <summary>The player bar shows from the first queued track on and then stays, even if the queue is cleared.</summary>
+    public bool ShowsBar { get; private set; }
     public SimpleTrackDto? Track => Player.Current?.Track;
     public string Title => Track?.Title ?? "";
     public string Artist => Track?.ArtistLine() ?? "";
@@ -133,6 +136,11 @@ public sealed partial class NowPlayingViewModel : ObservableObject
     public void Refresh()
     {
         OnPropertyChanged(nameof(HasTrack));
+        if (!ShowsBar && Player.Queue.Count > 0)
+        {
+            ShowsBar = true;
+            OnPropertyChanged(nameof(ShowsBar));
+        }
         OnPropertyChanged(nameof(Track));
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(Artist));

@@ -17,8 +17,13 @@ public readonly record struct CoverColors(double Hue, double Saturation)
         ? Hsl(Hue, 0.35, Math.Min(0.36, LightnessAtMost(Hue, 0.35, 0.07)))
         : Hsl(Hue, 0.85, Math.Max(0.66, LightnessAtLeast(Hue, 0.85, 0.21)));
 
-    /// <summary>Accent text over washes and glass: hsl(h 85% 85%) dark, hsl(h 35% 36%) light.</summary>
-    public Color AccentText(bool light) => light ? Hsl(Hue, 0.35, 0.36) : Hsl(Hue, 0.85, 0.85);
+    /// <summary>
+    /// Accent text over washes and glass: hsl(h 85% 85%) dark, hsl(h 35% 36%) light. In light mode the lightness is
+    /// capped like the accent fill's, or yellow and green covers fall to about 3:1 on the light Wash.
+    /// </summary>
+    public Color AccentText(bool light) => light
+        ? Hsl(Hue, 0.35, Math.Min(0.36, LightnessAtMost(Hue, 0.35, 0.07)))
+        : Hsl(Hue, 0.85, 0.85);
 
     /// <summary>Secondary text on washes: hsl(h 16% 82%) dark; light mode uses the plain secondary.</summary>
     public Color SecondaryOnWash(bool light) => light ? Color.Parse("#4F5A67") : Hsl(Hue, 0.16, 0.82);

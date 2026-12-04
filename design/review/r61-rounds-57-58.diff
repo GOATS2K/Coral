@@ -1,0 +1,118 @@
+diff --git a/src/coral-ios/Coral/UI/QueueView.swift b/src/coral-ios/Coral/UI/QueueView.swift
+index c2a0c9d..bff4c6e 100644
+--- a/src/coral-ios/Coral/UI/QueueView.swift
++++ b/src/coral-ios/Coral/UI/QueueView.swift
+@@ -106,8 +106,8 @@ struct QueueView: View {
+             }
+             .buttonStyle(RowStyle())
+             Menu {
+-                Button { player.playNext(t) } label: { Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward") }
+-                Button { player.enqueue(t) } label: { Label("Add to queue", systemImage: "text.badge.plus") }
++                // R57QueueSimilarMenu: the whole track menu.
++                TrackMenuItems(track: t)
+             } label: {
+                 Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(accent.secondary)
+                     .frame(width: 44, height: 44).contentShape(Rectangle())
+diff --git a/src/coral-ios/Coral/UI/SettingsView.swift b/src/coral-ios/Coral/UI/SettingsView.swift
+index f35d9d4..59495e9 100644
+--- a/src/coral-ios/Coral/UI/SettingsView.swift
++++ b/src/coral-ios/Coral/UI/SettingsView.swift
+@@ -684,11 +684,9 @@ private struct MusicFoldersPage: View {
+         }
+         .navigationTitle("Music folders")
+         .plainBack("Settings")
+-        .alert("Add folder", isPresented: $adding) {
+-            TextField("Folder on the server", text: $newPath).autocorrectionDisabled().textInputAutocapitalization(.never)
+-            Button("Cancel", role: .cancel) {}
+-            Button("Add") { add(newPath) }
+-        } message: { Text(addError ?? "The folder’s path on the server, for example /music or P:\\Music.") }
++        .sheet(isPresented: $adding) {
++            AddFolderSheet(path: $newPath, error: addError) { await add($0) }
++        }
+         .task {
+             await poll(every: { scanning || starting }) {
+                 if let f = try? await app.api?.run({ try await $0.getMusicFolders().ok.body.json }) { folders = f }
+@@ -724,18 +722,19 @@ private struct MusicFoldersPage: View {
+         .accessibilityElement(children: .combine)
+     }
+ 
+-    private func add(_ path: String) {
++    /// Adds the folder; true when the server took it (the sheet closes).
++    private func add(_ path: String) async -> Bool {
+         let path = path.trimmingCharacters(in: .whitespaces)
+-        guard !path.isEmpty else { return }
+-        Task {
+-            do {
+-                _ = try await app.api?.run { try await $0.addMusicFolder(body: .json(.init(path: path))).created.body.json }
+-                addError = nil
+-                folders = (try? await app.api?.run { try await $0.getMusicFolders().ok.body.json }) ?? folders
+-            } catch {
+-                addError = error.localizedDescription
+-                adding = true
+-            }
++        guard !path.isEmpty else { return false }
++        do {
++            _ = try await app.api?.run { try await $0.addMusicFolder(body: .json(.init(path: path))).created.body.json }
++            addError = nil
++            newPath = ""
++            folders = (try? await app.api?.run { try await $0.getMusicFolders().ok.body.json }) ?? folders
++            return true
++        } catch {
++            addError = error.localizedDescription
++            return false
+         }
+     }
+ 
+@@ -889,3 +888,52 @@ private struct PlusMinus: View {
+         .accessibilityLabel(name)
+     }
+ }
++
++/// R57AddFolder: Cancel, Add folder, Add; the path field and what it's for.
++private struct AddFolderSheet: View {
++    @Environment(Accent.self) private var accent
++    @Environment(\.dismiss) private var dismiss
++    @Binding var path: String
++    let error: String?
++    let add: (String) async -> Bool
++    @State private var saving = false
++    @FocusState private var focused: Bool
++
++    var body: some View {
++        let ok = !path.trimmingCharacters(in: .whitespaces).isEmpty && !saving
++        VStack(alignment: .leading, spacing: 0) {
++            HStack {
++                Button("Cancel") { dismiss() }.font(.system(size: 17)).foregroundStyle(Theme.fg)
++                Spacer()
++                Button("Add") { submit() }.font(.system(size: 17, weight: .semibold)).foregroundStyle(ok ? SheetInk2.create : Theme.dim).disabled(!ok)
++            }
++            .overlay { Text("Add folder").font(.system(size: 17, weight: .semibold)).accessibilityAddTraits(.isHeader) }
++            .frame(height: 44).padding(.top, 12)
++            TextField("Folder on the server", text: $path)
++                .font(.system(size: 17)).autocorrectionDisabled().textInputAutocapitalization(.never)
++                .focused($focused).submitLabel(.done).onSubmit { if ok { submit() } }
++                .tint(accent.coral)
++                .padding(.horizontal, 16).frame(height: 52)
++                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(PagePill.fill(false)))
++                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.fg.opacity(0.14), lineWidth: 1))
++                .padding(.top, 22)
++            Text(error ?? "The folder’s path on the server")
++                .font(.system(size: 15)).foregroundStyle(error == nil ? SheetInk2.secondary : Color(UIColor(hex: 0xFF8A80)))
++                .padding(.horizontal, 16).padding(.top, 10)
++            Spacer()
++        }
++        .padding(.horizontal, 16)
++        .presentationDetents([.large])
++        .presentationBackground(SheetColor.card)
++        .presentationDragIndicator(.visible)
++        .onAppear { focused = true }
++    }
++
++    private func submit() {
++        saving = true
++        Task {
++            if await add(path) { dismiss() }
++            saving = false
++        }
++    }
++}

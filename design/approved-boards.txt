@@ -307,3 +307,14 @@ R59AddMusic
 R59AddMusicLight
 R59PlayOnMenu
 R59FavouritesFew
+# Rounds 57/58, canvas 1796358385-7c78, delegated: relayed by the design session quoting the user: "We've designed enough of this application together, you know what you have to do."
+R57SimilarMenu
+R57QueueSimilarMenu
+R57AddFolder
+R58DownloadQualityLight
+R58AddToPlaylistLight
+R58NewPlaylistBlank
+R58TrackMenuArtists
+R58PlaylistMenu
+R58PlaylistTrackMenu
+R58PlaylistDelete

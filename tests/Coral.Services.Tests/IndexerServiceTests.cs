@@ -1,4 +1,5 @@
 using Coral.Database.Models;
+using Coral.Dto.Models;
 using Coral.Events;
 using Coral.Services.ChannelWrappers;
 using Coral.Services.Helpers;
@@ -369,6 +370,142 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         var stored = await services.TestDatabase.Context.MusicLibraries.AsNoTracking()
             .FirstAsync(l => l.Id == library.Id);
         Assert.True(stored.LastScan >= before.AddSeconds(-1), $"LastScan was {stored.LastScan:O}");
+    }
+
+    private ILibraryService CreateLibraryService() => new LibraryService(
+        TestDatabase.Context,
+        TestDatabase.Mapper,
+        new ScanChannel(),
+        Substitute.For<ILogger<LibraryService>>(),
+        Substitute.For<IEmbeddingService>(),
+        Substitute.For<IArtworkMappingHelper>(),
+        Substitute.For<IFavoritedMappingHelper>());
+
+    /// <summary>A copy of the Discovery album, every track tagged with this artist and album artist.</summary>
+    private async Task<MusicLibrary> CreateTaggedLibrary(IndexerServices services, string artist, string albumArtist)
+    {
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var discovery = TestDataRepository.NeptuneDiscovery.LibraryPath;
+        var albumFolder = Path.Combine(testFolder.FullName, Path.GetFileName(discovery));
+        CopyDirectory(discovery, albumFolder, recursive: true);
+        var first = true;
+        foreach (var file in Directory.GetFiles(albumFolder).Where(f => f.EndsWith(".flac") || f.EndsWith(".mp3")).Order())
+        {
+            var atlTrack = new ATL.Track(file);
+            atlTrack.Artist = artist;
+            atlTrack.AlbumArtist = albumArtist;
+            if (first)
+            {
+                atlTrack.Title = "Opener (feat. Mid) (Beta Remix)";
+                first = false;
+            }
+            await atlTrack.SaveAsync();
+        }
+
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            LastScan = DateTime.UtcNow,
+            AudioFiles = new List<AudioFile>()
+        };
+        services.TestDatabase.Context.MusicLibraries.Add(library);
+        await services.TestDatabase.Context.SaveChangesAsync();
+        return library;
+    }
+
+    private async Task<AlbumDto> AlbumOf(MusicLibrary library)
+    {
+        TestDatabase.Context.ChangeTracker.Clear();
+        var albumId = await TestDatabase.Context.Tracks
+            .Where(t => t.AudioFile.LibraryId == library.Id)
+            .Select(t => t.AlbumId)
+            .FirstAsync();
+        return (await CreateLibraryService().GetAlbum(albumId))!;
+    }
+
+    [Fact]
+    public async Task ScanLibrary_KeepsTheOrderOfTheArtistTags_AndStoresTheTags()
+    {
+        var services = CreateServices();
+        var library = await CreateTaggedLibrary(services, "Zed & Alpha", "Zed & Alpha");
+
+        await ScanLibrary(services, library);
+
+        var album = await AlbumOf(library);
+        Assert.Equal(["Zed", "Alpha"], album.Artists.Select(a => a.Name));
+        var opener = album.Tracks.Single(t => t.Title.StartsWith("Opener"));
+        Assert.Equal(["Zed", "Alpha", "Mid", "Beta"], opener.Artists.Select(a => a.Name));
+        Assert.All(album.Tracks.Where(t => t != opener),
+            t => Assert.Equal(["Zed", "Alpha"], t.Artists.Select(a => a.Name)));
+
+        var stored = await TestDatabase.Context.Albums.AsNoTracking().SingleAsync(a => a.Id == album.Id);
+        Assert.Equal("Zed & Alpha", stored.AlbumArtistTag);
+        Assert.All(await TestDatabase.Context.Tracks.AsNoTracking().Where(t => t.AlbumId == album.Id).ToListAsync(),
+            t => Assert.Equal("Zed & Alpha", t.ArtistTag));
+    }
+
+    [Fact]
+    public async Task ScanLibrary_ArtistTagReordered_UpdatesTheTrackOrder()
+    {
+        var services = CreateServices();
+        var library = await CreateTaggedLibrary(services, "Zed & Alpha", "Zed & Alpha");
+        await ScanLibrary(services, library);
+
+        foreach (var file in Directory.GetFiles(library.LibraryPath, "*", SearchOption.AllDirectories)
+                     .Where(f => f.EndsWith(".flac") || f.EndsWith(".mp3")))
+        {
+            var atlTrack = new ATL.Track(file);
+            atlTrack.Artist = "Alpha & Zed";
+            await atlTrack.SaveAsync();
+        }
+        await ScanLibrary(services, library);
+
+        var album = await AlbumOf(library);
+        Assert.All(album.Tracks.Where(t => !t.Title.StartsWith("Opener")),
+            t => Assert.Equal(["Alpha", "Zed"], t.Artists.Select(a => a.Name)));
+    }
+
+    [Fact]
+    public async Task ArtistOrderBackfill_OrdersCreditsOfLibrariesIndexedWithoutAnOrder()
+    {
+        var services = CreateServices();
+        var library = await CreateTaggedLibrary(services, "Zed & Alpha", "Zed & Alpha");
+        await ScanLibrary(services, library);
+        var albumId = (await AlbumOf(library)).Id;
+
+        // As an older library: no tags stored, and an order that contradicts the tags
+        var context = TestDatabase.Context;
+        await context.Tracks.Where(t => t.AlbumId == albumId)
+            .ExecuteUpdateAsync(set => set.SetProperty(t => t.ArtistTag, (string?)null));
+        await context.Albums.Where(a => a.Id == albumId)
+            .ExecuteUpdateAsync(set => set.SetProperty(a => a.AlbumArtistTag, (string?)null));
+        foreach (var link in await context.Set<TrackArtist>().Include(l => l.ArtistWithRole.Artist)
+                     .Where(l => l.Track.AlbumId == albumId).ToListAsync())
+        {
+            link.AppearanceOrder = link.ArtistWithRole.Artist.Name == "Alpha" ? 0 : 1;
+        }
+        foreach (var link in await context.Set<AlbumArtist>().Include(l => l.ArtistWithRole.Artist)
+                     .Where(l => l.AlbumsId == albumId).ToListAsync())
+        {
+            link.AppearanceOrder = link.ArtistWithRole.Artist.Name == "Alpha" ? 0 : 1;
+        }
+        await context.SaveChangesAsync();
+        Assert.Equal(["Alpha", "Zed"], (await AlbumOf(library)).Artists.Select(a => a.Name));
+
+        var read = await new ArtistOrderBackfill(context, Substitute.For<ILogger<ArtistOrderBackfill>>())
+            .Run(CancellationToken.None);
+
+        var album = await AlbumOf(library);
+        Assert.Equal(album.Tracks.Count, read);
+        Assert.Equal(["Zed", "Alpha"], album.Artists.Select(a => a.Name));
+        Assert.Equal(["Zed", "Alpha", "Mid", "Beta"],
+            album.Tracks.Single(t => t.Title.StartsWith("Opener")).Artists.Select(a => a.Name));
+        var stored = await context.Albums.AsNoTracking().SingleAsync(a => a.Id == albumId);
+        Assert.Equal("Zed & Alpha", stored.AlbumArtistTag);
+
+        // Nothing left to read
+        Assert.Equal(0, await new ArtistOrderBackfill(context, Substitute.For<ILogger<ArtistOrderBackfill>>())
+            .Run(CancellationToken.None));
     }
 
     [Fact]

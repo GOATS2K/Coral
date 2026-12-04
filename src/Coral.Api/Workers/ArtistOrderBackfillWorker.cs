@@ -1,0 +1,37 @@
+using Coral.Services.Indexer;
+
+namespace Coral.Api.Workers;
+
+/// <summary>Runs the artist order backfill once at startup. Does nothing once every track's artist tag has been read.</summary>
+public class ArtistOrderBackfillWorker : BackgroundService
+{
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly ILogger<ArtistOrderBackfillWorker> _logger;
+
+    public ArtistOrderBackfillWorker(IServiceScopeFactory scopeFactory, ILogger<ArtistOrderBackfillWorker> logger)
+    {
+        _scopeFactory = scopeFactory;
+        _logger = logger;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await using var scope = _scopeFactory.CreateAsyncScope();
+            var backfill = scope.ServiceProvider.GetRequiredService<IArtistOrderBackfill>();
+            var read = await backfill.Run(stoppingToken);
+            if (read > 0)
+            {
+                _logger.LogInformation("Read the artist order of {Count} tracks", read);
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Artist order backfill failed");
+        }
+    }
+}

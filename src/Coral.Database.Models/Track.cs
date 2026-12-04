@@ -8,6 +8,12 @@ public class Track : BaseTable
 
     public string Title { get; set; } = null!;
     public List<ArtistWithRole> Artists { get; set; } = null!;
+
+    /// <summary>The same credits as Artists, with their order. Sort by AppearanceOrder when showing them.</summary>
+    public List<TrackArtist> ArtistLinks { get; set; } = null!;
+
+    /// <summary>The artist tag exactly as it is in the file, e.g. "Pola &amp; Bryson". Null until read.</summary>
+    public string? ArtistTag { get; set; }
     public Guid AlbumId { get; set; }
     public Album Album { get; set; } = null!;
     public Guid? GenreId { get; set; }

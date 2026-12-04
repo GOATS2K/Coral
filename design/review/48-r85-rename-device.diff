@@ -1,0 +1,54 @@
+# Round 85: rename this iPhone (canvas 1796402722-a8ef -> 1796403268-cd01; rollback: republish 1796402722-a8ef)
+--- /dev/null	2026-12-04 17:54:40
++++ /private/tmp/claude-501/-Users-jpg--claude-spares-spare-fAtFJU/9473d1dd-92f9-4e51-8340-99fb08424740/scratchpad/render_r85.py	2026-12-04 17:53:52
+@@ -0,0 +1,50 @@
++# Round 85 (2026-12-04, delegated, follows R84): rename this iPhone for Play on. Device = sign-in session, so the
++# rename lives on Sessions (one home); PATCH /api/devices/{id}, empty restores the system name.
++import os, re, dcstatic
++from render_r23 import retitle
++from render_r62 import g
++from render_r82 import light
++OUT = "r85/"; os.makedirs(OUT, exist_ok=True)
++CHEV = '<span style="display:flex;color:#9AA4B0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span>'
++
++def sessions():
++    h = g("R20Sessions")
++    assert "jules’s iPhone" in h
++    h = h.replace("jules’s iPhone", "iPhone 17 Pro", 1)
++    old = '<span class="num" style="font-size:15px;line-height:20px;color:#C9D0D8">iOS app · now</span></span></span></div>'
++    assert old in h
++    h = h.replace(old, '<span class="num" style="font-size:15px;line-height:20px;color:#C9D0D8">iOS app · now</span></span>' + CHEV + '</span></div>', 1)
++    # the row is a link to Rename
++    h = h.replace('<div style="display:flex;align-items:center;gap:12px;padding-left:16px;min-height:64px;"><span style="flex:none;width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.12)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5"',
++                  '<div role="link" aria-label="iPhone 17 Pro, iOS app, now. Rename" style="display:flex;align-items:center;gap:12px;padding-left:16px;min-height:64px;"><span style="flex:none;width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.12)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5"', 1)
++    return retitle(h, "Coral sessions, this iPhone opens Rename")
++
++def rename():
++    h = g("R27ChangePassword")
++    h = h.replace('href="R20Settings.dc.html"', 'href="R85Sessions.dc.html"', 1)
++    h = h.replace('</span>Account</a>', '</span>Sessions</a>', 1)
++    i = h.index('<h1 style="margin:0;font-size:34px'); j = h.index('Change password</a>', i) + len('Change password</a>')
++    GROUP = 'border-radius:16px;overflow:hidden;background:rgba(255,255,255,.07);-webkit-backdrop-filter:blur(28px) saturate(1.3);backdrop-filter:blur(28px) saturate(1.3);box-shadow:inset 0 0 0 1px rgba(255,255,255,.10)'
++    body = ('<h1 style="margin:0;font-size:34px;line-height:41px;font-weight:700;letter-spacing:-0.02em">Rename this iPhone</h1>'
++            f'<div style="margin-top:24px;{GROUP}"><label style="position:relative;display:flex;align-items:center;gap:12px;height:52px;padding-left:16px;border-radius:inherit">'
++            '<span style="flex-grow:1;min-width:0;height:52px;display:flex;align-items:center;font-size:17px;white-space:nowrap;overflow:hidden"><span aria-label="Name" style="flex-grow:1;min-width:0">'
++            '<span style="color:#EEF2F6">iPhone 17 Pro</span><span aria-hidden="true" style="display:inline-block;width:2px;height:22px;margin-left:1px;background:#FF6B5E;border-radius:1px;vertical-align:-4px"></span></span></span>'
++            '<button aria-label="Clear" style="font:inherit;border:0;background:none;width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:#9AA4B0">'
++            '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" stroke="#14181E" stroke-width="2" stroke-linecap="round"/></svg></button></label></div>'
++            '<p style="margin:8px 16px 0;font-size:13px;line-height:18px;color:#B0B9C4">Your other devices show this name in Play on.</p>'
++            '<a href="#" class="pill" style="width:100%;box-sizing:border-box;justify-content:center;height:50px;margin-top:24px;border-radius:25px;background:#FF6B5E;color:#10141A">Save</a>')
++    h = h[:i] + body + h[j:]
++    return retitle(h, "Coral rename this iPhone")
++
++BOARDS = {"R85Sessions": sessions, "R85RenameDevice": rename}
++if __name__ == "__main__":
++    for n, fn in BOARDS.items():
++        for l in (False, True):
++            h = fn()
++            if l:
++                h = light(h).replace('stroke="#14181E"', 'stroke="#FFFFFF"'); h = re.sub(r'<title>([^<]*)</title>', r'<title>\1, light</title>', h, 1)
++            name = n + ("Light" if l else "")
++            open(OUT + name + ".dc.html", "w").write(h)
++            um = dcstatic.preview(OUT + name + ".dc.html", name)
++            if um: print(name, "unmapped", um)
++    print("ok")

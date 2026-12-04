@@ -5,7 +5,8 @@ namespace Coral.Api.Workers;
 
 /// <summary>
 /// Startup backfills for libraries indexed by older versions: the artist order (does nothing once every track's
-/// artist tag has been read), then album types (writes only albums whose type is out of date).
+/// artist tag has been read), split genre tags (does nothing once every track's genre is split), then album types
+/// (writes only albums whose type is out of date).
 /// </summary>
 public class ArtistOrderBackfillWorker : BackgroundService
 {
@@ -29,6 +30,8 @@ public class ArtistOrderBackfillWorker : BackgroundService
             {
                 _logger.LogInformation("Read the artist order of {Count} tracks", read);
             }
+
+            await scope.ServiceProvider.GetRequiredService<IGenreSplitBackfill>().Run(stoppingToken);
 
             var context = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
             var retyped = await AlbumTypes.Refresh(context, stoppingToken);

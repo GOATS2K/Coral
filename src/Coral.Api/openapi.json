@@ -4917,6 +4917,7 @@
           "durationInSeconds",
           "favorited",
           "format",
+          "genres",
           "id",
           "title",
           "trackNumber"
@@ -4953,6 +4954,12 @@
           },
           "genre": {
             "$ref": "#/components/schemas/GenreDto"
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenreDto"
+            }
           },
           "favorited": {
             "type": "boolean"
@@ -5138,6 +5145,7 @@
           "durationInSeconds",
           "favorited",
           "format",
+          "genres",
           "id",
           "title",
           "trackNumber"
@@ -5178,6 +5186,12 @@
           },
           "genre": {
             "$ref": "#/components/schemas/GenreDto"
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenreDto"
+            }
           },
           "favorited": {
             "type": "boolean"

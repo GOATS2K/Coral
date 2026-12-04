@@ -141,11 +141,9 @@ public class IndexerService : IIndexerService
         List<IndexEvent> events = [];
         foreach (var trackToIndex in tracks)
         {
-            var trackGenre = !string.IsNullOrEmpty(trackToIndex.Genre)
-                ? await GetGenreBulk(trackToIndex.Genre)
-                : null;
+            var trackGenres = await GetGenresBulk(trackToIndex.Genre);
 
-            events.Add(await IndexTrackBulk(artistsForTracks[trackToIndex], album, trackGenre, trackToIndex, library));
+            events.Add(await IndexTrackBulk(artistsForTracks[trackToIndex], album, trackGenres, trackToIndex, library));
         }
 
         return events;
@@ -157,14 +155,12 @@ public class IndexerService : IIndexerService
         foreach (var track in tracks)
         {
             var artists = await ParseArtistsBulk(track.Artist, track.Title);
-            var genre = !string.IsNullOrEmpty(track.Genre)
-                ? await GetGenreBulk(track.Genre)
-                : null;
+            var genres = await GetGenresBulk(track.Genre);
 
             // Create single-track album
             var album = await GetAlbumBulk(artists, track);
 
-            events.Add(await IndexTrackBulk(artists, album, genre, track, library));
+            events.Add(await IndexTrackBulk(artists, album, genres, track, library));
         }
         return events;
     }
@@ -172,7 +168,7 @@ public class IndexerService : IIndexerService
     private async Task<IndexEvent> IndexTrackBulk(
         List<ArtistWithRole> artists,
         Album album,
-        Genre? genre,
+        List<Genre> genres,
         ATL.Track atlTrack,
         MusicLibrary library)
     {
@@ -183,15 +179,15 @@ public class IndexerService : IIndexerService
 
         if (existingTrack == null)
             return new IndexEvent(IndexerOperation.Create, atlTrack.Path,
-                await CreateTrackBulk(artists, album, genre, atlTrack, library));
+                await CreateTrackBulk(artists, album, genres, atlTrack, library));
         
-        return new IndexEvent(IndexerOperation.Update, atlTrack.Path, await UpdateTrackBulk(existingTrack, artists, album, genre, atlTrack));
+        return new IndexEvent(IndexerOperation.Update, atlTrack.Path, await UpdateTrackBulk(existingTrack, artists, album, genres, atlTrack));
     }
 
     private async Task<Track> CreateTrackBulk(
         List<ArtistWithRole> artists,
         Album album,
-        Genre? genre,
+        List<Genre> genres,
         ATL.Track atlTrack,
         MusicLibrary library)
     {
@@ -246,7 +242,7 @@ public class IndexerService : IIndexerService
             artists,
             album.Name,
             album.ReleaseYear,
-            genre?.Name,
+            GenreSearchText(genres),
             album.Label?.Name,
             album.CatalogNumber,
             trackIsrc);
@@ -259,8 +255,8 @@ public class IndexerService : IIndexerService
                 Id = Guid.NewGuid(),
                 Title = trackTitle,
                 Comment = TextSanitizer.SanitizeForUtf8(atlTrack.Comment),
-                Genre = genre,
-                GenreId = genre?.Id,
+                Genre = genres.FirstOrDefault(),
+                GenreId = genres.FirstOrDefault()?.Id,
                 DiscNumber = atlTrack.DiscNumber,
                 TrackNumber = atlTrack.TrackNumber,
                 DurationInSeconds = atlTrack.Duration,
@@ -280,6 +276,12 @@ public class IndexerService : IIndexerService
             _context.AddRelationshipBulk(track, artists[i], AppearanceOrder(i));
         }
 
+        // And its genres, in the order the tag lists them
+        for (var i = 0; i < genres.Count; i++)
+        {
+            _context.AddRelationshipBulk(track, genres[i], AppearanceOrder(i));
+        }
+
         _logger.LogDebug("Created new track: {TrackPath}", atlTrack.Path);
         return track;
     }
@@ -288,9 +290,17 @@ public class IndexerService : IIndexerService
         Track existingTrack,
         List<ArtistWithRole> newArtists,
         Album newAlbum,
-        Genre? newGenre,
+        List<Genre> newGenres,
         ATL.Track atlTrack)
     {
+        var newGenre = newGenres.FirstOrDefault();
+        var existingGenreIds = await _context.Set<TrackGenre>()
+            .Where(l => l.TrackId == existingTrack.Id)
+            .OrderBy(l => l.AppearanceOrder)
+            .Select(l => l.GenreId)
+            .ToListAsync();
+        var genresChanged = !existingGenreIds.SequenceEqual(newGenres.Select(g => g.Id));
+
         // Query existing artist IDs directly from the database without loading the collection
         // This avoids tracking the ArtistWithRole entities, which would cause conflicts later
         // when we try to add new artists with the same IDs
@@ -310,7 +320,7 @@ public class IndexerService : IIndexerService
 
         // If album, genre, or artists changed, we need to persist the bulk cache first
         // because the new entities might only exist in the bulk cache, not in the database
-        if (existingTrack.AlbumId != newAlbum.Id || existingTrack.GenreId != newGenre?.Id || artistsChanged)
+        if (existingTrack.AlbumId != newAlbum.Id || genresChanged || existingTrack.GenreId != newGenre?.Id || artistsChanged)
         {
             await _context.SaveBulkChangesAsync();
         }
@@ -389,6 +399,25 @@ public class IndexerService : IIndexerService
                 atlTrack.Path, newGenre?.Name ?? "(none)");
         }
 
+        if (genresChanged)
+        {
+            // Same as the credits below: replace the links by key, forgetting rows still tracked from this scan
+            await _context.Set<TrackGenre>()
+                .Where(l => l.TrackId == existingTrack.Id)
+                .ExecuteDeleteAsync();
+            foreach (var entry in _context.ChangeTracker.Entries<TrackGenre>()
+                         .Where(e => e.Entity.TrackId == existingTrack.Id).ToList())
+            {
+                entry.State = EntityState.Detached;
+            }
+            _context.Set<TrackGenre>().AddRange(newGenres.Select((genre, i) => new TrackGenre
+            {
+                TrackId = existingTrack.Id,
+                GenreId = genre.Id,
+                AppearanceOrder = i,
+            }));
+        }
+
         // Update artist relationships if changed
         if (artistsChanged)
         {
@@ -419,7 +448,7 @@ public class IndexerService : IIndexerService
             newArtists,
             existingTrack.Album?.Name ?? newAlbum.Name,
             existingTrack.Album?.ReleaseYear ?? newAlbum.ReleaseYear,
-            newGenre?.Name,
+            GenreSearchText(newGenres),
             existingTrack.Album?.Label?.Name ?? newAlbum.Label?.Name,
             existingTrack.Album?.CatalogNumber ?? newAlbum.CatalogNumber,
             existingTrack.Isrc);
@@ -431,7 +460,7 @@ public class IndexerService : IIndexerService
                 existingTrack.Album.Name,
                 newArtists,
                 existingTrack.Album.ReleaseYear,
-                newGenre?.Name,
+                GenreSearchText(newGenres),
                 existingTrack.Album.Label?.Name,
                 existingTrack.Album.CatalogNumber);
         }
@@ -448,19 +477,26 @@ public class IndexerService : IIndexerService
     }
 
 
-    private async Task<Genre> GetGenreBulk(string genreName)
+    /// <summary>The genres a genre tag lists, in order ("House; Disco" gives two). Empty when there's no tag.</summary>
+    private async Task<List<Genre>> GetGenresBulk(string? genreTag)
     {
-        var sanitizedName = TextSanitizer.SanitizeForUtf8(genreName)!;
-
-        return await _context.Genres.GetOrAddBulk(
-            keySelector: g => g.Name,
-            createFunc: () => new Genre
-            {
-                Id = Guid.NewGuid(),
-                Name = sanitizedName,
-                CreatedAt = DateTime.UtcNow
-            });
+        var genres = new List<Genre>();
+        foreach (var name in GenreNames.Split(genreTag))
+        {
+            genres.Add(await _context.Genres.GetOrAddBulk(
+                keySelector: g => g.Name,
+                createFunc: () => new Genre
+                {
+                    Id = Guid.NewGuid(),
+                    Name = name,
+                    CreatedAt = DateTime.UtcNow
+                }));
+        }
+        return genres;
     }
+
+    private static string? GenreSearchText(List<Genre> genres) =>
+        genres.Count > 0 ? string.Join(' ', genres.Select(g => g.Name)) : null;
 
     private async Task<Artist> GetArtistBulk(string artistName)
     {
@@ -756,6 +792,12 @@ public class IndexerService : IIndexerService
         var deletedAlbums = await _context.Albums
             .Where(a => !a.Tracks.Any())
             .ExecuteDeleteAsync();
+
+        var deletedGenres = await GenreSplitBackfill.DeleteUnusedGenres(_context);
+        if (deletedGenres > 0)
+        {
+            _logger.LogInformation("Deleted {DeletedGenres} genres no track uses", deletedGenres);
+        }
 
         if (deletedAlbums > 0)
         {

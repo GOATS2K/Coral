@@ -136,6 +136,25 @@ public class CoralDbContext : DbContext
                     join.HasIndex(l => l.ArtistsId);
                 });
 
+        // Genres: a track's first genre, and all the genres its tag lists, in order
+        modelBuilder.Entity<Models.Track>()
+            .HasOne(t => t.Genre)
+            .WithMany(g => g.Tracks)
+            .HasForeignKey(t => t.GenreId);
+
+        modelBuilder.Entity<Models.Track>()
+            .HasMany(t => t.Genres)
+            .WithMany(g => g.TaggedTracks)
+            .UsingEntity<Models.TrackGenre>(
+                right => right.HasOne(l => l.Genre).WithMany().HasForeignKey(l => l.GenreId),
+                left => left.HasOne(l => l.Track).WithMany(t => t.GenreLinks).HasForeignKey(l => l.TrackId),
+                join =>
+                {
+                    join.ToTable("TrackGenres");
+                    join.HasKey(l => new { l.TrackId, l.GenreId });
+                    join.HasIndex(l => l.GenreId);
+                });
+
         // Auth: Unique indexes
         modelBuilder.Entity<User>()
             .HasIndex(u => u.Username)

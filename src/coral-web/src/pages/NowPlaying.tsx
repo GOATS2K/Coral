@@ -10,12 +10,13 @@ import { queueMenu, trackMenu } from '../lib/menus'
 import { openMenuAt } from '../state/menu'
 import * as engine from '../player/engine'
 import {
-  albumsAtom, autoplayAtom, currentAtom, durationAtom, indexAtom, interludeAtom, moreLikeThisAtom, pausedAtom, positionAtom, queueAtom,
+  albumsAtom, autoplayAtom, currentAtom, durationAtom, indexAtom, interludeAtom, moreLikeThisAtom, moreLikeThisForAtom, cantPlayAtom, pausedAtom, positionAtom, queueAtom,
   repeatAtom, shuffleAtom,
 } from '../state/atoms'
 import * as I from '../ui/icons'
 import { Slider } from '../ui/Slider'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
+import { EmptyLine } from '../ui/States'
 
 /**
  * Narrow Now playing (iOS R35, web cut): full-bleed art with close and ···, title, artist and heart, the seek bar,
@@ -29,6 +30,8 @@ export function NowPlayingPage() {
   const queue = useAtomValue(queueAtom)
   const index = useAtomValue(indexAtom)
   const recs = useAtomValue(moreLikeThisAtom)
+  const recsFor = useAtomValue(moreLikeThisForAtom)
+  const cantPlay = useAtomValue(cantPlayAtom)
   const paused = useAtomValue(pausedAtom)
   const shuffle = useAtomValue(shuffleAtom)
   const repeat = useAtomValue(repeatAtom)
@@ -89,7 +92,7 @@ export function NowPlayingPage() {
         <div className="npp-title">
           <div style={{ flex: 1, minWidth: 0 }}>
             <h1>{track.title}</h1>
-            <Link to={`/artists/${track.artists.find((a) => a.role === 'Main')?.id ?? track.artists[0]?.id}`}>{trackArtists(track)}</Link>
+            {cantPlay ? <span className="cant-play">Can’t play this track · skipping</span> : <Link to={`/artists/${track.artists.find((a) => a.role === 'Main')?.id ?? track.artists[0]?.id}`}>{trackArtists(track)}</Link>}
           </div>
           <button className="ib lg" aria-label={fav ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={fav}
             style={fav ? { color: 'var(--accent-text)' } : undefined} onClick={() => void toggleFav()}><I.Heart filled={fav} size={22} /></button>
@@ -117,12 +120,14 @@ export function NowPlayingPage() {
               ))}
               {sentinel}
             </div>
+            {index + 1 >= queue.length && <EmptyLine>{autoplay ? 'Nothing up next. More like this keeps playing when this track ends.' : 'Nothing up next.'}</EmptyLine>}
           </>
         )}
         <div className="h2" style={{ alignItems: 'center' }}>
           <h2>More like this</h2>
           <button className="ib autoplay" aria-label="Autoplay" aria-pressed={autoplay} onClick={() => setAutoplay(!autoplay)}><I.Autoplay size={18} /></button>
         </div>
+        {!recs.length && recsFor === track.id && <EmptyLine>Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has.</EmptyLine>}
         <div role="list" className="npp-list">
           {recs.slice(0, n).map((t) => (
             <TrackRow key={t.id} track={t} playing={interlude?.track.id === t.id} subtitle={<TrackSubtitle track={t} album />} onPlay={() => engine.playInterlude(t)} menu={() => trackMenu(t)} />

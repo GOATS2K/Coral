@@ -14,6 +14,7 @@ import { Cover } from '../ui/Cover'
 import { HeroButtons } from '../ui/Hero'
 import { Page } from '../ui/Shell'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
+import { PageState } from '../ui/States'
 
 /** The details line starts with the genre when more than half the tracks share it (iOS R73). */
 function details(a: AlbumDto) {
@@ -48,7 +49,7 @@ export function Album() {
   const paused = useAtomValue(pausedAtom)
   const [chooser, setChooser] = useState(false)
 
-  if (!a) return <Page title="Album" wash="plain">{album.error && <p className="status">{album.error}</p>}</Page>
+  if (!a) return <Page title="Album" wash="plain"><PageState load={album} title="Album" label="Loading album" /></Page>
 
   const tracks = [...a.tracks].sort((x, y) => x.discNumber - y.discNumber || x.trackNumber - y.trackNumber)
   const compilation = a.type === 'Compilation' || a.artists.length > 3

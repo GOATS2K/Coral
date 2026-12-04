@@ -20,6 +20,7 @@ import * as I from '../ui/icons'
 import { AlbumRow, ArtistCell, PlayShuffle, SortMenu, ViewSwitch } from '../ui/Library'
 import { Page } from '../ui/Shell'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
+import { EmptyLine, LoadError, PageState } from '../ui/States'
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })
 const newest = (x: SimpleAlbum, y: SimpleAlbum) => (y.releaseYear || 0) - (x.releaseYear || 0) || y.createdAt.localeCompare(x.createdAt)
@@ -51,7 +52,7 @@ export function Playlist() {
   const style = useCoverStyle(art(p?.artworks.find((a) => a.small), 'small'))
   const context = useAtomValue(contextAtom)
   const paused = useAtomValue(pausedAtom)
-  if (!p) return <Page title="Playlist" wash="plain">{playlist.error && <p className="status">{playlist.error}</p>}</Page>
+  if (!p) return <Page title="Playlist" wash="plain"><PageState load={playlist} title="Playlist" label="Loading playlist" /></Page>
   const entries = [...p.tracks].sort((a, b) => a.position - b.position)
   const tracks = entries.map((x) => x.track)
   const here = context?.kind === 'playlist' && context.id === p.id
@@ -79,6 +80,12 @@ export function Playlist() {
 
 type FavTab = 'Tracks' | 'Albums' | 'Artists'
 
+const favEmpty: Record<FavTab, string> = {
+  Tracks: 'Tracks you favourite show up here. Click ♡ in the player, on Now playing or in any track’s ··· menu.',
+  Albums: 'Albums you favourite show up here. Click ♡ on any album.',
+  Artists: 'Artists you favourite show up here. Click ♡ on any artist.',
+}
+
 export function Favourites() {
   const [tab, setTab] = useState<FavTab>('Tracks')
   const tracks = useLoad(async () => (await get(api.GET('/api/favorites/tracks'))).tracks.sort((a, b) => a.position - b.position).map((x) => x.track), [])
@@ -87,6 +94,9 @@ export function Favourites() {
   const all = useAtomValue(albumsAtom)
   const counts = useAlbumCounts(all)
   const list = tracks.data ?? []
+  // A tab is empty once its list has loaded with nothing in it: the chips stay, Play and Shuffle go.
+  const shown = { Tracks: tracks.data, Albums: albums.data, Artists: artists.data }[tab]
+  const empty = shown?.length === 0
   return (
     <Page title="Favourites">
       <h1 className="page-title">Favourites</h1>
@@ -94,8 +104,9 @@ export function Favourites() {
         <div className="chips" role="group" aria-label="Show">
           {(['Tracks', 'Albums', 'Artists'] as const).map((t) => <button key={t} className="chip" aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}
         </div>
-        <PlayShuffle tracks={list} context={{ kind: 'favourites', id: 'favourites' }} />
+        {!empty && <PlayShuffle tracks={list} context={{ kind: 'favourites', id: 'favourites' }} />}
       </div>
+      {empty && <EmptyLine>{favEmpty[tab]}</EmptyLine>}
       {tab === 'Tracks' && <TrackList tracks={list} context={{ kind: 'favourites', id: 'favourites' }} />}
       {tab === 'Albums' && <div className="cards wrap">{(albums.data ?? []).map((a) => <AlbumCard key={a.id} album={a} />)}</div>}
       {tab === 'Artists' && (
@@ -136,7 +147,7 @@ export function Recent() {
   return (
     <Page title="Recently played">
       <h1 className="page-title">Recently played</h1>
-      {recent.error && <p className="status">{recent.error}</p>}
+      {recent.error && <LoadError message={recent.error} retrying={recent.loading} onRetry={recent.reload} />}
       {groups.map(([title, items]) => (
         <section className="section" key={title}>
           <div className="h2"><h2>{title}</h2></div>
@@ -177,7 +188,7 @@ export function Tracks() {
         </label>
         <PlayShuffle tracks={tracks} context={{ kind: 'tracks', id: 'tracks' }} />
       </div>
-      {all.error && <p className="status">{all.error}</p>}
+      {all.error && <LoadError message={all.error} retrying={all.loading} onRetry={all.reload} />}
       <TrackList tracks={shown} all={tracks} context={{ kind: 'tracks', id: 'tracks' }} />
       {sentinel}
     </Page>
@@ -207,7 +218,7 @@ export function Artists() {
   return (
     <Page title="Artists" actions={<SortMenu options={artistSorts} value={sort} onChange={setSort} />}>
       <h1 className="page-title">Artists</h1>
-      {list.error && <p className="status">{list.error}</p>}
+      {list.error && <LoadError message={list.error} retrying={list.loading} onRetry={list.reload} />}
       <div className="artist-grid">{shown.map((a) => <ArtistCell key={a.id} id={a.id} name={a.name} albums={counts.get(a.id) ?? 0} favorited={a.favorited} />)}</div>
       {sentinel}
     </Page>
@@ -273,7 +284,7 @@ export function Discography() {
     <Page title="Discography" wash="cover" washHeight={600} coverUrl={art(latest?.artworks, 'small')} style={style}
       actions={<><SortMenu options={discographySorts} value={sort} onChange={setSort} /><ViewSwitch value={view} onChange={setView} /></>}>
       <h1 className="page-title" style={{ marginBottom: 20 }}>Discography</h1>
-      {artist.error && <p className="status">{artist.error}</p>}
+      {artist.error && <LoadError message={artist.error} retrying={artist.loading} onRetry={artist.reload} />}
       {sections.length > 1 && (
         <div className="chips" role="group" aria-label="Jump to">
           {sections.map((s) => <button key={s.id} className="chip" aria-pressed="false" onClick={() => jump(s.id)}>{s.title}</button>)}

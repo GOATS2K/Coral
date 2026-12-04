@@ -12,5 +12,6 @@ public record TrackDto
     public SimpleAlbumDto Album { get; init; } = null!;
     public GenreDto? Genre { get; init; }
     public bool Favorited { get; set; }
+    public AudioFormatDto Format { get; init; } = null!;
 
 }

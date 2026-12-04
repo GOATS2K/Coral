@@ -322,7 +322,15 @@ namespace Coral.Services
                             Colors = t.Album.Artwork.Colors
                         } : null
                     },
-                    Genre = t.Genre != null ? new GenreDto { Id = t.Genre.Id, Name = t.Genre.Name } : null
+                    Genre = t.Genre != null ? new GenreDto { Id = t.Genre.Id, Name = t.Genre.Name } : null,
+                    Format = new AudioFormatDto
+                    {
+                        Codec = t.AudioFile.Codec,
+                        BitDepth = t.AudioFile.AudioMetadata.BitDepth,
+                        SampleRate = (int)t.AudioFile.AudioMetadata.SampleRate,
+                        Bitrate = t.AudioFile.AudioMetadata.Bitrate,
+                        Channels = t.AudioFile.AudioMetadata.Channels,
+                    }
                 })
                 .ToListAsync();
             // the database returns them in its own order: put them back in bm25 order

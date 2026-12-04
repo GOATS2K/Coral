@@ -83,9 +83,7 @@
               <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" Margin="0,24,0,0">
                 <Button Classes="plain dlgButton cancel" Content="Cancel"
                         Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
-                <!-- W8: the cover accent, never the fixed coral. -->
-                <Button Classes="plain dlgButton primary" Background="{DynamicResource Now.AccentFill}" Foreground="{DynamicResource OnAccent}"
-                        Content="Save" Command="{Binding SaveCommand}" />
+                <Button Classes="plain dlgButton primary" Content="Save" Command="{Binding SaveCommand}" />
               </StackPanel>
             </StackPanel>
           </Border>

@@ -398,9 +398,10 @@
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Background" Value="{DynamicResource Pill}" />
   </Style>
+  <!-- README 4f1682a: the playing cover's accent (coral, hue 5, when nothing plays); destructive keeps the error fill. -->
   <Style Selector="Button.dlgButton.primary">
-    <Setter Property="Background" Value="{DynamicResource BrandFill}" />
-    <Setter Property="Foreground" Value="{DynamicResource OnBrand}" />
+    <Setter Property="Background" Value="{DynamicResource Now.AccentFill}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
   </Style>
   <Style Selector="Button.dlgButton.destructive">
     <Setter Property="Background" Value="{DynamicResource Error}" />

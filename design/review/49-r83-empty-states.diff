@@ -1,0 +1,50 @@
+# R83 follow-up: empty states with Downloaded only on; light menu gap (canvas -> 1796404456-1abf; rollback: republish 1796403308-d187)
+--- /private/tmp/claude-501/-Users-jpg--claude-spares-spare-fAtFJU/9473d1dd-92f9-4e51-8340-99fb08424740/scratchpad/render_r83_v1.py	2026-12-04 18:12:47
++++ /private/tmp/claude-501/-Users-jpg--claude-spares-spare-fAtFJU/9473d1dd-92f9-4e51-8340-99fb08424740/scratchpad/render_r83.py	2026-12-04 18:13:21
+@@ -59,6 +59,34 @@
+ 
+ BOARDS = {"R83AlbumsFilterMenu": albums_menu, "R83AlbumsDownloadedOnly": albums_only, "R83ArtistsDownloadedOnly": artists_only,
+           "R83PlaylistsDownloadedOnly": playlists_only, "R83SearchFilter": search_off, "R83SearchDownloadedOnly": search_on}
++# ---------- follow-up (2026-12-04): empty states with Downloaded only on ----------
++DOWN44 = DOWN.replace('width="18" height="18"', 'width="44" height="44"').replace('stroke-width="2"', 'stroke-width="1.6"')
++def empty_block(title, body, action, top):
++    return (f'<div style="margin-top:{top}px;text-align:center;padding:0 16px"><span style="display:inline-flex;color:#C9D0D8">{DOWN44}</span>'
++            f'<h2 style="margin:12px 0 0;font-size:22px;line-height:28px;font-weight:700">{title}</h2>'
++            f'<p style="margin:8px 0 0;font-size:17px;line-height:24px;color:#C9D0D8">{body}</p>'
++            f'<button style="font:inherit;border:0;margin-top:20px;height:44px;padding:0 22px;border-radius:22px;font-size:17px;font-weight:600;background:rgba(255,255,255,.12);color:#EEF2F6">{action}</button></div>')
++
++def search_none():
++    h = g("R28SearchNothing").replace("zzq", "halo")
++    tabs = re.search(r'<div role="tablist" aria-label="Show" style="display:flex;gap:8px;margin-top:4px">.*?</div>', g("R28SearchResults"), re.S).group(0)
++    tabs = search_chip(tabs, True)
++    old = re.search(r'<div style="margin-top:156px;text-align:center;padding:0 16px">.*?</p></div>', h, re.S); assert old
++    new = tabs + empty_block("Nothing downloaded matches “halo”", "Turn off Downloaded only to see everything.", "Show everything", 120)
++    h = h[:old.start()] + new + h[old.end():]
++    return retitle(h, "Coral search, downloaded only, nothing matches")
++
++def albums_none():
++    h = active_sort(g("R32Albums"))
++    cards = list(re.finditer(r'<a class="card" href="R17Album\.dc\.html".*?</a>', h, re.S)); assert cards
++    first = cards[0].start()
++    block = empty_block("Nothing downloaded yet", "Turn off Downloaded only to see all your albums.", "Show all albums", 140)
++    for m in reversed(cards): h = h[:m.start()] + ("<!--block-->" if m.start() == first else "") + h[m.end():]
++    h = h.replace("<!--block-->", '<div style="grid-column:1/-1;width:100%">' + block + '</div>', 1)
++    return retitle(h, "Coral albums, downloaded only, nothing downloaded")
++
++BOARDS.update({"R83SearchNoneDownloaded": search_none, "R83AlbumsNoneDownloaded": albums_none})
++
+ if __name__ == "__main__":
+     for n, fn in BOARDS.items():
+         for l in (False, True):
+@@ -67,9 +95,11 @@
+                 h = light(h)
+                 h = re.sub(r'(  <div aria-hidden="true" style="position:absolute;inset:0;background:rgba\(4,6,9,\.25\).*?</div>\n  <div role="menu".*?</button></div>\n)', lambda m: menu_light(m.group(1)).replace("rgba(0,0,0,.22)", "rgba(17,24,33,.08)"), h, 1, flags=re.S)
+                 h = re.sub(r'(Showing downloaded only" style=")background:[^;]*;color:[^"]*', r'\1background:#7C403C;color:#FFFFFF', h)
++                h = h.replace('height:8px;background:rgba(0,0,0,.22)', 'height:8px;background:rgba(17,24,33,.06)')
+                 h = re.sub(r'<title>([^<]*)</title>', r'<title>\1, light</title>', h, 1)
+             name = n + ("Light" if l else "")
+             open(OUT + name + ".dc.html", "w").write(h)
+             um = dcstatic.preview(OUT + name + ".dc.html", name)
+             if um: print(name, "unmapped", um)
+     print("ok")
++

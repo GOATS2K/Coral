@@ -46,6 +46,8 @@ function PlayOnMenu({ anchor, onClose }: { anchor: DOMRect; onClose: (refocus: b
   const volume = useAtomValue(volumeAtom)
   const panel = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null)
+  // Touch layouts (narrow) use a bottom sheet instead of the anchored panel (b8ba102, as iOS R84).
+  const [sheet] = useState(() => window.matchMedia('(max-width: 767px)').matches)
 
   const self = devices.find((d) => d.id === me)
   // This device first, then online devices (the active one first), then offline ones; each by last active, newest first (b8ba102).
@@ -63,7 +65,7 @@ function PlayOnMenu({ anchor, onClose }: { anchor: DOMRect; onClose: (refocus: b
   // Placed again whenever its height changes (devices arriving, the volume row).
   useLayoutEffect(() => {
     const el = panel.current
-    if (!el) return
+    if (!el || sheet) return
     const placeIt = () => {
       const h = el.offsetHeight
       const left = Math.max(8, Math.min(anchor.right - 280, window.innerWidth - 288))
@@ -74,15 +76,19 @@ function PlayOnMenu({ anchor, onClose }: { anchor: DOMRect; onClose: (refocus: b
     const ro = new ResizeObserver(placeIt)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [anchor])
+  }, [anchor, sheet])
 
   useEffect(() => {
     panel.current?.querySelector<HTMLButtonElement>('button.dev:not(:disabled)')?.focus({ preventScroll: true })
     const away = (e: PointerEvent) => { if (!panel.current?.contains(e.target as Node)) onClose(false) }
     const resize = () => onClose(false)
+    // Esc closes it even when focus has left the menu.
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(true) }
     window.addEventListener('pointerdown', away, true)
     window.addEventListener('resize', resize)
+    window.addEventListener('keydown', esc)
     return () => {
+      window.removeEventListener('keydown', esc)
       window.removeEventListener('pointerdown', away, true)
       window.removeEventListener('resize', resize)
     }
@@ -96,9 +102,10 @@ function PlayOnMenu({ anchor, onClose }: { anchor: DOMRect; onClose: (refocus: b
     else if (e.key === 'ArrowUp' && !(document.activeElement as HTMLElement).classList.contains('slider')) { e.preventDefault(); list[(at - 1 + list.length) % list.length]?.focus() }
   }
 
-  return (
-    <div ref={panel} className="playon-menu" role="menu" aria-label="Play on" onKeyDown={onKey}
-      style={place ?? { left: -9999, top: 0, visibility: 'hidden' }}>
+  const menu = (
+    <div ref={panel} className={`playon-menu${sheet ? ' sheet' : ''}`} role="menu" aria-label="Play on" onKeyDown={onKey}
+      style={sheet ? undefined : place ?? { left: -9999, top: 0, visibility: 'hidden' }}>
+      {sheet && <div className="grabber" aria-hidden="true" />}
       {rows.map((r, i) => (
         <div key={r.id}>
           <button className={`dev${r.active ? ' active' : ''}`} role="menuitemradio" aria-checked={r.active} disabled={!r.online}
@@ -120,4 +127,5 @@ function PlayOnMenu({ anchor, onClose }: { anchor: DOMRect; onClose: (refocus: b
       ))}
     </div>
   )
+  return sheet ? <><div className="playon-scrim" aria-hidden="true" />{menu}</> : menu
 }

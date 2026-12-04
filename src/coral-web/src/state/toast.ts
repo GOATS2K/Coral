@@ -5,6 +5,8 @@ import type { Artwork } from '../api/client'
 export interface Toast {
   id: number
   text: string
+  /** Quoted before text; only it truncates, and the line may wrap to two (W8 one-track toast). */
+  title?: string
   artwork?: Artwork | null
   undo?: () => void
   /** Banners (W8): a glyph, a second line, an accent pill, and staying until acted on. */

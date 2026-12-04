@@ -18,7 +18,7 @@ export function ToastHost() {
       <div className={`toast${toast.detail ? ' banner' : ''}`} role="status" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
         {toast.artwork !== undefined && <Cover artwork={toast.artwork} alt="" size="small" className="toast-art" />}
         {toast.icon && <span className="toast-icon">{toast.icon}</span>}
-        {toast.detail ? <span className="lines"><b>{toast.text}</b><span>{toast.detail}</span></span> : <b>{toast.text}</b>}
+        {toast.detail ? <span className="lines">{toast.title !== undefined ? <b className="wrap"><span className="q">“<span className="ttl">{toast.title}</span>”</span> {toast.text}</b> : <b>{toast.text}</b>}<span>{toast.detail}</span></span> : <b>{toast.text}</b>}
         {toast.undo && <button className="undo" onClick={() => { toast.undo?.(); setToast(null) }}>Undo</button>}
         {toast.action && <button className="toast-action" onClick={() => { toast.action?.onClick(); setToast(null) }}>{toast.action.label}</button>}
       </div>

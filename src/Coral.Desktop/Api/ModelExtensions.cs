@@ -121,7 +121,7 @@ public static class Recommend
         var list = tracks.ToList();
         if (list.All(t => t.SortIndex is not null)) return list.OrderBy(t => t.SortIndex).ToList();
         return list.Select((track, index) => new { track, index })
-            .OrderBy(x => x.track.DiscNumber)
+            .OrderBy(x => Math.Max(x.track.DiscNumber, 1)) // no disc tag (0) counts as disc 1, as on the server
             .ThenBy(x => x.track.TrackNumber > 0 ? x.track.TrackNumber : x.index + 1)
             .ThenBy(x => x.index)
             .Select(x => x.track)

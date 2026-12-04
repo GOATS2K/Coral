@@ -86,4 +86,15 @@ public class RulingsTests
         ];
         Assert.Equal(["a", "b"], tracks.AlbumOrder().Select(t => t.Title));
     }
+
+    [Fact]
+    public void AMissingDiscTagCountsAsDiscOne()
+    {
+        IReadOnlyList<SimpleTrackDto> tracks =
+        [
+            Make.Track("d1t2") with { DiscNumber = 1, TrackNumber = 2 },
+            Make.Track("d0t1") with { DiscNumber = 0, TrackNumber = 1 },
+        ];
+        Assert.Equal(["d0t1", "d1t2"], tracks.AlbumOrder().Select(t => t.Title));
+    }
 }

@@ -100,7 +100,7 @@ struct DownloadSheet: View {
             .accessibilityLabel("Quality")
             if !showsAAC {
                 // R62DownloadLossy: only Original quality, and why.
-                Text("This album is already compressed, so Coral downloads it as it is.")
+                Text("This \(album == nil && tracks?.count == 1 ? "track" : "album") is already compressed, so Coral downloads it as it is.")
                     .font(.footnote).foregroundStyle(accent.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 10).padding(.horizontal, 4)

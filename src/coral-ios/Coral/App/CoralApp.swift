@@ -82,6 +82,9 @@ struct RootView: View {
         }
         .sheet(item: $app.newPlaylist) { r in NewPlaylistSheet(seed: r.seed) }
         .sheet(item: $app.addToPlaylist) { t in AddToPlaylistSheet(track: t) }
+        .sheet(item: $app.downloadTrack) { t in
+            DownloadSheet(title: t.title, tracks: [t]) { q in app.downloads.download(track: t, artwork: app.artwork(t.album.id), quality: q) }
+        }
         // The hub and Now playing are lit by what's playing; album and artist pages light themselves.
         .onChange(of: lightSource) { _, _ in relight() }
         // Closing Now playing over a library page: the page's own cover lights it again.

@@ -289,3 +289,21 @@ R25LockScreen
 R25HeadphonesOut
 R25CarPlaylists
 R25CarNowPlaying
+# Autoplay from More like this, canvas 1796350110-117e, relayed by the design session quoting the user: "Yep, looks good."
+R56AutoplayLastTrack
+R56Autoplaying
+R56QueueAutoplay
+R56AutoplayRepeat
+# Round 59, canvas 1796358235-7b25, relayed by the design session quoting the user: "Approved." (also: plain sort/Edit icons on the Playlists tab)
+R59RemoveAllLight
+R59SessionsSignOutAllLight
+R59DeletePlaylistLight
+R59NewPlaylistLight
+R59AddedToQueue
+R59AddedToPlaylist
+R59AlbumLightOverArt
+R59PlaylistLightOverArt
+R59AddMusic
+R59AddMusicLight
+R59PlayOnMenu
+R59FavouritesFew

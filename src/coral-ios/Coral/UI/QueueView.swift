@@ -97,7 +97,7 @@ struct QueueView: View {
                     Cover(url: app.api?.url(app.artwork(t.album.id)?.small), radius: 6).frame(width: 40, height: 40)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(t.title).font(.system(size: 16, weight: playing ? .semibold : .regular))
-                            .foregroundStyle(playing ? accent.coral : Theme.fg).lineLimit(1)
+                            .foregroundStyle(playing ? accent.lit : Theme.fg).lineLimit(1)
                         Text(t.artistLine).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
@@ -172,7 +172,7 @@ struct QueueView: View {
                 Cover(url: app.api?.url(q.artwork?.small), radius: 6).frame(width: 40, height: 40)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(q.track.title).font(.system(size: 16, weight: playing ? .semibold : .regular))
-                        .foregroundStyle(playing ? accent.coral : Theme.fg).lineLimit(1)
+                        .foregroundStyle(playing ? accent.lit : Theme.fg).lineLimit(1)
                     Text(q.track.artistLine).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)

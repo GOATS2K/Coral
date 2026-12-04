@@ -259,14 +259,16 @@ public class PlaybackSessions
 
             if (session.ActiveOfflineSince is { } since && now - since >= OfflineGrace)
             {
-                // Nothing plays any more; the queue and position stay, so any device can carry on
-                var stopped = Stamp(session.State, now);
+                // Nothing plays any more; the queue and position stay, so any device can carry on. The position is
+                // where it was when the player dropped off, not after the grace nobody heard.
+                var stopped = Stamp(session.State, since);
                 session.State = stopped with
                 {
                     Revision = stopped.Revision + 1,
                     ActiveDeviceId = null,
                     IsPlaying = false,
                     UpdatedAt = now,
+                    ServerTime = now,
                 };
                 session.ActiveId = null;
                 session.ActiveOfflineSince = null;

@@ -252,7 +252,7 @@ The user: "Allow the user to show only offline content on those screens too." Th
 
 - **One disabled opacity, on web and desktop:** everything greyed or disabled uses opacity .4: buttons, pills, rows, cards and icons. It replaces the W5 disabled-button text colour (`rgba(…, .38)`) and any .35.
 - **Clicking a greyed item offline is never silent (desktop):** show the W4 toast (the queue toast's surface and position) with a cloud-slash glyph. The text matches iOS:
-  - a track: "<title> isn’t downloaded" / "It’ll play when you’re back online.";
+  - a track: "<title> isn’t downloaded" / "It’ll play when you’re back online.". Use the full title, including "(feat. …)". The first line wraps to at most two lines in a toast up to 480px wide, which grows past 48px when needed. If it still doesn’t fit, shorten only the title with "…", so "isn’t downloaded" always shows (for example "For Your Sampling Pleasure A. B… isn’t downloaded");
   - an album, playlist or artist with nothing local: "Nothing here is downloaded" / "It’ll play when you’re back online.".
 - **New playlist offline (desktop):** the Playlists "New playlist" button and row are greyed (.4), not hidden. Clicking shows the toast "You’re offline" / "You can make playlists when you’re back online.". The download circle and the Download menu item show "You’re offline" / "You can download music when you’re back online." when clicked offline.
 - **Playlists page offline:** Favourites, Recently played and Tracks stay listed. Recently played and Tracks grey out when none of their tracks is downloaded.

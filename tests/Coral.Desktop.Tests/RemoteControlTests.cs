@@ -324,6 +324,48 @@ public class RemoteControlTests
     }
 
     [AvaloniaFact]
+    public void TheWentOfflineBannerGoesWhenTheDeviceComesBack()
+    {
+        var s = PhonePlaying();
+        var dismissed = 0;
+        s.Remote.DismissBanner = () => dismissed++;
+        try
+        {
+            s.Hub.Events!.StateChanged(State(6, null, s.Items[1].Id, playing: false, positionMs: 41_000));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Single(s.Banners);
+            var before = dismissed;
+            s.Hub.Events!.DevicesChanged(Devices()); // the iPhone is back online
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(before + 1, dismissed);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
+    public void AFailedTransferClosesTheMenuBeforeItsBanner()
+    {
+        var s = PhonePlaying();
+        var order = new List<string>();
+        s.Remote.MenuClosing += () => order.Add("menu closed");
+        s.Remote.Notify = b => order.Add(b.Title);
+        try
+        {
+            Run(s.Remote.PlayOn(Browser));
+            s.Remote.TransferFailed(new TransferFailedDto(Browser, TransferFailureReason.Timeout));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["menu closed", "Couldn’t play on Firefox on Windows"], order);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
     public void WhenThePlayingDeviceGoesOfflineThisComputerCanPickUp()
     {
         var s = PhonePlaying();
@@ -410,7 +452,13 @@ public class RemoteControlTests
             s.Hub.Events!.Problem(new PlaybackProblemDto(Phone, null, PlaybackProblemReason.NotDownloaded, null));
             Dispatcher.UIThread.RunJobs();
             Assert.Equal("Nothing here is downloaded on iPhone 17 Pro", s.Banners[^1].Title);
-            Assert.Equal("It’ll play when it’s back online.", s.Banners[^1].Detail);
+            Assert.Equal("Download it there, then try again.", s.Banners[^1].Detail);
+            // Any other reason for the whole request: the title only.
+            s.Hub.Events!.Problem(new PlaybackProblemDto(Phone, null, PlaybackProblemReason.UnsupportedFormat, null));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Couldn’t play this on iPhone 17 Pro", s.Banners[^1].Title);
+            Assert.Equal("", s.Banners[^1].Detail);
+            s.Banners.RemoveAt(1);
             // Our own problems aren't news to us.
             s.Hub.Events!.Problem(new PlaybackProblemDto(Me, null, PlaybackProblemReason.NotDownloaded, null));
             Dispatcher.UIThread.RunJobs();

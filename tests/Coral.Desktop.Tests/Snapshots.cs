@@ -579,6 +579,10 @@ public class Snapshots
         ((SessionsPageViewModel)shell.CurrentPage!).RenameCommand.Execute(null);
         await Pump(TimeSpan.FromSeconds(0.6));
         Snap(window, $"{t}-89-rename-this-computer");
+        // README f6ca339: a failed rename keeps the dialog; the footnote becomes the error.
+        ((RenameDeviceDialog)shell.Modal!).Error = RenameDeviceDialog.Failed;
+        await Pump(TimeSpan.FromSeconds(0.3));
+        Snap(window, $"{t}-89b-rename-failed");
         shell.CloseModalCommand.Execute(null);
 
         // W9: the audio engine didn't load. Play here starts nothing; the banner offers Play on…

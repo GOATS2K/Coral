@@ -82,3 +82,27 @@ public class StartupTests
         }
     }
 }
+
+public class RenameDeviceTests
+{
+    [Fact]
+    public async Task AFailedRenameKeepsTheDialogAndSaysSo()
+    {
+        var saved = new List<string?>();
+        var fail = true;
+        var dialog = new Coral.Desktop.ViewModels.RenameDeviceDialog("satellite", name =>
+        {
+            if (fail) throw new HttpRequestException("connection refused");
+            saved.Add(name);
+            return Task.CompletedTask;
+        }) { Name = "  Studio  " };
+        await dialog.SaveCommand.ExecuteAsync(null);
+        Assert.Equal("Couldn’t rename this computer. Try again.", dialog.Error);
+        Assert.Empty(saved);
+
+        fail = false;
+        await dialog.SaveCommand.ExecuteAsync(null);
+        Assert.Null(dialog.Error);
+        Assert.Equal(["Studio"], saved);
+    }
+}

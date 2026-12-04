@@ -38,10 +38,13 @@ public sealed partial class PlaylistNameDialog(string title, string confirmLabel
 
 /// <summary>
 /// W8 "Rename this computer" (from Sessions): the W5 dialog with the name field (prefilled, focused) and the footnote.
-/// An empty name restores the system default, so Save is always available.
+/// An empty name restores the system default, so Save is always available. When saving fails the dialog stays open
+/// and the footnote becomes the error (README f6ca339).
 /// </summary>
 public sealed partial class RenameDeviceDialog(string name, Func<string?, Task> save) : ObservableObject
 {
+    public const string Failed = "Couldn’t rename this computer. Try again.";
+
     [ObservableProperty] private string _name = name;
     [ObservableProperty] private string? _error;
 
@@ -53,9 +56,10 @@ public sealed partial class RenameDeviceDialog(string name, Func<string?, Task> 
         {
             await save(string.IsNullOrWhiteSpace(Name) ? null : Name.Trim());
         }
-        catch (CoralApiException e)
+        catch (Exception e) when (e is not OperationCanceledException)
         {
-            Error = e.Message;
+            Console.Error.WriteLine($"[Coral] rename this computer: {e.Message}");
+            Error = Failed;
         }
     }
 }

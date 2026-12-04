@@ -932,14 +932,16 @@ private struct AddFolderSheet: View {
             HStack {
                 Button("Cancel") { dismiss() }.font(.body).foregroundStyle(Theme.fg)
                 Spacer()
-                Button("Add") { submit() }.font(.headline).foregroundStyle(ok ? SheetInk2.create : Theme.dim).disabled(!ok)
+                Button("Add") { submit() }.font(.headline).foregroundStyle(ok ? SheetInk2.create : NewPlaylistInk.disabled).disabled(!ok)
             }
             .overlay { SheetTitle(text: "Add folder") }
             .frame(height: 44).padding(.top, 12)
-            TextField("Folder on the server", text: $path)
+            // R67AddFolderEmpty: the placeholder shows the answer's shape, in the New playlist placeholder colours.
+            TextField("", text: $path, prompt: Text("/path/to/music").foregroundStyle(NewPlaylistInk.placeholder))
+                .accessibilityLabel("Folder on the server")
                 .font(.body).autocorrectionDisabled().textInputAutocapitalization(.never)
                 .focused($focused).submitLabel(.done).onSubmit { if ok { submit() } }
-                .tint(SheetInk2.create)
+                .tint(FolderField.caret)
                 .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
                 .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(FolderField.fill))
                 // R62AddFolderError: a 1.5pt edge in the error colour.
@@ -975,4 +977,6 @@ private enum FolderField {
     static let fill = SheetField.fill
     static let edge = SheetField.edge
     static let error = dyn(UIColor(hex: 0xA3352E), UIColor(hex: 0xFF8A80))
+    /// R67AddFolderEmpty: #FF6B5E dark / #7C403C light.
+    static let caret = dyn(UIColor(hex: 0x7C403C), UIColor(hex: 0xFF6B5E))
 }

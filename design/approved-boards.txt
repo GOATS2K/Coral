@@ -388,3 +388,6 @@ R77LightPlayingText
 # Round 78, canvas 1796385419-134f (rollback 1796384759-8d38): the user approved it ("Yes." to drawing and sending it), relayed by the iOS design agent. Same timing for R69's compact bar text, and every part starts at the tap (delegated ruling).
 R78TrackChange
 R78TrackChangeLight
+# Round 79, canvas 1796386153-a990 (rollback 1796385419-134f), delegated: relayed by the iOS design agent quoting "We've designed enough of this application together, you know what you have to do." and extending "Update the now playing recommendation menu items to just say "Go to Artist" and "Go to Album"" to every track menu. Also: the Queue's Show more gets 16pt below; the R70 light pill fill is rgba(17,24,33,.084). R68 QA ruling (same delegation): the Queue page's Play pill follows R68.
+R79SearchTrackMenu
+R79SearchTrackMenuLight

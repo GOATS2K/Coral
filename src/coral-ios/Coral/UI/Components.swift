@@ -195,7 +195,7 @@ struct ShowMorePill: View {
             }
             .foregroundStyle(light ? Color(UIColor(hex: 0x111821)) : Color(UIColor(hex: 0xEEF2F6)))
             .padding(.horizontal, 22).frame(minWidth: 132, minHeight: 44)
-            .background(Capsule().fill(light ? Color(UIColor(hex: 0x111821)).opacity(0.07) : Color.white.opacity(0.12)))
+            .background(Capsule().fill(light ? Color(UIColor(hex: 0x111821)).opacity(0.084) : Color.white.opacity(0.12)))
             .contentShape(Capsule())
         }
         .buttonStyle(PressStyle())

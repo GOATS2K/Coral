@@ -48,7 +48,8 @@ struct QueueView: View {
                             let next = player.shownRecommendations
                             if next.count > first { DispatchQueue.main.async { similarFocus = next[next.startIndex + first].id } }
                         }
-                        .padding(.bottom, 8)
+                        // R79: 16pt below the pill too, then the glass tail.
+                        .padding(.bottom, 16)
                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                         .listRowBackground(PanelGlass()).listRowSeparator(.hidden)
                     }
@@ -174,13 +175,18 @@ struct QueueView: View {
             Text("\(plural(mine.count, "track")) · \(queueDuration(total))")
                 .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 4)
             HStack(spacing: 8) {
-                Button { player.shuffle = false; player.jump(to: 0) } label: {
-                    HStack(spacing: 8) { Image(systemName: "play.fill").font(.footnote); Text("Play") }
+                // R68 (QA ruling): the queue is always the playing context, so the pill shows Pause while playing
+                // and Play while paused, which resumes in place rather than restarting from the top.
+                let pause = player.current != nil && !player.paused
+                Button {
+                    if player.current != nil { player.toggle() } else { player.shuffle = false; player.jump(to: 0) }
+                } label: {
+                    HStack(spacing: 8) { Image(systemName: pause ? "pause.fill" : "play.fill").font(.footnote); Text(pause ? "Pause" : "Play") }
                         .foregroundStyle(Theme.onCoral)
                         .modifier(PagePill())
                         .background(Capsule().fill(accent.coral).shadow(color: accent.coralGlow, radius: 9, y: 6))
                 }
-                .buttonStyle(PressStyle()).accessibilityLabel("Play the queue")
+                .buttonStyle(PressStyle()).accessibilityLabel(pause ? "Pause the queue" : "Play the queue")
                 Button {
                     player.shuffleAll()
                 } label: {

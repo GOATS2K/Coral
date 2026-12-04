@@ -1,0 +1,117 @@
+diff --git a/src/coral-ios/Coral/UI/Components.swift b/src/coral-ios/Coral/UI/Components.swift
+index e68107c..fe54157 100644
+--- a/src/coral-ios/Coral/UI/Components.swift
++++ b/src/coral-ios/Coral/UI/Components.swift
+@@ -195,7 +195,7 @@ struct ShowMorePill: View {
+             }
+             .foregroundStyle(light ? Color(UIColor(hex: 0x111821)) : Color(UIColor(hex: 0xEEF2F6)))
+             .padding(.horizontal, 22).frame(minWidth: 132, minHeight: 44)
+-            .background(Capsule().fill(light ? Color(UIColor(hex: 0x111821)).opacity(0.07) : Color.white.opacity(0.12)))
++            .background(Capsule().fill(light ? Color(UIColor(hex: 0x111821)).opacity(0.084) : Color.white.opacity(0.12)))
+             .contentShape(Capsule())
+         }
+         .buttonStyle(PressStyle())
+diff --git a/src/coral-ios/Coral/UI/LibraryPages.swift b/src/coral-ios/Coral/UI/LibraryPages.swift
+index fc11161..3b675e1 100644
+--- a/src/coral-ios/Coral/UI/LibraryPages.swift
++++ b/src/coral-ios/Coral/UI/LibraryPages.swift
+@@ -754,8 +754,6 @@ struct TrackMenuItems: View {
+     let track: Track
+     /// On the track's own album page, where Go to album would go nowhere (R74).
+     var onAlbumPage = false
+-    /// Now playing's More like this (R74 update): "Go to Album" and "Go to Artist", without the names.
+-    var plainGoTo = false
+ 
+     /// R34TrackMenu: Play next, Add to queue, Add to playlist, Download, Add to favourites, then the album and artists.
+     var body: some View {
+@@ -783,35 +781,26 @@ struct TrackMenuItems: View {
+         Button { app.favourites.set(.track, track.id, !favourite) } label: {
+             Label(favourite ? "Remove from favourites" : "Add to favourites", systemImage: favourite ? "heart.slash" : "heart")
+         }
+-        // R74SimilarMenuAlbum: Go to <album>, right above Go to <artist>; it closes the player first.
++        // R79SearchTrackMenu: fixed labels in every track menu, "Go to Album" above "Go to Artist", never the
++        // names. Go to Album closes the player first, and isn't on the album's own page.
+         if !onAlbumPage {
+             Button { app.nowPlayingOpen = false; app.path.append(.album(track.album.id)) } label: {
+-                // Long titles end in an ellipsis on one line (R74SimilarMenuAlbum). The system menu wraps rather
+-                // than truncates, so the title is cut to the menu's text width here.
+-                Label(plainGoTo ? "Go to Album" : Self.oneLine("Go to \(track.album.name)"), systemImage: "square.stack")
++                Label("Go to Album", systemImage: "square.stack")
+             }
+         }
+         let artists = track.artists.filter(\.isMain).isEmpty ? track.artists : track.artists.filter(\.isMain)
+         if artists.count == 1, let a = artists.first {
+-            Button { go(a.id, a.name) } label: { Label(plainGoTo ? "Go to Artist" : "Go to \(a.name)", systemImage: "person") }
++            Button { go(a.id, a.name) } label: { Label("Go to Artist", systemImage: "person") }
+         } else if artists.count > 1 {
++            // R58TrackMenuArtists: several artists open a submenu (the system draws its trailing chevron).
+             Menu {
+                 ForEach(artists, id: \.id) { a in Button(a.name) { go(a.id, a.name) } }
+-            } label: { Label(plainGoTo ? "Go to Artist" : "Go to artist", systemImage: "person.2") }
++            } label: { Label("Go to Artist", systemImage: "person.2") }
+         }
+     }
+ 
+     private func go(_ id: String, _ name: String) { app.nowPlayingOpen = false; app.path.append(.artist(id, name)) }
+ 
+-    /// Cuts `s` with a tail ellipsis to fit one line of a system menu item (about 170pt of body text).
+-    static func oneLine(_ s: String, width: CGFloat = 170) -> String {
+-        let font = UIFont.preferredFont(forTextStyle: .body)
+-        func fits(_ t: String) -> Bool { (t as NSString).size(withAttributes: [.font: font]).width <= width }
+-        guard !fits(s) else { return s }
+-        var chars = Array(s)
+-        while !chars.isEmpty, !fits(String(chars).trimmingCharacters(in: .whitespaces) + "…") { chars.removeLast() }
+-        return String(chars).trimmingCharacters(in: .whitespaces) + "…"
+-    }
+ 
+ }
+ 
+diff --git a/src/coral-ios/Coral/UI/NowPlayingView.swift b/src/coral-ios/Coral/UI/NowPlayingView.swift
+index 1feeb08..5066ed6 100644
+--- a/src/coral-ios/Coral/UI/NowPlayingView.swift
++++ b/src/coral-ios/Coral/UI/NowPlayingView.swift
+@@ -588,7 +588,7 @@ private struct SimilarRow: View {
+         .accessibilityIdentifier("similar-row")
+             // R34TrackMenu on a recommendation: Play next and Add to queue move it into the queue.
+             Menu {
+-                TrackMenuItems(track: track, plainGoTo: true)
++                TrackMenuItems(track: track)
+             } label: {
+                 Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
+                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+diff --git a/src/coral-ios/Coral/UI/QueueView.swift b/src/coral-ios/Coral/UI/QueueView.swift
+index 8b2f7b0..5ef3d15 100644
+--- a/src/coral-ios/Coral/UI/QueueView.swift
++++ b/src/coral-ios/Coral/UI/QueueView.swift
+@@ -48,7 +48,8 @@ struct QueueView: View {
+                             let next = player.shownRecommendations
+                             if next.count > first { DispatchQueue.main.async { similarFocus = next[next.startIndex + first].id } }
+                         }
+-                        .padding(.bottom, 8)
++                        // R79: 16pt below the pill too, then the glass tail.
++                        .padding(.bottom, 16)
+                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                         .listRowBackground(PanelGlass()).listRowSeparator(.hidden)
+                     }
+@@ -174,13 +175,18 @@ struct QueueView: View {
+             Text("\(plural(mine.count, "track")) · \(queueDuration(total))")
+                 .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 4)
+             HStack(spacing: 8) {
+-                Button { player.shuffle = false; player.jump(to: 0) } label: {
+-                    HStack(spacing: 8) { Image(systemName: "play.fill").font(.footnote); Text("Play") }
++                // R68 (QA ruling): the queue is always the playing context, so the pill shows Pause while playing
++                // and Play while paused, which resumes in place rather than restarting from the top.
++                let pause = player.current != nil && !player.paused
++                Button {
++                    if player.current != nil { player.toggle() } else { player.shuffle = false; player.jump(to: 0) }
++                } label: {
++                    HStack(spacing: 8) { Image(systemName: pause ? "pause.fill" : "play.fill").font(.footnote); Text(pause ? "Pause" : "Play") }
+                         .foregroundStyle(Theme.onCoral)
+                         .modifier(PagePill())
+                         .background(Capsule().fill(accent.coral).shadow(color: accent.coralGlow, radius: 9, y: 6))
+                 }
+-                .buttonStyle(PressStyle()).accessibilityLabel("Play the queue")
++                .buttonStyle(PressStyle()).accessibilityLabel(pause ? "Pause the queue" : "Play the queue")
+                 Button {
+                     player.shuffleAll()
+                 } label: {

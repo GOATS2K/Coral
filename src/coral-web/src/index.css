@@ -30,6 +30,7 @@
   --accent: hsl(5 85% 66%);
   --accent-ink: #10141A;
   --accent-text: hsl(5 85% 85%);
+  --accent-text-art: hsl(5 85% 85%);
   --accent-glow: hsl(5 60% 50% / .3);
   --wash-secondary: hsl(5 16% 82%);
   --wash-0: hsl(5 40% 30%);
@@ -339,7 +340,7 @@ i.split .yr { flex: none; white-space: pre; }
 .npp-buttons .group { display: flex; gap: 8px; align-items: center; }
 /* iOS R84: on the cover, the pill is 44px glass like the round buttons, the name in accent. */
 /* Over cover art the fill is .82 in every state, so the accent name keeps 4.5:1 on bright covers (iOS eaa4825, README f6ca339). */
-.npp-buttons .playon-pill { height: 44px; padding: 0 16px 0 14px; border-radius: 22px; font-size: 15px; background: rgba(10, 12, 16, .82); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.npp-buttons .playon-pill { height: 44px; padding: 0 16px 0 14px; border-radius: 22px; font-size: 15px; background: rgba(10, 12, 16, .82); color: var(--accent-text-art); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
 .npp-buttons .ib { color: #F4F6F8; background: rgba(10, 12, 16, .32); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
 .npp-body { position: relative; max-width: 640px; margin: 0 auto; padding: 24px 16px 0; }
 .npp-title { display: flex; align-items: flex-start; gap: 8px; }
@@ -527,7 +528,6 @@ dialog.chooser::backdrop { background: var(--scrim); }
   --set-card: rgba(255, 255, 255, .05); --field-bg: rgba(255, 255, 255, .06); }
 :root[data-theme='light'] { --error: #A3352E; --error-ink: #FFFFFF; --coral: hsl(5 35% 36%); --coral-ink: #FFFFFF; --coral-ring: hsl(5 35% 36%);
   --set-card: rgba(255, 255, 255, .55); --field-bg: #FFFFFF; }
-.pill.primary { background: var(--coral); color: var(--coral-ink); box-shadow: none; padding: 0 20px; }
 .pill.danger { background: var(--error); color: var(--error-ink); box-shadow: none; padding: 0 20px; }
 .pill.small { height: 32px; padding: 0 14px; border-radius: 16px; font-size: 14px; }
 dialog.dlg { margin: 260px auto auto; width: 420px; max-width: calc(100vw - 32px); padding: 24px; border: 0; border-radius: 16px; color: var(--text);
@@ -738,4 +738,5 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .mini .t .on-device { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-text); font-weight: 600; font-style: normal; }
 .dlg-note { margin: 8px 0 0; font-size: 13px; line-height: 18px; color: var(--secondary); }
 .dlg-note.error { color: var(--error); }
-.dlg-buttons .pill.accent { box-shadow: none; padding: 0 20px; }
+/* Primary buttons take the playing cover's accent, coral when nothing plays (README 4f1682a). */
+.dlg-buttons .pill.accent, .set-actions .pill.accent { box-shadow: none; padding: 0 20px; }

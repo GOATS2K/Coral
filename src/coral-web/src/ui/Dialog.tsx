@@ -4,9 +4,9 @@ import { useEffect, useRef, type ReactNode } from 'react'
  * The shared dialog (Round W5): 420px, r16, title 22/700, body, pill buttons on the right. A native modal <dialog>,
  * so focus is trapped and Esc cancels; Enter confirms through the form. Focus goes to the field, or to Cancel.
  */
-export function Dialog({ title, children, onCancel, onConfirm, confirm, confirmDisabled, destructive, accent, busy }: {
+export function Dialog({ title, children, onCancel, onConfirm, confirm, confirmDisabled, destructive, busy }: {
   title: string; children?: ReactNode; onCancel: () => void; onConfirm: () => void
-  confirm: string; confirmDisabled?: boolean; destructive?: boolean; accent?: boolean; busy?: boolean
+  confirm: string; confirmDisabled?: boolean; destructive?: boolean; busy?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -24,7 +24,7 @@ export function Dialog({ title, children, onCancel, onConfirm, confirm, confirmD
         {children}
         <div className="dlg-buttons">
           <button type="button" className="pill text dlg-cancel" onClick={onCancel}>Cancel</button>
-          <button type="submit" className={`pill text ${destructive ? 'danger' : accent ? 'accent' : 'primary'}`} disabled={confirmDisabled || busy}>{confirm}</button>
+          <button type="submit" className={`pill text ${destructive ? 'danger' : 'accent'}`} disabled={confirmDisabled || busy}>{confirm}</button>
         </div>
       </form>
     </dialog>

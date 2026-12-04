@@ -1,6 +1,7 @@
 name: libmpv
 
-# Builds Coral's audio-only libmpv-2.dll (src/libmpv-build) and plays every supported format through it on Windows.
+# Builds Coral's audio-only libmpv (src/libmpv-build) and plays every supported format through it: the Windows DLL
+# on Windows, the Linux libraries in clean Ubuntu 22.04 and Fedora containers with only ALSA and PulseAudio added.
 on:
   push:
     branches: [main]
@@ -10,12 +11,12 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  windows:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Build the toolchain image
-        run: docker build -t coral-libmpv src/libmpv-build
+        run: docker build -f src/libmpv-build/Dockerfile.windows -t coral-libmpv src/libmpv-build
       - name: Build libmpv-2.dll (win-x64)
         run: docker run --rm -v "$PWD/src/libmpv-build:/build" coral-libmpv bash /build/build.sh win-x64
       - name: Encode test media
@@ -29,8 +30,8 @@ jobs:
           name: test-media
           path: src/libmpv-build/output/test-media
 
-  verify:
-    needs: build
+  verify-windows:
+    needs: windows
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,3 +45,37 @@ jobs:
           path: src/libmpv-build/output/test-media
       - name: Play every format through libmpv-2.dll
         run: python src/libmpv-build/verify.py
+
+  linux:
+    needs: windows  # for the test media
+    strategy:
+      matrix:
+        include:
+          - rid: linux-x64
+            runner: ubuntu-latest
+          - rid: linux-arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the toolchain image
+        run: docker build -f src/libmpv-build/Dockerfile.linux -t coral-libmpv-linux src/libmpv-build
+      - name: Build libmpv.so.2 (${{ matrix.rid }})
+        run: docker run --rm -v "$PWD/src/libmpv-build:/build" coral-libmpv-linux bash /build/build.sh ${{ matrix.rid }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-media
+          path: src/libmpv-build/output/test-media
+      - name: Play every format on Ubuntu 22.04
+        run: >
+          docker run --rm -v "$PWD/src/libmpv-build:/build:ro" ubuntu:22.04 bash -c
+          'apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 libasound2 libpulse0 >/dev/null
+          && python3 /build/verify.py'
+      - name: Play every format on Fedora
+        run: >
+          docker run --rm -v "$PWD/src/libmpv-build:/build:ro" fedora:latest bash -c
+          'dnf install -y -q python3 alsa-lib pulseaudio-libs >/dev/null && python3 /build/verify.py'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-${{ matrix.rid }}
+          path: src/libmpv-build/output/${{ matrix.rid }}

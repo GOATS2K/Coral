@@ -30,4 +30,15 @@ tone -c:a pcm_s24be "$media/pcm24.aif"
 tone -c:a aac -b:a 128k -f hls -hls_time 1 -hls_playlist_type vod -hls_segment_type fmp4 \
     -hls_segment_filename "$media/hls/seg%d.m4s" "$media/hls/index.m3u8"
 
-ls -l "$media" "$media/hls"
+# A test CA and a certificate for 127.0.0.1 signed by it, for verify.py's https server.
+tls=$media/tls
+mkdir -p "$tls"
+openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=Coral test CA" \
+    -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign" \
+    -keyout "$tls/ca.key" -out "$tls/ca.pem" 2>/dev/null
+openssl req -newkey rsa:2048 -nodes -subj "/CN=127.0.0.1" -keyout "$tls/server.key" -out "$tls/server.csr" 2>/dev/null
+printf 'subjectAltName=IP:127.0.0.1\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n' >"$tls/server.ext"
+openssl x509 -req -in "$tls/server.csr" -CA "$tls/ca.pem" -CAkey "$tls/ca.key" -CAcreateserial -days 3650 \
+    -extfile "$tls/server.ext" -out "$tls/server.pem" 2>/dev/null
+
+ls -l "$media" "$media/hls" "$tls"

@@ -11,7 +11,7 @@
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
       <StackPanel>
         <Panel Height="360">
-          <c:Cover Source="{Binding LargeCover}" Radius="0" DecodeWidth="720" Placeholder="{DynamicResource Tile}" />
+          <c:Cover Source="{Binding LargeCover}" Radius="0" DecodeWidth="720" Placeholder="{DynamicResource Tile}" Crossfade="0:0:0.24" />
           <Button Name="CloseButton" Classes="plain ib" Margin="16" HorizontalAlignment="Left" VerticalAlignment="Top"
                   Background="#66161B22" Foreground="White" ToolTip.Tip="Close Now playing">
             <c:Icon Data="{x:Static t:Icons.CloseLarge}" Size="18" />
@@ -29,9 +29,10 @@
                 <c:Icon Data="{x:Static t:Icons.Heart}" Filled="True" Size="18" IsVisible="{Binding Favorited}" />
               </Panel>
             </Button>
-            <StackPanel>
-              <TextBlock Text="{Binding Title}" FontSize="22" LineHeight="28" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
-              <TextBlock Text="{Binding Artist}" Classes="t15" Foreground="{DynamicResource Now.Secondary}" IsVisible="{Binding !HasError}" />
+            <!-- R78: on a track change the text goes out in 120 ms and comes in over 180 ms (code-behind sets it). -->
+            <StackPanel Name="TrackText">
+              <TextBlock Name="TitleText" FontSize="22" LineHeight="28" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+              <TextBlock Name="ArtistText" Classes="t15" Foreground="{DynamicResource Now.Secondary}" IsVisible="{Binding !HasError}" />
               <TextBlock Text="{Binding Error}" Classes="t15" Foreground="{DynamicResource Error}" IsVisible="{Binding HasError}" TextTrimming="CharacterEllipsis" />
             </StackPanel>
           </DockPanel>
@@ -88,7 +89,7 @@
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                       <TextBlock Classes="t15" Classes.playing="{Binding IsPlaying}" Text="{Binding Title}">
                         <TextBlock.Styles>
-                          <Style Selector="TextBlock.playing"><Setter Property="Foreground" Value="{DynamicResource Now.AccentText}" /></Style>
+                          <Style Selector="TextBlock.playing"><Setter Property="Foreground" Value="{DynamicResource Now.PlayingText}" /></Style>
                         </TextBlock.Styles>
                       </TextBlock>
                       <TextBlock Classes="t13" Text="{Binding Subtitle}" Foreground="{DynamicResource Now.Secondary}" />

@@ -50,6 +50,7 @@ public class Snapshots
     {
         if (string.IsNullOrEmpty(Server) || Out.Length == 0) return;
         Directory.CreateDirectory(Out);
+        Motion.Override = true; // track changes swap at once, so each render is the settled screen
         var app = Application.Current!;
 
         // The sign-in form, before anyone is signed in.

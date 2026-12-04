@@ -157,12 +157,24 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
     internal static string DetailsLine(AlbumDto album)
     {
         var parts = new List<string>();
-        var genre = album.Tracks.Where(t => t.Genre is not null).GroupBy(t => t.Genre!.Name).MaxBy(g => g.Count());
+        var genre = album.Tracks.Select(t => FirstGenre(t.Genre?.Name)).OfType<string>().GroupBy(g => g).MaxBy(g => g.Count());
         if (genre is not null && genre.Count() * 2 > album.Tracks.Count) parts.Add(genre.Key);
         if (album.ReleaseYear > 0) parts.Add(album.ReleaseYear.ToString());
         parts.Add(ModelExtensions.Count(album.Tracks.Count, "track"));
         parts.Add(ModelExtensions.Length(album.Tracks.Sum(t => t.DurationInSeconds)));
         return string.Join(" · ", parts);
+    }
+
+    /// <summary>
+    /// A multi-value genre tag counts as its first value: cut at the first ';', '/' or ',' and trimmed
+    /// (finding 39, README 996c25a), until every server splits genre tags itself.
+    /// </summary>
+    internal static string? FirstGenre(string? genre)
+    {
+        if (genre is null) return null;
+        var cut = genre.IndexOfAny([';', '/', ',']);
+        var first = (cut < 0 ? genre : genre[..cut]).Trim();
+        return first.Length > 0 ? first : null;
     }
 
     private IReadOnlyList<SimpleTrackDto> Ordered => Tracks.Select(t => t.Track).ToList();

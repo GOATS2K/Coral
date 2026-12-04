@@ -65,6 +65,8 @@ public sealed partial class NowPlayingViewModel : ObservableObject
     /// <summary>The player bar shows from the first queued track on and then stays, even if the queue is cleared.</summary>
     public bool ShowsBar { get; private set; }
     public SimpleTrackDto? Track => Player.Current?.Track;
+    /// <summary>The playing queue entry: a new one is a track change (R78 animates it).</summary>
+    public Guid? Entry => Player.Current?.Id;
     public string Title => Track?.Title ?? "";
     public string Artist => Track?.ArtistLine() ?? "";
     public Uri? Cover => Track is { } t ? _shell.AlbumArt(t.Album.Id, "Medium") : null;

@@ -12,14 +12,16 @@ namespace Coral.Desktop.Tests;
 [Collection(nameof(Snapshots))]
 public class CardLayoutTests
 {
-    private static (TextBlock Artist, TextBlock Year) Lay(string artist)
+    private sealed record Line(TextBlock Artist, TextBlock Year);
+
+    private static Line Lay(string artist)
     {
         var card = new CardViewModel("Title", artist, null, null, () => { }) { Year = " · 2024" };
         var window = new Window { Width = 169, Height = 260, Content = new CardTile { DataContext = card, Width = 169 } };
         window.Show();
         window.UpdateLayout();
         var blocks = window.GetVisualDescendants().OfType<TextBlock>().ToList();
-        var result = (blocks.Single(b => b.Text == artist), blocks.Single(b => b.Text == " · 2024"));
+        var result = new Line(blocks.Single(b => b.Text == artist), blocks.Single(b => b.Text == " · 2024"));
         if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_OUT") is { Length: > 0 } dir)
             window.CaptureRenderedFrame()?.Save(Path.Combine(dir, $"card-{artist.Length}.png"));
         return result;

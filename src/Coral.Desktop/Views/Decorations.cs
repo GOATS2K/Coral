@@ -68,7 +68,7 @@ public sealed class PlayingBars : Control
         Width = 14;
         Height = 14;
         VerticalAlignment = VerticalAlignment.Center;
-        this[!ForegroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Page.AccentText");
+        this[!ForegroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Page.PlayingText");
     }
 
     public IBrush? Foreground { get => GetValue(ForegroundProperty); set => SetValue(ForegroundProperty, value); }

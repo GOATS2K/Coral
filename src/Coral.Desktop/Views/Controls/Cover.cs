@@ -2,7 +2,9 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using Coral.Desktop.Services;
+using Coral.Desktop.Theme;
 
 namespace Coral.Desktop.Views.Controls;
 
@@ -20,8 +22,18 @@ public sealed class Cover : Control
     /// <summary>Decode width in pixels; 0 picks twice the laid-out width (sharp on 2× displays).</summary>
     public static readonly StyledProperty<int> DecodeWidthProperty = AvaloniaProperty.Register<Cover, int>(nameof(DecodeWidth));
 
+    /// <summary>
+    /// Single covers only: when the source changes, keep the old cover until the new one has loaded, then fade it in
+    /// over this long, ease-out (iOS R78: 240 ms on Now playing). Zero, or reduced motion, swaps at once.
+    /// </summary>
+    public static readonly StyledProperty<TimeSpan> CrossfadeProperty = AvaloniaProperty.Register<Cover, TimeSpan>(nameof(Crossfade));
+
     private readonly Bitmap?[] _images = new Bitmap?[4];
     private int _load;
+    /// <summary>The cover fading out, and how far the new one has faded in (1 = done).</summary>
+    private Bitmap? _from;
+    private double _fade = 1;
+    private DispatcherTimer? _fadeTimer;
 
     static Cover()
     {
@@ -34,6 +46,7 @@ public sealed class Cover : Control
     public IBrush? Edge { get => GetValue(EdgeProperty); set => SetValue(EdgeProperty, value); }
     public IBrush? Placeholder { get => GetValue(PlaceholderProperty); set => SetValue(PlaceholderProperty, value); }
     public int DecodeWidth { get => GetValue(DecodeWidthProperty); set => SetValue(DecodeWidthProperty, value); }
+    public TimeSpan Crossfade { get => GetValue(CrossfadeProperty); set => SetValue(CrossfadeProperty, value); }
 
     private List<Uri> Urls => Sources is { Count: > 1 } many ? many.Take(4).ToList() : Source is { } one ? [one] : Sources is { Count: 1 } s ? [s[0]] : [];
 
@@ -59,10 +72,22 @@ public sealed class Cover : Control
     private async void Reload()
     {
         var load = ++_load;
+        var urls = Urls;
+        // Crossfade: the old cover stays on screen while the new one loads.
+        var fade = Crossfade > TimeSpan.Zero && urls.Count <= 1 && _images[0] is not null && IsEffectivelyVisible && !Motion.Reduced;
+        StopFade();
+        if (fade)
+        {
+            _from = _images[0];
+            _fade = 0;
+        }
         Array.Clear(_images);
         InvalidateVisual();
-        var urls = Urls;
-        if (urls.Count == 0 || Bounds.Width <= 0 && DecodeWidth == 0) return;
+        if (urls.Count == 0 || Bounds.Width <= 0 && DecodeWidth == 0)
+        {
+            if (fade) StartFade(load);
+            return;
+        }
         var cell = urls.Count > 1 ? Bounds.Width / 2 : Bounds.Width;
         var width = DecodeWidth > 0 ? DecodeWidth : (int)Math.Ceiling(cell * 2);
         for (var i = 0; i < urls.Count; i++)
@@ -72,6 +97,31 @@ public sealed class Cover : Control
             _images[i] = bmp;
             InvalidateVisual();
         }
+        if (fade) StartFade(load);
+    }
+
+    private void StartFade(int load)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var timer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, (_, _) => { });
+        timer.Tick += (_, _) =>
+        {
+            if (load != _load) return;
+            var t = Math.Min(1, clock.Elapsed / Crossfade);
+            _fade = Motion.EaseOut.Ease(t);
+            InvalidateVisual();
+            if (t >= 1) StopFade();
+        };
+        _fadeTimer = timer;
+        timer.Start();
+    }
+
+    private void StopFade()
+    {
+        _fadeTimer?.Stop();
+        _fadeTimer = null;
+        _from = null;
+        _fade = 1;
     }
 
     public override void Render(DrawingContext context)
@@ -81,23 +131,41 @@ public sealed class Cover : Control
         var shape = new RoundedRect(bounds, Radius);
         using (context.PushClip(shape))
         {
-            if (Placeholder is { } p) context.FillRectangle(p, bounds);
-            var urls = Urls;
-            if (urls.Count > 1)
+            if (_from is { } old)
             {
-                var w = bounds.Width / 2;
-                var h = bounds.Height / 2;
-                for (var i = 0; i < 4; i++)
-                    if (i < urls.Count && _images[i] is { } img)
-                        DrawFill(context, img, new Rect(i % 2 * w, i / 2 * h, w, h));
+                // Fading: the old cover underneath, the new cover (or the placeholder) over it at _fade.
+                DrawFill(context, old, bounds);
+                using (context.PushOpacity(_fade))
+                {
+                    if (Placeholder is { } ph) context.FillRectangle(ph, bounds);
+                    if (_images[0] is { } now) DrawFill(context, now, bounds);
+                }
             }
-            else if (_images[0] is { } img)
+            else
             {
-                DrawFill(context, img, bounds);
+                DrawCovers(context, bounds);
             }
         }
         if (Edge is { } edge)
             context.DrawRectangle(null, new Pen(edge, 0.5), new RoundedRect(bounds.Deflate(0.25), Math.Max(0, Radius - 0.25)));
+    }
+
+    private void DrawCovers(DrawingContext context, Rect bounds)
+    {
+        if (Placeholder is { } p) context.FillRectangle(p, bounds);
+        var urls = Urls;
+        if (urls.Count > 1)
+        {
+            var w = bounds.Width / 2;
+            var h = bounds.Height / 2;
+            for (var i = 0; i < 4; i++)
+                if (i < urls.Count && _images[i] is { } img)
+                    DrawFill(context, img, new Rect(i % 2 * w, i / 2 * h, w, h));
+        }
+        else if (_images[0] is { } img)
+        {
+            DrawFill(context, img, bounds);
+        }
     }
 
     /// <summary>object-fit: cover.</summary>

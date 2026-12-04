@@ -132,6 +132,12 @@ final class Accent {
     }
     /// R77LightPlayingText: hsl(h 35% 36%), its lightness lowered in 0.25% steps until relative luminance ≤ 0.11
     /// (≥ 5.1:1 on the light glass), so yellow, green and cyan covers stay readable; reds and blues stay at 36%.
+    /// R77: a playing More like this row's ··· (light: the playing text colour; dark: the secondary).
+    var playingDots: Color {
+        let c = colors
+        return Color(UIColor { $0.userInterfaceStyle == .light ? Accent.playingLight(c.hue) : c.secondary(light: false) })
+    }
+
     static func playingLight(_ hue: Double) -> UIColor {
         var l = 0.36
         while l > 0.05, CoverColors.relativeLuminance(hue, 0.35, l) > 0.11 { l -= 0.0025 }
@@ -176,10 +182,16 @@ final class Accent {
         }
     }
 
+    /// R69MoreLikeThisTap: a scrolled tap settles the accent over 600 ms, cubic-bezier(.2,.8,.2,1), instead of
+    /// R78's 400 ms. Set by the tap; used by the next change only.
+    var nextChange: Animation?
+
     private func apply(_ c: CoverColors) {
         trace("accent apply")
         // R78TrackChange: the accent (Pause, seek fill and knob, playing rows) settles over 400 ms, ease-in-out.
-        withAnimation(.easeInOut(duration: UIAccessibility.isReduceMotionEnabled ? 0.2 : 0.4)) { colors = c }
+        let a = nextChange ?? .easeInOut(duration: UIAccessibility.isReduceMotionEnabled ? 0.2 : 0.4)
+        nextChange = nil
+        withAnimation(a) { colors = c }
     }
 }
 

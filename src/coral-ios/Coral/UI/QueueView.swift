@@ -151,7 +151,7 @@ struct QueueView: View {
                 // R57QueueSimilarMenu: the whole track menu.
                 TrackMenuItems(track: t)
             } label: {
-                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
+                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(playing ? accent.playingDots : accent.secondary)
                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .tint(Theme.fg)

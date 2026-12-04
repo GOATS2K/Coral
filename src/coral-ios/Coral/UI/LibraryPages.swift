@@ -785,7 +785,8 @@ struct TrackMenuItems: View {
         // names. Go to Album closes the player first, and isn't on the album's own page.
         if !onAlbumPage {
             Button { app.nowPlayingOpen = false; app.path.append(.album(track.album.id)) } label: {
-                Label("Go to Album", systemImage: "square.stack")
+                // The album glyph (R74/R79): the Albums tab's icon.
+                Label { Text("Go to Album") } icon: { Image("tab-albums") }
             }
         }
         let artists = track.artists.filter(\.isMain).isEmpty ? track.artists : track.artists.filter(\.isMain)
@@ -795,7 +796,7 @@ struct TrackMenuItems: View {
             // R58TrackMenuArtists: several artists open a submenu (the system draws its trailing chevron).
             Menu {
                 ForEach(artists, id: \.id) { a in Button(a.name) { go(a.id, a.name) } }
-            } label: { Label("Go to Artist", systemImage: "person.2") }
+            } label: { Label("Go to Artist", systemImage: "person") }
         }
     }
 

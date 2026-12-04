@@ -9,19 +9,21 @@ type D = Pick<PlaybackDevice, 'name' | 'kind'> | undefined
 const icon = (d: D) => <DeviceGlyph kind={d?.kind ?? 'Desktop'} size={20} />
 const nameOf = (d: D) => d?.name ?? 'the other device'
 
-export function failureToast(d: D, reason: TransferFailure) {
-  if (reason === 'NeedsUserGesture') {
-    // The browser that refused names itself: the target device's name.
+/** A failed transfer (README 6826c86). stayedOn: the third device the music stayed on, or none for this browser. */
+export function failureToast(d: D, reason: TransferFailure, stayedOn?: D | null) {
+  // Click-in-the-tab is for browser targets only; the browser that refused names itself.
+  if (reason === 'NeedsUserGesture' && (!d || d.kind === 'Web')) {
     return showToast({ icon: icon(d), text: `Couldn’t play on ${d?.name ?? thisBrowser.name}`, detail: 'Click in the Coral tab there, then try again.' })
   }
-  showToast({ icon: icon(d), text: `Couldn’t play on ${nameOf(d)}`, detail: 'It didn’t respond. Check that Coral is open there.' })
+  if (reason === 'Timeout') return showToast({ icon: icon(d), text: `Couldn’t play on ${nameOf(d)}`, detail: 'It didn’t respond. Check that Coral is open there.' })
+  showToast({ icon: icon(d), text: `Couldn’t play on ${nameOf(d)}`, detail: `The music stayed on ${stayedOn ? stayedOn.name : 'this browser'}.` })
 }
 
 let lastProblem: { device: string; at: number } | null = null
 export function problemToast(d: D & { id?: string }, p: PlaybackProblem, title?: string) {
   // A Play sent to a browser tab nobody has clicked (1779eef): the W8 NeedsUserGesture copy, as for a transfer.
-  if (p.reason === 'NeedsUserGesture') { lastProblem = null; return failureToast(d, 'NeedsUserGesture') }
-  // Nothing in the request could play (README acaf816).
+  if (p.reason === 'NeedsUserGesture' && (!d || d.kind === 'Web')) { lastProblem = null; return failureToast(d, 'NeedsUserGesture') }
+  // Nothing in the request could play (README acaf816); a non-browser's NeedsUserGesture lands here too (6826c86).
   if (p.trackId === null) {
     lastProblem = null
     if (p.reason === 'NotDownloaded') return showToast({ icon: icon(d), text: `Nothing here is downloaded on ${nameOf(d)}`, detail: 'Download it there, then try again.' })

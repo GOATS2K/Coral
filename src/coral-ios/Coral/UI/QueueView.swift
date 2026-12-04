@@ -106,8 +106,8 @@ struct QueueView: View {
             }
             .buttonStyle(RowStyle())
             Menu {
-                Button { player.playNext(t) } label: { Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward") }
-                Button { player.enqueue(t) } label: { Label("Add to queue", systemImage: "text.badge.plus") }
+                // R57QueueSimilarMenu: the whole track menu.
+                TrackMenuItems(track: t)
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(accent.secondary)
                     .frame(width: 44, height: 44).contentShape(Rectangle())

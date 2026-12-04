@@ -80,3 +80,16 @@ Canvas `1796384904-26e0`, Final page; roll back to `1796384218-1b90`. Renders: `
 - **Desktop (Avalonia) sign-in:** sits inside the window chrome. Fields are Server, Username and Password.
   - An unreachable server gives a ring on Server and "Can’t reach this server".
   - When the server needs setup, a line under the group reads "This server hasn’t been set up yet. Use Coral’s web UI to complete setup.", the same copy as iOS R20.
+
+## Round W3: library pages (2026-12-04, delegated)
+
+Canvas `1796386143-c6ce`; roll back to `1796384904-26e0`. Renders: `design/review/web/w3-*.png`. These boards are desktop-only; at narrow widths every page follows its iOS Final counterpart.
+
+- **Every page:** an h1 34/700, with page actions (sort, grid/list switch) as top-bar icons.
+- **Playlist:** like the album page. The header is a 232px 2×2 mosaic, the title 48/700, then "Playlist · N tracks · M min" and Play, Shuffle, ···. Rows have 40px art, title, artist and duration, with ··· on hover. The wash takes the hue of the first cover.
+- **Favourites:** no art header. Segmented pills Tracks / Albums / Artists, with Play and Shuffle on the right of the same row. The Albums tab is the card grid; the Artists tab uses the Artists-page cells.
+- **Recently played:** card grids grouped by day: Today, Yesterday, then Earlier this week and Earlier this month. Playlists show their mosaic with the subtitle "Playlist".
+- **Tracks:** the h1, then the count line 13px ("7,661 tracks"). A "Find in tracks" field (320px) sits left of Play and Shuffle. Sort is in the top bar. There's no letter index.
+- **Artists:** a 4-column grid of 64px cells: 48px person tile, name 17/400, "N albums". Sort is in the top bar.
+- **Albums:** the 6-column card grid, row gap 28. The top bar has sort plus the grid/list switch; the list view uses the iOS R32AlbumsList rows.
+- **Discography:** reached from See discography. The h1, then jump pills Albums / EPs / Singles / Featured in (only the ones that have releases; none is selected, they scroll to their section), then sections with 22/700 headers and cards subtitled "Album · 2019". The wash is the newest release's hue. The top bar has sort plus the grid/list switch.

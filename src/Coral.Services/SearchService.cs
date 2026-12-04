@@ -351,6 +351,10 @@ namespace Coral.Services
                         } : null
                     },
                     Genre = t.Genre != null ? new GenreDto { Id = t.Genre.Id, Name = t.Genre.Name } : null,
+                    Genres = t.GenreLinks
+                        .OrderBy(l => l.AppearanceOrder)
+                        .Select(l => new GenreDto { Id = l.Genre.Id, Name = l.Genre.Name })
+                        .ToList(),
                     Format = new AudioFormatDto
                     {
                         Codec = t.AudioFile.Codec,

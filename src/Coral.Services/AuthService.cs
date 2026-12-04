@@ -18,6 +18,9 @@ public interface IAuthService
 {
     Task<AuthResult?> LoginAsync(LoginRequest request);
     Task<AuthResult?> RegisterAsync(RegisterRequest request);
+
+    /// <summary>Signs in as the server's owner (the first admin) without a password. Null when there's no admin yet.</summary>
+    Task<AuthResult?> LocalLoginAsync(LocalLoginRequest request);
     Task<SessionValidationResult> ValidateAndExtendSessionAsync(Guid deviceId, Guid tokenId);
     Task LogoutAsync(Guid deviceId);
     string GenerateToken(User user, Device device);
@@ -64,6 +67,21 @@ public class AuthService : IAuthService
         var token = GenerateToken(user, device);
 
         return new AuthResult(user, device, token, await IssueRefreshTokenIfNative(device));
+    }
+
+    public async Task<AuthResult?> LocalLoginAsync(LocalLoginRequest request)
+    {
+        var owner = await _context.Users
+            .Where(u => u.Role == UserRole.Admin)
+            .OrderBy(u => u.CreatedAt)
+            .FirstOrDefaultAsync();
+        if (owner == null)
+            return null;
+
+        var device = await GetOrCreateDeviceAsync(owner.Id, request.Device, request.DeviceId);
+        var token = GenerateToken(owner, device);
+
+        return new AuthResult(owner, device, token, await IssueRefreshTokenIfNative(device));
     }
 
     public async Task<AuthResult?> RegisterAsync(RegisterRequest request)

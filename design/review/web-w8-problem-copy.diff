@@ -1,0 +1,25 @@
+diff --git a/design/web/README.md b/design/web/README.md
+index eff4cbc..41a5eaf 100644
+--- a/design/web/README.md
++++ b/design/web/README.md
+@@ -280,15 +280,18 @@ The user: "You may re-introduce the concept of remote control again." The contra
+   - The bar's volume control shows only if the device supports volume.
+   - Track lists, the Now playing panel and Up next show the remote state as usual.
+ - **Banners:** these use the W4 toast as two lines with the kind glyph.
+-  - **Playing device went offline** (after the 20 s grace): "<device> went offline" / "Pick up where it stopped.", with a 32px accent "Play here" pill. It stays until acted on or until anything plays. The player bar shows paused, and its Play also resumes here.
++  - **Playing device went offline** (after the 20 s grace): "<device> went offline" / "Pick up where it stopped.", with a 32px accent "Play here" pill. It stays until Play here, until anything plays, until the device comes back, or until Esc dismisses it. Clicking its body does nothing. The player bar shows paused, and its Play also resumes here.
+   - **Timeout:** "Couldn’t play on <device>" / "It didn’t respond. Check that Coral is open there."
+   - **NeedsUserGesture:** "Couldn’t play on <browser name>" / "Click in the Coral tab there, then try again." The same copy is used when a Play, PlayTracks or other command reaches a tab nobody has clicked, and that tab reports a NeedsUserGesture problem (backend 1779eef). It never falls through to "Nothing here is downloaded".
+-  - **Nothing playable** (trackId null): "Nothing here is downloaded on <device>" / "It’ll play when it’s back online."
++  - **Nothing playable** (trackId null), shared with iOS bec42ee:
++    - NotDownloaded: "Nothing here is downloaded on <device>" / "Download it there, then try again."
++    - Any other reason except NeedsUserGesture: "Couldn’t play this on <device>", title only.
+   - **One track couldn’t play** (a problem with a trackId, alone within 10 s): "“<title>” couldn’t play on <device>" / "Skipped to the next track." It's the same for every reason. The full title wraps to two lines, and only the title truncates (the offline toast rule).
+   - If the track isn't in the queue this client knows, the line reads "A track couldn’t play on <device>" without quotes, and the second line is the same.
+   - Several per-track problems in a row collapse into one: "Some tracks couldn’t play on <device>".
+   - The music keeps playing where it was: the old device stops only once the new one has started.
+ - **This device (iOS R85):** rename lives on the W5 Sessions page, not in a Settings row. The "This browser" / "This computer" card's row gets a 32px "Rename" pill where other rows have Sign out. It opens the W5 dialog "Rename this browser" / "Rename this computer": the name field (prefilled, focused), the footnote "Your other devices show this name in Play on.", and Cancel / Save. Save calls `PATCH /api/devices/{id}`. An empty name restores the system default. Session rows show device names as Play on does (for example "iPhone 17 Pro", "saturn").
++- **A failed transfer closes the Play on menu** before its banner shows.
+ - **Contrast on art (iOS eaa4825):** wherever the device pill sits over cover art, its glass fill is rgba(10,12,16,.82) in every state, so the accent text keeps 4.5:1 over bright covers. That's the narrow (<768) Now playing top bar on web. On that dark glass the pill's text and glyph use the dark scheme's accent text, hsl(h 85% 85%), in both themes, as iOS does and like the fixed-light round buttons beside it. Those round buttons (collapse, ···) take a rgba(10,12,16,.55) fill on art, so their #F4F6F8 glyphs keep at least 3:1 over a white cover (measured 2.2:1 at the old fill on Amber). In the desktop player bar the pill sits on the bar's own surface, so it's unchanged. Accent pills (Play here, Save) always take the cover accent, never a fixed coral.
+ - **Rename fails:** the dialog stays open and the footnote is replaced by "Couldn’t rename this browser. Try again." ("this computer" on desktop) in the error colour (#FF8A80 dark / #A3352E light).
+ - **Desktop hosting the server:** quitting it takes the server away. Remotes then show the W7 offline state (the Offline pill), not "went offline".

@@ -272,6 +272,25 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(playing.exists, "Up next lost its rows")
     }
 
+    /// Finding 43: Go to Album from a search track menu leaves search and opens the album.
+    func testFinding43() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        let field = app.textFields["Artists, albums, tracks"]
+        for _ in 0..<3 where !field.exists { app.buttons["Search"].firstMatch.tap(); sleep(2) }
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(albumName); sleep(3)
+        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '")).firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 10), "no track with a menu in the results")
+        more.tap()
+        let go = app.buttons["Go to Album"].firstMatch
+        XCTAssertTrue(go.waitForExistence(timeout: 3), "no Go to Album")
+        go.tap(); sleep(3)
+        shot("f43-after")
+        XCTAssertFalse(field.exists && field.isHittable, "search stayed open")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.waitForExistence(timeout: 10), "the album page didn't open")
+    }
+
     /// Finding 42: Previous on the first autoplayed track goes back to the last queued one.
     func testFinding42() {
         signIn()

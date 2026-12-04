@@ -254,5 +254,5 @@ The user: "Allow the user to show only offline content on those screens too." Th
 - **Clicking a greyed item offline is never silent (desktop):** show the W4 toast (the queue toast's surface and position) with a cloud-slash glyph. The text matches iOS:
   - a track: "<title> isn’t downloaded" / "It’ll play when you’re back online.";
   - an album, playlist or artist with nothing local: "Nothing here is downloaded" / "It’ll play when you’re back online.".
-- **New playlist offline (desktop):** the Playlists "New playlist" button and row are greyed (.4), not hidden. Clicking shows the toast "You’re offline" / "You can make playlists when you’re back online.".
+- **New playlist offline (desktop):** the Playlists "New playlist" button and row are greyed (.4), not hidden. Clicking shows the toast "You’re offline" / "You can make playlists when you’re back online.". The download circle and the Download menu item show "You’re offline" / "You can download music when you’re back online." when clicked offline.
 - **Playlists page offline:** Favourites, Recently played and Tracks stay listed. Recently played and Tracks grey out when none of their tracks is downloaded.

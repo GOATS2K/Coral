@@ -611,6 +611,9 @@ namespace Coral.Database.Migrations
                     b.Property<DateTime>("PlayedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("PlaylistId")
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid>("TrackId")
                         .HasColumnType("TEXT");
 
@@ -625,6 +628,8 @@ namespace Coral.Database.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("DeviceId");
+
+                    b.HasIndex("PlaylistId");
 
                     b.HasIndex("TrackId");
 
@@ -923,6 +928,11 @@ namespace Coral.Database.Migrations
                         .HasForeignKey("DeviceId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("Coral.Database.Models.Playlist", "Playlist")
+                        .WithMany()
+                        .HasForeignKey("PlaylistId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Coral.Database.Models.Track", "Track")
                         .WithMany()
                         .HasForeignKey("TrackId")
@@ -936,6 +946,8 @@ namespace Coral.Database.Migrations
                         .IsRequired();
 
                     b.Navigation("Device");
+
+                    b.Navigation("Playlist");
 
                     b.Navigation("Track");
 

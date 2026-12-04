@@ -1,4 +1,5 @@
 using Coral.Database.Models;
+using Coral.Dto.History;
 using Coral.Dto.Models;
 using Coral.Services.Helpers;
 using Coral.TestProviders;
@@ -311,5 +312,98 @@ public class HistoryServiceTests : TransactionTestBase
         var result = await HistoryService.GetMostPlayedTracksByArtist(user.Id, Guid.NewGuid(), 0, 5);
 
         Assert.Null(result);
+    }
+
+    // Recently played
+
+    private async Task<Playlist> CreatePlaylist(User? owner, string name, params Track[] tracks)
+    {
+        var playlist = new Playlist
+        {
+            Name = name,
+            Description = "",
+            UserId = owner?.Id,
+            Tracks = tracks.Select((t, i) => new PlaylistTrack { TrackId = t.Id, Position = i }).ToList(),
+        };
+        TestDatabase.Context.Playlists.Add(playlist);
+        await TestDatabase.Context.SaveChangesAsync();
+        return playlist;
+    }
+
+    [Fact]
+    public async Task RecentlyPlayed_OneEntryPerAlbumOrPlaylist_NewestPlayFirst()
+    {
+        var user = await CreateUser("alice");
+        var mix = await CreatePlaylist(user, "Mix", TestDatabase.LilSouljah);
+        // Album A: two plays, the newest wins
+        await HistoryService.LogPlay(user.Id, null, TestDatabase.Believe.Id, Now.AddHours(-5));
+        await HistoryService.LogPlay(user.Id, null, TestDatabase.BlankPages.Id, Now.AddHours(-1));
+        // A track of album B played from the playlist counts for the playlist, not the album
+        await HistoryService.LogPlay(user.Id, null, TestDatabase.LilSouljah.Id, Now.AddHours(-3), mix.Id);
+        // ...and played on its own counts for the album
+        await HistoryService.LogPlay(user.Id, null, TestDatabase.Zusterliefde.Id, Now.AddHours(-30));
+
+        var recent = await HistoryService.GetRecentlyPlayed(user.Id, 50);
+
+        Assert.Equal(
+            [
+                (RecentlyPlayedKind.Album, TestDatabase.BelieveBlankPagesSingle.Id, Now.AddHours(-1)),
+                (RecentlyPlayedKind.Playlist, mix.Id, Now.AddHours(-3)),
+                (RecentlyPlayedKind.Album, TestDatabase.ALittleWhileLonger.Id, Now.AddHours(-30)),
+            ],
+            recent.Select(r => (r.Kind, r.Id, r.LastPlayedAt)));
+        Assert.Equal("Playlist", recent[1].Subtitle);
+        Assert.Equal("Mix", recent[1].Name);
+        Assert.Equal(TestDatabase.BelieveBlankPagesSingle.Name, recent[0].Name);
+        // Main artists only: Lenzman, not the album's guests and remixer
+        Assert.Equal("Lenzman", recent[2].Subtitle);
+    }
+
+    [Fact]
+    public async Task RecentlyPlayed_OnlyTheUsersOwnPlays_AndRespectsLimit()
+    {
+        var alice = await CreateUser("alice");
+        var bob = await CreateUser("bob");
+        await AddPlays(alice, TestDatabase.Believe, Now.AddHours(-2));
+        await AddPlays(alice, TestDatabase.LilSouljah, Now.AddHours(-1));
+        await AddPlays(bob, TestDatabase.Fuwarin, Now);
+
+        var recent = await HistoryService.GetRecentlyPlayed(alice.Id, 1);
+
+        Assert.Equal([TestDatabase.ALittleWhileLonger.Id], recent.Select(r => r.Id));
+        Assert.Empty(await HistoryService.GetRecentlyPlayed((await CreateUser("carol")).Id, 50));
+    }
+
+    [Fact]
+    public async Task LogPlay_AnotherUsersPlaylist_IsStoredAsAnAlbumPlay()
+    {
+        var alice = await CreateUser("alice");
+        var bob = await CreateUser("bob");
+        var bobsMix = await CreatePlaylist(bob, "Bob's mix", TestDatabase.Believe);
+        var likedSongs = await CreatePlaylist(null, "Liked Songs", TestDatabase.LilSouljah);
+
+        Assert.True(await HistoryService.LogPlay(alice.Id, null, TestDatabase.Believe.Id, Now.AddHours(-1), bobsMix.Id));
+        Assert.True(await HistoryService.LogPlay(alice.Id, null, TestDatabase.LilSouljah.Id, Now, likedSongs.Id));
+
+        var recent = await HistoryService.GetRecentlyPlayed(alice.Id, 50);
+        Assert.Equal(
+            [(RecentlyPlayedKind.Playlist, likedSongs.Id), (RecentlyPlayedKind.Album, TestDatabase.BelieveBlankPagesSingle.Id)],
+            recent.Select(r => (r.Kind, r.Id)));
+    }
+
+    [Fact]
+    public async Task RecentlyPlayed_DeletedPlaylist_ItsPlaysAreForgotten()
+    {
+        var user = await CreateUser("alice");
+        var mix = await CreatePlaylist(user, "Mix", TestDatabase.Believe);
+        await HistoryService.LogPlay(user.Id, null, TestDatabase.Believe.Id, Now, mix.Id);
+
+        TestDatabase.Context.Playlists.Remove(mix);
+        await TestDatabase.Context.SaveChangesAsync();
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        var recent = await HistoryService.GetRecentlyPlayed(user.Id, 50);
+        // SetNull turns them into plain plays of the album
+        Assert.Equal([(RecentlyPlayedKind.Album, TestDatabase.BelieveBlankPagesSingle.Id)], recent.Select(r => (r.Kind, r.Id)));
     }
 }

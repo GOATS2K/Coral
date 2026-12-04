@@ -1392,6 +1392,62 @@
         }
       }
     },
+    "/api/history/recent": {
+      "get": {
+        "tags": [
+          "History"
+        ],
+        "summary": "What the current user played recently: albums and playlists, newest first.",
+        "description": "One entry per playlist the user played from (plays logged with a playlistId) and one per album for every other play, each dated by its newest play. limit is 1-100.",
+        "operationId": "RecentlyPlayed",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecentlyPlayedDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/history/recommendations/albums": {
       "get": {
         "tags": [
@@ -3984,6 +4040,11 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "playlistId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         }
       },
@@ -4327,6 +4388,49 @@
             "$ref": "#/components/schemas/ArtworkDto"
           }
         }
+      },
+      "RecentlyPlayedDto": {
+        "required": [
+          "artworks",
+          "id",
+          "kind",
+          "lastPlayedAt",
+          "name",
+          "subtitle"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/RecentlyPlayedKind"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "artworks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtworkDto"
+            }
+          },
+          "lastPlayedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RecentlyPlayedKind": {
+        "enum": [
+          "Album",
+          "Playlist"
+        ],
+        "type": "string"
       },
       "RefreshRequest": {
         "required": [

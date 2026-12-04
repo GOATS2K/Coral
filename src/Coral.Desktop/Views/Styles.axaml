@@ -439,10 +439,12 @@
   </Style>
 
   <!-- W4 toast: 48px glass pill, r24. -->
+  <!-- 48px, growing taller when its first line wraps (two lines at most), never wider than 480. -->
   <Style Selector="Border.toast">
-    <Setter Property="Height" Value="48" />
+    <Setter Property="MinHeight" Value="48" />
+    <Setter Property="MaxWidth" Value="480" />
     <Setter Property="CornerRadius" Value="24" />
-    <Setter Property="Padding" Value="10,0,8,0" />
+    <Setter Property="Padding" Value="10,6,8,6" />
     <Setter Property="Background" Value="{DynamicResource MenuBg}" />
     <Setter Property="BorderBrush" Value="{DynamicResource MenuEdge}" />
     <Setter Property="BorderThickness" Value="0.5" />

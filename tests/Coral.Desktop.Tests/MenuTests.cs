@@ -110,7 +110,7 @@ public class MenuTests
         _player.Play([new QueueItem(Make.Track("A"), null), new QueueItem(Make.Track("B"), null)]);
         var x = Make.Track("X");
         _shell.TrackMenu(new TrackTarget(x))[0].Pick!();
-        Assert.Equal("Playing next", _shell.Toast?.Text);
+        Assert.Equal("Playing next", _shell.Toast?.Line);
         Assert.Equal(["X", "B"], _player.UpNext.Select(q => q.Track.Title));
         _shell.UndoToastCommand.Execute(null);
         Assert.Null(_shell.Toast);

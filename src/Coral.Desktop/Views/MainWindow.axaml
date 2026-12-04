@@ -235,17 +235,20 @@
         <!-- W4 toast: centred over the content, 20px above the player bar; 4 seconds, longer while hovered. -->
         <Border Name="ToastPill" Classes="toast" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,20"
                 IsVisible="{Binding Toast, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <StackPanel Orientation="Horizontal" Spacing="12">
-            <c:Cover Width="30" Height="30" Radius="5" Source="{Binding Toast.Cover, FallbackValue={x:Null}}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}"
+          <!-- A DockPanel, not a horizontal StackPanel, so the text gets a finite width to wrap in. -->
+          <DockPanel>
+            <c:Cover DockPanel.Dock="Left" Width="30" Height="30" Radius="5" Margin="0,0,12,0" Source="{Binding Toast.Cover, FallbackValue={x:Null}}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}"
                      IsVisible="{Binding !Toast.HasIcon, FallbackValue=True}" />
-            <c:Icon Data="{Binding Toast.Icon, FallbackValue={x:Null}}" Size="20" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center"
+            <c:Icon DockPanel.Dock="Left" Data="{Binding Toast.Icon, FallbackValue={x:Null}}" Size="20" Margin="0,0,12,0" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center"
                     IsVisible="{Binding Toast.HasIcon, FallbackValue=False}" />
+            <Button DockPanel.Dock="Right" Classes="plain undo" Content="Undo" Margin="12,0,0,0" Command="{Binding UndoToastCommand}" IsVisible="{Binding Toast.HasUndo, FallbackValue=False}" />
             <StackPanel VerticalAlignment="Center" Margin="0,0,4,0">
-              <TextBlock Text="{Binding Toast.Text, FallbackValue=''}" FontSize="15" FontWeight="SemiBold" />
-              <TextBlock Text="{Binding Toast.Detail, FallbackValue=''}" FontSize="13" Foreground="{DynamicResource Secondary}" IsVisible="{Binding Toast.HasDetail, FallbackValue=False}" />
+              <c:TailFitText Name="ToastLine" Head="{Binding Toast.Text, FallbackValue=''}" Tail="{Binding Toast.Tail, FallbackValue=''}" MaxLines="2"
+                             FontSize="15" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Toast.Detail, FallbackValue=''}" FontSize="13" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap"
+                         IsVisible="{Binding Toast.HasDetail, FallbackValue=False}" />
             </StackPanel>
-            <Button Classes="plain undo" Content="Undo" Command="{Binding UndoToastCommand}" IsVisible="{Binding Toast.HasUndo, FallbackValue=False}" />
-          </StackPanel>
+          </DockPanel>
         </Border>
       </Panel>
 

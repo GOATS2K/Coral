@@ -28,8 +28,27 @@ final class Player {
     private(set) var error: String?
     /// The error is about this one track (it can be skipped), not the connection.
     private(set) var canSkipError = false
-    var shuffle = false { didSet { refreshNext() } }
-    var repeatAll = false { didSet { autoChanged() } }
+    /// Shuffle reorders the queue itself, as Apple Music does: the tracks after the playing one get one random
+    /// order, so each plays once, Up next shows what's really coming, and the queue still runs out (then stops,
+    /// autoplays or wraps under Repeat All). Turning it off puts the original order back.
+    var shuffle = false {
+        didSet {
+            guard shuffle != oldValue else { return }
+            if shuffle { shuffleUpcoming() } else { unshuffle() }
+        }
+    }
+    /// The queue's order before shuffling, by item id.
+    @ObservationIgnored private var unshuffled: [UUID] = []
+    /// R23NowPlayingModes: Off → All → One. One loops the playing track (mpv's loop-file); Next still moves on.
+    enum RepeatMode: String { case off = "Off", all = "All", one = "One" }
+    var repeatMode = RepeatMode.off {
+        didSet {
+            mpv.command(["set", "loop-file", repeatMode == .one ? "inf" : "no"])
+            autoChanged()
+        }
+    }
+    var repeatAll: Bool { repeatMode == .all }
+    func cycleRepeat() { repeatMode = switch repeatMode { case .off: .all; case .all: .one; case .one: .off } }
     /// R56: when the queue runs out, keep playing down More like this. Remembered; off while repeat is on.
     var autoplay = UserDefaults.standard.object(forKey: "autoplay") as? Bool ?? true {
         didSet { UserDefaults.standard.set(autoplay, forKey: "autoplay"); autoChanged() }
@@ -52,7 +71,6 @@ final class Player {
     @ObservationIgnored private var idle = true
     @ObservationIgnored private var artworkImage: UIImage?
     @ObservationIgnored weak var app: AppModel?
-    @ObservationIgnored private var shuffleHistory: [Int] = []
     /// The track More like this was seeded from, and every track played this session.
     @ObservationIgnored private var seed: String?
     @ObservationIgnored private var played: Set<String> = []
@@ -74,12 +92,30 @@ final class Player {
         guard !items.isEmpty else { return }
         queue = items
         self.source = source
-        shuffleHistory = []
-        load(start)
+        unshuffled = []
+        if shuffle {
+            // Start from the chosen track, everything else in a random order after it.
+            unshuffled = items.map(\.id)
+            queue = [items[start]] + (items[..<start] + items[(start + 1)...]).shuffled()
+        }
+        load(shuffle ? 0 : start)
         reseed()
     }
 
     func play(tracks: [Track], at start: Int = 0, from source: String) {
+        var tracks = tracks, start = start
+        // Offline (R24): only what's downloaded can play.
+        if let app, app.offline {
+            let picked = tracks.indices.contains(start) ? tracks[start] : nil
+            if let picked, app.downloads.local(picked.id) == nil, tracks.count == 1 || start > 0 {
+                return app.toast = Toast(symbol: "icloud.slash", title: "\(picked.title) isn’t downloaded", detail: "It’ll play when you’re back online.")
+            }
+            tracks = tracks.filter { app.downloads.local($0.id) != nil }
+            guard !tracks.isEmpty else {
+                return app.toast = Toast(symbol: "icloud.slash", title: "Nothing here is downloaded", detail: "It’ll play when you’re back online.")
+            }
+            start = picked.flatMap { p in tracks.firstIndex { $0.id == p.id } } ?? 0
+        }
         play(tracks.map { QueueItem(track: $0, artwork: app?.artwork($0.album.id)) }, at: start, from: source)
     }
 
@@ -155,7 +191,6 @@ final class Player {
     private func editQueue(_ edit: (inout [QueueItem]) -> Void) {
         let playing = current?.id
         edit(&queue)
-        shuffleHistory = []
         index = playing.flatMap { id in queue.firstIndex { $0.id == id } }
         guard let i = index, !loaded.isEmpty else { return }
         loaded = [i]
@@ -182,7 +217,6 @@ final class Player {
     func previous() {
         guard let i = index else { return }
         if position > 3 { return seek(to: 0) }
-        if shuffle, let last = shuffleHistory.popLast() { return load(last, recordShuffle: false) }
         if i > 0 { load(i - 1) } else if repeatAll { load(queue.count - 1) } else { seek(to: 0) }
     }
 
@@ -195,16 +229,11 @@ final class Player {
     // MARK: Queue → mpv
 
     private func nextIndex(after i: Int) -> Int? {
-        let mine = queue.indices.filter { !queue[$0].auto && $0 != i }
-        if shuffle, !mine.isEmpty {
-            return mine.randomElement()
-        }
         if i + 1 < queue.count { return i + 1 }
         return repeatAll ? 0 : nil
     }
 
-    private func load(_ i: Int, recordShuffle: Bool = true) {
-        if shuffle, recordShuffle, let cur = index, cur != i { shuffleHistory.append(cur) }
+    private func load(_ i: Int) {
         generation += 1
         let gen = generation
         index = i
@@ -249,6 +278,48 @@ final class Player {
         }
     }
 
+    /// Shuffle from the queue page: the whole queue in a new random order, starting now.
+    func shuffleAll() {
+        let mine = queue.filter { !$0.auto }
+        guard !mine.isEmpty else { return }
+        dropPendingAuto()
+        unshuffled = shuffle ? unshuffled : mine.map(\.id)
+        let order = mine.shuffled()
+        withoutReshuffle { shuffle = true }
+        queue = order
+        load(0)
+        reseed()
+    }
+
+    @ObservationIgnored private var reshuffling = true
+    private func withoutReshuffle(_ f: () -> Void) { reshuffling = false; f(); reshuffling = true }
+
+    /// Shuffle turned on: the user's tracks after the playing one, in a random order.
+    private func shuffleUpcoming() {
+        guard reshuffling else { return }
+        unshuffled = queue.filter { !$0.auto }.map(\.id)
+        guard let i = index else { return }
+        dropPendingAuto()
+        editQueue { q in
+            let rest = q[(i + 1)...].filter { !$0.auto }.shuffled()
+            q = Array(q[...i]) + rest
+        }
+        reseed()
+    }
+
+    /// Shuffle turned off: back to the order the tracks were queued in, carrying on from the playing one.
+    private func unshuffle() {
+        guard !unshuffled.isEmpty else { return refreshNext() }
+        let rank = Dictionary(uniqueKeysWithValues: unshuffled.enumerated().map { ($1, $0) })
+        dropPendingAuto()
+        editQueue { q in
+            // Tracks added while shuffled keep their order, after the rest.
+            q = q.filter { !$0.auto }.enumerated().sorted { (rank[$0.element.id] ?? Int.max, $0.offset) < (rank[$1.element.id] ?? Int.max, $1.offset) }.map(\.element)
+        }
+        unshuffled = []
+        reseed()
+    }
+
     /// Shuffle, repeat or the queue changed: replace whatever mpv was going to play next.
     private func refreshNext() {
         guard let i = index, !loaded.isEmpty else { return }
@@ -276,7 +347,7 @@ final class Player {
     /// Load ahead: keep the next `loadAhead` songs on disk (Original quality only, see Prefetch).
     private func prefetchAhead() {
         // Shuffle picks the next song at random, so there's nothing to fetch ahead.
-        guard !shuffle, app?.quality.bitrate == nil, let n = app?.loadAhead, n > 0, var i = index else { prefetch.keep([], playing: current?.track.id); return }
+        guard app?.quality.bitrate == nil, let n = app?.loadAhead, n > 0, var i = index else { prefetch.keep([], playing: current?.track.id); return }
         var wanted: [(id: String, url: () async -> URL?)] = []
         while wanted.count < n, let next = nextIndex(after: i), next != index {
             let track = queue[next].track
@@ -300,7 +371,7 @@ final class Player {
             let gen = generation
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(5))
-                if gen == generation, error != nil, let i = index { load(i, recordShuffle: false) }
+                if gen == generation, error != nil, let i = index { load(i) }
             }
             return nil
         } catch {
@@ -375,7 +446,6 @@ final class Player {
             playing = appended
             for _ in 0..<p { mpv.command(["playlist-remove", "0"]) }
             loaded = Array(loaded[p...])
-            if shuffle, let cur = index { shuffleHistory.append(cur) }
             index = n
             position = 0
             duration = Double(queue[n].track.durationInSeconds)
@@ -392,7 +462,7 @@ final class Player {
 
     // MARK: Autoplay (R56)
 
-    private var autoOn: Bool { autoplay && !repeatAll }
+    private var autoOn: Bool { autoplay && repeatMode == .off }
 
     /// Re-seeds More like this from the last track the user queued, when that changed.
     private func reseed() {
@@ -427,7 +497,7 @@ final class Player {
     /// On the last queued track (or an autoplayed one), put the next recommendation after it so it plays (and
     /// preloads) like any other next track. When the list runs out, seed again from the track that's playing.
     private func lineUpAuto() {
-        guard autoOn, !shuffle, let i = index, i == queue.count - 1 else { return }
+        guard autoOn, let i = index, i == queue.count - 1 else { return }
         if let t = recommendations.first(where: { !played.contains($0.id) && $0.id != queue[i].track.id }) {
             queue.append(QueueItem(track: t, artwork: app?.artwork(t.album.id), auto: true))
             if !loaded.isEmpty { refreshNext() }

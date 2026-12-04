@@ -67,6 +67,11 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /api/downloads/jobs/{syncJobId}`.
     /// - Remark: Generated from `#/paths//api/downloads/jobs/{syncJobId}/delete(CancelSyncJob)`.
     func cancelSyncJob(_ input: Operations.CancelSyncJob.Input) async throws -> Operations.CancelSyncJob.Output
+    /// How many tracks, albums and artists are favourited.
+    ///
+    /// - Remark: HTTP `GET /api/favorites/summary`.
+    /// - Remark: Generated from `#/paths//api/favorites/summary/get(FavoritesSummary)`.
+    func favoritesSummary(_ input: Operations.FavoritesSummary.Input) async throws -> Operations.FavoritesSummary.Output
     /// - Remark: HTTP `GET /api/favorites/tracks`.
     /// - Remark: Generated from `#/paths//api/favorites/tracks/get(FavoriteTracks)`.
     func favoriteTracks(_ input: Operations.FavoriteTracks.Input) async throws -> Operations.FavoriteTracks.Output
@@ -114,6 +119,51 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/Onboarding/music-libraries`.
     /// - Remark: Generated from `#/paths//api/Onboarding/music-libraries/get(MusicLibraries)`.
     func musicLibraries(_ input: Operations.MusicLibraries.Input) async throws -> Operations.MusicLibraries.Output
+    /// The user's playlists, most recently changed first.
+    ///
+    /// - Remark: HTTP `GET /api/playlists`.
+    /// - Remark: Generated from `#/paths//api/playlists/get(GetPlaylists)`.
+    func getPlaylists(_ input: Operations.GetPlaylists.Input) async throws -> Operations.GetPlaylists.Output
+    /// Creates a playlist, optionally with tracks in the order given.
+    ///
+    /// - Remark: HTTP `POST /api/playlists`.
+    /// - Remark: Generated from `#/paths//api/playlists/post(CreatePlaylist)`.
+    func createPlaylist(_ input: Operations.CreatePlaylist.Input) async throws -> Operations.CreatePlaylist.Output
+    /// A playlist with its tracks, in position order.
+    ///
+    /// - Remark: HTTP `GET /api/playlists/{playlistId}`.
+    /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/get(GetPlaylist)`.
+    func getPlaylist(_ input: Operations.GetPlaylist.Input) async throws -> Operations.GetPlaylist.Output
+    /// Renames a playlist or changes its description. Fields left out are kept.
+    ///
+    /// - Remark: HTTP `PATCH /api/playlists/{playlistId}`.
+    /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/patch(UpdatePlaylist)`.
+    func updatePlaylist(_ input: Operations.UpdatePlaylist.Input) async throws -> Operations.UpdatePlaylist.Output
+    /// Deletes a playlist.
+    ///
+    /// - Remark: HTTP `DELETE /api/playlists/{playlistId}`.
+    /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/delete(DeletePlaylist)`.
+    func deletePlaylist(_ input: Operations.DeletePlaylist.Input) async throws -> Operations.DeletePlaylist.Output
+    /// Adds tracks, in the order given, at position (0-based); without a position they go at the end.
+    ///
+    /// - Remark: HTTP `POST /api/playlists/{playlistId}/tracks`.
+    /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/tracks/post(AddPlaylistTracks)`.
+    func addPlaylistTracks(_ input: Operations.AddPlaylistTracks.Input) async throws -> Operations.AddPlaylistTracks.Output
+    /// Removes one entry from a playlist. The entries after it move up.
+    ///
+    /// - Remark: HTTP `DELETE /api/playlists/{playlistId}/tracks/{playlistTrackId}`.
+    /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/tracks/{playlistTrackId}/delete(RemovePlaylistTrack)`.
+    func removePlaylistTrack(_ input: Operations.RemovePlaylistTrack.Input) async throws -> Operations.RemovePlaylistTrack.Output
+    /// Moves an entry to another position (0-based, less than the track count).
+    ///
+    /// - Remark: HTTP `PUT /api/playlists/{playlistId}/tracks/{playlistTrackId}/position`.
+    /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/tracks/{playlistTrackId}/position/put(SetPlaylistTrackPosition)`.
+    func setPlaylistTrackPosition(_ input: Operations.SetPlaylistTrackPosition.Input) async throws -> Operations.SetPlaylistTrackPosition.Output
+    /// Tracks like the playlist's that aren't in it, those recommended by most of its tracks first.
+    ///
+    /// - Remark: HTTP `GET /api/playlists/{playlistId}/recommendations`.
+    /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/recommendations/get(RecommendationsForPlaylist)`.
+    func recommendationsForPlaylist(_ input: Operations.RecommendationsForPlaylist.Input) async throws -> Operations.RecommendationsForPlaylist.Output
     /// Scans every music folder now. Follow each with GET progress/{requestId}.
     ///
     /// - Remark: HTTP `POST /api/scan`.
@@ -321,6 +371,13 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// How many tracks, albums and artists are favourited.
+    ///
+    /// - Remark: HTTP `GET /api/favorites/summary`.
+    /// - Remark: Generated from `#/paths//api/favorites/summary/get(FavoritesSummary)`.
+    internal func favoritesSummary(headers: Operations.FavoritesSummary.Input.Headers = .init()) async throws -> Operations.FavoritesSummary.Output {
+        try await favoritesSummary(Operations.FavoritesSummary.Input(headers: headers))
+    }
     /// - Remark: HTTP `GET /api/favorites/tracks`.
     /// - Remark: Generated from `#/paths//api/favorites/tracks/get(FavoriteTracks)`.
     internal func favoriteTracks(headers: Operations.FavoriteTracks.Input.Headers = .init()) async throws -> Operations.FavoriteTracks.Output {
@@ -411,6 +468,123 @@ extension APIProtocol {
     /// - Remark: Generated from `#/paths//api/Onboarding/music-libraries/get(MusicLibraries)`.
     internal func musicLibraries(headers: Operations.MusicLibraries.Input.Headers = .init()) async throws -> Operations.MusicLibraries.Output {
         try await musicLibraries(Operations.MusicLibraries.Input(headers: headers))
+    }
+    /// The user's playlists, most recently changed first.
+    ///
+    /// - Remark: HTTP `GET /api/playlists`.
+    /// - Remark: Generated from `#/paths//api/playlists/get(GetPlaylists)`.
+    internal func getPlaylists(headers: Operations.GetPlaylists.Input.Headers = .init()) async throws -> Operations.GetPlaylists.Output {
+        try await getPlaylists(Operations.GetPlaylists.Input(headers: headers))
+    }
+    /// Creates a playlist, optionally with tracks in the order given.
+    ///
+    /// - Remark: HTTP `POST /api/playlists`.
+    /// - Remark: Generated from `#/paths//api/playlists/post(CreatePlaylist)`.
+    internal func createPlaylist(
+        headers: Operations.CreatePlaylist.Input.Headers = .init(),
+        body: Operations.CreatePlaylist.Input.Body
+    ) async throws -> Operations.CreatePlaylist.Output {
+        try await createPlaylist(Operations.CreatePlaylist.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// A playlist with its tracks, in position order.
+    ///
+    /// - Remark: HTTP `GET /api/playlists/{playlistId}`.
+    /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/get(GetPlaylist)`.
+    internal func getPlaylist(
+        path: Operations.GetPlaylist.Input.Path,
+        headers: Operations.GetPlaylist.Input.Headers = .init()
+    ) async throws -> Operations.GetPlaylist.Output {
+        try await getPlaylist(Operations.GetPlaylist.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Renames a playlist or changes its description. Fields left out are kept.
+    ///
+    /// - Remark: HTTP `PATCH /api/playlists/{playlistId}`.
+    /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/patch(UpdatePlaylist)`.
+    internal func updatePlaylist(
+        path: Operations.UpdatePlaylist.Input.Path,
+        headers: Operations.UpdatePlaylist.Input.Headers = .init(),
+        body: Operations.UpdatePlaylist.Input.Body
+    ) async throws -> Operations.UpdatePlaylist.Output {
+        try await updatePlaylist(Operations.UpdatePlaylist.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Deletes a playlist.
+    ///
+    /// - Remark: HTTP `DELETE /api/playlists/{playlistId}`.
+    /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/delete(DeletePlaylist)`.
+    internal func deletePlaylist(
+        path: Operations.DeletePlaylist.Input.Path,
+        headers: Operations.DeletePlaylist.Input.Headers = .init()
+    ) async throws -> Operations.DeletePlaylist.Output {
+        try await deletePlaylist(Operations.DeletePlaylist.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Adds tracks, in the order given, at position (0-based); without a position they go at the end.
+    ///
+    /// - Remark: HTTP `POST /api/playlists/{playlistId}/tracks`.
+    /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/tracks/post(AddPlaylistTracks)`.
+    internal func addPlaylistTracks(
+        path: Operations.AddPlaylistTracks.Input.Path,
+        headers: Operations.AddPlaylistTracks.Input.Headers = .init(),
+        body: Operations.AddPlaylistTracks.Input.Body
+    ) async throws -> Operations.AddPlaylistTracks.Output {
+        try await addPlaylistTracks(Operations.AddPlaylistTracks.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Removes one entry from a playlist. The entries after it move up.
+    ///
+    /// - Remark: HTTP `DELETE /api/playlists/{playlistId}/tracks/{playlistTrackId}`.
+    /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/tracks/{playlistTrackId}/delete(RemovePlaylistTrack)`.
+    internal func removePlaylistTrack(
+        path: Operations.RemovePlaylistTrack.Input.Path,
+        headers: Operations.RemovePlaylistTrack.Input.Headers = .init()
+    ) async throws -> Operations.RemovePlaylistTrack.Output {
+        try await removePlaylistTrack(Operations.RemovePlaylistTrack.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Moves an entry to another position (0-based, less than the track count).
+    ///
+    /// - Remark: HTTP `PUT /api/playlists/{playlistId}/tracks/{playlistTrackId}/position`.
+    /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/tracks/{playlistTrackId}/position/put(SetPlaylistTrackPosition)`.
+    internal func setPlaylistTrackPosition(
+        path: Operations.SetPlaylistTrackPosition.Input.Path,
+        headers: Operations.SetPlaylistTrackPosition.Input.Headers = .init(),
+        body: Operations.SetPlaylistTrackPosition.Input.Body
+    ) async throws -> Operations.SetPlaylistTrackPosition.Output {
+        try await setPlaylistTrackPosition(Operations.SetPlaylistTrackPosition.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Tracks like the playlist's that aren't in it, those recommended by most of its tracks first.
+    ///
+    /// - Remark: HTTP `GET /api/playlists/{playlistId}/recommendations`.
+    /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/recommendations/get(RecommendationsForPlaylist)`.
+    internal func recommendationsForPlaylist(
+        path: Operations.RecommendationsForPlaylist.Input.Path,
+        headers: Operations.RecommendationsForPlaylist.Input.Headers = .init()
+    ) async throws -> Operations.RecommendationsForPlaylist.Output {
+        try await recommendationsForPlaylist(Operations.RecommendationsForPlaylist.Input(
+            path: path,
+            headers: headers
+        ))
     }
     /// Scans every music folder now. Follow each with GET progress/{requestId}.
     ///

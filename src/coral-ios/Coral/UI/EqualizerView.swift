@@ -56,7 +56,7 @@ struct EqualizerPage: View {
                 Text(c.name).font(.system(size: 17, weight: .semibold)).lineLimit(1)
                 if device == player.equalizer.current {
                     Text(c.kind == .headphones ? "Playing through these now" : "Playing through this now")
-                        .font(.system(size: 13)).foregroundStyle(accent.secondary)
+                        .font(.system(size: 13)).foregroundStyle(EqColor.secondary(accent))
                 }
             }
             Spacer(minLength: 8)
@@ -95,7 +95,7 @@ struct EqualizerPage: View {
             HStack {
                 Text("Preamp").font(.system(size: 17))
                 Spacer()
-                Text("Auto").font(.system(size: 15)).foregroundStyle(accent.secondary)
+                Text("Auto").font(.system(size: 15)).foregroundStyle(EqColor.secondary(accent))
                 Toggle("", isOn: Binding(get: { c.autoPreamp }, set: { a in
                     player.equalizer.update(device) { $0.manualPreamp = $0.preamp; $0.autoPreamp = a }
                 }))
@@ -107,9 +107,9 @@ struct EqualizerPage: View {
                 let peak = c.gains.enumerated().max { $0.element < $1.element }
                 if let peak, peak.element > 0 {
                     Text("Matches your biggest boost, so nothing clips\n\(db(peak.element)) at \(Self.freqHz(Equalizer.bands[peak.offset]))")
-                        .font(.system(size: 13)).foregroundStyle(accent.secondary).padding(.top, 2)
+                        .font(.system(size: 13)).foregroundStyle(EqColor.secondary(accent)).padding(.top, 2)
                 } else {
-                    Text("Nothing is boosted, so nothing clips").font(.system(size: 13)).foregroundStyle(accent.secondary).padding(.top, 2)
+                    Text("Nothing is boosted, so nothing clips").font(.system(size: 13)).foregroundStyle(EqColor.secondary(accent)).padding(.top, 2)
                 }
             } else {
                 HStack {
@@ -142,17 +142,17 @@ struct EqualizerPage: View {
                             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(EqColor.tileRing))
                         VStack(alignment: .leading, spacing: 0) {
                             Text(o.curve.name).font(.system(size: 17)).lineLimit(1)
-                            Text(o.curve.summary).font(.system(size: 15)).foregroundStyle(accent.secondary)
+                            Text(o.curve.summary).font(.system(size: 15)).foregroundStyle(EqColor.secondary(accent))
                         }
                         Spacer(minLength: 8)
                         Sparkline(gains: o.curve.on ? o.curve.gains : Array(repeating: 0, count: 10)).frame(width: 56, height: 24)
                             .accessibilityHidden(true)
-                        Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(accent.secondary)
+                        Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(EqColor.secondary(accent))
                     }
                     .frame(height: 64).contentShape(Rectangle())
                 }
                 .buttonStyle(RowStyle())
-                .overlay(alignment: .bottom) { if o.id != eq.others.last?.id { EqColor.grid.frame(height: 0.5).padding(.leading, 60) } }
+                .overlay(alignment: .bottom) { EqColor.rowLine.frame(height: 0.5).padding(.leading, 60) }
                 .accessibilityLabel("\(o.curve.name), \(o.curve.summary)")
             }
         }
@@ -178,10 +178,14 @@ private enum EqColor {
     /// Points: #F4F6F8 on dark, ink on light (R29EqualizerLight).
     static let point = dyn(ink, UIColor(hex: 0xF4F6F8))
     /// Preset pills: ground .24 with a white .12 ring; light: ink .091 with a white .8 ring.
-    static let pill = dyn(ink.withAlphaComponent(0.091), UIColor(hex: 0x080A0E, alpha: 0.24))
-    static let pillRing = dyn(.white.withAlphaComponent(0.8), .white.withAlphaComponent(0.12))
+    static let pill = dyn(UIColor(hex: 0xE3E9EF, alpha: 0.54), UIColor(hex: 0x080A0E, alpha: 0.24))
+    static let pillRing = dyn(ink.withAlphaComponent(0.084), .white.withAlphaComponent(0.12))
     /// The sparkline's zero line.
-    static let spark0 = dyn(ink.withAlphaComponent(0.16), .white.withAlphaComponent(0.16))
+    static let spark0 = dyn(ink.withAlphaComponent(0.112), .white.withAlphaComponent(0.16))
+    /// Lines under the Other devices rows.
+    static let rowLine = dyn(ink.withAlphaComponent(0.112), .white.withAlphaComponent(0.16))
+    /// Secondary text: #4F5A67 on light (R29EqualizerLight); the cover-tinted secondary on dark.
+    static func secondary(_ accent: Accent) -> Color { Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x4F5A67) : UIColor(accent.secondary) }) }
     /// The drag bubble: rgba(30,36,44,.82) glass.
     static let bubble = Color(UIColor(hex: 0x1E242C, alpha: 0.82))
 }
@@ -228,9 +232,9 @@ private struct EqGraph: View {
                 let y = top + plot / 2 - CGFloat(d / 12) * plot / 2
                 Rectangle().fill(d == 0 ? EqColor.zero : EqColor.grid).frame(width: gridRight - gridLeft, height: 1).offset(x: gridLeft, y: y)
                 if d.truncatingRemainder(dividingBy: 12) == 0 {
-                    Text(d > 0 ? "+12" : d < 0 ? "−12" : "0").font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary)
-                        .frame(width: 30, alignment: .trailing)
-                        .offset(x: gridRight + 8, y: y - 8)
+                    Text(d > 0 ? "+12" : d < 0 ? "−12" : "0").font(.system(size: 13)).monospacedDigit().foregroundStyle(EqColor.secondary(accent))
+                        .frame(width: 26, alignment: .trailing)
+                        .offset(x: 346 - 26, y: y - 8)
                 }
             }
             if let i = dragging {
@@ -262,13 +266,13 @@ private struct EqGraph: View {
                 let p = pt(i)
                 VStack(spacing: 0) {
                     Text(String(format: "%@%.1f dB", gains[i] > 0 ? "+" : gains[i] < 0 ? "−" : "", abs(gains[i])))
-                        .font(.system(size: 17, weight: .semibold)).monospacedDigit().foregroundStyle(Color(UIColor(hex: 0xF4F6F8)))
-                    Text(EqualizerPage.freqHz(Equalizer.bands[i])).font(.system(size: 13)).foregroundStyle(accent.secondary)
+                        .font(.system(size: 17, weight: .semibold)).monospacedDigit().foregroundStyle(Color(UIColor(hex: 0xEEF2F6)))
+                    Text(EqualizerPage.freqHz(Equalizer.bands[i])).font(.system(size: 13)).foregroundStyle(EqColor.secondary(accent))
                 }
                 .frame(width: 104, height: 44)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.ultraThinMaterial).overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(EqColor.bubble)))
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.1)))
-                .shadow(color: .black.opacity(0.35), radius: 12, y: 8)
+                .shadow(color: .black.opacity(0.35), radius: 12, y: 10)
                 .environment(\.colorScheme, .dark)
                 .position(x: min(max(p.x, 60), gridRight - 40), y: p.y - 40)
             }
@@ -336,7 +340,7 @@ struct EqSwitchedBanner: View {
                 .background(Circle().fill(Color.white.opacity(0.12)))
             VStack(alignment: .leading, spacing: 0) {
                 Text(curve.name).font(.system(size: 15, weight: .semibold))
-                Text("Equalizer: \(curve.preset.rawValue)").font(.system(size: 13)).foregroundStyle(accent.secondary)
+                Text("Equalizer: \(curve.preset.rawValue)").font(.system(size: 13)).foregroundStyle(EqColor.secondary(accent))
             }
             .lineLimit(1).fixedSize()
             Sparkline(gains: curve.gains).frame(width: 56, height: 24).accessibilityHidden(true)
@@ -366,18 +370,19 @@ private struct PreampSlider: View {
     let set: (Double) -> Void
     var body: some View {
         GeometryReader { g in
-            let w = g.size.width - 24
+            // The track runs the full width; the thumb hangs 12pt past each end.
+            let w = g.size.width
             let x = CGFloat((value + 12) / 12) * w
             ZStack(alignment: .leading) {
-                Capsule().fill(EqColor.grid.opacity(2)).frame(height: 6).padding(.horizontal, 12)
-                Capsule().fill(accent.coral).frame(width: max(0, x), height: 6).padding(.leading, 12)
-                Circle().fill(Color.white).frame(width: 24, height: 24).shadow(color: .black.opacity(0.25), radius: 3, y: 1)
-                    .offset(x: x)
+                Capsule().fill(EqColor.grid.opacity(2)).frame(height: 6)
+                Capsule().fill(accent.coral).frame(width: max(0, x), height: 6)
+                Circle().fill(Color(UIColor(hex: 0xF4F6F8))).frame(width: 24, height: 24).shadow(color: .black.opacity(0.3), radius: 3, y: 2)
+                    .offset(x: x - 12)
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { v in
-                let f = min(1, max(0, (v.location.x - 12) / w))
+                let f = min(1, max(0, v.location.x / w))
                 set(((Double(f) * 12 - 12) * 2).rounded() / 2)
             })
         }

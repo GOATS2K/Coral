@@ -15,7 +15,6 @@ struct AlbumView: View {
     @State private var error: String?
     /// nil while loading; empty when Coral hasn't analysed the album (the server answers 404).
     @State private var similar: [Album]?
-    @State private var favourite: Bool?
     @State private var y: CGFloat = 0
     @State private var reload = 0
     @State private var downloadSheet = false
@@ -55,13 +54,15 @@ struct AlbumView: View {
                         Button { app.path.removeLast() } label: { OverArtIcon(symbol: "chevron.left") }
                             .buttonStyle(IconButtonStyle()).accessibilityLabel("Back")
                         Spacer()
+                        OfflinePill()
+                        Spacer()
                         Menu { menu(album) } label: { OverArtIcon(symbol: "ellipsis") }.tint(Theme.fg).accessibilityLabel("More options")
                     }
                     .padding(.horizontal, 16).frame(height: 44)
                 }
             }
             .animation(.easeOut(duration: 0.18), value: scrolled)
-            .modifier(StatusBarScheme(scheme: scrolled ? nil : .dark))
+            .modifier(HeroStatusBar(overArt: !scrolled))
         }
         .overlay(alignment: .bottom) { BottomScrim() }
         .toolbar(.hidden, for: .navigationBar)
@@ -94,7 +95,7 @@ struct AlbumView: View {
                         Text(meta(album)).font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    FavouriteButton(on: favourite ?? album.favorited, name: album.name) { toggleFavourite($0) }
+                    FavouriteButton(on: app.favourites.isOn(.album, album.id, server: album.favorited), name: album.name) { app.favourites.set(.album, album.id, !$0) }
                         .padding(.top, -6).padding(.trailing, -10)
                 }
                 HStack {
@@ -204,7 +205,6 @@ struct AlbumView: View {
         let tracks = sorted(d)
         player.shuffle = shuffled
         player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: d.name)
-        app.nowPlayingOpen = true
     }
 
     private func enqueueAll() {
@@ -212,15 +212,6 @@ struct AlbumView: View {
         for t in sorted(d) { player.enqueue(t) }
     }
 
-    private func toggleFavourite(_ on: Bool) {
-        favourite = !on
-        Task {
-            let ok = (try? await app.api?.run { c in
-                if on { _ = try await c.removeFavoriteAlbum(path: .init(albumId: id)).ok } else { _ = try await c.favoriteAlbum(path: .init(albumId: id)).ok }
-            }) != nil
-            if !ok { favourite = on }
-        }
-    }
 }
 
 /// R17 track row: 13pt number column, 16pt title as tagged, a 13pt artist line when it differs from the album's, 13pt duration.
@@ -229,7 +220,6 @@ private struct AlbumTrackRow: View {
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     @Environment(AppModel.self) private var app
-    @State private var favourite: Bool?
     let track: Track
     let albumArtist: String
     var download: Downloads.Item?
@@ -260,7 +250,7 @@ private struct AlbumTrackRow: View {
         .buttonStyle(RowStyle())
             // R34TrackMenu: a 44pt ··· in the secondary colour, 4pt after the duration, its dots at the margin.
             Menu {
-                TrackMenuItems(track: track, favourite: favourite ?? track.favorited) { favourite = $0 }
+                TrackMenuItems(track: track)
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(accent.secondary)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -270,6 +260,8 @@ private struct AlbumTrackRow: View {
             .accessibilityLabel("More options for \(track.title)")
         }
         .frame(height: sub == nil ? 46 : 56)
+        // R24AlbumOffline: offline, tracks that aren't on the phone are dimmed (tapping one says why).
+        .opacity(app.offline && app.downloads.local(track.id) == nil ? 0.4 : 1)
         .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
     }
 
@@ -292,7 +284,6 @@ struct ArtistView: View {
     let name: String
     @State private var detail: ArtistDetail?
     @State private var error: String?
-    @State private var favourite: Bool?
     @State private var scrolled = false
     @State private var reload = 0
     @State private var mostPlayedShown = 5
@@ -309,7 +300,7 @@ struct ArtistView: View {
                         HStack(spacing: 8) {
                             Text(name).font(.system(size: 34, weight: .bold)).tracking(-0.68).lineLimit(2)
                                 .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
-                            FavouriteButton(on: favourite ?? detail?.favorited ?? false, name: name) { toggleFavourite($0) }
+                            FavouriteButton(on: app.favourites.isOn(.artist, id, server: detail?.favorited ?? false), name: name) { app.favourites.set(.artist, id, !$0) }
                                 .padding(.trailing, -10)
                         }
                         PlayShuffle(name: name, play: { Task { await play(releases, shuffled: false) } },
@@ -378,20 +369,10 @@ struct ArtistView: View {
         Button { Task { await play(releases, shuffled: false, enqueue: true) } } label: { Label("Add to queue", systemImage: "text.badge.plus") }
     }
 
-    private func toggleFavourite(_ on: Bool) {
-        favourite = !on
-        Task {
-            let ok = (try? await app.api?.run { c in
-                if on { _ = try await c.removeFavoriteArtist(path: .init(artistId: id)).ok } else { _ = try await c.favoriteArtist(path: .init(artistId: id)).ok }
-            }) != nil
-            if !ok { favourite = on }
-        }
-    }
 
     private func start(_ tracks: [Track], at i: Int) {
         player.shuffle = false
         player.play(tracks: tracks, at: i, from: name)
-        app.nowPlayingOpen = true
     }
 
     /// Plays everything the artist released, newest first; shuffle mixes all of it.
@@ -409,7 +390,6 @@ struct ArtistView: View {
         if enqueue { return tracks.forEach { player.enqueue($0) } }
         player.shuffle = shuffled
         player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : 0, from: name)
-        app.nowPlayingOpen = true
     }
 }
 
@@ -418,7 +398,6 @@ private struct MostPlayedRow: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
-    @State private var favourite: Bool?
     let rank: Int
     let track: Track
     let action: () -> Void
@@ -442,7 +421,7 @@ private struct MostPlayedRow: View {
             .buttonStyle(RowStyle())
             .accessibilityLabel("\(rank). \(track.title), \(track.album.name)")
             Menu {
-                TrackMenuItems(track: track, favourite: favourite ?? track.favorited) { favourite = $0 }
+                TrackMenuItems(track: track)
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(accent.secondary)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -716,27 +695,37 @@ struct TrackMenuItems: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     let track: Track
-    let favourite: Bool
-    let setFavourite: (Bool) -> Void
 
+    /// R34TrackMenu: Play next, Add to queue, Add to playlist, Download, Add to favourites, then the artists.
     var body: some View {
-        Button { player.enqueue(track) } label: { Label("Add to queue", systemImage: "text.badge.plus") }
-        Button { toggleFavourite() } label: {
+        let favourite = app.favourites.track(track)
+        Button { player.playNext(track) } label: { Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward") }
+        Button { player.enqueue(track) } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
+        Button { app.nowPlayingOpen = false; app.addToPlaylist = track } label: { Label("Add to playlist", systemImage: "text.badge.plus") }
+        if app.downloads.local(track.id) == nil {
+            // The API downloads whole albums: Download keeps this track's album on the phone.
+            Button { downloadAlbum() } label: { Label("Download album", systemImage: "arrow.down.to.line") }
+        }
+        Button { app.favourites.set(.track, track.id, !favourite) } label: {
             Label(favourite ? "Remove from favourites" : "Add to favourites", systemImage: favourite ? "heart.slash" : "heart")
         }
-        if let a = track.artists.first(where: \.isMain) ?? track.artists.first {
-            Button { app.nowPlayingOpen = false; app.path.append(.artist(a.id, a.name)) } label: { Label("Go to \(a.name)", systemImage: "person") }
+        let artists = track.artists.filter(\.isMain).isEmpty ? track.artists : track.artists.filter(\.isMain)
+        if artists.count == 1, let a = artists.first {
+            Button { go(a.id, a.name) } label: { Label("Go to \(a.name)", systemImage: "person") }
+        } else if artists.count > 1 {
+            Menu {
+                ForEach(artists, id: \.id) { a in Button(a.name) { go(a.id, a.name) } }
+            } label: { Label("Go to artist", systemImage: "person.2") }
         }
     }
 
-    private func toggleFavourite() {
-        let was = favourite
-        setFavourite(!was)
+    private func go(_ id: String, _ name: String) { app.nowPlayingOpen = false; app.path.append(.artist(id, name)) }
+
+    private func downloadAlbum() {
         Task {
-            let ok = (try? await app.api?.run { c in
-                if was { _ = try await c.removeFavoriteTrack(path: .init(trackId: track.id)).ok } else { _ = try await c.favoriteTrack(path: .init(trackId: track.id)).ok }
-            }) != nil
-            if !ok { setFavourite(was) }
+            guard let d = try? await app.api?.run({ try await $0.album(path: .init(albumId: track.album.id)).ok.body.json }) else { return }
+            let tracks = d.tracks.sorted { ($0.discNumber, $0.trackNumber) < ($1.discNumber, $1.trackNumber) }
+            app.downloads.download(album: d.album, tracks: tracks, quality: app.downloadQuality.query ?? "original")
         }
     }
 }

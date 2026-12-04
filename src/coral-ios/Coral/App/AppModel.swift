@@ -29,11 +29,59 @@ enum Route: Hashable {
     case artist(String, String)
     case discography(String, String, filter: String = "All")
     case playlist
+    /// One of the user's playlists (R19Playlist).
+    case userPlaylist(String)
 }
 
 @MainActor @Observable
 final class AppModel {
-    private(set) var api: CoralAPI?
+    private(set) var api: CoralAPI? { didSet { if api != nil { watchServer() } else { probing?.cancel(); offline = false } } }
+
+    // MARK: Offline (R24)
+
+    /// The server can't be reached: no network, or the server (often over Tailscale) dropped while Wi-Fi stays up.
+    private(set) var offline = false {
+        didSet {
+            guard offline != oldValue else { return }
+            if !offline { backOnline = true; Task { try? await Task.sleep(for: .seconds(3)); backOnline = false } }
+        }
+    }
+    /// R24BackOnline: "Back online" for a few seconds after the server comes back.
+    private(set) var backOnline = false
+    /// R24AlbumOfflineTap and other short notices.
+    var toast: Toast?
+    /// An album or playlist page's art is behind the status bar (see HeroStatusBar).
+    var heroStatusBar = false
+    /// R24OfflineInfo is open.
+    var offlineInfo = false
+    @ObservationIgnored private var probing: Task<Void, Never>?
+
+    /// Asks the server every 30 seconds while online, every 8 while not, and whenever the network changes.
+    func watchServer() {
+        probing?.cancel()
+        probing = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                await self.checkServer()
+                try? await Task.sleep(for: .seconds(self.offline ? 8 : 30))
+            }
+        }
+    }
+
+    /// Any answer from the server counts as reachable.
+    func checkServer() async {
+        #if DEBUG
+        if CommandLine.arguments.contains("-uitest-offline") { offline = true; return }
+        #endif
+        guard let base = api?.base else { return }
+        var r = URLRequest(url: base, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
+        r.httpMethod = "HEAD"
+        let reached = (try? await URLSession.shared.data(for: r)) != nil
+        if offline == reached { offline = !reached }
+    }
+
+    /// The server's host name, for "Can't reach coral.home".
+    var serverHost: String { api?.base.host() ?? server }
     private(set) var username = UserDefaults.standard.string(forKey: "username") ?? ""
     private(set) var server = UserDefaults.standard.string(forKey: "server") ?? ""
 
@@ -57,6 +105,16 @@ final class AppModel {
     }
     /// R21: albums kept on this phone.
     let downloads = Downloads()
+    let favourites = Favourites()
+    let playlists = Playlists()
+    /// R19NewPlaylist and R19AddToPlaylist, presented over everything.
+    var newPlaylist: NewPlaylistRequest?
+    var addToPlaylist: Track?
+    /// R19PlaylistsEdit, and the Playlists tab's sort ("recent" or "name").
+    var playlistsEditing = false
+    var playlistSort = UserDefaults.standard.string(forKey: "playlistSort") ?? "recent" {
+        didSet { UserDefaults.standard.set(playlistSort, forKey: "playlistSort") }
+    }
     var downloadQuality = DownloadQuality(rawValue: UserDefaults.standard.string(forKey: "downloadQuality") ?? "") ?? .ask {
         didSet { UserDefaults.standard.set(downloadQuality.rawValue, forKey: "downloadQuality") }
     }
@@ -93,6 +151,7 @@ final class AppModel {
         case .artist(_, let name): name
         case .discography: "Discography"
         case .playlist: "Favourites"
+        case .userPlaylist(let id): playlists.list?.first { $0.id == id }?.name ?? "Playlist"
         }
     }
 
@@ -111,9 +170,14 @@ final class AppModel {
 
     init() {
         downloads.app = self
+        favourites.app = self
+        playlists.app = self
         network.pathUpdateHandler = { [weak self] path in
             let mobile = path.isExpensive || path.isConstrained
-            Task { @MainActor in if self?.onMobile != mobile { self?.onMobile = mobile } }
+            Task { @MainActor in
+                if self?.onMobile != mobile { self?.onMobile = mobile }
+                await self?.checkServer()
+            }
         }
         network.start(queue: .global(qos: .utility))
         #if DEBUG
@@ -169,6 +233,8 @@ final class AppModel {
     func signOut() {
         guard let api else { return }
         AuthLog.add("sign out")
+        favourites.reset()
+        playlists.reset()
         Task { _ = try? await api.run { try await $0.logout() } }
         Keychain.set(nil, for: "token")
         Keychain.set(nil, for: "refreshToken")

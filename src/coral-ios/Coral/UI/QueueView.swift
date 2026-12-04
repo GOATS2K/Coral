@@ -59,7 +59,16 @@ struct QueueView: View {
                         .frame(height: 190)
                 }
                 .ignoresSafeArea(edges: .bottom).allowsHitTesting(false).accessibilityHidden(true)
-                Button(action: close) { OverArtIcon(symbol: "chevron.left") }
+                Button(action: close) {
+                    // R36QueueLight: a light glass circle with an ink chevron.
+                    if scheme == .light {
+                        Image(systemName: "chevron.left").font(.system(size: 19, weight: .medium)).foregroundStyle(Color(UIColor(hex: 0x111821)))
+                            .frame(width: 44, height: 44)
+                            .background(Circle().fill(.ultraThinMaterial).overlay(Circle().fill(Color(UIColor(hex: 0xE3E9EF, alpha: 0.58)))))
+                    } else {
+                        OverArtIcon(symbol: "chevron.left")
+                    }
+                }
                     .buttonStyle(IconButtonStyle()).accessibilityLabel("Back to now playing")
                     .padding(.leading, 16).padding(.top, 3)
             }
@@ -76,7 +85,7 @@ struct QueueView: View {
             AutoplayButton()
         }
         .padding(.top, 20).padding(.bottom, 6)
-        .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+        .overlay(alignment: .bottom) { QueueColor.headerLine.frame(height: 1) }
         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
     }
 
@@ -107,7 +116,7 @@ struct QueueView: View {
             .padding(.trailing, -10)
             .accessibilityLabel("More options for \(t.title)")
         }
-        .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+        .overlay(alignment: .bottom) { QueueColor.rowLine.frame(height: 1) }
         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
         .accessibilityAddTraits(playing ? .isSelected : [])
         .modifier(SwipeToRemove(enabled: !playing, queue: true, actionName: "Skip this recommendation") {
@@ -132,8 +141,7 @@ struct QueueView: View {
                 }
                 .buttonStyle(PressStyle()).accessibilityLabel("Play the queue")
                 Button {
-                    player.shuffle = true
-                    if let r = mine.randomElement() { player.jump(to: r.offset) }
+                    player.shuffleAll()
                 } label: {
                     HStack(spacing: 8) { Image(systemName: "shuffle").font(.system(size: 14, weight: .medium)); Text("Shuffle") }
                         .modifier(PagePill())
@@ -152,7 +160,7 @@ struct QueueView: View {
         }
         .padding(.top, 22).padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+        .overlay(alignment: .bottom) { QueueColor.rowLine.frame(height: 1) }
         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
     }
 
@@ -174,7 +182,7 @@ struct QueueView: View {
             }
             .frame(height: 56)
             .contentShape(Rectangle())
-            .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+            .overlay(alignment: .bottom) { QueueColor.rowLine.frame(height: 1) }
         }
         .buttonStyle(RowStyle())
         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
@@ -292,4 +300,10 @@ private struct ReorderHandle: Shape {
             }
         }
     }
+}
+
+/// R36QueueLight's lines: the one above the list is white .8 on light, the row lines ink .056; Theme.line on dark.
+enum QueueColor {
+    static let headerLine = Color(UIColor { $0.userInterfaceStyle == .light ? .white.withAlphaComponent(0.8) : UIColor(Theme.line) })
+    static let rowLine = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.056) : UIColor(Theme.line) })
 }

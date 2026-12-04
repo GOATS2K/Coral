@@ -36,6 +36,16 @@ filter:
     - SetSoundAnalysisConcurrency
     - GetMusicFolders
     - AddMusicFolder
+    - GetPlaylists
+    - CreatePlaylist
+    - GetPlaylist
+    - UpdatePlaylist
+    - DeletePlaylist
+    - AddPlaylistTracks
+    - RemovePlaylistTrack
+    - SetPlaylistTrackPosition
+    - RecommendationsForPlaylist
+    - FavoritesSummary
     - Refresh
     - SignOutOtherDevices
     - GetStream

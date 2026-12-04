@@ -638,11 +638,16 @@ private func poll(every busy: @escaping () -> Bool, _ load: @escaping () async -
 /// then Scan all folders now. Adding a folder needs a folder picker that isn't designed yet.
 private struct MusicFoldersPage: View {
     @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    @Environment(\.colorScheme) private var scheme
     @State private var folders: [MusicFolder]?
     @State private var starting = false
     @State private var adding = false
     @State private var newPath = ""
     @State private var addError: String?
+
+    /// #FF8A80 on dark; the darker light accent on light, for contrast on the light card.
+    private var addColor: Color { scheme == .light ? accent.coral : Color(UIColor(hex: 0xFF8A80)) }
 
     private var scanning: Bool { folders?.contains { $0.scan.map { $0.completedAt == nil && !$0.isFailed } ?? false } ?? false }
 
@@ -653,13 +658,13 @@ private struct MusicFoldersPage: View {
                     ForEach(folders, id: \.id) { f in folderRow(f, last: false) }
                     // R20MusicFolders: Add folder, in the accent. The server's path is typed in (no picker yet).
                     Button { newPath = ""; adding = true } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "plus").font(.system(size: 16, weight: .medium)).frame(width: 30, height: 30)
-                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(red: 1, green: 107 / 255, blue: 94 / 255).opacity(0.18)))
+                        HStack(spacing: 8) {
+                            Image(systemName: "plus").font(.system(size: 18, weight: .medium)).frame(width: 30, height: 30)
+                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(addColor.opacity(0.18)))
                             Text("Add folder").font(.system(size: 17))
                             Spacer()
                         }
-                        .foregroundStyle(Color(UIColor(hex: 0xFF8A80)))
+                        .foregroundStyle(addColor)
                         .padding(.leading, 16).padding(.trailing, 14).frame(height: 52).contentShape(Rectangle())
                     }
                     .buttonStyle(RowStyle())

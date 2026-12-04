@@ -110,6 +110,11 @@ final class Accent {
     @ObservationIgnored private var cache: [URL: CoverColors] = [:]
 
     var coral: Color { let c = colors; return Color(UIColor { c.accent(light: $0.userInterfaceStyle == .light) }) }
+    /// R23NowPlayingModes / R56: active shuffle, repeat and ∞: hsl(hue 85% 70%) on dark, the accent on light.
+    var lit: Color {
+        let c = colors
+        return Color(UIColor { $0.userInterfaceStyle == .light ? c.accent(light: true) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.70) })
+    }
     var coralGlow: Color { let c = colors; return Color(UIColor { c.accentGlow(light: $0.userInterfaceStyle == .light) }) }
     /// The accent on the round 17 album, artist and discography pages: hsl(h 85% L).
     var pageCoral: Color { let c = colors; return Color(UIColor { c.accent(light: $0.userInterfaceStyle == .light, page: true) }) }

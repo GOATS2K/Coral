@@ -134,6 +134,12 @@ final class Downloads {
                    entries: tracks.map { Entry(track: $0, status: "Queued") }, added: .now))
     }
 
+    func download(playlist p: Playlist, quality: String) {
+        start(Item(scope: .playlist, scopeId: p.id, title: p.name, kind: "Playlist", artistLine: "",
+                   artwork: p.artworks.first, quality: quality, jobId: nil,
+                   entries: p.orderedTracks.map { Entry(track: $0, status: "Queued") }, added: .now))
+    }
+
     private func start(_ item: Item) {
         items.removeAll { $0.id == item.id }
         items.insert(item, at: 0)
@@ -279,7 +285,11 @@ private final class ProgressDelegate: NSObject, URLSessionDownloadDelegate, @unc
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
 }
 
-/// "412 MB", "1.9 GB".
+/// "412 MB", "4.2 MB", "1.9 GB": one decimal for GB, and for MB under 10.
 func byteSize(_ b: Int64) -> String {
-    ByteCountFormatter.string(fromByteCount: b, countStyle: .file)
+    let gb = Double(b) / 1e9, mb = Double(b) / 1e6
+    if gb >= 1 { return String(format: "%.1f GB", gb) }
+    if mb >= 10 { return String(format: "%.0f MB", mb) }
+    if mb >= 1 { return String(format: "%.1f MB", mb) }
+    return String(format: "%.0f KB", Double(b) / 1e3)
 }

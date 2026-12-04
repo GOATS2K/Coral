@@ -1,0 +1,614 @@
+import SwiftUI
+
+// The user's playlists, from the Final page: R26Playlists, R38PlaylistsEmpty, R19PlaylistsEdit (the tab);
+// R19Playlist, R19PlaylistRecs, R19PlaylistSwipe, R19PlaylistEdit, R38PlaylistEmpty (a playlist);
+// R19NewPlaylist and R19AddToPlaylist (sheets); R29PlaylistsLight / R29PlaylistLight in light mode.
+
+/// "New playlist", optionally starting with a track (from Add to playlist).
+struct NewPlaylistRequest: Identifiable {
+    let id = UUID()
+    var seed: Track?
+}
+
+// MARK: The Playlists tab
+
+struct PlaylistsPage: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    @Environment(\.colorScheme) private var scheme
+    @State private var deleting: PlaylistSummary?
+
+    var body: some View {
+        let store = app.playlists
+        let list = sorted(store.list ?? [])
+        VStack(alignment: .leading, spacing: 0) {
+            if !app.playlistsEditing {
+                // Favourites: the heart tile, and what's in it.
+                Button { app.path.append(Route.playlist) } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "heart.fill").font(.system(size: 20)).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
+                            .frame(width: 48, height: 48)
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(accent.coral))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Favourites").font(.system(size: 17))
+                            if let f = store.favourites {
+                                Text([(f.tracks, "track"), (f.albums, "album"), (f.artists, "artist")].filter { $0.0 > 0 }
+                                    .map { plural(Int($0.0), $0.1) }.joined(separator: " · "))
+                                    .font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
+                            }
+                        }
+                        Spacer(minLength: 8)
+                        Chevron()
+                    }
+                    .frame(height: 64).contentShape(Rectangle())
+                    .overlay(alignment: .bottom) { Theme.line.frame(height: 1).padding(.leading, 62) }
+                }
+                .buttonStyle(RowStyle())
+
+                Text("Your playlists").font(.system(size: 22, weight: .bold)).tracking(-0.3)
+                    .padding(.top, 24).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
+                Button { app.newPlaylist = NewPlaylistRequest() } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "plus").font(.system(size: 20, weight: .regular))
+                            .frame(width: 48, height: 48)
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(PagePill.fill(scheme == .light)))
+                        Text("New playlist").font(.system(size: 17))
+                        Spacer()
+                    }
+                    .frame(height: 64).contentShape(Rectangle())
+                    .overlay(alignment: .bottom) { if !list.isEmpty { Theme.line.frame(height: 1).padding(.leading, 62) } }
+                }
+                .buttonStyle(RowStyle())
+            }
+            ForEach(list) { p in
+                row(p, last: p.id == list.last?.id)
+                    .modifier(SwipeToRemove(enabled: app.playlistsEditing, title: "Delete", actionName: "Delete \(p.name)") { deleting = p })
+            }
+            if let list = store.list, list.isEmpty, !app.playlistsEditing {
+                Text("Make a playlist here, or with Add to playlist in any track’s ··· menu.")
+                    .font(.system(size: 15)).foregroundStyle(accent.secondary).padding(.top, 18)
+            } else if store.list == nil, let e = store.error {
+                PageError(message: e) { Task { await store.load() } }.padding(.top, 20)
+            }
+        }
+        .task { await store.load() }
+        .bottomActionSheet(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                           message: "“\(deleting?.name ?? "")” will be deleted. The tracks stay in your library.",
+                           action: "Delete playlist") {
+            if let p = deleting { Task { await store.delete(p.id) } }
+        }
+    }
+
+    private func downloaded(_ p: PlaylistSummary) -> Bool {
+        app.downloads.item(.playlist, p.id).map { app.downloads.progress($0).complete } ?? false
+    }
+
+    private func sorted(_ list: [PlaylistSummary]) -> [PlaylistSummary] {
+        app.playlistSort == "name" ? list.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } : list
+    }
+
+    private func row(_ p: PlaylistSummary, last: Bool) -> some View {
+        Button { if !app.playlistsEditing { app.path.append(Route.userPlaylist(p.id)) } } label: {
+            HStack(spacing: 14) {
+                PlaylistArt(artworks: p.artworks, size: 48, radius: 8)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(p.name).font(.system(size: 17)).lineLimit(1)
+                    // R24HubOffline: offline, a downloaded playlist shows ↓; the rest say so and dim.
+                    HStack(spacing: 4) {
+                        if app.offline, downloaded(p) { Image(systemName: "arrow.down.to.line").font(.system(size: 11, weight: .semibold)) }
+                        Text((p.trackCount == 0 ? "No tracks yet" : plural(Int(p.trackCount), "track")) + (app.offline && !downloaded(p) ? " · Not downloaded" : ""))
+                    }
+                    .font(.system(size: 13)).foregroundStyle(accent.secondary)
+                }
+                Spacer(minLength: 8)
+                if !app.playlistsEditing { Chevron() }
+            }
+            .frame(height: 64).contentShape(Rectangle())
+            .overlay(alignment: .bottom) { if !last { Theme.line.frame(height: 1).padding(.leading, 62) } }
+        }
+        .buttonStyle(RowStyle())
+        .opacity(app.offline && !downloaded(p) ? 0.4 : 1)
+        .accessibilityLabel("\(p.name), \(plural(Int(p.trackCount), "track"))\(app.offline && !downloaded(p) ? ", not downloaded" : "")")
+    }
+}
+
+/// The Playlists tab's bar buttons: sort, and Edit (pencil) / Done.
+struct PlaylistsControls: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    @Environment(\.colorScheme) private var scheme
+    @State private var sorting = false
+
+    var body: some View {
+        @Bindable var app = app
+        if app.playlistsEditing {
+            Button { app.playlistsEditing = false } label: {
+                Text("Done").font(.system(size: 17, weight: .semibold)).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
+                    .padding(.horizontal, 18).frame(height: 36).background(Capsule().fill(accent.coral))
+            }
+            .buttonStyle(PressStyle()).padding(.trailing, 8)
+        } else {
+            // R26Playlists: plain sort and pencil glyphs side by side.
+            Button { sorting = true } label: {
+                Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg).frame(width: 44, height: 44)
+            }
+            .buttonStyle(IconButtonStyle()).accessibilityLabel("Sort playlists")
+                .sortMenu("Sort by", isPresented: $sorting, selection: $app.playlistSort,
+                          options: [("recent", "Recently changed"), ("name", "Name")])
+            Button { app.playlistsEditing = true } label: {
+                Image(systemName: "pencil").font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.fg).frame(width: 44, height: 44)
+            }
+            .buttonStyle(IconButtonStyle()).accessibilityLabel("Edit playlists")
+            .disabled(app.offline).opacity(app.offline ? 0.35 : 1)
+        }
+    }
+}
+
+/// A playlist's cover: the mosaic of its first four albums, or a note on an empty playlist.
+struct PlaylistArt: View {
+    @Environment(\.colorScheme) private var scheme
+    let artworks: [Artwork]
+    var size: CGFloat? = nil
+    var radius: CGFloat = 0
+    var body: some View {
+        Group {
+            if artworks.isEmpty {
+                Image(systemName: "music.note").font(.system(size: (size ?? 240) * 0.4, weight: .light)).foregroundStyle(Theme.dim)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(PagePill.fill(scheme == .light))
+            } else {
+                Mosaic(artworks: artworks, size: (size ?? 240) < 100 ? .small : .medium)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+}
+
+// MARK: A playlist
+
+struct UserPlaylistView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    @Environment(Accent.self) private var accent
+    @Environment(\.colorScheme) private var scheme
+    let id: String
+    @State private var y: CGFloat = 0
+    @State private var editing = false
+    @State private var name = ""
+    @State private var recs: [Track]?
+    @State private var added: Set<String> = []
+    @State private var deleting = false
+
+    var body: some View {
+        let p = app.playlists.details[id]
+        GeometryReader { geo in
+            let w = geo.size.width
+            let top = geo.safeAreaInsets.top
+            let scrolled = y > w - top - 52
+            ZStack(alignment: .top) {
+                Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + top + geo.safeAreaInsets.bottom, glowY: max(-120, 330 - y), page: true)
+                    .ignoresSafeArea()
+                PlaylistArt(artworks: p?.artworks ?? [])
+                    .frame(width: w, height: w).clipped()
+                    .overlay(alignment: .top) { ArtScrim() }
+                    .overlay(ArtCover(progress: max(0, y / w)))
+                    .ignoresSafeArea(edges: .top)
+                    .accessibilityHidden(true)
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 0) {
+                        Color.clear.frame(height: w - top)
+                        panel(p)
+                            .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
+                            .background(alignment: .top) { PanelGlass().padding(.bottom, -1200) }
+                    }
+                }
+                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, v in y = v }
+                if scrolled {
+                    PageBar(back: app.backTitle(.userPlaylist(id)), title: p?.name, frosted: true) { bar(p, overArt: false) }
+                        .transition(.opacity)
+                } else {
+                    HStack(spacing: 8) {
+                        Button { app.path.removeLast() } label: { OverArtIcon(symbol: "chevron.left") }
+                            .buttonStyle(IconButtonStyle()).accessibilityLabel("Back")
+                        Spacer()
+                        bar(p, overArt: true)
+                    }
+                    .padding(.horizontal, 16).frame(height: 44)
+                }
+            }
+            .animation(.easeOut(duration: 0.18), value: scrolled)
+            .modifier(HeroStatusBar(overArt: !scrolled))
+        }
+        .overlay(alignment: .bottom) { BottomScrim() }
+        .toolbar(.hidden, for: .navigationBar)
+        .bottomActionSheet(isPresented: $deleting, message: "“\(p?.name ?? "")” will be deleted. The tracks stay in your library.",
+                           action: "Delete playlist") {
+            Task { await app.playlists.delete(id); if app.path.last == .userPlaylist(id) { app.path.removeLast() } }
+        }
+        .task {
+            let p = await app.playlists.open(id)
+            name = p?.name ?? ""
+            accent.lightPage(app.api?.url(p?.artworks.first?.medium))
+            recs = await app.playlists.recommendations(id)
+        }
+    }
+
+    /// The top bar: Add music (+) and ···, or Done while editing.
+    @ViewBuilder private func bar(_ p: Playlist?, overArt: Bool) -> some View {
+        if editing {
+            Button { finishEditing() } label: {
+                Text("Done").font(.system(size: 17, weight: .semibold)).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
+                    .padding(.horizontal, 18).frame(height: 36).background(Capsule().fill(accent.coral))
+            }
+            .buttonStyle(PressStyle())
+        } else {
+            Button { addMusic() } label: {
+                if overArt { OverArtIcon(symbol: "plus") } else { Image(systemName: "plus").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44) }
+            }
+            .buttonStyle(IconButtonStyle()).accessibilityLabel("Add music")
+            Menu {
+                Button { name = p?.name ?? ""; editing = true } label: { Label("Edit", systemImage: "pencil") }
+                if let p, !p.tracks.isEmpty {
+                    Button { for t in p.orderedTracks { player.enqueue(t) } } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
+                }
+                Button(role: .destructive) { deleting = true } label: { Label("Delete playlist", systemImage: "trash") }
+            } label: {
+                if overArt { OverArtIcon(symbol: "ellipsis") } else { Image(systemName: "ellipsis").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44) }
+            }
+            .tint(Theme.fg).accessibilityLabel("More options")
+        }
+    }
+
+    private func panel(_ p: Playlist?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let p {
+                if editing {
+                    // R19PlaylistEdit: the title becomes a field with a pencil.
+                    HStack {
+                        TextField("Playlist name", text: $name).font(.system(size: 22, weight: .semibold)).submitLabel(.done)
+                            .onSubmit { finishEditing() }
+                        Image(systemName: "pencil").font(.system(size: 15)).foregroundStyle(accent.secondary)
+                    }
+                    .padding(.horizontal, 12).frame(height: 48)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(PagePill.fill(scheme == .light)))
+                } else {
+                    Text(p.name).font(.system(size: 26, weight: .semibold)).tracking(-0.52)
+                        .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                }
+                Text(meta(p)).font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, editing ? 8 : 2)
+                if p.tracks.isEmpty || editing {
+                    Button { addMusic() } label: {
+                        HStack(spacing: 8) { Image(systemName: "plus").font(.system(size: 15, weight: .semibold)); Text("Add music") }
+                            .foregroundStyle(p.tracks.isEmpty ? (scheme == .light ? Color.white : Theme.onCoral) : Theme.fg)
+                            .modifier(PagePill())
+                            .background(Capsule().fill(p.tracks.isEmpty ? accent.coral : PagePill.fill(scheme == .light)))
+                    }
+                    .buttonStyle(PressStyle()).padding(.top, 16)
+                    if p.tracks.isEmpty {
+                        Text("You can also add tracks with Add to playlist in any track’s ··· menu.")
+                            .font(.system(size: 15)).foregroundStyle(accent.secondary).padding(.top, 16)
+                    }
+                } else {
+                    HStack {
+                        PlayShuffle(name: p.name, play: { start(p) }, shuffle: { start(p, shuffled: true) })
+                        Spacer(minLength: 8)
+                        DownloadCircle(name: p.name, item: app.downloads.item(.playlist, p.id)) {
+                            app.downloads.download(playlist: p, quality: app.downloadQuality.query ?? "original")
+                        }
+                    }
+                    .padding(.top, 16)
+                }
+                if !p.tracks.isEmpty {
+                    if editing { editList(p).padding(.top, 16) } else { trackList(p).padding(.top, 16) }
+                    if !editing {
+                        Text("\(plural(p.tracks.count, "track")) · \(longDuration(Int(p.durationInSeconds)))")
+                            .font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 12)
+                        recsSection(p).padding(.top, 32)
+                    }
+                }
+            } else if let e = app.playlists.error {
+                PageError(message: e) { Task { await app.playlists.open(id) } }.padding(.top, 20)
+            } else {
+                Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30)
+            }
+        }
+        .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 32)
+    }
+
+    private func meta(_ p: Playlist) -> String {
+        p.tracks.isEmpty ? "Playlist · no tracks yet" : "Playlist · \(plural(p.tracks.count, "track")) · \(longDuration(Int(p.durationInSeconds)))"
+    }
+
+    private func trackList(_ p: Playlist) -> some View {
+        let entries = p.tracks.sorted { $0.position < $1.position }
+        return VStack(spacing: 0) {
+            ForEach(Array(entries.enumerated()), id: \.element.id) { i, e in
+                PlaylistTrackRow(entry: e) { start(p, at: i) } remove: { Task { await app.playlists.remove(e, from: id) } }
+                    .modifier(SwipeToRemove(enabled: true, title: "Remove", actionName: "Remove from this playlist") {
+                        Task { await app.playlists.remove(e, from: id) }
+                    })
+            }
+        }
+    }
+
+    /// R19PlaylistEdit: drag handles to reorder; swipe still removes.
+    private func editList(_ p: Playlist) -> some View {
+        let entries = p.tracks.sorted { $0.position < $1.position }
+        return List {
+            ForEach(entries, id: \.id) { e in
+                HStack(spacing: 12) {
+                    Cover(url: app.api?.url((e.artworks ?? app.artwork(e.track.album.id))?.small), radius: 6).frame(width: 40, height: 40)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(e.track.title).font(.system(size: 16)).lineLimit(1)
+                        Text(e.track.artistLine).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+                .listRowSeparatorTint(Theme.line)
+                .frame(height: 56)
+            }
+            .onMove { from, to in
+                guard let f = from.first else { return }
+                let target = to > f ? to - 1 : to
+                Task { await app.playlists.move(entries[f], in: id, to: target) }
+            }
+            // No red ⊖ circles (the user's rule, R19PlaylistEdit): handles reorder; swipe removes outside Edit.
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollDisabled(true)
+        .environment(\.editMode, .constant(.active))
+        .frame(height: CGFloat(entries.count) * 57)
+    }
+
+    /// R19PlaylistRecs: More like this, each with a + that adds it here (a check once added); refresh asks again.
+    private func recsSection(_ p: Playlist) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("More like this").font(.system(size: 22, weight: .bold)).tracking(-0.3).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button { recs = nil; Task { recs = await app.playlists.recommendations(id) } } label: {
+                    Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.fg)
+                        .frame(width: 36, height: 36).background(Circle().fill(PagePill.fill(scheme == .light)))
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(IconButtonStyle()).padding(.trailing, -4).accessibilityLabel("New recommendations")
+            }
+            if let recs {
+                if recs.isEmpty {
+                    Text("Coral hasn’t analysed these tracks yet.").font(.system(size: 15)).foregroundStyle(accent.secondary).padding(.top, 8)
+                }
+                ForEach(recs) { t in
+                    let done = added.contains(t.id)
+                    HStack(spacing: 12) {
+                        Button { player.play(tracks: [t], from: p.name) } label: {
+                            HStack(spacing: 12) {
+                                Cover(url: app.api?.url(app.artwork(t.album.id)?.small), radius: 6).frame(width: 40, height: 40)
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text(t.title).font(.system(size: 16)).lineLimit(1)
+                                    Text(t.artistLine).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(RowStyle())
+                        Button {
+                            guard !done else { return }
+                            added.insert(t.id)
+                            Task { await app.playlists.add([t], to: id) }
+                        } label: {
+                            Image(systemName: done ? "checkmark" : "plus").font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(done ? (scheme == .light ? Color.white : Theme.onCoral) : Theme.fg)
+                                .frame(width: 30, height: 30)
+                                .background(Circle().fill(done ? accent.coral : PagePill.fill(scheme == .light)))
+                                .frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(IconButtonStyle()).padding(.trailing, -7)
+                        .accessibilityLabel(done ? "\(t.title) added" : "Add \(t.title) to this playlist")
+                    }
+                    .frame(height: 56)
+                    .overlay(alignment: .bottom) { Theme.line.frame(height: 1).padding(.leading, 52) }
+                }
+            } else {
+                Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 20)
+            }
+        }
+    }
+
+    private func finishEditing() {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        editing = false
+        if !n.isEmpty, n != app.playlists.details[id]?.name { Task { await app.playlists.rename(id, to: n) } }
+    }
+
+    /// Add music: search, where every track's ··· has Add to playlist.
+    private func addMusic() { app.searchOpen = true }
+
+    private func start(_ p: Playlist, at i: Int = 0, shuffled: Bool = false) {
+        let tracks = p.orderedTracks
+        guard !tracks.isEmpty else { return }
+        player.shuffle = shuffled
+        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: p.name)
+    }
+}
+
+/// R19Playlist's row: 40pt art, title, artist, duration and ···, which adds "Remove from this playlist".
+private struct PlaylistTrackRow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    @Environment(Accent.self) private var accent
+    let entry: PlaylistTrack
+    let action: () -> Void
+    let remove: () -> Void
+
+    var body: some View {
+        let t = entry.track
+        let playing = player.current?.track.id == t.id
+        HStack(spacing: 4) {
+            Button(action: action) {
+                HStack(spacing: 12) {
+                    Cover(url: app.api?.url((entry.artworks ?? app.artwork(t.album.id))?.small), radius: 6).frame(width: 40, height: 40)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(t.title).font(.system(size: 16, weight: playing ? .semibold : .regular)).lineLimit(1)
+                            .foregroundStyle(playing ? accent.pageCoral : Theme.fg)
+                        Text(t.artistLine).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(fmt(Double(t.durationInSeconds))).font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(RowStyle())
+            .accessibilityAddTraits(playing ? .isSelected : [])
+            Menu {
+                TrackMenuItems(track: t)
+                Button(role: .destructive, action: remove) { Label("Remove from this playlist", systemImage: "minus.circle") }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(accent.secondary)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .tint(Theme.fg)
+            .padding(.trailing, -10)
+            .accessibilityLabel("More options for \(t.title)")
+        }
+        .frame(height: 56)
+        .background(Theme.ground.opacity(0.001))
+        .overlay(alignment: .bottom) { Theme.line.frame(height: 1).padding(.leading, 52) }
+    }
+}
+
+// MARK: Sheets
+
+/// R19NewPlaylist: Cancel, New playlist, Create; the cover, the name field and what it starts with.
+struct NewPlaylistSheet: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
+    let seed: Track?
+    @State private var name = ""
+    @State private var saving = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let ok = !name.trimmingCharacters(in: .whitespaces).isEmpty && !saving
+        VStack(spacing: 0) {
+            HStack {
+                Button("Cancel") { dismiss() }.font(.system(size: 17)).foregroundStyle(Theme.fg)
+                Spacer()
+                Button("Create") { create() }.font(.system(size: 17, weight: .semibold)).foregroundStyle(ok ? accent.coral : Theme.dim).disabled(!ok)
+            }
+            .overlay { Text("New playlist").font(.system(size: 17, weight: .semibold)).accessibilityAddTraits(.isHeader) }
+            .frame(height: 44).padding(.horizontal, 16).padding(.top, 12)
+            Group {
+                if let seed { Cover(url: app.api?.url(app.artwork(seed.album.id)?.medium), radius: 12) } else { PlaylistArt(artworks: [], size: 128, radius: 12) }
+            }
+            .frame(width: 128, height: 128).padding(.top, 20)
+            TextField("Playlist name", text: $name).font(.system(size: 20, weight: .semibold)).multilineTextAlignment(.center)
+                .focused($focused).submitLabel(.done).onSubmit { if ok { create() } }
+                .padding(.horizontal, 16).frame(height: 56)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(PagePill.fill(scheme == .light)))
+                .padding(.horizontal, 16).padding(.top, 20)
+            if let seed {
+                Text("Starts with \(seed.title)").font(.system(size: 13)).foregroundStyle(Theme.dim).lineLimit(1).padding(.top, 8).padding(.horizontal, 16)
+            }
+            Spacer()
+        }
+        .presentationDetents([.large])
+        .onAppear { focused = true }
+    }
+
+    private func create() {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        saving = true
+        Task {
+            let p = await app.playlists.create(name: n, tracks: seed.map { [$0] } ?? [])
+            saving = false
+            guard let p else { return }
+            dismiss()
+            // Made from the Playlists tab: open it, ready for music.
+            if seed == nil { app.path.append(.userPlaylist(p.id)) }
+        }
+    }
+}
+
+/// R19AddToPlaylist: the track, New playlist, then every playlist ("Already in it" with a check when it is).
+struct AddToPlaylistSheet: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
+    let track: Track
+
+    var body: some View {
+        let store = app.playlists
+        VStack(spacing: 0) {
+            HStack { Button("Cancel") { dismiss() }.font(.system(size: 17)).foregroundStyle(Theme.fg); Spacer() }
+                .overlay { Text("Add to playlist").font(.system(size: 17, weight: .semibold)).accessibilityAddTraits(.isHeader) }
+                .frame(height: 44).padding(.horizontal, 16).padding(.top, 12)
+            ScrollView {
+                VStack(spacing: 0) {
+                    HStack(spacing: 12) {
+                        Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 6).frame(width: 40, height: 40)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(track.title).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                            Text(track.artistLine).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
+                        }
+                        Spacer()
+                    }
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(PagePill.fill(scheme == .light)))
+                    .padding(.bottom, 12)
+                    Button {
+                        dismiss()
+                        let t = track
+                        Task { try? await Task.sleep(for: .milliseconds(400)); app.newPlaylist = NewPlaylistRequest(seed: t) }
+                    } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: "plus").font(.system(size: 20)).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
+                                .frame(width: 48, height: 48).background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(accent.coral))
+                            Text("New playlist").font(.system(size: 17))
+                            Spacer()
+                        }
+                        .frame(height: 64).contentShape(Rectangle())
+                    }
+                    .buttonStyle(RowStyle())
+                    ForEach(store.list ?? []) { p in
+                        let has = store.contains(p.id, track)
+                        Button {
+                            dismiss()
+                            Task { await store.add([track], to: p.id) }
+                        } label: {
+                            HStack(spacing: 14) {
+                                PlaylistArt(artworks: p.artworks, size: 48, radius: 8)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(p.name).font(.system(size: 17)).lineLimit(1)
+                                    Text(has ? "Already in it" : plural(Int(p.trackCount), "track")).font(.system(size: 13)).foregroundStyle(accent.secondary)
+                                }
+                                Spacer()
+                                if has { Image(systemName: "checkmark").font(.system(size: 16, weight: .semibold)).foregroundStyle(accent.coral) }
+                            }
+                            .frame(height: 64).contentShape(Rectangle())
+                        }
+                        .buttonStyle(RowStyle())
+                        .disabled(has)
+                        .accessibilityLabel(has ? "\(p.name), already in it" : "Add to \(p.name)")
+                    }
+                }
+                .padding(.horizontal, 16).padding(.top, 12)
+            }
+        }
+        .presentationDetents([.large])
+        .task {
+            await store.load()
+            // Which playlists already have it.
+            await withTaskGroup(of: Void.self) { g in
+                for p in store.list ?? [] where store.details[p.id] == nil { g.addTask { await store.open(p.id) } }
+            }
+        }
+    }
+}

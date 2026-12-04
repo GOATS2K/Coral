@@ -45,10 +45,12 @@ struct HubView: View {
     private func header(_ s: Section) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
+                OfflinePill().padding(.leading, -4)
                 Spacer()
                 switch s {
                 case .artists: ArtistsSortButton()
                 case .albums: AlbumsControls()
+                case .playlists: PlaylistsControls()
                 default: EmptyView()
                 }
                 avatar.padding(.trailing, -8)
@@ -320,34 +322,6 @@ struct Spinner: View {
     }
 }
 
-struct PlaylistsPage: View {
-    @Environment(AppModel.self) private var app
-    @State private var favourites: Playlist?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            if let p = favourites {
-                Button { app.path.append(Route.playlist) } label: {
-                    HStack(spacing: 14) {
-                        Mosaic(artworks: p.tracks.map { app.artwork($0.track.album.id) }, size: .small)
-                            .frame(width: 72, height: 72).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(p.name).font(.system(size: 17, weight: .semibold))
-                            Text(plural(p.tracks.count, "track")).font(.system(size: 13)).foregroundStyle(Theme.dim)
-                        }
-                        Spacer()
-                    }
-                    .frame(minHeight: 88)
-                    .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
-                }
-                .buttonStyle(RowStyle())
-            }
-            Text("Playlists you make in Coral will show up here.")
-                .font(.system(size: 15)).foregroundStyle(Theme.dim).padding(.top, 8)
-        }
-        .task { favourites = try? await app.api?.run { try await $0.favoriteTracks().ok.body.json } }
-    }
-}
 
 /// Four covers in a 2×2 grid, the playlist stand-in for album art.
 struct Mosaic: View {

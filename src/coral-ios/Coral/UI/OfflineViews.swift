@@ -1,0 +1,109 @@
+import SwiftUI
+
+// Offline, from the Final page: R24HubOffline, R24OfflineInfo, R24AlbumOffline, R24AlbumOfflineTap, R24BackOnline.
+
+/// The small pill at the top of a page: "Offline" (tap for what it means) or, briefly, "Back online".
+struct OfflinePill: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        if app.offline || app.backOnline {
+            Button { if app.offline { withAnimation(Theme.ease) { app.offlineInfo = true } } } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: app.offline ? "icloud.slash" : "icloud").font(.system(size: 13, weight: .semibold))
+                    Text(app.offline ? "Offline" : "Back online").font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundStyle(app.offline ? Theme.fg : accent.lit)
+                .padding(.horizontal, 10).frame(height: 28)
+                .background(Capsule().fill(.ultraThinMaterial))
+                .overlay(Capsule().strokeBorder(PagePill.glassEdge(scheme == .light), lineWidth: 1))
+                .frame(height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel(app.offline ? "Offline" : "Back online")
+            .accessibilityHint(app.offline ? "What offline means" : "")
+            .transition(.opacity)
+        }
+    }
+}
+
+/// R24OfflineInfo: what offline means, with Downloads and Try again: a glass card under the pill, the page dimmed.
+/// Drawn over the whole app (a popover inside the hub's paging scroll view reset its page).
+struct OfflineInfo: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.colorScheme) private var scheme
+    @State private var trying = false
+
+    private func close() { withAnimation(Theme.ease) { app.offlineInfo = false } }
+
+    var body: some View {
+        if app.offlineInfo {
+            ZStack(alignment: .topLeading) {
+                Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { close() }.accessibilityHidden(true)
+                card.padding(.top, 50).padding(.horizontal, 10)
+            }
+            .transition(.opacity)
+            .onChange(of: app.offline) { _, off in if !off { close() } }
+        }
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Can’t reach \(app.serverHost)", systemImage: "icloud.slash").font(.system(size: 17, weight: .semibold))
+            Text("Your downloads still play. Everything else comes back when the server does.")
+                .font(.system(size: 15)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Button { close(); app.accountOpen = true } label: { pill("Downloads") }
+                Button {
+                    trying = true
+                    Task { await app.checkServer(); trying = false; if !app.offline { close() } }
+                } label: { pill(trying ? "Trying…" : "Try again") }
+                .disabled(trying)
+            }
+            .buttonStyle(PressStyle())
+            .padding(.top, 8)
+        }
+        .padding(16)
+        .frame(maxWidth: 360, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.regularMaterial))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.edge, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+    }
+
+    private func pill(_ s: String) -> some View {
+        Text(s).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.fg)
+            .frame(maxWidth: .infinity).frame(height: 40)
+            .background(Capsule().fill(PagePill.glass(scheme == .light)))
+    }
+}
+
+/// R24AlbumOfflineTap's notice, near the top, gone after three seconds.
+struct ToastView: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        if let t = app.toast {
+            HStack(spacing: 12) {
+                Image(systemName: t.symbol).font(.system(size: 18)).foregroundStyle(Theme.dim)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(t.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                    if let d = t.detail { Text(d).font(.system(size: 13)).foregroundStyle(Theme.dim) }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.regularMaterial))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.edge, lineWidth: 1))
+            .padding(.horizontal, 16)
+            .transition(.move(edge: .top).combined(with: .opacity))
+            .task(id: t.id) {
+                UIAccessibility.post(notification: .announcement, argument: [t.title, t.detail].compactMap { $0 }.joined(separator: ". "))
+                try? await Task.sleep(for: .seconds(3))
+                if app.toast?.id == t.id { withAnimation(Theme.ease) { app.toast = nil } }
+            }
+            .onTapGesture { withAnimation(Theme.ease) { app.toast = nil } }
+        }
+    }
+}

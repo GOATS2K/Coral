@@ -202,10 +202,9 @@ struct SearchView: View {
 
     private func songRows(_ songs: [Track], all: [Track]) -> some View {
         ForEach(songs) { t in
-            SearchSongRow(track: t, term: term) {
+            SearchSongRow(track: t, last: t.id == songs.last?.id, term: term) {
                 remember(.song(t))
                 player.play(tracks: all, at: all.firstIndex { $0.id == t.id } ?? 0, from: "Search")
-                app.nowPlayingOpen = true
             }
         }
     }
@@ -272,7 +271,6 @@ struct SearchView: View {
         case .song(let t):
             remember(.song(t))
             player.play(tracks: [t], from: "Search")
-            app.nowPlayingOpen = true
         }
     }
 
@@ -293,7 +291,6 @@ struct SearchView: View {
                       let album = try? await api.run({ try await $0.album(path: .init(albumId: item.albumId ?? "")).ok.body.json }),
                       let t = album.tracks.first(where: { $0.id == item.id }) else { return }
                 player.play(tracks: [t], from: "Search")
-                app.nowPlayingOpen = true
             }
         }
     }
@@ -459,9 +456,9 @@ private struct SearchSongRow: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     let track: Track
+    var last = false
     let term: String
     let play: () -> Void
-    @State private var favourite: Bool?
 
     var body: some View {
         HStack(spacing: 4) {
@@ -472,14 +469,15 @@ private struct SearchSongRow: View {
             .buttonStyle(RowStyle())
             .accessibilityLabel("\(track.title), \(track.artistLine)")
             Menu {
-                TrackMenuItems(track: track, favourite: favourite ?? track.favorited) { favourite = $0 }
+                TrackMenuItems(track: track)
             } label: {
-                Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg)
+                Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.accessoryDim)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }
-            .padding(.trailing, -10)
+            .padding(.trailing, -12)
             .accessibilityLabel("More options for \(track.title)")
         }
-        .overlay(alignment: .bottom) { Hairline() }
+        // R28SearchResults: no line under the section's last row.
+        .overlay(alignment: .bottom) { if !last { Hairline() } }
     }
 }

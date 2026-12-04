@@ -19,6 +19,29 @@ extension Components {
                 case path
             }
         }
+        /// - Remark: Generated from `#/components/schemas/AddPlaylistTracksRequest`.
+        internal struct AddPlaylistTracksRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AddPlaylistTracksRequest/trackIds`.
+            internal var trackIds: [Swift.String]
+            /// - Remark: Generated from `#/components/schemas/AddPlaylistTracksRequest/position`.
+            internal var position: Swift.Int32?
+            /// Creates a new `AddPlaylistTracksRequest`.
+            ///
+            /// - Parameters:
+            ///   - trackIds:
+            ///   - position:
+            internal init(
+                trackIds: [Swift.String],
+                position: Swift.Int32? = nil
+            ) {
+                self.trackIds = trackIds
+                self.position = position
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case trackIds
+                case position
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/AlbumDto`.
         internal struct AlbumDto: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/AlbumDto/id`.
@@ -358,6 +381,35 @@ extension Components {
                 case newPassword
             }
         }
+        /// - Remark: Generated from `#/components/schemas/CreatePlaylistRequest`.
+        internal struct CreatePlaylistRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/CreatePlaylistRequest/name`.
+            internal var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/CreatePlaylistRequest/description`.
+            internal var description: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/CreatePlaylistRequest/trackIds`.
+            internal var trackIds: [Swift.String]?
+            /// Creates a new `CreatePlaylistRequest`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - description:
+            ///   - trackIds:
+            internal init(
+                name: Swift.String,
+                description: Swift.String? = nil,
+                trackIds: [Swift.String]? = nil
+            ) {
+                self.name = name
+                self.description = description
+                self.trackIds = trackIds
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case name
+                case description
+                case trackIds
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/DeviceDto`.
         internal struct DeviceDto: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/DeviceDto/id`.
@@ -529,6 +581,35 @@ extension Components {
                 case fileSizeInBytes
                 case link
                 case error
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/FavoritesSummaryDto`.
+        internal struct FavoritesSummaryDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FavoritesSummaryDto/tracks`.
+            internal var tracks: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/FavoritesSummaryDto/albums`.
+            internal var albums: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/FavoritesSummaryDto/artists`.
+            internal var artists: Swift.Int32
+            /// Creates a new `FavoritesSummaryDto`.
+            ///
+            /// - Parameters:
+            ///   - tracks:
+            ///   - albums:
+            ///   - artists:
+            internal init(
+                tracks: Swift.Int32,
+                albums: Swift.Int32,
+                artists: Swift.Int32
+            ) {
+                self.tracks = tracks
+                self.albums = albums
+                self.artists = artists
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case tracks
+                case albums
+                case artists
             }
         }
         /// - Remark: Generated from `#/components/schemas/GenreDto`.
@@ -748,33 +829,108 @@ extension Components {
             internal var name: Swift.String
             /// - Remark: Generated from `#/components/schemas/PlaylistDto/description`.
             internal var description: Swift.String
-            /// - Remark: Generated from `#/components/schemas/PlaylistDto/tracks`.
-            internal var tracks: [Components.Schemas.PlaylistTrackDto]
+            /// - Remark: Generated from `#/components/schemas/PlaylistDto/trackCount`.
+            internal var trackCount: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/PlaylistDto/durationInSeconds`.
+            internal var durationInSeconds: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/PlaylistDto/artworks`.
+            internal var artworks: [Components.Schemas.ArtworkDto]
             /// - Remark: Generated from `#/components/schemas/PlaylistDto/createdAt`.
             internal var createdAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/PlaylistDto/updatedAt`.
             internal var updatedAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/PlaylistDto/tracks`.
+            internal var tracks: [Components.Schemas.PlaylistTrackDto]
             /// Creates a new `PlaylistDto`.
             ///
             /// - Parameters:
             ///   - id:
             ///   - name:
             ///   - description:
+            ///   - trackCount:
+            ///   - durationInSeconds:
+            ///   - artworks:
+            ///   - createdAt:
+            ///   - updatedAt:
             ///   - tracks:
+            internal init(
+                id: Swift.String,
+                name: Swift.String,
+                description: Swift.String,
+                trackCount: Swift.Int32,
+                durationInSeconds: Swift.Int32,
+                artworks: [Components.Schemas.ArtworkDto],
+                createdAt: Foundation.Date,
+                updatedAt: Foundation.Date,
+                tracks: [Components.Schemas.PlaylistTrackDto]
+            ) {
+                self.id = id
+                self.name = name
+                self.description = description
+                self.trackCount = trackCount
+                self.durationInSeconds = durationInSeconds
+                self.artworks = artworks
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+                self.tracks = tracks
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case description
+                case trackCount
+                case durationInSeconds
+                case artworks
+                case createdAt
+                case updatedAt
+                case tracks
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PlaylistSummaryDto`.
+        internal struct PlaylistSummaryDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PlaylistSummaryDto/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PlaylistSummaryDto/name`.
+            internal var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PlaylistSummaryDto/description`.
+            internal var description: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PlaylistSummaryDto/trackCount`.
+            internal var trackCount: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/PlaylistSummaryDto/durationInSeconds`.
+            internal var durationInSeconds: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/PlaylistSummaryDto/artworks`.
+            internal var artworks: [Components.Schemas.ArtworkDto]
+            /// - Remark: Generated from `#/components/schemas/PlaylistSummaryDto/createdAt`.
+            internal var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/PlaylistSummaryDto/updatedAt`.
+            internal var updatedAt: Foundation.Date
+            /// Creates a new `PlaylistSummaryDto`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - description:
+            ///   - trackCount:
+            ///   - durationInSeconds:
+            ///   - artworks:
             ///   - createdAt:
             ///   - updatedAt:
             internal init(
                 id: Swift.String,
                 name: Swift.String,
                 description: Swift.String,
-                tracks: [Components.Schemas.PlaylistTrackDto],
+                trackCount: Swift.Int32,
+                durationInSeconds: Swift.Int32,
+                artworks: [Components.Schemas.ArtworkDto],
                 createdAt: Foundation.Date,
                 updatedAt: Foundation.Date
             ) {
                 self.id = id
                 self.name = name
                 self.description = description
-                self.tracks = tracks
+                self.trackCount = trackCount
+                self.durationInSeconds = durationInSeconds
+                self.artworks = artworks
                 self.createdAt = createdAt
                 self.updatedAt = updatedAt
             }
@@ -782,7 +938,9 @@ extension Components {
                 case id
                 case name
                 case description
-                case tracks
+                case trackCount
+                case durationInSeconds
+                case artworks
                 case createdAt
                 case updatedAt
             }
@@ -797,6 +955,8 @@ extension Components {
             internal var addedAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/PlaylistTrackDto/track`.
             internal var track: Components.Schemas.SimpleTrackDto
+            /// - Remark: Generated from `#/components/schemas/PlaylistTrackDto/artworks`.
+            internal var artworks: Components.Schemas.ArtworkDto?
             /// Creates a new `PlaylistTrackDto`.
             ///
             /// - Parameters:
@@ -804,22 +964,26 @@ extension Components {
             ///   - position:
             ///   - addedAt:
             ///   - track:
+            ///   - artworks:
             internal init(
                 id: Swift.String,
                 position: Swift.Int32,
                 addedAt: Foundation.Date,
-                track: Components.Schemas.SimpleTrackDto
+                track: Components.Schemas.SimpleTrackDto,
+                artworks: Components.Schemas.ArtworkDto? = nil
             ) {
                 self.id = id
                 self.position = position
                 self.addedAt = addedAt
                 self.track = track
+                self.artworks = artworks
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
                 case position
                 case addedAt
                 case track
+                case artworks
             }
         }
         /// - Remark: Generated from `#/components/schemas/RefreshRequest`.
@@ -1122,6 +1286,21 @@ extension Components {
             case tracks = "Tracks"
             case albums = "Albums"
             case artists = "Artists"
+        }
+        /// - Remark: Generated from `#/components/schemas/SetPlaylistTrackPositionRequest`.
+        internal struct SetPlaylistTrackPositionRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SetPlaylistTrackPositionRequest/position`.
+            internal var position: Swift.Int32
+            /// Creates a new `SetPlaylistTrackPositionRequest`.
+            ///
+            /// - Parameters:
+            ///   - position:
+            internal init(position: Swift.Int32) {
+                self.position = position
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case position
+            }
         }
         /// - Remark: Generated from `#/components/schemas/SetSoundAnalysisConcurrencyRequest`.
         internal struct SetSoundAnalysisConcurrencyRequest: Codable, Hashable, Sendable {
@@ -1608,6 +1787,29 @@ extension Components {
                 case genre
                 case favorited
                 case format
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/UpdatePlaylistRequest`.
+        internal struct UpdatePlaylistRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UpdatePlaylistRequest/name`.
+            internal var name: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/UpdatePlaylistRequest/description`.
+            internal var description: Swift.String?
+            /// Creates a new `UpdatePlaylistRequest`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - description:
+            internal init(
+                name: Swift.String? = nil,
+                description: Swift.String? = nil
+            ) {
+                self.name = name
+                self.description = description
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case name
+                case description
             }
         }
         /// - Remark: Generated from `#/components/schemas/UserDto`.

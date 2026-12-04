@@ -65,6 +65,9 @@ public record UserDto
     public UserRole Role { get; init; }
 }
 
+/// <summary>Renames one of the user's devices. Empty: back to the name the device signs in with.</summary>
+public record RenameDeviceRequest(string? Name);
+
 public record DeviceDto
 {
     public Guid Id { get; init; }

@@ -74,7 +74,11 @@ public static class CoralServer
         });
 
         builder.Services.AddControllers();
-        builder.Services.AddSignalR();
+        builder.Services.AddSignalR().AddJsonProtocol(signalR =>
+            signalR.PayloadSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<Coral.Api.RemoteControl.PlaybackCoordinator>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<Coral.Api.RemoteControl.PlaybackCoordinator>());
         builder.Services.AddHealthChecks();
 
         // Authentication with Cookie + JWT Bearer schemes
@@ -113,6 +117,17 @@ public static class CoralServer
                 RequireExpirationTime = false, // Session validity is controlled by the database
                 NameClaimType = JwtRegisteredClaimNames.Sub,
                 RoleClaimType = AuthConstants.ClaimTypes.Role
+            };
+            // Browsers and native WebSocket clients can't set headers on a WebSocket: hubs take the token from the query
+            jwtOptions.Events = new JwtBearerEvents
+            {
+                OnMessageReceived = context =>
+                {
+                    var token = context.Request.Query["access_token"].FirstOrDefault();
+                    if (!string.IsNullOrEmpty(token) && context.HttpContext.Request.Path.StartsWithSegments("/hubs"))
+                        context.Token = token;
+                    return Task.CompletedTask;
+                },
             };
         })
         .AddPolicyScheme(AuthConstants.Schemes.CoralAuth, "Cookie or JWT", policyOptions =>
@@ -194,6 +209,7 @@ public static class CoralServer
         app.MapHealthChecks("/api/health").AllowAnonymous();
         app.MapControllers();
         app.MapHub<LibraryHub>("/hubs/library");
+        app.MapHub<Coral.Api.RemoteControl.PlaybackHub>("/hubs/playback");
         // Map dynamic routes to their static HTML files
         app.MapFallbackToFile("/albums/{id}", "albums/[albumId].html");
         app.MapFallbackToFile("/artists/{id}", "artists/[artistId].html");

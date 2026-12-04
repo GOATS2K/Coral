@@ -122,7 +122,8 @@ function PlayOnMenu({ anchor, onClose }: { anchor: DOMRect; onClose: (refocus: b
               <Slider value={volume} max={1} onChange={engine.setVolume} label={`Volume on ${r.name}`} valueText={`${Math.round(volume * 100)}%`} />
             </div>
           )}
-          {i === 0 && others.length === 0 && <p className="hint">Open Coral on another device to play there.</p>}
+          {/* Alone (7ed41cf, as iOS R84PlayOnMenuAlone): the W4 separator, then the hint. */}
+          {i === 0 && others.length === 0 && <><div role="separator" className="sep" /><p className="hint">Open Coral on another device to play there.</p></>}
         </div>
       ))}
     </div>

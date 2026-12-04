@@ -47,7 +47,7 @@ public partial class App : Application
         }
         catch (Exception e)
         {
-            CrashLog.Write("audio engine unavailable, starting without playback", e);
+            Console.Error.WriteLine($"[Coral] audio engine unavailable, starting without playback: {e}");
             return new NoAudioEngine();
         }
     }

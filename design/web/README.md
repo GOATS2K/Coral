@@ -269,10 +269,10 @@ The user: "You may re-introduce the concept of remote control again." The contra
   - Its label is "Play on, playing on <device>".
   - It stays at tablet width; at narrow widths, follow iOS R84.
 - **Device menu:** the W4 menu surface, 280px wide, right-aligned to the control and 8px above the player bar. Its rows are 44px: a 22px kind glyph (browser, computer, phone, tablet) and the name in 15px.
-  - **Order:** "This browser" or "This computer" first, then the user's other devices by name. Web and desktop have no platform output picker, so nothing follows.
+  - **Order:** see "Device order in the menu" below. Web and desktop have no platform output picker, so nothing follows.
   - **Active device:** accent text with a ✓. If it supports volume, a 32px volume slider sits under its row; it's the active device's volume (SetVolume). The iPhone has none.
-  - **Offline devices:** stay listed, greyed at .4 and disabled, with "Offline" (13px) trailing.
-  - **No other devices at all:** a 13px secondary line under "This browser" reads "Open Coral on another device to play there." It never shows otherwise, because offline devices stay listed.
+  - **Offline devices:** not listed (the user, via iOS R84 commit 6c9bac3: "The "Play on" screen should not display offline clients."). There are no greyed or "Offline" rows. A device that goes offline drops out of the open menu.
+  - **No other devices online:** after "This browser" / "This computer" (checked, with its volume row) comes the W4 menu separator hairline, then "Open Coral on another device to play there." It is 13/18 secondary text, not interactive, inset to line up with the device names, with 8px above and 10px below. This matches iOS R84PlayOnMenuAlone (84f121f) at desktop scale.
   - **Connecting:** clicking a row transfers playback (`Transfer(id, play: isPlaying)`). A ring replaces the ✓ position on the target row for up to 10 s.
 - **While another device plays:**
   - The player bar's second line (the artist line) shows the device glyph and name in accent, 13/600, instead of the artist.
@@ -291,6 +291,6 @@ The user: "You may re-introduce the concept of remote control again." The contra
 - **This device (iOS R85):** rename lives on the W5 Sessions page, not in a Settings row. The "This browser" / "This computer" card's row gets a 32px "Rename" pill where other rows have Sign out. It opens the W5 dialog "Rename this browser" / "Rename this computer": the name field (prefilled, focused), the footnote "Your other devices show this name in Play on.", and Cancel / Save. Save calls `PATCH /api/devices/{id}`. An empty name restores the system default. Session rows show device names as Play on does (for example "iPhone 17 Pro", "saturn").
 - **Desktop hosting the server:** quitting it takes the server away. Remotes then show the W7 offline state (the Offline pill), not "went offline".
 - **Remote-only devices** (`canPlay` false) are left out of the menu.
-- **Device order in the menu:** this device first, then online devices (the active one first), then offline devices, each group by `lastActiveAt`, newest first. Offline devices sit at the bottom, so a long list never pushes the playing device out of view.
+- **Device order in the menu:** this device first, then the active device, then the other online devices by `lastActiveAt`, newest first. Offline devices aren't listed.
 - **Narrow (<768, web touch layouts):** Play on opens as a bottom sheet (the house rule for touch, as on iOS R84), not the 280px anchored menu. It has the same rows, the volume row under the active device, and a grabber, and it scrolls inside the sheet up to 70% of the height.
 - **Mini player (desktop):** no Play on control. While another device plays, its artist line shows the device glyph and name in accent, as the player bar does.

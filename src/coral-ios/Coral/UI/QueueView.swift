@@ -1,0 +1,239 @@
+import SwiftUI
+
+/// R36 Queue: the whole queue as a playlist, opened from "See all" on Up next. The queue's mosaic stays put
+/// while the list scrolls over it; press and hold a song to move it, swipe it to remove it.
+struct QueueView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    @Environment(Accent.self) private var accent
+    @Environment(\.colorScheme) private var scheme
+    let close: () -> Void
+    @State private var dim: CGFloat = 0
+    private static let scrim = Color(UIColor(hex: 0x080A0E))
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            ZStack(alignment: .topLeading) {
+                Wash(colors: accent.colors, glow: app.api?.url(player.current?.artwork?.medium),
+                     height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
+                    .ignoresSafeArea()
+                Mosaic(artworks: player.queue.map(\.artwork)).frame(width: w, height: w).clipped()
+                    .overlay(Theme.ground.opacity(dim))
+                    .ignoresSafeArea(edges: .top)
+                List {
+                    Color.clear.frame(height: w).listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                        .accessibilityHidden(true)
+                    header.listRowBackground(PanelGlass()).listRowSeparator(.hidden)
+                    ForEach(Array(player.queue.enumerated()), id: \.element.id) { i, q in
+                        row(i, q).listRowBackground(PanelGlass()).listRowSeparator(.hidden)
+                    }
+                    .onMove { player.move(fromOffsets: $0, toOffset: $1) }
+                    // The glass runs on past the last song so the panel reaches the bottom of the screen.
+                    Color.clear.frame(height: geo.size.height).listRowBackground(PanelGlass()).accessibilityHidden(true)
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .scrollIndicators(.hidden)
+                .listRowSeparator(.hidden)
+                .environment(\.defaultMinListRowHeight, 0)
+                .contentMargins(.top, 0, for: .scrollContent)
+                .ignoresSafeArea(edges: .top)
+                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
+                    dim = min(0.85, max(0, y / w))
+                }
+                LinearGradient(stops: [.init(color: Self.scrim.opacity(0.66), location: 0), .init(color: Self.scrim.opacity(0.46), location: 0.32),
+                                       .init(color: Self.scrim.opacity(0.18), location: 0.66), .init(color: Self.scrim.opacity(0), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: 170).ignoresSafeArea(edges: .top).allowsHitTesting(false).accessibilityHidden(true)
+                VStack {
+                    Spacer()
+                    LinearGradient(stops: [.init(color: Theme.ground.opacity(0), location: 0), .init(color: Theme.ground.opacity(0.7), location: 0.55),
+                                           .init(color: Theme.ground.opacity(0.9), location: 1)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 190)
+                }
+                .ignoresSafeArea(edges: .bottom).allowsHitTesting(false).accessibilityHidden(true)
+                Button(action: close) { OverArtIcon(symbol: "chevron.left") }
+                    .buttonStyle(IconButtonStyle()).accessibilityLabel("Back to now playing")
+                    .padding(.leading, 16).padding(.top, 3)
+            }
+        }
+        .foregroundStyle(Theme.fg)
+    }
+
+    private var header: some View {
+        let light = scheme == .light
+        let total = player.queue.reduce(0) { $0 + Int($1.track.durationInSeconds) }
+        return VStack(alignment: .leading, spacing: 0) {
+            Text("Queue").font(.system(size: 26, weight: .semibold)).tracking(-0.5)
+            Text("\(plural(player.queue.count, "track")) · \(queueDuration(total))")
+                .font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 4)
+            HStack(spacing: 8) {
+                Button { player.shuffle = false; player.jump(to: 0) } label: {
+                    HStack(spacing: 8) { Image(systemName: "play.fill").font(.system(size: 13)); Text("Play") }
+                        .foregroundStyle(Theme.onCoral)
+                        .modifier(PagePill())
+                        .background(Capsule().fill(accent.coral).shadow(color: accent.coralGlow, radius: 9, y: 6))
+                }
+                .buttonStyle(PressStyle()).accessibilityLabel("Play the queue")
+                Button {
+                    player.shuffle = true
+                    player.jump(to: Int.random(in: 0..<max(1, player.queue.count)))
+                } label: {
+                    HStack(spacing: 8) { Image(systemName: "shuffle").font(.system(size: 14, weight: .medium)); Text("Shuffle") }
+                        .modifier(PagePill())
+                        .background(Capsule().fill(PagePill.fill(light)))
+                        .overlay(Capsule().strokeBorder(PagePill.sheen(light), lineWidth: 1))
+                }
+                .buttonStyle(PressStyle()).accessibilityLabel("Shuffle the queue")
+                Button { withAnimation(Theme.ease) { player.clearQueue() } } label: {
+                    Text("Clear").font(.system(size: 17, weight: .semibold)).padding(.horizontal, 18).frame(height: 44)
+                        .background(Capsule().fill(PagePill.fill(light)))
+                        .overlay(Capsule().strokeBorder(PagePill.sheen(light), lineWidth: 1))
+                }
+                .buttonStyle(PressStyle()).accessibilityLabel("Clear the queue")
+            }
+            .padding(.top, 14)
+        }
+        .padding(.top, 22).padding(.bottom, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+    }
+
+    private func row(_ i: Int, _ q: QueueItem) -> some View {
+        let playing = i == player.index
+        return Button { player.jump(to: i) } label: {
+            HStack(spacing: 12) {
+                Cover(url: app.api?.url(q.artwork?.small), radius: 6).frame(width: 40, height: 40)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(q.track.title).font(.system(size: 16, weight: playing ? .semibold : .regular))
+                        .foregroundStyle(playing ? accent.coral : Theme.fg).lineLimit(1)
+                    Text(q.track.artistLine).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                ReorderHandle().stroke(accent.secondary, style: StrokeStyle(lineWidth: 2, lineCap: .round)).frame(width: 22, height: 22)
+                    .frame(width: 44, height: 44).padding(.trailing, -12)
+                    .accessibilityHidden(true)
+            }
+            .frame(height: 56)
+            .contentShape(Rectangle())
+            .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+        }
+        .buttonStyle(RowStyle())
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        .accessibilityLabel("\(q.track.title), \(q.track.artistLine)")
+        .accessibilityAddTraits(playing ? .isSelected : [])
+        .accessibilityAction(named: "Move up") { if i > 0 { player.move(fromOffsets: [i], toOffset: i - 1) } }
+        .accessibilityAction(named: "Move down") { if i + 1 < player.queue.count { player.move(fromOffsets: [i], toOffset: i + 2) } }
+        .modifier(SwipeToRemove(enabled: !playing, queue: true) { withAnimation(Theme.ease) { player.remove(atOffsets: [i]) } })
+    }
+}
+
+/// R36: "1 h 15 min".
+func queueDuration(_ seconds: Int) -> String {
+    let h = seconds / 3600, m = seconds % 3600 / 60
+    return h > 0 ? "\(h) h \(m) min" : "\(m) min"
+}
+
+/// Swipe a row left to show a red Remove block; a long swipe removes it straight away. R36UpNextSwipe: 96pt with
+/// "Remove" in 15/600. R36QueueSwipe: 104pt, a trash icon over "Remove" in 13/600, running out to the screen edge.
+/// The swipe is a UIKit pan that only starts on a sideways move, so vertical scrolling is untouched and the row's
+/// tap is cancelled once the swipe begins (a SwiftUI drag let the tap through).
+struct SwipeToRemove: ViewModifier {
+    static let red = Color(UIColor(hex: 0xC4343F))
+    let enabled: Bool
+    var queue = false
+    /// R20Sessions reuses the Up next block as "Sign out".
+    var title = "Remove"
+    var actionName = "Remove from the queue"
+    let remove: () -> Void
+    @State private var x: CGFloat = 0
+    @State private var open = false
+    private var width: CGFloat { queue ? 104 : 96 }
+    private var bleed: CGFloat { queue ? 16 : 0 }
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if enabled {
+            content.offset(x: x)
+            .background(alignment: .trailing) {
+                Button { withAnimation(Theme.ease) { x = 0; open = false; remove() } } label: {
+                    Group {
+                        if queue {
+                            VStack(spacing: 2) {
+                                Image(systemName: "trash").font(.system(size: 18))
+                                Text("Remove").font(.system(size: 13, weight: .semibold))
+                            }
+                        } else {
+                            Text(title).font(.system(size: 15, weight: .semibold))
+                        }
+                    }
+                    .foregroundStyle(.white).lineLimit(1).fixedSize()
+                    .frame(width: x < 0 ? -x + bleed : 0, alignment: .center).frame(maxHeight: .infinity)
+                    .clipped()
+                    .background(Self.red)
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, -bleed)
+                .accessibilityHidden(true)
+            }
+            // The row slides under its own edge; the queue's block runs on to the screen edge.
+            .mask(Rectangle().padding(.trailing, -bleed))
+            .gesture(SidewaysPan { t in
+                x = min(0, (open ? -width : 0) + t)
+            } ended: { t in
+                let end = (open ? -width : 0) + t
+                withAnimation(Theme.ease) {
+                    if end < -width * 2 { x = 0; open = false; remove() } else { open = end < -width / 2; x = open ? -width : 0 }
+                }
+            })
+            .accessibilityAction(named: Text(actionName), remove)
+        } else {
+            content
+        }
+    }
+}
+
+/// A pan that begins only when the finger moves more sideways than up or down.
+private struct SidewaysPan: UIGestureRecognizerRepresentable {
+    let changed: (CGFloat) -> Void
+    let ended: (CGFloat) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let g = UIPanGestureRecognizer()
+        g.delegate = context.coordinator
+        return g
+    }
+
+    func handleUIGestureRecognizerAction(_ g: UIPanGestureRecognizer, context: Context) {
+        let t = g.translation(in: g.view).x
+        switch g.state {
+        case .changed: changed(t)
+        case .ended, .cancelled, .failed: ended(t)
+        default: break
+        }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let pan = g as? UIPanGestureRecognizer else { return false }
+            let v = pan.velocity(in: pan.view)
+            return abs(v.x) > abs(v.y) * 1.2
+        }
+    }
+}
+
+/// R36's reorder handle: two 14pt lines, 6pt apart, stroke 2.
+private struct ReorderHandle: Shape {
+    func path(in r: CGRect) -> Path {
+        let s = r.width / 24
+        return Path { p in
+            for y in [9.0, 15.0] {
+                p.move(to: CGPoint(x: r.minX + 5 * s, y: r.minY + y * s))
+                p.addLine(to: CGPoint(x: r.minX + 19 * s, y: r.minY + y * s))
+            }
+        }
+    }
+}

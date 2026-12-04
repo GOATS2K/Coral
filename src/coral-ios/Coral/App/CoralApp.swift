@@ -66,7 +66,11 @@ struct RootView: View {
         .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.55), value: app.nowPlayingOpen)
         .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.5), value: player.current == nil)
         .animation(.easeInOut(duration: 0.4), value: app.api == nil)
-        .sheet(isPresented: $app.accountOpen) { AccountSheet() }
+        // The boards show Settings as full-page screens, not a sheet.
+        .fullScreenCover(isPresented: $app.accountOpen) {
+            // A sheet keeps the scheme it was presented with; Appearance changes it while open.
+            SettingsSheet().preferredColorScheme(app.theme == .system ? nil : app.theme == .light ? .light : .dark)
+        }
         // The hub and Now playing are lit by what's playing; album and artist pages light themselves.
         .onChange(of: lightSource) { _, _ in relight() }
         // Closing Now playing over a library page: the page's own cover lights it again.
@@ -110,7 +114,7 @@ struct RootView: View {
     private func debugAutoplay() async {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "-autoplay-album"), i + 1 < args.count, let api = app.api,
-              let d: AlbumDetail = try? await api.get("api/albums/\(args[i + 1])") else { return }
+              let d = try? await api.run({ try await $0.album(path: .init(albumId: args[i + 1])).ok.body.json }) else { return }
         player.play(tracks: d.tracks.sorted { ($0.discNumber, $0.trackNumber) < ($1.discNumber, $1.trackNumber) }, from: d.name)
     }
     #endif

@@ -43,14 +43,56 @@ final class CoralUITests: XCTestCase {
         let f = app.secureTextFields["password"]
         for _ in 0..<3 {
             f.tap()
-            // A retry starts from an empty field, so a dropped check doesn't leave the password typed twice.
-            if let v = f.value as? String, !v.isEmpty, v != f.placeholderValue {
-                f.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: v.count + 4))
-            }
+            // Keystrokes sent the moment the field takes focus get dropped, so wait for the keyboard first.
+            sleep(1)
+            // Every try starts from an empty field (iOS also clears a secure field on the first key after refocus),
+            // so a retry never leaves the password typed twice.
+            f.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: pw.count * 2 + 4))
             f.typeText(pw)
-            if let v = f.value as? String, v.count == pw.count { return }
+            guard let v = f.value as? String else { return }
+            if v.count == pw.count { return }
             sleep(1)
         }
+    }
+
+    /// A lapsed access token is renewed with the refresh token, without signing out.
+    func testStaleTokenRefreshes() {
+        signIn()
+        app.terminate()
+        app.launchArguments = ["-uitest-stale-token"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 20), "signed out instead of refreshing")
+        XCTAssertFalse(app.textFields["server"].exists)
+        shot("refresh-hub")
+    }
+
+    /// R21: download an album from its page (asking for the quality), then see it in Settings → Downloads.
+    func testDownloadAlbum() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "A Little While Longer"
+        app.buttons["Search"].firstMatch.tap()
+        let field = app.textFields["Artists, albums, tracks"]
+        if !field.waitForExistence(timeout: 5) { shot("dl-nosearch"); print(app.debugDescription) }
+        XCTAssertTrue(field.exists)
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        if !album.waitForExistence(timeout: 10) { print("TREE-START"); print(app.debugDescription); print("TREE-END") }
+        XCTAssertTrue(album.exists)
+        album.tap()
+        let circle = app.buttons["Download \(albumName)"].firstMatch
+        if !circle.waitForExistence(timeout: 10) { print("TREE-START"); print(app.debugDescription); print("TREE-END") }
+        XCTAssertTrue(circle.exists)
+        sleep(2); shot("dl-album")
+        circle.tap(); sleep(2); shot("dl-sheet")
+        app.buttons["download-confirm"].tap()
+        sleep(1); shot("dl-downloading")
+        let done = app.buttons["Downloaded. Remove \(albumName) from this iPhone"]
+        XCTAssertTrue(done.waitForExistence(timeout: 120), "album did not finish downloading")
+        shot("dl-done")
+        app.buttons["Back"].firstMatch.tap(); sleep(1)
+        app.buttons["Account"].firstMatch.tap(); sleep(2)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Downloads")).firstMatch.tap(); sleep(2)
+        shot("dl-page")
     }
 
     func testWrongPasswordShowsError() {
@@ -78,7 +120,7 @@ final class CoralUITests: XCTestCase {
         // Pull down to search.
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
         start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)))
-        let field = app.textFields["Search your library"]
+        let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5), "pull to search did not open search")
         field.typeText("Midnight Marauders")
         let album = app.buttons["Midnight Marauders by A Tribe Called Quest"]
@@ -183,12 +225,12 @@ extension CoralUITests {
         app.launch()
         XCTAssertTrue(app.buttons["Search"].firstMatch.waitForExistence(timeout: 15))
         app.buttons["Search"].firstMatch.tap()
-        let field = app.textFields["Search your library"]
+        let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.typeText("Midnight Marauders")
         let album = app.buttons["Midnight Marauders by A Tribe Called Quest"]
         XCTAssertTrue(album.waitForExistence(timeout: 10))
-        album.tap()
+        sleep(3); album.tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.waitForExistence(timeout: 10))
         sleep(1)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.tap()
@@ -237,17 +279,18 @@ extension CoralUITests {
         let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
         let tag = env["CORAL_TEST_TAG"] ?? "g"
         if env["CORAL_TEST_NO_RESET"] == nil { signIn() } else { XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20)); sleep(3) }
-        app.buttons["Account"].firstMatch.tap(); sleep(1)
-        app.buttons[scheme].tap(); sleep(1)
-        app.swipeDown(velocity: .fast); sleep(1)
+        app.buttons["Account"].firstMatch.tap(); sleep(2)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
+        app.buttons[scheme].firstMatch.tap(); sleep(1)
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["Done"].firstMatch.tap(); sleep(1)
         shot("\(tag)-home")
         app.buttons["Search"].firstMatch.tap()
-        let field = app.textFields["Search your library"]
+        let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(albumName)
-        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", albumName + " by")).firstMatch
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
         XCTAssertTrue(album.waitForExistence(timeout: 10))
-        album.tap()
+        sleep(3); album.tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.waitForExistence(timeout: 10))
         sleep(1)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.tap()
@@ -258,8 +301,65 @@ extension CoralUITests {
             app.buttons["Close Play on"].firstMatch.tap(); sleep(1)
         }
         (app.buttons.matching(identifier: "More options").allElementsBoundByIndex.last { $0.isHittable } ?? app.buttons["More options"].firstMatch).tap(); sleep(1); shot("\(tag)-menu")
+        if env["CORAL_TEST_EQ"] != nil {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Equalizer")).allElementsBoundByIndex.last { $0.isHittable }?.tap()
+            sleep(2)
+            // Existing installs keep stored curves: make sure this device's curve is on (R17Equalizer).
+            let devSwitch = app.switches["Equalizer on for this device"].firstMatch
+            if devSwitch.exists, (devSwitch.value as? String) == "0" { devSwitch.tap(); sleep(1) }
+            let auto = app.switches["Automatic preamp"].firstMatch
+            if auto.exists, (auto.value as? String) == "0" { auto.tap(); sleep(1) }
+            shot("\(tag)-eq")
+            // R17EqDrag: hold the 125 Hz point at +6 dB for 8 s; the host takes simctl screenshots meanwhile.
+            let b31 = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "31 Hz")).firstMatch
+            if b31.exists {
+                let o = b31.frame.origin
+                let origin = app.coordinate(withNormalizedOffset: .zero)
+                let start = origin.withOffset(CGVector(dx: o.x + 86, dy: o.y + 96))
+                let end = origin.withOffset(CGVector(dx: o.x + 86, dy: o.y + 59))
+                start.press(forDuration: 0.5, thenDragTo: end, withVelocity: 40, thenHoldForDuration: 10)
+            }
+            sleep(1); shot("\(tag)-eq-after-drag")
+            // R17EqPreampManual: automatic preamp off.
+            if auto.exists { auto.tap(); sleep(1); shot("\(tag)-eq-manual"); auto.tap(); sleep(1) }
+            app.swipeUp(); sleep(1); shot("\(tag)-eq-scrolled")
+            // Another device's page: back link reads "Equalizer".
+            let other = app.buttons.matching(NSPredicate(format: "label CONTAINS ','")).allElementsBoundByIndex.last { $0.isHittable && $0.frame.minY > 300 }
+            if let other { other.tap(); sleep(2); shot("\(tag)-eq-other"); app.navigationBars.buttons.firstMatch.tap(); sleep(1) }
+            return
+        }
         app.buttons["Close options"].firstMatch.tap(); sleep(1)
         app.swipeUp(); sleep(1); shot("\(tag)-scrolled")
+        if env["CORAL_TEST_DRAGPROBE"] != nil {
+            // Which part of the panel scrolls: a slow drag from the title area, then one from the Up next rows.
+            let w = app.windows.firstMatch
+            w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).press(forDuration: 0.05, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+            sleep(2); shot("\(tag)-probe-title")
+            w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88)).press(forDuration: 0.05, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
+            sleep(2); shot("\(tag)-probe-rows")
+        }
+        if env["CORAL_TEST_QUEUE"] != nil {
+            let row = { (t: String) in self.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", t)).allElementsBoundByIndex.first { $0.isHittable } }
+            // R36: the full queue. Remove a song that isn't playing, move one, then clear.
+            app.buttons["See all of the queue"].firstMatch.tap(); sleep(2); shot("\(tag)-queue")
+            if let r = row("8 Million Stories") { r.swipeLeft(); sleep(1); shot("\(tag)-queue-swipe")
+                // The Remove block bleeds past the screen edge, so tap its visible part.
+                app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0)).withOffset(CGVector(dx: 0, dy: r.frame.midY)).tap()
+                sleep(2); shot("\(tag)-queue-removed") }
+            if let a = row("Sucka Nigga"), let b = row("Award Tour") {
+                a.press(forDuration: 1.2, thenDragTo: b); sleep(2); shot("\(tag)-queue-moved")
+            }
+            app.buttons["Back to now playing"].firstMatch.tap(); sleep(2); shot("\(tag)-after-edit")
+            // R36UpNextSwipe: slide an Up next song left to show Remove.
+            if let r = row("Steve Biko") {
+                r.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).press(forDuration: 0.05, thenDragTo: r.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5)))
+                sleep(1); shot("\(tag)-upnext-swipe")
+            }
+            app.buttons["See all of the queue"].firstMatch.tap(); sleep(2)
+            app.buttons["Clear the queue"].firstMatch.tap(); sleep(2); shot("\(tag)-queue-cleared")
+            app.buttons["Back to now playing"].firstMatch.tap(); sleep(2); shot("\(tag)-after-clear")
+            return
+        }
         for _ in 0..<6 { app.swipeUp(velocity: .fast) }
         sleep(2); shot("\(tag)-end")
         app.buttons["Back to the top"].tap(); sleep(2)
@@ -276,22 +376,23 @@ extension CoralUITests {
         let tag = env["CORAL_TEST_TAG"] ?? "h"
         XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20))
         sleep(3)
-        app.buttons["Account"].firstMatch.tap(); sleep(1)
-        app.buttons[scheme].tap(); sleep(1)
-        app.swipeDown(velocity: .fast); sleep(1)
+        app.buttons["Account"].firstMatch.tap(); sleep(2)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
+        app.buttons[scheme].firstMatch.tap(); sleep(1)
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["Done"].firstMatch.tap(); sleep(1)
         app.buttons["Search"].firstMatch.tap()
-        let field = app.textFields["Search your library"]
+        let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(albumName)
-        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", albumName + " by")).firstMatch
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
         XCTAssertTrue(album.waitForExistence(timeout: 10))
-        album.tap()
+        sleep(3); album.tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.waitForExistence(timeout: 10))
         sleep(1)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.tap()
         XCTAssertTrue(app.otherElements["Seek"].waitForExistence(timeout: 10))
         sleep(4); shot("\(tag)-np")
-        app.buttons["More options"].tap(); sleep(1); shot("\(tag)-menu")
+        app.buttons["More options"].firstMatch.tap(); sleep(1); shot("\(tag)-menu")
         app.buttons["Close options"].firstMatch.tap(); sleep(1)
         app.buttons["Close player"].tap(); sleep(2)
         app.tabBars.buttons["Home"].firstMatch.tap(); sleep(2)
@@ -308,9 +409,10 @@ extension CoralUITests {
         let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
         XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20))
         sleep(3)
-        app.buttons["Account"].firstMatch.tap(); sleep(1)
-        app.buttons[scheme].tap(); sleep(1)
-        app.swipeDown(velocity: .fast); sleep(2)
+        app.buttons["Account"].firstMatch.tap(); sleep(2)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
+        app.buttons[scheme].firstMatch.tap(); sleep(1)
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["Done"].firstMatch.tap(); sleep(2)
         let w = app.windows.firstMatch
         let top = w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
         top.press(forDuration: 0.1, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)), withVelocity: 300, thenHoldForDuration: 5)
@@ -328,16 +430,17 @@ extension CoralUITests {
         let tag = env["CORAL_TEST_TAG"] ?? "cp"
         XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20))
         sleep(3)
-        app.buttons["Account"].firstMatch.tap(); sleep(1)
-        app.buttons[scheme].tap(); sleep(1)
-        app.swipeDown(velocity: .fast); sleep(1)
+        app.buttons["Account"].firstMatch.tap(); sleep(2)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
+        app.buttons[scheme].firstMatch.tap(); sleep(1)
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["Done"].firstMatch.tap(); sleep(1)
         app.buttons["Search"].firstMatch.tap()
-        let field = app.textFields["Search your library"]
+        let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(albumName)
-        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", albumName + " by")).firstMatch
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
         XCTAssertTrue(album.waitForExistence(timeout: 10))
-        album.tap()
+        sleep(3); album.tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.waitForExistence(timeout: 10))
         sleep(1)
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", trackName)).firstMatch
@@ -365,17 +468,18 @@ extension CoralUITests {
         }
         XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20))
         sleep(3)
-        app.buttons["Account"].firstMatch.tap(); sleep(1)
-        app.buttons[scheme].tap(); sleep(1)
-        app.swipeDown(velocity: .fast); sleep(1)
+        app.buttons["Account"].firstMatch.tap(); sleep(2)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
+        app.buttons[scheme].firstMatch.tap(); sleep(1)
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["Done"].firstMatch.tap(); sleep(1)
         app.buttons["Search"].firstMatch.tap()
-        let field = app.textFields["Search your library"]
+        let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(albumName)
-        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", albumName + " by")).firstMatch
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
         sleep(3); shot("\(tag)-search")
         XCTAssertTrue(album.waitForExistence(timeout: 10))
-        album.tap()
+        sleep(3); album.tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.waitForExistence(timeout: 10))
         sleep(4); shot("\(tag)-album")
         app.buttons["More options"].firstMatch.tap(); sleep(1); shot("\(tag)-album-menu")
@@ -414,5 +518,101 @@ extension CoralUITests {
         app.buttons["Show all releases"].firstMatch.tap(); sleep(1)
         app.buttons["Grid"].firstMatch.tap(); sleep(2); shot("\(tag)-disco-grid")
         app.buttons["List"].firstMatch.tap(); sleep(1)
+    }
+}
+
+extension CoralUITests {
+    /// Design review (R32): the Artists and Albums tabs in the current session (CORAL_TEST_NO_RESET=1).
+    func testGuardianLibraryTabs() throws {
+        let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
+        let tag = env["CORAL_TEST_TAG"] ?? "tabs"
+        XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20)); sleep(3)
+        app.buttons["Account"].firstMatch.tap(); sleep(2)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
+        app.buttons[scheme].firstMatch.tap(); sleep(1)
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["Done"].firstMatch.tap(); sleep(1)
+        app.buttons["Artists"].firstMatch.tap(); sleep(3); shot("\(tag)-artists")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sort:'")).firstMatch.tap(); sleep(1); shot("\(tag)-artists-sort")
+        app.tap(); sleep(1)
+        app.buttons["Albums"].firstMatch.tap(); sleep(3)
+        app.buttons["Grid"].firstMatch.tap(); sleep(2); shot("\(tag)-albums-grid")
+        app.buttons["List"].firstMatch.tap(); sleep(2); shot("\(tag)-albums-list")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sort:'")).firstMatch.tap(); sleep(1); shot("\(tag)-albums-sort")
+    }
+}
+
+extension CoralUITests {
+    /// Design review (R20/R27/R29): the Settings sheet in the current session (CORAL_TEST_NO_RESET=1).
+    func testGuardianSettings() throws {
+        let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
+        let tag = env["CORAL_TEST_TAG"] ?? "set"
+        XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20)); sleep(3)
+        app.buttons["Account"].firstMatch.tap(); sleep(2); shot("\(tag)-settings0")
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
+        app.buttons[scheme].firstMatch.tap(); sleep(2); shot("\(tag)-appearance")
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1); shot("\(tag)-settings")
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Playback")).firstMatch.tap(); sleep(1); shot("\(tag)-playback")
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Mobile data")).firstMatch.tap(); sleep(1); shot("\(tag)-mobile")
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1)
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1)
+        let link = { (t: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", t)).firstMatch }
+        // R20Sessions: open, slide another session left (never tap Sign out), then the sign-out-all dialog (Cancel).
+        link("Sessions").tap(); sleep(3); shot("\(tag)-sessions")
+        let others = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' ago'")).allElementsBoundByIndex.filter { $0.isHittable }
+        if let r = others.first {
+            r.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).press(forDuration: 0.05, thenDragTo: r.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5)))
+            sleep(1); shot("\(tag)-sessions-swipe")
+            r.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).press(forDuration: 0.05, thenDragTo: r.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+            sleep(1)
+        }
+        let all = app.buttons["Sign out all other sessions"].firstMatch
+        if all.exists { all.tap(); sleep(1); shot("\(tag)-sessions-all")
+            if app.buttons["Cancel"].exists { app.buttons["Cancel"].firstMatch.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap() }
+            sleep(1) }
+        if !link("Music folders").exists { app.navigationBars.buttons.firstMatch.tap(); sleep(1) }
+        if !link("Music folders").exists { app.navigationBars.buttons.firstMatch.tap(); sleep(1) }
+        // Admin: Music folders (no scan) and Sound analysis.
+        if link("Music folders").exists {
+            link("Music folders").tap(); sleep(3); shot("\(tag)-folders")
+            app.navigationBars.buttons.firstMatch.tap(); sleep(1)
+            link("Sound analysis").tap(); sleep(3); shot("\(tag)-analysis")
+            app.navigationBars.buttons.firstMatch.tap(); sleep(1)
+        }
+        link("Equalizer").tap(); sleep(2); shot("\(tag)-settings-eq")
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1)
+        // R21Downloads / R29DownloadsLight, and R21RemoveAll's dialog (Cancel).
+        link("Downloads").tap(); sleep(2); shot("\(tag)-downloads")
+        app.swipeUp(); sleep(1); shot("\(tag)-downloads-bottom")
+        let removeAll = app.buttons["Remove all downloads"].firstMatch
+        if removeAll.exists { removeAll.tap(); sleep(1); shot("\(tag)-downloads-removeall")
+            if app.buttons["Cancel"].exists { app.buttons["Cancel"].firstMatch.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap() }
+            sleep(1) }
+        app.swipeDown(); sleep(1)
+        if !link("Equalizer").exists { app.navigationBars.buttons.firstMatch.tap(); sleep(1) }
+        app.swipeUp(); sleep(1); shot("\(tag)-settings-bottom")
+        app.swipeDown(); sleep(1)
+        app.buttons.matching(NSPredicate(format: "label ENDSWITH 'Account' AND label != 'Account'")).firstMatch.tap(); sleep(1); shot("\(tag)-account")
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Change password")).firstMatch.tap(); sleep(1); shot("\(tag)-password")
+    }
+}
+
+extension CoralUITests {
+    /// Design review (R28/R42): Search recent, results and nothing found, in the current session (CORAL_TEST_NO_RESET=1).
+    func testGuardianSearch() throws {
+        let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
+        let tag = env["CORAL_TEST_TAG"] ?? "search"
+        XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20)); sleep(3)
+        app.buttons["Account"].firstMatch.tap(); sleep(2)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
+        app.buttons[scheme].firstMatch.tap(); sleep(1)
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["Done"].firstMatch.tap(); sleep(1)
+        app.buttons["Search"].firstMatch.tap()
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        sleep(2); shot("\(tag)-recent")
+        field.tap(); field.typeText("Tribe"); sleep(3); shot("\(tag)-results")
+        app.swipeUp(); sleep(1); shot("\(tag)-results-scrolled")
+        app.buttons["Clear search"].firstMatch.tap(); sleep(1)
+        field.tap(); field.typeText("zzqxv"); sleep(3); shot("\(tag)-nothing")
     }
 }

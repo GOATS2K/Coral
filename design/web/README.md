@@ -239,3 +239,11 @@ The user: "Allow the user to show only offline content on those screens too." Th
 
 - **Untagged track numbers:** a track with no number tag shows no number, never "0" and never a made-up 1…n. Its order comes from the API's `sortIndex`.
 - **Compilations:** on a Various Artists album, Up next (panel and Queue page) shows each track's own artist, as the Queue does, never "Various Artists".
+
+### Rulings after W7 (2026-12-04, delegated)
+
+- **Remove all downloads:** a W5 dialog. Title "Remove all downloads?". Body "This removes <size> of music from this Mac. You can download it again later." ("this PC" on Windows). Buttons: Cancel and a destructive "Remove all".
+- **Playlist page offline:** the details line reads "Playlist · N of M tracks downloaded".
+- **Storage bar colours:**
+  - Dark: Other `rgba(255,255,255,.32)`, Free `rgba(255,255,255,.13)`.
+  - Light: Other `rgba(17,24,33,.28)` (#47111821), Free `rgba(17,24,33,.07)` (#12111821), as drawn. The legend labels carry the meaning, so the faint Free swatch is fine.

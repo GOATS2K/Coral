@@ -1,0 +1,29 @@
+diff --git a/design/web/README.md b/design/web/README.md
+index 8d7c4ce..0879718 100644
+--- a/design/web/README.md
++++ b/design/web/README.md
+@@ -143,3 +143,24 @@ Canvas `1796387719-82ba`, Final page; roll back to `1796387505-148f`. Renders: `
+ - **Sessions page:** "This browser" (the desktop says "This computer") with no button, then "Other sessions": 64px rows with the device, a "kind · last seen" line, a glass Sign out pill, and a last row "Sign out all other sessions".
+ - **Music folders page:** the W2 setup list (path, count or "Scanning · n of m") ending in the add row (/path/to/music and Add), then a card with "Scan all folders now". Sound analysis follows iOS R20's page in the same column.
+ - **Sign out:** clear the session and show the sign-in screen, and stay there. Don't sign in again automatically, even when local-network sign-in would allow it. The next sign-in only happens when the user presses Sign in. On desktop, keep the Server field filled.
++
++## Round W6: loading, empty and error states (2026-12-04, delegated)
++
++Canvas `1796388055-a851`, Final page; roll back to `1796387719-82ba`. Renders: `design/review/web/w6-*.png`. At narrow widths these follow the iOS Final states (R15, R16, R17, R27). The copy matches iOS, with "Tap" changed to "Click".
++
++- **Before the first play** there's no player bar, and the sidebar runs the full window height.
++- **Home loading:** the h1, then a 22px ring spinner and "Loading your library…" 15px secondary. Show it only after 300ms; a faster load shows nothing.
++- **Home couldn't load:** the h1, then the server's message (or "Couldn’t reach the server.") 15px secondary, and a glass "Try again" pill; it reads "Trying…" while it runs. Every page that fails to load uses this pattern under its h1 (iOS R17PageError).
++- **No music on the server (R27):** a coral (hue 5) wash, then a centred 420px column about 120px below the h1. It holds the stacked-squares illustration, "Add your music" 22/700, and "Point Coral at the folder on the server where your music lives. It finds new files on its own after that." A 50px accent pill, "Add a music folder", opens Settings › Music folders. Non-admins see the same text without the button, plus "Ask the server’s admin to add one." The sidebar has no playlists then.
++- **Nothing played yet:** sections with data render normally. A section waiting on plays keeps its header and shows one secondary line instead. "New to you": "Play a few albums and music you haven’t heard yet that sounds like them will show up here." A section that's empty for any other reason stays hidden (W1 rule).
++- **Page loading (album, artist, playlist):** a skeleton of the header (232px art block, title, details, two pills) and 8 row bars, in `rgba(255,255,255,.06)` dark / `rgba(17,24,33,.07)` light. No shimmer animation. Again, only after 300ms.
++- **Server unreachable mid-session:** a 56px card above the h1 on whatever page is open. It shows a warning icon in the error colour, "**Can’t reach the server.** What’s already loaded keeps playing, and Coral reconnects on its own.", and Try again. It goes away by itself on reconnect. Controls that need the server (play something new, favourite) show the same card rather than failing silently.
++- **Can't play a track:** the artist line in the player bar and in Now playing becomes "Can’t play this track · skipping" in the error colour, on one line. Then skip to the next track after 2 seconds (iOS behaviour).
++- **Now playing, nothing up next:** the Up next header with no See all, then "Nothing up next. More like this keeps playing when this track ends." With autoplay off, the line reads "Nothing up next." The More like this header keeps ∞. When the track has no analysis: "Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has."
++- **Favourites, empty tab:** the segmented control stays and Play/Shuffle hide.
++  - Tracks: "Tracks you favourite show up here. Click ♡ in the player, on Now playing or in any track’s ··· menu."
++  - Albums: "Albums you favourite show up here. Click ♡ on any album."
++  - Artists: "Artists you favourite show up here. Click ♡ on any artist."
++- **Playlists, none yet:** under "Your playlists", a "New playlist" row (56px plus tile) and "Make a playlist here, or with Add to playlist in any track’s ··· menu."
++- **Search, no results:** centred, 120px down: "No results for “term”" 22/700 and "Check the spelling, or try an artist, album or track name."
++- **Queue:** "Clear" empties Up next only; the page then shows the playing track and the Up next empty line. Once the last track ends with autoplay off, the player bar stays, paused on that track.

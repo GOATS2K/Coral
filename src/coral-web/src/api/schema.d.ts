@@ -180,6 +180,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/Auth/local": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in without a password, from this machine or the local network.
+         * @description For clients connecting from this machine, a private network (10/8, 172.16/12, 192.168/16, link-local, IPv6 unique local) or Tailscale (100.64/10): signs in as the server's owner (its first admin) and answers like login. GET /api/auth/status says whether it's available (localSignInAvailable). 403 when the client isn't local or the server turned it off (Auth:LocalNetworkSignIn); 409 before setup.
+         */
+        post: operations["LocalLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/Auth/register": {
         parameters: {
             query?: never;
@@ -1351,9 +1371,13 @@ export interface components {
             channels?: number | null;
             codec: string;
         };
+        AuthSettings: {
+            localNetworkSignIn: boolean;
+        };
         AuthStatusResponse: {
             requiresSetup: boolean;
             isAuthenticated: boolean;
+            localSignInAvailable: boolean;
         };
         AvailableIntegrationDto: {
             name: string;
@@ -1448,6 +1472,11 @@ export interface components {
             username?: string | null;
             isConnected: boolean;
             hasCredentials: boolean;
+        };
+        LocalLoginRequest: {
+            device: components["schemas"]["DeviceInfo"];
+            /** Format: uuid */
+            deviceId?: string | null;
         };
         LogPlayRequest: {
             /** Format: uuid */
@@ -1665,6 +1694,7 @@ export interface components {
             inference: components["schemas"]["InferenceSettings"];
             transcoding: components["schemas"]["TranscodingSettings"];
             scheduledTasks: components["schemas"]["ScheduledTaskSettings"];
+            auth: components["schemas"]["AuthSettings"];
         };
         SetPlaylistTrackPositionRequest: {
             /** Format: int32 */
@@ -2127,6 +2157,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthStatusResponse"];
+                };
+            };
+        };
+    };
+    LocalLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };

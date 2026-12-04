@@ -50,6 +50,9 @@ public class Snapshots
     {
         if (string.IsNullOrEmpty(Server) || Out.Length == 0) return;
         Directory.CreateDirectory(Out);
+        // A crash in a background task aborts the test host without a word: keep what it was.
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            File.WriteAllText(Path.Combine(Out, "crash.txt"), e.ExceptionObject.ToString());
         Motion.Override = true; // track changes swap at once, so each render is the settled screen
         var app = Application.Current!;
 
@@ -128,6 +131,7 @@ public class Snapshots
             await SnapSettings(window, shell, t);
             await SnapStates(window, shell, firstAlbum, t);
             await SnapDownloads(window, shell, firstAlbum, home.Sections.SelectMany(c => c.Cards).Where(c => !c.IsPerson).Skip(1).First(), t);
+            await SnapPlayOn(window, shell, player, firstAlbum, t);
 
             window.OpenMiniPlayer();
             await Pump(TimeSpan.FromSeconds(1.5));
@@ -143,6 +147,7 @@ public class Snapshots
         player.SetPaused(true);
         await Pump(TimeSpan.FromSeconds(0.5));
         File.WriteAllLines(Path.Combine(Out, "contrast.txt"), _report);
+        await shell.PlayOn.Disconnect();
         window.Close();
     }
 
@@ -408,6 +413,25 @@ public class Snapshots
         CloseMenus(window);
         shell.CurrentPage!.DownloadedOnly = false;
 
+        // Downloaded only with nothing to show: no playlist is downloaded, nor the other album (only the first one is).
+        shell.GoPlaylistsCommand.Execute(null);
+        await Settle(shell);
+        shell.CurrentPage!.DownloadedOnly = true;
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-72-playlists-nothing-downloaded");
+        shell.CurrentPage!.DownloadedOnly = false;
+        shell.SearchText = otherAlbum.Title;
+        await Pump(TimeSpan.FromSeconds(0.5));
+        await Settle(shell);
+        shell.CurrentPage!.DownloadedOnly = true;
+        await Pump(TimeSpan.FromSeconds(1));
+        await Settle(shell);
+        Snap(window, $"{t}-73-search-nothing-downloaded");
+        shell.CurrentPage!.DownloadedOnly = false;
+        shell.SearchText = "";
+        shell.GoAlbumsCommand.Execute(null);
+        await Settle(shell);
+
         FreshOffline(shell);
         await Pump(TimeSpan.FromSeconds(0.5));
         Snap(window, $"{t}-65-offline-albums");
@@ -444,6 +468,93 @@ public class Snapshots
         window.FindControl<Button>("OfflinePill")!.Flyout!.Hide();
         await shell.RetryOfflineCommand.ExecuteAsync(null);
         await Pump(TimeSpan.FromSeconds(0.5));
+    }
+
+    /// <summary>
+    /// W8 Play on, with an in-memory hub (other devices: Firefox on Windows, iPhone 17 Pro without volume, iPad Air
+    /// offline): the menu here, playing on the iPhone (pill, artist line, menu, mini player), a transfer connecting,
+    /// went offline, a failed transfer, nothing downloaded there, the menu alone, and Rename on Sessions. Ends playing
+    /// here again.
+    /// </summary>
+    private async Task SnapPlayOn(MainWindow window, ShellViewModel shell, Player player, CardViewModel firstAlbum, string t)
+    {
+        firstAlbum.OpenCommand.Execute(null);
+        await Settle(shell);
+        var me = shell.PlayOn.ThisDevice;
+        var phone = Guid.Parse("00000000-0000-0000-0000-0000000000a1");
+        var browser = Guid.Parse("00000000-0000-0000-0000-0000000000a2");
+        var tablet = Guid.Parse("00000000-0000-0000-0000-0000000000a3");
+        IReadOnlyList<PlaybackDeviceDto> Devices(Guid active) =>
+        [
+            FakeHubData.Device(me, "satellite", PlaybackDeviceKind.Desktop, active: active == me),
+            FakeHubData.Device(browser, "Firefox on Windows", PlaybackDeviceKind.Web, active: active == browser),
+            FakeHubData.Device(phone, "iPhone 17 Pro", PlaybackDeviceKind.Phone, active: active == phone, volume: false),
+            FakeHubData.Device(tablet, "iPad Air", PlaybackDeviceKind.Tablet, online: false),
+        ];
+        var hub = new FakeHub { Snapshot = FakeHubData.Snapshot(Devices(me), FakeHubData.State(1, me, player.Current?.Id, true), FakeHubData.Queue(player.Queue)) };
+        await shell.PlayOn.Connect(hub, me);
+        await Pump(TimeSpan.FromSeconds(0.5));
+        var button = window.GetVisualDescendants().OfType<Button>().First(b => b.Name == "PlayOnButton");
+
+        button.Flyout!.ShowAt(button);
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-80-play-on-menu");
+        button.Flyout!.Hide();
+
+        // The iPhone takes over at this track's position.
+        var position = (int)(player.Position * 1000);
+        hub.Events!.Stop();
+        hub.Events!.DevicesChanged(Devices(phone));
+        hub.Events!.StateChanged(FakeHubData.State(2, phone, player.Current?.Id, true, position));
+        await Pump(TimeSpan.FromSeconds(1.5));
+        Assert.True(shell.PlayOn.IsElsewhere);
+        Snap(window, $"{t}-81-playing-on-iphone");
+        button.Flyout!.ShowAt(button);
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-82-play-on-menu-remote");
+        await shell.PlayOn.PlayOn(browser);
+        await Pump(TimeSpan.FromSeconds(0.4));
+        Snap(window, $"{t}-83-play-on-connecting");
+        button.Flyout!.Hide();
+
+        window.OpenMiniPlayer();
+        await Pump(TimeSpan.FromSeconds(1.5));
+        if (MiniOf(window) is { } mini) Snap(mini, $"{t}-84-mini-player-playing-on-iphone");
+        window.CloseMiniPlayer();
+        await Pump(TimeSpan.FromSeconds(0.3));
+
+        hub.Events!.TransferFailed(new TransferFailedDto(browser, TransferFailureReason.Timeout));
+        await Pump(TimeSpan.FromSeconds(0.4));
+        Snap(window, $"{t}-85-play-on-failed");
+        hub.Events!.Problem(new PlaybackProblemDto(phone, null, PlaybackProblemReason.NotDownloaded, null));
+        await Pump(TimeSpan.FromSeconds(0.4));
+        Snap(window, $"{t}-86-nothing-downloaded-on-iphone");
+
+        hub.Events!.DevicesChanged(Devices(Guid.Empty));
+        hub.Events!.StateChanged(FakeHubData.State(3, null, player.Current?.Id, false, position + 20_000));
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Assert.True(shell.Toast is { Sticky: true });
+        Snap(window, $"{t}-87-iphone-went-offline");
+
+        hub.Events!.DevicesChanged([FakeHubData.Device(me, "satellite", PlaybackDeviceKind.Desktop)]);
+        await Pump(TimeSpan.FromSeconds(0.3));
+        button.Flyout!.ShowAt(button);
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-88-play-on-alone");
+        button.Flyout!.Hide();
+
+        // Play here: carries on where it stopped.
+        shell.ToastPillCommand.Execute(null);
+        await Pump(TimeSpan.FromSeconds(6), () => !player.Paused && player.Position > 1);
+        Assert.False(player.Paused);
+
+        shell.Navigate(new SessionsPageViewModel(shell));
+        await Settle(shell);
+        ((SessionsPageViewModel)shell.CurrentPage!).RenameCommand.Execute(null);
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-89-rename-this-computer");
+        shell.CloseModalCommand.Execute(null);
+        await shell.PlayOn.Disconnect();
     }
 
     /// <summary>The test server is reachable, so the 5s watch reconnects: each offline frame starts a fresh spell.</summary>

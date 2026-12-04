@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { device, signedOutKey } from '../lib/device'
+import { device, savedDeviceId, saveDeviceId, signedOutKey } from '../lib/device'
 import { api, APIError, get } from '../api/client'
 import { useLoad } from '../lib/hooks'
 
@@ -73,7 +73,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
     if (!ready) return
     setBusy(true)
     try {
-      await get(api.POST('/api/Auth/login', { body: { username: username.trim(), password, device } }))
+      saveDeviceId((await get(api.POST('/api/Auth/login', { body: { username: username.trim(), password, device, deviceId: savedDeviceId() } }))).deviceId)
       localStorage.removeItem(signedOutKey)
       onSignedIn()
     } catch (err) {
@@ -117,7 +117,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
     e.preventDefault()
     setBusy(true)
     try {
-      await get(api.POST('/api/Auth/register', { body: { username: username.trim(), password, device } }))
+      saveDeviceId((await get(api.POST('/api/Auth/register', { body: { username: username.trim(), password, device } }))).deviceId)
       setStep(2)
       setError(null)
     } catch (err) {

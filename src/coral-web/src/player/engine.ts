@@ -7,6 +7,9 @@ import {
   cantPlayAtom, moreLikeThisAtom, moreLikeThisForAtom, pausedAtom, playerErrorAtom, positionAtom, queueAtom, repeatAtom, shuffleAtom, volumeAtom,
   type PlaybackContext, type QueueItem, streamQualityAtom,
 } from '../state/atoms'
+import { isRemote, sendCommand } from '../state/remote'
+import { contextDto } from '../remote/context'
+import { uuid } from '../lib/uuid'
 
 /**
  * The one audio element and everything that drives it. Components read the player atoms and call these functions.
@@ -38,8 +41,51 @@ const codecs = (() => {
   return list.join(',')
 })()
 
-let keyCounter = 0
-export const item = (track: Track): QueueItem => ({ key: `${track.id}:${++keyCounter}`, track })
+/** A queue entry. Its key is the hub's itemId, so it's a UUID; it remembers the playlist it came from for play logging. */
+export const item = (track: Track, auto = false): QueueItem => {
+  const ctx = store.get(contextAtom)
+  return { key: uuid(), track, auto, playlistId: ctx?.kind === 'playlist' ? ctx.id : null }
+}
+
+/**
+ * Play on (W8): this tab is the player. It plays audio and reports to the hub; every other tab and device mirrors it.
+ * Playing anything here claims it; the hub hears through onClaim (to tell the other tabs and the server).
+ */
+let localPlayer = false
+let onClaim: (() => void) | null = null
+export const isLocalPlayer = () => localPlayer
+export function setClaimListener(f: typeof onClaim) { onClaim = f }
+function claim() {
+  if (localPlayer) return
+  localPlayer = true
+  onClaim?.()
+}
+/**
+ * Play on: become the player with this queue, entry and position (TakeOver, or Play here after the player went
+ * offline). The hub has already set shuffle, repeat, autoplay, volume and the context.
+ */
+export function takeOver(queue: QueueItem[], index: number, interlude: QueueItem | null, at: number, play: boolean, order: string[] | null) {
+  claim()
+  unshuffled = order
+  store.set(queueAtom, queue)
+  store.set(indexAtom, index)
+  store.set(interludeAtom, interlude)
+  void load(play, at)
+}
+
+/** The browser refused to start audio (no click on this page yet): the hub declines a TakeOver with it. */
+let onPlayRejected: (() => void) | null = null
+export function setPlayRejectedListener(f: typeof onPlayRejected) { onPlayRejected = f }
+
+/** Another tab or device took over (Stop): stop the audio and leave the queue to the mirror. */
+export function release() {
+  localPlayer = false
+  stop()
+}
+
+/** The queue's order before shuffling (item keys), reported to the hub; null while shuffle is off. */
+let unshuffled: string[] | null = null
+export const unshuffledOrder = () => unshuffled
 
 function shuffled<T>(a: T[]) {
   const b = [...a]
@@ -55,28 +101,42 @@ function shuffled<T>(a: T[]) {
 /** Replaces the queue and starts it. With shuffle on, the start track leads and the rest is shuffled. */
 export function playTracks(tracks: Track[], start = 0, context: PlaybackContext | null = null, shuffle?: boolean) {
   if (!tracks.length) return
+  if (isRemote()) {
+    if (shuffle !== undefined) sendCommand({ kind: 'SetShuffle', on: shuffle })
+    return sendCommand({ kind: 'PlayTracks', trackIds: tracks.map((t) => t.id), startIndex: start, context: contextDto(context) })
+  }
+  claim()
   if (shuffle !== undefined) store.set(shuffleAtom, shuffle)
-  let items = tracks.map(item)
+  store.set(contextAtom, context)
+  let items = tracks.map((t) => item(t))
+  unshuffled = null
   let index = Math.max(0, Math.min(start, items.length - 1))
   if (store.get(shuffleAtom)) {
     const first = shuffle && start === 0 ? items[Math.floor(Math.random() * items.length)] : items[index]
+    unshuffled = items.map((i) => i.key)
     items = [first, ...shuffled(items.filter((i) => i !== first))]
     index = 0
   }
   store.set(queueAtom, items)
   store.set(indexAtom, index)
   store.set(interludeAtom, null)
-  store.set(contextAtom, context)
   void load(true)
 }
 
 /** More like this: plays now, never joins the queue. */
 export function playInterlude(track: Track) {
+  if (isRemote()) return sendCommand({ kind: 'PlayInterlude', trackIds: [track.id] })
+  claim()
   store.set(interludeAtom, item(track))
   void load(true)
 }
 
 export function playIndex(index: number) {
+  if (isRemote()) {
+    const key = store.get(queueAtom)[index]?.key
+    return key ? sendCommand({ kind: 'JumpTo', itemId: key }) : undefined
+  }
+  claim()
   store.set(interludeAtom, null)
   store.set(indexAtom, index)
   void load(true)
@@ -84,6 +144,12 @@ export function playIndex(index: number) {
 
 export function toggle() {
   if (!store.get(currentAtom)) return
+  if (isRemote()) return sendCommand({ kind: store.get(pausedAtom) ? 'Play' : 'Pause' })
+  // Not the player yet (the queue came from a device that went offline): resume it here, where it left off.
+  if (!localPlayer) {
+    claim()
+    return void load(true, store.get(positionAtom))
+  }
   if (audio.paused) {
     if (!audio.src && !hls) void load(true)
     else void audio.play().catch(onPlayError)
@@ -91,6 +157,7 @@ export function toggle() {
 }
 
 export function next(auto = false) {
+  if (isRemote()) return sendCommand({ kind: 'Next' })
   const queue = store.get(queueAtom)
   const index = store.get(indexAtom)
   if (store.get(interludeAtom)) {
@@ -119,6 +186,7 @@ let lastTime: number | null = null
 function resetPlayed() { played = 0; lastTime = null }
 
 export function previous() {
+  if (isRemote()) return sendCommand({ kind: 'Previous' })
   if (played >= 3 || store.get(indexAtom) <= 0) {
     audio.currentTime = 0
     resetPlayed()
@@ -128,31 +196,58 @@ export function previous() {
 }
 
 export function seek(seconds: number) {
+  if (isRemote()) {
+    store.set(positionAtom, seconds)
+    return sendCommand({ kind: 'Seek', positionMs: Math.round(seconds * 1000) })
+  }
   audio.currentTime = seconds
   store.set(positionAtom, seconds)
 }
 
+let volumeTimer = 0
 export function setVolume(v: number) {
+  if (isRemote()) {
+    store.set(volumeAtom, v)
+    window.clearTimeout(volumeTimer)
+    volumeTimer = window.setTimeout(() => sendCommand({ kind: 'SetVolume', volume: v }), 150)
+    return
+  }
   store.set(volumeAtom, v)
   audio.volume = v
 }
 
 export function setShuffle(on: boolean) {
+  if (isRemote()) return sendCommand({ kind: 'SetShuffle', on })
   store.set(shuffleAtom, on)
   const queue = store.get(queueAtom)
   const index = store.get(indexAtom)
   if (on && index >= 0) {
+    unshuffled = queue.map((i) => i.key)
     store.set(queueAtom, [...queue.slice(0, index + 1), ...shuffled(queue.slice(index + 1))])
+  } else if (!on && unshuffled) {
+    // Back to the order before shuffling, for what's still to come; entries added since go last.
+    const order = new Map(unshuffled.map((k, i) => [k, i]))
+    const rest = queue.slice(index + 1).sort((a, b) => (order.get(a.key) ?? 1e9) - (order.get(b.key) ?? 1e9))
+    store.set(queueAtom, [...queue.slice(0, index + 1), ...rest])
+    unshuffled = null
   }
+}
+
+export function setAutoplay(on: boolean) {
+  if (isRemote()) return sendCommand({ kind: 'SetAutoplay', on })
+  store.set(autoplayAtom, on)
 }
 
 export function cycleRepeat() {
   const r = store.get(repeatAtom)
-  store.set(repeatAtom, r === 'off' ? 'all' : r === 'all' ? 'one' : 'off')
+  const to = r === 'off' ? 'all' : r === 'all' ? 'one' : 'off'
+  if (isRemote()) return sendCommand({ kind: 'SetRepeat', repeat: to === 'off' ? 'Off' : to === 'all' ? 'All' : 'One' })
+  store.set(repeatAtom, to)
 }
 
 /** Removes a queue entry; removing the playing one moves on to the next. */
 export function removeFromQueue(key: string) {
+  if (isRemote()) return sendCommand({ kind: 'Remove', itemIds: [key] })
   const queue = store.get(queueAtom)
   const at = queue.findIndex((i) => i.key === key)
   if (at < 0) return
@@ -174,12 +269,17 @@ export function moveInQueue(from: number, to: number) {
   const playing = queue[store.get(indexAtom)]
   const [moved] = queue.splice(from, 1)
   queue.splice(to, 0, moved)
+  if (isRemote()) return sendCommand({ kind: 'Move', itemId: moved.key, afterItemId: queue[to - 1]?.key ?? null })
   store.set(queueAtom, queue)
   store.set(indexAtom, queue.indexOf(playing))
 }
 
 /** Clear: everything but what's playing. */
 export function clearQueue() {
+  if (isRemote()) {
+    const keep = store.get(queueAtom)[store.get(indexAtom)]?.key
+    return sendCommand({ kind: 'Remove', itemIds: store.get(queueAtom).map((i) => i.key).filter((k) => k !== keep) })
+  }
   const current = store.get(queueAtom)[store.get(indexAtom)]
   store.set(queueAtom, current ? [current] : [])
   store.set(indexAtom, current ? 0 : -1)
@@ -187,6 +287,11 @@ export function clearQueue() {
 
 /** Returns the new entries' keys (for Undo). An empty queue just starts playing them. */
 export function addToQueue(tracks: Track[], playNext = false): string[] {
+  if (isRemote()) {
+    // The player makes the entries, so there are no keys to undo with here.
+    sendCommand({ kind: playNext ? 'PlayNext' : 'AddToQueue', trackIds: tracks.map((t) => t.id) })
+    return []
+  }
   const queue = store.get(queueAtom)
   const index = store.get(indexAtom)
   const items = tracks.map(item)
@@ -200,6 +305,8 @@ export function addToQueue(tracks: Track[], playNext = false): string[] {
 
 /** Sign out: stop and forget the queue, so the next user starts clean. */
 export function reset() {
+  localPlayer = false
+  unshuffled = null
   stop()
   store.set(queueAtom, [])
   store.set(indexAtom, -1)
@@ -210,6 +317,7 @@ export function reset() {
 
 /** Undo for Play next / Add to queue. */
 export function removeManyFromQueue(keys: string[]) {
+  if (isRemote()) return keys.length ? sendCommand({ kind: 'Remove', itemIds: keys }) : undefined
   for (const k of keys) removeFromQueue(k)
 }
 
@@ -246,12 +354,13 @@ async function streamLink(track: Track) {
   return u.pathname + u.search
 }
 
-async function load(autoplay: boolean) {
+/** Loads the current entry; `at` starts it part-way in (seconds), for Play on and Play here. */
+async function load(autoplay: boolean, at = 0) {
   const current = store.get(currentAtom)
   const token = ++loadToken
   detach()
   resetPlayed()
-  store.set(positionAtom, 0)
+  store.set(positionAtom, at)
   store.set(durationAtom, current?.track.durationInSeconds ?? 0)
   store.set(playerErrorAtom, null)
   store.set(cantPlayAtom, false)
@@ -277,7 +386,7 @@ async function load(autoplay: boolean) {
     // The server's playlists are EVENT playlists that grow while it remuxes or encodes. hls.js treats them as live
     // and would start at the live edge and chase it; Coral wants on-demand playback from the start.
     hls = new Hls({
-      enableWorker: true, lowLatencyMode: false, maxBufferLength: 60, startPosition: 0,
+      enableWorker: true, lowLatencyMode: false, maxBufferLength: 60, startPosition: at,
       liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 1e9,
     })
     hls.on(Hls.Events.ERROR, (_e, data) => {
@@ -291,6 +400,7 @@ async function load(autoplay: boolean) {
     hls.attachMedia(audio)
   } else if (nativeHls) {
     audio.src = src
+    if (at) audio.addEventListener('loadedmetadata', () => { audio.currentTime = at }, { once: true })
   } else {
     store.set(playerErrorAtom, 'This browser can’t play streams.')
     return
@@ -313,11 +423,12 @@ function cantPlay() {
 function onPlayError(e: unknown) {
   // Autoplay policies reject play() until the user has interacted; just show paused.
   console.info('[player] play() rejected', e)
+  if (e instanceof DOMException && e.name === 'NotAllowedError') onPlayRejected?.()
   store.set(pausedAtom, true)
   store.set(bufferingAtom, false)
 }
 
-async function loadMoreLikeThis(track: Track) {
+export async function loadMoreLikeThis(track: Track) {
   store.set(moreLikeThisAtom, [])
   store.set(moreLikeThisForAtom, null)
   try {
@@ -336,16 +447,16 @@ function continueWithAutoplay() {
   recs = recs.filter((t) => !queued.has(t.id)).slice(0, 10)
   if (!recs.length) return stop()
   const queue = store.get(queueAtom)
-  store.set(queueAtom, [...queue, ...recs.map(item)])
+  store.set(queueAtom, [...queue, ...recs.map((t) => item(t, true))])
   playIndex(queue.length)
 }
 
 function logPlay(track: Track) {
   if (logged === track.id) return
   logged = track.id
-  const ctx = store.get(contextAtom)
+  const playlistId = store.get(currentAtom)?.playlistId ?? undefined
   void api.POST('/api/history/plays', {
-    body: { trackId: track.id, playlistId: ctx?.kind === 'playlist' ? ctx.id : undefined },
+    body: { trackId: track.id, playlistId },
   }).catch((e: unknown) => console.info('[player] logPlay failed', e))
 }
 

@@ -1,0 +1,13 @@
+diff --git a/design/web/README.md b/design/web/README.md
+index cef37c1..83eee51 100644
+--- a/design/web/README.md
++++ b/design/web/README.md
+@@ -289,6 +289,8 @@ The user: "You may re-introduce the concept of remote control again." The contra
+   - Several per-track problems in a row collapse into one: "Some tracks couldn’t play on <device>".
+   - The music keeps playing where it was: the old device stops only once the new one has started.
+ - **This device (iOS R85):** rename lives on the W5 Sessions page, not in a Settings row. The "This browser" / "This computer" card's row gets a 32px "Rename" pill where other rows have Sign out. It opens the W5 dialog "Rename this browser" / "Rename this computer": the name field (prefilled, focused), the footnote "Your other devices show this name in Play on.", and Cancel / Save. Save calls `PATCH /api/devices/{id}`. An empty name restores the system default. Session rows show device names as Play on does (for example "iPhone 17 Pro", "saturn").
++- **Contrast on art (iOS eaa4825):** wherever the device pill sits over cover art, its glass fill is rgba(10,12,16,.82) in every state, so the accent text keeps 4.5:1 over bright covers. That's the narrow (<768) Now playing top bar on web. In the desktop player bar the pill sits on the bar's own surface, so it's unchanged. Accent pills (Play here, Save) always take the cover accent, never a fixed coral.
++- **Rename fails:** the dialog stays open and the footnote is replaced by "Couldn’t rename this browser. Try again." ("this computer" on desktop) in the error colour (#FF8A80 dark / #A3352E light).
+ - **Desktop hosting the server:** quitting it takes the server away. Remotes then show the W7 offline state (the Offline pill), not "went offline".
+ - **Remote-only devices** (`canPlay` false) are left out of the menu.
+ - **Device order in the menu:** this device first, then the active device, then the other online devices by `lastActiveAt`, newest first. Offline devices aren't listed.

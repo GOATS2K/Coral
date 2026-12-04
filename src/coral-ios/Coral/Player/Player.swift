@@ -537,13 +537,13 @@ final class Player {
             }
             guard !Task.isCancelled, self.seed == key else { return }
             let lists = seeds.compactMap { bySeed[$0.id] }
-            // R70: ranked as before; if the shared tracks run out before 90, carry on with the playing track's own
-            // recommendations (or the newest seed's), in rank order and without duplicates.
+            // R70 / BUG 36: the shared tracks first, then the rest of every seed's recommendations, ranked the same
+            // way (how many seeds have it, then summed rank), without duplicates, up to 90.
             var ranked = Track.shared(lists)
-            let own = bySeed[self.current?.track.id ?? ""] ?? bySeed[seeds.first?.id ?? ""] ?? []
             var ids = Set(ranked.map(\.id))
-            for t in own where ranked.count < Self.recommendationsMax && ids.insert(t.id).inserted { ranked.append(t) }
-            let merged = ranked.filter { !queued.contains($0.id) && (!self.played.contains($0.id) || $0.id == self.current?.track.id) }
+            for t in Track.ranked(lists) where ids.insert(t.id).inserted { ranked.append(t) }
+            let merged = Array(ranked.filter { !queued.contains($0.id) && (!self.played.contains($0.id) || $0.id == self.current?.track.id) }
+                .prefix(Self.recommendationsMax))
             console("More like this from \(seeds.count) tracks: \(lists.map(\.count)) → \(merged.count)")
             self.recommendations = merged
             self.recommendationsLoaded = true

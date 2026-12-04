@@ -17,9 +17,12 @@ struct NowPlayingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// R69MoreLikeThisTap: the compact bar's art slot, and a copy of a tapped recommendation's cover flying to it.
     @State private var barArt: CGRect = .zero
-    @State private var flight: Flight?
+    @State private var flight: CoverFlight.Request?
+    /// BUG 35: the bar keeps the old cover until the flying copy lands on it.
+    @State private var barHold: URL?
+    /// BUG 35: the tapped row stays put while the player changes track (its y in the player when tapped).
+    @State private var anchor: (id: String, y: CGFloat)?
     @AccessibilityFocusState private var similarFocus: String?
-    private struct Flight { let url: URL?; let from: CGRect; var landed = false }
     @State private var topH: CGFloat = 64
     @State private var scroll = ScrollPosition(edge: .top)
     @State private var menuOpen = false
@@ -60,11 +63,11 @@ struct NowPlayingView: View {
                     if old == .interacting, new != .interacting, offset.y < -60 { app.nowPlayingOpen = false }
                 }
                 if scrolled { compactHeader } else { topBar }
-                if let f = flight {
-                    let r = f.landed ? barArt : f.from
-                    Cover(url: f.url, radius: 8).frame(width: r.width, height: r.height)
-                        .position(x: r.midX, y: r.midY).allowsHitTesting(false).accessibilityHidden(true).zIndex(4)
-                }
+                // BUG 35: the flying cover is a Core Animation view, so the re-render the new track causes can't
+                // delay or shorten it.
+                CoverFlight(request: flight) { barHold = nil; flight = nil }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .allowsHitTesting(false).accessibilityHidden(true).zIndex(4)
                 if menuOpen {
                     MoreOptionsMenu(open: $menuOpen, onFindSimilar: { scrollToSimilar() },
                                     onEqualizer: { withAnimation(Theme.ease) { eqOpen = true } })
@@ -153,13 +156,24 @@ struct NowPlayingView: View {
     }
 
     private func playSimilar(_ t: Track, from rect: CGRect) {
-        if scrolled, !reduceMotion, rect != .zero, barArt != .zero {
-            flight = Flight(url: app.api?.url(app.artwork(t.album.id)?.small), from: rect)
-            DispatchQueue.main.async {
-                withAnimation(.timingCurve(0.32, 0.72, 0, 1, duration: 0.45)) { flight?.landed = true } completion: { flight = nil }
-            }
-        }
-        player.playRecommendation(t)
+        anchor = rect == .zero ? nil : (t.id, rect.minY)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if anchor?.id == t.id { anchor = nil } }
+        let url = app.api?.url(app.artwork(t.album.id)?.small)
+        guard scrolled, !reduceMotion, rect != .zero, barArt != .zero else { return player.playRecommendation(t) }
+        // An album without a cover flies its no-cover tile.
+        let img = url.flatMap { ImageStore.shared.cached($0) } ?? NoCoverArt.image
+        // The old cover stays in the bar until the copy lands on it (the copy's completion swaps it under it).
+        barHold = app.api?.url(player.current?.artwork?.small)
+        flight = CoverFlight.Request(image: img, from: rect, to: barArt)
+        // This pass only starts the flight; the new track (and the re-render it costs) comes on the next one.
+        DispatchQueue.main.async { player.playRecommendation(t) }
+    }
+
+    /// Keeps the tapped row where it was: if anything above it changes height, scroll by the same amount.
+    private func keepAnchored(_ id: String, _ r: CGRect) {
+        guard let a = anchor, a.id == id else { return }
+        let d = r.minY - a.y
+        if abs(d) > 0.5 { scroll.scrollTo(y: offset.y + d) }
     }
 
     private var compactHeader: some View {
@@ -176,10 +190,9 @@ struct NowPlayingView: View {
                 .buttonStyle(IconButtonStyle()).accessibilityLabel("Close player")
                 Button { withAnimation(Theme.ease) { scroll.scrollTo(edge: .top) } } label: {
                     HStack(spacing: 10) {
-                        Cover(url: app.api?.url(item?.artwork?.small), radius: 8).frame(width: 40, height: 40)
-                            // The old art fades out under the flying cover, which lands as the new one.
-                            .opacity(flight == nil ? 1 : 0)
-                            .animation(.easeOut(duration: 0.15), value: flight == nil)
+                        // BUG 35: the old cover stays until the flying copy has landed on it; never a blank slot.
+                        Cover(url: barHold ?? app.api?.url(item?.artwork?.small), radius: 8, crossfade: reduceMotion ? 0.2 : nil)
+                            .frame(width: 40, height: 40)
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("np")) } action: { barArt = $0 }
                         // R69: the old title and artist go up 6pt and out (150 ms); the new come up from 6pt (220 ms, +120 ms).
                         ZStack(alignment: .leading) {
@@ -346,7 +359,8 @@ struct NowPlayingView: View {
                     .font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary).padding(.top, 12)
             } else {
                 ForEach(similar) { t in
-                    SimilarRow(track: t, playing: autoplaying && player.current?.track.id == t.id) { playSimilar(t, from: $0) }
+                    SimilarRow(track: t, playing: autoplaying && player.current?.track.id == t.id,
+                               moved: { r in keepAnchored(t.id, r) }) { playSimilar(t, from: $0) }
                         .accessibilityFocused($similarFocus, equals: t.id)
                 }
                 if player.canShowMore {
@@ -504,6 +518,8 @@ private struct SimilarRow: View {
     @Environment(Accent.self) private var accent
     let track: Track
     var playing = false
+    /// Reports where the row's cover is, so the player can keep a tapped row still (BUG 35).
+    var moved: (CGRect) -> Void = { _ in }
     /// Gets the cover's frame in the player, for R69's flight.
     let action: (CGRect) -> Void
     @Environment(Player.self) private var player
@@ -516,7 +532,7 @@ private struct SimilarRow: View {
             HStack(spacing: 12) {
                 // Tracks from the API carry no album artwork (SimpleTrackAlbumDto); take it from the library, like QueueRow.
                 Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 8).frame(width: 48, height: 48)
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("np")) } action: { coverRect = $0 }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("np")) } action: { coverRect = $0; moved($0) }
                     .overlay { if playing { ArtPlayingBars(radius: 8).transition(.opacity) } }
                 VStack(alignment: .leading, spacing: 0) {
                     // R56Autoplaying: the autoplayed track that's playing, in the accent like the other lists.
@@ -534,6 +550,8 @@ private struct SimilarRow: View {
         }
         .buttonStyle(RowStyle())
         .accessibilityAddTraits(playing ? .isSelected : [])
+        // Finding 34: "<title>, <artist>, Playing", like the playing Up next row.
+        .accessibilityLabel("\(track.title), \(track.artistLine)\(playing ? ", Playing" : "")")
         .accessibilityIdentifier("similar-row")
             // R34TrackMenu on a recommendation: Play next and Add to queue move it into the queue.
             Menu {

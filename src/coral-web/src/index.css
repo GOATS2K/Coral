@@ -341,7 +341,7 @@ i.split .yr { flex: none; white-space: pre; }
 /* iOS R84: on the cover, the pill is 44px glass like the round buttons, the name in accent. */
 /* Over cover art the fill is .82 in every state, so the accent name keeps 4.5:1 on bright covers (iOS eaa4825, README f6ca339). */
 .npp-buttons .playon-pill { height: 44px; padding: 0 16px 0 14px; border-radius: 22px; font-size: 15px; background: rgba(10, 12, 16, .82); color: var(--accent-text-art); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
-.npp-buttons .ib { color: #F4F6F8; background: rgba(10, 12, 16, .32); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.npp-buttons .ib { color: #F4F6F8; background: rgba(10, 12, 16, .55); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
 .npp-body { position: relative; max-width: 640px; margin: 0 auto; padding: 24px 16px 0; }
 .npp-title { display: flex; align-items: flex-start; gap: 8px; }
 .npp-title h1 { font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -.02em; overflow-wrap: anywhere; }

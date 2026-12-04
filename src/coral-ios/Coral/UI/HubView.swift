@@ -53,7 +53,8 @@ struct HubView: View {
                 case .playlists: PlaylistsControls()
                 default: EmptyView()
                 }
-                avatar.padding(.trailing, -8)
+                // R19PlaylistsEdit: only Done while editing.
+                if !(s == .playlists && app.playlistsEditing) { avatar.padding(.trailing, -8) }
             }
             .frame(height: 44)
             Text(s.title).font(.largeTitle.weight(.bold)).tracking(-0.7).frame(height: 41)

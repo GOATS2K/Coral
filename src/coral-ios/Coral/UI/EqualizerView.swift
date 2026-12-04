@@ -55,7 +55,7 @@ struct EqualizerPage: View {
                 .background(Circle().fill(EqColor.tile))
                 .overlay(Circle().strokeBorder(EqColor.tileRing))
             VStack(alignment: .leading, spacing: 0) {
-                Text(c.name).font(.headline).lineLimit(1)
+                Text(c.name).font(.headline).lineLimit(2)
                 if device == player.equalizer.current {
                     Text(c.kind == .headphones ? "Playing through these now" : "Playing through this now")
                         .font(.footnote).foregroundStyle(EqColor.secondary(accent))
@@ -261,6 +261,7 @@ private struct EqGraph: View {
                     .frame(width: on ? 18 : 13, height: on ? 18 : 13)
                     .position(p)
                 Text(EqualizerPage.freq(Equalizer.bands[i])).font(.footnote.weight(on ? .semibold : .regular)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                    .frame(width: 30)
                     .foregroundStyle(on ? Theme.fg : accent.secondary)
                     .position(x: p.x, y: top + plot + 23)
             }

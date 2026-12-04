@@ -46,7 +46,7 @@ struct SleeveHead: View {
     var body: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.title.weight(.semibold)).tracking(-0.5).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(.title.weight(.bold)).tracking(-0.5).fixedSize(horizontal: false, vertical: true)
                 if let onBy {
                     Button(action: onBy) { Text(by).font(.callout).foregroundStyle(Theme.dim).multilineTextAlignment(.leading) }.buttonStyle(.plain)
                 } else {

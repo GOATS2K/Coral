@@ -83,7 +83,7 @@ struct DownloadSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(title).font(.title3.weight(.semibold)).lineLimit(1).padding(.horizontal, 20)
+            Text(title).font(.title3.weight(.bold)).lineLimit(1).padding(.horizontal, 20)
                 .accessibilityAddTraits(.isHeader)
             Text([tracks.map { plural($0.count, "track") }, DownloadFormat.freeBytes.map { "\(byteSize($0)) free" }].compactMap { $0 }.joined(separator: " · "))
                 .font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 4)
@@ -418,12 +418,15 @@ struct DownloadsPage: View {
     private func doneRow(_ i: Downloads.Item, last: Bool) -> some View {
         HStack(spacing: 12) {
             art(i)
+            let size = Text(byteSize(app.downloads.size(i))).font(.subheadline).monospacedDigit().foregroundStyle(SettingsColor.value)
             VStack(alignment: .leading, spacing: 1) {
-                Text(i.title).font(.body).lineLimit(1)
+                Text(i.title).font(.body).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                 Text("\(i.kind) · \(plural(i.entries.count, "track"))").font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
+                // Larger Text: the size drops below the title instead of squeezing it.
+                if typeSize.isAccessibilitySize { size }
             }
             Spacer(minLength: 8)
-            Text(byteSize(app.downloads.size(i))).font(.subheadline).monospacedDigit().foregroundStyle(SettingsColor.value)
+            if !typeSize.isAccessibilitySize { size }
         }
         .padding(.leading, 16).padding(.trailing, 16).padding(.vertical, 6).frame(minHeight: 64)
         .background(SettingsColor.cardOpaque)

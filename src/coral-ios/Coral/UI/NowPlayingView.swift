@@ -178,7 +178,7 @@ struct NowPlayingView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(item?.track.title ?? "").font(.title.weight(.semibold)).tracking(-0.52)
+                    Text(item?.track.title ?? "").font(.title.weight(.bold)).tracking(-0.52)
                         .accessibilityIdentifier("np-title")
                     Text(item?.track.artistLine ?? "").font(.callout).foregroundStyle(accent.secondary)
                 }

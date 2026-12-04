@@ -1,0 +1,78 @@
+using Coral.Desktop.Api;
+using Coral.Desktop.Playback;
+using Coral.Desktop.Services;
+using Coral.Desktop.ViewModels;
+using NSubstitute;
+
+namespace Coral.Desktop.Tests;
+
+/// <summary>The 2026-12-04 rulings from the iOS bug report (design/web/README.md).</summary>
+public class RulingsTests
+{
+    private readonly Player _player;
+    private readonly ShellViewModel _shell;
+    private readonly ICoralApi _api = Make.Api();
+
+    public RulingsTests()
+    {
+        _player = new Player(new FakeEngine(), () => _shell?.Api) { Autoplay = false };
+        _shell = new ShellViewModel(_player, new SessionStore(Path.Combine(Path.GetTempPath(), "coral-rulings-tests", Guid.NewGuid().ToString("N"))), null)
+        {
+            Api = _api,
+        };
+    }
+
+    private static SimpleAlbumDto Album(int year, AlbumType? type = null) => new()
+    {
+        Id = Guid.NewGuid(), Name = "Collection", ReleaseYear = year, Type = type, CreatedAt = DateTimeOffset.Now, Favorited = false,
+        Artists = [new SimpleArtistDto { Id = Guid.NewGuid(), Name = "Satl", Favorited = false }],
+    };
+
+    [Fact]
+    public void AlbumCardsShowArtistAndYear()
+    {
+        var card = _shell.AlbumCard(Album(2024));
+        Assert.Equal("Satl", card.Subtitle);
+        Assert.Equal(" · 2024", card.Year);
+    }
+
+    [Fact]
+    public void AlbumCardsWithoutAYearShowTheArtistOnly() => Assert.False(_shell.AlbumCard(Album(0)).HasYear);
+
+    [Fact]
+    public void AGivenSubtitleKeepsItsOwnYear() => Assert.Null(_shell.AlbumCard(Album(2024), "Album · 2024").Year);
+
+    [Fact]
+    public void CompilationsReadVariousArtistsTitleCased() =>
+        Assert.Equal("Various Artists", Album(2024, AlbumType.Compilation).ArtistLine());
+
+    [Fact]
+    public async Task AnUntaggedTrackShowsNoNumber()
+    {
+        var id = Guid.NewGuid();
+        _api.Album(id, Arg.Any<CancellationToken>()).Returns(new AlbumDto
+        {
+            Id = id, Name = "A", ReleaseYear = 2024, CreatedAt = DateTimeOffset.Now, Favorited = false, Genres = [],
+            Artists = [], // no More by section to stub
+            Tracks = [Make.Track("Untagged", id) with { TrackNumber = 0 }, Make.Track("Two", id) with { TrackNumber = 2 }],
+        });
+        var page = new AlbumPageViewModel(_shell, id);
+        await page.EnsureLoaded();
+        Assert.Equal(["", "2"], page.Tracks.Select(t => t.Number));
+    }
+
+    [Fact]
+    public void AlbumsPlayInDiscThenTrackOrderWithUntaggedTracksAtTheirIndex()
+    {
+        var id = Guid.NewGuid();
+        IReadOnlyList<SimpleTrackDto> tracks =
+        [
+            Make.Track("d2t1", id) with { DiscNumber = 2, TrackNumber = 1 },
+            Make.Track("d1t3", id) with { DiscNumber = 1, TrackNumber = 3 },
+            Make.Track("d1-untagged", id) with { DiscNumber = 1, TrackNumber = 0 },
+            Make.Track("d1t1", id) with { DiscNumber = 1, TrackNumber = 1 },
+        ];
+        // The untagged track is 3rd in the album, so it sorts as number 3, after the tagged 3.
+        Assert.Equal(["d1t1", "d1t3", "d1-untagged", "d2t1"], tracks.AlbumOrder().Select(t => t.Title));
+    }
+}

@@ -25,12 +25,12 @@ public static class ModelExtensions
         return ArtistLine((main.Count > 0 ? main : artists).Select(a => a.Name));
     }
 
-    /// <summary>Compilations read "Various artists"; otherwise the album's artists.</summary>
+    /// <summary>Compilations read "Various Artists"; otherwise the album's artists.</summary>
     public static string ArtistLine(this SimpleAlbumDto a) =>
-        a.Type == AlbumType.Compilation ? "Various artists" : ArtistLine(a.Artists.Select(x => x.Name));
+        a.Type == AlbumType.Compilation ? "Various Artists" : ArtistLine(a.Artists.Select(x => x.Name));
 
     public static string ArtistLine(this AlbumDto a) =>
-        a.Type == AlbumType.Compilation ? "Various artists" : ArtistLine(a.Artists.Select(x => x.Name));
+        a.Type == AlbumType.Compilation ? "Various Artists" : ArtistLine(a.Artists.Select(x => x.Name));
 
     public static SimpleAlbumDto Simple(this AlbumDto a) => new()
     {
@@ -110,4 +110,16 @@ public static class Recommend
     }
 
     private sealed record TrackStat(SimpleTrackDto Track, int Count, int Rank);
+
+    /// <summary>
+    /// Album order (2026-12-04 ruling): disc, then track number; an untagged track (0) uses its index in the album.
+    /// Queues built from an album use the same order.
+    /// </summary>
+    public static IReadOnlyList<SimpleTrackDto> AlbumOrder(this IEnumerable<SimpleTrackDto> tracks) =>
+        tracks.Select((track, index) => new { track, index })
+            .OrderBy(x => x.track.DiscNumber)
+            .ThenBy(x => x.track.TrackNumber > 0 ? x.track.TrackNumber : x.index + 1)
+            .ThenBy(x => x.index)
+            .Select(x => x.track)
+            .ToList();
 }

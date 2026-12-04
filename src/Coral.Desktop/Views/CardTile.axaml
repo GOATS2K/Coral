@@ -19,7 +19,11 @@
         </Panel>
       </c:Square>
       <TextBlock Classes="t15 b" Text="{Binding Title}" Margin="0,10,0,0" />
-      <TextBlock Classes="t13 pageDim" Text="{Binding Subtitle}" />
+      <!-- Year docks first so the artist gets what's left and trims; Left keeps the year beside the artist. -->
+      <DockPanel HorizontalAlignment="Left">
+        <TextBlock DockPanel.Dock="Right" Classes="t13 pageDim" Text="{Binding Year}" IsVisible="{Binding HasYear}" TextTrimming="None" />
+        <TextBlock Classes="t13 pageDim" Text="{Binding Subtitle}" />
+      </DockPanel>
     </StackPanel>
   </Button>
 </UserControl>

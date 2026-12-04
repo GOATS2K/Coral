@@ -213,7 +213,7 @@ public sealed partial class ShellViewModel
     });
 
     internal static IReadOnlyList<SimpleTrackDto> SortedAlbumTracks(AlbumDto a) =>
-        a.Tracks.OrderBy(t => t.DiscNumber).ThenBy(t => t.TrackNumber).ToList();
+        a.Tracks.AlbumOrder();
 
     private async Task AddToPlaylist(Guid playlistId, string name, Func<Task<IReadOnlyList<SimpleTrackDto>>> tracks) => await Guarded(async () =>
     {

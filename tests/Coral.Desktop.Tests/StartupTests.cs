@@ -7,24 +7,77 @@ namespace Coral.Desktop.Tests;
 public class StartupTests
 {
     [Fact]
-    public void WithoutLibmpvTheAppStartsWithNoAudioAndLogsWhy()
+    public void WithoutLibmpvTheAppStartsWithNoAudioAndSaysWhy()
     {
-        var dir = Directory.CreateTempSubdirectory("coral-crashlog");
-        var before = CrashLog.Path;
-        CrashLog.Path = Path.Combine(dir.FullName, "crash.log");
+        var before = Console.Error;
+        var err = new StringWriter();
+        Console.SetError(err);
         try
         {
             var engine = App.CreateEngine(() => throw new DllNotFoundException("libmpv wasn’t found."));
             Assert.IsType<NoAudioEngine>(engine);
             engine.Replace(new Uri("https://example.invalid/a.flac")); // plays nothing, throws nothing
             engine.Dispose();
-            var log = File.ReadAllText(CrashLog.Path);
-            Assert.Contains("audio engine unavailable", log);
-            Assert.Contains("libmpv wasn’t found.", log);
+            Assert.Contains("audio engine unavailable", err.ToString());
+            Assert.Contains("libmpv wasn’t found.", err.ToString());
         }
         finally
         {
-            CrashLog.Path = before;
+            Console.SetError(before);
+        }
+    }
+
+    [Fact]
+    public void StderrGoesToTheLogFileTimestampedFromManyThreads()
+    {
+        var dir = Directory.CreateTempSubdirectory("coral-log");
+        var echo = new StringWriter();
+        try
+        {
+            using (var log = LogFile.Open(dir.FullName, echo: echo))
+            {
+                Parallel.For(0, 200, i => log.Writer.WriteLine($"[Coral] line {i}"));
+                log.Writer.Write("[Coral] in ");
+                log.Writer.WriteLine("two parts");
+                log.Flush(TimeSpan.FromSeconds(5));
+            }
+            var lines = File.ReadAllLines(Path.Combine(dir.FullName, "coral-desktop.log"));
+            Assert.Equal(201, lines.Length);
+            Assert.All(lines, l => Assert.Matches(@"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} [+-]\d\d:\d\d \[Coral\] ", l));
+            Assert.Equal(200, lines.Count(l => l.Contains("[Coral] line ")));
+            Assert.EndsWith("[Coral] in two parts", lines[^1]);
+            Assert.Contains("[Coral] line 199", echo.ToString()); // still on stderr
+        }
+        finally
+        {
+            dir.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void PastItsCapTheLogStartsOverKeepingOnePreviousFile()
+    {
+        var dir = Directory.CreateTempSubdirectory("coral-log");
+        try
+        {
+            using (var log = LogFile.Open(dir.FullName, maxBytes: 4096, echo: TextWriter.Null))
+            {
+                for (var i = 0; i < 300; i++)
+                {
+                    log.Writer.WriteLine($"[Coral] line {i} {new string('x', 40)}");
+                    log.Flush(TimeSpan.FromSeconds(5));
+                }
+            }
+            var current = new FileInfo(Path.Combine(dir.FullName, "coral-desktop.log"));
+            var previous = new FileInfo(Path.Combine(dir.FullName, "coral-desktop.1.log"));
+            Assert.True(previous.Exists);
+            Assert.InRange(current.Length, 1, 4096 + 200);
+            Assert.InRange(previous.Length, 4096, 4096 + 200);
+            Assert.Contains("[Coral] line 299", File.ReadAllText(current.FullName));
+            Assert.Equal(2, dir.GetFiles().Length);
+        }
+        finally
+        {
             dir.Delete(true);
         }
     }

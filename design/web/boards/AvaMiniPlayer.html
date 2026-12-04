@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coral mini player</title>
+
+</head>
+<body>
+<x-dc>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}a:hover{text-decoration:underline}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+.num{font-variant-numeric:tabular-nums}
+.ib{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none}
+.pill{height:40px;padding:0 18px 0 14px;border-radius:20px;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;flex:none}
+.h2{display:flex;align-items:baseline;justify-content:space-between;margin:0 0 16px}
+.h2 h2{margin:0;font-size:22px;line-height:28px;font-weight:700;letter-spacing:-.01em}
+.h2 a{font-size:15px;font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:24px}
+.card b{display:block;margin-top:10px;font-size:15px;line-height:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card i{display:block;font-style:normal;font-size:13px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr{display:flex;align-items:center;gap:16px;height:52px;padding:0 12px;border-radius:8px;box-sizing:border-box}
+.tr .t{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}
+.tr .t b{font-size:15px;line-height:20px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr .t i{font-style:normal;font-size:13px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav{display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:10px;font-size:15px;font-weight:600}
+.pl{display:flex;align-items:center;gap:12px;height:44px;padding:0 12px;border-radius:10px;font-size:14px}
+.pl span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dots{position:absolute;inset:0;background-size:20px 20px;background-position:0 0,10px 10px;pointer-events:none}
+</style>
+
+<div style="--edge:rgba(255,255,255,.12);position:relative;overflow:hidden;width:400px;height:520px;background:#000;color:#EEF2F6;font-family:'Inter',system-ui,sans-serif;font-size:15px">
+<img src="../art/21d8ed79.jpg" alt="" aria-hidden="true" style="position:absolute;inset:0;width:400px;height:520px;object-fit:cover;filter:blur(24px) brightness(0.7) saturate(1.2);transform:scale(1.1)"><div role="application" aria-label="Coral" style="--edge:rgba(255,255,255,.12);position:absolute;left:40px;top:40px;width:320px;height:440px;overflow:hidden;border-radius:12px;background:#0F1318;box-shadow:0 0 0 .5px rgba(255,255,255,.14),0 30px 80px rgba(0,0,0,.45)"><div aria-hidden="true" style="position:absolute;left:0;top:0;width:0px;height:1px;overflow:hidden"><img src="../art/21d8ed79.jpg" alt="" style="position:absolute;left:-40px;top:-40px;width:400px;height:520px;object-fit:cover;filter:blur(60px) saturate(1.7)"><div style="position:absolute;inset:0;background:rgba(22,26,32,.66)"></div></div><div aria-hidden="true" style="position:absolute;inset:0;background:linear-gradient(180deg,hsl(352 40% 35.0%) 0,hsl(350 36% 30.0%) 198px,hsl(346 30% 19.0%) 308px,#0F1318 440px)"></div>
+<img src="../art/ad7b01c6.jpg" alt="Cover of A Little While Longer" style="position:absolute;left:0;top:0;width:320px;height:320px;object-fit:cover;display:block">
+<div aria-hidden="true" style="position:absolute;left:0;top:0;width:320px;height:72px;background:linear-gradient(180deg,rgba(8,10,14,.45),rgba(8,10,14,0))"></div>
+<button class="ib" aria-label="Back to the full window" style="position:absolute;right:12px;top:10px;width:32px;height:32px;color:#F4F6F8;background:rgba(10,12,16,.32);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/></svg></button>
+<div style="position:absolute;left:0;top:320px;width:320px;bottom:0;box-sizing:border-box;padding:12px 16px 0;background:rgba(15,19,24,.14)">
+<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;min-width:0;display:flex;flex-direction:column"><b style="font-size:15px;line-height:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Lil Souljah (feat. Slay)</b><span style="font-size:13px;line-height:18px;color:hsl(5 16% 82%)">Lenzman</span></div>
+<button class="ib" aria-label="Add to favourites" style="width:32px;height:32px;color:#EEF2F6"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></button></div>
+<div role="slider" aria-label="Seek" aria-valuetext="1:11 of 4:14" style="height:4px;border-radius:2px;margin:10px 0 0;background:rgba(255,255,255,.16)"><div style="width:28.0%;height:100%;border-radius:2px;background:hsl(352 85% 66%)"></div></div>
+<div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px">
+<button class="ib" aria-label="Shuffle" style="color:hsl(5 16% 82%)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3c5 0 6 10 11 10h4M3 17h3c2 0 3.2-1.6 4.2-3.4M13.8 9.4C14.8 7.6 16 7 18 7h3"/><path d="M18 4l3 3-3 3M18 14l3 3-3 3"/></svg></button><button class="ib" aria-label="Previous track"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5.5 5.5a1 1 0 0 1 2 0v13a1 1 0 0 1-2 0zM19.3 5.6a1 1 0 0 1 1.5.9v11a1 1 0 0 1-1.5.9l-9.2-5.5a1 1 0 0 1 0-1.8z"/></svg></button>
+<button aria-label="Pause" style="width:40px;height:40px;border-radius:50%;background:hsl(352 85% 66%);color:#10141A;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4.5" width="4" height="15" rx="1.3"/><rect x="14" y="4.5" width="4" height="15" rx="1.3"/></svg></button>
+<button class="ib" aria-label="Next track"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.5 5.5a1 1 0 0 0-2 0v13a1 1 0 0 0 2 0zM4.7 5.6a1 1 0 0 0-1.5.9v11a1 1 0 0 0 1.5.9l9.2-5.5a1 1 0 0 0 0-1.8z"/></svg></button><button class="ib" aria-label="Repeat" style="color:hsl(5 16% 82%)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3"/></svg></button></div></div><div aria-hidden="true" style="position:absolute;left:20px;top:20px;display:flex;gap:8px;z-index:6"><span style="width:12px;height:12px;border-radius:50%;background:#FF5F57;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2)"></span><span style="width:12px;height:12px;border-radius:50%;background:#FEBC2E;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2)"></span><span style="width:12px;height:12px;border-radius:50%;background:#28C840;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2)"></span></div></div>
+</div>
+</x-dc>
+
+</body>
+</html>

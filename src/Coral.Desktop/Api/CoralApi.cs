@@ -39,6 +39,15 @@ public interface ICoralApi
     Task<PlayedTrackDtoPaginatedQuery> MostPlayedArtistTracks(Guid id, int limit, CancellationToken ct = default);
     Task<IReadOnlyList<PlaylistSummaryDto>> Playlists(CancellationToken ct = default);
     Task<FavoritesSummaryDto> FavoritesSummary(CancellationToken ct = default);
+    Task<PlaylistDto> Playlist(Guid id, CancellationToken ct = default);
+    Task<PlaylistDto> FavoriteTracks(CancellationToken ct = default);
+    Task<IReadOnlyList<SimpleAlbumDto>> FavoriteAlbums(CancellationToken ct = default);
+    Task<IReadOnlyList<SimpleArtistDto>> FavoriteArtists(CancellationToken ct = default);
+    /// <summary>Every album at once (the Albums page sorts on the client, like iOS).</summary>
+    Task<IReadOnlyList<SimpleAlbumDto>> AllAlbums(CancellationToken ct = default);
+    Task<SimpleArtistDtoPaginatedQuery> Artists(int limit, int offset, CancellationToken ct = default);
+    /// <summary>Every track at once (the Tracks page filters and sorts on the client).</summary>
+    Task<IReadOnlyList<TrackDto>> AllTracks(CancellationToken ct = default);
     Task<SearchResult> Search(string query, SearchType type, int limit, CancellationToken ct = default);
     Task<IReadOnlyList<SimpleTrackDto>> RecommendationsForTrack(Guid id, CancellationToken ct = default);
     Task<StreamDto> Stream(Guid trackId, string delivery, string quality, CancellationToken ct = default);
@@ -165,6 +174,24 @@ public sealed class CoralApi : ICoralApi
 
     public Task<FavoritesSummaryDto> FavoritesSummary(CancellationToken ct = default) =>
         Get<FavoritesSummaryDto>("api/favorites/summary", ct);
+
+    public Task<PlaylistDto> Playlist(Guid id, CancellationToken ct = default) => Get<PlaylistDto>($"api/playlists/{id}", ct);
+
+    public Task<PlaylistDto> FavoriteTracks(CancellationToken ct = default) => Get<PlaylistDto>("api/favorites/tracks", ct);
+
+    public Task<IReadOnlyList<SimpleAlbumDto>> FavoriteAlbums(CancellationToken ct = default) =>
+        Get<IReadOnlyList<SimpleAlbumDto>>("api/favorites/albums", ct);
+
+    public Task<IReadOnlyList<SimpleArtistDto>> FavoriteArtists(CancellationToken ct = default) =>
+        Get<IReadOnlyList<SimpleArtistDto>>("api/favorites/artists", ct);
+
+    public Task<IReadOnlyList<SimpleAlbumDto>> AllAlbums(CancellationToken ct = default) =>
+        Get<IReadOnlyList<SimpleAlbumDto>>("api/albums/all", ct);
+
+    public Task<SimpleArtistDtoPaginatedQuery> Artists(int limit, int offset, CancellationToken ct = default) =>
+        Get<SimpleArtistDtoPaginatedQuery>($"api/artists?limit={limit}&offset={offset}", ct);
+
+    public Task<IReadOnlyList<TrackDto>> AllTracks(CancellationToken ct = default) => Get<IReadOnlyList<TrackDto>>("api/tracks", ct);
 
     public async Task<SearchResult> Search(string query, SearchType type, int limit, CancellationToken ct = default) =>
         (await Get<SearchResultPaginatedCustomData>($"api/search?query={Uri.EscapeDataString(query)}&type={type}&limit={limit}", ct)).Data;

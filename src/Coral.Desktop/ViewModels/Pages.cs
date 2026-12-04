@@ -7,12 +7,16 @@ using Coral.Desktop.Playback;
 namespace Coral.Desktop.ViewModels;
 
 /// <summary>A titled card row ("Recently added", "Releases"...), hidden when empty.</summary>
-public sealed class CardSection(string title, IReadOnlyList<CardViewModel> cards, string? seeAll = null)
+public sealed partial class CardSection(string title, IReadOnlyList<CardViewModel> cards, string? seeAll = null, Action? openAll = null)
 {
     public string Title { get; } = title;
     public IReadOnlyList<CardViewModel> Cards { get; } = cards;
     public string? SeeAll { get; } = seeAll;
-    public bool HasSeeAll => SeeAll is not null;
+    /// <summary>"See all" shows only where there's a page to go to.</summary>
+    public bool HasSeeAll => SeeAll is not null && openAll is not null;
+
+    [RelayCommand]
+    private void OpenAll() => openAll?.Invoke();
 }
 
 // MARK: Home
@@ -31,13 +35,14 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
         var playlists = Api.Playlists();
         await Task.WhenAll(recent, most, forYou, playlists);
         var recentAlbums = recent.Result;
-        Add("Recently added", recentAlbums.Take(6).Select(a => Shell.AlbumCard(a)), "See all");
-        Add("Most played", most.Result.Take(6).Select(a => Shell.AlbumCard(a)), "See all");
+        Add("Recently added", recentAlbums.Take(6).Select(a => Shell.AlbumCard(a)), "See all", () => Shell.GoAlbumsCommand.Execute(null));
+        Add("Most played", most.Result.Take(6).Select(a => Shell.AlbumCard(a)));
         var newToYou = forYou.Result.Select(r => r.Album).Where(a => recentAlbums.All(x => x.Id != a.Id)).Take(6).ToList();
         if (newToYou.Count == 0) newToYou = await Unplayed(recentAlbums);
         Add("New to you", newToYou.Select(a => Shell.AlbumCard(a)));
         Add("Playlists", playlists.Result.Take(6).Select(p =>
-            new CardViewModel(p.Name, ModelExtensions.Count(p.TrackCount, "track"), null, Shell.Mosaic(p.Artworks), () => { })), "See all");
+            new CardViewModel(p.Name, ModelExtensions.Count(p.TrackCount, "track"), null, Shell.Mosaic(p.Artworks), () => Shell.OpenPlaylist(p.Id, p.Name))),
+            "See all", () => Shell.GoPlaylistsCommand.Execute(null));
     }
 
     /// <summary>Like iOS: a fresh handful of albums with covers, beyond the ones in Recently added.</summary>
@@ -48,10 +53,10 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
             .OrderBy(_ => Random.Shared.Next()).Take(6).ToList();
     }
 
-    private void Add(string title, IEnumerable<CardViewModel> cards, string? seeAll = null)
+    private void Add(string title, IEnumerable<CardViewModel> cards, string? seeAll = null, Action? openAll = null)
     {
         var list = cards.ToList();
-        if (list.Count > 0) Sections.Add(new CardSection(title, list, seeAll));
+        if (list.Count > 0) Sections.Add(new CardSection(title, list, seeAll, openAll));
     }
 }
 
@@ -129,7 +134,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
             var a = await Api.Artist(artist.Id);
             var others = a.Releases.Where(r => r.Id != album.Id).OrderByDescending(r => r.ReleaseYear).Take(4)
                 .Select(r => Shell.AlbumCard(r, r.TypeAndYear())).ToList();
-            if (others.Count > 0) Sections.Add(new CardSection($"More by {artist.Name}", others, "See discography"));
+            if (others.Count > 0) Sections.Add(new CardSection($"More by {artist.Name}", others, "See discography", () => Shell.OpenDiscography(artist.Id, artist.Name)));
         }
         catch (CoralApiException e)
         {
@@ -216,7 +221,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
         Name = artist.Name;
         Favorited = artist.Favorited;
         var releases = artist.Releases.OrderByDescending(r => r.ReleaseYear).Take(6).Select(r => Shell.AlbumCard(r, r.TypeAndYear())).ToList();
-        if (releases.Count > 0) Releases.Add(new CardSection("Releases", releases, "See discography"));
+        if (releases.Count > 0) Releases.Add(new CardSection("Releases", releases, "See discography", () => Shell.OpenDiscography(Id, Name)));
         var appears = artist.FeaturedIn.Concat(artist.RemixerIn).Concat(artist.InCompilation)
             .DistinctBy(a => a.Id).Take(6).Select(a => Shell.AlbumCard(a)).ToList();
         if (appears.Count > 0) AppearsOn.Add(new CardSection("Appears on", appears));
@@ -276,7 +281,16 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
 
 // MARK: Playlists
 
-public sealed record LibraryCard(string Title, string? Detail, string Icon, bool Accent);
+public sealed partial class LibraryCard(string title, string? detail, string icon, bool accent, Action open)
+{
+    public string Title { get; } = title;
+    public string? Detail { get; } = detail;
+    public string Icon { get; } = icon;
+    public bool Accent { get; } = accent;
+
+    [RelayCommand]
+    private void Open() => open();
+}
 
 /// <summary>W1 Playlists: Favourites / Recently played / Tracks cards, then Your playlists.</summary>
 public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageViewModel(shell)
@@ -295,14 +309,17 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
         var s = summary.Result;
         Library.Add(new LibraryCard("Favourites",
             $"{ModelExtensions.Count(s.Tracks, "track")} · {ModelExtensions.Count(s.Albums, "album")} · {ModelExtensions.Count(s.Artists, "artist")}",
-            Theme.Icons.Heart, true));
-        Library.Add(new LibraryCard("Recently played", null, Theme.Icons.Clock, false));
+            Theme.Icons.Heart, true, () => Shell.GoFavouritesCommand.Execute(null)));
+        Library.Add(new LibraryCard("Recently played", null, Theme.Icons.Clock, false, () => Shell.GoRecentlyPlayedCommand.Execute(null)));
         int? total = null;
         try { total = (await tracks).TotalTracks; }
         catch (CoralApiException) { }
-        Library.Add(new LibraryCard("Tracks", total is { } n ? ModelExtensions.Count(n, "track") : null, Theme.Icons.Note, false));
+        Library.Add(new LibraryCard("Tracks", total is { } n ? ModelExtensions.Count(n, "track") : null, Theme.Icons.Note, false, () => Shell.GoTracksCommand.Execute(null)));
         foreach (var p in playlists.Result)
-            Playlists.Add(new CardViewModel(p.Name, ModelExtensions.Count(p.TrackCount, "track"), null, Shell.Mosaic(p.Artworks), () => { }));
+        {
+            var playlist = p;
+            Playlists.Add(new CardViewModel(p.Name, ModelExtensions.Count(p.TrackCount, "track"), null, Shell.Mosaic(p.Artworks), () => Shell.OpenPlaylist(playlist.Id, playlist.Name)));
+        }
     }
 }
 

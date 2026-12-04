@@ -55,7 +55,8 @@ struct OfflineInfo: View {
             Text("Your downloads still play. Everything else comes back when the server does.")
                 .font(.subheadline).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
-                Button { close(); app.accountOpen = true } label: { pill("Downloads") }
+                // Bug 5: Downloads opens the downloads page itself, not the top of Settings.
+                Button { close(); app.settingsOpensDownloads = true; app.accountOpen = true } label: { pill("Downloads") }
                 Button {
                     trying = true
                     Task { await app.checkServer(); trying = false; if !app.offline { close() } }

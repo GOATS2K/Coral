@@ -15,11 +15,13 @@ struct QueueItem: Identifiable, Hashable {
 
 /// R68: the album or playlist page the queue was started from. On that page Play becomes Pause.
 struct PlaybackContext: Equatable {
-    enum Kind { case album, playlist }
+    enum Kind { case album, playlist, artist }
     let kind: Kind
     let id: String
     static func album(_ id: some CustomStringConvertible) -> Self { .init(kind: .album, id: id.description) }
     static func playlist(_ id: some CustomStringConvertible) -> Self { .init(kind: .playlist, id: id.description) }
+    /// Finding 50: the artist page's Play and its Most played rows.
+    static func artist(_ id: some CustomStringConvertible) -> Self { .init(kind: .artist, id: id.description) }
 }
 
 /// The play queue and everything that reflects it: mpv, the lock screen and Control Center.

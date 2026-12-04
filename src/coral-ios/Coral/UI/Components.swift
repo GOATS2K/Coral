@@ -15,7 +15,16 @@ struct AlbumCard: View {
                 Cover(url: app.api?.url(album.artworks?.medium), radius: 12, cardShadow: true)
                     .padding(.bottom, 8)
                 Text(album.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(subtitle ?? album.artistLine).font(.footnote).foregroundStyle(tinted ? accent.secondary : Theme.dim).lineLimit(1)
+                Group {
+                    if let subtitle { Text(subtitle).lineLimit(1) } else {
+                        // Bug 1: "Artist · Year"; a long artist truncates and the year stays whole (as R73).
+                        HStack(spacing: 0) {
+                            Text(album.artistLine).lineLimit(1)
+                            if album.releaseYear > 0 { Text(" · \(String(album.releaseYear))").lineLimit(1).fixedSize() }
+                        }
+                    }
+                }
+                .font(.footnote).foregroundStyle(tinted ? accent.secondary : Theme.dim)
             }
             .frame(width: width, alignment: .leading)
         }
@@ -174,53 +183,39 @@ struct SwapFade<Value: Equatable, Content: View>: View {
     var lift: CGFloat = 0
     @ViewBuilder let content: (Value) -> Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// What was showing before the last change, and what it changed to, set together (so the keyframes never
-    /// start on a frame without them).
+    /// What was showing before the last change, and what it changed to, set together with the time of the change.
     @State private var previous: Value?
     @State private var current: Value?
-    @State private var changes = 0
-
-    private struct Frame { var opacity = 1.0; var offset: CGFloat = 0; var swapped = 1.0; var cross = 1.0 }
+    @State private var changedAt = Date.distantPast
+    @State private var fading = false
 
     var body: some View {
-        let rm = reduceMotion, lift = reduceMotion ? 0 : self.lift
         let value = current ?? self.value
-        KeyframeAnimator(initialValue: Frame(), trigger: changes) { f in
+        let lift = reduceMotion ? 0 : self.lift
+        // Computed from the time of the change (finding 49), so a view that wasn't being drawn shows its resting state.
+        TimelineView(.animation(paused: !fading)) { ctx in
+            let t = ctx.date.timeIntervalSince(changedAt)
             if reduceMotion {
                 // R78, Reduce Motion: a 200 ms crossfade, old and new overlapping.
+                let x = min(1, max(0, t / 0.2)), cross = x * x * (3 - 2 * x)
                 ZStack(alignment: .topLeading) {
-                    if let previous, f.cross < 1 { content(previous).opacity(1 - f.cross).accessibilityHidden(true) }
-                    content(value).opacity(f.cross)
+                    if let previous, cross < 1 { content(previous).opacity(1 - cross).accessibilityHidden(true) }
+                    content(value).opacity(cross)
                 }
+            } else if t < 0.12, let previous {
+                // Out: 120 ms ease-in, lifting by `lift`.
+                let x = t / 0.12, e = x * x
+                content(previous).opacity(1 - e).offset(y: -lift * e)
             } else {
-                content(f.swapped < 1 ? (previous ?? value) : value)
-                    .opacity(f.opacity)
-                    .offset(y: f.offset)
-            }
-        } keyframes: { _ in
-            // Keyframe builders take no if/else: Reduce Motion runs only `cross`, the others hold at rest.
-            KeyframeTrack(\.cross) {
-                MoveKeyframe(rm ? 0 : 1)
-                LinearKeyframe(1, duration: 0.2, timingCurve: .easeInOut)
-            }
-            KeyframeTrack(\.opacity) {
-                MoveKeyframe(1)
-                LinearKeyframe(rm ? 1 : 0, duration: 0.12, timingCurve: .easeIn)
-                LinearKeyframe(1, duration: 0.18, timingCurve: .easeOut)
-            }
-            KeyframeTrack(\.offset) {
-                MoveKeyframe(0)
-                LinearKeyframe(-lift, duration: 0.12, timingCurve: .easeIn)
-                MoveKeyframe(lift)
-                LinearKeyframe(0, duration: 0.18, timingCurve: .easeOut)
-            }
-            KeyframeTrack(\.swapped) {
-                MoveKeyframe(0)
-                LinearKeyframe(0, duration: 0.12)
-                MoveKeyframe(1)
+                // In: 180 ms ease-out, from `lift` below.
+                let x = min(1, max(0, (t - 0.12) / 0.18)), e = 1 - (1 - x) * (1 - x)
+                content(value).opacity(e).offset(y: lift * (1 - e))
             }
         }
-        .onChange(of: self.value) { old, new in previous = old; current = new; changes += 1 }
+        .onChange(of: self.value) { old, new in
+            previous = old; current = new; changedAt = Date(); fading = true
+            Task { try? await Task.sleep(for: .milliseconds(350)); if Date().timeIntervalSince(changedAt) >= 0.35 { fading = false } }
+        }
     }
 }
 

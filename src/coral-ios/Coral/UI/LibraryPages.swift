@@ -208,7 +208,7 @@ struct AlbumView: View {
     private func sorted(_ d: AlbumDetail) -> [Track] {
         // BUG 38: sorted once per load.
         if ordered.count == d.tracks.count { return ordered }
-        return d.tracks.sorted { ($0.discNumber, $0.trackNumber) < ($1.discNumber, $1.trackNumber) }
+        return Track.albumOrder(d.tracks)
     }
 
     /// R73: the genre more than half the album's tracks have (each track's own genre), or nil.
@@ -271,7 +271,10 @@ private struct AlbumTrackRow: View {
             HStack(spacing: 14) {
                 Group {
                     // R68AlbumPlaying: bars hsl(h 85% 66%) / hsl(h 35% 36%) in place of the number.
-                    if playing { EqBars(paused: player.paused, color: accent.playingBars) } else { Text("\(track.trackNumber)") }
+                    if playing { EqBars(paused: player.paused, color: accent.playingBars) } else {
+                        // Bug 4: 0 means the file has no track tag; show no number rather than "0".
+                        Text(track.trackNumber > 0 ? "\(track.trackNumber)" : "")
+                    }
                 }
                 .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
                 .frame(minWidth: numberWidth, alignment: .trailing).fixedSize()
@@ -346,7 +349,7 @@ struct ArtistView: View {
                                 .padding(.trailing, -10)
                         }
                         HStack {
-                            PlayShuffle(name: name, play: { Task { await play(releases, shuffled: false) } },
+                            PlayShuffle(name: name, context: .artist(id), play: { Task { await play(releases, shuffled: false) } },
                                         shuffle: { Task { await play(releases, shuffled: true) } })
                             Spacer(minLength: 8)
                             // R33Artist: the album page's download circle, for everything by the artist.
@@ -425,7 +428,7 @@ struct ArtistView: View {
 
     private func start(_ tracks: [Track], at i: Int) {
         player.shuffle = false
-        player.play(tracks: tracks, at: i, from: name)
+        player.play(tracks: tracks, at: i, from: name, context: .artist(id))
     }
 
     /// Plays everything the artist released, newest first; shuffle mixes all of it.
@@ -442,11 +445,11 @@ struct ArtistView: View {
             for await r in g { out.append(r) }
             return out.sorted { $0.0 < $1.0 }.compactMap(\.1)
         }
-        let tracks = details.flatMap { d in d.tracks.sorted { ($0.discNumber, $0.trackNumber) < ($1.discNumber, $1.trackNumber) } }
+        let tracks = details.flatMap { d in Track.albumOrder(d.tracks) }
         guard !tracks.isEmpty else { return }
         if enqueue { return tracks.forEach { player.enqueue($0) } }
         player.shuffle = shuffled
-        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : 0, from: name)
+        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : 0, from: name, context: .artist(id))
     }
 }
 
@@ -458,16 +461,23 @@ private struct MostPlayedRow: View {
     let rank: Int
     let track: Track
     let action: () -> Void
+    private var playing: Bool { player.current?.track.id == track.id }
 
     var body: some View {
         HStack(spacing: 12) {
             Button(action: action) {
                 HStack(spacing: 12) {
-                    Text("\(rank)").font(.subheadline).monospacedDigit().foregroundStyle(accent.secondary)
-                        .frame(width: 18)
+                    // Finding 50: the playing track shows bars and the accent title, keyed to the current track.
+                    Group {
+                        if playing { EqBars(paused: player.paused, color: accent.playingBars) } else {
+                            Text("\(rank)").font(.subheadline).monospacedDigit().foregroundStyle(accent.secondary)
+                        }
+                    }
+                    .frame(width: 18)
                     Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 6).frame(width: 44, height: 44)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(track.title).font(.callout).lineLimit(1)
+                        Text(track.title).font(.callout.weight(playing ? .semibold : .regular)).lineLimit(1)
+                            .foregroundStyle(playing ? accent.playingText : Theme.fg)
                         Text(track.album.name).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -476,7 +486,8 @@ private struct MostPlayedRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(RowStyle())
-            .accessibilityLabel("\(rank). \(track.title), \(track.album.name)")
+            .accessibilityLabel("\(rank). \(track.title), \(track.album.name)\(playing ? ", Playing" : "")")
+            .accessibilityAddTraits(playing ? .isSelected : [])
             Menu {
                 TrackMenuItems(track: track)
             } label: {
@@ -571,7 +582,9 @@ struct DiscographyView: View {
             .map { g in ReleaseGroup(title: g.title, albums: oldestFirst ? g.albums.reversed() : g.albums) }
         let isOwn = Set(detail?.releases.map(\.id) ?? [])
         let subtitle: (Album) -> String = { a in
-            isOwn.contains(a.id) ? ReleaseGroup.kindYear(a) : [a.artistLine, yearText(a)].filter { !$0.isEmpty }.joined(separator: " · ")
+            // Bug 1 refinement: the artist's own releases are in a section that names the artist (and its kind):
+            // the year only. Others' releases keep "Artist · Year".
+            isOwn.contains(a.id) ? yearText(a) : [a.artistLine, yearText(a)].filter { !$0.isEmpty }.joined(separator: " · ")
         }
         GeometryReader { geo in
             ZStack(alignment: .top) {
@@ -909,7 +922,8 @@ struct PlayShuffle: View {
     var body: some View {
         let light = scheme == .light
         HStack(spacing: fill ? 12 : 8) {
-            let here = context != nil && player.context == context && player.current != nil
+            // Finding 49/50: a More like this pick or autoplay isn't this page's playback any more.
+            let here = context != nil && player.context == context && player.current != nil && player.current?.auto != true
             let pause = here && !player.paused
             Button { here ? player.toggle() : play() } label: {
                 HStack(spacing: 8) {

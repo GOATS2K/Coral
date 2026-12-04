@@ -22,7 +22,7 @@ struct PlaylistsPage: View {
         let store = app.playlists
         let list = sorted(store.list ?? [])
         VStack(alignment: .leading, spacing: 0) {
-            if !app.playlistsEditing {
+            Group {
                 // R26Playlists: Favourites (the heart tile, and what's in it), Recently played, Tracks.
                 libraryRow(.playlist, symbol: "heart", title: "Favourites", detail: store.favourites.map { f in
                     [(f.tracks, "track"), (f.albums, "album"), (f.artists, "artist")].filter { $0.0 > 0 }
@@ -48,9 +48,10 @@ struct PlaylistsPage: View {
             }
             ForEach(list) { p in
                 row(p, last: p.id == list.last?.id)
-                    .modifier(SwipeToRemove(enabled: app.playlistsEditing, title: "Delete", actionName: "Delete \(p.name)") { deleting = p })
+                    // R64PlaylistsSwipe: swipe left any time: a 104pt red Delete with a trash glyph; it asks first (R58PlaylistDelete).
+                    .modifier(SwipeToRemove(enabled: !app.offline, queue: true, title: "Delete", actionName: "Delete \(p.name)") { deleting = p })
             }
-            if let list = store.list, list.isEmpty, !app.playlistsEditing {
+            if let list = store.list, list.isEmpty {
                 Text("Make a playlist here, or with Add to playlist in any track’s ··· menu.")
                     .font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 18)
             } else if store.list == nil, let e = store.error {
@@ -108,7 +109,7 @@ struct PlaylistsPage: View {
     }
 
     private func row(_ p: PlaylistSummary, last: Bool) -> some View {
-        Button { if !app.playlistsEditing { app.path.append(Route.userPlaylist(p.id)) } } label: {
+        Button { app.path.append(Route.userPlaylist(p.id)) } label: {
             HStack(spacing: 14) {
                 PlaylistArt(artworks: p.artworks, size: 48, radius: 8)
                 VStack(alignment: .leading, spacing: 1) {
@@ -121,7 +122,7 @@ struct PlaylistsPage: View {
                     .font(.subheadline).foregroundStyle(accent.secondary)
                 }
                 Spacer(minLength: 8)
-                if !app.playlistsEditing { Chevron() }
+                Chevron()
             }
             .padding(.vertical, 6).frame(minHeight: 64).contentShape(Rectangle())
             .overlay(alignment: .bottom) { if !last { Theme.line.frame(height: 1).padding(.leading, 62) } }
@@ -132,7 +133,7 @@ struct PlaylistsPage: View {
     }
 }
 
-/// The Playlists tab's bar buttons: sort, and Edit (pencil) / Done.
+/// The Playlists tab's bar button: sort (Round 64 removed Edit).
 struct PlaylistsControls: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
@@ -141,27 +142,14 @@ struct PlaylistsControls: View {
 
     var body: some View {
         @Bindable var app = app
-        if app.playlistsEditing {
-            Button { app.playlistsEditing = false } label: {
-                Text("Done").font(.headline).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
-                    .padding(.horizontal, 18).padding(.vertical, 4).frame(minHeight: 36).background(Capsule().fill(accent.coral))
-            }
-            .buttonStyle(PressStyle()).padding(.trailing, 8)
-        } else {
-            // R26Playlists: plain sort and pencil glyphs side by side.
-            Button { sorting = true } label: {
-                Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg).frame(width: 44, height: 44)
-            }
-            .buttonStyle(IconButtonStyle())
-            .accessibilityLabel("Sort: \(["name": "name", "added": "recently added"][app.playlistSort] ?? "recently changed")")
-                .sortMenu("Sort by", isPresented: $sorting, selection: $app.playlistSort,
-                          options: [("recent", "Recently changed"), ("added", "Recently added"), ("name", "Name")])
-            Button { app.playlistsEditing = true } label: {
-                Image(systemName: "pencil").font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.fg).frame(width: 44, height: 44)
-            }
-            .buttonStyle(IconButtonStyle()).accessibilityLabel("Edit playlists")
-            .disabled(app.offline).opacity(app.offline ? 0.35 : 1)
+        // R26Playlists (Round 64): the sort glyph only; no Edit mode.
+        Button { sorting = true } label: {
+            Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg).frame(width: 44, height: 44)
         }
+        .buttonStyle(IconButtonStyle())
+        .accessibilityLabel("Sort: \(["name": "name", "added": "recently added"][app.playlistSort] ?? "recently changed")")
+            .sortMenu("Sort by", isPresented: $sorting, selection: $app.playlistSort,
+                      options: [("recent", "Recently changed"), ("added", "Recently added"), ("name", "Name")], trailing: true)
     }
 }
 
@@ -554,11 +542,13 @@ struct NewPlaylistSheet: View {
             // R63NewPlaylistEmpty: the placeholder in the field's font, #9AA3AE dark / #4F5A67 light.
             TextField("", text: $name, prompt: Text("Playlist name").foregroundStyle(NewPlaylistInk.placeholder))
                 .font(.title3.weight(.semibold)).multilineTextAlignment(.center)
+                .accessibilityIdentifier("Playlist name")
                 .focused($focused).submitLabel(.done).onSubmit { if ok { create() } }
                 .tint(accent.coral)
                 .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(PagePill.fill(scheme == .light)))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.fg.opacity(0.14), lineWidth: 1))
+                // R63NewPlaylistEmpty: white 8% / ink 5.6%, so the placeholder keeps 5:1.
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(SheetField.fill))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(SheetField.edge, lineWidth: 1))
                 .padding(.horizontal, 16).padding(.top, 20)
             if let seed {
                 Text("Starts with \(seed.title)").font(.footnote).foregroundStyle(SheetInk2.secondary).lineLimit(1).padding(.top, 10).padding(.horizontal, 16)
@@ -782,4 +772,11 @@ enum NewPlaylistInk {
     private static func dyn(_ light: UIColor, _ dark: UIColor) -> Color { Color(UIColor { $0.userInterfaceStyle == .light ? light : dark }) }
     static let placeholder = dyn(UIColor(hex: 0x4F5A67), UIColor(hex: 0x9AA3AE))
     static let disabled = dyn(UIColor(hex: 0x111821, alpha: 0.28), UIColor(hex: 0xEEF2F6, alpha: 0.3))
+}
+
+/// The text field on New playlist and Add folder (R63NewPlaylistEmpty, R62AddFolderLight).
+enum SheetField {
+    private static func dyn(_ light: UIColor, _ dark: UIColor) -> Color { Color(UIColor { $0.userInterfaceStyle == .light ? light : dark }) }
+    static let fill = dyn(UIColor(hex: 0x111821, alpha: 0.056), UIColor(white: 1, alpha: 0.08))
+    static let edge = dyn(UIColor(hex: 0x111821, alpha: 0.098), UIColor(white: 1, alpha: 0.14))
 }

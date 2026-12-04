@@ -972,7 +972,7 @@ private struct AddFolderSheet: View {
 /// R62AddFolderLight / R62AddFolderError: the New playlist field's fill and edge; the error in #FF8A80 / #A3352E.
 private enum FolderField {
     static func dyn(_ light: UIColor, _ dark: UIColor) -> Color { Color(UIColor { $0.userInterfaceStyle == .light ? light : dark }) }
-    static let fill = dyn(UIColor(hex: 0x111821, alpha: 0.056), UIColor(white: 1, alpha: 0.13))
-    static let edge = dyn(UIColor(hex: 0x111821, alpha: 0.098), UIColor(white: 1, alpha: 0.14))
+    static let fill = SheetField.fill
+    static let edge = SheetField.edge
     static let error = dyn(UIColor(hex: 0xA3352E), UIColor(hex: 0xFF8A80))
 }

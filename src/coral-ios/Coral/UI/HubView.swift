@@ -53,8 +53,7 @@ struct HubView: View {
                 case .playlists: PlaylistsControls()
                 default: EmptyView()
                 }
-                // R19PlaylistsEdit: only Done while editing.
-                if !(s == .playlists && app.playlistsEditing) { avatar.padding(.trailing, -8) }
+                avatar.padding(.trailing, -8)
             }
             .frame(height: 44)
             Text(s.title).font(.largeTitle.weight(.bold)).tracking(-0.7).frame(height: 41)
@@ -255,11 +254,12 @@ struct HomePage: View {
     /// R63HomeOfflineEmpty: nothing downloaded at all.
     @ViewBuilder private var offlineHome: some View {
         let local = downloadedAlbums
-        let recent = app.albums.prefix(24).filter { local.contains($0.id) }
+        // Every downloaded album, newest first (not just the 24 online Home shows).
+        let recent = app.albums.filter { local.contains($0.id) }
         let unplayed = sample.filter { local.contains($0.id) }
         let artists = app.artists.filter { a in a.albums.contains { local.contains($0.id) } }
         let fresh = discover.map(\.album).filter { local.contains($0.id) }
-        if local.isEmpty {
+        if recent.isEmpty && unplayed.isEmpty && fresh.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Nothing downloaded yet").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
                 Text("Coral can’t reach your server. Music you download plays here when you’re offline.")
@@ -277,7 +277,7 @@ struct HomePage: View {
             if !recent.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     SectionTitle(title: "Recently added", hig: true)
-                    AlbumRail(albums: Array(recent), margin: 16)
+                    AlbumRail(albums: recent, margin: 16)
                 }
             }
             if !unplayed.isEmpty {

@@ -9,6 +9,8 @@ struct QueueView: View {
     @Environment(\.colorScheme) private var scheme
     let close: () -> Void
     @State private var dim: CGFloat = 0
+    /// R64QueueScrolled: the art has scrolled away, so the compact bar shows.
+    @State private var compact = false
     private static let scrim = Color(UIColor(hex: 0x080A0E))
 
     var body: some View {
@@ -47,6 +49,8 @@ struct QueueView: View {
                 .ignoresSafeArea(edges: .top)
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
                     dim = min(0.85, max(0, y / w))
+                    let c = y > w - 91
+                    if c != compact { withAnimation(.easeOut(duration: 0.18)) { compact = c } }
                 }
                 LinearGradient(stops: [.init(color: Self.scrim.opacity(0.66), location: 0), .init(color: Self.scrim.opacity(0.46), location: 0.32),
                                        .init(color: Self.scrim.opacity(0.18), location: 0.66), .init(color: Self.scrim.opacity(0), location: 1)],
@@ -59,9 +63,25 @@ struct QueueView: View {
                         .frame(height: 190)
                 }
                 .ignoresSafeArea(edges: .bottom).allowsHitTesting(false).accessibilityHidden(true)
+                if compact {
+                    // R64QueueScrolled / Light: a frosted 91pt bar (status bar included), a plain chevron, "Queue" inline.
+                    ZStack(alignment: .bottom) {
+                        Rectangle().fill(.ultraThinMaterial)
+                            .overlay(Color(UIColor(hex: scheme == .light ? 0xECF1F6 : 0x0F1318, alpha: scheme == .light ? 0.78 : 0.72)))
+                            .overlay(alignment: .bottom) { (scheme == .light ? Color(UIColor(hex: 0x111821, alpha: 0.12)) : Color.white.opacity(0.14)).frame(height: 0.5) }
+                            .ignoresSafeArea(edges: .top)
+                        Text("Queue").font(.headline).frame(maxWidth: .infinity).frame(height: 44).accessibilityAddTraits(.isHeader)
+                    }
+                    .frame(height: 44)
+                    .transition(.opacity)
+                }
                 Button(action: close) {
                     // R36QueueLight: a light glass circle with an ink chevron.
-                    if scheme == .light {
+                    if compact {
+                        Image(systemName: "chevron.left").font(.system(size: 19, weight: .medium))
+                            .foregroundStyle(scheme == .light ? Color(UIColor(hex: 0x111821)) : Color(UIColor(hex: 0xF4F6F8)))
+                            .frame(width: 44, height: 44)
+                    } else if scheme == .light {
                         Image(systemName: "chevron.left").font(.system(size: 19, weight: .medium)).foregroundStyle(Color(UIColor(hex: 0x111821)))
                             .frame(width: 44, height: 44)
                             .background(Circle().fill(.ultraThinMaterial).overlay(Circle().fill(Color(UIColor(hex: 0xE3E9EF, alpha: 0.58)))))
@@ -70,7 +90,7 @@ struct QueueView: View {
                     }
                 }
                     .buttonStyle(IconButtonStyle()).accessibilityLabel("Back to now playing")
-                    .padding(.leading, 16).padding(.top, 3)
+                    .padding(.leading, compact ? 8 : 16).padding(.top, 3)
             }
         }
         .foregroundStyle(Theme.fg)
@@ -228,7 +248,7 @@ struct SwipeToRemove: ViewModifier {
                         if queue {
                             VStack(spacing: 2) {
                                 Image(systemName: "trash").font(.system(size: 18))
-                                Text("Remove").font(.footnote.weight(.semibold))
+                                Text(title).font(.footnote.weight(.semibold))
                             }
                         } else {
                             Text(title).font(.subheadline.weight(.semibold))

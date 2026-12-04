@@ -181,6 +181,52 @@ final class CoralUITests: XCTestCase {
         shot("pn-undone")
     }
 
+    /// Round 64: no Edit on the Playlists tab; swipe a playlist left for Delete (asks first). The queue scrolled
+    /// shows the compact bar with an inline "Queue".
+    func testRound64() {
+        signIn()
+        let name = "UI swipe \(Int(Date().timeIntervalSince1970) % 100000)"
+        app.buttons["Playlists"].firstMatch.tap(); sleep(2)
+        XCTAssertFalse(app.buttons["Edit playlists"].exists, "Edit mode is gone in Round 64")
+        app.buttons["New playlist"].firstMatch.tap()
+        let field = app.textFields["Playlist name"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        shot("r64-new-empty")
+        field.typeText(name)
+        app.buttons["Create"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Add music"].firstMatch.waitForExistence(timeout: 10))
+        // Back to the tab's root.
+        app.buttons["Playlists"].firstMatch.tap(); sleep(2)
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.swipeLeft(); sleep(1)
+        shot("r64-swipe")
+        // The red block is hidden from accessibility (VoiceOver gets a Delete action), so tap where it is.
+        let y = row.frame.midY, w = app.frame.width
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: w - 40, dy: y)).tap(); sleep(1)
+        XCTAssertTrue(app.buttons["Delete playlist"].firstMatch.waitForExistence(timeout: 3), "Delete didn't ask first")
+        app.buttons["Delete playlist"].firstMatch.tap(); sleep(3)
+        XCTAssertFalse(row.exists, "the playlist is still listed")
+
+        // The queue, scrolled.
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        app.buttons["Search"].firstMatch.tap()
+        let search = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap(); search.clearAndType(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        app.buttons["Play \(albumName)"].firstMatch.tap(); sleep(3)
+        openNowPlaying()
+        app.buttons["See all of the queue"].firstMatch.tap(); sleep(2)
+        app.swipeUp(); app.swipeUp(); sleep(1)
+        shot("r64-queue-scrolled")
+        XCTAssertTrue(app.staticTexts["Queue"].exists)
+        XCTAssertTrue(app.buttons["Back to now playing"].isHittable)
+        app.buttons["Back to now playing"].tap()
+    }
+
     /// R62TrackMenuDownloaded (BUG 31): after Download from a track's ···, the menu offers Remove download,
     /// also after leaving and re-entering the album; Remove download brings Download back.
     func testRemoveDownload() {
@@ -228,7 +274,13 @@ final class CoralUITests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-uitest-offline"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 20))
+        // R63HomeOffline: downloaded albums only, or R63HomeOfflineEmpty when nothing is downloaded.
+        let home = app.staticTexts.matching(NSPredicate(format: "label == 'Recently added' OR label == 'Nothing downloaded yet'")).firstMatch
+        let shown = home.waitForExistence(timeout: 20)
+        shot("off-home")
+        XCTAssertTrue(shown, "offline Home shows neither downloads nor its empty state")
+        XCTAssertFalse(app.buttons["home-recently-added"].exists, "See all shows offline")
+        shot("off-home")
         app.buttons["Playlists"].firstMatch.tap(); sleep(2)
         XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 10), "no Offline pill")
         shot("off-hub")

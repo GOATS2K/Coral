@@ -215,7 +215,13 @@ struct AlbumView: View {
     private var genre: String? {
         guard let tracks = detail?.tracks, !tracks.isEmpty else { return nil }
         var count: [String: Int] = [:]
-        for t in tracks { if let n = t.genre?.name.trimmingCharacters(in: .whitespaces), !n.isEmpty { count[n, default: 0] += 1 } }
+        for t in tracks {
+            // Finding 39: a server without the genre split sends multi-value tags as one ("Dancehall; Disco; …");
+            // count the first value of each.
+            guard let raw = t.genre?.name else { continue }
+            let n = String(raw.split(whereSeparator: { ";/,".contains($0) }).first ?? "").trimmingCharacters(in: .whitespaces)
+            if !n.isEmpty { count[n, default: 0] += 1 }
+        }
         guard let top = count.max(by: { $0.value < $1.value }), top.value * 2 > tracks.count else { return nil }
         return top.key
     }

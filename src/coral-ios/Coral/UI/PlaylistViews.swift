@@ -90,7 +90,7 @@ struct PlaylistsPage: View {
                 Chevron()
             }
             .padding(.vertical, 6).frame(minHeight: 64).contentShape(Rectangle())
-            .overlay(alignment: .bottom) { Hairline() }
+            .overlay(alignment: .bottom) { PlaylistsLine.color.frame(height: 0.5) }
         }
         .buttonStyle(RowStyle())
     }

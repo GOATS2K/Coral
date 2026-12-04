@@ -275,7 +275,8 @@ struct HomePage: View {
                 .buttonStyle(PressStyle()).padding(.top, 20)
             }
             .frame(maxWidth: .infinity)
-            .padding(.leading, 16).padding(.trailing, 32)
+            // The page already insets 16pt on the left; 16 more each side centres it 32pt in (R63HomeOfflineEmpty).
+            .padding(.horizontal, 16)
             .padding(.top, 140)
         } else {
             if !recent.isEmpty {

@@ -1766,6 +1766,8 @@
         "tags": [
           "Search"
         ],
+        "summary": "Search tracks, albums and artists, ranked by relevance.",
+        "description": "Every list is ranked over the whole match set. Tracks by bm25; albums: direct album matches, then the albums of matching tracks; artists: direct name matches, then the artists of matching tracks. type=All (default): tracks are paged by offset/limit, and artists, albums (the first `limit` of each) and topResult come only on offset 0; totalRecords/availableRecords count tracks. type=Tracks|Albums|Artists: only that list, paged by offset/limit; totalRecords/availableRecords count it. totalArtists/totalAlbums/totalTracks always give each list's full size. topResult: the first name match by: exact name (artist, then album, then track), then every query word starting a word of the name (same order), else the best track, album or artist.",
         "operationId": "Search",
         "parameters": [
           {
@@ -1792,6 +1794,13 @@
               "format": "int32",
               "default": 100
             }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/SearchType"
+            }
           }
         ],
         "responses": {
@@ -1801,6 +1810,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SearchResultPaginatedCustomData"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -3120,10 +3139,16 @@
         "required": [
           "albums",
           "artists",
+          "totalAlbums",
+          "totalArtists",
+          "totalTracks",
           "tracks"
         ],
         "type": "object",
         "properties": {
+          "topResult": {
+            "$ref": "#/components/schemas/SearchTopResult"
+          },
           "artists": {
             "type": "array",
             "items": {
@@ -3141,8 +3166,28 @@
             "items": {
               "$ref": "#/components/schemas/TrackDto"
             }
+          },
+          "totalArtists": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalAlbums": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalTracks": {
+            "type": "integer",
+            "format": "int32"
           }
         }
+      },
+      "SearchResultKind": {
+        "enum": [
+          "Artist",
+          "Album",
+          "Track"
+        ],
+        "type": "string"
       },
       "SearchResultPaginatedCustomData": {
         "required": [
@@ -3169,6 +3214,35 @@
             "$ref": "#/components/schemas/SearchResult"
           }
         }
+      },
+      "SearchTopResult": {
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SearchResultKind"
+          },
+          "artist": {
+            "$ref": "#/components/schemas/SimpleArtistDto"
+          },
+          "album": {
+            "$ref": "#/components/schemas/SimpleAlbumDto"
+          },
+          "track": {
+            "$ref": "#/components/schemas/TrackDto"
+          }
+        }
+      },
+      "SearchType": {
+        "enum": [
+          "All",
+          "Tracks",
+          "Albums",
+          "Artists"
+        ],
+        "type": "string"
       },
       "ServerConfiguration": {
         "required": [

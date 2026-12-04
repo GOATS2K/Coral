@@ -85,4 +85,16 @@ public class AuthSettings
     /// (POST /api/auth/local). Turn off on networks shared with people who shouldn't have the owner's access.
     /// </summary>
     public bool LocalNetworkSignIn { get; set; } = true;
+
+    /// <summary>
+    /// Host names that may sign in without a password, besides IP addresses and localhost, e.g. "saturn" or
+    /// "saturn.tailnet.ts.net". Only names whose DNS you control: any other name could be pointed at this server.
+    /// </summary>
+    public List<string> TrustedHostNames { get; set; } = [];
+
+    /// <summary>
+    /// Web origins whose pages may sign in without a password, e.g. "https://coral.example.com". Pages on this
+    /// machine and on the server's own address are always trusted.
+    /// </summary>
+    public List<string> TrustedOrigins { get; set; } = [];
 }

@@ -15,12 +15,13 @@ struct ArtistsPage: View {
     let jump: LetterJump?
 
     var body: some View {
-        let artists = zToA ? Array(app.artists.reversed()) : app.artists
+        let all = app.artists
+        let artists = zToA ? Array(all.reversed()) : all
         let groups = Dictionary(grouping: artists) { Self.letter($0.name) }
-        let letters = zToA ? Array(Self.letters(app.artists).reversed()) : Self.letters(app.artists)
+        let letters = zToA ? Array(Self.letters(all).reversed()) : Self.letters(all)
         ScrollViewReader { proxy in
             LazyVStack(alignment: .leading, spacing: 0) {
-                if app.artists.isEmpty { LibraryStatus() }
+                if all.isEmpty { LibraryStatus() }
                 ForEach(letters, id: \.self) { l in
                     Text(l).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accessoryDim)
                         .frame(height: 38, alignment: .center)
@@ -66,6 +67,7 @@ private struct ArtistListRow: View {
         }
         .buttonStyle(RowStyle())
         .accessibilityLabel("\(artist.name), \(plural(artist.albums.count, "album"))")
+        .greyed(app.greyed(artist: artist.id))
     }
 }
 
@@ -144,7 +146,7 @@ struct AlbumsPage: View {
     var body: some View {
         let albums = sorted(app.albums)
         VStack(spacing: 0) {
-            if app.albums.isEmpty { LibraryStatus() } else if layout == "grid" {
+            if albums.isEmpty { LibraryStatus() } else if layout == "grid" {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 20) {
                     ForEach(albums) { AlbumCard(album: $0, tinted: true) }
                 }
@@ -199,6 +201,7 @@ private struct AlbumListRow: View {
         }
         .buttonStyle(RowStyle())
         .accessibilityLabel("\(album.name), \(subtitle)")
+        .greyed(app.greyed(album: album.id))
     }
 }
 

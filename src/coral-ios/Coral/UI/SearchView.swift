@@ -35,7 +35,7 @@ struct SearchView: View {
         // Finding 43: a track menu's Go to Album / Go to Artist pushes onto search's (stackless) path; leave search
         // so the page opens on the section's stack, as results do.
         .onChange(of: app.paths[.search]?.count ?? 0) { _, n in if n > 0, app.searchOpen { close() } }
-        .task(id: query) { await search() }
+        .task(id: "\(query) \(app.offline)") { await search() }
         .onChange(of: term) { _, t in if t.isEmpty { filter = .all } }
         .onChange(of: filter) { page = SearchPage() }
     }
@@ -84,7 +84,11 @@ struct SearchView: View {
                 message("No results for “\(term)”", "Check the spelling, or try an artist, album or track name.")
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    pills.padding(.top, 8).padding(.bottom, 16)
+                    pills.padding(.top, 8).padding(.bottom, app.offline ? 4 : 16)
+                    if app.offline {
+                        // R82SearchOffline: the Offline pill alone under the filters; VoiceOver says what it means.
+                        OfflinePill(label: "Offline. Only downloaded music plays.").padding(.bottom, 8)
+                    }
                     results(r)
                 }
             }
@@ -195,6 +199,16 @@ struct SearchView: View {
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel("Top result: \(top.title), \(top.kind)")
+        .greyed(greyed(top))
+    }
+
+    /// R82SearchOffline: offline, results with no files on the phone are greyed.
+    private func greyed(_ top: TopResult) -> Bool {
+        switch top.target {
+        case .artist(let a): app.greyed(artist: a.id)
+        case .album(let a): app.greyed(album: a.id)
+        case .song(let t): app.greyed(track: t.id)
+        }
     }
 
     private func topArtwork(_ top: TopResult) -> Artwork? {
@@ -222,6 +236,7 @@ struct SearchView: View {
         }
         .buttonStyle(RowStyle())
         .accessibilityLabel("\(a.name), Artist")
+        .greyed(app.greyed(artist: a.id))
     }
 
     private var recentList: some View {
@@ -333,6 +348,13 @@ struct SearchView: View {
     }
 
     private func loadPage() async {
+        if app.offline {
+            // R82: the saved library is searched whole; there's no next page.
+            let r = app.offlineLibrary.search(term)
+            page.tracks = r.tracks; page.albums = r.albums; page.artists = r.artists
+            page.hasMore = false
+            return
+        }
         guard !term.isEmpty, filter != .all, let api = app.api else { return }
         let type: Components.Schemas.SearchType = switch filter {
         case .songs: .tracks
@@ -354,6 +376,12 @@ struct SearchView: View {
     private func search() async {
         page = SearchPage()
         guard !term.isEmpty, let api = app.api else { result = nil; return }
+        if app.offline {
+            // R82SearchOffline: offline, search the library saved on the phone.
+            result = app.offlineLibrary.search(term)
+            error = nil
+            return
+        }
         try? await Task.sleep(for: .milliseconds(220))
         guard !Task.isCancelled else { return }
         do {
@@ -484,6 +512,7 @@ private struct SearchSongRow: View {
             .padding(.trailing, -12)
             .accessibilityLabel("More options for \(track.title)")
         }
+        .greyed(app.greyed(track: track.id))
         // R28SearchResults: no line under the section's last row.
         .overlay(alignment: .bottom) { if !last { Hairline() } }
     }

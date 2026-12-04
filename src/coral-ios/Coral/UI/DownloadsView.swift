@@ -209,7 +209,8 @@ struct TrackDownloadMark: View {
     let item: Downloads.Item?
 
     var body: some View {
-        if item != nil {
+        // R82AlbumOffline: offline, every downloaded row is marked, however it was downloaded.
+        if item != nil || app.offline {
             if app.downloads.local(trackId) != nil {
                 Image(systemName: "arrow.down.to.line").font(.system(size: 12, weight: .semibold)).foregroundStyle(accent.secondary)
                     .accessibilityLabel("Downloaded")

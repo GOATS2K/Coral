@@ -44,6 +44,8 @@ final class Downloads {
     /// BUG 38: the downloaded file for each track, built once per change to `items` or `onDisk` (instead of a
     /// search through every item and a file check per row per render).
     @ObservationIgnored private var localIndex: [String: URL]?
+    /// R82: the albums with at least one file on the phone, built with `localIndex`.
+    @ObservationIgnored private var localAlbums: Set<String> = []
     /// Bytes written for the file downloading now, by track.
     private(set) var written: [String: Int64] = [:]
     /// The download speed in bytes per second, averaged over the current file.
@@ -82,16 +84,21 @@ final class Downloads {
         _ = onDisk; _ = items
         if localIndex == nil {
             var index: [String: URL] = [:]
+            var albums: Set<String> = []
             for i in items {
                 for e in i.entries where index[e.track.id] == nil {
                     let f = file(e)
-                    if FileManager.default.fileExists(atPath: f.path) { index[e.track.id] = f }
+                    if FileManager.default.fileExists(atPath: f.path) { index[e.track.id] = f; albums.insert(e.track.album.id) }
                 }
             }
             localIndex = index
+            localAlbums = albums
         }
         return localIndex?[trackId]
     }
+
+    /// R82: whether any of an album's tracks is on the phone.
+    func hasAlbum(_ albumId: String) -> Bool { _ = local(""); return localAlbums.contains(albumId) }
 
     func isOnDisk(_ e: Entry) -> Bool { local(e.track.id) == file(e) }
 
@@ -171,6 +178,8 @@ final class Downloads {
         items.insert(item, at: 0)
         save()
         Task { await createJob(item.id) }
+        // R82 / finding 52: its details and covers, for offline.
+        Task { await app?.offlineLibrary.sync() }
     }
 
     func retry(_ i: Item) {

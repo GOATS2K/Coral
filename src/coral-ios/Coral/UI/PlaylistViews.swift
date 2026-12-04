@@ -28,8 +28,12 @@ struct PlaylistsPage: View {
                     [(f.tracks, "track"), (f.albums, "album"), (f.artists, "artist")].filter { $0.0 > 0 }
                         .map { plural(Int($0.0), $0.1) }.joined(separator: " · ")
                 }, coral: true)
-                libraryRow(.recentlyPlayed, symbol: "clock", title: "Recently played", detail: nil)
-                libraryRow(.tracks, symbol: "music-notes", title: "Tracks", detail: app.library.tracks.map { plural($0.count, "track") })
+                // R82PlaylistsOffline: a row is greyed only when none of its tracks is on the phone. (Favourites'
+                // tracks load on its page, so offline it can't tell: it stays as it is.)
+                libraryRow(.recentlyPlayed, symbol: "clock", title: "Recently played", detail: nil,
+                           greyed: app.offline && !app.history.songInfo.keys.contains { app.downloads.local($0) != nil })
+                libraryRow(.tracks, symbol: "music-notes", title: "Tracks", detail: app.library.tracks.map { plural($0.count, "track") },
+                           greyed: app.offline && !app.downloads.items.contains { $0.entries.contains { app.downloads.local($0.track.id) != nil } })
 
                 Text("Your playlists").font(.title2.weight(.bold)).tracking(-0.3)
                     .padding(.top, 24).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
@@ -67,7 +71,7 @@ struct PlaylistsPage: View {
         }
     }
 
-    private func libraryRow(_ route: Route, symbol: String, title: String, detail: String?, coral: Bool = false) -> some View {
+    private func libraryRow(_ route: Route, symbol: String, title: String, detail: String?, coral: Bool = false, greyed: Bool = false) -> some View {
         let light = scheme == .light
         return Button { app.path.append(route) } label: {
             HStack(spacing: 12) {
@@ -93,6 +97,7 @@ struct PlaylistsPage: View {
             .overlay(alignment: .bottom) { PlaylistsLine.color.frame(height: 0.5) }
         }
         .buttonStyle(RowStyle())
+        .greyed(greyed)
     }
 
     private func downloaded(_ p: PlaylistSummary) -> Bool {
@@ -272,7 +277,8 @@ struct UserPlaylistView: View {
                 .buttonStyle(IconButtonStyle()).accessibilityLabel("Add music")
             }
             Menu {
-                Button { name = p?.name ?? ""; editing = true } label: { Label("Edit", systemImage: "pencil") }
+                // R82: offline, Edit is hidden (it needs the server).
+                if !app.offline { Button { name = p?.name ?? ""; editing = true } label: { Label("Edit", systemImage: "pencil") } }
                 if let p, !p.tracks.isEmpty {
                     Button { for t in p.orderedTracks { player.enqueue(t) } } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
                 }

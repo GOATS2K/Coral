@@ -336,7 +336,8 @@ struct NowPlayingView: View {
     private var upNext: some View {
         // Autoplayed tracks (R56) aren't the user's queue: they show, highlighted, in More like this instead.
         let mine = player.queue.enumerated().filter { !$0.element.auto }
-        let multiAlbum = Set(mine.map(\.element.track.album.id)).count > 1
+        // Finding 53: also on a compilation, where the tracks' artists differ (as the Queue page shows them).
+        let multiAlbum = Set(mine.map(\.element.track.album.id)).count > 1 || Set(mine.map(\.element.track.artistLine)).count > 1
         let autoplaying = player.current?.auto == true
         return LazyVStack(alignment: .leading, spacing: 0) {
             listHeader("Up next", seeAll: { withAnimation(Theme.ease) { queueOpen = true } })
@@ -348,27 +349,30 @@ struct NowPlayingView: View {
                          playing: i == player.index, played: (player.index ?? 0) > i) { player.jump(to: i) }
                     .modifier(SwipeToRemove(enabled: i != player.index) { withAnimation(Theme.ease) { player.remove(atOffsets: [i]) } })
             }
-            HStack(alignment: .center) {
-                Text("More like this").font(.headline)
-                Spacer()
-                AutoplayButton()
-            }
-            .padding(.bottom, 6)
-            .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
-            .padding(.top, 16).id("similar")
-            let similar = player.shownRecommendations
-            if similar.isEmpty, player.recommendationsLoaded {
-                Text("Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has.")
-                    .font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary).padding(.top, 12)
-            } else {
-                ForEach(similar) { t in
-                    SimilarRow(track: t, playing: autoplaying && player.current?.track.id == t.id,
-                               moved: { r in keepAnchored(t.id, r) }) { playSimilar(t, from: $0) }
-                        .accessibilityFocused($similarFocus, equals: t.id)
+            // R82: offline, More like this is hidden (it's the server's).
+            if !app.offline {
+                HStack(alignment: .center) {
+                    Text("More like this").font(.headline)
+                    Spacer()
+                    AutoplayButton()
                 }
-                if player.canShowMore {
-                    // R70: the next 10 appear below without moving the list; VoiceOver goes to the first of them.
-                    ShowMorePill(loading: !player.recommendationsLoaded) { showMore() }
+                .padding(.bottom, 6)
+                .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+                .padding(.top, 16).id("similar")
+                let similar = player.shownRecommendations
+                if similar.isEmpty, player.recommendationsLoaded {
+                    Text("Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has.")
+                        .font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary).padding(.top, 12)
+                } else {
+                    ForEach(similar) { t in
+                        SimilarRow(track: t, playing: autoplaying && player.current?.track.id == t.id,
+                                   moved: { r in keepAnchored(t.id, r) }) { playSimilar(t, from: $0) }
+                            .accessibilityFocused($similarFocus, equals: t.id)
+                    }
+                    if player.canShowMore {
+                        // R70: the next 10 appear below without moving the list; VoiceOver goes to the first of them.
+                        ShowMorePill(loading: !player.recommendationsLoaded) { showMore() }
+                    }
                 }
             }
         }

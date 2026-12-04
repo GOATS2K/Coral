@@ -208,10 +208,9 @@ struct HomePage: View {
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 28) {
-            if app.offline {
-                offlineHome
-            } else if app.albums.isEmpty {
-                LibraryStatus()
+            // R82HomeOffline: offline, Home is as online, with albums that have no files on the phone greyed.
+            if app.albums.isEmpty {
+                if app.offline { offlineEmpty } else { LibraryStatus() }
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     // R12HubTabBar: the accent "See all", on the title's baseline.
@@ -250,62 +249,26 @@ struct HomePage: View {
         .task(id: app.history.lastAlbum) { await loadDiscover() }
     }
 
-    /// R63HomeOffline: each section keeps only downloaded albums and hides when it has none; no See all.
-    /// R63HomeOfflineEmpty: nothing downloaded at all.
-    @ViewBuilder private var offlineHome: some View {
-        let local = downloadedAlbums
-        // Every downloaded album, newest first (not just the 24 online Home shows).
-        let recent = app.albums.filter { local.contains($0.id) }
-        let unplayed = sample.filter { local.contains($0.id) }
-        let artists = app.artists.filter { a in a.albums.contains { local.contains($0.id) } }
-        let fresh = discover.map(\.album).filter { local.contains($0.id) }
-        if recent.isEmpty && unplayed.isEmpty && fresh.isEmpty {
-            // R63HomeOfflineEmpty: centred, 32pt from each side, about a third of the way down.
-            VStack(spacing: 0) {
-                Text("Nothing downloaded yet").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
-                Text("Coral can’t reach your server. Music you download plays here when you’re offline.")
-                    .font(.subheadline).foregroundStyle(accent.secondary).multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 8)
-                Button { Task { trying = true; await app.checkServer(); trying = false } } label: {
-                    Text(trying ? "Trying…" : "Try again").font(.headline).foregroundStyle(Theme.fg)
-                        .padding(.horizontal, 22).padding(.vertical, 6).frame(minHeight: 44)
-                        .background(Capsule().fill(scheme == .light ? Color(UIColor(hex: 0x111821, alpha: 0.084)) : Color.white.opacity(0.12)))
-                }
-                .buttonStyle(PressStyle()).padding(.top, 20)
+    /// R63HomeOfflineEmpty: offline before the library has ever loaded on this phone.
+    private var offlineEmpty: some View {
+        // R63HomeOfflineEmpty: centred, 32pt from each side, about a third of the way down.
+        VStack(spacing: 0) {
+            Text("Nothing downloaded yet").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+            Text("Coral can’t reach your server. Music you download plays here when you’re offline.")
+                .font(.subheadline).foregroundStyle(accent.secondary).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 8)
+            Button { Task { trying = true; await app.checkServer(); trying = false } } label: {
+                Text(trying ? "Trying…" : "Try again").font(.headline).foregroundStyle(Theme.fg)
+                    .padding(.horizontal, 22).padding(.vertical, 6).frame(minHeight: 44)
+                    .background(Capsule().fill(scheme == .light ? Color(UIColor(hex: 0x111821, alpha: 0.084)) : Color.white.opacity(0.12)))
             }
-            .frame(maxWidth: .infinity)
-            // The page already insets 16pt on the left; 16 more each side centres it 32pt in (R63HomeOfflineEmpty).
-            .padding(.horizontal, 16)
-            .padding(.top, 140)
-        } else {
-            if !recent.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    SectionTitle(title: "Recently added", hig: true)
-                    AlbumRail(albums: recent, margin: 16)
-                }
-            }
-            if !unplayed.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    SectionTitle(title: "Not played yet", hig: true)
-                    AlbumRail(albums: unplayed, small: true, margin: 16)
-                }
-            }
-            favourites(artists, hideEmpty: true)
-            if !fresh.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    SectionTitle(title: "New to you", hig: true)
-                    AlbumRail(albums: fresh, small: true, margin: 16)
-                }
-            }
+            .buttonStyle(PressStyle()).padding(.top, 20)
         }
-    }
-
-    /// Albums with at least one track on the phone.
-    private var downloadedAlbums: Set<String> {
-        let d = app.downloads
-        _ = d.onDisk
-        return Set(d.items.flatMap { $0.entries }.filter { d.isOnDisk($0) }.map(\.track.album.id))
+        .frame(maxWidth: .infinity)
+        // The page already insets 16pt on the left; 16 more each side centres it 32pt in (R63HomeOfflineEmpty).
+        .padding(.horizontal, 16)
+        .padding(.top, 140)
     }
 
     @ViewBuilder private func favourites(_ pool: [LibraryArtist], hideEmpty: Bool = false) -> some View {
@@ -328,6 +291,7 @@ struct HomePage: View {
                                         .frame(width: 72, height: 72).shadow(color: .black.opacity(0.25), radius: 10, y: 8)
                                     Text(a.name).font(.footnote.weight(.semibold)).lineLimit(1).frame(maxWidth: 80)
                                 }
+                                .greyed(app.greyed(artist: a.id))
                                 .frame(width: 80)
                             }
                             .buttonStyle(PressStyle())
@@ -360,7 +324,17 @@ struct LibraryStatus: View {
     @Environment(AppModel.self) private var app
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let e = app.libraryError {
+            if app.offline {
+                // R82: an offline tab before the library has ever loaded: R63HomeOfflineEmpty, centred as on its board.
+                VStack(spacing: 8) {
+                    Text("Nothing downloaded yet").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+                    Text("Coral can’t reach your server. Music you download plays here when you’re offline.")
+                        .font(.subheadline).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 16).padding(.top, 140)
+            } else if let e = app.libraryError {
                 Text(e).font(.subheadline).lineSpacing(2).foregroundStyle(Theme.dim)
                 PillButton(title: "Try again") { Task { await app.loadLibrary() } }.padding(.vertical, -6)
             } else {

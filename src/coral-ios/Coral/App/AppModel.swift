@@ -115,6 +115,8 @@ final class AppModel {
     let playlists = Playlists()
     /// Every track (the Tracks page), loaded when first needed.
     let library = LibraryTracks()
+    /// R82: the downloaded music shown while offline, and the saved album list and details it's built from.
+    let offlineLibrary = OfflineLibrary()
     /// R19NewPlaylist and R19AddToPlaylist, presented over everything.
     var newPlaylist: NewPlaylistRequest?
     var addToPlaylist: Track?
@@ -185,6 +187,7 @@ final class AppModel {
         favourites.app = self
         playlists.app = self
         library.app = self
+        offlineLibrary.app = self
         network.pathUpdateHandler = { [weak self] path in
             let mobile = path.isExpensive || path.isConstrained
             Task { @MainActor in
@@ -215,6 +218,8 @@ final class AppModel {
         #endif
         AuthLog.add("launch, server \(server.isEmpty ? "none" : "set")")
         if let url = CoralAPI.normalize(server), let token = Keychain.get("token") {
+            // R82: last launch's album list, so a launch with no server still lists what's downloaded.
+            setAlbums(OfflineLibrary.savedAlbums())
             api = makeAPI(url, token)
             AuthLog.add("restored session")
             downloads.resume()
@@ -249,6 +254,7 @@ final class AppModel {
         favourites.reset()
         playlists.reset()
         library.reset()
+        offlineLibrary.reset()
         Task { _ = try? await api.run { try await $0.logout() } }
         Keychain.set(nil, for: "token")
         Keychain.set(nil, for: "refreshToken")
@@ -267,7 +273,9 @@ final class AppModel {
             if role == nil { role = try? await api.run { try await $0.getCurrentUser().ok.body.json.role } }
             let all = try await api.run { try await $0.allAlbums().ok.body.json }
             setAlbums(all)
+            OfflineLibrary.save(albums: all)
             libraryError = nil
+            Task { await offlineLibrary.sync() }
         } catch {
             libraryError = error.localizedDescription
         }
@@ -288,6 +296,14 @@ final class AppModel {
     }
 
     func artwork(_ albumId: String) -> Artwork? { albumsById[albumId]?.artworks }
+
+    // R82 (revised): offline, everything stays listed; what has no files on the phone is greyed (.4) and doesn't play.
+
+    func greyed(album id: String) -> Bool { offline && !downloads.hasAlbum(id) }
+    func greyed(track id: String) -> Bool { offline && downloads.local(id) == nil }
+    func greyed(artist id: String) -> Bool {
+        offline && !(artists.first { $0.id == id }?.albums.contains { downloads.hasAlbum($0.id) } ?? false)
+    }
 
     func artistCover(_ artistId: String) -> Artwork? {
         artists.first { $0.id == artistId }?.albums.first { $0.artworks != nil }?.artworks

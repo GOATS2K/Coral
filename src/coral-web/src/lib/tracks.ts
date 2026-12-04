@@ -2,13 +2,14 @@ import { api, get, type SimpleAlbum, type Track } from '../api/client'
 import { rememberAlbums } from './albums'
 
 /**
- * Album order (user ruling 2026-12-04): disc number, then track number; a track with no track number (0) falls back to
- * its index in the album. Until the API serves its own sort field.
+ * Album order (user ruling 2026-12-04): the server's sortIndex when it sends one (b3c97a9 and later). Older servers:
+ * disc (0 counts as 1), then track number, and an untagged track (0) falls back to its index in the album.
  */
-export function albumOrder<T extends Pick<Track, 'discNumber' | 'trackNumber'>>(tracks: T[]): T[] {
+export function albumOrder<T extends Pick<Track, 'discNumber' | 'trackNumber'> & { sortIndex?: number }>(tracks: T[]): T[] {
+  if (tracks.every((t) => typeof t.sortIndex === 'number')) return [...tracks].sort((x, y) => x.sortIndex! - y.sortIndex!)
   return tracks
-    .map((t, i) => ({ t, i, n: t.trackNumber || i + 1 }))
-    .sort((x, y) => x.t.discNumber - y.t.discNumber || x.n - y.n || x.i - y.i)
+    .map((t, i) => ({ t, i, d: t.discNumber || 1, n: t.trackNumber || i + 1 }))
+    .sort((x, y) => x.d - y.d || x.n - y.n || x.i - y.i)
     .map((x) => x.t)
 }
 export const newestFirst = (a: SimpleAlbum[]) => [...a].sort((x, y) => (y.releaseYear || 0) - (x.releaseYear || 0) || y.createdAt.localeCompare(x.createdAt))

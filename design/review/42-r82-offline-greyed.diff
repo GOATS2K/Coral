@@ -1,0 +1,124 @@
+# Round 82 revised (canvas 1796397072-58f5 -> 1796397712-cfbb; rollback: republish 1796397072-58f5)
+# User: "Update the UI to show partial downloads like this: File exists - show as normal. Files not not exist - grayed out. Do not hide missing files, you are misrepresenting their collection."
+--- /private/tmp/claude-501/-Users-jpg--claude-spares-spare-fAtFJU/9473d1dd-92f9-4e51-8340-99fb08424740/scratchpad/render_r82_hidden.py	2026-12-04 16:18:05
++++ /private/tmp/claude-501/-Users-jpg--claude-spares-spare-fAtFJU/9473d1dd-92f9-4e51-8340-99fb08424740/scratchpad/render_r82.py	2026-12-04 16:19:50
+@@ -1,4 +1,4 @@
+-# Round 82 (2026-12-04, user asked, delegated): offline navigation shows only downloaded music.
++# Round 82 (2026-12-04, user asked; revised same day): offline shows the whole collection. Files on the phone look normal, missing ones are greyed. Nothing is hidden.
+ # "The app should display only offline content when it's offline or fails to connect to the server."
+ import os, re, dcstatic
+ from render_r23 import retitle
+@@ -17,63 +17,69 @@
+ def light(h):
+     return sheet_light(text_light(lighten(h)))
+ 
+-# ---------- Artists: only artists with something downloaded ----------
+-KEEP_ARTISTS = 5
++DIM = 'aria-disabled="true" style="opacity:.4;'
++def dim_tag(tag):
++    return tag.replace(' style="', ' ' + DIM, 1)
++
++def dim_every(h, pat, keep):
++    """grey the matches of pat whose 1-based index fails keep(i)"""
++    n = 0
++    def sub(m):
++        nonlocal n; n += 1
++        return m.group(0) if keep(n) else dim_tag(m.group(0))
++    h2 = re.sub(pat, sub, h); assert h2 != h
++    return h2
++
++# ---------- Artists: every artist; artists with nothing downloaded are greyed ----------
+ def artists():
+     h = offline_nav(g("R32Artists"))
+-    i = h.index('<div style="padding-right:14px">') + len('<div style="padding-right:14px">')
+-    j = h.index('</div></div>', i)
+-    body = h[i:j]
+-    parts = re.split(r'(<div style="padding:14px 0 4px;[^"]*">[A-Z#]</div>)', body)
+-    out, kept, idx = "", 0, 0
+-    # keep every other artist, drop headers left empty
+-    head = None
+-    for p in parts:
+-        if not p: continue
+-        if p.startswith('<div style="padding:14px 0 4px'):
+-            head = p; continue
+-        rows = re.findall(r'<a href="R17Artist\.dc\.html".*?</a>', p, re.S)
+-        keep = [r for r in rows if (idx := idx + 1) % 2 == 1]
+-        if keep:
+-            out += (head or "") + "".join(keep)
+-    h = h[:i] + out + h[j:]
++    h = dim_every(h, r'<a href="R17Artist\.dc\.html" style="[^"]*">', lambda i: i % 2 == 1)
+     return retitle(h, "Coral artists offline")
+ 
+-# ---------- Albums: only downloaded albums (and partly downloaded ones) ----------
++# ---------- Albums: every album; albums with no files greyed, partly downloaded ones look normal ----------
+ def albums():
+     h = offline_nav(g("R32Albums"))
+-    cards = re.findall(r'<a class="card" href="R17Album\.dc\.html".*?</a>', h, re.S)
+-    for k, c in enumerate(cards):
+-        if k % 3 == 1: h = h.replace(c, "", 1)
++    h = dim_every(h, r'<a class="card" href="R17Album\.dc\.html" style="[^"]*">', lambda i: i % 3 != 2)
+     return retitle(h, "Coral albums offline")
+ 
+-# ---------- Playlists: only downloaded playlists (replaces R24HubOffline's dimmed rows) ----------
++# ---------- Playlists: every playlist; ones with no files greyed (R24HubOffline, without Edit) ----------
+ def playlists():
+     h = g("R24HubOffline")
+     h, k = re.subn(r'<button class="ib" aria-label="Edit playlists"[^>]*>.*?</button>', '', h, 1, flags=re.S); assert k
+-    h2 = re.sub(r'<a href="[^"]*" aria-disabled="true" style="opacity:\.4;display:flex;align-items:center;gap:12px;height:64px;.*?</a>', '', h, flags=re.S)
+-    assert h2 != h
+-    return retitle(h2, "Coral playlists offline")
++    assert 'aria-disabled="true"' in h
++    return retitle(h, "Coral playlists offline")
+ 
+-# ---------- Album: only the downloaded tracks ----------
++# ---------- Album: every track; tracks whose files aren't on the phone greyed ----------
+ def album():
+     h = g("R24AlbumOffline")
+-    h2 = re.sub(r'<div class="row" aria-disabled="true" style="height:46px;gap:4px;opacity:\.4">.*?</button></div>', '', h, flags=re.S)
+-    assert h2 != h
+-    n = len(re.findall(r'<div class="row" style="height:46px;gap:4px">', h2))
+-    h2 = h2.replace('2021 · 8 tracks · 39 min', f'2021 · {n} of 8 tracks downloaded', 1)
+-    assert f'{n} of 8' in h2
+-    return retitle(h2, "Coral album offline, downloaded tracks only")
++    n = len(re.findall(r'<div class="row" style="height:46px;gap:4px">', h))
++    h = h.replace('2021 · 8 tracks · 39 min', f'2021 · {n} of 8 tracks downloaded', 1)
++    assert f'{n} of 8' in h
++    return retitle(h, "Coral album offline, missing tracks greyed")
+ 
+-# ---------- Search: searches downloads ----------
++# ---------- Search: the whole library; results with no files greyed ----------
+ def search():
+     h = g("R28SearchResults")
+     tabs_end = h.index('</div>', h.index('<div role="tablist"')) + len('</div>')
+     line = ('<div style="display:flex;align-items:center;gap:8px;margin-top:12px">' + offline_pill() +
+-            '<span style="font-size:15px;color:#C9D0D8">Searching your downloads</span></div>')
++            '<span style="font-size:15px;color:#C9D0D8">Only downloaded music plays</span></div>')
+     h = h[:tabs_end] + line + h[tabs_end:]
++    m = re.search(r'<div style="display:flex;align-items:center;gap:12px;height:60px;[^"]*">(?=<img[^>]*><span[^>]*><span[^>]*>All Blue<)', h)
++    assert m, "All Blue row"
++    h = h[:m.start()] + dim_tag(m.group(0)) + h[m.end():]
+     return retitle(h, "Coral search offline")
+ 
++# ---------- Home: every section as online; albums with no files greyed ----------
++def home():
++    h = g("R12HubTabBar").replace("{{ title }}", "Home")
++    old = '<div style="position:absolute;left:16px;right:8px;top:47px;height:44px;display:flex;align-items:center;justify-content:flex-end">'
++    assert old in h
++    h = h.replace(old, old.replace("flex-end", "space-between") + offline_pill(), 1)
++    for t in ("Synergy EP", "4LYFE"):
++        m = re.search(r'<a class="card"[^>]*>(?=(?:(?!</a>).)*<b>' + t + r'</b>)', h, re.S); assert m, t
++        h = h[:m.start()] + dim_tag(m.group(0)) + h[m.end():]
++    return retitle(h, "Coral home offline")
++
+ # ---------- Not downloaded: a link to something that isn't on this iPhone ----------
+ def not_downloaded():
+     h = g("R17PageError")
+@@ -92,7 +98,7 @@
+     h = h[:m.end(2)] + offline_pill() + h[m.end(2):]
+     return retitle(h, "Coral album not downloaded, offline")
+ 
+-BOARDS = {"R82ArtistsOffline": artists, "R82AlbumsOffline": albums, "R82PlaylistsOffline": playlists,
++BOARDS = {"R82HomeOffline": home, "R82ArtistsOffline": artists, "R82AlbumsOffline": albums, "R82PlaylistsOffline": playlists,
+           "R82AlbumOffline": album, "R82SearchOffline": search, "R82NotDownloaded": not_downloaded}
+ if __name__ == "__main__":
+     for n, fn in BOARDS.items():

@@ -266,7 +266,8 @@ struct SwipeToRemove: ViewModifier {
                         }
                     }
                     .foregroundStyle(.white).lineLimit(1).fixedSize()
-                    .frame(width: x < 0 ? -x + bleed : 0, alignment: .center).frame(maxHeight: .infinity)
+                    // R64PlaylistsSwipe: 88pt of red at the screen edge (the board clips the block's last 16pt).
+                    .frame(width: x < 0 ? -x + (playlist ? 0 : bleed) : 0, alignment: .center).frame(maxHeight: .infinity)
                     .clipped()
                     .background(red)
                 }
@@ -275,7 +276,8 @@ struct SwipeToRemove: ViewModifier {
                 .accessibilityHidden(true)
             }
             // The row slides under its own edge; the queue's block runs on to the screen edge.
-            .mask(Rectangle().padding(.trailing, -bleed))
+            // R64PlaylistsSwipe: the sliding row runs on past the left margin to the screen edge too.
+            .mask(Rectangle().padding(.trailing, -bleed).padding(.leading, playlist ? -16 : 0))
             .gesture(SidewaysPan { t in
                 x = min(0, (open ? -width : 0) + t)
             } ended: { t in

@@ -211,6 +211,7 @@ export function Sessions() {
   const [confirmAll, setConfirmAll] = useState(false)
   const [busy, setBusy] = useState(false)
   const [now] = useState(() => Date.now())
+  const [renaming, setRenaming] = useState(false)
   const current = devices.data?.find((d) => d.isCurrent)
   const others = (devices.data ?? []).filter((d) => !d.isCurrent && d.hasActiveSession).sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt))
 
@@ -237,6 +238,7 @@ export function Sessions() {
     <div key={d.id} className="set-row session">
       <span className="title"><span className="ell">{d.name}</span><span>{kind(d)} · {d.isCurrent ? 'Active now' : lastSeen(d.lastSeenAt, now)}</span></span>
       {button && <button className="pill text small" onClick={() => void signOutOne(d.id)} aria-label={`Sign out ${d.name}`}>Sign out</button>}
+      {d.isCurrent && <button className="pill text small" onClick={() => setRenaming(true)} aria-label={`Rename ${d.name}`} aria-haspopup="dialog">Rename</button>}
     </div>
   )
 
@@ -255,6 +257,7 @@ export function Sessions() {
           </Group>
         )}
       </div>
+      {renaming && current && <RenameDevice device={current} onClose={(renamed) => { setRenaming(false); if (renamed) devices.reload() }} />}
       {confirmAll && (
         <Dialog title="Sign out all other sessions?" confirm={`Sign out ${plural(others.length, 'session')}`} destructive busy={busy}
           onCancel={() => setConfirmAll(false)} onConfirm={() => void signOutOthers()}>
@@ -436,5 +439,29 @@ export function Appearance() {
         <p className="set-footer">Follows your device’s light and dark setting.</p>
       </div>
     </Page>
+  )
+}
+
+/** W8 (iOS R85): renames this browser as Play on shows it; opened from its Sessions row. */
+function RenameDevice({ device, onClose }: { device: Device; onClose: (renamed: boolean) => void }) {
+  const [name, setName] = useState(device.name)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const save = async () => {
+    setBusy(true)
+    try {
+      // An empty name goes back to the system default.
+      await get(api.PATCH('/api/Devices/{id}', { params: { path: { id: device.id } }, body: { name: name.trim() } }))
+      onClose(true)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Couldn’t rename this browser.')
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog title="Rename this browser" confirm="Save" busy={busy} onCancel={() => onClose(false)} onConfirm={() => void save()}>
+      <input className="field" aria-label="Name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+      <p className="dlg-note">{error ?? 'Your other devices show this name in Play on.'}</p>
+    </Dialog>
   )
 }

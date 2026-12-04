@@ -347,7 +347,11 @@ export interface paths {
         delete: operations["DeleteDevice"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Renames one of the current user's devices.
+         * @description The name shows in Sessions and in Play on. Sign-ins no longer overwrite it. An empty or null name goes back to the name the device signs in with.
+         */
+        patch: operations["RenameDevice"];
         trace?: never;
     };
     "/api/Devices/sign-out-others": {
@@ -1023,6 +1027,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/remote/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The user's devices, playback state and queue, as the hub's Register returns them.
+         * @description For showing Play on without a hub connection. Devices that aren't connected to the hub show as offline. Changes after this arrive over /hubs/playback.
+         */
+        get: operations["Snapshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/remote/hub-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lists the hub's message types for generated clients. Not for calling.
+         * @description Its only purpose is to put the /hubs/playback payload schemas into openapi.json. It answers 404.
+         */
+        get: operations["HubTypes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/scan": {
         parameters: {
             query?: never;
@@ -1537,6 +1581,117 @@ export interface components {
         PathSettings: {
             data: string;
         };
+        PlaybackCommandDto: {
+            kind: components["schemas"]["PlaybackCommandKind"];
+            /** Format: int32 */
+            positionMs?: number | null;
+            /** Format: uuid */
+            itemId?: string | null;
+            /** Format: uuid */
+            afterItemId?: string | null;
+            itemIds?: string[] | null;
+            trackIds?: string[] | null;
+            /** Format: int32 */
+            startIndex?: number | null;
+            context?: components["schemas"]["PlaybackContextDto"];
+            on?: boolean | null;
+            repeat?: components["schemas"]["RepeatMode"];
+            /** Format: double */
+            volume?: number | null;
+            tracks?: components["schemas"]["SimpleTrackDto"][] | null;
+        };
+        /** @enum {string} */
+        PlaybackCommandKind: "Play" | "Pause" | "Next" | "Previous" | "Seek" | "JumpTo" | "PlayTracks" | "PlayNext" | "AddToQueue" | "Remove" | "Move" | "PlayInterlude" | "SetShuffle" | "SetRepeat" | "SetAutoplay" | "SetVolume";
+        PlaybackContextDto: {
+            kind: components["schemas"]["PlaybackContextKind"];
+            /** Format: uuid */
+            id?: string | null;
+            name?: string | null;
+        };
+        /** @enum {string} */
+        PlaybackContextKind: "None" | "Album" | "Playlist" | "Artist" | "Search" | "Tracks" | "Favorites" | "Discography" | "Other";
+        PlaybackDeviceDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            kind: components["schemas"]["PlaybackDeviceKind"];
+            isOnline: boolean;
+            isActive: boolean;
+            canPlay: boolean;
+            supportsVolume: boolean;
+            /** Format: date-time */
+            lastActiveAt?: string | null;
+        };
+        /** @enum {string} */
+        PlaybackDeviceKind: "Phone" | "Tablet" | "Desktop" | "Web";
+        PlaybackHubTypesDto: {
+            command: components["schemas"]["PlaybackCommandDto"];
+            stateReport: components["schemas"]["PlaybackStateReportDto"];
+            queueItemReport: components["schemas"]["QueueItemReportDto"];
+            takeOver: components["schemas"]["TakeOverDto"];
+            transferFailed: components["schemas"]["TransferFailedDto"];
+            problem: components["schemas"]["PlaybackProblemDto"];
+        };
+        PlaybackProblemDto: {
+            /** Format: uuid */
+            deviceId: string;
+            /** Format: uuid */
+            trackId?: string | null;
+            reason: components["schemas"]["PlaybackProblemReason"];
+            message?: string | null;
+        };
+        /** @enum {string} */
+        PlaybackProblemReason: "NotDownloaded" | "UnsupportedFormat" | "NotFound" | "NeedsUserGesture" | "Other";
+        PlaybackQueueDto: {
+            /** Format: int64 */
+            queueRevision: number;
+            items: components["schemas"]["QueueItemDto"][];
+        };
+        PlaybackSnapshotDto: {
+            devices: components["schemas"]["PlaybackDeviceDto"][];
+            state: components["schemas"]["PlaybackStateDto"];
+            queue: components["schemas"]["PlaybackQueueDto"];
+        };
+        PlaybackStateDto: {
+            /** Format: int64 */
+            revision: number;
+            /** Format: uuid */
+            activeDeviceId?: string | null;
+            /** Format: int64 */
+            queueRevision: number;
+            /** Format: uuid */
+            currentItemId?: string | null;
+            interlude?: components["schemas"]["QueueItemDto"];
+            isPlaying: boolean;
+            /** Format: int32 */
+            positionMs: number;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            serverTime: string;
+            shuffle: boolean;
+            unshuffledOrder?: string[] | null;
+            repeat: components["schemas"]["RepeatMode"];
+            autoplay: boolean;
+            /** Format: double */
+            volume?: number | null;
+            context?: components["schemas"]["PlaybackContextDto"];
+        };
+        PlaybackStateReportDto: {
+            /** Format: uuid */
+            currentItemId?: string | null;
+            interlude?: components["schemas"]["QueueItemReportDto"];
+            isPlaying: boolean;
+            /** Format: int32 */
+            positionMs: number;
+            shuffle: boolean;
+            unshuffledOrder?: string[] | null;
+            repeat: components["schemas"]["RepeatMode"];
+            autoplay: boolean;
+            /** Format: double */
+            volume?: number | null;
+            context?: components["schemas"]["PlaybackContextDto"];
+        };
         PlayedTrackDto: {
             track: components["schemas"]["TrackDto"];
             /** Format: int32 */
@@ -1594,6 +1749,25 @@ export interface components {
             track: components["schemas"]["SimpleTrackDto"];
             artworks?: components["schemas"]["ArtworkDto"];
         };
+        QueueItemDto: {
+            /** Format: uuid */
+            itemId: string;
+            /** Format: uuid */
+            trackId: string;
+            auto: boolean;
+            /** Format: uuid */
+            playlistId?: string | null;
+            track?: components["schemas"]["SimpleTrackDto"];
+        };
+        QueueItemReportDto: {
+            /** Format: uuid */
+            itemId: string;
+            /** Format: uuid */
+            trackId: string;
+            auto: boolean;
+            /** Format: uuid */
+            playlistId?: string | null;
+        };
         RecentlyPlayedDto: {
             kind: components["schemas"]["RecentlyPlayedKind"];
             /** Format: uuid */
@@ -1618,6 +1792,11 @@ export interface components {
             password: string;
             device: components["schemas"]["DeviceInfo"];
         };
+        RenameDeviceRequest: {
+            name?: string | null;
+        };
+        /** @enum {string} */
+        RepeatMode: "Off" | "All" | "One";
         ScanInitiatedDto: {
             scans: components["schemas"]["ScanRequestInfo"][];
         };
@@ -1821,6 +2000,11 @@ export interface components {
             /** Format: int32 */
             maxConcurrentInstances: number;
         };
+        TakeOverDto: {
+            state: components["schemas"]["PlaybackStateDto"];
+            queue: components["schemas"]["PlaybackQueueDto"];
+            play: boolean;
+        };
         TrackDto: {
             /** Format: uuid */
             id: string;
@@ -1868,6 +2052,13 @@ export interface components {
             /** Format: int32 */
             abandonedStreamSeconds: number;
         };
+        TransferFailedDto: {
+            /** Format: uuid */
+            deviceId: string;
+            reason: components["schemas"]["TransferFailureReason"];
+        };
+        /** @enum {string} */
+        TransferFailureReason: "Timeout" | "Declined" | "NeedsUserGesture" | "DeviceOffline";
         UpdatePlaylistRequest: {
             name?: string | null;
             description?: string | null;
@@ -2483,6 +2674,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    RenameDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameDeviceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description Unauthorized */
             401: {
@@ -4014,6 +4258,64 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    Snapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackSnapshotDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    HubTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackHubTypesDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };

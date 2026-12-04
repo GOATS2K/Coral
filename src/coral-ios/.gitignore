@@ -6,3 +6,6 @@ build-sim/
 build-device/
 build-client/
 .DS_Store
+build-main/
+openapi/.build/
+build-dl/

@@ -1,138 +1,89 @@
 import Foundation
 
-// Mirrors the DTOs in Coral.Dto. Fields the server sometimes omits are optional so decoding never fails on them.
+// The app's models are the types generated from the OpenAPI spec (Coral/API/Generated). These aliases give them the
+// app's names; the extensions add what the views compute from them.
 
-struct Artwork: Codable, Hashable {
-    let small: String
-    let medium: String
-    let original: String
-    let colors: [String]?
+typealias Artwork = Components.Schemas.ArtworkDto
+/// An album's or a search result's artist. Carries no role: album artists are all credited as main.
+typealias ArtistRef = Components.Schemas.SimpleArtistDto
+/// A track's artist, with its role on the track (main, guest, remixer).
+typealias TrackArtist = Components.Schemas.ArtistWithRoleDto
+typealias ArtistRole = Components.Schemas.ArtistRole
+typealias Album = Components.Schemas.SimpleAlbumDto
+typealias AlbumType = Components.Schemas.AlbumType
+typealias AlbumDetail = Components.Schemas.AlbumDto
+typealias Track = Components.Schemas.SimpleTrackDto
+typealias ArtistDetail = Components.Schemas.ArtistDto
+typealias SearchResult = Components.Schemas.SearchResult
+typealias Playlist = Components.Schemas.PlaylistDto
+typealias PlaylistTrack = Components.Schemas.PlaylistTrackDto
+typealias AlbumRecommendation = Components.Schemas.AlbumRecommendationDto
+typealias LoginResponse = Components.Schemas.LoginResponse
+
+extension ArtistRef: Identifiable {}
+extension TrackArtist: Identifiable {}
+extension Album: Identifiable {}
+extension Track: Identifiable {}
+
+/// An artist credit that `ArtistRef.line` can join.
+protocol Credited {
+    var name: String { get }
+    var isMain: Bool { get }
 }
 
-struct ArtistRef: Codable, Hashable, Identifiable {
-    let id: UUID
-    let name: String
-    let role: String?
+extension ArtistRef: Credited {
+    var isMain: Bool { true }
 
     /// The main artists (or everyone, when none is marked main) as R17 writes them: "DJ Marky, Pola & Bryson".
-    static func line(_ artists: [ArtistRef]) -> String {
-        let main = artists.filter { $0.role == nil || $0.role == "Main" }
+    static func line(_ artists: [some Credited]) -> String {
+        let main = artists.filter(\.isMain)
         let names = (main.isEmpty ? artists : main).map(\.name)
         guard names.count > 1 else { return names.first ?? "" }
         return names.dropLast().joined(separator: ", ") + " & " + names.last!
     }
 }
 
-struct Album: Codable, Hashable, Identifiable {
-    let id: UUID
-    let name: String
-    let artists: [ArtistRef]
-    let type: String?
-    let releaseYear: Int?
-    let artworks: Artwork?
-    let createdAt: String
-    let favorited: Bool?
+extension TrackArtist: Credited {
+    var isMain: Bool { role == .main }
+}
+
+extension Album {
+    /// The generator names the `type` property `_type`.
+    var type: AlbumType? { _type }
 
     /// R17: compilations read "Various artists"; otherwise the main artists, the last two joined with "&".
     var artistLine: String {
-        type == "Compilation" ? "Various artists" : ArtistRef.line(artists)
+        type == .compilation ? "Various artists" : ArtistRef.line(artists)
     }
 }
 
-struct AlbumDetail: Codable {
-    let id: UUID
-    let name: String
-    let artists: [ArtistRef]
-    let type: String?
-    let releaseYear: Int?
-    let artworks: Artwork?
-    let createdAt: String
-    let favorited: Bool?
-    let tracks: [Track]
-
+extension AlbumDetail {
     var album: Album {
-        Album(id: id, name: name, artists: artists, type: type, releaseYear: releaseYear, artworks: artworks, createdAt: createdAt, favorited: favorited)
+        Album(id: id, name: name, artists: artists, _type: _type, releaseYear: releaseYear, artworks: artworks, createdAt: createdAt, favorited: favorited)
     }
 }
 
-/// The album a track belongs to. SimpleTrackDto only sends id and name; TrackDto (search) also sends artwork.
-struct TrackAlbum: Codable, Hashable {
-    let id: UUID
-    let name: String
-    let artworks: Artwork?
-}
-
-struct Track: Codable, Hashable, Identifiable {
-    let id: UUID
-    let title: String
-    let durationInSeconds: Int
-    let trackNumber: Int
-    let discNumber: Int
-    let album: TrackAlbum
-    let artists: [ArtistRef]
-    let favorited: Bool?
-
+extension Track {
     var artistLine: String { ArtistRef.line(artists) }
+
+    /// Search returns full `TrackDto`s; the views show every track as the simpler `SimpleTrackDto`.
+    init(_ t: Components.Schemas.TrackDto) {
+        self.init(
+            id: t.id, title: t.title, durationInSeconds: t.durationInSeconds, trackNumber: t.trackNumber, discNumber: t.discNumber,
+            album: .init(id: t.album.id, name: t.album.name), artists: t.artists, genre: t.genre, favorited: t.favorited, format: t.format
+        )
+    }
 }
 
-struct ArtistDetail: Codable {
-    let id: UUID
-    let name: String
-    let favorited: Bool?
-    let releases: [Album]
-    let featuredIn: [Album]
-    let remixerIn: [Album]
-    let inCompilation: [Album]
-}
-
-struct SearchResult: Codable {
-    let artists: [ArtistRef]
-    let albums: [Album]
-    let tracks: [Track]
-}
-
-struct Paginated<T: Codable>: Codable {
-    let data: T
-}
-
-struct PlaylistTrack: Codable, Hashable {
-    let id: UUID
-    let position: Int
-    let track: Track
-}
-
-struct Playlist: Codable {
-    let id: UUID
-    let name: String
-    let tracks: [PlaylistTrack]
-}
-
-struct AlbumRecommendation: Codable, Hashable {
-    let album: Album
-    let similarityPercentage: Int
-    let similarityLabel: String
-}
-
-struct StreamLink: Codable {
-    let link: String
-}
-
-struct AuthStatus: Codable {
-    let requiresSetup: Bool
-    let isAuthenticated: Bool
-}
-
-struct User: Codable {
-    let id: UUID
-    let username: String
-}
-
-struct LoginResponse: Codable {
-    let accessToken: String?
-    let deviceId: UUID
-    let user: User
-}
-
-struct ApiError: Codable {
-    let message: String?
+extension Track {
+    /// More like this for a track: not the track itself or anything from its album, and each title by the same
+    /// artists once (singles, EPs and compilations often carry the same track).
+    static func moreLikeThis(_ recs: [Track], for current: Track) -> [Track] {
+        var seen: Set<String> = []
+        return recs.filter { t in
+            guard t.id != current.id, t.album.id != current.album.id else { return false }
+            let key = t.title.lowercased().trimmingCharacters(in: .whitespaces) + "|" + ArtistRef.line(t.artists).lowercased()
+            return seen.insert(key).inserted
+        }
+    }
 }

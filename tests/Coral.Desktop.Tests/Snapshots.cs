@@ -125,6 +125,7 @@ public class Snapshots
             await SnapLibrary(window, shell, artist, t);
             await SnapMenus(window, shell, firstAlbum, t);
             await SnapSettings(window, shell, t);
+            await SnapStates(window, shell, firstAlbum, t);
 
             window.OpenMiniPlayer();
             await Pump(TimeSpan.FromSeconds(1.5));
@@ -325,6 +326,45 @@ public class Snapshots
         shell.Navigate(new SoundAnalysisPageViewModel(shell));
         await Settle(shell);
         Snap(window, $"{t}-46-sound-analysis");
+    }
+
+    /// <summary>W6 states, forced on real pages (the server itself stays healthy).</summary>
+    private async Task SnapStates(MainWindow window, ShellViewModel shell, CardViewModel firstAlbum, string t)
+    {
+        shell.GoHomeCommand.Execute(null);
+        await Settle(shell);
+        var home = (HomePageViewModel)shell.CurrentPage!;
+        home.ShowLoading = true;
+        await Pump(TimeSpan.FromSeconds(0.4));
+        Snap(window, $"{t}-50-home-loading");
+        home.ShowLoading = false;
+        home.Error = "Couldn’t reach the server.";
+        await Pump(TimeSpan.FromSeconds(0.3));
+        Snap(window, $"{t}-51-home-error");
+        home.Error = null;
+        home.NoMusic = true;
+        await Pump(TimeSpan.FromSeconds(0.3));
+        Snap(window, $"{t}-52-home-no-music");
+        home.NoMusic = false;
+
+        shell.GoOffline();
+        await Pump(TimeSpan.FromSeconds(0.3));
+        Snap(window, $"{t}-53-offline");
+        await shell.RetryOfflineCommand.ExecuteAsync(null);
+
+        firstAlbum.OpenCommand.Execute(null);
+        await Settle(shell);
+        shell.CurrentPage!.ShowLoading = true;
+        await Pump(TimeSpan.FromSeconds(0.3));
+        Snap(window, $"{t}-54-album-skeleton");
+        shell.CurrentPage!.ShowLoading = false;
+
+        shell.SearchText = "zqxjv";
+        await Pump(TimeSpan.FromSeconds(0.5));
+        await Settle(shell);
+        await Pump(TimeSpan.FromSeconds(1));
+        Snap(window, $"{t}-55-search-none");
+        shell.SearchText = "";
     }
 
     private static IEnumerable<Button> Buttons(Window w, string cls) =>

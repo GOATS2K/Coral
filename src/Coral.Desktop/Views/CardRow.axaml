@@ -12,6 +12,8 @@
       <Button DockPanel.Dock="Right" Classes="plain seeAll" Content="{Binding SeeAll}" Command="{Binding OpenAllCommand}" IsVisible="{Binding HasSeeAll}" />
       <TextBlock Classes="h2" Text="{Binding Title}" />
     </DockPanel>
+    <TextBlock Text="{Binding EmptyLine}" IsVisible="{Binding EmptyLine, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+               FontSize="15" LineHeight="22" Foreground="{DynamicResource Page.Secondary}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
     <ItemsControl ItemsSource="{Binding Cards}" Margin="0,0,-24,0">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate>

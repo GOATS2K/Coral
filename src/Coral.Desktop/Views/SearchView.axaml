@@ -19,6 +19,12 @@
               Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:SearchFilter.Artists}">Artists</Button>
     </StackPanel>
 
+    <!-- W6: no results. -->
+    <StackPanel Width="440" Margin="0,96,0,0" HorizontalAlignment="Center" IsVisible="{Binding NoResults, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+      <TextBlock Text="{Binding NoResults}" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
+      <TextBlock Text="Check the spelling, or try an artist, album or track name." FontSize="15" Foreground="{DynamicResource Secondary}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+    </StackPanel>
+
     <!-- Top result (no Play) beside Tracks. -->
     <Grid ColumnDefinitions="*,*" ColumnSpacing="32" Margin="0,0,0,40" IsVisible="{Binding ShowTracks}">
       <StackPanel Grid.Column="0" IsVisible="{Binding ShowTop}">

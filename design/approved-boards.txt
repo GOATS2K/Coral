@@ -437,3 +437,7 @@ R85Sessions
 R85SessionsLight
 R85RenameDevice
 R85RenameDeviceLight
+R83SearchNoneDownloaded
+R83SearchNoneDownloadedLight
+R83AlbumsNoneDownloaded
+R83AlbumsNoneDownloadedLight

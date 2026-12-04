@@ -5,7 +5,7 @@ import { trackArtists, trackArtwork } from '../lib/albums'
 import {
   albumsAtom, autoplayAtom, bufferingAtom, contextAtom, currentAtom, durationAtom, indexAtom, interludeAtom,
   moreLikeThisAtom, pausedAtom, playerErrorAtom, positionAtom, queueAtom, repeatAtom, shuffleAtom, volumeAtom,
-  type PlaybackContext, type QueueItem,
+  type PlaybackContext, type QueueItem, streamQualityAtom,
 } from '../state/atoms'
 
 /**
@@ -189,6 +189,16 @@ export function addToQueue(tracks: Track[], playNext = false): string[] {
   return items.map((i) => i.key)
 }
 
+/** Sign out: stop and forget the queue, so the next user starts clean. */
+export function reset() {
+  stop()
+  store.set(queueAtom, [])
+  store.set(indexAtom, -1)
+  store.set(interludeAtom, null)
+  store.set(contextAtom, null)
+  store.set(moreLikeThisAtom, [])
+}
+
 /** Undo for Play next / Add to queue. */
 export function removeManyFromQueue(keys: string[]) {
   for (const k of keys) removeFromQueue(k)
@@ -209,10 +219,18 @@ function detach() {
   audio.load()
 }
 
+const lossless = new Set(['flac', 'alac', 'pcm', 'wav', 'aiff'])
+
+/** Settings › Streaming quality: AAC at that bitrate for lossless sources; lossy sources are never re-encoded. */
+function qualityFor(track: Track) {
+  const q = store.get(streamQualityAtom)
+  return q !== 'original' && lossless.has(track.format.codec?.toLowerCase() ?? '') ? `aac:${q}` : undefined
+}
+
 async function streamLink(track: Track) {
   const mp3 = track.format.codec?.toLowerCase() === 'mp3'
   const res = await get(api.GET('/api/stream/tracks/{trackId}', {
-    params: { path: { trackId: track.id }, query: { delivery: mp3 && mse ? 'hls:ts' : 'hls:fmp4', codecs } },
+    params: { path: { trackId: track.id }, query: { delivery: mp3 && mse ? 'hls:ts' : 'hls:fmp4', codecs, quality: qualityFor(track) } },
   }))
   // The server builds links from the host it was reached on; keep them on this origin (the /api proxy).
   const u = new URL(res.link, location.href)

@@ -3,6 +3,7 @@ import { api, get, type Artwork, type PlaylistSummary, type SimpleAlbum, type Tr
 import * as engine from '../player/engine'
 import { albumsAtom, indexAtom, playlistsAtom, queueAtom, type QueueItem } from '../state/atoms'
 import type { MenuItem, MenuSpec } from '../state/menu'
+import { openDialog } from '../state/dialog'
 import { showToast } from '../state/toast'
 import { Mosaic } from '../ui/Cover'
 import * as I from '../ui/icons'
@@ -53,8 +54,7 @@ function playlistItems(load: Load): MenuItem {
   return {
     label: 'Add to playlist', icon: <I.Playlists />, submenuLabel: 'Add to playlist',
     submenu: [
-      // The New playlist dialog arrives with Round W5.
-      [{ label: 'New playlist', icon: <I.Plus />, disabled: true }],
+      [{ label: 'New playlist', icon: <I.Plus />, onSelect: () => openDialog({ kind: 'new', tracks: () => tracksOf(load) }) }],
       lists.map((p) => ({ label: p.name, icon: <Mosaic artworks={p.artworks} tiny />, onSelect: () => void addToPlaylist(p.id, load) })),
     ],
   }
@@ -175,9 +175,8 @@ export function playlistMenu(p: Pick<PlaylistSummary, 'id' | 'name' | 'artworks'
   return {
     label: `Options for ${p.name}`,
     groups: [
-      // Rename and Delete get their dialogs in Round W5.
-      [{ label: 'Rename', icon: <I.Pencil />, disabled: true }, { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue(load, false, p.artworks.find((x) => x.small)) }],
-      [{ label: 'Delete playlist', icon: <I.Trash />, destructive: true, disabled: true }],
+      [{ label: 'Rename', icon: <I.Pencil />, onSelect: () => openDialog({ kind: 'rename', playlist: p }) }, { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue(load, false, p.artworks.find((x) => x.small)) }],
+      [{ label: 'Delete playlist', icon: <I.Trash />, destructive: true, onSelect: () => openDialog({ kind: 'delete', playlist: p }) }],
     ],
   }
 }

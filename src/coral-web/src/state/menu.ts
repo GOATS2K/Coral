@@ -10,11 +10,15 @@ export interface MenuItem {
   submenu?: MenuItem[][]
   /** Accessible name for the submenu. */
   submenuLabel?: string
+  /** Sort menus: a menuitemradio with this state. */
+  checked?: boolean
 }
 
 /** A menu is groups of items; groups are drawn with hairline separators between them. */
 export interface MenuSpec {
   label: string
+  /** Narrower menus, e.g. sort (220). */
+  width?: number
   groups: MenuItem[][]
 }
 

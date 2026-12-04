@@ -1,0 +1,10 @@
+canvas.json boards[R74SimilarMenuAlbum.dc.html].title
+- Now playing · a More like this track’s ···: the track menu with Go to <album> (album glyph) above Go to <artist>. Every track menu has it, except on that album’s own page. Going there closes the player to the mini player and opens the album in the current tab
++ Now playing · a More like this track’s ···: the track menu with Go to Album (album glyph) above Go to Artist. The labels say Album and Artist, not their names. Every track menu has Go to Album, except on that album’s own page. Going there closes the player to the mini player and opens the album in the current tab
+canvas.json notes.final28.text
+- Round 74 · final 2026-12-04 (delegated, the user asked for it): Go to <album> in the track menu
++ Round 74 · final 2026-12-04 (delegated, the user asked for it): Go to Album in the track menu · updated: on Now playing’s More like this the items read “Go to Artist” and “Go to Album”
+R74SimilarMenuAlbum(.Light).dc.html menu items
+- Go to The Art of Change / Go to Charli Brix
++ Go to Album / Go to Artist
+Canvas rollback: version 1796384391-625f (before), 1796384759-8d38 (after)

@@ -235,6 +235,27 @@ final class CoralUITests: XCTestCase {
         XCTAssertFalse(renamed.exists, "clearing the name didn't restore it")
     }
 
+    /// Design review: an album hero (OverArtIcon circles over the cover) in the session given by CORAL_TEST_DEBUG_TOKEN.
+    func testGuardianAlbumHero() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_ALBUM"] else {
+            throw XCTSkip("needs a debug session")
+        }
+        app.terminate()
+        app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        tapButton("Search", timeout: 20)
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(album)
+        let hit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", album + " by", "Top result: " + album)).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 10))
+        hit.tap()
+        XCTAssertTrue(app.buttons["More options"].firstMatch.waitForExistence(timeout: 10))
+        shot("album-hero")
+    }
+
     /// A lapsed access token is renewed with the refresh token, without signing out.
     func testStaleTokenRefreshes() {
         signIn()

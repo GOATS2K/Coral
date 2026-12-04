@@ -404,14 +404,14 @@ struct NowPlayingView: View {
 
 }
 
-/// The 44pt control in a dark frosted circle, readable over any cover (R8 `.tb`).
+/// The 44pt control in a dark frosted circle, readable over any cover (R8 `.tb`; .55 fill for 3:1 over white, df82ba1).
 struct OverArtIcon: View {
     let symbol: String
     var body: some View {
         Image(systemName: symbol).font(.system(size: 19, weight: .medium))
             .foregroundStyle(Theme.onArt)
             .frame(width: 44, height: 44)
-            .background(Circle().fill(.ultraThinMaterial).overlay(Circle().fill(Color(red: 10 / 255, green: 12 / 255, blue: 16 / 255).opacity(0.28))))
+            .background(Circle().fill(.ultraThinMaterial).overlay(Circle().fill(Color(red: 10 / 255, green: 12 / 255, blue: 16 / 255).opacity(0.55))))
             .environment(\.colorScheme, .dark)
     }
 }
@@ -1004,7 +1004,7 @@ struct PlayOnButton: View {
                 } else {
                     DevicesGlyph().frame(width: 22, height: 22).foregroundStyle(Theme.onArt)
                         .frame(width: 44, height: 44)
-                        .background(Circle().fill(.ultraThinMaterial).overlay(Circle().fill(dark.opacity(expanded ? 0.55 : 0.28))))
+                        .background(Circle().fill(.ultraThinMaterial).overlay(Circle().fill(dark.opacity(0.55))))
                 }
             }
             .environment(\.colorScheme, .dark)

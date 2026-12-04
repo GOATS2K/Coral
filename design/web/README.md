@@ -256,3 +256,28 @@ The user: "Allow the user to show only offline content on those screens too." Th
   - an album, playlist or artist with nothing local: "Nothing here is downloaded" / "It’ll play when you’re back online.".
 - **New playlist offline (desktop):** the Playlists "New playlist" button and row are greyed (.4), not hidden. Clicking shows the toast "You’re offline" / "You can make playlists when you’re back online.". The download circle and the Download menu item show "You’re offline" / "You can download music when you’re back online." when clicked offline.
 - **Playlists page offline:** Favourites, Recently played and Tracks stay listed. Recently played and Tracks grey out when none of their tracks is downloaded.
+
+## Round W8: Play on (remote control) (2026-12-04, user asked; canvas 1796402539-9817, roll back to 1796398135-a0de)
+
+The user: "You may re-introduce the concept of remote control again." The contract is draft 4 of `plans/remote-control-api.md` on local main. The boards are `WebPlayOnMenu`, `WebPlayOnMenuRemote`, `WebPlayingElsewhere`, `WebPlayingDeviceOffline`, `WebPlayOnRefused`, `WebRenameDevice` and `AvaPlayOnMenu`. This applies to web and desktop alike.
+
+- **Play on button:** a 36px icon button (screen and speaker glyph) first in the player bar's right group, before Up next. At rest it's in the secondary colour. While another device plays, it takes the playing track's accent text on the pill background, like the pressed Up next. Its label is "Play on, playing on <device>". At tablet width it stays; at narrow widths it follows iOS R35.
+- **Device menu:** the W4 menu surface, 280px wide, right-aligned to the button and 8px above the player bar.
+  - Rows are 44px: a 22px kind glyph (browser, computer, phone, tablet) and the name in 15px. The playing device's row is 52px, in accent text, with "Playing" (13px) under the name and bars on the right.
+  - The current device is always first, as "This browser" or "This computer". Other online devices follow in last-used order. Offline devices and devices that can't play (canPlay false) aren't listed.
+  - Clicking a row transfers playback (`Transfer(id, play: isPlaying)`) and closes the menu. The row shows a 16px spinner until the new device reports.
+  - With no other device online, a 13px secondary line under "This browser" reads "Open Coral on another device to play there."
+- **Playing on another device:** a 32px strip runs under the player bar, across the full window: the playing track's accent fill, with on-accent text "<glyph> Playing on <device>" 13/600, right-aligned to end under the Play on button.
+  - The player bar becomes the remote: the controls send commands, and seek and progress follow the pushed state.
+  - Volume shows only if the device supports volume. The iPhone doesn't, so the icon and slider go.
+  - Track lists, the Now playing panel and Up next show the remote state as usual.
+- **Playing device went offline** (after the 20 s grace): the strip turns neutral (#1E242C dark, #D5DCE3 light, text colour) and reads "<device> went offline", with a 24px accent "Play here" pill. The player bar shows paused, and its Play also resumes here. The strip goes once anything plays.
+- **Transfer refused or failed:** the W4 toast, as two lines with the kind glyph:
+  - NeedsUserGesture: "Couldn’t play on <device>" / "Click in the Coral tab there, then try again."
+  - Timeout: "Couldn’t play on <device>" / "It didn’t respond. Check that Coral is open there."
+  - Nothing playable (trackId null): "Nothing here is downloaded on <device>" / "It’ll play when it’s back online."
+  - Several per-track problems in a row collapse into one: "Some tracks couldn’t play on <device>".
+  - The music keeps playing where it was: the old device stops only once the new one has started.
+- **This device:** Settings' first card gets a "This browser" / "This computer" row, after Sessions, with the current name as its value. It opens the W5 dialog "Rename this browser" / "Rename this computer": the name field (prefilled, focused), the footnote "Your other devices show this name in Play on.", and Cancel / Save. Save calls `PATCH /api/devices/{id}`. An empty name restores the system default.
+- **Desktop hosting the server:** quitting it takes the server away. Remotes then show the W7 offline state (the Offline pill), not "went offline".
+- **Mini player (desktop):** no Play on button. While another device plays, its artist line reads "Playing on <device>" in accent text.

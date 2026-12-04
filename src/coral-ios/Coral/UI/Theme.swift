@@ -138,9 +138,12 @@ final class Accent {
         return Color(UIColor { $0.userInterfaceStyle == .light ? Accent.playingLight(c.hue) : c.secondary(light: false) })
     }
 
+    /// Light playing text, bars and ···: hsl(h 35% 36%), 2 points darker at a time until it reaches 4.5:1, floor 24%.
+    /// Measured against the darkest light Wash a playing row sits on (the artist page's, luminance 0.58), so it
+    /// passes on every page: (0.58 + 0.05) / 4.5 − 0.05 = 0.09.
     static func playingLight(_ hue: Double) -> UIColor {
         var l = 0.36
-        while l > 0.05, CoverColors.relativeLuminance(hue, 0.35, l) > 0.11 { l -= 0.0025 }
+        while l > 0.24, CoverColors.relativeLuminance(hue, 0.35, l) > 0.09 { l -= 0.02 }
         return UIColor(hue: hue, saturation: 0.35, lightness: l)
     }
     /// R68AlbumPlaying's bars: hsl(hue 85% 66%) on dark, hsl(hue 35% 36%) on light.

@@ -491,7 +491,7 @@ private struct MostPlayedRow: View {
             Menu {
                 TrackMenuItems(track: track)
             } label: {
-                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
+                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(playing ? accent.playingDots : accent.secondary)
                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .tint(Theme.fg)
@@ -582,9 +582,9 @@ struct DiscographyView: View {
             .map { g in ReleaseGroup(title: g.title, albums: oldestFirst ? g.albums.reversed() : g.albums) }
         let isOwn = Set(detail?.releases.map(\.id) ?? [])
         let subtitle: (Album) -> String = { a in
-            // Bug 1 refinement: the artist's own releases are in a section that names the artist (and its kind):
-            // the year only. Others' releases keep "Artist · Year".
-            isOwn.contains(a.id) ? yearText(a) : [a.artistLine, yearText(a)].filter { !$0.isEmpty }.joined(separator: " · ")
+            // The artist's own releases: kind · year (R33DiscographyGrid, R17DiscographyList: "Album · 2019").
+            // Others' releases keep "Artist · Year" (bug 1).
+            isOwn.contains(a.id) ? ReleaseGroup.kindYear(a) : [a.artistLine, yearText(a)].filter { !$0.isEmpty }.joined(separator: " · ")
         }
         GeometryReader { geo in
             ZStack(alignment: .top) {
@@ -799,7 +799,7 @@ struct TrackMenuItems: View {
         if !onAlbumPage {
             Button { app.nowPlayingOpen = false; app.path.append(.album(track.album.id)) } label: {
                 // The album glyph (R74/R79): the Albums tab's icon.
-                Label { Text("Go to Album") } icon: { Image("tab-albums") }
+                Label { Text("Go to Album") } icon: { Image("menu-albums") }
             }
         }
         let artists = track.artists.filter(\.isMain).isEmpty ? track.artists : track.artists.filter(\.isMain)

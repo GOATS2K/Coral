@@ -1,0 +1,53 @@
+diff --git a/src/coral-ios/Coral/UI/LibraryPages.swift b/src/coral-ios/Coral/UI/LibraryPages.swift
+index f199b5e..c7783f1 100644
+--- a/src/coral-ios/Coral/UI/LibraryPages.swift
++++ b/src/coral-ios/Coral/UI/LibraryPages.swift
+@@ -491,7 +491,7 @@ private struct MostPlayedRow: View {
+             Menu {
+                 TrackMenuItems(track: track)
+             } label: {
+-                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
++                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(playing ? accent.playingDots : accent.secondary)
+                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+             }
+             .tint(Theme.fg)
+@@ -582,9 +582,9 @@ struct DiscographyView: View {
+             .map { g in ReleaseGroup(title: g.title, albums: oldestFirst ? g.albums.reversed() : g.albums) }
+         let isOwn = Set(detail?.releases.map(\.id) ?? [])
+         let subtitle: (Album) -> String = { a in
+-            // Bug 1 refinement: the artist's own releases are in a section that names the artist (and its kind):
+-            // the year only. Others' releases keep "Artist · Year".
+-            isOwn.contains(a.id) ? yearText(a) : [a.artistLine, yearText(a)].filter { !$0.isEmpty }.joined(separator: " · ")
++            // The artist's own releases: kind · year (R33DiscographyGrid, R17DiscographyList: "Album · 2019").
++            // Others' releases keep "Artist · Year" (bug 1).
++            isOwn.contains(a.id) ? ReleaseGroup.kindYear(a) : [a.artistLine, yearText(a)].filter { !$0.isEmpty }.joined(separator: " · ")
+         }
+         GeometryReader { geo in
+             ZStack(alignment: .top) {
+@@ -799,7 +799,7 @@ struct TrackMenuItems: View {
+         if !onAlbumPage {
+             Button { app.nowPlayingOpen = false; app.path.append(.album(track.album.id)) } label: {
+                 // The album glyph (R74/R79): the Albums tab's icon.
+-                Label { Text("Go to Album") } icon: { Image("tab-albums") }
++                Label { Text("Go to Album") } icon: { Image("menu-albums") }
+             }
+         }
+         let artists = track.artists.filter(\.isMain).isEmpty ? track.artists : track.artists.filter(\.isMain)
+diff --git a/src/coral-ios/Coral/UI/Theme.swift b/src/coral-ios/Coral/UI/Theme.swift
+index e530c30..2cfc5b5 100644
+--- a/src/coral-ios/Coral/UI/Theme.swift
++++ b/src/coral-ios/Coral/UI/Theme.swift
+@@ -138,9 +138,12 @@ final class Accent {
+         return Color(UIColor { $0.userInterfaceStyle == .light ? Accent.playingLight(c.hue) : c.secondary(light: false) })
+     }
+ 
++    /// Light playing text, bars and ···: hsl(h 35% 36%), 2 points darker at a time until it reaches 4.5:1, floor 24%.
++    /// Measured against the darkest light Wash a playing row sits on (the artist page's, luminance 0.58), so it
++    /// passes on every page: (0.58 + 0.05) / 4.5 − 0.05 = 0.09.
+     static func playingLight(_ hue: Double) -> UIColor {
+         var l = 0.36
+-        while l > 0.05, CoverColors.relativeLuminance(hue, 0.35, l) > 0.11 { l -= 0.0025 }
++        while l > 0.24, CoverColors.relativeLuminance(hue, 0.35, l) > 0.09 { l -= 0.02 }
+         return UIColor(hue: hue, saturation: 0.35, lightness: l)
+     }
+     /// R68AlbumPlaying's bars: hsl(hue 85% 66%) on dark, hsl(hue 35% 36%) on light.

@@ -109,6 +109,16 @@ extension Playlist {
     var orderedTracks: [Track] { tracks.sorted { $0.position < $1.position }.map(\.track) }
 }
 
+/// R23PlayingNextAdded: a glass pill above the mini player after Play next, Add to queue or Add to playlist,
+/// with Undo when the change can be taken back.
+struct QueueNotice: Equatable, Identifiable {
+    let id = UUID()
+    var artwork: Artwork?
+    var text: String
+    /// The queue item Undo removes.
+    var undo: UUID?
+}
+
 /// A short notice over the page (R24AlbumOfflineTap): an icon, a line and a smaller line. It goes after a few seconds.
 struct Toast: Equatable, Identifiable {
     let id = UUID()

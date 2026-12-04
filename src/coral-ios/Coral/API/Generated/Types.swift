@@ -6,6 +6,9 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/albums/all`.
     /// - Remark: Generated from `#/paths//api/albums/all/get(AllAlbums)`.
     func allAlbums(_ input: Operations.AllAlbums.Input) async throws -> Operations.AllAlbums.Output
+    /// - Remark: HTTP `GET /api/albums/recently-added`.
+    /// - Remark: Generated from `#/paths//api/albums/recently-added/get(RecentlyAddedAlbums)`.
+    func recentlyAddedAlbums(_ input: Operations.RecentlyAddedAlbums.Input) async throws -> Operations.RecentlyAddedAlbums.Output
     /// - Remark: HTTP `GET /api/albums/{albumId}`.
     /// - Remark: Generated from `#/paths//api/albums/{albumId}/get(Album)`.
     func album(_ input: Operations.Album.Input) async throws -> Operations.Album.Output
@@ -58,6 +61,9 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /api/downloads/albums/{albumId}`.
     /// - Remark: Generated from `#/paths//api/downloads/albums/{albumId}/post(SyncAlbum)`.
     func syncAlbum(_ input: Operations.SyncAlbum.Input) async throws -> Operations.SyncAlbum.Output
+    /// - Remark: HTTP `POST /api/downloads/artists/{artistId}`.
+    /// - Remark: Generated from `#/paths//api/downloads/artists/{artistId}/post(SyncArtist)`.
+    func syncArtist(_ input: Operations.SyncArtist.Input) async throws -> Operations.SyncArtist.Output
     /// - Remark: HTTP `POST /api/downloads/playlists/{playlistId}`.
     /// - Remark: Generated from `#/paths//api/downloads/playlists/{playlistId}/post(SyncPlaylist)`.
     func syncPlaylist(_ input: Operations.SyncPlaylist.Input) async throws -> Operations.SyncPlaylist.Output
@@ -100,6 +106,13 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /api/history/plays`.
     /// - Remark: Generated from `#/paths//api/history/plays/post(LogPlay)`.
     func logPlay(_ input: Operations.LogPlay.Input) async throws -> Operations.LogPlay.Output
+    /// What the current user played recently: albums and playlists, newest first.
+    ///
+    /// One entry per playlist the user played from (plays logged with a playlistId) and one per album for every other play, each dated by its newest play. limit is 1-100.
+    ///
+    /// - Remark: HTTP `GET /api/history/recent`.
+    /// - Remark: Generated from `#/paths//api/history/recent/get(RecentlyPlayed)`.
+    func recentlyPlayed(_ input: Operations.RecentlyPlayed.Input) async throws -> Operations.RecentlyPlayed.Output
     /// Every music folder with its track count, last check and running scan, by path.
     ///
     /// - Remark: HTTP `GET /api/music-folders`.
@@ -192,6 +205,9 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/stream/tracks/{trackId}`.
     /// - Remark: Generated from `#/paths//api/stream/tracks/{trackId}/get(GetStream)`.
     func getStream(_ input: Operations.GetStream.Input) async throws -> Operations.GetStream.Output
+    /// - Remark: HTTP `GET /api/tracks`.
+    /// - Remark: Generated from `#/paths//api/tracks/get(Tracks)`.
+    func tracks(_ input: Operations.Tracks.Input) async throws -> Operations.Tracks.Output
     /// - Remark: HTTP `GET /api/tracks/{trackId}/recommendations`.
     /// - Remark: Generated from `#/paths//api/tracks/{trackId}/recommendations/get(RecommendationsForTrack)`.
     func recommendationsForTrack(_ input: Operations.RecommendationsForTrack.Input) async throws -> Operations.RecommendationsForTrack.Output
@@ -203,6 +219,11 @@ extension APIProtocol {
     /// - Remark: Generated from `#/paths//api/albums/all/get(AllAlbums)`.
     internal func allAlbums(headers: Operations.AllAlbums.Input.Headers = .init()) async throws -> Operations.AllAlbums.Output {
         try await allAlbums(Operations.AllAlbums.Input(headers: headers))
+    }
+    /// - Remark: HTTP `GET /api/albums/recently-added`.
+    /// - Remark: Generated from `#/paths//api/albums/recently-added/get(RecentlyAddedAlbums)`.
+    internal func recentlyAddedAlbums(headers: Operations.RecentlyAddedAlbums.Input.Headers = .init()) async throws -> Operations.RecentlyAddedAlbums.Output {
+        try await recentlyAddedAlbums(Operations.RecentlyAddedAlbums.Input(headers: headers))
     }
     /// - Remark: HTTP `GET /api/albums/{albumId}`.
     /// - Remark: Generated from `#/paths//api/albums/{albumId}/get(Album)`.
@@ -336,6 +357,19 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// - Remark: HTTP `POST /api/downloads/artists/{artistId}`.
+    /// - Remark: Generated from `#/paths//api/downloads/artists/{artistId}/post(SyncArtist)`.
+    internal func syncArtist(
+        path: Operations.SyncArtist.Input.Path,
+        query: Operations.SyncArtist.Input.Query = .init(),
+        headers: Operations.SyncArtist.Input.Headers = .init()
+    ) async throws -> Operations.SyncArtist.Output {
+        try await syncArtist(Operations.SyncArtist.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
     /// - Remark: HTTP `POST /api/downloads/playlists/{playlistId}`.
     /// - Remark: Generated from `#/paths//api/downloads/playlists/{playlistId}/post(SyncPlaylist)`.
     internal func syncPlaylist(
@@ -426,6 +460,21 @@ extension APIProtocol {
         try await logPlay(Operations.LogPlay.Input(
             headers: headers,
             body: body
+        ))
+    }
+    /// What the current user played recently: albums and playlists, newest first.
+    ///
+    /// One entry per playlist the user played from (plays logged with a playlistId) and one per album for every other play, each dated by its newest play. limit is 1-100.
+    ///
+    /// - Remark: HTTP `GET /api/history/recent`.
+    /// - Remark: Generated from `#/paths//api/history/recent/get(RecentlyPlayed)`.
+    internal func recentlyPlayed(
+        query: Operations.RecentlyPlayed.Input.Query = .init(),
+        headers: Operations.RecentlyPlayed.Input.Headers = .init()
+    ) async throws -> Operations.RecentlyPlayed.Output {
+        try await recentlyPlayed(Operations.RecentlyPlayed.Input(
+            query: query,
+            headers: headers
         ))
     }
     /// Every music folder with its track count, last check and running scan, by path.
@@ -645,6 +694,11 @@ extension APIProtocol {
             query: query,
             headers: headers
         ))
+    }
+    /// - Remark: HTTP `GET /api/tracks`.
+    /// - Remark: Generated from `#/paths//api/tracks/get(Tracks)`.
+    internal func tracks(headers: Operations.Tracks.Input.Headers = .init()) async throws -> Operations.Tracks.Output {
+        try await tracks(Operations.Tracks.Input(headers: headers))
     }
     /// - Remark: HTTP `GET /api/tracks/{trackId}/recommendations`.
     /// - Remark: Generated from `#/paths//api/tracks/{trackId}/recommendations/get(RecommendationsForTrack)`.

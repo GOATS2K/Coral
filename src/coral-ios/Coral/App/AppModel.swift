@@ -52,6 +52,7 @@ final class AppModel {
     var toast: Toast?
     /// An album or playlist page's art is behind the status bar (see HeroStatusBar).
     var heroStatusBar = false
+    var queueNotice: QueueNotice?
     /// R24OfflineInfo is open.
     var offlineInfo = false
     @ObservationIgnored private var probing: Task<Void, Never>?

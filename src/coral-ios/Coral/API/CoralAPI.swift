@@ -41,12 +41,30 @@ final class CoralAPI: Sendable {
         client = Self.client(base, Session(tokens: tokens, refresher: refresher, onUnauthorized: onUnauthorized))
     }
 
+    /// A server address as typed: "saturn", "100.80.166.36:5031", "https://coral.example.com", "[::1]:5031".
+    /// nil (R20LoginBadAddress) for anything else: spaces, other schemes, characters a host can't have, a bad
+    /// port. URL(string:) would percent-encode "ht!tp:/bad server" into a URL that only fails as unreachable.
     static func normalize(_ server: String) -> URL? {
         var s = server.trimmingCharacters(in: .whitespacesAndNewlines)
-        while s.hasSuffix("/") { s.removeLast() }
+        guard !s.isEmpty, !s.contains(where: \.isWhitespace) else { return nil }
         if !s.contains("://") { s = "http://" + s }
-        guard let url = URL(string: s), url.host != nil else { return nil }
+        while s.hasSuffix("/"), !s.hasSuffix("://") { s.removeLast() }
+        guard let url = URL(string: s, encodingInvalidCharacters: false),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host(percentEncoded: false), validHost(host) else { return nil }
+        if let p = url.port, !(1...65535).contains(p) { return nil }
         return url
+    }
+
+    /// A hostname (letters, digits and hyphens in dot-separated labels), an IPv4 address, or an IPv6 literal.
+    private static func validHost(_ h: String) -> Bool {
+        if h.contains(":") { return h.count >= 2 && h.allSatisfy { $0.isHexDigit || ":.%".contains($0) } }
+        let labels = h.split(separator: ".", omittingEmptySubsequences: false)
+        guard h.count <= 253 else { return false }
+        return labels.allSatisfy { l in
+            !l.isEmpty && l.count <= 63 && !l.hasPrefix("-") && !l.hasSuffix("-")
+                && l.allSatisfy { ($0.isASCII && ($0.isLetter || $0.isNumber)) || $0 == "-" }
+        }
     }
 
     /// Signs in as a native device: the server returns a bearer token instead of setting a cookie.

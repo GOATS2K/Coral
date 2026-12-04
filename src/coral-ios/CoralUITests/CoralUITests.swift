@@ -122,6 +122,33 @@ final class CoralUITests: XCTestCase {
     }
 
     /// R56: the last track of an album hands over to More like this; the playing recommendation is highlighted.
+    /// R23PlayingNextAdded: Play next confirms with a pill, and Undo takes the track back out.
+    func testPlayNextUndo() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        app.buttons["Search"].firstMatch.tap()
+        let search = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap(); search.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        app.buttons["Play \(albumName)"].firstMatch.tap(); sleep(3)
+        let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
+        let last = menus.element(boundBy: menus.count - 1)
+        last.tap()
+        app.buttons["Play next"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Playing next"].waitForExistence(timeout: 3), "no Playing next pill")
+        shot("pn-pill")
+        app.buttons["Undo"].firstMatch.tap(); sleep(1)
+        XCTAssertFalse(app.staticTexts["Playing next"].exists)
+        openNowPlaying()
+        // Undo left Up next as the album: track 2 still follows track 1.
+        let upNext = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '2, '")).firstMatch
+        XCTAssertTrue(upNext.waitForExistence(timeout: 5))
+        shot("pn-undone")
+    }
+
     /// R24: offline (forced with -uitest-offline; the API still answers, so pages load). The pill and its info,
     /// and a tap on a track that isn't downloaded explains instead of failing.
     func testOffline() {

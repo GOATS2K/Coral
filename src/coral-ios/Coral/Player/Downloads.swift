@@ -12,7 +12,7 @@ final class Downloads {
     typealias SyncJob = Components.Schemas.SyncJobDto
 
     struct Item: Codable, Identifiable, Hashable {
-        enum Scope: String, Codable { case album, playlist }
+        enum Scope: String, Codable { case album, playlist, artist, track }
         var scope: Scope
         var scopeId: String
         var title: String
@@ -134,6 +134,18 @@ final class Downloads {
                    entries: tracks.map { Entry(track: $0, status: "Queued") }, added: .now))
     }
 
+    /// One track (R34TrackMenu's Download).
+    func download(track t: Track, artwork: Artwork?, quality: String) {
+        start(Item(scope: .track, scopeId: t.id, title: t.title, kind: "Track", artistLine: t.artistLine,
+                   artwork: artwork, quality: quality, jobId: nil, entries: [Entry(track: t, status: "Queued")], added: .now))
+    }
+
+    /// Everything by an artist (R33Artist). The server's job lists the tracks.
+    func download(artist id: String, name: String, artwork: Artwork?, quality: String) {
+        start(Item(scope: .artist, scopeId: id, title: name, kind: "Artist", artistLine: "",
+                   artwork: artwork, quality: quality, jobId: nil, entries: [], added: .now))
+    }
+
     func download(playlist p: Playlist, quality: String) {
         start(Item(scope: .playlist, scopeId: p.id, title: p.name, kind: "Playlist", artistLine: "",
                    artwork: p.artworks.first, quality: quality, jobId: nil,
@@ -178,6 +190,8 @@ final class Downloads {
                 switch i.scope {
                 case .album: try await c.syncAlbum(path: .init(albumId: i.scopeId), query: .init(quality: i.quality)).created.body.json
                 case .playlist: try await c.syncPlaylist(path: .init(playlistId: i.scopeId), query: .init(quality: i.quality)).created.body.json
+                case .artist: try await c.syncArtist(path: .init(artistId: i.scopeId), query: .init(quality: i.quality)).created.body.json
+                case .track: try await c.syncTrack(path: .init(trackId: i.scopeId), query: .init(quality: i.quality)).created.body.json
                 }
             }
             apply(job, to: id)

@@ -18,6 +18,13 @@
     <DataTemplate DataType="vm:PlaylistsPageViewModel"><v:PlaylistsView /></DataTemplate>
     <DataTemplate DataType="vm:SearchPageViewModel"><v:SearchView /></DataTemplate>
     <DataTemplate DataType="vm:QueuePageViewModel"><v:QueueView /></DataTemplate>
+    <DataTemplate DataType="vm:PlaylistPageViewModel"><v:PlaylistView /></DataTemplate>
+    <DataTemplate DataType="vm:FavouritesPageViewModel"><v:FavouritesView /></DataTemplate>
+    <DataTemplate DataType="vm:RecentlyPlayedPageViewModel"><v:RecentlyPlayedView /></DataTemplate>
+    <DataTemplate DataType="vm:TracksPageViewModel"><v:TracksView /></DataTemplate>
+    <DataTemplate DataType="vm:ArtistsPageViewModel"><v:ArtistsView /></DataTemplate>
+    <DataTemplate DataType="vm:AlbumsPageViewModel"><v:AlbumsView /></DataTemplate>
+    <DataTemplate DataType="vm:DiscographyPageViewModel"><v:DiscographyView /></DataTemplate>
   </Window.DataTemplates>
 
   <Panel>
@@ -53,10 +60,10 @@
               <Button Classes="plain nav" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Home}}" Command="{Binding GoHomeCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="12"><c:Icon Data="{x:Static t:Icons.Home}" /><TextBlock Text="Home" VerticalAlignment="Center" /></StackPanel>
               </Button>
-              <Button Classes="plain nav" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Artists}}" IsEnabled="False" ToolTip.Tip="Coming soon">
+              <Button Classes="plain nav" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Artists}}" Command="{Binding GoArtistsCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="12"><c:Icon Data="{x:Static t:Icons.Person}" /><TextBlock Text="Artists" VerticalAlignment="Center" /></StackPanel>
               </Button>
-              <Button Classes="plain nav" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Albums}}" IsEnabled="False" ToolTip.Tip="Coming soon">
+              <Button Classes="plain nav" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Albums}}" Command="{Binding GoAlbumsCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="12"><c:Icon Data="{x:Static t:Icons.Albums}" /><TextBlock Text="Albums" VerticalAlignment="Center" /></StackPanel>
               </Button>
               <Button Classes="plain nav" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Playlists}}" Command="{Binding GoPlaylistsCommand}">
@@ -80,7 +87,7 @@
           <!-- Favourites, Recently played, playlists. -->
           <ScrollViewer VerticalScrollBarVisibility="Hidden">
             <StackPanel Spacing="2">
-              <Button Classes="plain pl" IsEnabled="False">
+              <Button Classes="plain pl" Command="{Binding GoFavouritesCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="12">
                   <Border Width="32" Height="32" CornerRadius="6" Background="#FF6B5E">
                     <c:Icon Data="{x:Static t:Icons.Heart}" Filled="True" Size="16" Foreground="White" />
@@ -88,7 +95,7 @@
                   <TextBlock Text="Favourites" VerticalAlignment="Center" />
                 </StackPanel>
               </Button>
-              <Button Classes="plain pl" IsEnabled="False">
+              <Button Classes="plain pl" Command="{Binding GoRecentlyPlayedCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="12">
                   <Border Width="32" Height="32" CornerRadius="6" Background="{DynamicResource Tile}">
                     <c:Icon Data="{x:Static t:Icons.Clock}" Size="18" />
@@ -99,7 +106,7 @@
               <ItemsControl ItemsSource="{Binding Playlists}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate DataType="vm:SidebarPlaylist">
-                    <Button Classes="plain pl" IsEnabled="False">
+                    <Button Classes="plain pl" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).OpenSidebarPlaylistCommand}" CommandParameter="{Binding}">
                       <StackPanel Orientation="Horizontal" Spacing="12">
                         <c:Cover Width="32" Height="32" Radius="6" Sources="{Binding Mosaic}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" />
                         <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="150" />
@@ -131,6 +138,40 @@
               <Button Classes="plain ib glass" Command="{Binding GoForwardCommand}" IsEnabled="{Binding CanGoForward}" ToolTip.Tip="Forward">
                 <c:Icon Data="{x:Static t:Icons.Forward}" Size="18" />
               </Button>
+            </StackPanel>
+            <!-- Page actions (W3): sort menu and the grid/list switch. -->
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <Button Name="SortButton" Classes="plain ib glass" ToolTip.Tip="Sort" IsVisible="{Binding CurrentPage.HasSort, FallbackValue=False}">
+                <c:Icon Data="{x:Static t:Icons.Sort}" Size="18" />
+                <Button.Flyout>
+                  <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="menu">
+                    <ItemsControl ItemsSource="{Binding CurrentPage.SortChoices, FallbackValue={x:Null}}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:SortChoice">
+                          <Border BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1">
+                            <Button Classes="plain menuItem" HorizontalAlignment="Stretch" Command="{Binding PickCommand}">
+                              <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Panel Width="18"><c:Icon Data="{x:Static t:Icons.Check}" Size="18" IsVisible="{Binding IsSelected}" /></Panel>
+                                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                              </StackPanel>
+                            </Button>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+              <Border Background="{DynamicResource SegTrack}" CornerRadius="20" Padding="2" IsVisible="{Binding CurrentPage.HasViewSwitch, FallbackValue=False}">
+                <StackPanel Orientation="Horizontal">
+                  <Button Classes="plain seg" Classes.on="{Binding !CurrentPage.ListView, FallbackValue=False}" Command="{Binding CurrentPage.ShowGridCommand, FallbackValue={x:Null}}" ToolTip.Tip="Grid">
+                    <c:Icon Data="{x:Static t:Icons.GridView}" Size="18" />
+                  </Button>
+                  <Button Classes="plain seg" Classes.on="{Binding CurrentPage.ListView, FallbackValue=False}" Command="{Binding CurrentPage.ShowListCommand, FallbackValue={x:Null}}" ToolTip.Tip="List">
+                    <c:Icon Data="{x:Static t:Icons.ListView}" Size="18" />
+                  </Button>
+                </StackPanel>
+              </Border>
             </StackPanel>
             <Panel Name="DragArea" Background="Transparent" />
           </DockPanel>

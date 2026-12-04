@@ -21,6 +21,7 @@
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="ClipToBounds" Value="False" />
     <Setter Property="RenderTransform" Value="none" />
     <Setter Property="Transitions">
       <Transitions>
@@ -229,6 +230,68 @@
     <Setter Property="Foreground" Value="{DynamicResource Text}" />
     <Setter Property="VerticalAlignment" Value="Bottom" />
     <Setter Property="Padding" Value="4,2" />
+  </Style>
+
+  <!-- Pills (Search filters, Favourites tabs, Discography jumps): 32px, r16, 14/600; the selected one inverts. -->
+  <Style Selector="Button.filter">
+    <Setter Property="Height" Value="32" />
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="Padding" Value="14,0" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="Background" Value="{DynamicResource Pill}" />
+  </Style>
+  <Style Selector="Button.filter.selected">
+    <Setter Property="Background" Value="{DynamicResource Text}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ground}" />
+  </Style>
+
+  <!-- Artists cells and list rows: 64px, r8, hover RowHover. -->
+  <Style Selector="Button.cell, Button.lr">
+    <Setter Property="Height" Value="64" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="12,0" />
+  </Style>
+  <Style Selector="Button.cell:pointerover, Button.lr:pointerover">
+    <Setter Property="Background" Value="{DynamicResource RowHover}" />
+  </Style>
+  <Style Selector="Button.cell:pressed, Button.lr:pressed">
+    <Setter Property="RenderTransform" Value="none" />
+  </Style>
+
+  <!-- Sort menu (iOS R32 glass menu): rows 40px, 15/400, a tick on the current order, hairlines between. -->
+  <Style Selector="FlyoutPresenter.menu">
+    <Setter Property="Background" Value="{DynamicResource MenuBg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="14" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinWidth" Value="220" />
+  </Style>
+  <Style Selector="Button.menuItem">
+    <Setter Property="Height" Value="40" />
+    <Setter Property="Padding" Value="12,0,20,0" />
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="CornerRadius" Value="0" />
+  </Style>
+  <Style Selector="Button.menuItem:pointerover">
+    <Setter Property="Background" Value="{DynamicResource RowHover}" />
+  </Style>
+  <Style Selector="Button.menuItem:pressed">
+    <Setter Property="RenderTransform" Value="none" />
+  </Style>
+
+  <!-- Grid/list switch: a 36px track, r20, 2px inset; the current view's 32px button is lit. -->
+  <Style Selector="Button.seg">
+    <Setter Property="Width" Value="32" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+  </Style>
+  <Style Selector="Button.seg.on">
+    <Setter Property="Background" Value="{DynamicResource SegOn}" />
+    <Setter Property="Foreground" Value="{DynamicResource Text}" />
   </Style>
 
   <Style Selector="ScrollViewer">

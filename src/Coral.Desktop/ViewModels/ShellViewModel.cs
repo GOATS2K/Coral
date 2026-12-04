@@ -187,6 +187,14 @@ public sealed partial class ShellViewModel : ObservableObject
     [RelayCommand] private void GoHome() => Navigate(new HomePageViewModel(this));
     [RelayCommand] private void GoPlaylists() => Navigate(new PlaylistsPageViewModel(this));
     [RelayCommand] private void GoQueue() => Navigate(new QueuePageViewModel(this));
+    [RelayCommand] private void GoArtists() => Navigate(new ArtistsPageViewModel(this));
+    [RelayCommand] private void GoAlbums() => Navigate(new AlbumsPageViewModel(this));
+    [RelayCommand] private void GoFavourites() => Navigate(new FavouritesPageViewModel(this));
+    [RelayCommand] private void GoRecentlyPlayed() => Navigate(new RecentlyPlayedPageViewModel(this));
+    [RelayCommand] private void GoTracks() => Navigate(new TracksPageViewModel(this));
+    [RelayCommand] private void OpenSidebarPlaylist(SidebarPlaylist p) => OpenPlaylist(p.Playlist.Id, p.Name);
+    public void OpenPlaylist(Guid id, string name) => Navigate(new PlaylistPageViewModel(this, id, name));
+    public void OpenDiscography(Guid artistId, string name) => Navigate(new DiscographyPageViewModel(this, artistId, name));
     public void OpenAlbum(Guid id) => Navigate(new AlbumPageViewModel(this, id));
     public void OpenArtist(Guid id, string name) => Navigate(new ArtistPageViewModel(this, id, name));
 
@@ -208,7 +216,12 @@ public sealed partial class ShellViewModel : ObservableObject
     public CardViewModel AlbumCard(SimpleAlbumDto a, string? subtitle = null) =>
         new(a.Name, subtitle ?? a.ArtistLine(), Art(a.Artworks), null, () => OpenAlbum(a.Id));
 
+    public ArtistCellViewModel ArtistCell(SimpleArtistDto a, IReadOnlyDictionary<Guid, int> albumCounts) =>
+        new(a.Name, albumCounts.GetValueOrDefault(a.Id), () => OpenArtist(a.Id, a.Name));
+
     // MARK: Player
+
+    partial void OnNowPlayingOpenChanged(bool value) => CurrentPage?.Resort();
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CardColumns))] private bool _nowPlayingOpen;
 

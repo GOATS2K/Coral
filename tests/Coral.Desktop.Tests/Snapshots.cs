@@ -10,6 +10,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Coral.Desktop.Playback;
 using Coral.Desktop.Services;
+using Coral.Desktop.Api;
 using Coral.Desktop.Theme;
 using Coral.Desktop.ViewModels;
 using Coral.Desktop.Views;
@@ -120,6 +121,8 @@ public class Snapshots
             await Settle(shell);
             Snap(window, $"{t}-07-queue");
 
+            await SnapLibrary(window, shell, artist, t);
+
             window.OpenMiniPlayer();
             await Pump(TimeSpan.FromSeconds(1.5));
             var mini = MiniOf(window);
@@ -137,18 +140,71 @@ public class Snapshots
         window.Close();
     }
 
+    /// <summary>The W3 library pages: Playlist, Favourites (three tabs), Recently played, Tracks, Artists, Albums (grid, list, sort menu), Discography.</summary>
+    private async Task SnapLibrary(MainWindow window, ShellViewModel shell, SimpleArtistDto artist, string t)
+    {
+        var playlist = shell.Playlists.FirstOrDefault();
+        if (playlist is not null)
+        {
+            shell.OpenSidebarPlaylistCommand.Execute(playlist);
+            await Settle(shell);
+            Snap(window, $"{t}-10-playlist");
+        }
+
+        shell.GoFavouritesCommand.Execute(null);
+        await Settle(shell);
+        var fav = Assert.IsType<FavouritesPageViewModel>(shell.CurrentPage);
+        foreach (var tab in Enum.GetValues<FavouritesTab>())
+        {
+            fav.Tab = tab;
+            await Pump(TimeSpan.FromSeconds(1.5));
+            Snap(window, $"{t}-11-favourites-{tab.ToString().ToLowerInvariant()}");
+        }
+
+        shell.GoRecentlyPlayedCommand.Execute(null);
+        await Settle(shell);
+        Snap(window, $"{t}-12-recently-played");
+
+        shell.GoTracksCommand.Execute(null);
+        await Settle(shell);
+        Snap(window, $"{t}-13-tracks");
+
+        shell.GoArtistsCommand.Execute(null);
+        await Settle(shell);
+        Snap(window, $"{t}-14-artists");
+
+        shell.GoAlbumsCommand.Execute(null);
+        await Settle(shell);
+        Snap(window, $"{t}-15-albums-grid");
+        var sort = window.FindControl<Button>("SortButton")!;
+        sort.Flyout!.ShowAt(sort);
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-16-albums-sort-menu");
+        sort.Flyout.Hide();
+        shell.CurrentPage!.ShowListCommand.Execute(null);
+        await Pump(TimeSpan.FromSeconds(1.5));
+        Snap(window, $"{t}-17-albums-list");
+        shell.CurrentPage.ShowGridCommand.Execute(null);
+
+        shell.OpenDiscography(artist.Id, artist.Name);
+        await Settle(shell);
+        Snap(window, $"{t}-18-discography");
+    }
+
     private static MiniPlayerWindow? MiniOf(MainWindow w) =>
         typeof(MainWindow).GetField("_mini", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(w) as MiniPlayerWindow;
 
     private static string Name(ThemeVariant t) => t == ThemeVariant.Light ? "light" : "dark";
 
-    private static (ShellViewModel, Player, Lighting) NewShell(IAudioEngine engine)
+    private sealed record TestShell(ShellViewModel Shell, Player Player, Lighting Lighting);
+
+    private static TestShell NewShell(IAudioEngine engine)
     {
         var lighting = new Lighting(Application.Current!);
         ShellViewModel? shell = null;
         var player = new Player(engine, () => shell?.Api);
         shell = new ShellViewModel(player, new SessionStore(Path.Combine(Out, "session", Guid.NewGuid().ToString("N"))), lighting);
-        return (shell, player, lighting);
+        return new TestShell(shell, player, lighting);
     }
 
     private static MainWindow Window(ShellViewModel shell)

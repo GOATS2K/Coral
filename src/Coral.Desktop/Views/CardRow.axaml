@@ -1,13 +1,17 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:v="using:Coral.Desktop.Views"
              xmlns:c="using:Coral.Desktop.Views.Controls"
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.CardRow"
              x:DataType="vm:CardSection">
   <!-- Section header 22/700, then 6 cards per row (4 with Now playing open), gap 24. -->
   <StackPanel Margin="0,0,0,40">
-    <TextBlock Classes="h2" Text="{Binding Title}" Margin="0,0,0,16" />
+    <DockPanel Margin="0,0,0,16">
+      <Button DockPanel.Dock="Right" Classes="plain seeAll" Content="{Binding SeeAll}" Command="{Binding OpenAllCommand}" IsVisible="{Binding HasSeeAll}" />
+      <TextBlock Classes="h2" Text="{Binding Title}" />
+    </DockPanel>
     <ItemsControl ItemsSource="{Binding Cards}" Margin="0,0,-24,0">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate>
@@ -16,20 +20,7 @@
       </ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate DataType="vm:CardViewModel">
-          <Button Classes="plain card" Command="{Binding OpenCommand}" Margin="0,0,24,0">
-            <StackPanel>
-              <c:Square>
-                <Panel>
-                  <c:Cover Source="{Binding Cover}" Sources="{Binding Mosaic}" Radius="8" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" IsVisible="{Binding !IsPerson}" />
-                  <Border CornerRadius="8" Background="{DynamicResource Tile}" IsVisible="{Binding IsPerson}">
-                    <c:Icon Data="{x:Static t:Icons.Person}" Size="64" StrokeWidth="1.25" Foreground="{DynamicResource Secondary}" />
-                  </Border>
-                </Panel>
-              </c:Square>
-              <TextBlock Classes="t15 b" Text="{Binding Title}" Margin="0,10,0,0" />
-              <TextBlock Classes="t13 pageDim" Text="{Binding Subtitle}" />
-            </StackPanel>
-          </Button>
+          <v:CardTile Margin="0,0,24,0" />
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>

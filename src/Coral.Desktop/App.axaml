@@ -25,6 +25,10 @@
           <SolidColorBrush x:Key="OnAccent" Color="#10141A" />
           <!-- Account initial (Rulings after W3): ink on coral in dark, white on #7C403C in light. -->
           <SolidColorBrush x:Key="AvatarFill" Color="#FF6B5E" />
+          <!-- W3 top-bar controls: view switch track and lit button; the sort menu's panel. -->
+          <SolidColorBrush x:Key="SegTrack" Color="#0AFFFFFF" />
+          <SolidColorBrush x:Key="SegOn" Color="#21FFFFFF" />
+          <SolidColorBrush x:Key="MenuBg" Color="#F2262C34" />
           <SolidColorBrush x:Key="AvatarText" Color="#10141A" />
           <SolidColorBrush x:Key="Error" Color="#FF8A80" />
           <SolidColorBrush x:Key="FieldGroup" Color="#0DFFFFFF" />
@@ -54,6 +58,9 @@
           <SolidColorBrush x:Key="SliderTrack" Color="#24111821" />
           <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF" />
           <SolidColorBrush x:Key="AvatarFill" Color="#7C403C" />
+          <SolidColorBrush x:Key="SegTrack" Color="#0A111821" />
+          <SolidColorBrush x:Key="SegOn" Color="#12111821" />
+          <SolidColorBrush x:Key="MenuBg" Color="#F7F6F8FA" />
           <SolidColorBrush x:Key="AvatarText" Color="#FFFFFF" />
           <SolidColorBrush x:Key="Error" Color="#A3352E" />
           <SolidColorBrush x:Key="FieldGroup" Color="#8CFFFFFF" />

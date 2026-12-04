@@ -20,6 +20,9 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         ConfigureChrome();
+        // Picking a sort order closes the menu.
+        if (SortButton.Flyout is Flyout { Content: Control menu } sortMenu)
+            menu.AddHandler(Button.ClickEvent, (_, _) => sortMenu.Hide());
         Scroller.ScrollChanged += (_, _) => UpdateTopBar();
         DragArea.PointerPressed += BeginDrag;
         TopBar.PointerPressed += BeginDrag;

@@ -61,6 +61,12 @@ public static class Icons
     public const string CloseLarge = "M6 6l12 12M18 6L6 18";
     /// <summary>Stroked.</summary>
     public const string Autoplay = "M7.5 15.5c-2 0-3.5-1.6-3.5-3.5s1.5-3.5 3.5-3.5c3.5 0 5.5 7 9 7 2 0 3.5-1.6 3.5-3.5s-1.5-3.5-3.5-3.5c-3.5 0-5.5 7-9 7z";
+    /// <summary>Stroked: four rounded squares (view switch, grid).</summary>
+    public const string GridView = "M5.5 4h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 4 9.5v-4A1.5 1.5 0 0 1 5.5 4z M14.5 4h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 13 9.5v-4A1.5 1.5 0 0 1 14.5 4z M5.5 13h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 4 18.5v-4A1.5 1.5 0 0 1 5.5 13z M14.5 13h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 13 18.5v-4A1.5 1.5 0 0 1 14.5 13z";
+    /// <summary>Stroked: lines and a play triangle (view switch, list).</summary>
+    public const string ListView = "M4 6h12M4 11h12M4 16h7 M15 14.5v5l4-2.5z";
+    /// <summary>Stroked: the sort menu's tick.</summary>
+    public const string Check = "M5 12.5l4.5 4.5L19 7.5";
     /// <summary>Stroked.</summary>
     public const string Sort = "M7 4v16M3.5 16.5L7 20l3.5-3.5M17 20V4M13.5 7.5L17 4l3.5 3.5";
     /// <summary>Stroked.</summary>

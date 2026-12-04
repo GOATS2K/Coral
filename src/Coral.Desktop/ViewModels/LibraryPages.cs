@@ -1,0 +1,465 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Coral.Desktop.Api;
+using Coral.Desktop.Playback;
+
+namespace Coral.Desktop.ViewModels;
+
+// Round W3 library pages (design/web/README.md "Round W3" and "Rulings after W3").
+
+/// <summary>One row of a card grid; grids are built from rows so long libraries can be virtualised.</summary>
+public sealed record CardGridRow(IReadOnlyList<CardViewModel> Cards);
+
+/// <summary>A 64px list row with 48px art (iOS R32AlbumsList): title and "Artist · 2021".</summary>
+public sealed partial class ListRowViewModel(string title, string subtitle, Uri? cover, Action open)
+{
+    public string Title { get; } = title;
+    public string Subtitle { get; } = subtitle;
+    public Uri? Cover { get; } = cover;
+
+    [RelayCommand]
+    private void Open() => open();
+}
+
+/// <summary>An Artists-page cell: 48px person tile, name 17/400, "N albums" (hidden at none).</summary>
+public sealed partial class ArtistCellViewModel(string name, int albums, Action open)
+{
+    public string Name { get; } = name;
+    public int AlbumCount { get; } = albums;
+    public string Albums => ModelExtensions.Count(albums, "album");
+    public bool HasAlbums => albums > 0;
+
+    [RelayCommand]
+    private void Open() => open();
+}
+
+public sealed record ArtistCellRow(IReadOnlyList<ArtistCellViewModel> Cells);
+
+internal static class Grid
+{
+    public static List<CardGridRow> Rows(IEnumerable<CardViewModel> cards, int columns) =>
+        cards.Chunk(Math.Max(1, columns)).Select(c => new CardGridRow(c)).ToList();
+
+    public static readonly StringComparer Text = StringComparer.Create(CultureInfo.CurrentCulture, ignoreCase: true);
+}
+
+// MARK: Playlist
+
+/// <summary>W3 Playlist: like the album page; 2×2 mosaic header, "Playlist · N tracks · M min", rows with 40px art.</summary>
+public sealed partial class PlaylistPageViewModel : PageViewModel
+{
+    public PlaylistPageViewModel(ShellViewModel shell, Guid id, string name) : base(shell)
+    {
+        Id = id;
+        _title = name;
+        Shell.Player.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(Player.Paused) or nameof(Player.Context)) OnPropertyChanged(nameof(ShowsPause));
+        };
+    }
+
+    public override NavSection Section => NavSection.Playlists;
+    public override Uri? LightingCover => _tracks.FirstOrDefault() is { } t ? Shell.AlbumArt(t.Album.Id, "Medium") : null;
+
+    public Guid Id { get; }
+    [ObservableProperty] private string _title;
+    [ObservableProperty] private string _details = "";
+    [ObservableProperty] private IReadOnlyList<Uri> _mosaic = [];
+    public ObservableCollection<TrackRowViewModel> Tracks { get; } = [];
+    private List<SimpleTrackDto> _tracks = [];
+
+    private PlaybackContext Ctx => new(PlaybackContextKind.Playlist, Id);
+    public bool IsContext => Shell.Player.Context == Ctx;
+    public bool ShowsPause => IsContext && !Shell.Player.Paused;
+
+    protected override async Task Load()
+    {
+        var p = await Api.Playlist(Id);
+        Title = p.Name;
+        Details = $"Playlist · {ModelExtensions.Count(p.TrackCount, "track")} · {ModelExtensions.Length(p.DurationInSeconds)}";
+        Mosaic = Shell.Mosaic(p.Artworks);
+        _tracks = p.Tracks.OrderBy(t => t.Position).Select(t => t.Track).ToList();
+        for (var i = 0; i < _tracks.Count; i++)
+        {
+            var index = i;
+            var t = _tracks[i];
+            Tracks.Add(new TrackRowViewModel(t, i, t.ArtistLine(), Shell.AlbumArt(t.Album.Id), () => Shell.Play(_tracks, index, Ctx, Id)));
+        }
+        Relight();
+        PlayerChanged();
+    }
+
+    [RelayCommand]
+    private void PlayOrPause()
+    {
+        if (IsContext) Shell.Player.Toggle();
+        else if (_tracks.Count > 0)
+        {
+            Shell.Player.Shuffle = false;
+            Shell.Play(_tracks, 0, Ctx, Id);
+        }
+    }
+
+    [RelayCommand]
+    private void ShufflePlay() => Shell.Player.ShufflePlay(_tracks.Select(t => new QueueItem(t, null, Playlist: Id)).ToList(), Ctx);
+
+    public override void PlayerChanged()
+    {
+        var current = Shell.Player.Current?.Track.Id;
+        foreach (var row in Tracks) row.IsPlaying = IsContext && row.Track.Id == current;
+        OnPropertyChanged(nameof(ShowsPause));
+    }
+}
+
+// MARK: Favourites
+
+public enum FavouritesTab { Tracks, Albums, Artists }
+
+/// <summary>W3 Favourites: no art header; pills Tracks / Albums / Artists with Play and Shuffle on the same row.</summary>
+public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : PageViewModel(shell)
+{
+    public override NavSection Section => NavSection.Playlists;
+    public override bool HasWash => false;
+
+    [ObservableProperty] private FavouritesTab _tab = FavouritesTab.Tracks;
+    public ObservableCollection<TrackRowViewModel> Tracks { get; } = [];
+    public ObservableCollection<CardGridRow> AlbumRows { get; } = [];
+    public ObservableCollection<ArtistCellRow> ArtistRows { get; } = [];
+    private List<SimpleTrackDto> _tracks = [];
+    private List<CardViewModel> _albums = [];
+    private List<ArtistCellViewModel> _artists = [];
+
+    public bool OnTracks => Tab == FavouritesTab.Tracks;
+    public bool OnAlbums => Tab == FavouritesTab.Albums;
+    public bool OnArtists => Tab == FavouritesTab.Artists;
+    public bool CanPlay => _tracks.Count > 0;
+
+    partial void OnTabChanged(FavouritesTab value)
+    {
+        OnPropertyChanged(nameof(OnTracks));
+        OnPropertyChanged(nameof(OnAlbums));
+        OnPropertyChanged(nameof(OnArtists));
+    }
+
+    [RelayCommand] private void SetTab(FavouritesTab tab) => Tab = tab;
+
+    protected override async Task Load()
+    {
+        var tracks = Api.FavoriteTracks();
+        var albums = Api.FavoriteAlbums();
+        var artists = Api.FavoriteArtists();
+        var all = Api.AllAlbums();
+        await Task.WhenAll(tracks, albums, artists, all);
+        _tracks = tracks.Result.Tracks.OrderBy(t => t.Position).Select(t => t.Track).ToList();
+        for (var i = 0; i < _tracks.Count; i++)
+        {
+            var index = i;
+            var t = _tracks[i];
+            Tracks.Add(new TrackRowViewModel(t, i, t.ArtistLine(), Shell.AlbumArt(t.Album.Id), () => Shell.Play(_tracks, index, null)));
+        }
+        _albums = albums.Result.Select(a => Shell.AlbumCard(a)).ToList();
+        var counts = ArtistsPageViewModel.AlbumCounts(all.Result);
+        _artists = artists.Result.Select(a => Shell.ArtistCell(a, counts)).ToList();
+        OnPropertyChanged(nameof(CanPlay));
+        Resort();
+        PlayerChanged();
+    }
+
+    public override void Resort()
+    {
+        AlbumRows.Clear();
+        foreach (var r in Grid.Rows(_albums, Shell.CardColumns)) AlbumRows.Add(r);
+        ArtistRows.Clear();
+        foreach (var r in _artists.Chunk(4)) ArtistRows.Add(new ArtistCellRow(r));
+    }
+
+    [RelayCommand]
+    private void Play()
+    {
+        if (_tracks.Count == 0) return;
+        Shell.Player.Shuffle = false;
+        Shell.Play(_tracks, 0, null);
+    }
+
+    [RelayCommand]
+    private void ShufflePlay() => Shell.Player.ShufflePlay(_tracks.Select(t => new QueueItem(t, null)).ToList());
+
+    public override void PlayerChanged()
+    {
+        var current = Shell.Player.Current?.Track.Id;
+        foreach (var row in Tracks) row.IsPlaying = row.Track.Id == current;
+    }
+}
+
+// MARK: Recently played
+
+/// <summary>
+/// W3 Recently played: card grids grouped Today, Yesterday, Earlier this week, Earlier this month, then one group
+/// per month ("November", "November 2025" outside this year). Playlists show their mosaic and "Playlist".
+/// </summary>
+public sealed partial class RecentlyPlayedPageViewModel(ShellViewModel shell) : PageViewModel(shell)
+{
+    public override NavSection Section => NavSection.Playlists;
+    public override bool HasWash => false;
+    public ObservableCollection<CardSection> Groups { get; } = [];
+
+    protected override async Task Load()
+    {
+        var recent = await Api.RecentlyPlayed(100);
+        var now = DateTime.Now;
+        foreach (var g in recent.OrderByDescending(r => r.LastPlayedAt).GroupBy(r => Group(r.LastPlayedAt.LocalDateTime, now)))
+            Groups.Add(new CardSection(g.Key, g.Select(Card).ToList()));
+    }
+
+    private CardViewModel Card(RecentlyPlayedDto r) => r.Kind == RecentlyPlayedKind.Playlist
+        ? new CardViewModel(r.Name, "Playlist", null, Shell.Mosaic(r.Artworks), () => Shell.OpenPlaylist(r.Id, r.Name))
+        : new CardViewModel(r.Name, r.Subtitle, Shell.Art(r.Artworks.FirstOrDefault()) ?? Shell.AlbumArt(r.Id, "Medium"), null, () => Shell.OpenAlbum(r.Id));
+
+    /// <summary>The group a play falls in, counted in local days; weeks start on Monday.</summary>
+    internal static string Group(DateTime played, DateTime now)
+    {
+        var today = now.Date;
+        var day = played.Date;
+        if (day >= today) return "Today";
+        if (day == today.AddDays(-1)) return "Yesterday";
+        var weekStart = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+        if (day >= weekStart) return "Earlier this week";
+        if (day.Year == today.Year && day.Month == today.Month) return "Earlier this month";
+        var month = CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(day.Month);
+        return day.Year == today.Year ? month : $"{month} {day.Year}";
+    }
+}
+
+// MARK: Tracks
+
+/// <summary>W3 Tracks: count line, "Find in tracks" (320px) beside Play and Shuffle; sort Title / Artist / Album.</summary>
+public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageViewModel(shell)
+{
+    public override NavSection Section => NavSection.Playlists;
+    public override bool HasWash => false;
+    public override IReadOnlyList<string> SortOrders => ["Title", "Artist", "Album"];
+
+    [ObservableProperty] private string _find = "";
+    [ObservableProperty] private string _countLine = "";
+    public ObservableCollection<TrackRowViewModel> Tracks { get; } = [];
+    private List<TrackDto> _all = [];
+    private List<SimpleTrackDto> _shown = [];
+
+    partial void OnFindChanged(string value) => Resort();
+
+    protected override async Task Load()
+    {
+        _all = (await Api.AllTracks()).ToList();
+        CountLine = ModelExtensions.Count(_all.Count, "track");
+        Resort();
+    }
+
+    public override void Resort()
+    {
+        var q = Find.Trim();
+        IEnumerable<TrackDto> list = _all;
+        if (q.Length > 0)
+            list = list.Where(t => t.Title.Contains(q, StringComparison.CurrentCultureIgnoreCase)
+                                   || t.ArtistLine().Contains(q, StringComparison.CurrentCultureIgnoreCase)
+                                   || t.Album.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase));
+        list = CurrentSort switch
+        {
+            "Artist" => list.OrderBy(t => t.ArtistLine(), Grid.Text).ThenBy(t => t.Album.Name, Grid.Text).ThenBy(t => t.DiscNumber).ThenBy(t => t.TrackNumber),
+            "Album" => list.OrderBy(t => t.Album.Name, Grid.Text).ThenBy(t => t.DiscNumber).ThenBy(t => t.TrackNumber),
+            _ => list.OrderBy(t => t.Title, Grid.Text),
+        };
+        var sorted = list.ToList();
+        _shown = sorted.Select(t => t.Simple()).ToList();
+        Tracks.Clear();
+        for (var i = 0; i < sorted.Count; i++)
+        {
+            var index = i;
+            var t = sorted[i];
+            Tracks.Add(new TrackRowViewModel(_shown[i], i, t.ArtistLine(), Shell.AlbumArt(t.Album.Id), () => Shell.Play(_shown, index, null)));
+        }
+        PlayerChanged();
+    }
+
+    [RelayCommand]
+    private void Play()
+    {
+        if (_shown.Count == 0) return;
+        Shell.Player.Shuffle = false;
+        Shell.Play(_shown, 0, null);
+    }
+
+    [RelayCommand]
+    private void ShufflePlay() => Shell.Player.ShufflePlay(_shown.Select(t => new QueueItem(t, null)).ToList());
+
+    public override void PlayerChanged()
+    {
+        var current = Shell.Player.Current?.Track.Id;
+        foreach (var row in Tracks) row.IsPlaying = row.Track.Id == current;
+    }
+}
+
+// MARK: Artists
+
+/// <summary>W3 Artists: a 4-column grid of 64px cells; sort Name / Most albums.</summary>
+public sealed partial class ArtistsPageViewModel(ShellViewModel shell) : PageViewModel(shell)
+{
+    public override NavSection Section => NavSection.Artists;
+    public override bool HasWash => false;
+    public override IReadOnlyList<string> SortOrders => ["Name", "Most albums"];
+    public ObservableCollection<ArtistCellRow> Rows { get; } = [];
+    private List<ArtistCellViewModel> _cells = [];
+
+    protected override async Task Load()
+    {
+        var albums = Api.AllAlbums();
+        var artists = new List<SimpleArtistDto>();
+        while (true)
+        {
+            var page = await Api.Artists(1000, artists.Count);
+            artists.AddRange(page.Data);
+            if (page.Data.Count == 0 || artists.Count >= page.TotalRecords) break;
+        }
+        var counts = AlbumCounts(await albums);
+        _cells = artists.Select(a => Shell.ArtistCell(a, counts)).ToList();
+        Resort();
+    }
+
+    /// <summary>Albums of their own per artist: the album artists of every album.</summary>
+    internal static Dictionary<Guid, int> AlbumCounts(IEnumerable<SimpleAlbumDto> albums) =>
+        albums.SelectMany(a => a.Artists.Select(x => x.Id).Distinct()).GroupBy(id => id).ToDictionary(g => g.Key, g => g.Count());
+
+    public override void Resort()
+    {
+        var sorted = CurrentSort == "Most albums"
+            ? _cells.OrderByDescending(c => c.AlbumCount).ThenBy(c => c.Name, Grid.Text)
+            : _cells.OrderBy(c => c.Name, Grid.Text);
+        Rows.Clear();
+        foreach (var r in sorted.Chunk(4)) Rows.Add(new ArtistCellRow(r));
+    }
+}
+
+// MARK: Albums
+
+/// <summary>W3 Albums: the 6-column card grid (row gap 28) or the R32 list; sort Recently added / Title / Artist / Year.</summary>
+public sealed partial class AlbumsPageViewModel(ShellViewModel shell) : PageViewModel(shell)
+{
+    public override NavSection Section => NavSection.Albums;
+    public override bool HasWash => false;
+    public override IReadOnlyList<string> SortOrders => ["Recently added", "Title", "Artist", "Year"];
+    public override bool HasViewSwitch => true;
+    public ObservableCollection<CardGridRow> GridRows { get; } = [];
+    public ObservableCollection<ListRowViewModel> ListRows { get; } = [];
+    private IReadOnlyList<SimpleAlbumDto> _albums = [];
+
+    protected override async Task Load()
+    {
+        _albums = await Api.AllAlbums();
+        Resort();
+    }
+
+    internal static IEnumerable<SimpleAlbumDto> Sorted(IEnumerable<SimpleAlbumDto> albums, string sort) => sort switch
+    {
+        "Title" => albums.OrderBy(a => a.Name, Grid.Text),
+        "Artist" => albums.OrderBy(a => a.ArtistLine(), Grid.Text).ThenByDescending(a => a.ReleaseYear).ThenBy(a => a.Name, Grid.Text),
+        "Year" => albums.OrderByDescending(a => a.ReleaseYear).ThenBy(a => a.Name, Grid.Text),
+        _ => albums.OrderByDescending(a => a.CreatedAt),
+    };
+
+    public override void Resort()
+    {
+        var sorted = Sorted(_albums, CurrentSort).ToList();
+        GridRows.Clear();
+        ListRows.Clear();
+        if (ListView)
+            foreach (var a in sorted)
+            {
+                var album = a;
+                var sub = a.ReleaseYear > 0 ? $"{a.ArtistLine()} · {a.ReleaseYear}" : a.ArtistLine();
+                ListRows.Add(new ListRowViewModel(a.Name, sub, Shell.Art(a.Artworks), () => Shell.OpenAlbum(album.Id)));
+            }
+        else
+            foreach (var r in Grid.Rows(sorted.Select(a => Shell.AlbumCard(a)), Shell.CardColumns)) GridRows.Add(r);
+    }
+}
+
+// MARK: Discography
+
+/// <summary>An artist's releases of one kind ("EPs", "Featured in"...).</summary>
+public sealed record ReleaseGroup(string Title, IReadOnlyList<SimpleAlbumDto> Albums);
+
+/// <summary>A Discography section ("Albums", "EPs"...): its cards as grid rows, or its list rows.</summary>
+public sealed record DiscographySection(string Title, IReadOnlyList<CardGridRow> GridRows, IReadOnlyList<ListRowViewModel> ListRows);
+
+/// <summary>
+/// W3 Discography (from See discography): h1, jump pills for the sections that have releases, then Albums / EPs /
+/// Singles / Featured in... with 22/700 headers and "Album · 2019" cards. The Wash takes the newest release's hue.
+/// Sort Newest / Oldest / Title.
+/// </summary>
+public sealed partial class DiscographyPageViewModel(ShellViewModel shell, Guid artistId, string name) : PageViewModel(shell)
+{
+    public override NavSection Section => NavSection.Artists;
+    public override IReadOnlyList<string> SortOrders => ["Newest", "Oldest", "Title"];
+    public override bool HasViewSwitch => true;
+    public override Uri? LightingCover => _newest is { } a ? Shell.AlbumArt(a.Id, "Medium") : null;
+
+    public Guid ArtistId { get; } = artistId;
+    public string ArtistName { get; } = name;
+    public ObservableCollection<DiscographySection> Sections { get; } = [];
+    private ArtistDto? _artist;
+    private SimpleAlbumDto? _newest;
+
+    protected override async Task Load()
+    {
+        _artist = await Api.Artist(ArtistId);
+        _newest = Newest(_artist.Releases).FirstOrDefault();
+        Resort();
+        Relight();
+    }
+
+    private static int Kind(SimpleAlbumDto a) => a.Type switch { AlbumType.EP or AlbumType.MiniAlbum => 1, AlbumType.Single => 2, _ => 0 };
+
+    /// <summary>Newest year first, then albums, EPs, singles, then title (iOS ReleaseGroup.newest).</summary>
+    internal static IEnumerable<SimpleAlbumDto> Newest(IEnumerable<SimpleAlbumDto> r) =>
+        r.OrderByDescending(a => a.ReleaseYear).ThenBy(Kind).ThenBy(a => a.Name, Grid.Text);
+
+    private IEnumerable<SimpleAlbumDto> Ordered(IEnumerable<SimpleAlbumDto> r) => CurrentSort switch
+    {
+        "Oldest" => r.OrderBy(a => a.ReleaseYear).ThenBy(Kind).ThenBy(a => a.Name, Grid.Text),
+        "Title" => r.OrderBy(a => a.Name, Grid.Text),
+        _ => Newest(r),
+    };
+
+    /// <summary>The artist's releases split as iOS does: own Albums / EPs / Singles, then Featured in, Remixer in, Appears in.</summary>
+    internal static List<ReleaseGroup> Groups(ArtistDto a)
+    {
+        var seen = a.Releases.Select(r => r.Id).ToHashSet();
+        List<SimpleAlbumDto> Fresh(IEnumerable<SimpleAlbumDto> list) => list.Where(x => seen.Add(x.Id)).ToList();
+        List<ReleaseGroup> groups =
+        [
+            new("Albums", a.Releases.Where(r => Kind(r) == 0).ToList()),
+            new("EPs", a.Releases.Where(r => Kind(r) == 1).ToList()),
+            new("Singles", a.Releases.Where(r => Kind(r) == 2).ToList()),
+            new("Featured in", Fresh(Newest(a.FeaturedIn))),
+            new("Remixer in", Fresh(Newest(a.RemixerIn))),
+            new("Appears in", Fresh(Newest(a.InCompilation))),
+        ];
+        return groups.Where(g => g.Albums.Count > 0).ToList();
+    }
+
+    public override void Resort()
+    {
+        if (_artist is null) return;
+        Sections.Clear();
+        foreach (var group in Groups(_artist))
+        {
+            var sorted = Ordered(group.Albums).ToList();
+            IReadOnlyList<CardGridRow> grid = ListView ? [] : Grid.Rows(sorted.Select(a => Shell.AlbumCard(a, a.TypeAndYear())), Shell.CardColumns);
+            IReadOnlyList<ListRowViewModel> list = ListView
+                ? sorted.Select(a => new ListRowViewModel(a.Name, a.TypeAndYear(), Shell.Art(a.Artworks), () => Shell.OpenAlbum(a.Id))).ToList()
+                : [];
+            Sections.Add(new DiscographySection(group.Title, grid, list));
+        }
+    }
+}

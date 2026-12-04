@@ -1,0 +1,42 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:v="using:Coral.Desktop.Views"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.DiscographyView"
+             x:DataType="vm:DiscographyPageViewModel">
+  <!-- W3 Discography: h1, jump pills (none selected; they scroll to their section), sections with 22/700 headers. -->
+  <StackPanel Margin="32,0,32,24">
+    <TextBlock Classes="h1" Text="Discography" Margin="0,0,0,16" />
+    <ItemsControl ItemsSource="{Binding Sections}" Margin="0,0,0,28">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:DiscographySection">
+          <Button Classes="plain filter jump" Content="{Binding Title}" />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <ItemsControl Name="SectionList" ItemsSource="{Binding Sections}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:DiscographySection">
+          <StackPanel Margin="0,0,0,12">
+            <TextBlock Classes="h2" Text="{Binding Title}" Margin="0,0,0,16" />
+            <ItemsControl ItemsSource="{Binding GridRows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:CardGridRow"><v:CardGridRowView /></DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <ItemsControl ItemsSource="{Binding ListRows}" Margin="-12,0,-12,28">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:ListRowViewModel"><v:ListRowView /></DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

@@ -172,6 +172,82 @@ public class RemoteControlTests
     }
 
     [AvaloniaFact]
+    public void WithoutAnAudioEngineNothingStartsHereAndTheBannerOffersPlayOn()
+    {
+        var player = new Player(new NoAudioEngine(), Make.Api);
+        var banners = new List<Banner>();
+        var remote = new RemoteControl(player) { Notify = banners.Add };
+        var menus = 0;
+        remote.MenuRequested += () => menus++;
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(), null) };
+        Run(remote.Connect(hub, Me));
+        try
+        {
+            Assert.False(hub.CanPlay); // other devices leave this computer out
+
+            var tracks = new[] { "One", "Two" }.Select(t => new QueueItem(Make.Track(t), null)).ToList();
+            player.Play(tracks);
+            player.ShufflePlay(tracks);
+            player.PlayNext(tracks);
+            player.Enqueue(tracks);
+            player.PlayRecommendation(Make.Track("Three"), null);
+            Assert.Null(player.Current);
+            Assert.Empty(player.Queue);
+            Assert.Equal(5, banners.Count); // on each attempt
+            var banner = banners[0];
+            Assert.Equal("This computer can’t play audio", banner.Title);
+            Assert.Equal("Coral’s audio engine didn’t load. Reinstall Coral to fix it.", banner.Detail);
+            Assert.Equal("Play on…", banner.Pill);
+            Assert.False(banner.Sticky);
+            banner.PillAction!();
+            Assert.Equal(1, menus);
+
+            // The menu: this computer first, not pickable, "Can’t play"; the others as usual.
+            var me = remote.Rows[0];
+            Assert.Equal("This computer", me.Name);
+            Assert.True(me.CantPlay);
+            Assert.False(me.IsEnabled);
+            Assert.False(me.IsActive);
+            Assert.True(remote.Rows.Skip(1).All(r => r.IsEnabled));
+            Run(remote.PickCommand.ExecuteAsync(me));
+            Assert.Empty(hub.Transfers);
+
+            // Picking a device there takes over without the old queue playing, then plays what was just tried.
+            player.Play(tracks, 1);
+            Run(remote.PickCommand.ExecuteAsync(remote.Rows.First(r => r.Id == Browser)));
+            Assert.Equal([(Browser, false)], hub.Transfers);
+            Assert.Empty(hub.Commands);
+            hub.Events!.StateChanged(State(1, Browser, null, false));
+            Until(() => hub.Commands.Count == 2);
+            Assert.Equal(PlaybackCommandKind.SetShuffle, hub.Commands[0].Kind);
+            Assert.Equal(PlaybackCommandKind.PlayTracks, hub.Commands[1].Kind);
+            Assert.Equal(tracks.Select(t => t.Track.Id), hub.Commands[1].TrackIds!);
+            Assert.Equal(1, hub.Commands[1].StartIndex);
+            hub.Commands.Clear();
+
+            // While another device plays, the controls drive it as usual.
+            hub.Events!.DevicesChanged(Devices(Phone));
+            hub.Events!.StateChanged(State(2, Phone, null, true));
+            Until(() => player.Remote is not null);
+            Dispatcher.UIThread.RunJobs();
+            player.Play(tracks);
+            Assert.Contains(hub.Commands, c => c.Kind == PlaybackCommandKind.PlayTracks);
+            Assert.Equal(6, banners.Count(b => b.Title == "This computer can’t play audio"));
+
+            // Alone: no pill.
+            hub.Events!.DevicesChanged([Device(Me, "satellite", PlaybackDeviceKind.Desktop)]);
+            hub.Events!.StateChanged(State(3, null, null, false));
+            Dispatcher.UIThread.RunJobs();
+            player.Play(tracks);
+            Assert.Null(banners[^1].Pill);
+        }
+        finally
+        {
+            Run(remote.Disconnect());
+        }
+    }
+
+    [AvaloniaFact]
     public void PickingADeviceTransfersAndShowsARingUntilItPlays()
     {
         var s = PhonePlaying();

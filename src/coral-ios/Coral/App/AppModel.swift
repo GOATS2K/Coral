@@ -116,6 +116,8 @@ final class AppModel {
     /// R19NewPlaylist and R19AddToPlaylist, presented over everything.
     var newPlaylist: NewPlaylistRequest?
     var addToPlaylist: Track?
+    /// A track's Download when New downloads is Ask: the quality sheet (R21DownloadQuality / R62DownloadLossy).
+    var downloadTrack: Track?
     /// R19PlaylistsEdit, and the Playlists tab's sort ("recent" or "name").
     var playlistsEditing = false
     var playlistSort = UserDefaults.standard.string(forKey: "playlistSort") ?? "recent" {

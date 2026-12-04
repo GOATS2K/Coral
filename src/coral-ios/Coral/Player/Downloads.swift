@@ -39,6 +39,8 @@ final class Downloads {
     }
 
     private(set) var items: [Item] = []
+    /// Bumped when a file lands, so views asking local() update.
+    private(set) var onDisk = 0
     /// Bytes written for the file downloading now, by track.
     private(set) var written: [String: Int64] = [:]
     /// The download speed in bytes per second, averaged over the current file.
@@ -73,6 +75,7 @@ final class Downloads {
 
     /// The downloaded file of a track, from any download that has it.
     func local(_ trackId: String) -> URL? {
+        _ = onDisk // a finished file changes what this returns
         for i in items {
             if let e = i.entries.first(where: { $0.track.id == trackId }), FileManager.default.fileExists(atPath: file(e).path) {
                 return file(e)
@@ -272,6 +275,8 @@ final class Downloads {
             }
             try? FileManager.default.removeItem(at: dest)
             try FileManager.default.moveItem(at: tmp, to: dest)
+            onDisk += 1
+            console("saved \(dest.lastPathComponent)")
             written[track] = nil
             save()
         } catch {
@@ -298,7 +303,7 @@ final class Downloads {
         run()
     }
 
-    private func console(_ s: String) { print("[Downloads] \(s)") }
+    private func console(_ s: String) { NSLog("[Downloads] %@", s) }
 }
 
 /// Reports bytes written for one download task.

@@ -730,7 +730,10 @@ struct TrackMenuItems: View {
         Button { app.nowPlayingOpen = false; app.addToPlaylist = track } label: { Label("Add to playlist", systemImage: "music.note.list") }
         if app.downloads.local(track.id) == nil {
             Button {
-                app.downloads.download(track: track, artwork: app.artwork(track.album.id), quality: app.downloadQuality.query ?? "original")
+                // New downloads = Ask: choose the quality, as for albums and artists.
+                if let q = app.downloadQuality.query {
+                    app.downloads.download(track: track, artwork: app.artwork(track.album.id), quality: q)
+                } else { app.nowPlayingOpen = false; app.downloadTrack = track }
             } label: { Label("Download", systemImage: "arrow.down.to.line") }
         } else {
             // R62TrackMenuDownloaded: no confirmation, it can be downloaded again.

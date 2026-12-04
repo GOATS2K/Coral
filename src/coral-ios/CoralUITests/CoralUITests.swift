@@ -181,6 +181,46 @@ final class CoralUITests: XCTestCase {
         shot("pn-undone")
     }
 
+    /// R62TrackMenuDownloaded (BUG 31): after Download from a track's ···, the menu offers Remove download,
+    /// also after leaving and re-entering the album; Remove download brings Download back.
+    func testRemoveDownload() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        func openAlbum() {
+            app.buttons["Search"].firstMatch.tap()
+            let search = app.textFields["Artists, albums, tracks"]
+            XCTAssertTrue(search.waitForExistence(timeout: 5))
+            search.tap(); search.clearAndType(albumName)
+            let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+            XCTAssertTrue(album.waitForExistence(timeout: 10))
+            album.tap(); sleep(3)
+        }
+        let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
+        openAlbum()
+        menus.element(boundBy: 1).tap()
+        if app.buttons["Remove download"].exists { app.buttons["Remove download"].tap(); sleep(1); menus.element(boundBy: 1).tap() }
+        app.buttons["Download"].firstMatch.tap()
+        // New downloads = Ask: the quality sheet.
+        if app.buttons["download-confirm"].waitForExistence(timeout: 3) { app.buttons["download-confirm"].tap() }
+        sleep(15)
+        menus.element(boundBy: 1).tap()
+        shot("rd-menu-after")
+        XCTAssertTrue(app.buttons["Remove download"].waitForExistence(timeout: 3), "no Remove download on the same page")
+        app.buttons["Remove download"].tap(); sleep(1)
+        menus.element(boundBy: 1).tap()
+        XCTAssertTrue(app.buttons["Download"].waitForExistence(timeout: 3), "Download didn't come back")
+        app.buttons["Download"].firstMatch.tap()
+        if app.buttons["download-confirm"].waitForExistence(timeout: 3) { app.buttons["download-confirm"].tap() }
+        sleep(15)
+        // Come back to it fresh: relaunch (the download is on disk and in the index).
+        app.terminate(); app.launchArguments = []; app.launch()
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 20), "library did not load after relaunch")
+        openAlbum()
+        menus.element(boundBy: 1).tap()
+        XCTAssertTrue(app.buttons["Remove download"].waitForExistence(timeout: 3), "no Remove download after re-entering")
+        app.buttons["Remove download"].tap()
+    }
+
     /// R24: offline (forced with -uitest-offline; the API still answers, so pages load). The pill and its info,
     /// and a tap on a track that isn't downloaded explains instead of failing.
     func testOffline() {
@@ -922,5 +962,15 @@ extension CoralUITests {
         app.swipeUp(); sleep(1); shot("\(tag)-results-scrolled")
         app.buttons["Clear search"].firstMatch.tap(); sleep(1)
         field.tap(); field.typeText("zzqxv"); sleep(3); shot("\(tag)-nothing")
+    }
+}
+
+extension XCUIElement {
+    /// Replaces the field's text (the search field keeps the last query).
+    func clearAndType(_ text: String) {
+        if let v = value as? String, !v.isEmpty, v != placeholderValue {
+            typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: v.count))
+        }
+        typeText(text)
     }
 }

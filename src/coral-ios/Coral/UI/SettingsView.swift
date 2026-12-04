@@ -922,6 +922,8 @@ private struct AddFolderSheet: View {
     let error: String?
     let add: (String) async -> Bool
     @State private var saving = false
+    /// The path the server refused (R62AddFolderError).
+    @State private var failed: String?
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -937,13 +939,16 @@ private struct AddFolderSheet: View {
             TextField("Folder on the server", text: $path)
                 .font(.body).autocorrectionDisabled().textInputAutocapitalization(.never)
                 .focused($focused).submitLabel(.done).onSubmit { if ok { submit() } }
-                .tint(accent.coral)
+                .tint(SheetInk2.create)
                 .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(PagePill.fill(false)))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.fg.opacity(0.14), lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(FolderField.fill))
+                // R62AddFolderError: a 1.5pt edge in the error colour.
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(failed == nil ? FolderField.edge : FolderField.error, lineWidth: failed == nil ? 1 : 1.5))
                 .padding(.top, 22)
-            Text(error ?? "The folder’s path on the server")
-                .font(.subheadline).foregroundStyle(error == nil ? SheetInk2.secondary : Color(UIColor(hex: 0xFF8A80)))
+            Text(failed.map { "Coral can’t find \($0) on the server. Check the path and that the server can read it." } ?? "The folder’s path on the server")
+                .font(.subheadline).foregroundStyle(failed == nil ? SheetInk2.secondary : FolderField.error)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 16).padding(.top, 10)
             Spacer()
         }
@@ -956,9 +961,18 @@ private struct AddFolderSheet: View {
 
     private func submit() {
         saving = true
+        let tried = path.trimmingCharacters(in: .whitespaces)
         Task {
-            if await add(path) { dismiss() }
+            if await add(path) { dismiss() } else { failed = tried }
             saving = false
         }
     }
+}
+
+/// R62AddFolderLight / R62AddFolderError: the New playlist field's fill and edge; the error in #FF8A80 / #A3352E.
+private enum FolderField {
+    static func dyn(_ light: UIColor, _ dark: UIColor) -> Color { Color(UIColor { $0.userInterfaceStyle == .light ? light : dark }) }
+    static let fill = dyn(UIColor(hex: 0x111821, alpha: 0.056), UIColor(white: 1, alpha: 0.13))
+    static let edge = dyn(UIColor(hex: 0x111821, alpha: 0.098), UIColor(white: 1, alpha: 0.14))
+    static let error = dyn(UIColor(hex: 0xA3352E), UIColor(hex: 0xFF8A80))
 }

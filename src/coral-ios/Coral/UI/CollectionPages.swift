@@ -60,9 +60,10 @@ struct LibraryTrackRow: View {
             Button(action: action) {
                 HStack(spacing: 12) {
                     Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 6).frame(width: 44, height: 44)
+                        .overlay { if playing { ArtPlayingBars(radius: 6) } }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(track.title).font(.body.weight(playing ? .semibold : .regular)).lineLimit(1)
-                            .foregroundStyle(playing ? accent.pageCoral : Theme.fg)
+                            .foregroundStyle(playing ? accent.playingText : Theme.fg)
                         Text(track.artistLine).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

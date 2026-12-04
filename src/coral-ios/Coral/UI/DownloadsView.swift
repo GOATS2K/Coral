@@ -25,6 +25,9 @@ enum DownloadFormat {
             return "\(name) • \(depth)-bit / \(rate)"
         }
         guard let rate else { return "\(name) • Mixed" }
+        // R62DownloadLossy: lossy files show their bitrate too.
+        let rates2 = Set(formats.map(\.bitrate))
+        if rates2.count == 1, let kbps = rates2.first, kbps > 0 { return "\(name) • \(kbps) kbps / \(rate)" }
         return "\(name) • \(rate)"
     }
 
@@ -95,6 +98,13 @@ struct DownloadSheet: View {
             .padding(.top, 16)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Quality")
+            if !showsAAC {
+                // R62DownloadLossy: only Original quality, and why.
+                Text("This album is already compressed, so Coral downloads it as it is.")
+                    .font(.footnote).foregroundStyle(accent.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 10).padding(.horizontal, 4)
+            }
             Button {
                 if let album, let tracks { app.downloads.download(album: album, tracks: tracks, quality: choice) } else { start(choice) }
                 dismiss()
@@ -111,7 +121,7 @@ struct DownloadSheet: View {
         }
         .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 20)
         // R21DownloadQuality: one card, which iOS floats 8pt from the screen's edges, with the grabber.
-        .presentationDetents([.height(showsAAC ? 352 : 280)])
+        .presentationDetents([.height(showsAAC ? 352 : 306)])
         .presentationBackground(SheetColor.card)
         .presentationDragIndicator(.visible)
     }

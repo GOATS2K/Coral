@@ -95,7 +95,12 @@ struct PlaylistsPage: View {
     }
 
     private func sorted(_ list: [PlaylistSummary]) -> [PlaylistSummary] {
-        app.playlistSort == "name" ? list.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } : list
+        // R62PlaylistsSort: Recently changed (the default), Recently added, Name.
+        switch app.playlistSort {
+        case "name": list.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case "added": list.sorted { $0.createdAt > $1.createdAt }
+        default: list.sorted { $0.updatedAt > $1.updatedAt }
+        }
     }
 
     private func row(_ p: PlaylistSummary, last: Bool) -> some View {
@@ -143,9 +148,10 @@ struct PlaylistsControls: View {
             Button { sorting = true } label: {
                 Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg).frame(width: 44, height: 44)
             }
-            .buttonStyle(IconButtonStyle()).accessibilityLabel("Sort playlists")
+            .buttonStyle(IconButtonStyle())
+            .accessibilityLabel("Sort: \(["name": "name", "added": "recently added"][app.playlistSort] ?? "recently changed")")
                 .sortMenu("Sort by", isPresented: $sorting, selection: $app.playlistSort,
-                          options: [("recent", "Recently changed"), ("name", "Name")])
+                          options: [("recent", "Recently changed"), ("added", "Recently added"), ("name", "Name")])
             Button { app.playlistsEditing = true } label: {
                 Image(systemName: "pencil").font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.fg).frame(width: 44, height: 44)
             }
@@ -473,9 +479,10 @@ private struct PlaylistTrackRow: View {
             Button(action: action) {
                 HStack(spacing: 12) {
                     Cover(url: app.api?.url((entry.artworks ?? app.artwork(t.album.id))?.small), radius: 6).frame(width: 40, height: 40)
+                        .overlay { if playing { ArtPlayingBars(radius: 6) } }
                     VStack(alignment: .leading, spacing: 0) {
                         Text(t.title).font(.callout.weight(playing ? .semibold : .regular)).lineLimit(1)
-                            .foregroundStyle(playing ? accent.pageCoral : Theme.fg)
+                            .foregroundStyle(playing ? accent.playingText : Theme.fg)
                         Text(t.artistLine).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

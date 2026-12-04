@@ -106,9 +106,10 @@ struct CoverTrackRow: View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 10).frame(width: 46, height: 46)
+                    .overlay { if on { ArtPlayingBars(radius: 10) } }
                 VStack(alignment: .leading, spacing: 1) {
                     (title ?? Text(track.title)).font(.callout.weight(.semibold)).lineLimit(1)
-                        .foregroundStyle(on ? accent.coral : Theme.fg)
+                        .foregroundStyle(on ? accent.playingText : Theme.fg)
                     (detail ?? Text("\(track.artistLine) · \(track.album.name)")).font(.footnote).foregroundStyle(Theme.dim).lineLimit(1)
                 }
                 Spacer(minLength: 0)

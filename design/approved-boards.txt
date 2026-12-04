@@ -358,3 +358,7 @@ R56AutoplayLastTrack
 R67AddFolderEmpty
 R67AddFolderEmptyLight
 # Changed in place by Round 65 (dark accent text 85%): R62PlaylistPlaying, R64QueueScrolled, R56Autoplaying (listed above), and by Round 66 (∞ on the margin): R13ScrolledMoreLikeThis, R56Autoplaying, R57SimilarMenu, R56QueueAutoplay, R57QueueSimilarMenu (listed above). Same relay and quote.
+# Round 68, canvas 1796379652-8914 (rollback 1796366137-a55a), delegated: relayed by the iOS design agent quoting "We've designed enough of this application together, you know what you have to do." From the user's request "When I start an album from the album page, update the Play button to Pause". Playback context; R62PlaylistPlaying / R62PlaylistPlayingLight updated in place to show Pause.
+R68AlbumPlaying
+R68AlbumPlayingLight
+R68AlbumPaused

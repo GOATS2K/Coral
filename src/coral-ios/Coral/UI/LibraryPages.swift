@@ -99,7 +99,7 @@ struct AlbumView: View {
                         .padding(.top, -6).padding(.trailing, -10)
                 }
                 HStack {
-                    PlayShuffle(name: album.name, play: { start(at: 0) }, shuffle: { start(shuffled: true) })
+                    PlayShuffle(name: album.name, context: .album(id), play: { start(at: 0) }, shuffle: { start(shuffled: true) })
                     Spacer(minLength: 8)
                     DownloadCircle(name: album.name, item: app.downloads.item(.album, album.id)) { download(album) }
                 }
@@ -204,7 +204,7 @@ struct AlbumView: View {
         guard let d = detail, !d.tracks.isEmpty else { return }
         let tracks = sorted(d)
         player.shuffle = shuffled
-        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: d.name)
+        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: d.name, context: .album(id))
     }
 
     private func enqueueAll() {
@@ -234,13 +234,14 @@ private struct AlbumTrackRow: View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Group {
-                    if playing { EqBars(paused: player.paused) } else { Text("\(track.trackNumber)") }
+                    // R68AlbumPlaying: bars hsl(h 85% 66%) / hsl(h 35% 36%) in place of the number.
+                    if playing { EqBars(paused: player.paused, color: accent.playingBars) } else { Text("\(track.trackNumber)") }
                 }
                 .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
                 .frame(minWidth: numberWidth, alignment: .trailing).fixedSize()
                 VStack(alignment: .leading, spacing: 0) {
                     Text(track.title).font(.callout.weight(playing ? .semibold : .regular)).lineLimit(1)
-                        .foregroundStyle(playing ? accent.pageCoral : Theme.fg)
+                        .foregroundStyle(playing ? accent.playingText : Theme.fg)
                     if let sub { Text(sub).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1) }
                 }
                 // The padding sits on the text, so the 44pt ··· doesn't make the row taller.
@@ -256,7 +257,7 @@ private struct AlbumTrackRow: View {
             Menu {
                 TrackMenuItems(track: track)
             } label: {
-                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
+                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(playing ? accent.playingText : accent.secondary)
                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .tint(Theme.fg)
@@ -849,7 +850,10 @@ struct PageSectionHeader: View {
 struct PlayShuffle: View {
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
+    @Environment(Player.self) private var player
     let name: String
+    /// R68: on the page the queue was started from, Play shows Pause while playing and resumes in place while paused.
+    var context: PlaybackContext? = nil
     let play: () -> Void
     let shuffle: () -> Void
     /// R26: two equal pills across the page.
@@ -857,15 +861,20 @@ struct PlayShuffle: View {
     var body: some View {
         let light = scheme == .light
         HStack(spacing: fill ? 12 : 8) {
-            Button(action: play) {
-                HStack(spacing: 8) { Image(systemName: "play.fill").font(.footnote); Text("Play").lineLimit(1).minimumScaleFactor(0.7) }
+            let here = context != nil && player.context == context && player.current != nil
+            let pause = here && !player.paused
+            Button { here ? player.toggle() : play() } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: pause ? "pause.fill" : "play.fill").font(.footnote)
+                    Text(pause ? "Pause" : "Play").lineLimit(1).minimumScaleFactor(0.7)
+                }
                     .frame(maxWidth: fill ? .infinity : nil)
                     .foregroundStyle(light ? Color.white : Theme.onCoral)
                     .modifier(PagePill())
                     .background(Capsule().fill(accent.pageCoral).shadow(color: accent.pageCoralGlow, radius: 9, y: 6))
             }
             .buttonStyle(PressStyle())
-            .accessibilityLabel("Play \(name)")
+            .accessibilityLabel("\(pause ? "Pause" : "Play") \(name)")
             Button(action: shuffle) {
                 HStack(spacing: 8) { Image(systemName: "shuffle").font(.subheadline.weight(.medium)); Text("Shuffle").lineLimit(1).minimumScaleFactor(0.7) }
                     .frame(maxWidth: fill ? .infinity : nil)

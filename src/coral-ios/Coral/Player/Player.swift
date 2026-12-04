@@ -13,6 +13,15 @@ struct QueueItem: Identifiable, Hashable {
     var playlist: String? = nil
 }
 
+/// R68: the album or playlist page the queue was started from. On that page Play becomes Pause.
+struct PlaybackContext: Equatable {
+    enum Kind { case album, playlist }
+    let kind: Kind
+    let id: String
+    static func album(_ id: some CustomStringConvertible) -> Self { .init(kind: .album, id: id.description) }
+    static func playlist(_ id: some CustomStringConvertible) -> Self { .init(kind: .playlist, id: id.description) }
+}
+
 /// The play queue and everything that reflects it: mpv, the lock screen and Control Center.
 ///
 /// mpv's own playlist only ever holds the current track and the one after it, so gapless playback and
@@ -23,6 +32,9 @@ final class Player {
     private(set) var queue: [QueueItem] = []
     private(set) var index: Int?
     private(set) var source = ""
+    /// R68: set by Play, Shuffle or a track tap on an album or playlist page; anything else that replaces the queue
+    /// clears it. Play next and Add to queue leave it alone.
+    private(set) var context: PlaybackContext?
     private(set) var paused = true
     private(set) var buffering = false
     private(set) var position: Double = 0
@@ -95,10 +107,11 @@ final class Player {
 
     // MARK: Public controls
 
-    func play(_ items: [QueueItem], at start: Int = 0, from source: String) {
+    func play(_ items: [QueueItem], at start: Int = 0, from source: String, context: PlaybackContext? = nil) {
         guard !items.isEmpty else { return }
         queue = items
         self.source = source
+        self.context = context
         unshuffled = []
         if shuffle {
             // Start from the chosen track, everything else in a random order after it.
@@ -109,7 +122,7 @@ final class Player {
         reseed()
     }
 
-    func play(tracks: [Track], at start: Int = 0, from source: String, playlist: String? = nil) {
+    func play(tracks: [Track], at start: Int = 0, from source: String, playlist: String? = nil, context: PlaybackContext? = nil) {
         var tracks = tracks, start = start
         // Offline (R24): only what's downloaded can play.
         if let app, app.offline {
@@ -123,7 +136,7 @@ final class Player {
             }
             start = picked.flatMap { p in tracks.firstIndex { $0.id == p.id } } ?? 0
         }
-        play(tracks.map { QueueItem(track: $0, artwork: app?.artwork($0.album.id), playlist: playlist) }, at: start, from: source)
+        play(tracks.map { QueueItem(track: $0, artwork: app?.artwork($0.album.id), playlist: playlist) }, at: start, from: source, context: context)
     }
 
     /// Plays a track right now and keeps the rest of the queue after it.

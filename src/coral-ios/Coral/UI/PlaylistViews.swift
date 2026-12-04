@@ -310,7 +310,7 @@ struct UserPlaylistView: View {
                     }
                 } else {
                     HStack {
-                        PlayShuffle(name: p.name, play: { start(p) }, shuffle: { start(p, shuffled: true) })
+                        PlayShuffle(name: p.name, context: .playlist(p.id), play: { start(p) }, shuffle: { start(p, shuffled: true) })
                         Spacer(minLength: 8)
                         DownloadCircle(name: p.name, item: app.downloads.item(.playlist, p.id)) {
                             app.downloads.download(playlist: p, quality: app.downloadQuality.query ?? "original")
@@ -453,7 +453,7 @@ struct UserPlaylistView: View {
         let tracks = p.orderedTracks
         guard !tracks.isEmpty else { return }
         player.shuffle = shuffled
-        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: p.name, playlist: p.id)
+        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: p.name, playlist: p.id, context: .playlist(p.id))
     }
 }
 

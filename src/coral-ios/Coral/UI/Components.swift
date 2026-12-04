@@ -169,6 +169,7 @@ struct NumberedRow: View {
 struct EqBars: View {
     @Environment(Accent.self) private var accent
     let paused: Bool
+    var color: Color? = nil
     var body: some View {
         TimelineView(.animation(paused: paused)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
@@ -176,7 +177,7 @@ struct EqBars: View {
                 ForEach(0..<3) { i in
                     let phase = (t / 1.1 + Double(i) * 0.25) * 2 * .pi
                     // Paused: all three rest low (R15NowPlayingPaused, scaleY .35).
-                    RoundedRectangle(cornerRadius: 1).fill(accent.coral)
+                    RoundedRectangle(cornerRadius: 1).fill(color ?? accent.coral)
                         .frame(width: 3, height: paused ? 14 * 0.35 : 14 * (0.65 - 0.35 * cos(phase)))
                 }
             }

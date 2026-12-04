@@ -181,6 +181,35 @@ final class CoralUITests: XCTestCase {
         shot("pn-undone")
     }
 
+    /// Round 68: the album the queue was started from shows Pause; it pauses and resumes in place, and Play next
+    /// doesn't change the context.
+    func testRound68() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        app.buttons["Search"].firstMatch.tap()
+        let search = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap(); search.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        shot("r68-album-idle")
+        app.buttons["Play \(albumName)"].firstMatch.tap()
+        let pause = app.buttons["Pause \(albumName)"].firstMatch
+        XCTAssertTrue(pause.waitForExistence(timeout: 10), "Play didn't become Pause")
+        sleep(2); shot("r68-album-playing")
+        pause.tap()
+        let resume = app.buttons["Play \(albumName)"].firstMatch
+        XCTAssertTrue(resume.waitForExistence(timeout: 5), "Pause didn't go back to Play")
+        sleep(1); shot("r68-album-paused")
+        resume.tap()
+        XCTAssertTrue(pause.waitForExistence(timeout: 5), "Play didn't resume")
+        let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
+        menus.element(boundBy: 2).tap()
+        app.buttons["Play next"].firstMatch.tap(); sleep(1)
+        XCTAssertTrue(pause.exists, "Play next changed the context")
+    }
+
     /// Round 64: no Edit on the Playlists tab; swipe a playlist left for Delete (asks first). The queue scrolled
     /// shows the compact bar with an inline "Queue".
     func testRound64() {

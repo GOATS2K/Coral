@@ -18,7 +18,7 @@ export function failureToast(d: D, reason: TransferFailure) {
 }
 
 let lastProblem: { device: string; at: number } | null = null
-export function problemToast(d: D & { id?: string }, p: PlaybackProblem) {
+export function problemToast(d: D & { id?: string }, p: PlaybackProblem, title?: string) {
   if (p.trackId === null) {
     lastProblem = null
     return showToast({ icon: icon(d), text: `Nothing here is downloaded on ${nameOf(d)}`, detail: 'It’ll play when it’s back online.' })
@@ -27,8 +27,9 @@ export function problemToast(d: D & { id?: string }, p: PlaybackProblem) {
   const now = Date.now()
   const again = lastProblem?.device === p.deviceId && now - lastProblem.at < 10_000
   lastProblem = { device: p.deviceId, at: now }
-  // A single track's problem has no copy yet (asked Coral Web design); only the collapsed one shows.
-  if (again) showToast({ icon: icon(d), text: `Some tracks couldn’t play on ${nameOf(d)}` })
+  if (again) return showToast({ icon: icon(d), text: `Some tracks couldn’t play on ${nameOf(d)}` })
+  // One track (b8ba102): the same copy for every reason.
+  showToast({ icon: icon(d), text: `“${title ?? 'A track'}” couldn’t play on ${nameOf(d)}`, detail: 'Skipped to the next track.' })
 }
 
 /** The playing device went offline: stays until Play here or until anything plays. */

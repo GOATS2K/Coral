@@ -48,7 +48,10 @@ function PlayOnMenu({ anchor, onClose }: { anchor: DOMRect; onClose: (refocus: b
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null)
 
   const self = devices.find((d) => d.id === me)
-  const others = devices.filter((d) => d.id !== me && d.canPlay).sort((a, b) => a.name.localeCompare(b.name))
+  // This device first, then online devices (the active one first), then offline ones; each by last active, newest first (b8ba102).
+  const recent = (d: (typeof devices)[number]) => (d.lastActiveAt ? Date.parse(d.lastActiveAt) : 0)
+  const others = devices.filter((d) => d.id !== me && d.canPlay).sort((a, b) =>
+    Number(b.isOnline) - Number(a.isOnline) || Number(b.id === playingOn?.id) - Number(a.id === playingOn?.id) || recent(b) - recent(a))
   // This browser is active while it plays here (in any of its tabs), or nothing plays elsewhere.
   const selfActive = !playingOn && !(remote && !self?.isActive)
   const rows = [

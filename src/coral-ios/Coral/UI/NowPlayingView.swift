@@ -291,8 +291,9 @@ struct NowPlayingView: View {
             }
             .buttonStyle(IconButtonStyle()).accessibilityLabel("Previous track")
             Spacer()
+            // R39's loading ring sits behind the button without taking part in layout: as a sibling it grew the
+            // row by 10pt for the frames it showed (QA on 36b2651).
             ZStack {
-                if player.buffering && !player.paused { LoadingRing() }
                 Button { player.toggle() } label: {
                     Image(systemName: player.paused ? "play.fill" : "pause.fill").font(.system(size: 23))
                         .foregroundStyle(light ? Color.white : Theme.onCoral)
@@ -304,6 +305,7 @@ struct NowPlayingView: View {
                 .accessibilityIdentifier("np-play")
                 .accessibilityValue(player.buffering && !player.paused ? "Loading" : "")
             }
+            .background { if player.buffering && !player.paused { LoadingRing().allowsHitTesting(false) } }
             Spacer()
             Button { player.next() } label: {
                 Image(systemName: "forward.end.fill").font(.system(size: 25)).frame(width: 48, height: 48)
@@ -477,8 +479,10 @@ private struct QueueRow: View {
 
     /// 0 upcoming, 1 played, 2 playing.
     private var state: Int { playing ? 2 : played ? 1 : 0 }
-    /// The row's state before the last change (R78).
+    /// The states the fade shows, set together when the state changes (R78); `shown` nil until the first change.
     @State private var old: Int?
+    @State private var shown: Int?
+    @State private var changes = 0
 
     private struct Fade { var old = 0.0; var new = 1.0 }
 
@@ -488,10 +492,10 @@ private struct QueueRow: View {
             // R78TrackChange: when a row's state changes, the old state fades out over 0–180 ms while the new fades
             // in over 60–240 ms, both ease-in-out, so Up next never goes blank. Reduce Motion: 200 ms crossfade.
             // On keyframes, which keep their own clock (withAnimation completed at once here).
-            KeyframeAnimator(initialValue: Fade(), trigger: state) { f in
+            KeyframeAnimator(initialValue: Fade(), trigger: changes) { f in
                 ZStack {
                     if let old, f.old > 0 { content(old).opacity(f.old).accessibilityHidden(true) }
-                    content(state).opacity(f.new)
+                    content(shown ?? state).opacity(f.new)
                 }
             } keyframes: { _ in
                 KeyframeTrack(\.old) {
@@ -506,7 +510,7 @@ private struct QueueRow: View {
             }
             .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
         }
-        .onChange(of: state) { prev, _ in old = prev }
+        .onChange(of: state) { prev, new in old = prev; shown = new; changes += 1 }
         .buttonStyle(RowStyle())
         .accessibilityLabel("\(title)\(subtitle.map { ", \($0)" } ?? "")")
         .accessibilityAddTraits(playing ? .isSelected : [])

@@ -268,11 +268,12 @@ struct SwipeToRemove: ViewModifier {
     private var red: Color { playlist ? Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0xB8333D) : UIColor(hex: 0xC4343F) }) : Self.red }
     private var bleed: CGFloat { queue ? 16 : 0 }
 
-    @ViewBuilder func body(content: Content) -> some View {
-        if enabled {
+    /// One structure whether or not it's enabled: switching branches gave the row a new identity whenever the
+    /// playing track moved, which reset the row's R78 fade (QA on 36b2651).
+    func body(content: Content) -> some View {
             content.offset(x: x)
             .background(alignment: .trailing) {
-                Button { withAnimation(Theme.ease) { x = 0; open = false; remove() } } label: {
+                if enabled { Button { withAnimation(Theme.ease) { x = 0; open = false; remove() } } label: {
                     Group {
                         if queue {
                             VStack(spacing: 2) {
@@ -291,23 +292,23 @@ struct SwipeToRemove: ViewModifier {
                 }
                 .buttonStyle(.plain)
                 .padding(.trailing, -bleed)
-                .accessibilityHidden(true)
+                .accessibilityHidden(true) }
             }
             // The row slides under its own edge; the queue's block runs on to the screen edge.
             // R64PlaylistsSwipe: the sliding row runs on past the left margin to the screen edge too.
             .mask(Rectangle().padding(.trailing, -bleed).padding(.leading, playlist ? -16 : 0))
             .gesture(SidewaysPan { t in
+                guard enabled else { return }
                 x = min(0, (open ? -width : 0) + t)
             } ended: { t in
+                guard enabled else { return }
                 let end = (open ? -width : 0) + t
                 withAnimation(Theme.ease) {
                     if end < -width * 2 { x = 0; open = false; remove() } else { open = end < -width / 2; x = open ? -width : 0 }
                 }
             })
-            .accessibilityAction(named: Text(actionName), remove)
-        } else {
-            content
-        }
+            .accessibilityActions { if enabled { Button(actionName, action: remove) } }
+            .onChange(of: enabled) { _, on in if !on { x = 0; open = false } }
     }
 }
 

@@ -1,0 +1,163 @@
+"""Checks a built libmpv plays everything Coral needs: every file from make-test-media.sh, read from disk and over
+HTTP (with range requests, like the Coral server), plus the HLS fMP4 stream. Plays silently and as fast as it decodes
+(ao=null, untimed). Exits 1 if anything fails to decode. Python 3.9+ of the library's architecture (on an arm64 Mac,
+`arch -x86_64 /usr/bin/python3` for osx-x64).
+
+Usage: python verify.py [path/to/libmpv-2.dll or libmpv.2.dylib] [path/to/test-media]
+"""
+import ctypes
+import functools
+import http.server
+import platform
+import sys
+import threading
+from ctypes import POINTER, c_char_p, c_double, c_int, c_uint64, c_void_p
+from pathlib import Path
+
+here = Path(__file__).resolve().parent
+
+
+def default_library():
+    """This machine's build in output/, by OS and the running Python's architecture."""
+    arm = platform.machine().lower() in ("arm64", "aarch64")
+    if sys.platform == "darwin":
+        return here / "output" / ("osx-arm64" if arm else "osx-x64") / "libmpv.2.dylib"
+    return here / "output" / ("win-arm64" if arm else "win-x64") / "libmpv-2.dll"
+
+
+dll_path = Path(sys.argv[1]) if len(sys.argv) > 1 else default_library()
+media = Path(sys.argv[2]) if len(sys.argv) > 2 else here / "output" / "test-media"
+
+EVENT_NONE, EVENT_LOG_MESSAGE, EVENT_END_FILE, EVENT_FILE_LOADED = 0, 2, 7, 8
+END_FILE_REASONS = {0: "eof", 2: "stop", 3: "quit", 4: "error", 5: "redirect"}
+
+
+class Event(ctypes.Structure):
+    _fields_ = [("event_id", c_int), ("error", c_int), ("reply_userdata", c_uint64), ("data", c_void_p)]
+
+
+class EndFile(ctypes.Structure):
+    _fields_ = [("reason", c_int), ("error", c_int)]
+
+
+class LogMessage(ctypes.Structure):
+    _fields_ = [("prefix", c_char_p), ("level", c_char_p), ("text", c_char_p), ("log_level", c_int)]
+
+
+class RangeHandler(http.server.SimpleHTTPRequestHandler):
+    """Serves files with single-range support, so mpv can seek in MP4s whose index sits at the end."""
+
+    def log_message(self, *args):
+        pass
+
+    def send_head(self):
+        path = Path(self.translate_path(self.path))
+        header = self.headers.get("Range", "")
+        if not path.is_file() or not header.startswith("bytes="):
+            return super().send_head()
+        size = path.stat().st_size
+        first, _, last = header[len("bytes="):].partition("-")
+        start = int(first) if first else size - int(last)
+        end = int(last) if first and last else size - 1
+        f = open(path, "rb")
+        f.seek(start)
+        self.send_response(206)
+        self.send_header("Content-Type", self.guess_type(str(path)))
+        self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.send_header("Content-Length", str(end - start + 1))
+        self.send_header("Accept-Ranges", "bytes")
+        self.end_headers()
+        return f
+
+
+def load(path):
+    mpv = ctypes.CDLL(str(path))
+    mpv.mpv_create.restype = c_void_p
+    mpv.mpv_set_option_string.argtypes = [c_void_p, c_char_p, c_char_p]
+    mpv.mpv_initialize.argtypes = [c_void_p]
+    mpv.mpv_request_log_messages.argtypes = [c_void_p, c_char_p]
+    mpv.mpv_command.argtypes = [c_void_p, POINTER(c_char_p)]
+    mpv.mpv_wait_event.argtypes = [c_void_p, c_double]
+    mpv.mpv_wait_event.restype = POINTER(Event)
+    mpv.mpv_get_property_string.argtypes = [c_void_p, c_char_p]
+    mpv.mpv_get_property_string.restype = c_void_p
+    mpv.mpv_free.argtypes = [c_void_p]
+    mpv.mpv_error_string.argtypes = [c_int]
+    mpv.mpv_error_string.restype = c_char_p
+    mpv.mpv_terminate_destroy.argtypes = [c_void_p]
+    return mpv
+
+
+def prop(mpv, ctx, name):
+    p = mpv.mpv_get_property_string(ctx, name.encode())
+    if not p:
+        return None
+    value = ctypes.string_at(p).decode()
+    mpv.mpv_free(p)
+    return value
+
+
+def play(mpv, ctx, url):
+    """Returns (ok, codec or error)."""
+    args = (c_char_p * 4)(b"loadfile", url.encode(), b"replace", None)
+    if (status := mpv.mpv_command(ctx, args)) < 0:
+        return False, mpv.mpv_error_string(status).decode()
+    codec, errors = None, []
+    while True:
+        ev = mpv.mpv_wait_event(ctx, 20).contents
+        if ev.event_id == EVENT_NONE:
+            return False, "timed out"
+        if ev.event_id == EVENT_LOG_MESSAGE:
+            log = ctypes.cast(ev.data, POINTER(LogMessage)).contents
+            errors.append(f"[{log.prefix.decode()}] {log.text.decode().strip()}")
+        elif ev.event_id == EVENT_FILE_LOADED:
+            codec = prop(mpv, ctx, "audio-codec-name")
+        elif ev.event_id == EVENT_END_FILE:
+            end = ctypes.cast(ev.data, POINTER(EndFile)).contents
+            if end.reason == 0 and codec:
+                return True, codec
+            reason = END_FILE_REASONS.get(end.reason, str(end.reason))
+            detail = mpv.mpv_error_string(end.error).decode() if end.reason == 4 else "no audio track"
+            return False, f"{reason}: {detail} " + " | ".join(errors[-3:])
+
+
+def main():
+    if not dll_path.is_file() or not media.is_dir():
+        print(f"Need {dll_path} and {media}; run build.sh and make-test-media.sh first.")
+        return 1
+    print(f"{dll_path} ({dll_path.stat().st_size / 1024 / 1024:.1f} MiB)")
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(RangeHandler, directory=str(media)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+
+    mpv = load(dll_path)
+    ctx = mpv.mpv_create()
+    for name, value in [("ao", "null"), ("ao-null-untimed", "yes"), ("vo", "null"), ("vid", "no"),
+                        ("audio-display", "no"), ("idle", "yes"), ("config", "no"), ("load-scripts", "no"),
+                        ("ytdl", "no"), ("terminal", "no"), ("input-default-bindings", "no")]:
+        mpv.mpv_set_option_string(ctx, name.encode(), value.encode())
+    mpv.mpv_request_log_messages(ctx, b"error")
+    if (status := mpv.mpv_initialize(ctx)) < 0:
+        print(f"mpv_initialize failed: {mpv.mpv_error_string(status).decode()}")
+        return 1
+
+    files = sorted(p for p in media.iterdir() if p.is_file())
+    cases = [(f.name, f.as_uri()) for f in files]
+    cases += [(f"http {f.name}", f"{base}/{f.name}") for f in files]
+    cases.append(("http hls/index.m3u8 (fMP4)", f"{base}/hls/index.m3u8"))
+
+    failed = 0
+    for label, url in cases:
+        ok, detail = play(mpv, ctx, url)
+        failed += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {label:32} {detail}")
+
+    mpv.mpv_terminate_destroy(ctx)
+    server.shutdown()
+    print(f"{len(cases) - failed} of {len(cases)} played")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

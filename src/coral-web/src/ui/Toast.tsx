@@ -12,6 +12,17 @@ export function ToastHost() {
     const t = setTimeout(() => setToast((cur) => cur?.id === toast.id ? null : cur), 4000)
     return () => clearTimeout(t)
   }, [toast, hover, setToast])
+  // Esc dismisses a sticky banner, unless a menu or dialog is open to take it first (README acaf816).
+  useEffect(() => {
+    if (!toast?.sticky) return
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('.playon-menu, .ctx-menu, dialog[open]')) return
+      setToast((cur) => cur?.id === toast.id ? null : cur)
+    }
+    // Capture: runs before the menu's own Esc handler removes it.
+    window.addEventListener('keydown', esc, true)
+    return () => window.removeEventListener('keydown', esc, true)
+  }, [toast, setToast])
   if (!toast) return null
   return (
     <div className="toast-lane">

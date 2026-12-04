@@ -18,6 +18,8 @@ export const playingOnAtom = atom<PlaybackDevice | null>(null)
 export const wentOfflineAtom = atom<PlaybackDevice | null>(null)
 /** The device a transfer is waiting on: its menu row shows a spinner until it reports. */
 export const transferringAtom = atom<string | null>(null)
+/** Bumped when a transfer fails: an open Play on menu closes before the banner shows (README acaf816). */
+export const transferFailedAtom = atom(0)
 
 /** The hub registers how commands go out; the engine sends through it while remote. */
 let sender: ((c: PlaybackCommand) => void) | null = null

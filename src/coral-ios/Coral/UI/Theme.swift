@@ -130,6 +130,11 @@ final class Accent {
         let c = colors
         return Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hue: c.hue, saturation: 0.35, lightness: 0.36) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.85) })
     }
+    /// R68AlbumPlaying's bars: hsl(hue 85% 66%) on dark, hsl(hue 35% 36%) on light.
+    var playingBars: Color {
+        let c = colors
+        return Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hue: c.hue, saturation: 0.35, lightness: 0.36) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.66) })
+    }
     var coralGlow: Color { let c = colors; return Color(UIColor { c.accentGlow(light: $0.userInterfaceStyle == .light) }) }
     /// The accent on the round 17 album, artist and discography pages: hsl(h 85% L).
     var pageCoral: Color { let c = colors; return Color(UIColor { c.accent(light: $0.userInterfaceStyle == .light, page: true) }) }

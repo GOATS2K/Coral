@@ -1,32 +1,47 @@
 using Coral.Configuration;
 using Coral.Configuration.Models;
+using Coral.Dto;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Coral.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Produces("application/json")]
 public class ConfigurationController : ControllerBase
 {
+    /// <summary>The server configuration. The JWT secret is never returned: jwt.secret is always empty.</summary>
     [HttpGet]
+    [ProducesResponseType<ServerConfiguration>(StatusCodes.Status200OK)]
     public ActionResult<ServerConfiguration> GetConfiguration()
     {
-        var config = new ServerConfiguration();
-        ApplicationConfiguration.GetConfiguration().Bind(config);
+        var config = ReadConfiguration();
+        config.Jwt.Secret = string.Empty;
         return Ok(config);
     }
 
+    /// <summary>Replaces the server configuration. jwt.secret in the body is ignored: the stored secret is kept.</summary>
     [HttpPut]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status500InternalServerError)]
     public IActionResult UpdateConfiguration([FromBody] ServerConfiguration config)
     {
         try
         {
+            config.Jwt.Secret = ReadConfiguration().Jwt.Secret;
             ApplicationConfiguration.WriteConfiguration(config);
-            return Ok(new { message = "Configuration updated successfully" });
+            return NoContent();
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { error = $"Failed to update configuration: {ex.Message}" });
+            return StatusCode(500, new ApiError($"Failed to update configuration: {ex.Message}"));
         }
+    }
+
+    private static ServerConfiguration ReadConfiguration()
+    {
+        var config = new ServerConfiguration();
+        ApplicationConfiguration.GetConfiguration().Bind(config);
+        return config;
     }
 }

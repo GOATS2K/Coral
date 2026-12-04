@@ -99,14 +99,15 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         Album = album;
         Favorited = Shell.IsFavourite(Id, album.Favorited);
         Details = DetailsLine(album);
-        var tracks = album.Tracks.OrderBy(t => t.DiscNumber).ThenBy(t => t.TrackNumber).ToList();
+        var tracks = album.Tracks.AlbumOrder();
         var compilation = album.Type == AlbumType.Compilation;
         for (var i = 0; i < tracks.Count; i++)
         {
             var index = i;
             Tracks.Add(new TrackRowViewModel(tracks[i], i, compilation ? tracks[i].ArtistLine() : null, null, () => PlayAt(index))
             {
-                Number = tracks[i].TrackNumber > 0 ? tracks[i].TrackNumber.ToString() : (i + 1).ToString(),
+                // An untagged track (0) shows no number (2026-12-04 ruling).
+                Number = tracks[i].TrackNumber > 0 ? tracks[i].TrackNumber.ToString() : "",
             });
         }
         OnPropertyChanged(nameof(Title));
@@ -262,7 +263,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     {
         if (_artist is null) return [];
         var albums = await Task.WhenAll(_artist.Releases.OrderByDescending(r => r.ReleaseYear).Select(r => Api.Album(r.Id)));
-        return albums.SelectMany(a => a.Tracks.OrderBy(t => t.DiscNumber).ThenBy(t => t.TrackNumber)).ToList();
+        return albums.SelectMany(a => a.Tracks.AlbumOrder()).ToList();
     }
 
     [RelayCommand]

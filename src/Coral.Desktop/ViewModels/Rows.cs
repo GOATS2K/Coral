@@ -12,6 +12,9 @@ public sealed partial class CardViewModel(string title, string subtitle, Uri? co
     public Uri? Cover { get; } = cover;
     public IReadOnlyList<Uri>? Mosaic { get; } = mosaic;
     public bool IsPerson { get; init; }
+    /// <summary>Album cards: " · 2024" after the artist; the artist truncates, the year stays whole.</summary>
+    public string? Year { get; init; }
+    public bool HasYear => Year is not null;
     /// <summary>What its ··· and right-click menu is about (W4); null has no menu.</summary>
     public MenuTarget? Target { get; init; }
 

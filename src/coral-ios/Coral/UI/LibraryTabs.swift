@@ -17,7 +17,8 @@ struct ArtistsPage: View {
 
     var body: some View {
         // R83ArtistsDownloadedOnly: only artists with something on the phone; empty letters drop out.
-        let all = downloadedOnly ? app.artists.filter { app.hasFiles(artist: $0.id) } : app.artists
+        let kept = downloadedOnly ? app.downloadedArtistIds : []
+        let all = downloadedOnly ? app.artists.filter { kept.contains($0.id) } : app.artists
         let artists = zToA ? Array(all.reversed()) : all
         let groups = Dictionary(grouping: artists) { Self.letter($0.name) }
         let letters = zToA ? Array(Self.letters(all).reversed()) : Self.letters(all)

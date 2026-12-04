@@ -312,7 +312,10 @@ final class AppModel {
     /// R83: what "Downloaded only" keeps: something with files on the phone, online or off.
     func hasFiles(track id: String) -> Bool { downloads.local(id) != nil }
     func hasFiles(album id: String) -> Bool { downloads.hasAlbum(id) }
-    func hasFiles(artist id: String) -> Bool { artists.first { $0.id == id }?.albums.contains { downloads.hasAlbum($0.id) } ?? false }
+    /// Finding 59 (design ruling): an artist counts only when a downloaded track credits them, so a compilation's
+    /// one downloaded track doesn't bring in every artist on it, and "Various Artists" never does.
+    var downloadedArtistIds: Set<String> { Set(offlineLibrary.tracks.flatMap { $0.artists.map(\.id) }) }
+    func hasFiles(artist id: String) -> Bool { downloadedArtistIds.contains(id) }
 
     /// Offline, downloading needs the server: a tap on Download says so (shared copy with desktop). True when offline.
     func explainOfflineDownload() -> Bool {

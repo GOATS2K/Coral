@@ -13,6 +13,7 @@ public class ServerConfiguration
     public InferenceSettings Inference { get; set; } = new();
     public TranscodingSettings Transcoding { get; set; } = new();
     public ScheduledTaskSettings ScheduledTasks { get; set; } = new();
+    public AuthSettings Auth { get; set; } = new();
 }
 
 public class FileWatcherSettings
@@ -75,4 +76,13 @@ public class ScheduledTaskSettings
     /// Default: 60 (1 hour)
     /// </summary>
     public int LibraryScanIntervalMinutes { get; set; } = 60;
+}
+
+public class AuthSettings
+{
+    /// <summary>
+    /// Clients on this machine, the local network or Tailscale sign in as the server's owner without a password
+    /// (POST /api/auth/local). Turn off on networks shared with people who shouldn't have the owner's access.
+    /// </summary>
+    public bool LocalNetworkSignIn { get; set; } = true;
 }

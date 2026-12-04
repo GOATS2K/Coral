@@ -195,7 +195,7 @@ export function transfer(deviceId: string) {
     store.set(transferringAtom, null)
     const device = store.get(devicesAtom).find((d) => d.id === deviceId)
     const code = e instanceof Error ? e.message : ''
-    failureToast(device, code.includes('DeviceOffline') ? 'DeviceOffline' : 'Timeout')
+    failureToast(device, code.includes('DeviceOffline') ? 'DeviceOffline' : 'Timeout', stayedOn(deviceId))
   })
 }
 
@@ -246,7 +246,14 @@ function setWentOffline(d: PlaybackDevice | null) {
 function onTransferFailed(f: TransferFailed) {
   if (store.get(transferringAtom) === f.deviceId) store.set(transferringAtom, null)
   store.set(transferFailedAtom, (n) => n + 1)
-  failureToast(store.get(devicesAtom).find((d) => d.id === f.deviceId), f.reason)
+  failureToast(store.get(devicesAtom).find((d) => d.id === f.deviceId), f.reason, stayedOn(f.deviceId))
+}
+
+/** After a failed transfer: the third device still playing, or null when the music stayed on this browser. */
+function stayedOn(target: string) {
+  const active = state?.activeDeviceId
+  if (!active || active === store.get(meAtom) || active === target) return null
+  return store.get(devicesAtom).find((d) => d.id === active) ?? null
 }
 
 function onProblem(p: PlaybackProblem) {

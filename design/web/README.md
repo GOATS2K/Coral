@@ -164,3 +164,13 @@ Canvas `1796388055-a851`, Final page; roll back to `1796387719-82ba`. Renders: `
 - **Playlists, none yet:** under "Your playlists", a "New playlist" row (56px plus tile) and "Make a playlist here, or with Add to playlist in any track’s ··· menu."
 - **Search, no results:** centred, 120px down: "No results for “term”" 22/700 and "Check the spelling, or try an artist, album or track name."
 - **Queue:** "Clear" empties Up next only; the page then shows the playing track and the Up next empty line. Once the last track ends with autoplay off, the player bar stays, paused on that track.
+
+### Rulings after W6 (2026-12-04, delegated)
+
+- **Empty playlist page (iOS R19 pattern):**
+  - **Header:** the 232px tile with the note glyph replaces the mosaic, and the wash is coral (hue 5).
+  - **Details line:** "Playlist · 0 tracks".
+  - **Buttons:** an accent "+ Add music" pill replaces Play/Shuffle. It focuses the sidebar Search field; every result's ··· has Add to playlist. The ··· circle stays, with Rename, then a separator, then Delete playlist. Add to queue is hidden while the playlist is empty.
+  - **Body:** "You can also add tracks with Add to playlist in any track’s ··· menu." (15px secondary), 16px under the pills.
+- **Narrow Playlists:** New playlist is a 36px + circle beside the sort button (iOS R19). Confirmed.
+- **Narrow Appearance:** don't shrink the segments. Below 768 the row reads "Appearance › Match system" and opens an Appearance page as on iOS: two light/dark previews, then a "Match system" toggle with the footer "Follows your device’s light and dark setting." No settings text below 13px, and segment labels stay at 14px.

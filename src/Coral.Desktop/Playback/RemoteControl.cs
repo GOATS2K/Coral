@@ -582,11 +582,12 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         Connecting = null;
         var device = Devices.FirstOrDefault(d => d.Id == deviceId);
         var name = device?.Name ?? "that device";
+        // README 6826c86: "Click in the Coral tab" is for browsers only; otherwise the music stayed where it was.
         var detail = reason switch
         {
             TransferFailureReason.Timeout => "It didn’t respond. Check that Coral is open there.",
-            TransferFailureReason.NeedsUserGesture => "Click in the Coral tab there, then try again.",
-            _ => "The music stayed on this computer.",
+            TransferFailureReason.NeedsUserGesture when device?.Kind is PlaybackDeviceKind.Web => "Click in the Coral tab there, then try again.",
+            _ => $"The music stayed on {PlayingOn?.Name ?? "this computer"}.",
         };
         MenuClosing?.Invoke();
         Notify?.Invoke(new Banner(Glyph(device?.Kind ?? PlaybackDeviceKind.Web), $"Couldn’t play on {name}", detail));
@@ -599,7 +600,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         var name = device?.Name ?? "that device";
         var glyph = Glyph(device?.Kind ?? PlaybackDeviceKind.Web);
         // A browser tab nobody has clicked: as a refused transfer, never "Nothing here is downloaded".
-        if (problem.Reason == PlaybackProblemReason.NeedsUserGesture)
+        if (problem.Reason == PlaybackProblemReason.NeedsUserGesture && device?.Kind is PlaybackDeviceKind.Web)
         {
             Notify?.Invoke(new Banner(glyph, $"Couldn’t play on {name}", "Click in the Coral tab there, then try again."));
             return;

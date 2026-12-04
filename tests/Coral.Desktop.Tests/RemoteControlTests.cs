@@ -315,7 +315,13 @@ public class RemoteControlTests
             Run(s.Remote.PlayOn(Browser));
             s.Hub.Events!.TransferFailed(new TransferFailedDto(Browser, TransferFailureReason.Declined));
             Dispatcher.UIThread.RunJobs();
-            Assert.Equal("The music stayed on this computer.", s.Banners[^1].Detail);
+            Assert.Equal("The music stayed on iPhone 17 Pro.", s.Banners[^1].Detail); // it was playing on a third device
+
+            // "Click in the Coral tab" is for browsers: a phone that needs a gesture can't play this (one line).
+            s.Hub.Events!.Problem(new PlaybackProblemDto(Phone, null, PlaybackProblemReason.NeedsUserGesture, null));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Couldn’t play this on iPhone 17 Pro", s.Banners[^1].Title);
+            Assert.Equal("", s.Banners[^1].Detail);
         }
         finally
         {

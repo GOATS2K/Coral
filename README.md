@@ -4,7 +4,7 @@ A brand new take on a self-hosted music streaming platform.
 
 ## Features
 
-- A universal app written in React Native (Web, iOS, Android)
+- A web client (React + Vite) and a native iOS app
 - Gapless audio playback on all platforms
 - A recommendation system powered by [Essentia's](https://essentia.upf.edu/) ML models.
 - On-demand, on-the-fly audio transcoding
@@ -20,8 +20,7 @@ A brand new take on a self-hosted music streaming platform.
 Install frontend dependencies.
 
 ```bash
-$ git submodule update --init --recursive
-$ cd src/coral-app
+$ cd src/coral-web
 $ bun install
 ```
 
@@ -46,28 +45,12 @@ $ dotnet run --
 ### Web
 
 ```bash
-$ cd src/coral-app
-$ bun run web
+$ cd src/coral-web
+$ bun dev
 ```
 
-It is recommended to use Firefox as Chrome is much stricter with what codecs it supports when using MSE.
-
-### Electron
-First, download [libmpv](https://sourceforge.net/projects/mpv-player-windows/files/libmpv/) for x86_64 and extract the files to `src/coral-app/electron/native/libmpv/win`
-
-Then, in `src/coral-app` run `bun run electron:dev` and refresh the page with `CTRL+SHIFT+R` to kick off the web server.
+Vite proxies `/api` and `/hubs` to the server in `CORAL_API` (default `http://127.0.0.1:5037`). After API changes, run `bun generate-client` to regenerate the typed client from `src/Coral.Api/openapi.json`.
 
 ### iOS
 
-Download XCode from the app store.
-
-Run the following command:
-
-```bash
-$ sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
-$ sudo xcodebuild -license
-$ cd src/coral-app
-$ bunx expo run:ios
-```
-
-Open the `ios` directory in Xcode, look in the top bar where it says "iOS 18.2 Not installed" and click "Get".
+The native iOS app lives in `src/coral-ios`; see its README.

@@ -21,9 +21,11 @@ let lastProblem: { device: string; at: number } | null = null
 export function problemToast(d: D & { id?: string }, p: PlaybackProblem, title?: string) {
   // A Play sent to a browser tab nobody has clicked (1779eef): the W8 NeedsUserGesture copy, as for a transfer.
   if (p.reason === 'NeedsUserGesture') { lastProblem = null; return failureToast(d, 'NeedsUserGesture') }
+  // Nothing in the request could play (README acaf816).
   if (p.trackId === null) {
     lastProblem = null
-    return showToast({ icon: icon(d), text: `Nothing here is downloaded on ${nameOf(d)}`, detail: 'It’ll play when it’s back online.' })
+    if (p.reason === 'NotDownloaded') return showToast({ icon: icon(d), text: `Nothing here is downloaded on ${nameOf(d)}`, detail: 'Download it there, then try again.' })
+    return showToast({ icon: icon(d), text: `Couldn’t play this on ${nameOf(d)}` })
   }
   // Several per-track problems in a row collapse into one.
   const now = Date.now()
@@ -36,7 +38,7 @@ export function problemToast(d: D & { id?: string }, p: PlaybackProblem, title?:
   showToast({ icon: icon(d), ...(title ? { title, text: rest } : { text: `A track ${rest}` }), detail: 'Skipped to the next track.' })
 }
 
-/** The playing device went offline: stays until Play here or until anything plays. */
+/** The playing device went offline: stays until Play here, anything plays, the device is back, or Esc (README acaf816). */
 export function wentOfflineBanner(d: D, playHere: () => void) {
   showToast({ icon: icon(d), text: `${nameOf(d)} went offline`, detail: 'Pick up where it stopped.', sticky: true, tag: 'went-offline',
     action: { label: 'Play here', onClick: playHere } })

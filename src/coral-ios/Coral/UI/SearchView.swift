@@ -142,7 +142,8 @@ struct SearchView: View {
     private func kept(_ r: SearchResult) -> SearchResult {
         guard downloadedOnly else { return r }
         var r = r
-        r.artists = r.artists.filter { app.hasFiles(artist: $0.id) }
+        let ids = app.downloadedArtistIds
+        r.artists = r.artists.filter { ids.contains($0.id) }
         r.albums = r.albums.filter { app.hasFiles(album: $0.id) }
         r.tracks = r.tracks.filter { app.hasFiles(track: $0.id) }
         if let t = TopResult.pick(r), !keeps(t) { r.topResult = nil }
@@ -199,7 +200,8 @@ struct SearchView: View {
             }
             more
         case .artists:
-            ForEach(page.artists.filter { !downloadedOnly || app.hasFiles(artist: $0.id) }) { artistRow($0) }
+            let ids = downloadedOnly ? app.downloadedArtistIds : []
+            ForEach(page.artists.filter { !downloadedOnly || ids.contains($0.id) }) { artistRow($0) }
             more
         }
     }

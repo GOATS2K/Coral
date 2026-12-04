@@ -11,7 +11,7 @@ import { Bars, More, Play } from './icons'
 
 export interface TrackRowProps {
   track: Track
-  /** The number column (album pages); otherwise a 40px cover. */
+  /** The number column (album pages); otherwise a 40px cover. 0 shows no number (untagged tracks). */
   number?: number
   /** Subtitle under the title; omit for none (album rows of a single-artist album). */
   subtitle?: ReactNode
@@ -52,7 +52,7 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
       {lead}
       {number !== undefined ? (
         <span className="n num">
-          {playing ? <Bars paused={paused} /> : <span className="idx">{number}</span>}
+          {playing ? <Bars paused={paused} /> : <span className="idx">{number || ''}</span>}
           {!playing && <button className="play" aria-label={`Play ${track.title}`} onClick={onPlay}><Play size={14} /></button>}
         </span>
       ) : (

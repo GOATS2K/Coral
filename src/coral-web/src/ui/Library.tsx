@@ -6,6 +6,7 @@ import type { PlaybackContext, View } from '../state/atoms'
 import { artistMenu } from '../lib/menus'
 import { menuProps } from '../state/menu'
 import { openMenuAt, type MenuSpec } from '../state/menu'
+import { ArtistYear } from './Cards'
 import { Cover } from './Cover'
 import * as I from './icons'
 
@@ -48,13 +49,15 @@ export function ArtistCell({ id, name, albums, favorited = false }: { id: string
 
 /** List-view album row (iOS R32AlbumsList): 64px, 48px art, title, then "Artist · 2023" or "Album · 2019". */
 export function AlbumRow({ album, subtitle = 'artist' }: { album: SimpleAlbum; subtitle?: 'artist' | 'type' }) {
-  const sub = [subtitle === 'type' ? albumType(album.type) : artistLine(album.artists, album.type), album.releaseYear || null].filter(Boolean).join(' · ')
+  const sub = subtitle === 'type'
+    ? [albumType(album.type), album.releaseYear || null].filter(Boolean).join(' · ')
+    : <ArtistYear artist={artistLine(album.artists, album.type)} year={album.releaseYear} />
   return (
     <Link to={`/albums/${album.id}`} className="album-row">
       <Cover artwork={album.artworks} alt={`Cover of ${album.name}`} size="small" className="" />
       <span>
         <b className="ell">{album.name}</b>
-        <i className="ell">{sub}</i>
+        <i className={typeof sub === 'string' ? 'ell' : 'split'}>{sub}</i>
       </span>
     </Link>
   )

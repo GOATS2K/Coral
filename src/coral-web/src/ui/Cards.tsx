@@ -5,15 +5,25 @@ import { albumMenu, playlistMenu } from '../lib/menus'
 import { menuProps } from '../state/menu'
 import { Cover, Mosaic } from './Cover'
 
+/** "Artist · Year": the artist truncates and the year stays whole (user ruling 2026-12-04); no year, the artist only. */
+export function ArtistYear({ artist, year }: { artist: string; year?: number | null }) {
+  return (
+    <>
+      <span className="ell">{artist}</span>
+      {!!year && <span className="yr">{artist ? ' · ' : ''}{year}</span>}
+    </>
+  )
+}
+
 export function AlbumCard({ album, subtitle = 'artist', subtitleText }: { album: SimpleAlbum; subtitle?: 'artist' | 'type'; subtitleText?: string }) {
   const sub = subtitleText ?? (subtitle === 'type'
     ? [albumType(album.type), album.releaseYear || null].filter(Boolean).join(' · ')
-    : artistLine(album.artists, album.type))
+    : <ArtistYear artist={artistLine(album.artists, album.type)} year={album.releaseYear} />)
   return (
     <Link to={`/albums/${album.id}`} className="card" {...menuProps(() => albumMenu(album))}>
       <Cover artwork={album.artworks} alt={`Cover of ${album.name}`} />
       <b className="ell">{album.name}</b>
-      <i className="ell sub">{sub}</i>
+      <i className={typeof sub === 'string' ? 'ell sub' : 'sub split'}>{sub}</i>
     </Link>
   )
 }

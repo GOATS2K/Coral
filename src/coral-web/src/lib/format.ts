@@ -21,8 +21,8 @@ export function albumType(t: string | undefined | null) {
   return albumTypes[t ?? 'Album'] ?? 'Album'
 }
 
-/** Compilations read "Various artists" (iOS rule). */
+/** Compilations read "Various Artists", title-cased (user ruling 2026-12-04). */
 export function artistLine(artists: { name: string }[], type?: string | null) {
-  if (type === 'Compilation' || artists.length > 3) return 'Various artists'
+  if (type === 'Compilation' || artists.length > 3) return 'Various Artists'
   return artists.map((a) => a.name).join(', ')
 }

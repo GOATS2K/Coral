@@ -99,6 +99,8 @@ struct ToastView: View {
                     }
                     if let d = t.detail { Text(d).font(.footnote).foregroundStyle(Theme.accessoryDim).lineLimit(t.suffix == nil ? nil : 1) }
                 }
+                // R24AlbumOfflineTap: the text column fills the banner (flex-grow), so lines wrap at its full width.
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 14).padding(.vertical, 12)

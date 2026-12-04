@@ -605,3 +605,51 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
   .set-row:has(.segmented) { gap: 10px; padding-right: 8px; }
   .set-row:has(.segmented) .title { min-width: max-content; }
 }
+
+/* MARK: Loading, empty and error states (Round W6) */
+:root { --skeleton: rgba(255, 255, 255, .06); --illo-tile: #2A313A; --illo-shadow: 0 10px 24px rgba(0, 0, 0, .4), inset 0 0 0 .5px rgba(255, 255, 255, .12); }
+:root[data-theme='light'] { --skeleton: rgba(17, 24, 33, .07); --illo-tile: #3A434E; --illo-shadow: 0 10px 24px rgba(0, 0, 0, .18), inset 0 0 0 .5px rgba(17, 24, 33, .10); }
+.state-loading { display: flex; align-items: center; gap: 12px; font-size: 15px; color: var(--secondary); }
+.state-error p { margin: 0 0 16px; font-size: 15px; line-height: 22px; color: var(--secondary); }
+.state-error .pill:disabled { background: var(--pill); color: var(--secondary); }
+.offline-card { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 8px 8px 8px 16px; margin: 0 0 28px; border-radius: 12px; box-sizing: border-box;
+  background: var(--set-card); box-shadow: inset 0 0 0 1px var(--hairline); }
+.offline-card .warn { color: var(--error); display: flex; flex: none; }
+.offline-card .msg { flex: 1; font-size: 15px; line-height: 20px; }
+.offline-card .msg b { font-weight: 600; }
+.offline-card .msg span { color: var(--secondary); }
+.sk { display: block; height: 14px; border-radius: 6px; background: var(--skeleton); flex: none; }
+.skeleton .sk-hero { display: flex; align-items: flex-end; gap: 32px; margin: 8px 0 32px; }
+.skeleton .sk-art { width: 232px; height: 232px; border-radius: 8px; }
+.skeleton .sk-lines { display: flex; flex-direction: column; gap: 12px; min-width: 0; flex: 1; }
+.skeleton .sk-pills { display: flex; gap: 12px; margin-top: 12px; }
+.skeleton .sk-pills .sk { height: 40px; border-radius: 20px; }
+.skeleton .sk-rows { margin: 0 -12px; }
+.skeleton .sk-row { display: flex; align-items: center; gap: 16px; height: 52px; padding: 0 12px; }
+.empty-line { margin: 0; max-width: 520px; font-size: 15px; line-height: 22px; color: var(--secondary); }
+.no-music { width: 420px; max-width: 100%; margin: 120px auto 0; text-align: center; }
+.no-music .illo { position: relative; width: 130px; height: 120px; margin: 0 auto 28px; }
+.no-music .illo span { position: absolute; width: 64px; height: 64px; border-radius: 12px; background: var(--illo-tile); box-shadow: var(--illo-shadow); }
+.no-music .illo .a { left: 4px; top: 0; }
+.no-music .illo .disc { left: 66px; top: 22px; width: 56px; height: 56px; border-radius: 50%; box-shadow: none; background: conic-gradient(from 200deg, #cfe8ff, #f6d0ff, #d2fff0, #fff1c9, #cfe8ff); }
+.no-music .illo .b { left: 26px; top: 22px; background: #FF6B5E; }
+.no-music .illo .c { left: 46px; top: 46px; }
+.no-music h2 { margin: 0 0 8px; font-size: 22px; line-height: 28px; font-weight: 700; }
+.no-music p { margin: 0 0 24px; font-size: 15px; line-height: 22px; color: var(--secondary); }
+.no-music .big { height: 50px; padding: 0 28px; border-radius: 25px; font-size: 17px; font-weight: 600; background: var(--coral); color: var(--coral-ink); box-shadow: 0 8px 24px hsl(5 70% 55% / .3); }
+.search-none { margin: 120px auto 0; text-align: center; }
+.search-none h2 { margin: 0 0 8px; font-size: 22px; line-height: 28px; font-weight: 700; }
+.search-none p { margin: 0; font-size: 15px; line-height: 22px; color: var(--secondary); }
+.cant-play { color: var(--error) !important; }
+@media (max-width: 767px) {
+  .skeleton .sk-hero { flex-direction: column; align-items: center; }
+  .skeleton .sk-lines { align-items: center; width: 100%; }
+  .no-music, .search-none { margin-top: 60px; }
+  .offline-card { align-items: flex-start; flex-wrap: wrap; }
+}
+.new-row { display: flex; align-items: center; gap: 14px; height: 56px; padding: 0 12px; margin: 0 -12px 8px; border-radius: 10px; font-size: 15px; font-weight: 600; }
+.new-row:hover { background: var(--row-hover); }
+.new-row .tile { width: 40px; height: 40px; border-radius: 8px; background: var(--tile); display: flex; align-items: center; justify-content: center; }
+.page .tracks + .empty-line { margin-top: 12px; }
+/* The can't-play line stays on one line, running past the title's width if it must. */
+.player .now .ell:has(.cant-play), .mini .ell:has(.cant-play) { overflow: visible; text-overflow: clip; }

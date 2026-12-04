@@ -1,5 +1,6 @@
 import createClient, { type Middleware } from 'openapi-fetch'
 import type { components, paths } from './schema'
+import { setOffline, unreachable } from '../state/net'
 
 export type Schemas = components['schemas']
 export type Album = Schemas['AlbumDto']
@@ -29,6 +30,8 @@ export function setUnauthorizedHandler(fn: () => void) {
 /** The web client signs in with a cookie, so every call is same-origin (/api is proxied in development). */
 const errors: Middleware = {
   async onResponse({ response, schemaPath }) {
+    setOffline(unreachable(response.status))
+    if (unreachable(response.status)) throw new APIError(0, 'Couldn’t reach the server.')
     if (response.ok) return undefined
     if (response.status === 401 && !schemaPath.startsWith('/api/Auth/')) onUnauthorized?.()
     let message = `The server answered with an error (${response.status}).`
@@ -42,7 +45,18 @@ const errors: Middleware = {
   },
 }
 
-export const api = createClient<paths>({ baseUrl: '', credentials: 'include' })
+/** A request that never reached the server (network down, server stopped) marks the app offline. */
+async function coralFetch(input: Request) {
+  try {
+    return await fetch(input)
+  } catch (e) {
+    if (input.signal.aborted) throw e
+    setOffline(true)
+    throw new APIError(0, 'Couldn’t reach the server.')
+  }
+}
+
+export const api = createClient<paths>({ baseUrl: '', credentials: 'include', fetch: coralFetch })
 api.use(errors)
 
 /** Unwraps an openapi-fetch result; errors were already thrown by the middleware. */

@@ -75,6 +75,7 @@ export const Waveform = (p: P) => <Stroke {...p}><path d="M3 12h2M7 8v8M11 5v14M
 export const Contrast = (p: P) => <Stroke {...p}><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" /></Stroke>
 export const Music = (p: P) => <Stroke {...p}><path d="M9 18V6l10-2v12" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="16" r="2.5" /></Stroke>
 export const ChevronDown = (p: P) => <Stroke {...p} width={2}><path d="M7 10l5 5 5-5" /></Stroke>
+export const Warning = (p: P) => <Stroke {...p}><path d="M12 4l9 16H3z" /><path d="M12 10v4.5M12 17.5h.01" /></Stroke>
 export const Minus = (p: P) => <Stroke {...p}><path d="M5 12h14" /></Stroke>
 export const Sort = (p: P) => <Stroke {...p}><path d="M7 4v16M3.5 16.5L7 20l3.5-3.5M17 20V4M13.5 7.5L17 4l3.5 3.5" /></Stroke>
 export const Plus = (p: P) => <Stroke {...p}><path d="M12 5v14M5 12h14" /></Stroke>

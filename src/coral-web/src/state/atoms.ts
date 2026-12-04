@@ -42,6 +42,8 @@ export const bufferingAtom = atom(false)
 export const positionAtom = atom(0)
 export const durationAtom = atom(0)
 export const playerErrorAtom = atom<string | null>(null)
+/** The playing track can't be played: its artist line says so, and the player skips it after 2 seconds (Round W6). */
+export const cantPlayAtom = atom(false)
 
 export const shuffleAtom = atomWithStorage('coral.shuffle', false)
 export const repeatAtom = atomWithStorage<'off' | 'all' | 'one'>('coral.repeat', 'off')
@@ -52,6 +54,8 @@ export const nowPlayingOpenAtom = atomWithStorage('coral.nowPlayingOpen', false)
 
 /** More like this for the playing track. */
 export const moreLikeThisAtom = atom<Track[]>([])
+/** The track More like this was last loaded for: with no tracks, that one hasn't been analysed yet. */
+export const moreLikeThisForAtom = atom<string | null>(null)
 
 /** The sidebar's playlists. */
 export const playlistsAtom = atom<import('../api/client').PlaylistSummary[]>([])

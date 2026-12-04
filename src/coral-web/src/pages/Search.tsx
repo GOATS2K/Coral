@@ -13,6 +13,7 @@ import { Cover } from '../ui/Cover'
 import * as I from '../ui/icons'
 import { Page } from '../ui/Shell'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
+import { LoadError } from '../ui/States'
 
 type Filter = 'All' | 'Tracks' | 'Albums' | 'Artists'
 const filters: Filter[] = ['All', 'Tracks', 'Albums', 'Artists']
@@ -44,6 +45,9 @@ export function Search() {
     setParams(next, { replace: true })
   }
   const tracks = r?.tracks ?? []
+  // Nothing at all for the term: no chips, just the centred message. A filter with nothing keeps its chips.
+  const none = !!r && !r.topResult && !r.tracks.length && !r.albums.length && !r.artists.length
+  const shownQuery = params.get('q')?.trim() ?? ''
 
   return (
     <Page title="Search">
@@ -53,12 +57,18 @@ export function Search() {
         <input type="search" placeholder="Search" aria-label="Search" value={params.get('q') ?? ''} autoFocus={window.innerWidth < 768}
           onChange={(e) => { const n = new URLSearchParams(params); n.set('q', e.target.value); setParams(n, { replace: true }) }} />
       </label>
-      {(q || r) && (
+      {(q || r) && !(none && filter === 'All') && (
         <div className="chips" role="group" aria-label="Show">
           {filters.map((f) => <button key={f} className="chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>{f}</button>)}
         </div>
       )}
-      {result.error && <p className="status">{result.error}</p>}
+      {none && q === shownQuery && (
+        <div className="search-none" role="status">
+          <h2>No results for “{q}”</h2>
+          <p>Check the spelling, or try an artist, album or track name.</p>
+        </div>
+      )}
+      {result.error && <LoadError message={result.error} retrying={result.loading} onRetry={result.reload} />}
       {r && filter === 'All' && (
         <>
           {(r.topResult || tracks.length > 0) && (

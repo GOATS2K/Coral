@@ -6,10 +6,11 @@ import { trackArtwork, trackArtists } from '../lib/albums'
 import { queueMenu, trackMenu } from '../lib/menus'
 import { openMenuAt } from '../state/menu'
 import * as engine from '../player/engine'
-import { albumsAtom, autoplayAtom, currentAtom, indexAtom, moreLikeThisAtom, nowPlayingOpenAtom, queueAtom } from '../state/atoms'
+import { albumsAtom, autoplayAtom, currentAtom, indexAtom, moreLikeThisAtom, moreLikeThisForAtom, cantPlayAtom, nowPlayingOpenAtom, queueAtom } from '../state/atoms'
 import * as I from './icons'
 import { useFavourite } from '../lib/favourite'
 import { TrackRow } from './TrackRow'
+import { EmptyLine } from './States'
 
 /**
  * The 360px Now playing panel: the full-bleed sleeve, then a glass panel with the title, Up next (4 rows, See all →
@@ -21,6 +22,8 @@ export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
   const queue = useAtomValue(queueAtom)
   const index = useAtomValue(indexAtom)
   const recs = useAtomValue(moreLikeThisAtom)
+  const recsFor = useAtomValue(moreLikeThisForAtom)
+  const cantPlay = useAtomValue(cantPlayAtom)
   const [autoplay, setAutoplay] = useAtom(autoplayAtom)
   const setOpen = useSetAtom(nowPlayingOpenAtom)
   const [shown, setShown] = useState({ id: '', n: 10 })
@@ -52,12 +55,13 @@ export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
             <div className="titlerow">
               <div style={{ flex: 1, minWidth: 0 }}>
                 <h2>{track.title}</h2>
-                <Link to={`/artists/${track.artists[0]?.id}`}>{trackArtists(track)}</Link>
+                {cantPlay ? <span className="cant-play">Can’t play this track · skipping</span> : <Link to={`/artists/${track.artists[0]?.id}`}>{trackArtists(track)}</Link>}
               </div>
               <button className="ib" aria-label={fav ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={fav}
                 style={{ marginRight: -6, color: fav ? 'var(--accent-text)' : undefined }} onClick={() => void toggleFav()}><I.Heart filled={fav} /></button>
             </div>
-            <div className="h2"><h2>Up next</h2><Link to="/queue">See all</Link></div>
+            <div className="h2"><h2>Up next</h2>{upNext.length > 0 && <Link to="/queue">See all</Link>}</div>
+            {!upNext.length && <EmptyLine>{autoplay ? 'Nothing up next. More like this keeps playing when this track ends.' : 'Nothing up next.'}</EmptyLine>}
             <div role="list">
               {upNext.map((q, i) => (
                 <TrackRow key={q.key} track={q.track} playing={false} subtitle={trackArtists(q.track)} onPlay={() => engine.playIndex(index + 1 + i)} menu={() => queueMenu(q)} />
@@ -67,6 +71,7 @@ export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
               <h2>More like this</h2>
               <button className="ib autoplay" aria-label="Autoplay" aria-pressed={autoplay} onClick={() => setAutoplay(!autoplay)}><I.Autoplay size={18} /></button>
             </div>
+            {!recs.length && recsFor === track.id && <EmptyLine>Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has.</EmptyLine>}
             <div role="list">
               {recs.slice(0, n).map((t) => (
                 <TrackRow key={t.id} track={t} playing={false} subtitle={trackArtists(t)} onPlay={() => engine.playInterlude(t)} menu={() => trackMenu(t)} />

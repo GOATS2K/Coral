@@ -12,6 +12,7 @@ import { HeroButtons } from '../ui/Hero'
 import * as I from '../ui/icons'
 import { Page } from '../ui/Shell'
 import { TrackRow } from '../ui/TrackRow'
+import { PageState } from '../ui/States'
 
 export function Artist() {
   const { id = '' } = useParams()
@@ -31,7 +32,7 @@ export function Artist() {
   const context = useAtomValue(contextAtom)
   const paused = useAtomValue(pausedAtom)
 
-  if (!a) return <Page title="Artist" wash="plain">{artist.error && <p className="status">{artist.error}</p>}</Page>
+  if (!a) return <Page title="Artist" wash="plain"><PageState load={artist} title="Artist" label="Loading artist" /></Page>
   const appears = [...a.featuredIn, ...a.remixerIn, ...a.inCompilation].filter((x, i, all) => all.findIndex((y) => y.id === x.id) === i)
   const playingHere = context?.kind === 'artist' && context.id === a.id
   const play = async (shuffle: boolean) => engine.playTracks(await artistTracks(a.id, releases), 0, { kind: 'artist', id: a.id }, shuffle)

@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { api, get } from '../api/client'
 import { plural } from '../lib/format'
 import { useLoad } from '../lib/hooks'
+import { EmptyLine } from '../ui/States'
 import { playlistsAtom, playlistsSortAtom } from '../state/atoms'
 import { openDialog } from '../state/dialog'
 import { SortMenu } from '../ui/Library'
@@ -34,11 +35,16 @@ export function Playlists() {
         <Tile to="/recent" icon={<span className="pl-icon"><I.Clock size={22} /></span>} title="Recently played" />
         <Tile to="/tracks" icon={<span className="pl-icon"><I.Note size={22} /></span>} title="Tracks" />
       </div>
-      {!!playlists.length && (
-        <Section title="Your playlists">
+      <Section title="Your playlists">
+        {playlists.length ? (
           <div className="cards wrap">{playlists.map((p) => <PlaylistCard key={p.id} playlist={p} />)}</div>
-        </Section>
-      )}
+        ) : (
+          <>
+            <button className="new-row" onClick={() => openDialog({ kind: 'new', openAfter: true })}><span className="tile"><I.Plus size={22} /></span>New playlist</button>
+            <EmptyLine>Make a playlist here, or with Add to playlist in any track’s ··· menu.</EmptyLine>
+          </>
+        )}
+      </Section>
     </Page>
   )
 }

@@ -8,7 +8,7 @@ import { trackMenu } from '../lib/menus'
 import { openMenuAtPointer } from '../state/menu'
 import * as engine from '../player/engine'
 import {
-  albumsAtom, bufferingAtom, currentAtom, durationAtom, nowPlayingOpenAtom, pausedAtom, playerErrorAtom, positionAtom,
+  albumsAtom, bufferingAtom, cantPlayAtom, currentAtom, durationAtom, nowPlayingOpenAtom, pausedAtom, playerErrorAtom, positionAtom,
   repeatAtom, shuffleAtom, volumeAtom,
 } from '../state/atoms'
 import { Cover } from './Cover'
@@ -32,6 +32,7 @@ function Seek() {
 export function PlayerBar() {
   const current = useAtomValue(currentAtom)
   const albums = useAtomValue(albumsAtom)
+  const cantPlay = useAtomValue(cantPlayAtom)
   const paused = useAtomValue(pausedAtom)
   const buffering = useAtomValue(bufferingAtom)
   const error = useAtomValue(playerErrorAtom)
@@ -53,7 +54,7 @@ export function PlayerBar() {
             <Cover artwork={trackArtwork(track, albums)} alt={`Cover of ${track.album.name}`} size="small" className="" />
             <div style={{ minWidth: 0 }}>
               <b className="ell">{track.title}</b>
-              <div className="ell" style={{ fontSize: 13, lineHeight: '18px', color: 'var(--secondary)' }}><TrackSubtitle track={track} /></div>
+              <div className="ell" style={{ fontSize: 13, lineHeight: '18px', color: 'var(--secondary)' }}>{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span> : <TrackSubtitle track={track} />}</div>
             </div>
             <button className="ib dim" aria-label={fav ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={fav}
               style={fav ? { color: 'var(--accent-text)' } : undefined} onClick={() => void toggleFav()}><I.Heart filled={fav} /></button>
@@ -90,6 +91,7 @@ export function PlayerBar() {
 export function MiniPlayer() {
   const current = useAtomValue(currentAtom)
   const albums = useAtomValue(albumsAtom)
+  const cantPlay = useAtomValue(cantPlayAtom)
   const paused = useAtomValue(pausedAtom)
   const position = useAtomValue(positionAtom)
   const length = useAtomValue(durationAtom)
@@ -101,7 +103,7 @@ export function MiniPlayer() {
       <Cover artwork={trackArtwork(t, albums)} alt={`Cover of ${t.album.name}`} size="small" className="" />
       <Link to="/now-playing" className="t" style={{ textDecoration: 'none' }}>
         <b className="ell">{t.title}</b>
-        <i className="ell">{t.artists.filter((a) => a.role === 'Main').map((a) => a.name).join(', ') || t.artists[0]?.name}</i>
+        <i className="ell">{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span> : t.artists.filter((a) => a.role === 'Main').map((a) => a.name).join(', ') || t.artists[0]?.name}</i>
       </Link>
       <button className="ib lg" aria-label={paused ? 'Play' : 'Pause'} onClick={engine.toggle}>{paused ? <I.Play size={20} /> : <I.Pause size={20} />}</button>
       <button className="ib lg" aria-label="Next track" onClick={() => engine.next()}><I.Next size={20} /></button>

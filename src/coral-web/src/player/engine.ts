@@ -1,10 +1,10 @@
 import Hls from 'hls.js'
 import { getDefaultStore } from 'jotai'
-import { api, get, art, type Track } from '../api/client'
+import { api, APIError, get, art, type Track } from '../api/client'
 import { trackArtists, trackArtwork } from '../lib/albums'
 import {
   albumsAtom, autoplayAtom, bufferingAtom, contextAtom, currentAtom, durationAtom, indexAtom, interludeAtom,
-  moreLikeThisAtom, pausedAtom, playerErrorAtom, positionAtom, queueAtom, repeatAtom, shuffleAtom, volumeAtom,
+  cantPlayAtom, moreLikeThisAtom, moreLikeThisForAtom, pausedAtom, playerErrorAtom, positionAtom, queueAtom, repeatAtom, shuffleAtom, volumeAtom,
   type PlaybackContext, type QueueItem, streamQualityAtom,
 } from '../state/atoms'
 
@@ -244,6 +244,7 @@ async function load(autoplay: boolean) {
   store.set(positionAtom, 0)
   store.set(durationAtom, current?.track.durationInSeconds ?? 0)
   store.set(playerErrorAtom, null)
+  store.set(cantPlayAtom, false)
   if (!current) return stop()
   store.set(bufferingAtom, true)
   updateMediaSession()
@@ -254,8 +255,10 @@ async function load(autoplay: boolean) {
   } catch (e) {
     if (token !== loadToken) return
     store.set(bufferingAtom, false)
-    store.set(playerErrorAtom, e instanceof Error ? e.message : 'This track can’t be played.')
     console.warn('[player] no stream for', current.track.id, e)
+    // Unreachable server: the offline card says so, and skipping would only fail on every track.
+    if (e instanceof APIError && e.status === 0) store.set(playerErrorAtom, e.message)
+    else cantPlay()
     return
   }
   if (token !== loadToken) return
@@ -272,7 +275,7 @@ async function load(autoplay: boolean) {
       console.warn('[player] hls fatal error', data.type, data.details)
       if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls?.startLoad()
       else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls?.recoverMediaError()
-      else store.set(playerErrorAtom, 'This track can’t be played.')
+      else cantPlay()
     })
     hls.loadSource(src)
     hls.attachMedia(audio)
@@ -286,6 +289,17 @@ async function load(autoplay: boolean) {
   if (autoplay) void audio.play().catch(onPlayError)
 }
 
+/** "Can’t play this track · skipping", then the next track 2 seconds later (iOS behaviour). */
+function cantPlay() {
+  const token = loadToken
+  store.set(cantPlayAtom, true)
+  store.set(bufferingAtom, false)
+  console.warn('[player] can’t play', store.get(currentAtom)?.track.title, '· skipping in 2 s')
+  setTimeout(() => {
+    if (token === loadToken && store.get(cantPlayAtom)) next()
+  }, 2000)
+}
+
 function onPlayError(e: unknown) {
   // Autoplay policies reject play() until the user has interacted; just show paused.
   console.info('[player] play() rejected', e)
@@ -295,12 +309,14 @@ function onPlayError(e: unknown) {
 
 async function loadMoreLikeThis(track: Track) {
   store.set(moreLikeThisAtom, [])
+  store.set(moreLikeThisForAtom, null)
   try {
     const recs = await get(api.GET('/api/tracks/{trackId}/recommendations', { params: { path: { trackId: track.id } } }))
     if (store.get(currentAtom)?.track.id === track.id) store.set(moreLikeThisAtom, (recs ?? []).filter((t) => t.id !== track.id))
   } catch (e) {
     console.info('[player] no recommendations', e)
   }
+  if (store.get(currentAtom)?.track.id === track.id) store.set(moreLikeThisForAtom, track.id)
 }
 
 /** ∞: when the queue runs out, More like this carries on (appended to the queue so Previous works). */
@@ -346,8 +362,7 @@ audio.addEventListener('ended', () => {
 audio.addEventListener('error', () => {
   if (!audio.getAttribute('src') && !hls) return
   console.warn('[player] media error', audio.error)
-  store.set(playerErrorAtom, 'This track can’t be played.')
-  store.set(bufferingAtom, false)
+  cantPlay()
 })
 audio.volume = store.get(volumeAtom)
 

@@ -5,6 +5,7 @@ import { playlistsAtom, userAtom } from '../state/atoms'
 import { Mosaic } from './Cover'
 import * as I from './icons'
 import { MiniPlayer } from './Player'
+import { OfflineCard } from './States'
 
 const nav = [
   { to: '/', label: 'Home', Icon: I.Home, end: true },
@@ -140,7 +141,7 @@ export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, 
         {actions && <div className="narrow-actions">{actions}</div>}
         {title === 'Home' && <Link to="/settings" className="avatar" aria-label="Settings">{user?.username[0]?.toUpperCase()}</Link>}
       </div>
-      <div style={{ position: 'relative' }}>{children}</div>
+      <div style={{ position: 'relative' }}><OfflineCard />{children}</div>
     </div>
   )
 }

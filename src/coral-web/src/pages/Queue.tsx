@@ -5,7 +5,8 @@ import { trackArtists, trackArtwork } from '../lib/albums'
 import { plural, totalLength } from '../lib/format'
 import { queueMenu } from '../lib/menus'
 import * as engine from '../player/engine'
-import { albumsAtom, currentAtom, indexAtom, interludeAtom, pausedAtom, queueAtom } from '../state/atoms'
+import { albumsAtom, autoplayAtom, currentAtom, indexAtom, interludeAtom, pausedAtom, queueAtom } from '../state/atoms'
+import { EmptyLine } from '../ui/States'
 import * as I from '../ui/icons'
 import { Page } from '../ui/Shell'
 import { TrackRow } from '../ui/TrackRow'
@@ -18,6 +19,7 @@ export function Queue() {
   const current = useAtomValue(currentAtom)
   const albums = useAtomValue(albumsAtom)
   const paused = useAtomValue(pausedAtom)
+  const autoplay = useAtomValue(autoplayAtom)
   const [drag, setDrag] = useState<{ from: number; over: number; after: boolean } | null>(null)
 
   const covers: string[] = []
@@ -79,6 +81,9 @@ export function Queue() {
           />
         ))}
       </div>
+      {queue.length > 0 && index + 1 >= queue.length && (
+        <EmptyLine>{autoplay ? 'Nothing up next. More like this keeps playing when this track ends.' : 'Nothing up next.'}</EmptyLine>
+      )}
     </Page>
   )
 }

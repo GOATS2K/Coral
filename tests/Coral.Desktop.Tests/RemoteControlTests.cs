@@ -119,19 +119,32 @@ public class RemoteControlTests
     }
 
     [AvaloniaFact]
-    public void TheMenuListsThisComputerFirstThenByNameWithOfflineGreyed()
+    public void TheMenuListsThisComputerThenOnlineActiveFirstThenOfflineWithOfflineGreyed()
     {
         var s = PhonePlaying();
         try
         {
             var rows = s.Remote.Rows;
-            Assert.Equal(["This computer", "Firefox on Windows", "iPad Air", "iPhone 17 Pro"], rows.Select(r => r.Name));
+            Assert.Equal(["This computer", "iPhone 17 Pro", "Firefox on Windows", "iPad Air"], rows.Select(r => r.Name));
             Assert.False(rows[0].IsActive);
-            Assert.True(rows[3].ShowsCheck);
-            Assert.False(rows[3].ShowsVolume); // no volume on the iPhone
-            Assert.True(rows[2].IsOffline);
-            Assert.False(rows[2].IsEnabled);
+            Assert.True(rows[1].ShowsCheck);
+            Assert.False(rows[1].ShowsVolume); // no volume on the iPhone
+            Assert.True(rows[3].IsOffline);
+            Assert.False(rows[3].IsEnabled);
             Assert.False(s.Remote.NoOtherDevices);
+
+            // Within each group, the one that played last comes first.
+            var now = DateTimeOffset.UtcNow;
+            s.Hub.Events!.DevicesChanged(
+            [
+                FakeHubData.Device(Me, "satellite", PlaybackDeviceKind.Desktop),
+                FakeHubData.Device(Guid.NewGuid(), "Old laptop", PlaybackDeviceKind.Desktop, lastActive: now.AddDays(-3)),
+                FakeHubData.Device(Guid.NewGuid(), "Kitchen", PlaybackDeviceKind.Web, lastActive: now.AddHours(-1)),
+                FakeHubData.Device(Guid.NewGuid(), "Old iPad", PlaybackDeviceKind.Tablet, online: false, lastActive: now.AddDays(-9)),
+                FakeHubData.Device(Guid.NewGuid(), "New iPad", PlaybackDeviceKind.Tablet, online: false, lastActive: now.AddDays(-2)),
+            ]);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["This computer", "Kitchen", "Old laptop", "New iPad", "Old iPad"], s.Remote.Rows.Select(r => r.Name));
         }
         finally
         {
@@ -296,6 +309,16 @@ public class RemoteControlTests
             s.Hub.Events!.Problem(new PlaybackProblemDto(Me, null, PlaybackProblemReason.NotDownloaded, null));
             Dispatcher.UIThread.RunJobs();
             Assert.Single(s.Banners);
+            // One track: named, with the skip. A second within 10 s: one banner for them all.
+            var track = s.Player.Queue[0].Track;
+            s.Hub.Events!.Problem(new PlaybackProblemDto(Phone, track.Id, PlaybackProblemReason.NotDownloaded, null));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal($"“{track.Title}” couldn’t play on iPhone 17 Pro", s.Banners[^1].Title);
+            Assert.Equal("Skipped to the next track.", s.Banners[^1].Detail);
+            s.Hub.Events!.Problem(new PlaybackProblemDto(Phone, Guid.NewGuid(), PlaybackProblemReason.NotDownloaded, null));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Some tracks couldn’t play on iPhone 17 Pro", s.Banners[^1].Title);
+            Assert.Equal(3, s.Banners.Count);
         }
         finally
         {

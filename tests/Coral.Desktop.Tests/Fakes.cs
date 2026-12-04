@@ -118,8 +118,9 @@ internal sealed class FakeHub : Coral.Desktop.Playback.IPlaybackHub
 
 internal static class FakeHubData
 {
-    public static PlaybackDeviceDto Device(Guid id, string name, PlaybackDeviceKind kind, bool online = true, bool active = false, bool volume = true) =>
-        new(id, name, kind, online, active, CanPlay: true, SupportsVolume: volume, null);
+    public static PlaybackDeviceDto Device(Guid id, string name, PlaybackDeviceKind kind, bool online = true, bool active = false, bool volume = true,
+        DateTimeOffset? lastActive = null) =>
+        new(id, name, kind, online, active, CanPlay: true, SupportsVolume: volume, lastActive);
 
     public static PlaybackQueueDto Queue(IEnumerable<Coral.Desktop.Playback.QueueItem> items, long revision = 1) =>
         new(revision, items.Select(i => new QueueItemDto(i.Id, i.Track.Id, i.Auto, i.Playlist, i.Track)).ToList());

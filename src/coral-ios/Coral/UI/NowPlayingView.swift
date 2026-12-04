@@ -306,7 +306,7 @@ struct NowPlayingView: View {
             Spacer()
             if let detail { Text(detail).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1) }
             if let seeAll {
-                Button(action: seeAll) { Text("See all").font(.subheadline).foregroundStyle(accent.lit) }
+                Button(action: seeAll) { Text("See all").font(.subheadline).foregroundStyle(accent.litText) }
                     .buttonStyle(.plain).accessibilityLabel("See all of the queue")
             }
         }
@@ -405,7 +405,7 @@ private struct QueueRow: View {
                 Spacer(minLength: 0)
                 Text(fmt(Double(duration))).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
             }
-            .foregroundStyle(playing ? accent.coral : played ? accent.secondary : Theme.fg)
+            .foregroundStyle(playing ? accent.litText : played ? accent.secondary : Theme.fg)
             .frame(height: subtitle == nil ? 46 : 58)
             .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
         }

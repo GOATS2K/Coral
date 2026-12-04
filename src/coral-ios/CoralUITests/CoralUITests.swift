@@ -166,9 +166,9 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(album.waitForExistence(timeout: 10))
         album.tap(); sleep(3)
         app.buttons["Play \(albumName)"].firstMatch.tap(); sleep(3)
+        // The album's last track (not a Sonically similar row, whose menu has no Play next).
         let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
-        let last = menus.element(boundBy: menus.count - 1)
-        last.tap()
+        menus.element(boundBy: 2).tap()
         app.buttons["Play next"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Playing next"].waitForExistence(timeout: 3), "no Playing next pill")
         shot("pn-pill")

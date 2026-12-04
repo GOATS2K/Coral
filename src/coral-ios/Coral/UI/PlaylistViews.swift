@@ -615,8 +615,13 @@ struct AddToPlaylistSheet: View {
                         let has = store.contains(p.id, track)
                         Button {
                             dismiss()
-                            app.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: "Added to \(p.name)")
-                            Task { await store.add([track], to: p.id) }
+                            let notice = QueueNotice(artwork: app.artwork(track.album.id), text: "Added to \(p.name)",
+                                                     undoPlaylist: PlaylistAdd(playlistId: p.id, trackId: track.id))
+                            Task {
+                                await store.add([track], to: p.id)
+                                // Undo appears once the add has landed, so it has an entry to take out.
+                                app.queueNotice = notice
+                            }
                         } label: {
                             HStack(spacing: 14) {
                                 PlaylistArt(artworks: p.artworks, size: 48, radius: 8)

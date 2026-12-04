@@ -146,7 +146,7 @@ struct NumberedRow: View {
                 .frame(width: 20, alignment: .trailing)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.callout.weight(playing ? .semibold : .regular))
-                        .foregroundStyle(playing ? accent.lit : Theme.fg)
+                        .foregroundStyle(playing ? accent.litText : Theme.fg)
                     if let subtitle { Text(subtitle).font(.footnote).foregroundStyle(Theme.dim) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

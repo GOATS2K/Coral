@@ -215,7 +215,7 @@ struct HomePage: View {
                         Text("Recently added").font(.title2.weight(.bold)).tracking(-0.2).accessibilityAddTraits(.isHeader)
                         Spacer()
                         Button("See all") { app.path.append(Route.recentlyAdded) }
-                            .font(.body).foregroundStyle(accent.lit)
+                            .font(.body).foregroundStyle(accent.litText)
                             .accessibilityLabel("See all recently added")
                             .accessibilityIdentifier("home-recently-added")
                     }

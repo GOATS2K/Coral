@@ -98,7 +98,7 @@ struct QueueView: View {
                         .overlay { if playing { ArtPlayingBars(radius: 6) } }
                     VStack(alignment: .leading, spacing: 0) {
                         Text(t.title).font(.callout.weight(playing ? .semibold : .regular))
-                            .foregroundStyle(playing ? accent.lit : Theme.fg).lineLimit(1)
+                            .foregroundStyle(playing ? accent.litText : Theme.fg).lineLimit(1)
                         Text(t.artistLine).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
@@ -174,7 +174,7 @@ struct QueueView: View {
                     .overlay { if playing { ArtPlayingBars(radius: 6) } }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(q.track.title).font(.callout.weight(playing ? .semibold : .regular))
-                        .foregroundStyle(playing ? accent.lit : Theme.fg).lineLimit(1)
+                        .foregroundStyle(playing ? accent.litText : Theme.fg).lineLimit(1)
                     Text(q.track.artistLine).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)

@@ -704,9 +704,9 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 }
 
 /* MARK: Play on (Round W8, revised to iOS R84) */
-.toast.banner { height: auto; padding: 10px 12px 10px 14px; border-radius: 20px; max-width: 520px; }
+.toast.banner { height: auto; padding: 10px 12px 10px 14px; border-radius: 20px; max-width: min(520px, calc(100% - 24px)); min-width: 0; }
 .toast.banner .toast-icon { display: flex; color: var(--secondary); }
-.toast.banner .lines { display: flex; flex-direction: column; white-space: nowrap; min-width: 0; }
+.toast.banner .lines { display: flex; flex-direction: column; white-space: nowrap; min-width: 0; flex: 1; }
 .toast.banner .lines b { line-height: 20px; }
 .toast.banner .lines b.wrap { white-space: normal; max-height: 40px; overflow: hidden; }
 .toast.banner .lines b.wrap .q { font: inherit; color: inherit; display: inline-flex; max-width: 100%; vertical-align: bottom; }

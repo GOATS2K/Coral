@@ -323,6 +323,8 @@ function takeOver(t: TakeOver) {
   const elapsed = s.isPlaying ? Date.now() + clockOffset - Date.parse(s.updatedAt) : 0
   engine.takeOver(items, items.findIndex((i) => i.key === s.currentItemId), s.interlude ? toItem(s.interlude) : null,
     (s.positionMs + Math.max(0, elapsed)) / 1000, t.play, s.unshuffledOrder)
+  // Picked up paused, or with nothing queued (1779eef): active and idle, reported now; no audio will start.
+  if (!t.play) reportSoon()
 }
 
 const toReport = (i: QueueItem): QueueItemReport => ({ itemId: i.key, trackId: i.track.id, auto: !!i.auto, playlistId: i.playlistId ?? null })

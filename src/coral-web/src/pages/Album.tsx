@@ -1,12 +1,15 @@
 import { useAtomValue } from 'jotai'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, art, get, type Album as AlbumDto } from '../api/client'
 import { remember, rememberAlbums } from '../lib/albums'
 import { plural, totalLength } from '../lib/format'
 import { useCoverStyle, useLoad } from '../lib/hooks'
+import { albumMenu, trackMenu } from '../lib/menus'
 import * as engine from '../player/engine'
 import { contextAtom, currentAtom, pausedAtom } from '../state/atoms'
 import { AlbumCard, Section } from '../ui/Cards'
+import { ArtistChooser } from '../ui/ArtistChooser'
 import { Cover } from '../ui/Cover'
 import { HeroButtons } from '../ui/Hero'
 import { Page } from '../ui/Shell'
@@ -21,6 +24,9 @@ function details(a: AlbumDto) {
   const length = a.tracks.reduce((s, t) => s + t.durationInSeconds, 0)
   return [genre, a.releaseYear || null, plural(a.tracks.length, 'track'), totalLength(length)].filter(Boolean).join(' · ')
 }
+
+/** "Lenzman & Children of Zeus", "A, B & C" (the W4 board's artist line). */
+const andList = (names: string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`
 
 export function Album() {
   const { id = '' } = useParams()
@@ -40,6 +46,7 @@ export function Album() {
   const current = useAtomValue(currentAtom)
   const context = useAtomValue(contextAtom)
   const paused = useAtomValue(pausedAtom)
+  const [chooser, setChooser] = useState(false)
 
   if (!a) return <Page title="Album" wash="plain">{album.error && <p className="status">{album.error}</p>}</Page>
 
@@ -56,11 +63,14 @@ export function Album() {
         <Cover artwork={a.artworks} alt={`Cover of ${a.name}`} className="art" />
         <div className="meta">
           <h1>{a.name}</h1>
-          {compilation ? <span className="by">Various artists</span> : (
-            <span className="by">{a.artists.map((ar, i) => <span key={ar.id}>{i > 0 && ', '}<Link to={`/artists/${ar.id}`}>{ar.name}</Link></span>)}</span>
+          {compilation ? <span className="by">Various artists</span> : a.artists.length > 1 ? (
+            <button className="by link" aria-haspopup="dialog" onClick={() => setChooser(true)}>{andList(a.artists.map((x) => x.name))}</button>
+          ) : (
+            <span className="by">{a.artists.map((ar) => <Link key={ar.id} to={`/artists/${ar.id}`}>{ar.name}</Link>)}</span>
           )}
+          {chooser && <ArtistChooser artists={a.artists} onClose={() => setChooser(false)} />}
           <span className="details num">{details(a)}</span>
-          <HeroButtons
+          <HeroButtons menu={() => albumMenu(a)}
             playing={playingHere && !paused}
             onPlay={() => playingHere ? engine.toggle() : engine.playTracks(tracks, 0, { kind: 'album', id: a.id }, false)}
             onShuffle={() => engine.playTracks(tracks, 0, { kind: 'album', id: a.id }, true)}
@@ -70,7 +80,7 @@ export function Album() {
       </div>
       <div role="list" className="tracks">
         {tracks.map((t, i) => (
-          <TrackRow key={t.id} track={t} number={t.trackNumber || i + 1} playing={isPlaying(t.id)}
+          <TrackRow key={t.id} track={t} number={t.trackNumber || i + 1} playing={isPlaying(t.id)} menu={() => trackMenu(t, { albumId: a.id })}
             subtitle={compilation || t.artists.some((x) => x.role === 'Main' && !a.artists.some((y) => y.id === x.id)) ? <TrackSubtitle track={t} /> : undefined}
             onPlay={() => engine.playTracks(tracks, i, { kind: 'album', id: a.id })} />
         ))}

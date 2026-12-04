@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { art } from '../api/client'
 import { trackArtists, trackArtwork } from '../lib/albums'
 import { plural, totalLength } from '../lib/format'
+import { queueMenu } from '../lib/menus'
 import * as engine from '../player/engine'
 import { albumsAtom, currentAtom, indexAtom, interludeAtom, pausedAtom, queueAtom } from '../state/atoms'
 import * as I from '../ui/icons'
@@ -61,6 +62,7 @@ export function Queue() {
             subtitle={trackArtists(q.track)}
             onPlay={() => engine.playIndex(i)}
             alwaysShowMore
+            menu={() => queueMenu(q)}
             lead={<span className="handle" aria-hidden="true"><I.Handle size={18} /></span>}
             className={drag?.from === i ? 'dragging' : drag?.over === i ? (drag.after ? 'drop-after' : 'drop-before') : ''}
             rowProps={{

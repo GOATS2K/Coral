@@ -65,6 +65,10 @@ export const Autoplay = (p: P) => (
 export const Grid = (p: P) => <Stroke {...p}><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></Stroke>
 export const List = (p: P) => <Stroke {...p}><path d="M4 6h12M4 11h12M4 16h7" /><path d="M15 14.5v5l4-2.5z" /></Stroke>
 export const Check = (p: P) => <Stroke {...p}><path d="M5 12.5l4.5 4.5L19 7" /></Stroke>
+export const PlayNext = (p: P) => <Stroke {...p}><path d="M4 6h10M4 11h10" /><path d="M4 16h6" /><path d="M15 13.5v6l5-3z" /></Stroke>
+export const AddToQueue = (p: P) => <Stroke {...p}><path d="M4 6h12M4 11h12M4 16h7" /><path d="M17 14v6M14 17h6" /></Stroke>
+export const Trash = (p: P) => <Stroke {...p}><path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l1 12a1.5 1.5 0 0 0 1.5 1.4h6a1.5 1.5 0 0 0 1.5-1.4l1-12" /></Stroke>
+export const Pencil = (p: P) => <Stroke {...p}><path d="M5 19l1-4L16 5l3 3L9 18z" /><path d="M14 7l3 3" /></Stroke>
 export const Sort = (p: P) => <Stroke {...p}><path d="M7 4v16M3.5 16.5L7 20l3.5-3.5M17 20V4M13.5 7.5L17 4l3.5 3.5" /></Stroke>
 export const Plus = (p: P) => <Stroke {...p}><path d="M12 5v14M5 12h14" /></Stroke>
 export const Note = (p: P) => <Stroke {...p}><path d="M9 18V6l10-2v12" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="16" r="2.5" /></Stroke>

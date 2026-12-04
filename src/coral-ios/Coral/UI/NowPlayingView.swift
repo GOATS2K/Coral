@@ -18,6 +18,7 @@ struct NowPlayingView: View {
     /// R69MoreLikeThisTap: the compact bar's art slot, and a copy of a tapped recommendation's cover flying to it.
     @State private var barArt: CGRect = .zero
     @State private var flight: Flight?
+    @AccessibilityFocusState private var similarFocus: String?
     private struct Flight { let url: URL?; let from: CGRect; var landed = false }
     @State private var topH: CGFloat = 64
     @State private var scroll = ScrollPosition(edge: .top)
@@ -144,6 +145,13 @@ struct NowPlayingView: View {
     /// Scrolled: frosted bar with the track, a flat pause button and a 3pt progress line (R13ScrolledMoreLikeThis).
     /// R69MoreLikeThisTap: play it now without queueing it. On the scrolled player its cover flies to the bar's
     /// art (450 ms, cubic-bezier(.32,.72,0,1)); unscrolled, or with Reduce Motion, things only crossfade.
+    private func showMore() {
+        let first = player.shownRecommendations.count
+        player.showMoreRecommendations()
+        let next = player.shownRecommendations
+        if next.count > first { DispatchQueue.main.async { similarFocus = next[next.startIndex + first].id } }
+    }
+
     private func playSimilar(_ t: Track, from rect: CGRect) {
         if scrolled, !reduceMotion, rect != .zero, barArt != .zero {
             flight = Flight(url: app.api?.url(app.artwork(t.album.id)?.small), from: rect)
@@ -332,13 +340,18 @@ struct NowPlayingView: View {
             .padding(.bottom, 6)
             .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
             .padding(.top, 16).id("similar")
-            let similar = player.recommendations
+            let similar = player.shownRecommendations
             if similar.isEmpty, player.recommendationsLoaded {
                 Text("Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has.")
                     .font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary).padding(.top, 12)
             } else {
                 ForEach(similar) { t in
                     SimilarRow(track: t, playing: autoplaying && player.current?.track.id == t.id) { playSimilar(t, from: $0) }
+                        .accessibilityFocused($similarFocus, equals: t.id)
+                }
+                if player.canShowMore {
+                    // R70: the next 10 appear below without moving the list; VoiceOver goes to the first of them.
+                    ShowMorePill(loading: !player.recommendationsLoaded) { showMore() }
                 }
             }
         }

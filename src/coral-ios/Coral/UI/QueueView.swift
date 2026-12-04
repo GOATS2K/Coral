@@ -12,6 +12,7 @@ struct QueueView: View {
     let close: () -> Void
     /// Glass after the last row: enough to fill the screen when the queue is short, else room for the bottom fade.
     @State private var tail: CGFloat = 190
+    @AccessibilityFocusState private var similarFocus: String?
     private static let scrim = Color(UIColor(hex: 0x080A0E))
 
     var body: some View {
@@ -35,8 +36,21 @@ struct QueueView: View {
                     .onMove { player.move(fromOffsets: $0, toOffset: $1) }
                     // R56QueueAutoplay: More like this with its ∞ switch; no handles, swipe skips, ··· moves into the queue.
                     similarHeader.listRowBackground(PanelGlass()).listRowSeparator(.hidden)
-                    ForEach(player.recommendations) { t in
+                    ForEach(player.shownRecommendations) { t in
                         similarRow(t).listRowBackground(PanelGlass()).listRowSeparator(.hidden)
+                            .accessibilityFocused($similarFocus, equals: t.id)
+                    }
+                    if player.canShowMore {
+                        // R70 on R57QueueSimilarMenu: the same Show more.
+                        ShowMorePill(loading: !player.recommendationsLoaded) {
+                            let first = player.shownRecommendations.count
+                            player.showMoreRecommendations()
+                            let next = player.shownRecommendations
+                            if next.count > first { DispatchQueue.main.async { similarFocus = next[next.startIndex + first].id } }
+                        }
+                        .padding(.bottom, 8)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                        .listRowBackground(PanelGlass()).listRowSeparator(.hidden)
                     }
                     // The glass runs on past the last song so the panel reaches the bottom of the screen.
                     Color.clear.frame(height: tail).listRowBackground(PanelGlass()).accessibilityHidden(true)

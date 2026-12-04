@@ -947,7 +947,7 @@ private struct AddFolderSheet: View {
                     .strokeBorder(failed == nil ? FolderField.edge : FolderField.error, lineWidth: failed == nil ? 1 : 1.5))
                 .padding(.top, 22)
             Text(failed.map { "Coral can’t find \($0) on the server. Check the path and that the server can read it." } ?? "The folder’s path on the server")
-                .font(.subheadline).foregroundStyle(failed == nil ? SheetInk2.secondary : FolderField.error)
+                .font(.footnote).foregroundStyle(failed == nil ? SheetInk2.secondary : FolderField.error)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 16).padding(.top, 10)
             Spacer()

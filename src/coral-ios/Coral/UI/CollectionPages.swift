@@ -62,9 +62,10 @@ struct LibraryTrackRow: View {
                     Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 6).frame(width: 44, height: 44)
                         .overlay { if playing { ArtPlayingBars(radius: 6) } }
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(track.title).font(.body.weight(playing ? .semibold : .regular)).lineLimit(1)
+                        // R26Favourites / R26Songs: 16/13.
+                        Text(track.title).font(.callout.weight(playing ? .semibold : .regular)).lineLimit(1)
                             .foregroundStyle(playing ? accent.playingText : Theme.fg)
-                        Text(track.artistLine).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
+                        Text(track.artistLine).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -98,7 +99,7 @@ struct PageSegments<Value: Hashable>: View {
             ForEach(options, id: \.0) { value, label in
                 let on = selection == value
                 Button { withAnimation(.easeOut(duration: 0.18)) { selection = value } } label: {
-                    Text(label).font(.body.weight(on ? .semibold : .regular))
+                    Text(label).font(.subheadline.weight(on ? .semibold : .regular))
                         .foregroundStyle(on ? (light ? Color.white : Theme.onCoral) : Theme.fg)
                         .frame(maxWidth: .infinity).padding(.vertical, 4).frame(minHeight: 32)
                         .background(Capsule().fill(on ? AnyShapeStyle(accent.pageCoral) : AnyShapeStyle(Color.clear)))
@@ -249,7 +250,7 @@ struct TracksView: View {
         }) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundStyle(accent.secondary)
-                TextField("", text: $query, prompt: Text("Find in tracks").foregroundStyle(accent.secondary))
+                TextField("", text: $query, prompt: Text("Find in tracks").foregroundStyle(Theme.fg.opacity(0.7)))
                     .font(.body).autocorrectionDisabled().textInputAutocapitalization(.never)
                 if !query.isEmpty {
                     Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(accent.secondary) }

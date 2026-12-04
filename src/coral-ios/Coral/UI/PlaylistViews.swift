@@ -29,7 +29,7 @@ struct PlaylistsPage: View {
                         .map { plural(Int($0.0), $0.1) }.joined(separator: " · ")
                 }, coral: true)
                 libraryRow(.recentlyPlayed, symbol: "clock", title: "Recently played", detail: nil)
-                libraryRow(.tracks, symbol: "music.note", title: "Tracks", detail: app.library.tracks.map { plural($0.count, "track") })
+                libraryRow(.tracks, symbol: "music-notes", title: "Tracks", detail: app.library.tracks.map { plural($0.count, "track") })
 
                 Text("Your playlists").font(.title2.weight(.bold)).tracking(-0.3)
                     .padding(.top, 24).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
@@ -70,7 +70,11 @@ struct PlaylistsPage: View {
         let light = scheme == .light
         return Button { app.path.append(route) } label: {
             HStack(spacing: 14) {
-                Image(systemName: symbol).font(.system(size: 22, weight: .regular))
+                Group {
+                    // R26Playlists: Tracks uses the outlined two-note glyph (an asset); the rest are SF Symbols.
+                    if symbol == "music-notes" { Image("music-notes").resizable().renderingMode(.template).scaledToFit().frame(width: 24, height: 24) }
+                    else { Image(systemName: symbol).font(.system(size: 22, weight: .regular)) }
+                }
                     .foregroundStyle(coral ? (light ? Color.white : Theme.onCoral) : Theme.fg)
                     .frame(width: 48, height: 48)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -114,7 +118,7 @@ struct PlaylistsPage: View {
                         if app.offline, downloaded(p) { Image(systemName: "arrow.down.to.line").font(.system(size: 11, weight: .semibold)) }
                         Text((p.trackCount == 0 ? "No tracks yet" : plural(Int(p.trackCount), "track")) + (app.offline && !downloaded(p) ? " · Not downloaded" : ""))
                     }
-                    .font(.footnote).foregroundStyle(accent.secondary)
+                    .font(.subheadline).foregroundStyle(accent.secondary)
                 }
                 Spacer(minLength: 8)
                 if !app.playlistsEditing { Chevron() }
@@ -173,7 +177,7 @@ struct PlaylistArt: View {
             if artworks.isEmpty {
                 // R38PlaylistEmpty: outlined notes in translucent white on a dark accent field.
                 Image("music-notes").resizable().renderingMode(.template).scaledToFit()
-                    .frame(width: (size ?? 240) * 0.25, height: (size ?? 240) * 0.25)
+                    .frame(width: size.map { $0 * 0.25 } ?? 96, height: size.map { $0 * 0.25 } ?? 96)
                     .foregroundStyle(.white.opacity(0.5))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(LinearGradient(colors: [accent.hsl(0.40, 0.30), accent.hsl(0.30, 0.16)], startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -300,7 +304,7 @@ struct UserPlaylistView: View {
                     .padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 48)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(PagePill.fill(scheme == .light)))
                 } else {
-                    Text(p.name).font(.title.weight(.semibold)).tracking(-0.52)
+                    Text(p.name).font(.title.weight(.bold)).tracking(-0.52)
                         .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 }
                 Text(meta(p)).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, editing ? 8 : 2)
@@ -340,6 +344,8 @@ struct UserPlaylistView: View {
                 Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30)
             }
         }
+        // R38PlaylistEmpty: the panel keeps the 16pt margin even when its content is narrow.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 32)
     }
 
@@ -733,8 +739,9 @@ struct AddMusicSheet: View {
         return HStack(spacing: 12) {
             Cover(url: app.api?.url(app.artwork(t.album.id)?.small), radius: 6).frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 0) {
-                Text(t.title).font(.body).lineLimit(1)
-                Text(t.artistLine).font(.subheadline).foregroundStyle(SheetInk2.secondary).lineLimit(1)
+                // R59AddMusic: 16/13.
+                Text(t.title).font(.callout).lineLimit(1)
+                Text(t.artistLine).font(.footnote).foregroundStyle(SheetInk2.secondary).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button {

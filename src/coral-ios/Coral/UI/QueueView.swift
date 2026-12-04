@@ -130,7 +130,7 @@ struct QueueView: View {
         let mine = mine
         let total = mine.reduce(0) { $0 + Int($1.element.track.durationInSeconds) }
         return VStack(alignment: .leading, spacing: 0) {
-            Text("Queue").font(.title.weight(.semibold)).tracking(-0.5)
+            Text("Queue").font(.title.weight(.bold)).tracking(-0.5)
             Text("\(plural(mine.count, "track")) · \(queueDuration(total))")
                 .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 4)
             HStack(spacing: 8) {

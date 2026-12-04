@@ -84,7 +84,7 @@ struct AlbumView: View {
             if let album {
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(album.name).font(.title.weight(.semibold)).tracking(-0.52)
+                        Text(album.name).font(.title.weight(.bold)).tracking(-0.52)
                             .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                         if let a = mainArtist(album) {
                             Button { app.path.append(.artist(a.id, a.name)) } label: {
@@ -225,6 +225,8 @@ private struct AlbumTrackRow: View {
     var download: Downloads.Item?
     let action: () -> Void
 
+    @ScaledMetric(relativeTo: .footnote) private var numberWidth: CGFloat = 20
+
     var body: some View {
         let playing = player.current?.track.id == track.id
         let sub = subtitle
@@ -235,12 +237,14 @@ private struct AlbumTrackRow: View {
                     if playing { EqBars(paused: player.paused) } else { Text("\(track.trackNumber)") }
                 }
                 .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
-                .frame(width: 20, alignment: .trailing)
+                .frame(minWidth: numberWidth, alignment: .trailing).fixedSize()
                 VStack(alignment: .leading, spacing: 0) {
                     Text(track.title).font(.callout.weight(playing ? .semibold : .regular)).lineLimit(1)
                         .foregroundStyle(playing ? accent.pageCoral : Theme.fg)
                     if let sub { Text(sub).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1) }
                 }
+                // The padding sits on the text, so the 44pt ··· doesn't make the row taller.
+                .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 TrackDownloadMark(trackId: track.id, item: download)
                 Text(fmt(Double(track.durationInSeconds))).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
@@ -259,7 +263,7 @@ private struct AlbumTrackRow: View {
             .padding(.trailing, -10)
             .accessibilityLabel("More options for \(track.title)")
         }
-        .padding(.vertical, 6).frame(minHeight: sub == nil ? 46 : 56)
+        .frame(minHeight: sub == nil ? 46 : 56)
         // R24AlbumOffline: offline, tracks that aren't on the phone are dimmed (tapping one says why).
         .opacity(app.offline && app.downloads.local(track.id) == nil ? 0.4 : 1)
         .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
@@ -783,7 +787,8 @@ struct PageBar<Trailing: View>: View {
                         Image(systemName: "chevron.left").font(.system(size: 19, weight: .medium)).frame(width: 30, height: 44)
                         Text(back).font(.body).lineLimit(1)
                     }
-                    .foregroundStyle(accent.pageCoral)
+                    // R26Songs / R26RecentlyPlayed: the back label in the page's text colour.
+                    .foregroundStyle(Theme.fg)
                     .frame(maxWidth: 110, alignment: .leading)
                     .contentShape(Rectangle())
                 }
@@ -850,7 +855,7 @@ struct PlayShuffle: View {
         let light = scheme == .light
         HStack(spacing: fill ? 12 : 8) {
             Button(action: play) {
-                HStack(spacing: 8) { Image(systemName: "play.fill").font(.footnote); Text("Play") }
+                HStack(spacing: 8) { Image(systemName: "play.fill").font(.footnote); Text("Play").lineLimit(1).minimumScaleFactor(0.7) }
                     .frame(maxWidth: fill ? .infinity : nil)
                     .foregroundStyle(light ? Color.white : Theme.onCoral)
                     .modifier(PagePill())
@@ -859,7 +864,7 @@ struct PlayShuffle: View {
             .buttonStyle(PressStyle())
             .accessibilityLabel("Play \(name)")
             Button(action: shuffle) {
-                HStack(spacing: 8) { Image(systemName: "shuffle").font(.subheadline.weight(.medium)); Text("Shuffle") }
+                HStack(spacing: 8) { Image(systemName: "shuffle").font(.subheadline.weight(.medium)); Text("Shuffle").lineLimit(1).minimumScaleFactor(0.7) }
                     .frame(maxWidth: fill ? .infinity : nil)
                     .foregroundStyle(Theme.fg)
                     .modifier(PagePill())

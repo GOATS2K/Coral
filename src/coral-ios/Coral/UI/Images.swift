@@ -1,4 +1,5 @@
 import CoreImage
+import CryptoKit
 import SwiftUI
 import UIKit
 
@@ -20,11 +21,39 @@ actor ImageStore {
 
     nonisolated func cached(_ url: URL) -> UIImage? { memory.object(forKey: url as NSURL) }
 
+    /// Finding 52: covers of downloaded albums, kept on the phone (the URLCache only holds what was viewed, and evicts).
+    private static let pinned: URL = {
+        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appending(path: "Artwork", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }()
+
+    /// Keyed by path and query, so a change of server address keeps them.
+    private static func pinnedFile(_ url: URL) -> URL {
+        let key = url.path() + "?" + (url.query() ?? "")
+        let hash = Insecure.SHA1.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+        return pinned.appending(path: hash)
+    }
+
+    /// Saves a cover for offline use (a download's), fetching it if it isn't saved yet.
+    func pin(_ url: URL) async {
+        let f = Self.pinnedFile(url)
+        guard !FileManager.default.fileExists(atPath: f.path),
+              let (data, r) = try? await session.data(from: url), (r as? HTTPURLResponse)?.statusCode == 200 else { return }
+        try? data.write(to: f, options: .atomic)
+    }
+
     func image(_ url: URL) async -> UIImage? {
         if let img = memory.object(forKey: url as NSURL) { return img }
         if let t = inflight[url] { return await t.value }
+        let file = Self.pinnedFile(url)
         let t = Task<UIImage?, Never> {
-            guard let (data, _) = try? await session.data(from: url), let img = UIImage(data: data) else { return nil }
+            let data: Data
+            if let d = try? Data(contentsOf: file) { data = d }
+            else if let (d, _) = try? await session.data(from: url) { data = d }
+            else { return nil }
+            guard let img = UIImage(data: data) else { return nil }
             return await img.byPreparingForDisplay() ?? img
         }
         inflight[url] = t

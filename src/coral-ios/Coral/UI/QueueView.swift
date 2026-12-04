@@ -35,6 +35,8 @@ struct QueueView: View {
                     }
                     .onMove { player.move(fromOffsets: $0, toOffset: $1) }
                     // R56QueueAutoplay: More like this with its ∞ switch; no handles, swipe skips, ··· moves into the queue.
+                    // R82: offline, More like this is hidden here too.
+                    if !app.offline {
                     similarHeader.listRowBackground(PanelGlass()).listRowSeparator(.hidden)
                     ForEach(player.shownRecommendations) { t in
                         similarRow(t).listRowBackground(PanelGlass()).listRowSeparator(.hidden)
@@ -52,6 +54,7 @@ struct QueueView: View {
                         .padding(.bottom, 16)
                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                         .listRowBackground(PanelGlass()).listRowSeparator(.hidden)
+                    }
                     }
                     // The glass runs on past the last song so the panel reaches the bottom of the screen.
                     Color.clear.frame(height: tail).listRowBackground(PanelGlass()).accessibilityHidden(true)

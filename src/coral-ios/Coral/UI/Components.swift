@@ -30,6 +30,7 @@ struct AlbumCard: View {
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel("\(album.name) by \(album.artistLine)")
+        .greyed(app.greyed(album: album.id))
     }
 }
 

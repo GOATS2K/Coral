@@ -504,47 +504,56 @@ final class CoralUITests: XCTestCase {
         app.buttons["Remove download"].tap()
     }
 
-    /// R24: offline (forced with -uitest-offline; the API still answers, so pages load). The pill and its info,
-    /// and a tap on a track that isn't downloaded explains instead of failing.
-    func testOffline() {
+    /// R82 (revised): offline (forced with -uitest-offline) lists the whole collection and greys what has no files on
+    /// the phone. One track of the test album is downloaded, then: the tabs, search (the Offline pill under the
+    /// filters), and the album page (every track, "1 of N tracks downloaded").
+    func testRound82() {
         signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
+        func openAlbum(shotFirst: String? = nil) {
+            let field = app.textFields["Artists, albums, tracks"]
+            for _ in 0..<3 where !field.exists { app.buttons["Search"].firstMatch.tap(); sleep(2) }
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.tap(); field.clearAndType(albumName)
+            let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+            XCTAssertTrue(album.waitForExistence(timeout: 10))
+            if let shotFirst { shot(shotFirst) }
+            album.tap(); sleep(3)
+        }
+        openAlbum()
+        XCTAssertTrue(menus.element(boundBy: 1).waitForExistence(timeout: 10))
+        menus.element(boundBy: 1).tap()
+        if app.buttons["Download"].waitForExistence(timeout: 3) {
+            app.buttons["Download"].firstMatch.tap()
+            if app.buttons["download-confirm"].waitForExistence(timeout: 3) { app.buttons["download-confirm"].tap() }
+            sleep(20)
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()  // already downloaded: close the menu
+        }
+
         app.terminate()
         app.launchArguments = ["-uitest-offline"]
         app.launch()
-        // R63HomeOffline: downloaded albums only, or R63HomeOfflineEmpty when nothing is downloaded.
-        let home = app.staticTexts.matching(NSPredicate(format: "label == 'Recently added' OR label == 'Nothing downloaded yet'")).firstMatch
-        let shown = home.waitForExistence(timeout: 20)
-        shot("off-home")
-        XCTAssertTrue(shown, "offline Home shows neither downloads nor its empty state")
-        XCTAssertFalse(app.buttons["home-recently-added"].exists, "See all shows offline")
-        shot("off-home")
+        let greyed = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Not downloaded'"))
+        XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 20), "no Offline pill")
+        shot("r82-home")
+        app.buttons["Albums"].firstMatch.tap(); sleep(2)
+        shot("r82-albums")
+        XCTAssertGreaterThan(greyed.count, 0, "nothing greyed on the Albums tab")
+        app.buttons["Artists"].firstMatch.tap(); sleep(2)
+        shot("r82-artists")
         app.buttons["Playlists"].firstMatch.tap(); sleep(2)
-        XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 10), "no Offline pill")
-        shot("off-hub")
-        // Every hub page has its own pill; tap the one on screen.
-        guard let pill = app.buttons.matching(identifier: "Offline").allElementsBoundByIndex.first(where: \.isHittable) else { return XCTFail("no visible Offline pill") }
-        pill.tap(); sleep(1)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Can’t reach'")).firstMatch.waitForExistence(timeout: 5), "no offline info")
-        shot("off-info")
-        XCTAssertTrue(app.staticTexts["Your playlists"].exists, "opening the info left the Playlists page")
-        app.buttons["Try again"].firstMatch.tap(); sleep(2)
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap(); sleep(1)  // the dimmed page closes it
-        XCTAssertFalse(app.buttons["Try again"].exists, "the info didn't close")
-        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
-        app.buttons["Search"].firstMatch.tap()
-        let search = app.textFields["Artists, albums, tracks"]
-        XCTAssertTrue(search.waitForExistence(timeout: 5))
-        search.tap(); search.typeText(albumName)
-        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
-        XCTAssertTrue(album.waitForExistence(timeout: 10))
-        album.tap(); sleep(3)
-        shot("off-album")
-        let third = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "3, ")).firstMatch
-        XCTAssertTrue(third.waitForExistence(timeout: 5))
-        third.tap(); sleep(1)
-        shot("off-tap")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'isn’t downloaded'")).firstMatch.waitForExistence(timeout: 3), "no not-downloaded notice")
-        XCTAssertFalse(app.buttons["Open now playing"].exists, "something played while offline")
+        shot("r82-playlists")
+        XCTAssertTrue(app.staticTexts["Your playlists"].exists, "offline Playlists hides the library rows")
+        XCTAssertTrue(app.buttons["New playlist"].firstMatch.exists, "New playlist is gone offline")
+
+        openAlbum(shotFirst: "r82-search")
+        shot("r82-album")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'downloaded'")).firstMatch.exists, "no '… of N tracks downloaded' line")
+        XCTAssertGreaterThan(menus.count, 1, "offline album hides tracks that aren't downloaded")
+        XCTAssertGreaterThan(greyed.count, 0, "no greyed tracks on the album page")
+        XCTAssertFalse(app.staticTexts["Sonically similar"].exists, "Sonically similar shows offline")
     }
 
     /// R19/R26: make a playlist, add a track from an album's track menu, open it, remove the track, delete it.

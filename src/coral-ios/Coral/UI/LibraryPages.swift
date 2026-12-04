@@ -76,12 +76,19 @@ struct AlbumView: View {
             if let album, let detail { DownloadSheet(album: album, tracks: sorted(detail)) }
         }
         .onAppear { accent.lightPage(app.api?.url(album?.artworks?.medium)) }
-        .task(id: reload) {
+        .task(id: "\(reload) \(app.offline)") {
             guard let api = app.api else { return }
+            // R82AlbumOffline: offline, the saved details; tracks with no file on the phone are greyed.
+            if app.offline {
+                detail = detail ?? app.offlineLibrary.detail(id)
+                error = nil
+                ordered = detail.map { Track.albumOrder($0.tracks) } ?? []
+                return
+            }
             async let recs = try? await api.run { try await $0.recommendationsForAlbum(path: .init(albumId: id)).ok.body.json }
             do { detail = try await api.run { try await $0.album(path: .init(albumId: id)).ok.body.json } } catch { self.error = error.localizedDescription }
             ordered = []
-            if let detail { ordered = sorted(detail) }
+            if let detail { ordered = sorted(detail); app.offlineLibrary.save(detail) }
             accent.lightPage(api.url(detail?.artworks?.medium))
             similar = (await recs ?? []).map(\.album).filter { $0.id != id }
         }
@@ -122,10 +129,15 @@ struct AlbumView: View {
                     DownloadCircle(name: album.name, item: app.downloads.item(.album, album.id)) { download(album) }
                 }
                 .padding(.top, 16)
+                // R82NotDownloaded / R82AlbumOffline: nothing of it to play until the server is back.
+                .disabled(nothingHere)
+                .opacity(nothingHere ? 0.4 : 1)
             }
-            if let detail {
+            if notDownloaded {
+                NotDownloaded(noun: "album") { reload += 1 }.padding(.top, 20)
+            } else if let detail {
                 tracks(detail).padding(.top, 16)
-                similarSection.padding(.top, 32)
+                if !app.offline { similarSection.padding(.top, 32) }
             } else if let error {
                 PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20)
             } else {
@@ -134,6 +146,15 @@ struct AlbumView: View {
         }
         .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 32)
     }
+
+    /// R82NotDownloaded: offline, and the album's tracks were never saved on this phone.
+    private var notDownloaded: Bool { app.offline && detail == nil }
+
+    /// Offline with none of the album's tracks on the phone: Play, Shuffle and Download dim.
+    private var nothingHere: Bool { app.offline && !app.downloads.hasAlbum(id) }
+
+    /// The tracks on the phone, in album order.
+    private func local(_ d: AlbumDetail) -> [Track] { sorted(d).filter { app.downloads.local($0.id) != nil } }
 
     private func tracks(_ d: AlbumDetail) -> some View {
         let tracks = sorted(d)
@@ -229,7 +250,17 @@ struct AlbumView: View {
     private func meta(_ a: Album) -> String {
         var parts: [String] = []
         if a.releaseYear > 0 { parts.append(String(a.releaseYear)) }
-        if let d = detail {
+        if app.offline {
+            // R82AlbumOffline: "2021 · 3 of 8 tracks downloaded"; without saved details the total isn't known.
+            let have = detail.map { local($0).count } ?? 0
+            if have > 0 {
+                if let all = app.offlineLibrary.details[id]?.tracks.count {
+                    parts.append("\(have) of \(plural(all, "track")) downloaded")
+                } else {
+                    parts.append("\(plural(have, "track")) downloaded")
+                }
+            }
+        } else if let d = detail {
             parts.append(plural(d.tracks.count, "track"))
             parts.append(longDuration(d.tracks.reduce(0) { $0 + Int($1.durationInSeconds) }))
         }
@@ -239,13 +270,15 @@ struct AlbumView: View {
     private func start(at i: Int = 0, shuffled: Bool = false) {
         guard let d = detail, !d.tracks.isEmpty else { return }
         let tracks = sorted(d)
+        // Offline, shuffle starts on a track that's on the phone.
+        let pool = tracks.indices.filter { !app.greyed(track: tracks[$0].id) }
         player.shuffle = shuffled
-        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: d.name, context: .album(id))
+        player.play(tracks: tracks, at: shuffled ? (pool.randomElement() ?? 0) : i, from: d.name, context: .album(id))
     }
 
     private func enqueueAll() {
         guard let d = detail else { return }
-        for t in sorted(d) { player.enqueue(t) }
+        for t in app.offline ? local(d) : sorted(d) { player.enqueue(t) }
     }
 
 }
@@ -304,8 +337,8 @@ private struct AlbumTrackRow: View {
             .accessibilityLabel("More options for \(track.title)")
         }
         .frame(minHeight: sub == nil ? 46 : 56)
-        // R24AlbumOffline: offline, tracks that aren't on the phone are dimmed (tapping one says why).
-        .opacity(app.offline && app.downloads.local(track.id) == nil ? 0.4 : 1)
+        // R82AlbumOffline: offline, tracks that aren't on the phone are greyed (tapping one says why).
+        .greyed(app.greyed(track: track.id))
         .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
     }
 
@@ -334,8 +367,11 @@ struct ArtistView: View {
     @State private var downloadSheet = false
 
     var body: some View {
+        // R82 (revised): offline everything stays, greyed where nothing is on the phone.
+        let offline = app.offline
         let releases = detail?.releases ?? app.artists.first { $0.id == id }?.albums ?? []
         let mostPlayed = app.mostPlayed(artist: id)
+        let playable = !offline || releases.contains { app.downloads.hasAlbum($0.id) }
         GeometryReader { geo in
             ZStack(alignment: .top) {
                 Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom, glowY: -200, page: true)
@@ -359,6 +395,11 @@ struct ArtistView: View {
                             }
                         }
                         .padding(.top, 17)
+                        .disabled(!playable)
+                        .opacity(playable ? 1 : 0.4)
+                        if offline, releases.isEmpty {
+                            NotDownloaded(noun: "artist") { reload += 1 }.padding(.top, 20)
+                        }
                         if !releases.isEmpty {
                             PageSectionHeader(title: "Releases").padding(.top, 13)
                             ForEach(ReleaseGroup.newest(releases).prefix(4)) { a in
@@ -388,8 +429,8 @@ struct ArtistView: View {
                                 .padding(.top, 32)
                             }
                         }
-                        if let error { PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20) }
-                        if releases.isEmpty, detail == nil, error == nil {
+                        if let error, !offline { PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20) }
+                        if releases.isEmpty, detail == nil, error == nil, !offline {
                             Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30)
                         }
                     }
@@ -409,8 +450,9 @@ struct ArtistView: View {
             DownloadSheet(title: name, tracks: nil) { downloadArtist($0) }
         }
         .onAppear { accent.lightPage(app.api?.url(Self.cover(releases)?.medium)) }
-        .task(id: reload) {
-            do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: id)).ok.body.json } } catch { self.error = error.localizedDescription }
+        .task(id: "\(reload) \(app.offline)") {
+            guard !app.offline else { return }
+            do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: id)).ok.body.json }; error = nil } catch { self.error = error.localizedDescription }
             if let d = detail { accent.lightPage(app.api?.url(Self.cover(d.releases)?.medium)) }
         }
     }
@@ -439,6 +481,14 @@ struct ArtistView: View {
     private func play(_ releases: [Album], shuffled: Bool, enqueue: Bool = false) async {
         guard let api = app.api, !releases.isEmpty else { return }
         let ordered = ReleaseGroup.newest(releases)
+        if app.offline {
+            // R82: the downloaded tracks of each release, newest release first.
+            let tracks = ordered.flatMap { app.offlineLibrary.tracks(album: $0.id) }
+            guard !tracks.isEmpty else { return }
+            if enqueue { return tracks.forEach { player.enqueue($0) } }
+            player.shuffle = shuffled
+            return player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : 0, from: name, context: .artist(id))
+        }
         let details = await withTaskGroup(of: (Int, AlbumDetail?).self) { g in
             for (i, a) in ordered.prefix(30).enumerated() { g.addTask { (i, try? await api.run { try await $0.album(path: .init(albumId: a.id)).ok.body.json }) } }
             var out: [(Int, AlbumDetail?)] = []
@@ -488,6 +538,7 @@ private struct MostPlayedRow: View {
             .buttonStyle(RowStyle())
             .accessibilityLabel("\(rank). \(track.title), \(track.album.name)\(playing ? ", Playing" : "")")
             .accessibilityAddTraits(playing ? .isSelected : [])
+            .greyed(app.greyed(track: track.id))
             Menu {
                 TrackMenuItems(track: track)
             } label: {
@@ -576,11 +627,13 @@ struct DiscographyView: View {
     }
 
     var body: some View {
-        let own = detail.map { ReleaseGroup.own($0.releases) } ?? []
+        // R82 (revised): offline, the library's releases (greyed where nothing is on the phone).
+        let offline = app.offline
+        let own = detail.map { ReleaseGroup.own($0.releases) } ?? ReleaseGroup.own(app.artists.first { $0.id == id }?.albums ?? [])
         let groups = own + (detail.map { ReleaseGroup.others($0) } ?? [])
         let shown = (filter == "All" ? own : groups.filter { $0.title == filter })
             .map { g in ReleaseGroup(title: g.title, albums: oldestFirst ? g.albums.reversed() : g.albums) }
-        let isOwn = Set(detail?.releases.map(\.id) ?? [])
+        let isOwn = Set(own.flatMap(\.albums).map(\.id))
         let subtitle: (Album) -> String = { a in
             // The artist's own releases: kind · year (R33DiscographyGrid, R17DiscographyList: "Album · 2019").
             // Others' releases keep "Artist · Year" (bug 1).
@@ -621,8 +674,9 @@ struct DiscographyView: View {
                             }
                             .padding(.top, 24)
                         }
-                        if let error { PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20) }
-                        if detail == nil, error == nil { Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30) }
+                        if offline, own.isEmpty { NotDownloaded(noun: "artist") { reload += 1 }.padding(.top, 20) }
+                        if let error, !offline { PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20) }
+                        if detail == nil, error == nil, !offline { Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30) }
                     }
                     .padding(.horizontal, 16).padding(.top, 3).padding(.bottom, 32)
                 }
@@ -637,8 +691,9 @@ struct DiscographyView: View {
         .overlay(alignment: .bottom) { BottomScrim() }
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { accent.lightPage(app.api?.url(ArtistView.cover(app.artists.first { $0.id == id }?.albums ?? [])?.medium)) }
-        .task(id: reload) {
-            do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: id)).ok.body.json } } catch { self.error = error.localizedDescription }
+        .task(id: "\(reload) \(app.offline)") {
+            guard !app.offline else { return }
+            do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: id)).ok.body.json }; error = nil } catch { self.error = error.localizedDescription }
             if let d = detail { accent.lightPage(app.api?.url(ArtistView.cover(d.releases)?.medium)) }
         }
     }
@@ -735,6 +790,7 @@ private struct ReleaseRow: View {
         }
         .buttonStyle(RowStyle())
         .accessibilityLabel("\(album.name), \(subtitle)")
+        .greyed(app.greyed(album: album.id))
     }
 }
 

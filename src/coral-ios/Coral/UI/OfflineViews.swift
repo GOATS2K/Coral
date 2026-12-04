@@ -4,6 +4,8 @@ import SwiftUI
 
 /// The small pill at the top of a page: "Offline" (tap for what it means) or, briefly, "Back online".
 struct OfflinePill: View {
+    /// VoiceOver's label while offline, where the page needs more than "Offline" (R82SearchOffline).
+    var label: String? = nil
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
@@ -22,8 +24,8 @@ struct OfflinePill: View {
                 .frame(height: 44).contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
-            .accessibilityLabel(app.offline ? "Offline" : "Back online")
-            .accessibilityHint(app.offline ? "What offline means" : "")
+            .accessibilityLabel(app.offline ? label ?? "Offline" : "Back online")
+            .accessibilityHint(app.offline ? (label == nil ? "What offline means" : "More about offline") : "")
             .transition(.opacity)
         }
     }
@@ -145,4 +147,45 @@ struct QueueNoticeView: View {
             }
         }
     }
+}
+
+/// R82NotDownloaded: offline, a page for something that isn't on the phone says so, in place of the server error.
+/// Downloads opens the downloads page (bug 5); Try again asks the server and, if it answers, the page reloads.
+struct NotDownloaded: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    /// "album", "artist", "playlist".
+    let noun: String
+    let reload: () -> Void
+    @State private var trying = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("This \(noun) isn’t downloaded. It opens when Coral can reach \(app.serverHost) again.")
+                .font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                PillButton(title: "Downloads") { app.settingsOpensDownloads = true; app.accountOpen = true }
+                PillButton(title: trying ? "Trying…" : "Try again") {
+                    trying = true
+                    Task { await app.checkServer(); trying = false; if !app.offline { reload() } }
+                }
+                .disabled(trying)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// R82 (revised): offline, anything with no files on the phone stays listed, at 40%, and says so to VoiceOver.
+struct Greyed: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        content.opacity(on ? 0.4 : 1).accessibilityValue(on ? "Not downloaded" : "")
+    }
+}
+
+extension View {
+    func greyed(_ on: Bool) -> some View { modifier(Greyed(on: on)) }
 }

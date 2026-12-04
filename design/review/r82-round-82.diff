@@ -1,0 +1,1112 @@
+diff --git a/src/coral-ios/Coral/App/AppModel.swift b/src/coral-ios/Coral/App/AppModel.swift
+index b07b695..1f62586 100644
+--- a/src/coral-ios/Coral/App/AppModel.swift
++++ b/src/coral-ios/Coral/App/AppModel.swift
+@@ -115,6 +115,8 @@ final class AppModel {
+     let playlists = Playlists()
+     /// Every track (the Tracks page), loaded when first needed.
+     let library = LibraryTracks()
++    /// R82: the downloaded music shown while offline, and the saved album list and details it's built from.
++    let offlineLibrary = OfflineLibrary()
+     /// R19NewPlaylist and R19AddToPlaylist, presented over everything.
+     var newPlaylist: NewPlaylistRequest?
+     var addToPlaylist: Track?
+@@ -185,6 +187,7 @@ final class AppModel {
+         favourites.app = self
+         playlists.app = self
+         library.app = self
++        offlineLibrary.app = self
+         network.pathUpdateHandler = { [weak self] path in
+             let mobile = path.isExpensive || path.isConstrained
+             Task { @MainActor in
+@@ -215,6 +218,8 @@ final class AppModel {
+         #endif
+         AuthLog.add("launch, server \(server.isEmpty ? "none" : "set")")
+         if let url = CoralAPI.normalize(server), let token = Keychain.get("token") {
++            // R82: last launch's album list, so a launch with no server still lists what's downloaded.
++            setAlbums(OfflineLibrary.savedAlbums())
+             api = makeAPI(url, token)
+             AuthLog.add("restored session")
+             downloads.resume()
+@@ -249,6 +254,7 @@ final class AppModel {
+         favourites.reset()
+         playlists.reset()
+         library.reset()
++        offlineLibrary.reset()
+         Task { _ = try? await api.run { try await $0.logout() } }
+         Keychain.set(nil, for: "token")
+         Keychain.set(nil, for: "refreshToken")
+@@ -267,7 +273,9 @@ final class AppModel {
+             if role == nil { role = try? await api.run { try await $0.getCurrentUser().ok.body.json.role } }
+             let all = try await api.run { try await $0.allAlbums().ok.body.json }
+             setAlbums(all)
++            OfflineLibrary.save(albums: all)
+             libraryError = nil
++            Task { await offlineLibrary.sync() }
+         } catch {
+             libraryError = error.localizedDescription
+         }
+@@ -289,6 +297,14 @@ final class AppModel {
+ 
+     func artwork(_ albumId: String) -> Artwork? { albumsById[albumId]?.artworks }
+ 
++    // R82 (revised): offline, everything stays listed; what has no files on the phone is greyed (.4) and doesn't play.
++
++    func greyed(album id: String) -> Bool { offline && !downloads.hasAlbum(id) }
++    func greyed(track id: String) -> Bool { offline && downloads.local(id) == nil }
++    func greyed(artist id: String) -> Bool {
++        offline && !(artists.first { $0.id == id }?.albums.contains { downloads.hasAlbum($0.id) } ?? false)
++    }
++
+     func artistCover(_ artistId: String) -> Artwork? {
+         artists.first { $0.id == artistId }?.albums.first { $0.artworks != nil }?.artworks
+     }
+diff --git a/src/coral-ios/Coral/App/OfflineLibrary.swift b/src/coral-ios/Coral/App/OfflineLibrary.swift
+new file mode 100644
+index 0000000..f75c968
+--- /dev/null
++++ b/src/coral-ios/Coral/App/OfflineLibrary.swift
+@@ -0,0 +1,138 @@
++import Foundation
++
++/// R82: what the app shows while the server can't be reached, built from what's on this phone.
++///
++/// The album list and the details of albums with downloaded tracks are saved whenever they load, so a launch with no
++/// server still has names, years and covers. Everything here is filtered to tracks whose file is on disk.
++@MainActor
++@Observable
++final class OfflineLibrary {
++    @ObservationIgnored weak var app: AppModel?
++
++    /// Album details by id, saved when an album page loads or a download needs it.
++    private(set) var details: [String: AlbumDetail] = [:]
++
++    private static let dir: URL = {
++        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
++            .appending(path: "Offline", directoryHint: .isDirectory)
++        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
++        return d
++    }()
++    private static var albumsFile: URL { dir.appending(path: "albums.json") }
++    private static var detailsFile: URL { dir.appending(path: "details.json") }
++
++    init() {
++        if let d = try? Data(contentsOf: Self.detailsFile), let saved = try? JSONDecoder().decode([String: AlbumDetail].self, from: d) {
++            details = saved
++        }
++    }
++
++    // MARK: Saving
++
++    /// The album list as last loaded, for a launch with no server.
++    static func savedAlbums() -> [Album] {
++        guard let d = try? Data(contentsOf: albumsFile) else { return [] }
++        return (try? JSONDecoder().decode([Album].self, from: d)) ?? []
++    }
++
++    static func save(albums: [Album]) {
++        let file = albumsFile
++        Task.detached(priority: .utility) {
++            if let d = try? JSONEncoder().encode(albums) { try? d.write(to: file, options: .atomic) }
++        }
++    }
++
++    /// Keeps an album's details (every album page that loads), so offline it lists all its tracks (R82AlbumOffline).
++    func save(_ d: AlbumDetail) {
++        guard details[d.id] != d else { return }
++        details[d.id] = d
++        persist()
++    }
++
++    private func persist() {
++        let snapshot = details, file = Self.detailsFile
++        Task.detached(priority: .utility) {
++            if let d = try? JSONEncoder().encode(snapshot) { try? d.write(to: file, options: .atomic) }
++        }
++    }
++
++    /// Online: fetches the details of downloaded albums not saved yet, and keeps their covers (finding 52) and the
++    /// downloads' own (playlists) on the phone.
++    func sync() async {
++        guard let app, let api = app.api else { return }
++        var art = albumIds.compactMap { app.albumsById[$0]?.artworks } + app.downloads.items.compactMap(\.artwork)
++        art += app.downloads.items.flatMap(\.entries).compactMap { app.albumsById[$0.track.album.id]?.artworks }
++        var seen = Set<String>()
++        for a in art where seen.insert(a.medium).inserted {
++            for path in [a.small, a.medium, a.original] { if let u = api.url(path) { await ImageStore.shared.pin(u) } }
++        }
++        // Every album a download has a track from (its files may still be on the way).
++        let wanted = Set(app.downloads.items.flatMap(\.entries).map(\.track.album.id))
++        for id in wanted where details[id] == nil {
++            guard !app.offline else { return }
++            if let d = try? await api.run({ try await $0.album(path: .init(albumId: id)).ok.body.json }) { save(d) }
++        }
++    }
++
++    func reset() {
++        details = [:]
++        try? FileManager.default.removeItem(at: Self.albumsFile)
++        try? FileManager.default.removeItem(at: Self.detailsFile)
++    }
++
++    // MARK: What's downloaded
++
++    /// Every downloaded track, once each.
++    var tracks: [Track] {
++        guard let downloads = app?.downloads else { return [] }
++        var seen = Set<String>()
++        return downloads.items.flatMap(\.entries).map(\.track).filter { seen.insert($0.id).inserted && downloads.local($0.id) != nil }
++    }
++
++    var albumIds: Set<String> { Set(tracks.map(\.album.id)) }
++
++    /// An album's details offline: as saved, or built from the library's album and its downloaded tracks.
++    func detail(_ id: String) -> AlbumDetail? {
++        if let d = details[id] { return d }
++        let local = tracks(album: id)
++        guard !local.isEmpty, let a = app?.albumsById[id] else { return nil }
++        return AlbumDetail(id: a.id, name: a.name, artists: a.artists, _type: a._type, releaseYear: a.releaseYear,
++                           artworks: a.artworks, createdAt: a.createdAt, favorited: a.favorited, tracks: local, genres: nil)
++    }
++
++    /// An album's downloaded tracks, in album order.
++    func tracks(album id: String) -> [Track] { Track.albumOrder(tracks.filter { $0.album.id == id }) }
++
++    // MARK: Search (R82SearchOffline)
++
++    /// Searches the saved library by name (R82SearchOffline: everything, greyed where nothing is on the phone), as the
++    /// server's search would rank them: names that start with the term first.
++    func search(_ term: String) -> SearchResult {
++        guard let app else { return .init(artists: [], albums: [], tracks: [], totalArtists: 0, totalAlbums: 0, totalTracks: 0) }
++        let q = term.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
++        func rank(_ s: String) -> Int? {
++            let f = s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
++            return f.hasPrefix(q) ? 0 : f.contains(q) ? 1 : nil
++        }
++        func ranked<T>(_ xs: [T], _ name: (T) -> String) -> [T] {
++            xs.compactMap { x in rank(name(x)).map { (x, $0) } }.sorted { $0.1 < $1.1 }.map(\.0)
++        }
++        let artists = ranked(app.artists, \.name).map { ArtistRef(id: $0.id, name: $0.name, favorited: false) }
++        let albums = ranked(app.albums, \.name)
++        var seen = Set<String>()
++        let known = (self.tracks + details.values.flatMap(\.tracks)).filter { seen.insert($0.id).inserted }
++        let tracks: [Components.Schemas.TrackDto] = ranked(known, \.title).compactMap { t in
++            guard let a = app.albumsById[t.album.id] else { return nil }
++            return .init(id: t.id, title: t.title, durationInSeconds: t.durationInSeconds, trackNumber: t.trackNumber,
++                         discNumber: t.discNumber, sortIndex: t.sortIndex, artists: t.artists, album: a, genre: t.genre,
++                         genres: t.genres, favorited: t.favorited, format: t.format)
++        }
++        typealias Top = Components.Schemas.SearchTopResult
++        var top: Top?
++        if let a = artists.first, rank(a.name) == 0 { top = Top(kind: .artist, artist: a) }
++        else if let a = albums.first, rank(a.name) == 0 { top = Top(kind: .album, album: a) }
++        else if let t = tracks.first { top = Top(kind: .track, track: t) }
++        return .init(topResult: top, artists: artists, albums: albums, tracks: tracks,
++                     totalArtists: Int32(artists.count), totalAlbums: Int32(albums.count), totalTracks: Int32(tracks.count))
++    }
++}
+diff --git a/src/coral-ios/Coral/Player/Downloads.swift b/src/coral-ios/Coral/Player/Downloads.swift
+index cc2f86f..c30972f 100644
+--- a/src/coral-ios/Coral/Player/Downloads.swift
++++ b/src/coral-ios/Coral/Player/Downloads.swift
+@@ -44,6 +44,8 @@ final class Downloads {
+     /// BUG 38: the downloaded file for each track, built once per change to `items` or `onDisk` (instead of a
+     /// search through every item and a file check per row per render).
+     @ObservationIgnored private var localIndex: [String: URL]?
++    /// R82: the albums with at least one file on the phone, built with `localIndex`.
++    @ObservationIgnored private var localAlbums: Set<String> = []
+     /// Bytes written for the file downloading now, by track.
+     private(set) var written: [String: Int64] = [:]
+     /// The download speed in bytes per second, averaged over the current file.
+@@ -82,17 +84,22 @@ final class Downloads {
+         _ = onDisk; _ = items
+         if localIndex == nil {
+             var index: [String: URL] = [:]
++            var albums: Set<String> = []
+             for i in items {
+                 for e in i.entries where index[e.track.id] == nil {
+                     let f = file(e)
+-                    if FileManager.default.fileExists(atPath: f.path) { index[e.track.id] = f }
++                    if FileManager.default.fileExists(atPath: f.path) { index[e.track.id] = f; albums.insert(e.track.album.id) }
+                 }
+             }
+             localIndex = index
++            localAlbums = albums
+         }
+         return localIndex?[trackId]
+     }
+ 
++    /// R82: whether any of an album's tracks is on the phone.
++    func hasAlbum(_ albumId: String) -> Bool { _ = local(""); return localAlbums.contains(albumId) }
++
+     func isOnDisk(_ e: Entry) -> Bool { local(e.track.id) == file(e) }
+ 
+     func item(_ scope: Item.Scope, _ id: String) -> Item? { items.first { $0.scope == scope && $0.scopeId == id } }
+@@ -171,6 +178,8 @@ final class Downloads {
+         items.insert(item, at: 0)
+         save()
+         Task { await createJob(item.id) }
++        // R82 / finding 52: its details and covers, for offline.
++        Task { await app?.offlineLibrary.sync() }
+     }
+ 
+     func retry(_ i: Item) {
+diff --git a/src/coral-ios/Coral/UI/Components.swift b/src/coral-ios/Coral/UI/Components.swift
+index 8c61dea..1b251ba 100644
+--- a/src/coral-ios/Coral/UI/Components.swift
++++ b/src/coral-ios/Coral/UI/Components.swift
+@@ -30,6 +30,7 @@ struct AlbumCard: View {
+         }
+         .buttonStyle(PressStyle())
+         .accessibilityLabel("\(album.name) by \(album.artistLine)")
++        .greyed(app.greyed(album: album.id))
+     }
+ }
+ 
+diff --git a/src/coral-ios/Coral/UI/DownloadsView.swift b/src/coral-ios/Coral/UI/DownloadsView.swift
+index a8867f1..6560298 100644
+--- a/src/coral-ios/Coral/UI/DownloadsView.swift
++++ b/src/coral-ios/Coral/UI/DownloadsView.swift
+@@ -209,7 +209,8 @@ struct TrackDownloadMark: View {
+     let item: Downloads.Item?
+ 
+     var body: some View {
+-        if item != nil {
++        // R82AlbumOffline: offline, every downloaded row is marked, however it was downloaded.
++        if item != nil || app.offline {
+             if app.downloads.local(trackId) != nil {
+                 Image(systemName: "arrow.down.to.line").font(.system(size: 12, weight: .semibold)).foregroundStyle(accent.secondary)
+                     .accessibilityLabel("Downloaded")
+diff --git a/src/coral-ios/Coral/UI/HubView.swift b/src/coral-ios/Coral/UI/HubView.swift
+index f5d29cb..4c84373 100644
+--- a/src/coral-ios/Coral/UI/HubView.swift
++++ b/src/coral-ios/Coral/UI/HubView.swift
+@@ -208,10 +208,9 @@ struct HomePage: View {
+ 
+     var body: some View {
+         LazyVStack(alignment: .leading, spacing: 28) {
+-            if app.offline {
+-                offlineHome
+-            } else if app.albums.isEmpty {
+-                LibraryStatus()
++            // R82HomeOffline: offline, Home is as online, with albums that have no files on the phone greyed.
++            if app.albums.isEmpty {
++                if app.offline { offlineEmpty } else { LibraryStatus() }
+             } else {
+                 VStack(alignment: .leading, spacing: 0) {
+                     // R12HubTabBar: the accent "See all", on the title's baseline.
+@@ -250,62 +249,26 @@ struct HomePage: View {
+         .task(id: app.history.lastAlbum) { await loadDiscover() }
+     }
+ 
+-    /// R63HomeOffline: each section keeps only downloaded albums and hides when it has none; no See all.
+-    /// R63HomeOfflineEmpty: nothing downloaded at all.
+-    @ViewBuilder private var offlineHome: some View {
+-        let local = downloadedAlbums
+-        // Every downloaded album, newest first (not just the 24 online Home shows).
+-        let recent = app.albums.filter { local.contains($0.id) }
+-        let unplayed = sample.filter { local.contains($0.id) }
+-        let artists = app.artists.filter { a in a.albums.contains { local.contains($0.id) } }
+-        let fresh = discover.map(\.album).filter { local.contains($0.id) }
+-        if recent.isEmpty && unplayed.isEmpty && fresh.isEmpty {
+-            // R63HomeOfflineEmpty: centred, 32pt from each side, about a third of the way down.
+-            VStack(spacing: 0) {
+-                Text("Nothing downloaded yet").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+-                Text("Coral can’t reach your server. Music you download plays here when you’re offline.")
+-                    .font(.subheadline).foregroundStyle(accent.secondary).multilineTextAlignment(.center)
+-                    .fixedSize(horizontal: false, vertical: true)
+-                    .padding(.top, 8)
+-                Button { Task { trying = true; await app.checkServer(); trying = false } } label: {
+-                    Text(trying ? "Trying…" : "Try again").font(.headline).foregroundStyle(Theme.fg)
+-                        .padding(.horizontal, 22).padding(.vertical, 6).frame(minHeight: 44)
+-                        .background(Capsule().fill(scheme == .light ? Color(UIColor(hex: 0x111821, alpha: 0.084)) : Color.white.opacity(0.12)))
+-                }
+-                .buttonStyle(PressStyle()).padding(.top, 20)
+-            }
+-            .frame(maxWidth: .infinity)
+-            // The page already insets 16pt on the left; 16 more each side centres it 32pt in (R63HomeOfflineEmpty).
+-            .padding(.horizontal, 16)
+-            .padding(.top, 140)
+-        } else {
+-            if !recent.isEmpty {
+-                VStack(alignment: .leading, spacing: 0) {
+-                    SectionTitle(title: "Recently added", hig: true)
+-                    AlbumRail(albums: recent, margin: 16)
+-                }
+-            }
+-            if !unplayed.isEmpty {
+-                VStack(alignment: .leading, spacing: 0) {
+-                    SectionTitle(title: "Not played yet", hig: true)
+-                    AlbumRail(albums: unplayed, small: true, margin: 16)
+-                }
+-            }
+-            favourites(artists, hideEmpty: true)
+-            if !fresh.isEmpty {
+-                VStack(alignment: .leading, spacing: 0) {
+-                    SectionTitle(title: "New to you", hig: true)
+-                    AlbumRail(albums: fresh, small: true, margin: 16)
+-                }
++    /// R63HomeOfflineEmpty: offline before the library has ever loaded on this phone.
++    private var offlineEmpty: some View {
++        // R63HomeOfflineEmpty: centred, 32pt from each side, about a third of the way down.
++        VStack(spacing: 0) {
++            Text("Nothing downloaded yet").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
++            Text("Coral can’t reach your server. Music you download plays here when you’re offline.")
++                .font(.subheadline).foregroundStyle(accent.secondary).multilineTextAlignment(.center)
++                .fixedSize(horizontal: false, vertical: true)
++                .padding(.top, 8)
++            Button { Task { trying = true; await app.checkServer(); trying = false } } label: {
++                Text(trying ? "Trying…" : "Try again").font(.headline).foregroundStyle(Theme.fg)
++                    .padding(.horizontal, 22).padding(.vertical, 6).frame(minHeight: 44)
++                    .background(Capsule().fill(scheme == .light ? Color(UIColor(hex: 0x111821, alpha: 0.084)) : Color.white.opacity(0.12)))
+             }
++            .buttonStyle(PressStyle()).padding(.top, 20)
+         }
+-    }
+-
+-    /// Albums with at least one track on the phone.
+-    private var downloadedAlbums: Set<String> {
+-        let d = app.downloads
+-        _ = d.onDisk
+-        return Set(d.items.flatMap { $0.entries }.filter { d.isOnDisk($0) }.map(\.track.album.id))
++        .frame(maxWidth: .infinity)
++        // The page already insets 16pt on the left; 16 more each side centres it 32pt in (R63HomeOfflineEmpty).
++        .padding(.horizontal, 16)
++        .padding(.top, 140)
+     }
+ 
+     @ViewBuilder private func favourites(_ pool: [LibraryArtist], hideEmpty: Bool = false) -> some View {
+@@ -328,6 +291,7 @@ struct HomePage: View {
+                                         .frame(width: 72, height: 72).shadow(color: .black.opacity(0.25), radius: 10, y: 8)
+                                     Text(a.name).font(.footnote.weight(.semibold)).lineLimit(1).frame(maxWidth: 80)
+                                 }
++                                .greyed(app.greyed(artist: a.id))
+                                 .frame(width: 80)
+                             }
+                             .buttonStyle(PressStyle())
+@@ -360,7 +324,17 @@ struct LibraryStatus: View {
+     @Environment(AppModel.self) private var app
+     var body: some View {
+         VStack(alignment: .leading, spacing: 14) {
+-            if let e = app.libraryError {
++            if app.offline {
++                // R82: an offline tab before the library has ever loaded: R63HomeOfflineEmpty, centred as on its board.
++                VStack(spacing: 8) {
++                    Text("Nothing downloaded yet").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
++                    Text("Coral can’t reach your server. Music you download plays here when you’re offline.")
++                        .font(.subheadline).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
++                        .fixedSize(horizontal: false, vertical: true)
++                }
++                .frame(maxWidth: .infinity)
++                .padding(.horizontal, 16).padding(.top, 140)
++            } else if let e = app.libraryError {
+                 Text(e).font(.subheadline).lineSpacing(2).foregroundStyle(Theme.dim)
+                 PillButton(title: "Try again") { Task { await app.loadLibrary() } }.padding(.vertical, -6)
+             } else {
+diff --git a/src/coral-ios/Coral/UI/Images.swift b/src/coral-ios/Coral/UI/Images.swift
+index 3d2f0c9..d12744c 100644
+--- a/src/coral-ios/Coral/UI/Images.swift
++++ b/src/coral-ios/Coral/UI/Images.swift
+@@ -1,4 +1,5 @@
+ import CoreImage
++import CryptoKit
+ import SwiftUI
+ import UIKit
+ 
+@@ -20,11 +21,39 @@ actor ImageStore {
+ 
+     nonisolated func cached(_ url: URL) -> UIImage? { memory.object(forKey: url as NSURL) }
+ 
++    /// Finding 52: covers of downloaded albums, kept on the phone (the URLCache only holds what was viewed, and evicts).
++    private static let pinned: URL = {
++        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
++            .appending(path: "Artwork", directoryHint: .isDirectory)
++        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
++        return d
++    }()
++
++    /// Keyed by path and query, so a change of server address keeps them.
++    private static func pinnedFile(_ url: URL) -> URL {
++        let key = url.path() + "?" + (url.query() ?? "")
++        let hash = Insecure.SHA1.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
++        return pinned.appending(path: hash)
++    }
++
++    /// Saves a cover for offline use (a download's), fetching it if it isn't saved yet.
++    func pin(_ url: URL) async {
++        let f = Self.pinnedFile(url)
++        guard !FileManager.default.fileExists(atPath: f.path),
++              let (data, r) = try? await session.data(from: url), (r as? HTTPURLResponse)?.statusCode == 200 else { return }
++        try? data.write(to: f, options: .atomic)
++    }
++
+     func image(_ url: URL) async -> UIImage? {
+         if let img = memory.object(forKey: url as NSURL) { return img }
+         if let t = inflight[url] { return await t.value }
++        let file = Self.pinnedFile(url)
+         let t = Task<UIImage?, Never> {
+-            guard let (data, _) = try? await session.data(from: url), let img = UIImage(data: data) else { return nil }
++            let data: Data
++            if let d = try? Data(contentsOf: file) { data = d }
++            else if let (d, _) = try? await session.data(from: url) { data = d }
++            else { return nil }
++            guard let img = UIImage(data: data) else { return nil }
+             return await img.byPreparingForDisplay() ?? img
+         }
+         inflight[url] = t
+diff --git a/src/coral-ios/Coral/UI/LibraryPages.swift b/src/coral-ios/Coral/UI/LibraryPages.swift
+index c7783f1..dcf5305 100644
+--- a/src/coral-ios/Coral/UI/LibraryPages.swift
++++ b/src/coral-ios/Coral/UI/LibraryPages.swift
+@@ -76,12 +76,19 @@ struct AlbumView: View {
+             if let album, let detail { DownloadSheet(album: album, tracks: sorted(detail)) }
+         }
+         .onAppear { accent.lightPage(app.api?.url(album?.artworks?.medium)) }
+-        .task(id: reload) {
++        .task(id: "\(reload) \(app.offline)") {
+             guard let api = app.api else { return }
++            // R82AlbumOffline: offline, the saved details; tracks with no file on the phone are greyed.
++            if app.offline {
++                detail = detail ?? app.offlineLibrary.detail(id)
++                error = nil
++                ordered = detail.map { Track.albumOrder($0.tracks) } ?? []
++                return
++            }
+             async let recs = try? await api.run { try await $0.recommendationsForAlbum(path: .init(albumId: id)).ok.body.json }
+             do { detail = try await api.run { try await $0.album(path: .init(albumId: id)).ok.body.json } } catch { self.error = error.localizedDescription }
+             ordered = []
+-            if let detail { ordered = sorted(detail) }
++            if let detail { ordered = sorted(detail); app.offlineLibrary.save(detail) }
+             accent.lightPage(api.url(detail?.artworks?.medium))
+             similar = (await recs ?? []).map(\.album).filter { $0.id != id }
+         }
+@@ -122,10 +129,15 @@ struct AlbumView: View {
+                     DownloadCircle(name: album.name, item: app.downloads.item(.album, album.id)) { download(album) }
+                 }
+                 .padding(.top, 16)
++                // R82NotDownloaded / R82AlbumOffline: nothing of it to play until the server is back.
++                .disabled(nothingHere)
++                .opacity(nothingHere ? 0.4 : 1)
+             }
+-            if let detail {
++            if notDownloaded {
++                NotDownloaded(noun: "album") { reload += 1 }.padding(.top, 20)
++            } else if let detail {
+                 tracks(detail).padding(.top, 16)
+-                similarSection.padding(.top, 32)
++                if !app.offline { similarSection.padding(.top, 32) }
+             } else if let error {
+                 PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20)
+             } else {
+@@ -135,6 +147,15 @@ struct AlbumView: View {
+         .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 32)
+     }
+ 
++    /// R82NotDownloaded: offline, and the album's tracks were never saved on this phone.
++    private var notDownloaded: Bool { app.offline && detail == nil }
++
++    /// Offline with none of the album's tracks on the phone: Play, Shuffle and Download dim.
++    private var nothingHere: Bool { app.offline && !app.downloads.hasAlbum(id) }
++
++    /// The tracks on the phone, in album order.
++    private func local(_ d: AlbumDetail) -> [Track] { sorted(d).filter { app.downloads.local($0.id) != nil } }
++
+     private func tracks(_ d: AlbumDetail) -> some View {
+         let tracks = sorted(d)
+         let discs = Set(tracks.map(\.discNumber)).count > 1
+@@ -229,7 +250,17 @@ struct AlbumView: View {
+     private func meta(_ a: Album) -> String {
+         var parts: [String] = []
+         if a.releaseYear > 0 { parts.append(String(a.releaseYear)) }
+-        if let d = detail {
++        if app.offline {
++            // R82AlbumOffline: "2021 · 3 of 8 tracks downloaded"; without saved details the total isn't known.
++            let have = detail.map { local($0).count } ?? 0
++            if have > 0 {
++                if let all = app.offlineLibrary.details[id]?.tracks.count {
++                    parts.append("\(have) of \(plural(all, "track")) downloaded")
++                } else {
++                    parts.append("\(plural(have, "track")) downloaded")
++                }
++            }
++        } else if let d = detail {
+             parts.append(plural(d.tracks.count, "track"))
+             parts.append(longDuration(d.tracks.reduce(0) { $0 + Int($1.durationInSeconds) }))
+         }
+@@ -239,13 +270,15 @@ struct AlbumView: View {
+     private func start(at i: Int = 0, shuffled: Bool = false) {
+         guard let d = detail, !d.tracks.isEmpty else { return }
+         let tracks = sorted(d)
++        // Offline, shuffle starts on a track that's on the phone.
++        let pool = tracks.indices.filter { !app.greyed(track: tracks[$0].id) }
+         player.shuffle = shuffled
+-        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: d.name, context: .album(id))
++        player.play(tracks: tracks, at: shuffled ? (pool.randomElement() ?? 0) : i, from: d.name, context: .album(id))
+     }
+ 
+     private func enqueueAll() {
+         guard let d = detail else { return }
+-        for t in sorted(d) { player.enqueue(t) }
++        for t in app.offline ? local(d) : sorted(d) { player.enqueue(t) }
+     }
+ 
+ }
+@@ -304,8 +337,8 @@ private struct AlbumTrackRow: View {
+             .accessibilityLabel("More options for \(track.title)")
+         }
+         .frame(minHeight: sub == nil ? 46 : 56)
+-        // R24AlbumOffline: offline, tracks that aren't on the phone are dimmed (tapping one says why).
+-        .opacity(app.offline && app.downloads.local(track.id) == nil ? 0.4 : 1)
++        // R82AlbumOffline: offline, tracks that aren't on the phone are greyed (tapping one says why).
++        .greyed(app.greyed(track: track.id))
+         .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+     }
+ 
+@@ -334,8 +367,11 @@ struct ArtistView: View {
+     @State private var downloadSheet = false
+ 
+     var body: some View {
++        // R82 (revised): offline everything stays, greyed where nothing is on the phone.
++        let offline = app.offline
+         let releases = detail?.releases ?? app.artists.first { $0.id == id }?.albums ?? []
+         let mostPlayed = app.mostPlayed(artist: id)
++        let playable = !offline || releases.contains { app.downloads.hasAlbum($0.id) }
+         GeometryReader { geo in
+             ZStack(alignment: .top) {
+                 Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom, glowY: -200, page: true)
+@@ -359,6 +395,11 @@ struct ArtistView: View {
+                             }
+                         }
+                         .padding(.top, 17)
++                        .disabled(!playable)
++                        .opacity(playable ? 1 : 0.4)
++                        if offline, releases.isEmpty {
++                            NotDownloaded(noun: "artist") { reload += 1 }.padding(.top, 20)
++                        }
+                         if !releases.isEmpty {
+                             PageSectionHeader(title: "Releases").padding(.top, 13)
+                             ForEach(ReleaseGroup.newest(releases).prefix(4)) { a in
+@@ -388,8 +429,8 @@ struct ArtistView: View {
+                                 .padding(.top, 32)
+                             }
+                         }
+-                        if let error { PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20) }
+-                        if releases.isEmpty, detail == nil, error == nil {
++                        if let error, !offline { PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20) }
++                        if releases.isEmpty, detail == nil, error == nil, !offline {
+                             Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30)
+                         }
+                     }
+@@ -409,8 +450,9 @@ struct ArtistView: View {
+             DownloadSheet(title: name, tracks: nil) { downloadArtist($0) }
+         }
+         .onAppear { accent.lightPage(app.api?.url(Self.cover(releases)?.medium)) }
+-        .task(id: reload) {
+-            do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: id)).ok.body.json } } catch { self.error = error.localizedDescription }
++        .task(id: "\(reload) \(app.offline)") {
++            guard !app.offline else { return }
++            do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: id)).ok.body.json }; error = nil } catch { self.error = error.localizedDescription }
+             if let d = detail { accent.lightPage(app.api?.url(Self.cover(d.releases)?.medium)) }
+         }
+     }
+@@ -439,6 +481,14 @@ struct ArtistView: View {
+     private func play(_ releases: [Album], shuffled: Bool, enqueue: Bool = false) async {
+         guard let api = app.api, !releases.isEmpty else { return }
+         let ordered = ReleaseGroup.newest(releases)
++        if app.offline {
++            // R82: the downloaded tracks of each release, newest release first.
++            let tracks = ordered.flatMap { app.offlineLibrary.tracks(album: $0.id) }
++            guard !tracks.isEmpty else { return }
++            if enqueue { return tracks.forEach { player.enqueue($0) } }
++            player.shuffle = shuffled
++            return player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : 0, from: name, context: .artist(id))
++        }
+         let details = await withTaskGroup(of: (Int, AlbumDetail?).self) { g in
+             for (i, a) in ordered.prefix(30).enumerated() { g.addTask { (i, try? await api.run { try await $0.album(path: .init(albumId: a.id)).ok.body.json }) } }
+             var out: [(Int, AlbumDetail?)] = []
+@@ -488,6 +538,7 @@ private struct MostPlayedRow: View {
+             .buttonStyle(RowStyle())
+             .accessibilityLabel("\(rank). \(track.title), \(track.album.name)\(playing ? ", Playing" : "")")
+             .accessibilityAddTraits(playing ? .isSelected : [])
++            .greyed(app.greyed(track: track.id))
+             Menu {
+                 TrackMenuItems(track: track)
+             } label: {
+@@ -576,11 +627,13 @@ struct DiscographyView: View {
+     }
+ 
+     var body: some View {
+-        let own = detail.map { ReleaseGroup.own($0.releases) } ?? []
++        // R82 (revised): offline, the library's releases (greyed where nothing is on the phone).
++        let offline = app.offline
++        let own = detail.map { ReleaseGroup.own($0.releases) } ?? ReleaseGroup.own(app.artists.first { $0.id == id }?.albums ?? [])
+         let groups = own + (detail.map { ReleaseGroup.others($0) } ?? [])
+         let shown = (filter == "All" ? own : groups.filter { $0.title == filter })
+             .map { g in ReleaseGroup(title: g.title, albums: oldestFirst ? g.albums.reversed() : g.albums) }
+-        let isOwn = Set(detail?.releases.map(\.id) ?? [])
++        let isOwn = Set(own.flatMap(\.albums).map(\.id))
+         let subtitle: (Album) -> String = { a in
+             // The artist's own releases: kind · year (R33DiscographyGrid, R17DiscographyList: "Album · 2019").
+             // Others' releases keep "Artist · Year" (bug 1).
+@@ -621,8 +674,9 @@ struct DiscographyView: View {
+                             }
+                             .padding(.top, 24)
+                         }
+-                        if let error { PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20) }
+-                        if detail == nil, error == nil { Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30) }
++                        if offline, own.isEmpty { NotDownloaded(noun: "artist") { reload += 1 }.padding(.top, 20) }
++                        if let error, !offline { PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20) }
++                        if detail == nil, error == nil, !offline { Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30) }
+                     }
+                     .padding(.horizontal, 16).padding(.top, 3).padding(.bottom, 32)
+                 }
+@@ -637,8 +691,9 @@ struct DiscographyView: View {
+         .overlay(alignment: .bottom) { BottomScrim() }
+         .toolbar(.hidden, for: .navigationBar)
+         .onAppear { accent.lightPage(app.api?.url(ArtistView.cover(app.artists.first { $0.id == id }?.albums ?? [])?.medium)) }
+-        .task(id: reload) {
+-            do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: id)).ok.body.json } } catch { self.error = error.localizedDescription }
++        .task(id: "\(reload) \(app.offline)") {
++            guard !app.offline else { return }
++            do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: id)).ok.body.json }; error = nil } catch { self.error = error.localizedDescription }
+             if let d = detail { accent.lightPage(app.api?.url(ArtistView.cover(d.releases)?.medium)) }
+         }
+     }
+@@ -735,6 +790,7 @@ private struct ReleaseRow: View {
+         }
+         .buttonStyle(RowStyle())
+         .accessibilityLabel("\(album.name), \(subtitle)")
++        .greyed(app.greyed(album: album.id))
+     }
+ }
+ 
+diff --git a/src/coral-ios/Coral/UI/LibraryTabs.swift b/src/coral-ios/Coral/UI/LibraryTabs.swift
+index e70280e..c2bfd24 100644
+--- a/src/coral-ios/Coral/UI/LibraryTabs.swift
++++ b/src/coral-ios/Coral/UI/LibraryTabs.swift
+@@ -15,12 +15,13 @@ struct ArtistsPage: View {
+     let jump: LetterJump?
+ 
+     var body: some View {
+-        let artists = zToA ? Array(app.artists.reversed()) : app.artists
++        let all = app.artists
++        let artists = zToA ? Array(all.reversed()) : all
+         let groups = Dictionary(grouping: artists) { Self.letter($0.name) }
+-        let letters = zToA ? Array(Self.letters(app.artists).reversed()) : Self.letters(app.artists)
++        let letters = zToA ? Array(Self.letters(all).reversed()) : Self.letters(all)
+         ScrollViewReader { proxy in
+             LazyVStack(alignment: .leading, spacing: 0) {
+-                if app.artists.isEmpty { LibraryStatus() }
++                if all.isEmpty { LibraryStatus() }
+                 ForEach(letters, id: \.self) { l in
+                     Text(l).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accessoryDim)
+                         .frame(height: 38, alignment: .center)
+@@ -66,6 +67,7 @@ private struct ArtistListRow: View {
+         }
+         .buttonStyle(RowStyle())
+         .accessibilityLabel("\(artist.name), \(plural(artist.albums.count, "album"))")
++        .greyed(app.greyed(artist: artist.id))
+     }
+ }
+ 
+@@ -144,7 +146,7 @@ struct AlbumsPage: View {
+     var body: some View {
+         let albums = sorted(app.albums)
+         VStack(spacing: 0) {
+-            if app.albums.isEmpty { LibraryStatus() } else if layout == "grid" {
++            if albums.isEmpty { LibraryStatus() } else if layout == "grid" {
+                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 20) {
+                     ForEach(albums) { AlbumCard(album: $0, tinted: true) }
+                 }
+@@ -199,6 +201,7 @@ private struct AlbumListRow: View {
+         }
+         .buttonStyle(RowStyle())
+         .accessibilityLabel("\(album.name), \(subtitle)")
++        .greyed(app.greyed(album: album.id))
+     }
+ }
+ 
+diff --git a/src/coral-ios/Coral/UI/NowPlayingView.swift b/src/coral-ios/Coral/UI/NowPlayingView.swift
+index c6590ae..d129088 100644
+--- a/src/coral-ios/Coral/UI/NowPlayingView.swift
++++ b/src/coral-ios/Coral/UI/NowPlayingView.swift
+@@ -336,7 +336,8 @@ struct NowPlayingView: View {
+     private var upNext: some View {
+         // Autoplayed tracks (R56) aren't the user's queue: they show, highlighted, in More like this instead.
+         let mine = player.queue.enumerated().filter { !$0.element.auto }
+-        let multiAlbum = Set(mine.map(\.element.track.album.id)).count > 1
++        // Finding 53: also on a compilation, where the tracks' artists differ (as the Queue page shows them).
++        let multiAlbum = Set(mine.map(\.element.track.album.id)).count > 1 || Set(mine.map(\.element.track.artistLine)).count > 1
+         let autoplaying = player.current?.auto == true
+         return LazyVStack(alignment: .leading, spacing: 0) {
+             listHeader("Up next", seeAll: { withAnimation(Theme.ease) { queueOpen = true } })
+@@ -348,27 +349,30 @@ struct NowPlayingView: View {
+                          playing: i == player.index, played: (player.index ?? 0) > i) { player.jump(to: i) }
+                     .modifier(SwipeToRemove(enabled: i != player.index) { withAnimation(Theme.ease) { player.remove(atOffsets: [i]) } })
+             }
+-            HStack(alignment: .center) {
+-                Text("More like this").font(.headline)
+-                Spacer()
+-                AutoplayButton()
+-            }
+-            .padding(.bottom, 6)
+-            .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+-            .padding(.top, 16).id("similar")
+-            let similar = player.shownRecommendations
+-            if similar.isEmpty, player.recommendationsLoaded {
+-                Text("Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has.")
+-                    .font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary).padding(.top, 12)
+-            } else {
+-                ForEach(similar) { t in
+-                    SimilarRow(track: t, playing: autoplaying && player.current?.track.id == t.id,
+-                               moved: { r in keepAnchored(t.id, r) }) { playSimilar(t, from: $0) }
+-                        .accessibilityFocused($similarFocus, equals: t.id)
++            // R82: offline, More like this is hidden (it's the server's).
++            if !app.offline {
++                HStack(alignment: .center) {
++                    Text("More like this").font(.headline)
++                    Spacer()
++                    AutoplayButton()
+                 }
+-                if player.canShowMore {
+-                    // R70: the next 10 appear below without moving the list; VoiceOver goes to the first of them.
+-                    ShowMorePill(loading: !player.recommendationsLoaded) { showMore() }
++                .padding(.bottom, 6)
++                .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
++                .padding(.top, 16).id("similar")
++                let similar = player.shownRecommendations
++                if similar.isEmpty, player.recommendationsLoaded {
++                    Text("Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has.")
++                        .font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary).padding(.top, 12)
++                } else {
++                    ForEach(similar) { t in
++                        SimilarRow(track: t, playing: autoplaying && player.current?.track.id == t.id,
++                                   moved: { r in keepAnchored(t.id, r) }) { playSimilar(t, from: $0) }
++                            .accessibilityFocused($similarFocus, equals: t.id)
++                    }
++                    if player.canShowMore {
++                        // R70: the next 10 appear below without moving the list; VoiceOver goes to the first of them.
++                        ShowMorePill(loading: !player.recommendationsLoaded) { showMore() }
++                    }
+                 }
+             }
+         }
+diff --git a/src/coral-ios/Coral/UI/OfflineViews.swift b/src/coral-ios/Coral/UI/OfflineViews.swift
+index 24504f9..5f4d80a 100644
+--- a/src/coral-ios/Coral/UI/OfflineViews.swift
++++ b/src/coral-ios/Coral/UI/OfflineViews.swift
+@@ -4,6 +4,8 @@ import SwiftUI
+ 
+ /// The small pill at the top of a page: "Offline" (tap for what it means) or, briefly, "Back online".
+ struct OfflinePill: View {
++    /// VoiceOver's label while offline, where the page needs more than "Offline" (R82SearchOffline).
++    var label: String? = nil
+     @Environment(AppModel.self) private var app
+     @Environment(Accent.self) private var accent
+     @Environment(\.colorScheme) private var scheme
+@@ -22,8 +24,8 @@ struct OfflinePill: View {
+                 .frame(height: 44).contentShape(Rectangle())
+             }
+             .buttonStyle(PressStyle())
+-            .accessibilityLabel(app.offline ? "Offline" : "Back online")
+-            .accessibilityHint(app.offline ? "What offline means" : "")
++            .accessibilityLabel(app.offline ? label ?? "Offline" : "Back online")
++            .accessibilityHint(app.offline ? (label == nil ? "What offline means" : "More about offline") : "")
+             .transition(.opacity)
+         }
+     }
+@@ -146,3 +148,44 @@ struct QueueNoticeView: View {
+         }
+     }
+ }
++
++/// R82NotDownloaded: offline, a page for something that isn't on the phone says so, in place of the server error.
++/// Downloads opens the downloads page (bug 5); Try again asks the server and, if it answers, the page reloads.
++struct NotDownloaded: View {
++    @Environment(AppModel.self) private var app
++    @Environment(Accent.self) private var accent
++    /// "album", "artist", "playlist".
++    let noun: String
++    let reload: () -> Void
++    @State private var trying = false
++
++    var body: some View {
++        VStack(alignment: .leading, spacing: 14) {
++            Text("This \(noun) isn’t downloaded. It opens when Coral can reach \(app.serverHost) again.")
++                .font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary)
++                .fixedSize(horizontal: false, vertical: true)
++            HStack(spacing: 8) {
++                PillButton(title: "Downloads") { app.settingsOpensDownloads = true; app.accountOpen = true }
++                PillButton(title: trying ? "Trying…" : "Try again") {
++                    trying = true
++                    Task { await app.checkServer(); trying = false; if !app.offline { reload() } }
++                }
++                .disabled(trying)
++            }
++        }
++        .frame(maxWidth: .infinity, alignment: .leading)
++        .accessibilityElement(children: .contain)
++    }
++}
++
++/// R82 (revised): offline, anything with no files on the phone stays listed, at 40%, and says so to VoiceOver.
++struct Greyed: ViewModifier {
++    let on: Bool
++    func body(content: Content) -> some View {
++        content.opacity(on ? 0.4 : 1).accessibilityValue(on ? "Not downloaded" : "")
++    }
++}
++
++extension View {
++    func greyed(_ on: Bool) -> some View { modifier(Greyed(on: on)) }
++}
+diff --git a/src/coral-ios/Coral/UI/PlaylistViews.swift b/src/coral-ios/Coral/UI/PlaylistViews.swift
+index f8ed8b6..6f0f945 100644
+--- a/src/coral-ios/Coral/UI/PlaylistViews.swift
++++ b/src/coral-ios/Coral/UI/PlaylistViews.swift
+@@ -28,8 +28,12 @@ struct PlaylistsPage: View {
+                     [(f.tracks, "track"), (f.albums, "album"), (f.artists, "artist")].filter { $0.0 > 0 }
+                         .map { plural(Int($0.0), $0.1) }.joined(separator: " · ")
+                 }, coral: true)
+-                libraryRow(.recentlyPlayed, symbol: "clock", title: "Recently played", detail: nil)
+-                libraryRow(.tracks, symbol: "music-notes", title: "Tracks", detail: app.library.tracks.map { plural($0.count, "track") })
++                // R82PlaylistsOffline: a row is greyed only when none of its tracks is on the phone. (Favourites'
++                // tracks load on its page, so offline it can't tell: it stays as it is.)
++                libraryRow(.recentlyPlayed, symbol: "clock", title: "Recently played", detail: nil,
++                           greyed: app.offline && !app.history.songInfo.keys.contains { app.downloads.local($0) != nil })
++                libraryRow(.tracks, symbol: "music-notes", title: "Tracks", detail: app.library.tracks.map { plural($0.count, "track") },
++                           greyed: app.offline && !app.downloads.items.contains { $0.entries.contains { app.downloads.local($0.track.id) != nil } })
+ 
+                 Text("Your playlists").font(.title2.weight(.bold)).tracking(-0.3)
+                     .padding(.top, 24).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
+@@ -67,7 +71,7 @@ struct PlaylistsPage: View {
+         }
+     }
+ 
+-    private func libraryRow(_ route: Route, symbol: String, title: String, detail: String?, coral: Bool = false) -> some View {
++    private func libraryRow(_ route: Route, symbol: String, title: String, detail: String?, coral: Bool = false, greyed: Bool = false) -> some View {
+         let light = scheme == .light
+         return Button { app.path.append(route) } label: {
+             HStack(spacing: 12) {
+@@ -93,6 +97,7 @@ struct PlaylistsPage: View {
+             .overlay(alignment: .bottom) { PlaylistsLine.color.frame(height: 0.5) }
+         }
+         .buttonStyle(RowStyle())
++        .greyed(greyed)
+     }
+ 
+     private func downloaded(_ p: PlaylistSummary) -> Bool {
+@@ -272,7 +277,8 @@ struct UserPlaylistView: View {
+                 .buttonStyle(IconButtonStyle()).accessibilityLabel("Add music")
+             }
+             Menu {
+-                Button { name = p?.name ?? ""; editing = true } label: { Label("Edit", systemImage: "pencil") }
++                // R82: offline, Edit is hidden (it needs the server).
++                if !app.offline { Button { name = p?.name ?? ""; editing = true } label: { Label("Edit", systemImage: "pencil") } }
+                 if let p, !p.tracks.isEmpty {
+                     Button { for t in p.orderedTracks { player.enqueue(t) } } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
+                 }
+diff --git a/src/coral-ios/Coral/UI/QueueView.swift b/src/coral-ios/Coral/UI/QueueView.swift
+index a18a75d..a2f16b8 100644
+--- a/src/coral-ios/Coral/UI/QueueView.swift
++++ b/src/coral-ios/Coral/UI/QueueView.swift
+@@ -35,6 +35,8 @@ struct QueueView: View {
+                     }
+                     .onMove { player.move(fromOffsets: $0, toOffset: $1) }
+                     // R56QueueAutoplay: More like this with its ∞ switch; no handles, swipe skips, ··· moves into the queue.
++                    // R82: offline, More like this is hidden here too.
++                    if !app.offline {
+                     similarHeader.listRowBackground(PanelGlass()).listRowSeparator(.hidden)
+                     ForEach(player.shownRecommendations) { t in
+                         similarRow(t).listRowBackground(PanelGlass()).listRowSeparator(.hidden)
+@@ -53,6 +55,7 @@ struct QueueView: View {
+                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                         .listRowBackground(PanelGlass()).listRowSeparator(.hidden)
+                     }
++                    }
+                     // The glass runs on past the last song so the panel reaches the bottom of the screen.
+                     Color.clear.frame(height: tail).listRowBackground(PanelGlass()).accessibilityHidden(true)
+                 }
+diff --git a/src/coral-ios/Coral/UI/SearchView.swift b/src/coral-ios/Coral/UI/SearchView.swift
+index 6de854a..f596223 100644
+--- a/src/coral-ios/Coral/UI/SearchView.swift
++++ b/src/coral-ios/Coral/UI/SearchView.swift
+@@ -35,7 +35,7 @@ struct SearchView: View {
+         // Finding 43: a track menu's Go to Album / Go to Artist pushes onto search's (stackless) path; leave search
+         // so the page opens on the section's stack, as results do.
+         .onChange(of: app.paths[.search]?.count ?? 0) { _, n in if n > 0, app.searchOpen { close() } }
+-        .task(id: query) { await search() }
++        .task(id: "\(query) \(app.offline)") { await search() }
+         .onChange(of: term) { _, t in if t.isEmpty { filter = .all } }
+         .onChange(of: filter) { page = SearchPage() }
+     }
+@@ -84,7 +84,11 @@ struct SearchView: View {
+                 message("No results for “\(term)”", "Check the spelling, or try an artist, album or track name.")
+             } else {
+                 VStack(alignment: .leading, spacing: 0) {
+-                    pills.padding(.top, 8).padding(.bottom, 16)
++                    pills.padding(.top, 8).padding(.bottom, app.offline ? 4 : 16)
++                    if app.offline {
++                        // R82SearchOffline: the Offline pill alone under the filters; VoiceOver says what it means.
++                        OfflinePill(label: "Offline. Only downloaded music plays.").padding(.bottom, 8)
++                    }
+                     results(r)
+                 }
+             }
+@@ -195,6 +199,16 @@ struct SearchView: View {
+         }
+         .buttonStyle(PressStyle())
+         .accessibilityLabel("Top result: \(top.title), \(top.kind)")
++        .greyed(greyed(top))
++    }
++
++    /// R82SearchOffline: offline, results with no files on the phone are greyed.
++    private func greyed(_ top: TopResult) -> Bool {
++        switch top.target {
++        case .artist(let a): app.greyed(artist: a.id)
++        case .album(let a): app.greyed(album: a.id)
++        case .song(let t): app.greyed(track: t.id)
++        }
+     }
+ 
+     private func topArtwork(_ top: TopResult) -> Artwork? {
+@@ -222,6 +236,7 @@ struct SearchView: View {
+         }
+         .buttonStyle(RowStyle())
+         .accessibilityLabel("\(a.name), Artist")
++        .greyed(app.greyed(artist: a.id))
+     }
+ 
+     private var recentList: some View {
+@@ -333,6 +348,13 @@ struct SearchView: View {
+     }
+ 
+     private func loadPage() async {
++        if app.offline {
++            // R82: the saved library is searched whole; there's no next page.
++            let r = app.offlineLibrary.search(term)
++            page.tracks = r.tracks; page.albums = r.albums; page.artists = r.artists
++            page.hasMore = false
++            return
++        }
+         guard !term.isEmpty, filter != .all, let api = app.api else { return }
+         let type: Components.Schemas.SearchType = switch filter {
+         case .songs: .tracks
+@@ -354,6 +376,12 @@ struct SearchView: View {
+     private func search() async {
+         page = SearchPage()
+         guard !term.isEmpty, let api = app.api else { result = nil; return }
++        if app.offline {
++            // R82SearchOffline: offline, search the library saved on the phone.
++            result = app.offlineLibrary.search(term)
++            error = nil
++            return
++        }
+         try? await Task.sleep(for: .milliseconds(220))
+         guard !Task.isCancelled else { return }
+         do {
+@@ -484,6 +512,7 @@ private struct SearchSongRow: View {
+             .padding(.trailing, -12)
+             .accessibilityLabel("More options for \(track.title)")
+         }
++        .greyed(app.greyed(track: track.id))
+         // R28SearchResults: no line under the section's last row.
+         .overlay(alignment: .bottom) { if !last { Hairline() } }
+     }
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index c566405..cf26cf1 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -504,47 +504,56 @@ final class CoralUITests: XCTestCase {
+         app.buttons["Remove download"].tap()
+     }
+ 
+-    /// R24: offline (forced with -uitest-offline; the API still answers, so pages load). The pill and its info,
+-    /// and a tap on a track that isn't downloaded explains instead of failing.
+-    func testOffline() {
++    /// R82 (revised): offline (forced with -uitest-offline) lists the whole collection and greys what has no files on
++    /// the phone. One track of the test album is downloaded, then: the tabs, search (the Offline pill under the
++    /// filters), and the album page (every track, "1 of N tracks downloaded").
++    func testRound82() {
+         signIn()
++        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
++        let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
++        func openAlbum(shotFirst: String? = nil) {
++            let field = app.textFields["Artists, albums, tracks"]
++            for _ in 0..<3 where !field.exists { app.buttons["Search"].firstMatch.tap(); sleep(2) }
++            XCTAssertTrue(field.waitForExistence(timeout: 5))
++            field.tap(); field.clearAndType(albumName)
++            let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
++            XCTAssertTrue(album.waitForExistence(timeout: 10))
++            if let shotFirst { shot(shotFirst) }
++            album.tap(); sleep(3)
++        }
++        openAlbum()
++        XCTAssertTrue(menus.element(boundBy: 1).waitForExistence(timeout: 10))
++        menus.element(boundBy: 1).tap()
++        if app.buttons["Download"].waitForExistence(timeout: 3) {
++            app.buttons["Download"].firstMatch.tap()
++            if app.buttons["download-confirm"].waitForExistence(timeout: 3) { app.buttons["download-confirm"].tap() }
++            sleep(20)
++        } else {
++            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()  // already downloaded: close the menu
++        }
++
+         app.terminate()
+         app.launchArguments = ["-uitest-offline"]
+         app.launch()
+-        // R63HomeOffline: downloaded albums only, or R63HomeOfflineEmpty when nothing is downloaded.
+-        let home = app.staticTexts.matching(NSPredicate(format: "label == 'Recently added' OR label == 'Nothing downloaded yet'")).firstMatch
+-        let shown = home.waitForExistence(timeout: 20)
+-        shot("off-home")
+-        XCTAssertTrue(shown, "offline Home shows neither downloads nor its empty state")
+-        XCTAssertFalse(app.buttons["home-recently-added"].exists, "See all shows offline")
+-        shot("off-home")
++        let greyed = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Not downloaded'"))
++        XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 20), "no Offline pill")
++        shot("r82-home")
++        app.buttons["Albums"].firstMatch.tap(); sleep(2)
++        shot("r82-albums")
++        XCTAssertGreaterThan(greyed.count, 0, "nothing greyed on the Albums tab")
++        app.buttons["Artists"].firstMatch.tap(); sleep(2)
++        shot("r82-artists")
+         app.buttons["Playlists"].firstMatch.tap(); sleep(2)
+-        XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 10), "no Offline pill")
+-        shot("off-hub")
+-        // Every hub page has its own pill; tap the one on screen.
+-        guard let pill = app.buttons.matching(identifier: "Offline").allElementsBoundByIndex.first(where: \.isHittable) else { return XCTFail("no visible Offline pill") }
+-        pill.tap(); sleep(1)
+-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Can’t reach'")).firstMatch.waitForExistence(timeout: 5), "no offline info")
+-        shot("off-info")
+-        XCTAssertTrue(app.staticTexts["Your playlists"].exists, "opening the info left the Playlists page")
+-        app.buttons["Try again"].firstMatch.tap(); sleep(2)
+-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap(); sleep(1)  // the dimmed page closes it
+-        XCTAssertFalse(app.buttons["Try again"].exists, "the info didn't close")
+-        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+-        app.buttons["Search"].firstMatch.tap()
+-        let search = app.textFields["Artists, albums, tracks"]
+-        XCTAssertTrue(search.waitForExistence(timeout: 5))
+-        search.tap(); search.typeText(albumName)
+-        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+-        XCTAssertTrue(album.waitForExistence(timeout: 10))
+-        album.tap(); sleep(3)
+-        shot("off-album")
+-        let third = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "3, ")).firstMatch
+-        XCTAssertTrue(third.waitForExistence(timeout: 5))
+-        third.tap(); sleep(1)
+-        shot("off-tap")
+-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'isn’t downloaded'")).firstMatch.waitForExistence(timeout: 3), "no not-downloaded notice")
+-        XCTAssertFalse(app.buttons["Open now playing"].exists, "something played while offline")
++        shot("r82-playlists")
++        XCTAssertTrue(app.staticTexts["Your playlists"].exists, "offline Playlists hides the library rows")
++        XCTAssertTrue(app.buttons["New playlist"].firstMatch.exists, "New playlist is gone offline")
++
++        openAlbum(shotFirst: "r82-search")
++        shot("r82-album")
++        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'downloaded'")).firstMatch.exists, "no '… of N tracks downloaded' line")
++        XCTAssertGreaterThan(menus.count, 1, "offline album hides tracks that aren't downloaded")
++        XCTAssertGreaterThan(greyed.count, 0, "no greyed tracks on the album page")
++        XCTAssertFalse(app.staticTexts["Sonically similar"].exists, "Sonically similar shows offline")
+     }
+ 
+     /// R19/R26: make a playlist, add a track from an album's track menu, open it, remove the track, delete it.

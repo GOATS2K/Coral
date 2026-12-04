@@ -327,6 +327,29 @@ public class RemoteControlTests
     }
 
     [AvaloniaFact]
+    public void AnotherDevicesAlbumIsThisAlbumsContextAndPauseGoesThere()
+    {
+        var s = PhonePlaying();
+        try
+        {
+            var album = Guid.NewGuid();
+            s.Hub.Events!.StateChanged(State(6, Phone, s.Items[1].Id, playing: true, positionMs: 31_000,
+                context: new PlaybackContextDto(HubContextKind.Album, album)));
+            Dispatcher.UIThread.RunJobs();
+            // Track lists and the album's Play/Pause pill go by these, as when playing here.
+            Assert.Equal(new PlaybackContext(PlaybackContextKind.Album, album), s.Player.Context);
+            Assert.Equal(s.Items[1].Id, s.Player.Current!.Id);
+            Assert.False(s.Player.Paused);
+            s.Player.Toggle();
+            Assert.Equal(PlaybackCommandKind.Pause, s.Hub.Commands[^1].Kind);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
     public void PlayingHereReportsQueueThenState()
     {
         var player = new Player(new FakeEngine { LoadsFiles = true }, Make.Api) { Autoplay = false };

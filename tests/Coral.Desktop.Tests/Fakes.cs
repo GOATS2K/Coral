@@ -125,9 +125,10 @@ internal static class FakeHubData
     public static PlaybackQueueDto Queue(IEnumerable<Coral.Desktop.Playback.QueueItem> items, long revision = 1) =>
         new(revision, items.Select(i => new QueueItemDto(i.Id, i.Track.Id, i.Auto, i.Playlist, i.Track)).ToList());
 
-    public static PlaybackStateDto State(long revision, Guid? active, Guid? current, bool playing, int positionMs = 0, long queueRevision = 1) =>
+    public static PlaybackStateDto State(long revision, Guid? active, Guid? current, bool playing, int positionMs = 0, long queueRevision = 1,
+        PlaybackContextDto? context = null) =>
         new(revision, active, queueRevision, current, null, playing, positionMs, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, false, null,
-            HubRepeatMode.Off, true, 0.7, null);
+            HubRepeatMode.Off, true, 0.7, context);
 
     public static PlaybackSnapshotDto Snapshot(IReadOnlyList<PlaybackDeviceDto> devices, PlaybackStateDto? state, PlaybackQueueDto? queue = null) =>
         new(devices, state ?? State(0, null, null, false), queue ?? new PlaybackQueueDto(0, []));

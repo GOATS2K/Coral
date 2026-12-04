@@ -588,7 +588,7 @@ private struct SimilarRow: View {
         .accessibilityIdentifier("similar-row")
             // R34TrackMenu on a recommendation: Play next and Add to queue move it into the queue.
             Menu {
-                TrackMenuItems(track: track, plainGoTo: true)
+                TrackMenuItems(track: track)
             } label: {
                 Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())

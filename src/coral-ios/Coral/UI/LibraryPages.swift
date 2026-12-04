@@ -754,8 +754,6 @@ struct TrackMenuItems: View {
     let track: Track
     /// On the track's own album page, where Go to album would go nowhere (R74).
     var onAlbumPage = false
-    /// Now playing's More like this (R74 update): "Go to Album" and "Go to Artist", without the names.
-    var plainGoTo = false
 
     /// R34TrackMenu: Play next, Add to queue, Add to playlist, Download, Add to favourites, then the album and artists.
     var body: some View {
@@ -783,35 +781,26 @@ struct TrackMenuItems: View {
         Button { app.favourites.set(.track, track.id, !favourite) } label: {
             Label(favourite ? "Remove from favourites" : "Add to favourites", systemImage: favourite ? "heart.slash" : "heart")
         }
-        // R74SimilarMenuAlbum: Go to <album>, right above Go to <artist>; it closes the player first.
+        // R79SearchTrackMenu: fixed labels in every track menu, "Go to Album" above "Go to Artist", never the
+        // names. Go to Album closes the player first, and isn't on the album's own page.
         if !onAlbumPage {
             Button { app.nowPlayingOpen = false; app.path.append(.album(track.album.id)) } label: {
-                // Long titles end in an ellipsis on one line (R74SimilarMenuAlbum). The system menu wraps rather
-                // than truncates, so the title is cut to the menu's text width here.
-                Label(plainGoTo ? "Go to Album" : Self.oneLine("Go to \(track.album.name)"), systemImage: "square.stack")
+                Label("Go to Album", systemImage: "square.stack")
             }
         }
         let artists = track.artists.filter(\.isMain).isEmpty ? track.artists : track.artists.filter(\.isMain)
         if artists.count == 1, let a = artists.first {
-            Button { go(a.id, a.name) } label: { Label(plainGoTo ? "Go to Artist" : "Go to \(a.name)", systemImage: "person") }
+            Button { go(a.id, a.name) } label: { Label("Go to Artist", systemImage: "person") }
         } else if artists.count > 1 {
+            // R58TrackMenuArtists: several artists open a submenu (the system draws its trailing chevron).
             Menu {
                 ForEach(artists, id: \.id) { a in Button(a.name) { go(a.id, a.name) } }
-            } label: { Label(plainGoTo ? "Go to Artist" : "Go to artist", systemImage: "person.2") }
+            } label: { Label("Go to Artist", systemImage: "person.2") }
         }
     }
 
     private func go(_ id: String, _ name: String) { app.nowPlayingOpen = false; app.path.append(.artist(id, name)) }
 
-    /// Cuts `s` with a tail ellipsis to fit one line of a system menu item (about 170pt of body text).
-    static func oneLine(_ s: String, width: CGFloat = 170) -> String {
-        let font = UIFont.preferredFont(forTextStyle: .body)
-        func fits(_ t: String) -> Bool { (t as NSString).size(withAttributes: [.font: font]).width <= width }
-        guard !fits(s) else { return s }
-        var chars = Array(s)
-        while !chars.isEmpty, !fits(String(chars).trimmingCharacters(in: .whitespaces) + "…") { chars.removeLast() }
-        return String(chars).trimmingCharacters(in: .whitespaces) + "…"
-    }
 
 }
 

@@ -1,4 +1,5 @@
 import { atom, getDefaultStore } from 'jotai'
+import type { ReactNode } from 'react'
 import type { Artwork } from '../api/client'
 
 export interface Toast {
@@ -6,6 +7,13 @@ export interface Toast {
   text: string
   artwork?: Artwork | null
   undo?: () => void
+  /** Banners (W8): a glyph, a second line, an accent pill, and staying until acted on. */
+  icon?: ReactNode
+  detail?: string
+  action?: { label: string; onClick: () => void }
+  sticky?: boolean
+  /** For dismissing a sticky banner by what it's about. */
+  tag?: string
 }
 
 /** The one toast (Round W4): a new one replaces the old. */
@@ -14,4 +22,10 @@ let next = 1
 
 export function showToast(t: Omit<Toast, 'id'>) {
   getDefaultStore().set(toastAtom, { ...t, id: next++ })
+}
+
+/** Drops the toast if it's the one with this tag (a sticky banner whose reason has gone). */
+export function dismissToast(tag: string) {
+  const store = getDefaultStore()
+  if (store.get(toastAtom)?.tag === tag) store.set(toastAtom, null)
 }

@@ -1,4 +1,4 @@
-import { useAtom, useAtomValue } from 'jotai'
+import { useAtomValue } from 'jotai'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { art } from '../api/client'
@@ -16,6 +16,7 @@ import {
 import * as I from '../ui/icons'
 import { Slider } from '../ui/Slider'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
+import { PlayOnButton } from '../ui/PlayOn'
 import { CrossfadeCover, TrackSwap } from '../ui/TrackChange'
 import { EmptyLine } from '../ui/States'
 
@@ -38,7 +39,7 @@ export function NowPlayingPage() {
   const repeat = useAtomValue(repeatAtom)
   const position = useAtomValue(positionAtom)
   const length = useAtomValue(durationAtom)
-  const [autoplay, setAutoplay] = useAtom(autoplayAtom)
+  const autoplay = useAtomValue(autoplayAtom)
   const [shown, setShown] = useState({ id: '', n: 10 })
   const [compact, setCompact] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -86,7 +87,10 @@ export function NowPlayingPage() {
         <CrossfadeCover className="npp-cover" src={cover} alt={`Cover of ${track.album.name}`} />
         <div className="npp-buttons">
           <button className="ib lg" aria-label="Close Now playing" onClick={close}><I.Down size={22} /></button>
-          <button className="ib lg" aria-label="More options" aria-haspopup="menu" onClick={(e) => openMenuAt(trackMenu(track), e.currentTarget, null, e.detail === 0)}><I.More size={22} /></button>
+          <div className="group">
+            <PlayOnButton large />
+            <button className="ib lg" aria-label="More options" aria-haspopup="menu" onClick={(e) => openMenuAt(trackMenu(track), e.currentTarget, null, e.detail === 0)}><I.More size={22} /></button>
+          </div>
         </div>
       </div>
       <div className="npp-body">
@@ -126,7 +130,7 @@ export function NowPlayingPage() {
         )}
         <div className="h2" style={{ alignItems: 'center' }}>
           <h2>More like this</h2>
-          <button className="ib autoplay" aria-label="Autoplay" aria-pressed={autoplay} onClick={() => setAutoplay(!autoplay)}><I.Autoplay size={18} /></button>
+          <button className="ib autoplay" aria-label="Autoplay" aria-pressed={autoplay} onClick={() => engine.setAutoplay(!autoplay)}><I.Autoplay size={18} /></button>
         </div>
         {!recs.length && recsFor === track.id && <EmptyLine>Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has.</EmptyLine>}
         <div role="list" className="npp-list">

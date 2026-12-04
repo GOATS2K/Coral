@@ -90,3 +90,15 @@ export function Bars({ paused }: { paused?: boolean }) {
     </span>
   )
 }
+
+// MARK: Play on (Round W8)
+export const PlayOn = (p: P) => <Stroke {...p}><rect x="2.5" y="4" width="13" height="10" rx="1.5" /><path d="M6 18h6M9 14v4" /><rect x="17" y="7" width="4.5" height="13" rx="1.2" /><path d="M19.25 16.5h0" /></Stroke>
+export const Browser = (p: P) => <Stroke {...p}><rect x="3" y="4.5" width="18" height="15" rx="2" /><path d="M3 9h18" /><path d="M6 6.8h0M8.3 6.8h0" strokeWidth={2.2} /></Stroke>
+export const Computer = (p: P) => <Stroke {...p}><rect x="3" y="4.5" width="18" height="12" rx="1.5" /><path d="M9 20h6M12 16.5V20" /></Stroke>
+export const Phone = (p: P) => <Stroke {...p}><rect x="7" y="2.5" width="10" height="19" rx="2.3" /><path d="M11 18.5h2" /></Stroke>
+export const Tablet = (p: P) => <Stroke {...p}><rect x="4.5" y="3" width="15" height="18" rx="2" /><path d="M11 18h2" /></Stroke>
+export const Speaker = (p: P) => <Stroke {...p}><path d="M4 9.5h3l4.5-4v13l-4.5-4H4z" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></Stroke>
+/** A device's kind glyph: browser, computer, phone or tablet. */
+export function DeviceGlyph({ kind, size = 22 }: { kind: 'Phone' | 'Tablet' | 'Desktop' | 'Web'; size?: number }) {
+  return kind === 'Phone' ? <Phone size={size} /> : kind === 'Tablet' ? <Tablet size={size} /> : kind === 'Web' ? <Browser size={size} /> : <Computer size={size} />
+}

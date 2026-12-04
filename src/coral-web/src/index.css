@@ -336,6 +336,9 @@ i.split .yr { flex: none; white-space: pre; }
 .npp-art { position: relative; aspect-ratio: 1; max-width: 640px; margin: 0 auto; }
 .npp-art img, .npp-art .tile { display: block; width: 100%; height: 100%; object-fit: cover; background: var(--tile); }
 .npp-buttons { position: absolute; left: 16px; right: 16px; top: 16px; display: flex; justify-content: space-between; }
+.npp-buttons .group { display: flex; gap: 8px; align-items: center; }
+/* iOS R84: on the cover, the pill is 44px glass like the round buttons, the name in accent. */
+.npp-buttons .playon-pill { height: 44px; padding: 0 16px 0 14px; border-radius: 22px; font-size: 15px; background: rgba(10, 12, 16, .32); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
 .npp-buttons .ib { color: #F4F6F8; background: rgba(10, 12, 16, .32); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
 .npp-body { position: relative; max-width: 640px; margin: 0 auto; padding: 24px 16px 0; }
 .npp-title { display: flex; align-items: flex-start; gap: 8px; }
@@ -699,3 +702,30 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
   .np, .npp { transition: none; }
   .xfade > .in, .swap-out, .swap-in { animation: none; }
 }
+
+/* MARK: Play on (Round W8, revised to iOS R84) */
+.toast.banner { height: auto; padding: 10px 12px 10px 14px; border-radius: 20px; max-width: 520px; }
+.toast.banner .toast-icon { display: flex; color: var(--secondary); }
+.toast.banner .lines { display: flex; flex-direction: column; white-space: nowrap; min-width: 0; }
+.toast.banner .lines b { line-height: 20px; }
+.toast.banner .lines span { font-size: 13px; line-height: 18px; color: var(--secondary); }
+.toast .toast-action { height: 32px; padding: 0 14px; margin-left: 8px; border-radius: 16px; font-size: 14px; font-weight: 600; background: var(--accent); color: var(--accent-ink); flex: none; }
+.playon-pill { height: 32px; padding: 0 12px 0 10px; border-radius: 16px; display: flex; align-items: center; gap: 6px; background: var(--pill);
+  color: var(--accent-text); font-size: 13px; font-weight: 600; max-width: 180px; flex: none; }
+.playon-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.playon-menu { position: fixed; z-index: 40; width: 280px; padding: 6px; border-radius: 12px; background: var(--menu-bg, var(--float-glass));
+  backdrop-filter: blur(30px) saturate(1.6); -webkit-backdrop-filter: blur(30px) saturate(1.6); box-shadow: var(--menu-shadow); outline: none; }
+.playon-menu .dev { display: flex; align-items: center; gap: 12px; width: 100%; height: 44px; padding: 0 10px; border-radius: 8px; text-align: left; }
+.playon-menu .dev .g { display: flex; color: var(--secondary); }
+.playon-menu .dev .name { font-size: 15px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.playon-menu .dev .end { margin-left: auto; display: flex; color: var(--accent-text); font-size: 13px; }
+.playon-menu .dev.active, .playon-menu .dev.active .g { color: var(--accent-text); }
+.playon-menu .dev:hover:not(:disabled), .playon-menu .dev:focus-visible { background: var(--row-hover); outline: none; }
+.playon-menu .dev:disabled { opacity: .4; }
+.playon-menu .dev:disabled .end { color: var(--secondary); }
+.playon-menu .vol-row { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 12px 4px 44px; color: var(--secondary); }
+.playon-menu .vol-row .slider { flex: 1; }
+.playon-menu .hint { padding: 0 10px 8px 44px; font-size: 13px; line-height: 18px; color: var(--secondary); }
+.playon-menu .ring { width: 18px; height: 18px; }
+.player .now .on-device { display: flex; align-items: center; gap: 4px; color: var(--accent-text); font-weight: 600; }
+.mini .t .on-device { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-text); font-weight: 600; font-style: normal; }

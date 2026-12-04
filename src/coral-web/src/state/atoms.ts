@@ -21,6 +21,10 @@ export interface QueueItem {
   /** Unique per queue entry, so the same track can be queued twice. */
   key: string
   track: Track
+  /** Added by autoplay (More like this), not by the user. */
+  auto?: boolean
+  /** The playlist it was queued from, for play logging. */
+  playlistId?: string | null
 }
 
 /** Where the queue was started from: that page shows Pause on its accent pill while playing (iOS rule). */

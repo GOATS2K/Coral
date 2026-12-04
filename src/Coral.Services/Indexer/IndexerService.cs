@@ -133,15 +133,9 @@ public class IndexerService : IIndexerService
             .Select(g => g.First()) // Take first occurrence of each unique artist
             .ToList();
 
-        // Determine album type
-        var albumType = AlbumTypeHelper.GetAlbumType(
-            albumArtists.Count(a => a.Role == ArtistRole.Main),
-            tracks.Count);
-
-        // Get or create album with bulk caching
+        // Get or create album with bulk caching. Its type is set after the scan (AlbumTypes).
         var firstTrack = tracks.First();
         var album = await GetAlbumBulk(albumArtists, firstTrack);
-        album.Type = albumType;
 
         // Index each track
         List<IndexEvent> events = [];
@@ -917,6 +911,11 @@ public class IndexerService : IIndexerService
 
         // Clean up orphaned albums and artists (from album/genre changes during rescans)
         await DeleteEmptyArtistsAndAlbums();
+
+        // Album types depend on all of an album's tracks, which can come from several folders
+        var retyped = await AlbumTypes.Refresh(_context, cancellationToken);
+        if (retyped > 0)
+            _logger.LogInformation("Updated the type of {Count} albums", retyped);
 
         _logger.LogInformation("Finalized indexing for {Directory}", library.LibraryPath);
 

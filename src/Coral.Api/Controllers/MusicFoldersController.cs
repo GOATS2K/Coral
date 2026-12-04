@@ -1,0 +1,109 @@
+using Coral.Database;
+using Coral.Dto;
+using Coral.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace Coral.Api.Controllers;
+
+public record MusicFolderDto
+{
+    public Guid Id { get; init; }
+    public string Path { get; init; } = null!;
+    public int TrackCount { get; init; }
+
+    /// <summary>When the folder was last checked ("Checked … ago").</summary>
+    public DateTime LastScan { get; init; }
+
+    /// <summary>The folder's running scan, or null when none is running.</summary>
+    public ScanJobProgress? Scan { get; init; }
+}
+
+public record AddMusicFolderRequest(string Path);
+
+/// <summary>
+/// The music folders (libraries). Admins only. To scan every folder now use POST /api/scan; folders also
+/// rescan on their own when files change. GET /api/Onboarding/root-directories and list-directories browse the
+/// server's file system for the folder picker.
+/// </summary>
+[Route("api/music-folders")]
+[ApiController]
+[Authorize]
+[AdminOnly]
+[Produces("application/json")]
+[ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+[ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+public class MusicFoldersController : ControllerBase
+{
+    private readonly CoralDbContext _context;
+    private readonly ILibraryService _libraryService;
+    private readonly IScanReporter _scanReporter;
+
+    public MusicFoldersController(CoralDbContext context, ILibraryService libraryService, IScanReporter scanReporter)
+    {
+        _context = context;
+        _libraryService = libraryService;
+        _scanReporter = scanReporter;
+    }
+
+    [HttpGet]
+    [EndpointSummary("Every music folder with its track count, last check and running scan, by path.")]
+    [ProducesResponseType<List<MusicFolderDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<List<MusicFolderDto>>> GetMusicFolders()
+    {
+        return Ok(await LoadFolders());
+    }
+
+    [HttpPost]
+    [EndpointSummary("Adds a music folder and starts scanning it.")]
+    [ProducesResponseType<MusicFolderDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<MusicFolderDto>> AddMusicFolder([FromBody] AddMusicFolderRequest request)
+    {
+        if (!Directory.Exists(request.Path))
+        {
+            return BadRequest(new ApiError("That folder doesn't exist on the server."));
+        }
+
+        if (await _context.MusicLibraries.AnyAsync(l => l.LibraryPath == request.Path))
+        {
+            return Conflict(new ApiError("That folder has already been added."));
+        }
+
+        var library = await _libraryService.AddMusicLibrary(request.Path);
+        if (library == null)
+        {
+            return BadRequest(new ApiError("Couldn't add that folder."));
+        }
+
+        var folder = (await LoadFolders()).Single(f => f.Id == library.Id);
+        return StatusCode(StatusCodes.Status201Created, folder);
+    }
+
+    private async Task<List<MusicFolderDto>> LoadFolders()
+    {
+        var libraries = await _context.MusicLibraries
+            .AsNoTracking()
+            .OrderBy(l => l.LibraryPath)
+            .Select(l => new { l.Id, l.LibraryPath, l.LastScan })
+            .ToListAsync();
+        var trackCounts = await _context.Tracks
+            .GroupBy(t => t.AudioFile.LibraryId)
+            .Select(g => new { LibraryId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.LibraryId, g => g.Count);
+        var scans = _scanReporter.GetActiveScans()
+            .GroupBy(s => s.LibraryId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.StartedAt).First());
+
+        return libraries.Select(l => new MusicFolderDto
+        {
+            Id = l.Id,
+            Path = l.LibraryPath,
+            TrackCount = trackCounts.GetValueOrDefault(l.Id),
+            LastScan = l.LastScan,
+            Scan = scans.GetValueOrDefault(l.Id),
+        }).ToList();
+    }
+}

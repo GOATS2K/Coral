@@ -39,25 +39,12 @@ namespace Coral.Api.Controllers
         }
 
         [HttpPost("configure-inference")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
         public IActionResult ConfigureInference([FromBody] InferenceConfigRequest request)
         {
-            var maxCores = Environment.ProcessorCount;
-
-            if (request.MaxConcurrentInstances < 1 || request.MaxConcurrentInstances > maxCores)
-            {
-                return BadRequest(new ApiError($"MaxConcurrentInstances must be between 1 and {maxCores}"));
-            }
-
-            var config = new ServerConfiguration();
-            ApplicationConfiguration.GetConfiguration().Bind(config);
-            config.Inference.MaxConcurrentInstances = request.MaxConcurrentInstances;
-            ApplicationConfiguration.WriteConfiguration(config);
-
-            // Synchronously update worker before returning to ensure correct concurrency
-            // when library registration immediately follows this call
-            _embeddingWorker.UpdateConcurrency(request.MaxConcurrentInstances);
-
-            return Ok();
+            var error = InferenceConcurrency.Apply(_embeddingWorker, request.MaxConcurrentInstances);
+            return error == null ? Ok() : BadRequest(new ApiError(error));
         }
 
         [HttpGet]

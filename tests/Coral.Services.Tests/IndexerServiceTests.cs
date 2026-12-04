@@ -348,6 +348,30 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task ScanLibrary_RecordsWhenTheLibraryWasScanned()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var discovery = TestDataRepository.NeptuneDiscovery.LibraryPath;
+        CopyDirectory(discovery, Path.Combine(testFolder.FullName, Path.GetFileName(discovery)));
+
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            AudioFiles = new List<AudioFile>()
+        };
+        services.TestDatabase.Context.MusicLibraries.Add(library);
+        await services.TestDatabase.Context.SaveChangesAsync();
+        var before = DateTime.UtcNow;
+
+        await ScanLibrary(services, library);
+
+        var stored = await services.TestDatabase.Context.MusicLibraries.AsNoTracking()
+            .FirstAsync(l => l.Id == library.Id);
+        Assert.True(stored.LastScan >= before.AddSeconds(-1), $"LastScan was {stored.LastScan:O}");
+    }
+
+    [Fact]
     public async Task ScanLibrary_ModifyAlbumAndGenreTagsBeforeRescan_PicksUpChanges()
     {
         var services = CreateServices();

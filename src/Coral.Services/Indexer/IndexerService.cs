@@ -942,9 +942,11 @@ public class IndexerService : IIndexerService
         await DeleteEmptyArtistsAndAlbums();
 
         _logger.LogInformation("Finalized indexing for {Directory}", library.LibraryPath);
-        library.LastScan = DateTime.UtcNow;
 
-        // Save library metadata
-        await _context.SaveChangesAsync(cancellationToken);
+        // The change tracker was cleared above, so `library` is no longer tracked: write the column directly
+        library.LastScan = DateTime.UtcNow;
+        await _context.MusicLibraries
+            .Where(l => l.Id == library.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(l => l.LastScan, library.LastScan), cancellationToken);
     }
 }

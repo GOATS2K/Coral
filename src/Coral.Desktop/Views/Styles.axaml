@@ -640,7 +640,7 @@
     <Setter Property="Height" Value="44" />
     <Setter Property="Padding" Value="10,0" />
     <Setter Property="CornerRadius" Value="8" />
-    <!-- Full menu width, so the check, spinner or "Offline" sits at the right edge. -->
+    <!-- Full menu width, so the check or spinner sits at the right edge. -->
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
   </Style>

@@ -56,6 +56,11 @@ public sealed partial class TrackRowViewModel : ObservableObject
 
     [ObservableProperty] private bool _isPlaying;
 
+    /// <summary>Offline, a track that isn't downloaded says so instead of playing (shared offline rulings).</summary>
     [RelayCommand]
-    private void Play() => _play();
+    private void Play()
+    {
+        if (Services.DownloadStore.Current is { } store && store.Missing(Target)) DownloadMarks.Blocked?.Invoke(Target);
+        else _play();
+    }
 }

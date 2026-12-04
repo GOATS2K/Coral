@@ -93,7 +93,10 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
         _details = $"Playlist · {ModelExtensions.Count(p.TrackCount, "track")} · {ModelExtensions.Length(p.DurationInSeconds)}";
         if (Shell.HasDownloads && Download is null)
         {
-            Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Playlist, Id, () => _ = DownloadThis(), () => _tracks);
+            Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Playlist, Id, () => _ = DownloadThis(), () => _tracks)
+            {
+                OfflineClick = Shell.ShowOfflineDownload,
+            };
             Download.Changed += () => OnPropertyChanged(nameof(Details));
             OnPropertyChanged(nameof(Download));
         }
@@ -119,9 +122,18 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
 
     private async Task DownloadThis() => Shell.DownloadPlaylist(await Api.Playlist(Id));
 
+    /// <summary>Offline with nothing here downloaded: Play and Shuffle (dimmed) say so instead.</summary>
+    private bool NothingToPlay()
+    {
+        if (Download is not { CanPlay: false }) return false;
+        Shell.ShowNothingDownloaded();
+        return true;
+    }
+
     [RelayCommand]
     private void PlayOrPause()
     {
+        if (NothingToPlay()) return;
         if (IsContext) Shell.Player.Toggle();
         else if (_tracks.Count > 0)
         {
@@ -131,7 +143,10 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
     }
 
     [RelayCommand]
-    private void ShufflePlay() => Shell.Player.ShufflePlay(_tracks.Select(t => new QueueItem(t, null, Playlist: Id)).ToList(), Ctx);
+    private void ShufflePlay()
+    {
+        if (!NothingToPlay()) Shell.Player.ShufflePlay(_tracks.Select(t => new QueueItem(t, null, Playlist: Id)).ToList(), Ctx);
+    }
 
     public override void PlayerChanged()
     {

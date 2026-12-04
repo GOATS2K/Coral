@@ -54,7 +54,6 @@
           <SolidColorBrush x:Key="DotB" Color="#3A434E" />
           <x:Double x:Key="DotOpacity">0.3</x:Double>
           <SolidColorBrush x:Key="CaptionHover" Color="#1AFFFFFF" />
-          <SolidColorBrush x:Key="DisabledText" Color="#61EEF2F6" />
           <SolidColorBrush x:Key="Skeleton" Color="#0FFFFFFF" />
           <SolidColorBrush x:Key="RingTrack" Color="#14FFFFFF" />
           <SolidColorBrush x:Key="StorageOther" Color="#52FFFFFF" />
@@ -104,7 +103,6 @@
           <SolidColorBrush x:Key="DotB" Color="#C6CED7" />
           <x:Double x:Key="DotOpacity">0.3</x:Double>
           <SolidColorBrush x:Key="CaptionHover" Color="#14111821" />
-          <SolidColorBrush x:Key="DisabledText" Color="#61111821" />
           <SolidColorBrush x:Key="Skeleton" Color="#12111821" />
           <SolidColorBrush x:Key="RingTrack" Color="#1A111821" />
           <SolidColorBrush x:Key="StorageOther" Color="#47111821" />

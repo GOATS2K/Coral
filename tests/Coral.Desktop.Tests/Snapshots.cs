@@ -419,6 +419,10 @@ public class Snapshots
         otherAlbum.OpenCommand.Execute(null);
         await Settle(shell);
         Snap(window, $"{t}-67-not-downloaded");
+        ((AlbumPageViewModel)shell.CurrentPage!).PlayOrPauseCommand.Execute(null);
+        await Pump(TimeSpan.FromSeconds(0.4));
+        Snap(window, $"{t}-69-offline-toast");
+        shell.Toast = null;
         FreshOffline(shell);
         await Pump(TimeSpan.FromSeconds(0.3));
         Assert.True(window.FindControl<Button>("OfflinePill")!.IsEffectivelyVisible);

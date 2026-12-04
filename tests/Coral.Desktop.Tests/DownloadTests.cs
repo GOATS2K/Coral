@@ -348,4 +348,75 @@ public class DownloadTests : IDisposable
         Assert.True(page.Download.CanPlay);
         Assert.Equal("2021 · 2 of 2 tracks downloaded", page.Details);
     }
+
+    // MARK: Shared offline rulings (README 77ee02c)
+
+    [AvaloniaFact]
+    public void AGreyedTrackSaysItIsntDownloaded()
+    {
+        var t = Make.Track("Lost");
+        var row = new TrackRowViewModel(t, 0, null, null, () => _shell.Play([t], 0, null));
+        _shell.Offline = true;
+        row.PlayCommand.Execute(null);
+        Assert.Null(_player.Current);
+        Assert.Equal("Lost isn’t downloaded", _shell.Toast?.Text);
+        Assert.Equal("It’ll play when you’re back online.", _shell.Toast?.Detail);
+        Assert.True(_shell.Toast!.HasIcon);
+    }
+
+    [AvaloniaFact]
+    public async Task PlayOnAnAlbumWithNothingDownloadedSaysSo()
+    {
+        var id = Guid.NewGuid();
+        _api.Album(id, Arg.Any<CancellationToken>()).Returns(Task.FromResult(new AlbumDto
+        {
+            Id = id, Name = "Album", Artists = [], ReleaseYear = 2021, CreatedAt = DateTimeOffset.Now, Favorited = false,
+            Tracks = [Make.Track("A", id)], Genres = [],
+        }));
+        var page = new AlbumPageViewModel(_shell, id);
+        await page.EnsureLoaded();
+        _shell.Offline = true;
+        page.PlayOrPauseCommand.Execute(null);
+        Assert.Equal("Nothing here is downloaded", _shell.Toast?.Text);
+        _shell.Toast = null;
+        page.ShufflePlayCommand.Execute(null);
+        Assert.Equal("Nothing here is downloaded", _shell.Toast?.Text);
+        _shell.Toast = null;
+        page.Download!.ClickCommand.Execute(null);
+        Assert.Equal("You’re offline", _shell.Toast?.Text);
+        Assert.Null(_player.Current);
+    }
+
+    [AvaloniaFact]
+    public void NewPlaylistOfflineSaysWhy()
+    {
+        _shell.Offline = true;
+        _shell.NewPlaylistCommand.Execute(null);
+        Assert.Null(_shell.Modal);
+        Assert.Equal("You’re offline", _shell.Toast?.Text);
+        Assert.Equal("You can make playlists when you’re back online.", _shell.Toast?.Detail);
+    }
+
+    [AvaloniaFact]
+    public async Task RecentlyPlayedAndTracksGreyWhenNothingIsDownloaded()
+    {
+        _api.FavoritesSummary(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new FavoritesSummaryDto { Tracks = 0, Albums = 0, Artists = 0 }));
+        _api.Playlists(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<PlaylistSummaryDto>>([]));
+        _api.RecentlyPlayed(Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<RecentlyPlayedDto>>([]));
+        _api.Search(Arg.Any<string>(), Arg.Any<SearchType>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(new SearchResult
+        {
+            Artists = [], Albums = [], Tracks = [], TotalArtists = 0, TotalAlbums = 0, TotalTracks = 12,
+        }));
+        var page = new PlaylistsPageViewModel(_shell);
+        await page.EnsureLoaded();
+        Assert.Equal(["Favourites", "Recently played", "Tracks"], page.Library.Select(c => c.Title));
+        Assert.All(page.Library, c => Assert.False(c.Dimmed));
+
+        _shell.Offline = true;
+        Assert.False(page.Library[0].Dimmed);
+        Assert.True(page.Library[1].Dimmed);
+        Assert.True(page.Library[2].Dimmed);
+        page.Library[2].OpenCommand.Execute(null);
+        Assert.Equal("Nothing here is downloaded", _shell.Toast?.Text);
+    }
 }

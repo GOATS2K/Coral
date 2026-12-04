@@ -69,6 +69,25 @@ public class HistoryController : ControllerBase
     }
 
     [HttpGet]
+    [Route("albums/most-played")]
+    [EndpointSummary("The albums the current user played most.")]
+    [EndpointDescription(
+        "Ranked by the user's plays of each album's tracks, summed; ties broken by the most recent play. "
+        + "Empty when the user has no history. limit is 1-100.")]
+    [ProducesResponseType<List<SimpleAlbumDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<List<SimpleAlbumDto>>> MostPlayedAlbums([FromQuery] int limit = 20)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized(new ApiError("Invalid user claims"));
+        if (limit is < 1 or > 100)
+            return BadRequest(new ApiError("limit must be between 1 and 100"));
+
+        return Ok(await _historyService.GetMostPlayedAlbums(userId, limit));
+    }
+
+    [HttpGet]
     [Route("recommendations/albums")]
     [EndpointSummary("Albums for the current user, based on their playback history.")]
     [EndpointDescription(

@@ -26,6 +26,11 @@ public interface IHistoryService
     Task<List<RecentlyPlayedDto>> GetRecentlyPlayed(Guid userId, int limit);
 
     /// <summary>
+    /// The albums the user played most: plays of each album's tracks summed, ties broken by the most recent play.
+    /// </summary>
+    Task<List<SimpleAlbumDto>> GetMostPlayedAlbums(Guid userId, int limit);
+
+    /// <summary>
     /// Albums the user has not played yet, ranked by how similar they sound to what the user
     /// has played recently and often. Empty when the user has no history or none of the
     /// played albums have embeddings yet.
@@ -281,6 +286,29 @@ public class HistoryService : IHistoryService
     }
 
     public static string AlbumRecommendationsCacheKey(Guid albumId) => $"album_recs:{albumId}";
+
+    public async Task<List<SimpleAlbumDto>> GetMostPlayedAlbums(Guid userId, int limit)
+    {
+        var ranked = await _context.TrackPlays
+            .Where(p => p.UserId == userId)
+            .Select(p => new { p.Track.AlbumId, p.PlayedAt })
+            .GroupBy(p => p.AlbumId)
+            .Select(g => new { AlbumId = g.Key, PlayCount = g.Count(), LastPlayedAt = g.Max(p => p.PlayedAt) })
+            .OrderByDescending(a => a.PlayCount)
+            .ThenByDescending(a => a.LastPlayedAt)
+            .ThenBy(a => a.AlbumId)
+            .Take(limit)
+            .ToListAsync();
+
+        var albumIds = ranked.Select(a => a.AlbumId).ToList();
+        var albums = await _context.Albums
+            .Where(a => albumIds.Contains(a.Id))
+            .ProjectTo<SimpleAlbumDto>(_mapper.ConfigurationProvider)
+            .ToDictionaryAsync(a => a.Id);
+        var ordered = albumIds.Where(albums.ContainsKey).Select(id => albums[id]).ToList();
+        await _artworkMappingHelper.MapArtworksToAlbums(ordered);
+        return ordered;
+    }
 
     private record RecentEntry(Guid? PlaylistId, Guid? AlbumId, DateTime LastPlayedAt);
 

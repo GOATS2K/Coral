@@ -594,6 +594,24 @@ namespace Coral.Database.Migrations
                     b.ToTable("ArtistWithRoleTrack", (string)null);
                 });
 
+            modelBuilder.Entity("Coral.Database.Models.TrackGenre", b =>
+                {
+                    b.Property<Guid>("TrackId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("GenreId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("AppearanceOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("TrackId", "GenreId");
+
+                    b.HasIndex("GenreId");
+
+                    b.ToTable("TrackGenres", (string)null);
+                });
+
             modelBuilder.Entity("Coral.Database.Models.TrackPlay", b =>
                 {
                     b.Property<Guid>("Id")
@@ -921,6 +939,25 @@ namespace Coral.Database.Migrations
                     b.Navigation("Track");
                 });
 
+            modelBuilder.Entity("Coral.Database.Models.TrackGenre", b =>
+                {
+                    b.HasOne("Coral.Database.Models.Genre", "Genre")
+                        .WithMany()
+                        .HasForeignKey("GenreId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Coral.Database.Models.Track", "Track")
+                        .WithMany("GenreLinks")
+                        .HasForeignKey("TrackId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Genre");
+
+                    b.Navigation("Track");
+                });
+
             modelBuilder.Entity("Coral.Database.Models.TrackPlay", b =>
                 {
                     b.HasOne("Coral.Database.Models.Device", "Device")
@@ -1006,6 +1043,8 @@ namespace Coral.Database.Migrations
             modelBuilder.Entity("Coral.Database.Models.Track", b =>
                 {
                     b.Navigation("ArtistLinks");
+
+                    b.Navigation("GenreLinks");
                 });
 
             modelBuilder.Entity("Coral.Database.Models.User", b =>

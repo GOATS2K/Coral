@@ -382,6 +382,58 @@
         }
       }
     },
+    "/api/Auth/local": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Sign in without a password, from this machine or the local network.",
+        "description": "For clients connecting from this machine, a private network (10/8, 172.16/12, 192.168/16, link-local, IPv6 unique local) or Tailscale (100.64/10): signs in as the server's owner (its first admin) and answers like login. GET /api/auth/status says whether it's available (localSignInAvailable). 403 when the client isn't local or the server turned it off (Auth:LocalNetworkSignIn); 409 before setup.",
+        "operationId": "LocalLogin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/Auth/register": {
       "post": {
         "tags": [
@@ -1420,6 +1472,62 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/RecentlyPlayedDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/history/albums/most-played": {
+      "get": {
+        "tags": [
+          "History"
+        ],
+        "summary": "The albums the current user played most.",
+        "description": "Ranked by the user's plays of each album's tracks, summed; ties broken by the most recent play. Empty when the user has no history. limit is 1-100.",
+        "operationId": "MostPlayedAlbums",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SimpleAlbumDto"
                   }
                 }
               }
@@ -3683,9 +3791,21 @@
           }
         }
       },
+      "AuthSettings": {
+        "required": [
+          "localNetworkSignIn"
+        ],
+        "type": "object",
+        "properties": {
+          "localNetworkSignIn": {
+            "type": "boolean"
+          }
+        }
+      },
       "AuthStatusResponse": {
         "required": [
           "isAuthenticated",
+          "localSignInAvailable",
           "requiresSetup"
         ],
         "type": "object",
@@ -3694,6 +3814,9 @@
             "type": "boolean"
           },
           "isAuthenticated": {
+            "type": "boolean"
+          },
+          "localSignInAvailable": {
             "type": "boolean"
           }
         }
@@ -4023,6 +4146,22 @@
           },
           "hasCredentials": {
             "type": "boolean"
+          }
+        }
+      },
+      "LocalLoginRequest": {
+        "required": [
+          "device"
+        ],
+        "type": "object",
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/DeviceInfo"
+          },
+          "deviceId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         }
       },
@@ -4703,6 +4842,7 @@
       },
       "ServerConfiguration": {
         "required": [
+          "auth",
           "configVersion",
           "fileWatcher",
           "inference",
@@ -4734,6 +4874,9 @@
           },
           "scheduledTasks": {
             "$ref": "#/components/schemas/ScheduledTaskSettings"
+          },
+          "auth": {
+            "$ref": "#/components/schemas/AuthSettings"
           }
         }
       },
@@ -4917,6 +5060,7 @@
           "durationInSeconds",
           "favorited",
           "format",
+          "genres",
           "id",
           "title",
           "trackNumber"
@@ -4953,6 +5097,12 @@
           },
           "genre": {
             "$ref": "#/components/schemas/GenreDto"
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenreDto"
+            }
           },
           "favorited": {
             "type": "boolean"
@@ -5138,6 +5288,7 @@
           "durationInSeconds",
           "favorited",
           "format",
+          "genres",
           "id",
           "title",
           "trackNumber"
@@ -5178,6 +5329,12 @@
           },
           "genre": {
             "$ref": "#/components/schemas/GenreDto"
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenreDto"
+            }
           },
           "favorited": {
             "type": "boolean"

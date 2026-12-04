@@ -67,3 +67,16 @@ Breakpoints:
 - **Search:** pills All / Tracks / Albums / Artists, and Top result has no Play button.
 - **Queue:** drag handles always shown, no ⊖ circles. Removal is the row's ··· menu on desktop (swipe on touch).
 - **Not drawn yet** (ask first): web has no Download/offline and no "Play on" menu. Also missing: track context menus, Settings, sign-in, Artists/Albums list pages, the playlist page, the full-window Now playing, and empty, loading and error states.
+
+## Round W2: sign-in and first-run setup (2026-12-04, delegated)
+
+Canvas `1796384904-26e0`, Final page; roll back to `1796384218-1b90`. Renders: `design/review/web/w2-*.png`.
+
+- **Layout:** a centred 360px column (400px for the setup steps) on the coral (hue 5) Wash plus the dot grid. The T1 mark is 96px (120px at narrow width), with "Coral" 34/700 under it. Fields sit in one glass group: 52px rows, a 22px icon, 17px text, and separators inset to the text. The button is 50px full width; it stays disabled (pill background, 38% text) until every field is filled.
+- **Web sign-in:** Username and Password only. The web app is served by the server itself, so there's no Server field. On a failed login (401), the Password field gets a 1.5px ring and a warning icon, and "Username or password is incorrect" shows under the group. Error colour is `#FF8A80` dark, `#A3352E` light.
+- **Web first run (`/api/auth/status` → requiresSetup):** two steps with a step indicator (a 20px active pill and a 6px dot).
+  1. "Create the admin account": Username and Password, then Continue. This calls register.
+  2. "Add your music": one list of folders, each row showing its track count or "Scanning", then an add field with the placeholder "/path/to/music" and Add (disabled while the field is empty), then Done. Done goes to Home, which shows its scanning state.
+- **Desktop (Avalonia) sign-in:** sits inside the window chrome. Fields are Server, Username and Password.
+  - An unreachable server gives a ring on Server and "Can’t reach this server".
+  - When the server needs setup, a line under the group reads "This server hasn’t been set up yet. Use Coral’s web UI to complete setup.", the same copy as iOS R20.

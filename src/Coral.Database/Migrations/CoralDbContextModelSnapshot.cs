@@ -200,6 +200,9 @@ namespace Coral.Database.Migrations
                     b.Property<Guid>("AudioMetadataId")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Codec")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT")

@@ -752,6 +752,359 @@
         }
       }
     },
+    "/api/downloads/tracks/{trackId}": {
+      "post": {
+        "tags": [
+          "Downloads"
+        ],
+        "operationId": "SyncTrack",
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "codecs",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quality",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncJobDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/downloads/albums/{albumId}": {
+      "post": {
+        "tags": [
+          "Downloads"
+        ],
+        "operationId": "SyncAlbum",
+        "parameters": [
+          {
+            "name": "albumId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "codecs",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quality",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncJobDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/downloads/artists/{artistId}": {
+      "post": {
+        "tags": [
+          "Downloads"
+        ],
+        "operationId": "SyncArtist",
+        "parameters": [
+          {
+            "name": "artistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "codecs",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quality",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncJobDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/downloads/playlists/{playlistId}": {
+      "post": {
+        "tags": [
+          "Downloads"
+        ],
+        "operationId": "SyncPlaylist",
+        "parameters": [
+          {
+            "name": "playlistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "codecs",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quality",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncJobDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/downloads/jobs/{syncJobId}": {
+      "get": {
+        "tags": [
+          "Downloads"
+        ],
+        "operationId": "GetSyncJob",
+        "parameters": [
+          {
+            "name": "syncJobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncJobDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Downloads"
+        ],
+        "operationId": "CancelSyncJob",
+        "parameters": [
+          {
+            "name": "syncJobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/favorites/tracks": {
       "get": {
         "tags": [
@@ -1863,12 +2216,12 @@
         }
       }
     },
-    "/api/stream/{trackId}": {
+    "/api/stream/tracks/{trackId}": {
       "get": {
         "tags": [
           "Stream"
         ],
-        "operationId": "StreamFile",
+        "operationId": "GetStream",
         "parameters": [
           {
             "name": "trackId",
@@ -1880,79 +2233,24 @@
             }
           },
           {
-            "name": "expires",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "name": "signature",
+            "name": "delivery",
             "in": "query",
             "schema": {
               "type": "string"
             }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      },
-      "head": {
-        "tags": [
-          "Stream"
-        ],
-        "operationId": "StreamFile",
-        "parameters": [
-          {
-            "name": "trackId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
           },
           {
-            "name": "expires",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "name": "signature",
+            "name": "codecs",
             "in": "query",
             "schema": {
               "type": "string"
             }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/stream/tracks/{trackId}/original": {
-      "get": {
-        "tags": [
-          "Stream"
-        ],
-        "operationId": "GetOriginalStreamUrl",
-        "parameters": [
+          },
           {
-            "name": "trackId",
-            "in": "path",
-            "required": true,
+            "name": "quality",
+            "in": "query",
             "schema": {
-              "type": "string",
-              "format": "uuid"
+              "type": "string"
             }
           }
         ],
@@ -1976,16 +2274,76 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
     },
-    "/api/stream/tracks/{trackId}/transcode": {
+    "/api/stream/tracks/{trackId}/file": {
       "get": {
         "tags": [
           "Stream"
         ],
-        "operationId": "TranscodeTrack",
+        "operationId": "GetFile",
         "parameters": [
           {
             "name": "trackId",
@@ -1997,72 +2355,122 @@
             }
           },
           {
-            "name": "bitrate",
+            "name": "codecs",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quality",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "delivery",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expires",
             "in": "query",
             "schema": {
               "type": "integer",
-              "format": "int32"
+              "format": "int64"
+            }
+          },
+          {
+            "name": "signature",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/StreamDto"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StreamDto"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StreamDto"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/api/stream/tracks/{trackId}/hls": {
-      "get": {
-        "tags": [
-          "Stream"
-        ],
-        "operationId": "StreamTrack",
-        "parameters": [
-          {
-            "name": "trackId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
+          },
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/StreamDto"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StreamDto"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StreamDto"
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2072,36 +2480,6 @@
     },
     "/api/stream/hls/{jobId}/{fileName}": {
       "get": {
-        "tags": [
-          "Stream"
-        ],
-        "operationId": "ServeHlsFile",
-        "parameters": [
-          {
-            "name": "jobId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "fileName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      },
-      "head": {
         "tags": [
           "Stream"
         ],
@@ -2214,6 +2592,47 @@
                   "items": {
                     "$ref": "#/components/schemas/SimpleTrackDto"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transcodes/{transcodeId}": {
+      "get": {
+        "tags": [
+          "Transcodes"
+        ],
+        "operationId": "GetTranscode",
+        "parameters": [
+          {
+            "name": "transcodeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscodeJobDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2476,6 +2895,10 @@
             "type": "number",
             "format": "double"
           },
+          "codec": {
+            "type": "string",
+            "nullable": true
+          },
           "audioMetadataId": {
             "type": "string",
             "format": "uuid"
@@ -2657,6 +3080,71 @@
           "Electron"
         ],
         "type": "string"
+      },
+      "DownloadStatus": {
+        "enum": [
+          "Ready",
+          "Queued",
+          "Transcoding",
+          "Failed",
+          "Unavailable"
+        ],
+        "type": "string"
+      },
+      "DownloadTrackDto": {
+        "required": [
+          "searchText",
+          "status",
+          "track",
+          "transcoded"
+        ],
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/components/schemas/TrackDto"
+          },
+          "searchText": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DownloadStatus"
+          },
+          "codec": {
+            "type": "string",
+            "nullable": true
+          },
+          "container": {
+            "type": "string",
+            "nullable": true
+          },
+          "transcoded": {
+            "type": "boolean"
+          },
+          "transcodeId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "queuePosition": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "fileSizeInBytes": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "link": {
+            "type": "string",
+            "nullable": true
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
       },
       "FileWatcherSettings": {
         "required": [
@@ -2906,16 +3394,6 @@
         ],
         "type": "string"
       },
-      "OutputFormat": {
-        "enum": [
-          "AAC",
-          "MP3",
-          "Ogg",
-          "Opus",
-          "Remux"
-        ],
-        "type": "string"
-      },
       "PathSettings": {
         "required": [
           "data"
@@ -2992,6 +3470,33 @@
           }
         },
         "additionalProperties": false
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "detail": {
+            "type": "string",
+            "nullable": true
+          },
+          "instance": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": { }
       },
       "RegisterRequest": {
         "required": [
@@ -3195,7 +3700,8 @@
           "inference",
           "jwt",
           "paths",
-          "scheduledTasks"
+          "scheduledTasks",
+          "transcoding"
         ],
         "type": "object",
         "properties": {
@@ -3214,6 +3720,9 @@
           },
           "inference": {
             "$ref": "#/components/schemas/InferenceSettings"
+          },
+          "transcoding": {
+            "$ref": "#/components/schemas/TranscodingSettings"
           },
           "scheduledTasks": {
             "$ref": "#/components/schemas/ScheduledTaskSettings"
@@ -3415,30 +3924,128 @@
       },
       "StreamDto": {
         "required": [
-          "link"
+          "codec",
+          "container",
+          "delivery",
+          "link",
+          "sourceCodec",
+          "transcoded"
         ],
         "type": "object",
         "properties": {
           "link": {
             "type": "string"
           },
-          "transcodeInfo": {
-            "$ref": "#/components/schemas/TranscodeInfoDto"
+          "delivery": {
+            "type": "string"
           },
-          "artworkUrl": {
+          "container": {
+            "type": "string"
+          },
+          "codec": {
+            "type": "string"
+          },
+          "sourceCodec": {
+            "type": "string"
+          },
+          "bitrate": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "transcoded": {
+            "type": "boolean"
+          },
+          "transcodeId": {
             "type": "string",
+            "format": "uuid",
             "nullable": true
           }
         },
         "additionalProperties": false
       },
+      "SyncJobDto": {
+        "required": [
+          "createdAt",
+          "delivery",
+          "id",
+          "quality",
+          "scope",
+          "scopeId",
+          "status",
+          "tracks"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/SyncJobScope"
+          },
+          "scopeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "delivery": {
+            "type": "string"
+          },
+          "quality": {
+            "type": "string"
+          },
+          "codecs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "status": {
+            "$ref": "#/components/schemas/SyncJobStatus"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DownloadTrackDto"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "SyncJobScope": {
+        "enum": [
+          "Track",
+          "Album",
+          "Artist",
+          "Playlist"
+        ],
+        "type": "string"
+      },
+      "SyncJobStatus": {
+        "enum": [
+          "Ready",
+          "Transcoding",
+          "Failed"
+        ],
+        "type": "string"
+      },
       "SystemInfoDto": {
         "required": [
-          "cpuCores"
+          "cpuCores",
+          "maxConcurrentInstances"
         ],
         "type": "object",
         "properties": {
           "cpuCores": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxConcurrentInstances": {
             "type": "integer",
             "format": "int32"
           }
@@ -3499,28 +4106,88 @@
         },
         "additionalProperties": false
       },
-      "TranscodeInfoDto": {
+      "TranscodeJobDto": {
         "required": [
-          "bitrate",
+          "createdAt",
           "format",
-          "jobId"
+          "id",
+          "output",
+          "priority",
+          "status",
+          "trackId"
         ],
         "type": "object",
         "properties": {
-          "jobId": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trackId": {
             "type": "string",
             "format": "uuid"
           },
           "format": {
-            "$ref": "#/components/schemas/OutputFormat"
+            "type": "string"
+          },
+          "output": {
+            "type": "string"
           },
           "bitrate": {
             "type": "integer",
-            "format": "int32"
+            "format": "int32",
+            "nullable": true
           },
-          "codec": {
+          "status": {
+            "$ref": "#/components/schemas/TranscodeJobStatus"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "queuePosition": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "error": {
             "type": "string",
             "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fileSizeInBytes": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "TranscodeJobStatus": {
+        "enum": [
+          "Queued",
+          "Running",
+          "Completed",
+          "Failed",
+          "Cancelled"
+        ],
+        "type": "string"
+      },
+      "TranscodingSettings": {
+        "required": [
+          "abandonedStreamSeconds",
+          "maxConcurrentJobs"
+        ],
+        "type": "object",
+        "properties": {
+          "maxConcurrentJobs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "abandonedStreamSeconds": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false

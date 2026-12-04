@@ -1,3 +1,4 @@
+using Coral.Services.Delivery;
 using Coral.Database.Models;
 using Coral.Encoders;
 using Coral.Events;
@@ -33,6 +34,8 @@ namespace Coral.Api
             services.AddScoped<IPaginationService, PaginationService>();
             services.AddScoped<IPlaybackService, PlaybackService>();
             services.AddScoped<IPlaylistService, PlaylistService>();
+            services.AddScoped<ITrackDeliveryService, TrackDeliveryService>();
+            services.AddSingleton<ISyncJobStore, SyncJobStore>();
             services.AddScoped<IFileSystemService, FileSystemService>();
             services.AddScoped<IFavoritesService, FavoritesService>();
             services.AddScoped<IHistoryService, HistoryService>();

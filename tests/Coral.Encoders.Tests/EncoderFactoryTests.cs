@@ -44,4 +44,27 @@ public class EncoderFactoryTests
         var encoderType = encoder.GetType()!;
         Assert.Equal(nameof(Qaac), encoderType.Name);
     }
+
+    [Theory]
+    [InlineData(Platform.MacOS, OutputFormat.AAC, "FfmpegForMacOS")]
+    [InlineData(Platform.Linux, OutputFormat.AAC, "FfmpegForLinux")]
+    [InlineData(Platform.Windows, OutputFormat.AAC, "Qaac")]
+    [InlineData(Platform.MacOS, OutputFormat.ALAC, "AlacFFmpeg")]
+    [InlineData(Platform.Linux, OutputFormat.ALAC, "AlacFFmpeg")]
+    [InlineData(Platform.Windows, OutputFormat.ALAC, "AlacFFmpeg")]
+    [InlineData(Platform.MacOS, OutputFormat.FLAC, "FlacFFmpeg")]
+    [InlineData(Platform.Linux, OutputFormat.FLAC, "FlacFFmpeg")]
+    [InlineData(Platform.Windows, OutputFormat.FLAC, "FlacFFmpeg")]
+    [InlineData(Platform.MacOS, OutputFormat.Remux, "RemuxFFmpeg")]
+    [InlineData(Platform.Linux, OutputFormat.Remux, "RemuxFFmpeg")]
+    [InlineData(Platform.Windows, OutputFormat.Remux, "RemuxFFmpeg")]
+    public void GetEncoder_FormatOnPlatform_ReturnsExpectedEncoder(Platform platform, OutputFormat format, string expected)
+    {
+        _encoderFactory.Configure().GetPlatform().Returns(platform);
+
+        var encoder = _encoderFactory.GetEncoder(format);
+
+        Assert.NotNull(encoder);
+        Assert.Equal(expected, encoder.GetType().Name);
+    }
 }

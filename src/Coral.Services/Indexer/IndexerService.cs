@@ -229,6 +229,7 @@ public class IndexerService : IIndexerService
                 FilePath = atlTrack.Path,
                 UpdatedAt = File.GetLastWriteTimeUtc(atlTrack.Path),
                 FileSizeInBytes = new FileInfo(atlTrack.Path).Length,
+                Codec = AtlCodec.From(atlTrack),
                 AudioMetadata = audioMetadata,
                 AudioMetadataId = audioMetadata.Id,
                 Library = library,
@@ -321,6 +322,7 @@ public class IndexerService : IIndexerService
         var currentFileInfo = new FileInfo(atlTrack.Path);
         audioFile.UpdatedAt = currentFileInfo.LastWriteTimeUtc;
         audioFile.FileSizeInBytes = currentFileInfo.Length;
+        audioFile.Codec = AtlCodec.From(atlTrack); // null when ATL can't tell: probed on next delivery
 
         // Update existing track scalar properties
         existingTrack.Title = TextSanitizer.SanitizeForUtf8(!string.IsNullOrEmpty(atlTrack.Title)

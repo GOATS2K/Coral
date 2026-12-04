@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Coral.Api.Controllers
 {
-    public record SystemInfoDto(int CpuCores);
+    public record SystemInfoDto(int CpuCores, int MaxConcurrentInstances);
     public record InferenceConfigRequest(int MaxConcurrentInstances);
 
     [Route("api/[controller]")]
@@ -35,7 +35,7 @@ namespace Coral.Api.Controllers
         [HttpGet("system-info")]
         public ActionResult<SystemInfoDto> GetSystemInfo()
         {
-            return Ok(new SystemInfoDto(Environment.ProcessorCount));
+            return Ok(new SystemInfoDto(Environment.ProcessorCount, _embeddingWorker.MaxConcurrentInstances));
         }
 
         [HttpPost("configure-inference")]

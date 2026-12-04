@@ -23,6 +23,9 @@ public static class PageSkeleton
 }
 
 /// <summary>A page in the content area. Loaded once when first shown; kept in the back/forward history.</summary>
+/// <summary>The W6 empty state for Downloaded only: title, body, and the pill that turns the filter off.</summary>
+public sealed record FilterEmpty(string Title, string Pill);
+
 public abstract partial class PageViewModel(ShellViewModel shell) : ObservableObject
 {
     protected ShellViewModel Shell { get; } = shell;
@@ -94,6 +97,21 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     }
 
     [RelayCommand] private void ToggleDownloadedOnly() => DownloadedOnly = !DownloadedOnly;
+
+    /// <summary>
+    /// Downloaded only left nothing to show (shared with iOS, README 8d34829): the W6 empty state with a pill that
+    /// turns the filter off. Null otherwise.
+    /// </summary>
+    [ObservableProperty] private FilterEmpty? _filteredOut;
+
+    /// <summary>The page's own copy when Downloaded only hides everything ("albums", "artists", "playlists").</summary>
+    /// <param name="total">Before filtering: an empty library keeps its own W6 state.</param>
+    protected void FilterResult(int shown, int total, string things) =>
+        FilteredOut = DownloadedOnly && shown == 0 && total > 0
+            ? new FilterEmpty("Nothing downloaded yet", $"Show all {things}")
+            : null;
+
+    [RelayCommand] private void ShowEverything() => DownloadedOnly = false;
 
     /// <summary>The sort button's accessible name.</summary>
     public string SortLabel => DownloadedOnly ? "Sort and filter, Downloaded only on" : HasDownloadedOnly ? "Sort and filter" : "Sort";

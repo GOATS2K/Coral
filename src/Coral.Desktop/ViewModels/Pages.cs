@@ -390,6 +390,7 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
                 Target = new PlaylistTarget(p.Id, p.Name),
             });
         }
+        FilterResult(Playlists.Count, _playlists.Count, "playlists");
     }
 
     protected override async Task Load()
@@ -549,7 +550,12 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
                 });
             }
             PlayerChanged();
-            NoResults = Top is null && Tracks.Count == 0 && Albums.Count == 0 && Artists.Count == 0 ? $"No results for “{q}”" : null;
+            var none = Top is null && Tracks.Count == 0 && Albums.Count == 0 && Artists.Count == 0;
+            // Downloaded only: say so, with the way out, instead of "No results".
+            FilteredOut = none && DownloadedOnly
+                ? new FilterEmpty($"Nothing downloaded matches “{q}”", "Show everything")
+                : null;
+            NoResults = none && FilteredOut is null ? $"No results for “{q}”" : null;
             Visibility();
         }
         catch (OperationCanceledException)
@@ -573,6 +579,7 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
     private void Clear()
     {
         NoResults = null;
+        FilteredOut = null;
         Top = null;
         Tracks.Clear();
         Albums.Clear();

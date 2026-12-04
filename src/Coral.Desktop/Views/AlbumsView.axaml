@@ -21,5 +21,7 @@
         <DataTemplate DataType="vm:ListRowViewModel"><v:ListRowView /></DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
+    <!-- Downloaded only hid everything. -->
+    <v:FilterEmptyView />
   </StackPanel>
 </UserControl>

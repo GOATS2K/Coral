@@ -295,6 +295,34 @@ public class DownloadTests : IDisposable
         new() { Id = id, Name = name, Artists = [], ReleaseYear = 2020, CreatedAt = DateTimeOffset.Now, Favorited = false };
 
     [AvaloniaFact]
+    public async Task DownloadedOnlyWithNothingDownloadedSaysHowToSeeEverything()
+    {
+        _api.AllAlbums(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<SimpleAlbumDto>>([AlbumDto(Guid.NewGuid(), "Not here")]));
+        var albums = new AlbumsPageViewModel(_shell);
+        await albums.EnsureLoaded();
+        Assert.Null(albums.FilteredOut);
+        albums.DownloadedOnly = true;
+        Assert.Equal(new FilterEmpty("Nothing downloaded yet", "Show all albums"), albums.FilteredOut);
+        albums.ShowEverythingCommand.Execute(null);
+        Assert.False(albums.DownloadedOnly);
+        Assert.Null(albums.FilteredOut);
+
+        var album = AlbumDto(Guid.NewGuid(), "Somewhere");
+        _api.Search(Arg.Any<string>(), Arg.Any<SearchType>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(new SearchResult
+        {
+            Artists = [], Albums = [album], Tracks = [], TotalArtists = 0, TotalAlbums = 1, TotalTracks = 0,
+        }));
+        var search = new SearchPageViewModel(_shell) { DownloadedOnly = true };
+        search.Query = "some";
+        await Until(() => search.FilteredOut is not null);
+        Assert.Equal(new FilterEmpty("Nothing downloaded matches “some”", "Show everything"), search.FilteredOut);
+        Assert.Null(search.NoResults);
+        search.ShowEverythingCommand.Execute(null);
+        await Until(() => search.Albums.Count == 1);
+        Assert.Null(search.FilteredOut);
+    }
+
+    [AvaloniaFact]
     public async Task DownloadedOnlyListsWhatsOnThisComputerAndIsRemembered()
     {
         var kept = Guid.NewGuid();

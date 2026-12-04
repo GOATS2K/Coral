@@ -241,6 +241,37 @@ final class CoralUITests: XCTestCase {
         shot("r69-top")
     }
 
+    /// Round 70: More like this shows 10, and Show more adds the next 10.
+    func testRound70() throws {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        app.buttons["Search"].firstMatch.tap()
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        app.buttons["Play \(albumName)"].firstMatch.tap()
+        openNowPlaying(); sleep(4)
+        let more = app.buttons["Show more tracks like this"].firstMatch
+        for _ in 0..<6 where !(more.exists && more.isHittable) { app.swipeUp(); sleep(1) }
+        let rows = app.buttons.matching(identifier: "similar-row").count
+        if rows < 10 {
+            // A small library: 10 or fewer recommendations, so there's nothing to show more of.
+            XCTAssertFalse(more.exists, "Show more with only \(rows) recommendations")
+            shot("r70-few")
+            throw XCTSkip("only \(rows) recommendations in this library")
+        }
+        XCTAssertTrue(more.waitForExistence(timeout: 5), "no Show more")
+        XCTAssertEqual(app.buttons.matching(identifier: "similar-row").count, 10)
+        shot("r70-ten")
+        more.tap(); sleep(1)
+        XCTAssertEqual(app.buttons.matching(identifier: "similar-row").count, 20)
+        shot("r70-twenty")
+        app.swipeUp(); sleep(1); shot("r70-pill")
+    }
+
     /// Round 64: no Edit on the Playlists tab; swipe a playlist left for Delete (asks first). The queue scrolled
     /// shows the compact bar with an inline "Queue".
     func testRound64() {

@@ -188,7 +188,7 @@ private struct ServerDates: DateTranscoder {
 
 func console(_ s: String) {
     #if DEBUG
-    print("[Coral] \(s)")
+    NSLog("[Coral] %@", s)
     #endif
 }
 

@@ -165,6 +165,32 @@ struct NumberedRow: View {
     }
 }
 
+/// R70MoreLikeThisShowMore: "Show more" under More like this. Centred, 44pt, at least 132 wide, glass; while
+/// the next tracks load it shows a spinner and "Loading", at the same size, and can't be pressed.
+struct ShowMorePill: View {
+    @Environment(\.colorScheme) private var scheme
+    var loading = false
+    let action: () -> Void
+    var body: some View {
+        let light = scheme == .light
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if loading { ProgressView().controlSize(.small).tint(light ? Color(UIColor(hex: 0x111821)) : Color(UIColor(hex: 0xEEF2F6))) }
+                Text(loading ? "Loading" : "Show more").font(.headline)
+            }
+            .foregroundStyle(light ? Color(UIColor(hex: 0x111821)) : Color(UIColor(hex: 0xEEF2F6)))
+            .padding(.horizontal, 22).frame(minWidth: 132, minHeight: 44)
+            .background(Capsule().fill(light ? Color(UIColor(hex: 0x111821)).opacity(0.07) : Color.white.opacity(0.12)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressStyle())
+        .disabled(loading)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 16)
+        .accessibilityLabel(loading ? "Loading more tracks like this" : "Show more tracks like this")
+    }
+}
+
 /// Three coral bars bouncing out of phase; they hold still while paused.
 struct EqBars: View {
     @Environment(Accent.self) private var accent

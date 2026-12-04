@@ -71,6 +71,21 @@ final class Player {
     /// album, duplicates or anything played this session.
     private(set) var recommendations: [Track] = []
     private(set) var recommendationsLoaded = false
+    /// R70MoreLikeThisShowMore: how many of `recommendations` the lists show; Show more adds 10, up to 90.
+    /// A new seed set starts again at 10. Autoplay goes through the whole list either way.
+    private(set) var recommendationsShown = 10
+    static let recommendationsMax = 90
+    /// The recommendations the lists show: the first `recommendationsShown`, and never cutting off the one playing.
+    var shownRecommendations: ArraySlice<Track> {
+        var n = recommendationsShown
+        if let c = current, c.auto, let i = recommendations.firstIndex(where: { $0.id == c.track.id }) { n = max(n, i + 1) }
+        return recommendations.prefix(n)
+    }
+    var canShowMore: Bool { recommendations.count > recommendationsShown && recommendationsShown < Self.recommendationsMax }
+    /// Show more: the next 10. The tracks are already here (each seed's list holds up to 100), so no fetch.
+    func showMoreRecommendations() {
+        recommendationsShown = min(recommendationsShown + 10, Self.recommendationsMax)
+    }
 
     var current: QueueItem? { index.flatMap { queue.indices.contains($0) ? queue[$0] : nil } }
 
@@ -506,21 +521,29 @@ final class Player {
         let key = seeds.map(\.id).joined(separator: ",")
         guard !seeds.isEmpty, key != seed else { return lineUpAuto() }
         seed = key
+        recommendationsShown = 10
         seeding?.cancel()
         let queued = Set(queue.filter { !$0.auto }.map(\.track.id))
         seeding = Task { [weak self] in
             guard let self, let api = self.app?.api else { return }
-            let lists = await withTaskGroup(of: [Track].self) { group in
+            let bySeed = await withTaskGroup(of: (String, [Track]).self) { group in
                 for t in seeds {
                     group.addTask {
                         let recs = (try? await api.run { try await $0.recommendationsForTrack(path: .init(trackId: t.id)).ok.body.json }) ?? []
-                        return Track.moreLikeThis(recs, for: t)
+                        return (t.id, Track.moreLikeThis(recs, for: t))
                     }
                 }
-                return await group.reduce(into: []) { $0.append($1) }
+                return await group.reduce(into: [String: [Track]]()) { $0[$1.0] = $1.1 }
             }
             guard !Task.isCancelled, self.seed == key else { return }
-            let merged = Track.shared(lists).filter { !queued.contains($0.id) && (!self.played.contains($0.id) || $0.id == self.current?.track.id) }
+            let lists = seeds.compactMap { bySeed[$0.id] }
+            // R70: ranked as before; if the shared tracks run out before 90, carry on with the playing track's own
+            // recommendations (or the newest seed's), in rank order and without duplicates.
+            var ranked = Track.shared(lists)
+            let own = bySeed[self.current?.track.id ?? ""] ?? bySeed[seeds.first?.id ?? ""] ?? []
+            var ids = Set(ranked.map(\.id))
+            for t in own where ranked.count < Self.recommendationsMax && ids.insert(t.id).inserted { ranked.append(t) }
+            let merged = ranked.filter { !queued.contains($0.id) && (!self.played.contains($0.id) || $0.id == self.current?.track.id) }
             console("More like this from \(seeds.count) tracks: \(lists.map(\.count)) → \(merged.count)")
             self.recommendations = merged
             self.recommendationsLoaded = true

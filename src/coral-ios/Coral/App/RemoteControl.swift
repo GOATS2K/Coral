@@ -506,12 +506,14 @@ final class RemoteControl {
         asked = nil
         if connecting == deviceId { connecting = nil }
         let device = devices.first { $0.id == deviceId }
-        let detail = switch reason {
+        // Nothing playing anywhere: no "stayed on" line (1796428544-c5a9).
+        let nothingPlaying = player.current == nil || player.paused  // mirrors the remote player too
+        let detail: String? = switch reason {
         case .Timeout: "It didn’t respond. Check that Coral is open there."
         // A browser tab that hasn't been clicked yet can't start audio; other kinds don't need a click.
         case .NeedsUserGesture where device?.kind == .Web: "Click in the Coral tab there, then try again."
         // Names the device that was playing (1796428483-d880).
-        default: "The music stayed on \(playingOn?.name ?? "this iPhone")."
+        default: nothingPlaying ? nil : "The music stayed on \(playingOn?.name ?? "this iPhone")."
         }
         transferFailures += 1
         banner = RemoteBanner(kind: device?.kind ?? .Web, title: "Couldn’t play on \(device?.name ?? "that device")", detail: detail)

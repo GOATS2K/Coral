@@ -1,3 +1,4 @@
+using Coral.Dto;
 using System.Security.Claims;
 using Coral.Dto.Auth;
 using Coral.Services;
@@ -26,7 +27,7 @@ public class DevicesController : ControllerBase
 
         if (!Guid.TryParse(userIdClaim, out var userId))
         {
-            return Unauthorized();
+            return Unauthorized(new ApiError("Invalid user claims"));
         }
 
         Guid? currentDeviceId = Guid.TryParse(deviceIdClaim, out var deviceId) ? deviceId : null;
@@ -41,13 +42,13 @@ public class DevicesController : ControllerBase
         var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         if (!Guid.TryParse(userIdClaim, out var userId))
         {
-            return Unauthorized();
+            return Unauthorized(new ApiError("Invalid user claims"));
         }
 
         var success = await _deviceService.DeleteDeviceAsync(userId, id);
         if (!success)
         {
-            return NotFound();
+            return NotFound(new ApiError("Device not found."));
         }
 
         return NoContent();

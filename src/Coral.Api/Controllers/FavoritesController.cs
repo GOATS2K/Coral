@@ -1,3 +1,4 @@
+using Coral.Dto;
 using Coral.Dto.Models;
 using Coral.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -42,7 +43,7 @@ public class FavoritesController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, ex);
+            return StatusCode(500, new ApiError(ex.Message));
         }
     }
 
@@ -57,7 +58,7 @@ public class FavoritesController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, ex);
+            return StatusCode(500, new ApiError(ex.Message));
         }
     }
 
@@ -72,7 +73,7 @@ public class FavoritesController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, ex);
+            return StatusCode(500, new ApiError(ex.Message));
         }
     }
 
@@ -97,7 +98,7 @@ public class FavoritesController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, ex);
+            return StatusCode(500, new ApiError(ex.Message));
         }
     }
 
@@ -112,7 +113,7 @@ public class FavoritesController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, ex);
+            return StatusCode(500, new ApiError(ex.Message));
         }
     }
 
@@ -137,7 +138,7 @@ public class FavoritesController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, ex);
+            return StatusCode(500, new ApiError(ex.Message));
         }
     }
 
@@ -152,7 +153,7 @@ public class FavoritesController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, ex);
+            return StatusCode(500, new ApiError(ex.Message));
         }
     }
 }

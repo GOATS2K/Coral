@@ -128,7 +128,7 @@ public class AuthController : ControllerBase
         // Sign out from cookie authentication
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
 
-        return Ok(new { message = "Logged out successfully" });
+        return NoContent();
     }
 
     [HttpGet("me")]
@@ -141,13 +141,13 @@ public class AuthController : ControllerBase
 
         if (!Guid.TryParse(userIdClaim, out var userId))
         {
-            return Unauthorized();
+            return Unauthorized(new ApiError("Invalid user claims"));
         }
 
         var user = await _userService.GetUserByIdAsync(userId);
         if (user == null)
         {
-            return NotFound();
+            return NotFound(new ApiError("User not found."));
         }
 
         return Ok(_mapper.Map<UserDto>(user));
@@ -162,7 +162,7 @@ public class AuthController : ControllerBase
 
         if (!Guid.TryParse(userIdClaim, out var userId))
         {
-            return Unauthorized();
+            return Unauthorized(new ApiError("Invalid user claims"));
         }
 
         var success = await _userService.ChangePasswordAsync(userId, request.CurrentPassword, request.NewPassword);

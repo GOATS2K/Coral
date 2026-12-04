@@ -114,6 +114,7 @@ builder.Services.AddSwaggerGen(conf =>
     });
     conf.SupportNonNullableReferenceTypes();
     conf.SchemaFilter<RequiredNotNullableSchemaFilter>();
+    conf.OperationFilter<JsonOnlyOperationFilter>();
     // Use method name as operationId
     conf.CustomOperationIds(apiDesc => apiDesc.TryGetMethodInfo(out MethodInfo methodInfo) ? methodInfo.Name : null);
 });
@@ -121,10 +122,12 @@ builder.Services.AddSwaggerGen(conf =>
 builder.Services.Configure<Microsoft.AspNetCore.Http.Json.JsonOptions>(options =>
 {
     options.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+    options.SerializerOptions.Converters.Add(new UtcDateTimeConverter());
 });
 builder.Services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(options =>
 {
     options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+    options.JsonSerializerOptions.Converters.Add(new UtcDateTimeConverter());
 }); 
 
 var app = builder.Build();

@@ -1,3 +1,4 @@
+using Coral.Dto;
 using Coral.Database.Models;
 using Coral.Dto.Models;
 using Coral.Services;
@@ -34,9 +35,11 @@ public class ArtistsController : ControllerBase
 
     [HttpGet]
     [Route("{artistId}")]
+    [ProducesResponseType<ArtistDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ArtistDto>> Artist(Guid artistId)
     {
         var artist = await _libraryService.GetArtist(artistId);
-        return artist != null ? Ok(artist) : NotFound();
+        return artist != null ? Ok(artist) : NotFound(new ApiError("Artist not found."));
     }
 }

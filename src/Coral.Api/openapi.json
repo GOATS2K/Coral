@@ -35,17 +35,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/SimpleAlbumDtoPaginatedQuery"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SimpleAlbumDtoPaginatedQuery"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SimpleAlbumDtoPaginatedQuery"
                 }
@@ -65,23 +55,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleAlbumDto"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleAlbumDto"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -104,23 +78,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleAlbumDto"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleAlbumDto"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -154,19 +112,19 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/AlbumDto"
-                }
-              },
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AlbumDto"
                 }
-              },
-              "text/json": {
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AlbumDto"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -195,14 +153,6 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleTrackDto"
-                  }
-                }
-              },
               "application/json": {
                 "schema": {
                   "type": "array",
@@ -210,13 +160,15 @@
                     "$ref": "#/components/schemas/SimpleTrackDto"
                   }
                 }
-              },
-              "text/json": {
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleTrackDto"
-                  }
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -245,14 +197,6 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AlbumRecommendationDto"
-                  }
-                }
-              },
               "application/json": {
                 "schema": {
                   "type": "array",
@@ -260,13 +204,15 @@
                     "$ref": "#/components/schemas/AlbumRecommendationDto"
                   }
                 }
-              },
-              "text/json": {
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AlbumRecommendationDto"
-                  }
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -304,17 +250,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/SimpleArtistDtoPaginatedQuery"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SimpleArtistDtoPaginatedQuery"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SimpleArtistDtoPaginatedQuery"
                 }
@@ -345,19 +281,19 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ArtistDto"
-                }
-              },
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ArtistDto"
                 }
-              },
-              "text/json": {
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ArtistDto"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -436,17 +372,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthStatusResponse"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthStatusResponse"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AuthStatusResponse"
                 }
@@ -468,34 +394,15 @@
               "schema": {
                 "$ref": "#/components/schemas/RegisterRequest"
               }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RegisterRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/RegisterRequest"
-              }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/LoginResponse"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LoginResponse"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LoginResponse"
                 }
@@ -517,34 +424,15 @@
               "schema": {
                 "$ref": "#/components/schemas/LoginRequest"
               }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LoginRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/LoginRequest"
-              }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/LoginResponse"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LoginResponse"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LoginResponse"
                 }
@@ -577,17 +465,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserDto"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserDto"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UserDto"
                 }
@@ -609,18 +487,9 @@
               "schema": {
                 "$ref": "#/components/schemas/ChangePasswordRequest"
               }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChangePasswordRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChangePasswordRequest"
-              }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -639,17 +508,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServerConfiguration"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServerConfiguration"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ServerConfiguration"
                 }
@@ -669,22 +528,23 @@
               "schema": {
                 "$ref": "#/components/schemas/ServerConfiguration"
               }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServerConfiguration"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServerConfiguration"
-              }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "No Content"
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -699,23 +559,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/DeviceDto"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/DeviceDto"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -1115,17 +959,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlaylistDto"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlaylistDto"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PlaylistDto"
                 }
@@ -1205,20 +1039,9 @@
                 "type": "integer",
                 "format": "int32"
               }
-            },
-            "text/json": {
-              "schema": {
-                "type": "integer",
-                "format": "int32"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "type": "integer",
-                "format": "int32"
-              }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -1237,23 +1060,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleAlbumDto"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleAlbumDto"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -1322,23 +1129,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleArtistDto"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleArtistDto"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -1411,18 +1202,9 @@
               "schema": {
                 "$ref": "#/components/schemas/LogPlayRequest"
               }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LogPlayRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/LogPlayRequest"
-              }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "204": {
@@ -1431,17 +1213,7 @@
           "400": {
             "description": "Bad Request",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
@@ -1451,17 +1223,7 @@
           "404": {
             "description": "Not Found",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
@@ -1494,14 +1256,6 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AlbumRecommendationDto"
-                  }
-                }
-              },
               "application/json": {
                 "schema": {
                   "type": "array",
@@ -1509,13 +1263,15 @@
                     "$ref": "#/components/schemas/AlbumRecommendationDto"
                   }
                 }
-              },
-              "text/json": {
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AlbumRecommendationDto"
-                  }
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1561,20 +1317,30 @@
           }
         ],
         "responses": {
-          "404": {
-            "description": "Not Found",
+          "200": {
+            "description": "OK",
             "content": {
-              "text/plain": {
+              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/PlayedTrackDtoPaginatedQuery"
                 }
-              },
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
-              },
-              "text/json": {
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
@@ -1594,23 +1360,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/UserIntegrationDto"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/UserIntegrationDto"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -1633,23 +1383,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AvailableIntegrationDto"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AvailableIntegrationDto"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -1672,17 +1406,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/LastFmConfigResponse"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LastFmConfigResponse"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LastFmConfigResponse"
                 }
@@ -1702,18 +1426,9 @@
               "schema": {
                 "$ref": "#/components/schemas/LastFmConfigRequest"
               }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LastFmConfigRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/LastFmConfigRequest"
-              }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -1806,17 +1521,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/SystemInfoDto"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SystemInfoDto"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SystemInfoDto"
                 }
@@ -1838,18 +1543,9 @@
               "schema": {
                 "$ref": "#/components/schemas/InferenceConfigRequest"
               }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InferenceConfigRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/InferenceConfigRequest"
-              }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -1868,23 +1564,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -1916,23 +1596,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -1955,23 +1619,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/MusicLibraryDto"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/MusicLibraryDto"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -2003,17 +1651,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/MusicLibrary"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MusicLibrary"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MusicLibrary"
                 }
@@ -2059,17 +1697,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScanInitiatedDto"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScanInitiatedDto"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ScanInitiatedDto"
                 }
@@ -2100,17 +1728,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScanJobProgress"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScanJobProgress"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ScanJobProgress"
                 }
@@ -2130,23 +1748,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ScanJobProgress"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ScanJobProgress"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -2196,17 +1798,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/SearchResultPaginatedCustomData"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SearchResultPaginatedCustomData"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SearchResultPaginatedCustomData"
                 }
@@ -2258,17 +1850,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/StreamDto"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StreamDto"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StreamDto"
                 }
@@ -2278,17 +1860,7 @@
           "400": {
             "description": "Bad Request",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
@@ -2298,17 +1870,7 @@
           "404": {
             "description": "Not Found",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
@@ -2318,17 +1880,7 @@
           "422": {
             "description": "Unprocessable Content",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
@@ -2398,17 +1950,7 @@
           "400": {
             "description": "Bad Request",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
@@ -2418,19 +1960,9 @@
           "401": {
             "description": "Unauthorized",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2438,17 +1970,7 @@
           "404": {
             "description": "Not Found",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
@@ -2458,17 +1980,7 @@
           "422": {
             "description": "Unprocessable Content",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              },
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              },
-              "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
@@ -2520,23 +2032,7 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/TrackDto"
-                  }
-                }
-              },
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/TrackDto"
-                  }
-                }
-              },
-              "text/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -2570,14 +2066,6 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleTrackDto"
-                  }
-                }
-              },
               "application/json": {
                 "schema": {
                   "type": "array",
@@ -2585,13 +2073,15 @@
                     "$ref": "#/components/schemas/SimpleTrackDto"
                   }
                 }
-              },
-              "text/json": {
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimpleTrackDto"
-                  }
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2698,8 +2188,7 @@
               "$ref": "#/components/schemas/GenreDto"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "AlbumRecommendationDto": {
         "required": [
@@ -2720,8 +2209,7 @@
             "type": "string",
             "readOnly": true
           }
-        },
-        "additionalProperties": false
+        }
       },
       "AlbumType": {
         "enum": [
@@ -2742,8 +2230,7 @@
           "error": {
             "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ArtistDto": {
         "required": [
@@ -2791,8 +2278,7 @@
               "$ref": "#/components/schemas/SimpleAlbumDto"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ArtistRole": {
         "enum": [
@@ -2824,8 +2310,7 @@
           "role": {
             "$ref": "#/components/schemas/ArtistRole"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ArtworkDto": {
         "required": [
@@ -2851,8 +2336,7 @@
               "type": "string"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ArtworkSize": {
         "enum": [
@@ -2913,8 +2397,7 @@
           "library": {
             "$ref": "#/components/schemas/MusicLibrary"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "AudioMetadata": {
         "required": [
@@ -2960,8 +2443,7 @@
           "codec": {
             "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "AuthStatusResponse": {
         "required": [
@@ -2976,8 +2458,7 @@
           "isAuthenticated": {
             "type": "boolean"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "AvailableIntegrationDto": {
         "required": [
@@ -2996,8 +2477,7 @@
           "description": {
             "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ChangePasswordRequest": {
         "required": [
@@ -3012,8 +2492,7 @@
           "newPassword": {
             "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "DeviceDto": {
         "required": [
@@ -3050,8 +2529,7 @@
           "isCurrent": {
             "type": "boolean"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "DeviceInfo": {
         "required": [
@@ -3070,8 +2548,7 @@
           "os": {
             "$ref": "#/components/schemas/OperatingSystem"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "DeviceType": {
         "enum": [
@@ -3143,8 +2620,7 @@
             "type": "string",
             "nullable": true
           }
-        },
-        "additionalProperties": false
+        }
       },
       "FileWatcherSettings": {
         "required": [
@@ -3156,8 +2632,7 @@
             "type": "integer",
             "format": "int32"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "GenreDto": {
         "required": [
@@ -3173,8 +2648,7 @@
           "name": {
             "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "InferenceConfigRequest": {
         "required": [
@@ -3186,8 +2660,7 @@
             "type": "integer",
             "format": "int32"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "InferenceSettings": {
         "required": [
@@ -3199,8 +2672,7 @@
             "type": "integer",
             "format": "int32"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "JwtSettings": {
         "required": [
@@ -3216,8 +2688,7 @@
             "type": "integer",
             "format": "int32"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "LastFmConfigRequest": {
         "required": [
@@ -3232,8 +2703,7 @@
           "sharedSecret": {
             "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "LastFmConfigResponse": {
         "required": [
@@ -3252,8 +2722,7 @@
           "hasCredentials": {
             "type": "boolean"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "LogPlayRequest": {
         "required": [
@@ -3270,8 +2739,7 @@
             "format": "date-time",
             "nullable": true
           }
-        },
-        "additionalProperties": false
+        }
       },
       "LoginRequest": {
         "required": [
@@ -3295,8 +2763,7 @@
             "format": "uuid",
             "nullable": true
           }
-        },
-        "additionalProperties": false
+        }
       },
       "LoginResponse": {
         "required": [
@@ -3316,8 +2783,7 @@
           "user": {
             "$ref": "#/components/schemas/UserDto"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "MusicLibrary": {
         "required": [
@@ -3359,8 +2825,7 @@
               "$ref": "#/components/schemas/AudioFile"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "MusicLibraryDto": {
         "required": [
@@ -3381,8 +2846,7 @@
             "type": "string",
             "format": "date-time"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "OperatingSystem": {
         "enum": [
@@ -3403,8 +2867,57 @@
           "data": {
             "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
+      },
+      "PlayedTrackDto": {
+        "required": [
+          "lastPlayedAt",
+          "playCount",
+          "track"
+        ],
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/components/schemas/TrackDto"
+          },
+          "playCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastPlayedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PlayedTrackDtoPaginatedQuery": {
+        "required": [
+          "availableRecords",
+          "data",
+          "resultCount",
+          "totalRecords"
+        ],
+        "type": "object",
+        "properties": {
+          "availableRecords": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalRecords": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "resultCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlayedTrackDto"
+            }
+          }
+        }
       },
       "PlaylistDto": {
         "required": [
@@ -3441,8 +2954,7 @@
             "type": "string",
             "format": "date-time"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "PlaylistTrackDto": {
         "required": [
@@ -3468,35 +2980,7 @@
           "track": {
             "$ref": "#/components/schemas/SimpleTrackDto"
           }
-        },
-        "additionalProperties": false
-      },
-      "ProblemDetails": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "nullable": true
-          },
-          "title": {
-            "type": "string",
-            "nullable": true
-          },
-          "status": {
-            "type": "integer",
-            "format": "int32",
-            "nullable": true
-          },
-          "detail": {
-            "type": "string",
-            "nullable": true
-          },
-          "instance": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": { }
+        }
       },
       "RegisterRequest": {
         "required": [
@@ -3515,8 +2999,7 @@
           "device": {
             "$ref": "#/components/schemas/DeviceInfo"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ScanInitiatedDto": {
         "required": [
@@ -3530,8 +3013,7 @@
               "$ref": "#/components/schemas/ScanRequestInfo"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ScanJobProgress": {
         "required": [
@@ -3595,8 +3077,7 @@
             "type": "string",
             "nullable": true
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ScanRequestInfo": {
         "required": [
@@ -3617,8 +3098,7 @@
           "libraryName": {
             "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ScheduledTaskSettings": {
         "required": [
@@ -3634,8 +3114,7 @@
             "type": "integer",
             "format": "int32"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "SearchResult": {
         "required": [
@@ -3663,8 +3142,7 @@
               "$ref": "#/components/schemas/TrackDto"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "SearchResultPaginatedCustomData": {
         "required": [
@@ -3690,8 +3168,7 @@
           "data": {
             "$ref": "#/components/schemas/SearchResult"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ServerConfiguration": {
         "required": [
@@ -3727,8 +3204,7 @@
           "scheduledTasks": {
             "$ref": "#/components/schemas/ScheduledTaskSettings"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "SimpleAlbumDto": {
         "required": [
@@ -3771,8 +3247,7 @@
           "favorited": {
             "type": "boolean"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "SimpleAlbumDtoPaginatedQuery": {
         "required": [
@@ -3801,8 +3276,7 @@
               "$ref": "#/components/schemas/SimpleAlbumDto"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "SimpleArtistDto": {
         "required": [
@@ -3822,8 +3296,7 @@
           "favorited": {
             "type": "boolean"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "SimpleArtistDtoPaginatedQuery": {
         "required": [
@@ -3852,8 +3325,7 @@
               "$ref": "#/components/schemas/SimpleArtistDto"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "SimpleTrackAlbumDto": {
         "required": [
@@ -3869,8 +3341,7 @@
           "name": {
             "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "SimpleTrackDto": {
         "required": [
@@ -3919,8 +3390,7 @@
           "favorited": {
             "type": "boolean"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "StreamDto": {
         "required": [
@@ -3961,8 +3431,7 @@
             "format": "uuid",
             "nullable": true
           }
-        },
-        "additionalProperties": false
+        }
       },
       "SyncJobDto": {
         "required": [
@@ -4014,8 +3483,7 @@
               "$ref": "#/components/schemas/DownloadTrackDto"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "SyncJobScope": {
         "enum": [
@@ -4049,8 +3517,7 @@
             "type": "integer",
             "format": "int32"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "TrackDto": {
         "required": [
@@ -4103,8 +3570,7 @@
           "favorited": {
             "type": "boolean"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "TranscodeJobDto": {
         "required": [
@@ -4161,8 +3627,7 @@
             "format": "int64",
             "nullable": true
           }
-        },
-        "additionalProperties": false
+        }
       },
       "TranscodeJobStatus": {
         "enum": [
@@ -4189,8 +3654,7 @@
             "type": "integer",
             "format": "int32"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "UserDto": {
         "required": [
@@ -4210,8 +3674,7 @@
           "role": {
             "$ref": "#/components/schemas/UserRole"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "UserIntegrationDto": {
         "required": [
@@ -4230,8 +3693,7 @@
             "type": "string",
             "nullable": true
           }
-        },
-        "additionalProperties": false
+        }
       },
       "UserRole": {
         "enum": [

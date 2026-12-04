@@ -709,8 +709,7 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .toast.banner .lines { display: flex; flex-direction: column; white-space: nowrap; min-width: 0; flex: 1; }
 .toast.banner .lines b { line-height: 20px; }
 .toast.banner .lines b.wrap { white-space: normal; max-height: 40px; overflow: hidden; }
-.toast.banner .lines b.wrap .q { font: inherit; color: inherit; display: inline-flex; max-width: 100%; vertical-align: bottom; }
-.toast.banner .lines b.wrap .ttl { font: inherit; color: inherit; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast.banner .lines b.wrap .ttl { font: inherit; color: inherit; display: inline-block; max-width: 100%; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toast.banner .lines span { font-size: 13px; line-height: 18px; color: var(--secondary); }
 .toast .toast-action { height: 32px; padding: 0 14px; margin-left: 8px; border-radius: 16px; font-size: 14px; font-weight: 600; background: var(--accent); color: var(--accent-ink); flex: none; }
 .playon-pill { height: 32px; padding: 0 12px 0 10px; border-radius: 16px; display: flex; align-items: center; gap: 6px; background: var(--pill);

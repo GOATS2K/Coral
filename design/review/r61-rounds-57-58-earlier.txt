@@ -1,0 +1,22 @@
+Rounds 57/58: where each part landed. Reverting 318e16d alone undoes only R57AddFolder and the queue's
+More like this menu, because most of 57/58 was built earlier tonight. Earlier commits on ios-app:
+
+d1dc5aa  feat(ios): playlists, offline, shuffle order, repeat one, shared favourites
+         - R57SimilarMenu: the ··· track menu on More like this rows (Now playing, SimilarRow).
+         - R58TrackMenuArtists: Go to artist becomes an Artists submenu when a track has several.
+         - R58PlaylistMenu: the playlist ··· menu (Edit, Add to queue, Delete playlist).
+         - R58PlaylistTrackMenu: Remove from playlist in the playlist's track menu (first worded
+           "Remove from this playlist" with ⊖).
+         - R58DownloadQualityLight: SheetColor.card's light #ECF1F6 surface on the download sheet.
+         (fdd1d4d holds an earlier version of the track menu's Go to artist and the #ECF1F6 colour.)
+874dd37  feat(ios): round 59 and design review fixes (revertible)
+         - R58PlaylistDelete: "Deletes <name> on every device. The tracks stay in your library."
+         - R58NewPlaylistBlank: the glass tile with a note, no "Starts with".
+         - R58AddToPlaylistLight: the sheet on SheetColor.card with the grabber and dim check.
+         - R58PlaylistTrackMenu: "Remove from playlist" with the trash icon.
+318e16d  feat(ios): rounds 57/58 menus and sheets (delegated, revertible)
+         - R57AddFolder, R57QueueSimilarMenu.
+(the commit after this note) the swipe action's accessibility name "Remove from playlist".
+
+d1dc5aa also holds the playlists feature itself, so for a full rollback revert the parts above by hand
+rather than reverting d1dc5aa.

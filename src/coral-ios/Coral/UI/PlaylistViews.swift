@@ -345,7 +345,7 @@ struct UserPlaylistView: View {
         return VStack(spacing: 0) {
             ForEach(Array(entries.enumerated()), id: \.element.id) { i, e in
                 PlaylistTrackRow(entry: e) { start(p, at: i) } remove: { Task { await app.playlists.remove(e, from: id) } }
-                    .modifier(SwipeToRemove(enabled: true, title: "Remove", actionName: "Remove from this playlist") {
+                    .modifier(SwipeToRemove(enabled: true, title: "Remove", actionName: "Remove from playlist") {
                         Task { await app.playlists.remove(e, from: id) }
                     })
             }

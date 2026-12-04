@@ -315,17 +315,16 @@ extension View {
     }
 }
 
-/// R32's sort button: a 44pt glass circle.
+/// R32's sort button: a plain 44pt glyph.
 struct SortButton: View {
     @Environment(\.colorScheme) private var scheme
     let label: String
     let action: () -> Void
     var body: some View {
         Button(action: action) {
+            // R26Playlists / R32Albums: a plain glyph, no glass circle.
             Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg)
                 .frame(width: 44, height: 44)
-                .background(Circle().fill(PagePill.fill(scheme == .light)))
-                .overlay(Circle().strokeBorder(PagePill.sheen(scheme == .light), lineWidth: 1))
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel(label)

@@ -303,9 +303,17 @@ struct ArtistView: View {
                             FavouriteButton(on: app.favourites.isOn(.artist, id, server: detail?.favorited ?? false), name: name) { app.favourites.set(.artist, id, !$0) }
                                 .padding(.trailing, -10)
                         }
-                        PlayShuffle(name: name, play: { Task { await play(releases, shuffled: false) } },
-                                    shuffle: { Task { await play(releases, shuffled: true) } })
-                            .padding(.top, 17)
+                        HStack {
+                            PlayShuffle(name: name, play: { Task { await play(releases, shuffled: false) } },
+                                        shuffle: { Task { await play(releases, shuffled: true) } })
+                            Spacer(minLength: 8)
+                            // R33Artist: the album page's download circle, for everything by the artist.
+                            DownloadCircle(name: name, item: app.downloads.item(.artist, id)) {
+                                app.downloads.download(artist: id, name: name, artwork: releases.first?.artworks,
+                                                       quality: app.downloadQuality.query ?? "original")
+                            }
+                        }
+                        .padding(.top, 17)
                         if !releases.isEmpty {
                             PageSectionHeader(title: "Releases").padding(.top, 13)
                             ForEach(ReleaseGroup.newest(releases).prefix(4)) { a in
@@ -699,12 +707,19 @@ struct TrackMenuItems: View {
     /// R34TrackMenu: Play next, Add to queue, Add to playlist, Download, Add to favourites, then the artists.
     var body: some View {
         let favourite = app.favourites.track(track)
-        Button { player.playNext(track) } label: { Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward") }
-        Button { player.enqueue(track) } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
-        Button { app.nowPlayingOpen = false; app.addToPlaylist = track } label: { Label("Add to playlist", systemImage: "text.badge.plus") }
+        Button {
+            let id = player.playNext(track)
+            app.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: "Playing next", undo: id)
+        } label: { Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward") }
+        Button {
+            let id = player.enqueue(track)
+            app.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: "Added to queue", undo: id)
+        } label: { Label("Add to queue", systemImage: "text.badge.plus") }
+        Button { app.nowPlayingOpen = false; app.addToPlaylist = track } label: { Label("Add to playlist", systemImage: "music.note.list") }
         if app.downloads.local(track.id) == nil {
-            // The API downloads whole albums: Download keeps this track's album on the phone.
-            Button { downloadAlbum() } label: { Label("Download album", systemImage: "arrow.down.to.line") }
+            Button {
+                app.downloads.download(track: track, artwork: app.artwork(track.album.id), quality: app.downloadQuality.query ?? "original")
+            } label: { Label("Download", systemImage: "arrow.down.to.line") }
         }
         Button { app.favourites.set(.track, track.id, !favourite) } label: {
             Label(favourite ? "Remove from favourites" : "Add to favourites", systemImage: favourite ? "heart.slash" : "heart")
@@ -721,13 +736,6 @@ struct TrackMenuItems: View {
 
     private func go(_ id: String, _ name: String) { app.nowPlayingOpen = false; app.path.append(.artist(id, name)) }
 
-    private func downloadAlbum() {
-        Task {
-            guard let d = try? await app.api?.run({ try await $0.album(path: .init(albumId: track.album.id)).ok.body.json }) else { return }
-            let tracks = d.tracks.sorted { ($0.discNumber, $0.trackNumber) < ($1.discNumber, $1.trackNumber) }
-            app.downloads.download(album: d.album, tracks: tracks, quality: app.downloadQuality.query ?? "original")
-        }
-    }
 }
 
 /// R11/R17 navigation bar: back button carrying the previous page's title (in the accent), an optional inline

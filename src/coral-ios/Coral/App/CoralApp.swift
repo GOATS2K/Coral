@@ -62,6 +62,10 @@ struct RootView: View {
             }
         }
         .overlay(alignment: .top) { ToastView().animation(Theme.ease, value: app.toast) }
+        // Above the tab bar and mini player (R23PlayingNextAdded: its bottom edge 180pt up the screen).
+        .overlay(alignment: .bottom) {
+            QueueNoticeView().padding(.bottom, 146).animation(Theme.ease, value: app.queueNotice)
+        }
         .overlay { OfflineInfo() }
         .modifier(StatusBarScheme(scheme: app.heroStatusBar && !app.nowPlayingOpen && !app.searchOpen ? .dark : nil))
         .animation(Theme.ease, value: app.offline)

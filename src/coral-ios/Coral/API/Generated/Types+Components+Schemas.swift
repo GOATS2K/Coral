@@ -656,21 +656,27 @@ extension Components {
             internal var trackId: Swift.String
             /// - Remark: Generated from `#/components/schemas/LogPlayRequest/playedAt`.
             internal var playedAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/LogPlayRequest/playlistId`.
+            internal var playlistId: Swift.String?
             /// Creates a new `LogPlayRequest`.
             ///
             /// - Parameters:
             ///   - trackId:
             ///   - playedAt:
+            ///   - playlistId:
             internal init(
                 trackId: Swift.String,
-                playedAt: Foundation.Date? = nil
+                playedAt: Foundation.Date? = nil,
+                playlistId: Swift.String? = nil
             ) {
                 self.trackId = trackId
                 self.playedAt = playedAt
+                self.playlistId = playlistId
             }
             internal enum CodingKeys: String, CodingKey {
                 case trackId
                 case playedAt
+                case playlistId
             }
         }
         /// - Remark: Generated from `#/components/schemas/LoginRequest`.
@@ -985,6 +991,58 @@ extension Components {
                 case track
                 case artworks
             }
+        }
+        /// - Remark: Generated from `#/components/schemas/RecentlyPlayedDto`.
+        internal struct RecentlyPlayedDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RecentlyPlayedDto/kind`.
+            internal var kind: Components.Schemas.RecentlyPlayedKind
+            /// - Remark: Generated from `#/components/schemas/RecentlyPlayedDto/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/RecentlyPlayedDto/name`.
+            internal var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/RecentlyPlayedDto/subtitle`.
+            internal var subtitle: Swift.String
+            /// - Remark: Generated from `#/components/schemas/RecentlyPlayedDto/artworks`.
+            internal var artworks: [Components.Schemas.ArtworkDto]
+            /// - Remark: Generated from `#/components/schemas/RecentlyPlayedDto/lastPlayedAt`.
+            internal var lastPlayedAt: Foundation.Date
+            /// Creates a new `RecentlyPlayedDto`.
+            ///
+            /// - Parameters:
+            ///   - kind:
+            ///   - id:
+            ///   - name:
+            ///   - subtitle:
+            ///   - artworks:
+            ///   - lastPlayedAt:
+            internal init(
+                kind: Components.Schemas.RecentlyPlayedKind,
+                id: Swift.String,
+                name: Swift.String,
+                subtitle: Swift.String,
+                artworks: [Components.Schemas.ArtworkDto],
+                lastPlayedAt: Foundation.Date
+            ) {
+                self.kind = kind
+                self.id = id
+                self.name = name
+                self.subtitle = subtitle
+                self.artworks = artworks
+                self.lastPlayedAt = lastPlayedAt
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case kind
+                case id
+                case name
+                case subtitle
+                case artworks
+                case lastPlayedAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RecentlyPlayedKind`.
+        internal enum RecentlyPlayedKind: String, Codable, Hashable, Sendable, CaseIterable {
+            case album = "Album"
+            case playlist = "Playlist"
         }
         /// - Remark: Generated from `#/components/schemas/RefreshRequest`.
         internal struct RefreshRequest: Codable, Hashable, Sendable {

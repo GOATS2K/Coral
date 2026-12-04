@@ -107,3 +107,39 @@ struct ToastView: View {
         }
     }
 }
+
+/// R23PlayingNextAdded: a 44pt glass pill centred above the mini player: the track's round thumb, the action,
+/// a hairline and Undo in the accent. Gone after four seconds.
+struct QueueNoticeView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    @Environment(Accent.self) private var accent
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        if let n = app.queueNotice {
+            HStack(spacing: 10) {
+                Cover(url: app.api?.url(n.artwork?.small), radius: 16).frame(width: 32, height: 32).clipShape(Circle())
+                Text(n.text).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                if let undo = n.undo {
+                    (scheme == .light ? Color(UIColor(hex: 0x111821)).opacity(0.2) : Color.white.opacity(0.25)).frame(width: 1, height: 18)
+                    Button("Undo") {
+                        player.removeItem(undo)
+                        withAnimation(Theme.ease) { app.queueNotice = nil }
+                    }
+                    .font(.system(size: 15)).foregroundStyle(accent.lit)
+                }
+            }
+            .padding(.leading, 6).padding(.trailing, 18).frame(height: 44)
+            .background(Capsule().fill(.regularMaterial))
+            .overlay(Capsule().strokeBorder(Theme.edge, lineWidth: 1))
+            .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .task(id: n.id) {
+                UIAccessibility.post(notification: .announcement, argument: n.text)
+                try? await Task.sleep(for: .seconds(4))
+                if app.queueNotice?.id == n.id { withAnimation(Theme.ease) { app.queueNotice = nil } }
+            }
+        }
+    }
+}

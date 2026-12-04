@@ -253,7 +253,7 @@ struct NowPlayingView: View {
                     // R23NowPlayingModes: repeat this track is the repeat glyph with a 14pt accent "1" badge.
                     .overlay(alignment: .topTrailing) {
                         if player.repeatMode == .one {
-                            Text("1").font(.system(size: 10, weight: .bold)).foregroundStyle(Color(UIColor(hex: 0x10141A)))
+                            Text("1").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.onCoral)
                                 .frame(minWidth: 14, minHeight: 14).background(Capsule().fill(accent.lit))
                                 .padding(.top, 6).padding(.trailing, 6)
                         }
@@ -468,7 +468,6 @@ private struct SimilarRow: View {
         .accessibilityAddTraits(playing ? .isSelected : [])
             // R34TrackMenu on a recommendation: Play next and Add to queue move it into the queue.
             Menu {
-                Button { player.playNext(track) } label: { Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward") }
                 TrackMenuItems(track: track)
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(accent.secondary)

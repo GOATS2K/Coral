@@ -299,7 +299,7 @@ struct DownloadsPage: View {
     }
 
     private func legend(_ c: Color, _ s: String) -> some View {
-        HStack(spacing: 6) { Circle().fill(c).frame(width: 10, height: 10); Text(s) }
+        HStack(spacing: 6) { Circle().fill(c).frame(width: 10, height: 10); Text(s).lineLimit(1).fixedSize() }
             .font(.system(size: 13)).foregroundStyle(accent.secondary).monospacedDigit()
     }
 
@@ -320,7 +320,7 @@ struct DownloadsPage: View {
                 }
                 Spacer(minLength: 8)
                 if d.failed.contains(i.id) || p.failed > 0 {
-                    Button("Retry") { d.retry(i) }.font(.system(size: 17)).foregroundStyle(accent.coral)
+                    Button("Retry") { d.retry(i) }.font(.system(size: 17)).foregroundStyle(accent.coral).padding(8)
                         .accessibilityLabel("Retry \(i.title)")
                 } else {
                     Button { d.remove(i) } label: {
@@ -344,7 +344,7 @@ struct DownloadsPage: View {
                     .accessibilityLabel(active ? "Downloading \(i.title), \(Int(p.fraction * 100)) percent. Stop" : "Cancel \(i.title)")
                 }
             }
-            .padding(.top, active ? 12 : 0).padding(.trailing, 12)
+            .padding(.top, active ? 12 : 0).padding(.trailing, active ? 12 : 6)
             .frame(minHeight: active ? nil : 64)
             if active {
                 HStack {
@@ -353,13 +353,13 @@ struct DownloadsPage: View {
                     if d.speed > 0, p.bytesTotal > p.bytesDone { Text(timeLeft(Double(p.bytesTotal - p.bytesDone) / d.speed)) }
                 }
                 .font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary)
-                .padding(.trailing, 16).padding(.top, 4)
+                .padding(.trailing, 16).padding(.top, 10)
                 ScanBar(fraction: p.fraction, height: 4).padding(.top, 6).padding(.bottom, 14).padding(.trailing, 16)
             }
         }
         .padding(.leading, 16)
         // The line starts at the text, as in the list below.
-        .overlay(alignment: .bottom) { if !last { SettingsColor.line.frame(height: 0.5).padding(.leading, 76) } }
+        .overlay(alignment: .bottom) { if !last { SettingsColor.line.frame(height: 0.5).padding(.leading, active ? -16 : 76) } }
     }
 
     private func status(_ i: Downloads.Item, _ p: Downloads.Progress, active: Bool) -> String {

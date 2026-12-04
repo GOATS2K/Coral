@@ -432,7 +432,7 @@ struct UserPlaylistView: View {
         let tracks = p.orderedTracks
         guard !tracks.isEmpty else { return }
         player.shuffle = shuffled
-        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: p.name)
+        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: p.name, playlist: p.id)
     }
 }
 
@@ -581,6 +581,7 @@ struct AddToPlaylistSheet: View {
                         let has = store.contains(p.id, track)
                         Button {
                             dismiss()
+                            app.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: "Added to \(p.name)")
                             Task { await store.add([track], to: p.id) }
                         } label: {
                             HStack(spacing: 14) {

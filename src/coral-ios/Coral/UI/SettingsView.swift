@@ -659,8 +659,8 @@ private struct MusicFoldersPage: View {
                     // R20MusicFolders: Add folder, in the accent. The server's path is typed in (no picker yet).
                     Button { newPath = ""; adding = true } label: {
                         HStack(spacing: 8) {
-                            Image(systemName: "plus").font(.system(size: 18, weight: .medium)).frame(width: 30, height: 30)
-                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(addColor.opacity(0.18)))
+                            Image(systemName: "plus").font(.system(size: 13, weight: .regular)).frame(width: 30, height: 30)
+                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(scheme == .light ? addColor.opacity(0.18) : Color(red: 1, green: 107 / 255, blue: 94 / 255).opacity(0.18)))
                             Text("Add folder").font(.system(size: 17))
                             Spacer()
                         }

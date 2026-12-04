@@ -9,6 +9,8 @@ struct QueueItem: Identifiable, Hashable {
     let artwork: Artwork?
     /// Played by autoplay from More like this (R56), not queued by the user: the lists leave it out of the queue.
     var auto = false
+    /// The user playlist it was played from: plays are logged against it (R26RecentlyPlayed).
+    var playlist: String? = nil
 }
 
 /// The play queue and everything that reflects it: mpv, the lock screen and Control Center.
@@ -86,6 +88,11 @@ final class Player {
         observeSession()
     }
 
+    private func logPlay(_ item: QueueItem) {
+        let body = Components.Schemas.LogPlayRequest(trackId: item.track.id, playlistId: item.playlist)
+        Task { _ = try? await app?.api?.run { try await $0.logPlay(body: .json(body)).noContent } }
+    }
+
     // MARK: Public controls
 
     func play(_ items: [QueueItem], at start: Int = 0, from source: String) {
@@ -102,7 +109,7 @@ final class Player {
         reseed()
     }
 
-    func play(tracks: [Track], at start: Int = 0, from source: String) {
+    func play(tracks: [Track], at start: Int = 0, from source: String, playlist: String? = nil) {
         var tracks = tracks, start = start
         // Offline (R24): only what's downloaded can play.
         if let app, app.offline {
@@ -116,7 +123,7 @@ final class Player {
             }
             start = picked.flatMap { p in tracks.firstIndex { $0.id == p.id } } ?? 0
         }
-        play(tracks.map { QueueItem(track: $0, artwork: app?.artwork($0.album.id)) }, at: start, from: source)
+        play(tracks.map { QueueItem(track: $0, artwork: app?.artwork($0.album.id), playlist: playlist) }, at: start, from: source)
     }
 
     /// Plays a track right now and keeps the rest of the queue after it.
@@ -130,23 +137,34 @@ final class Player {
     func jump(to i: Int) { if queue.indices.contains(i) { load(i) } }
 
     /// Adds a track to the end of the queue, ahead of anything autoplay lined up.
-    func enqueue(_ track: Track) {
+    @discardableResult
+    func enqueue(_ track: Track) -> UUID {
         dropPendingAuto()
-        queue.append(QueueItem(track: track, artwork: app?.artwork(track.album.id)))
+        let item = QueueItem(track: track, artwork: app?.artwork(track.album.id))
+        defer { reseed() }
+        queue.append(item)
         recommendations.removeAll { $0.id == track.id }
         // If it is now the next track, give mpv the chance to preload it.
         if let i = index, i == queue.count - 2 { refreshNext() }
+        return item.id
+    }
+
+    /// R23PlayingNextAdded's Undo: takes an added track back out (not the one playing).
+    func removeItem(_ id: UUID) {
+        guard let i = queue.firstIndex(where: { $0.id == id }), i != index else { return }
+        remove(atOffsets: [i])
         reseed()
     }
 
     /// Play next from a More like this row's ···: right after the playing track.
-    func playNext(_ track: Track) {
+    @discardableResult
+    func playNext(_ track: Track) -> UUID {
         dropPendingAuto()
         let item = QueueItem(track: track, artwork: app?.artwork(track.album.id))
+        defer { refreshNext(); reseed() }
         if let i = index { queue.insert(item, at: i + 1) } else { queue.append(item) }
         recommendations.removeAll { $0.id == track.id }
-        refreshNext()
-        reseed()
+        return item.id
     }
 
     /// R56QueueAutoplay: swipe a recommendation away so autoplay skips it.
@@ -263,7 +281,7 @@ final class Player {
         app?.remember(item.track)
         played.insert(item.track.id)
         lineUpAuto()
-        Task { _ = try? await app?.api?.run { try await $0.logPlay(body: .json(.init(trackId: item.track.id))).noContent } }
+        logPlay(item)
     }
 
     /// Queue up the following track in mpv so it starts gaplessly.
@@ -454,8 +472,7 @@ final class Player {
             app?.remember(queue[n].track)
             played.insert(queue[n].track.id)
             lineUpAuto()
-            let id = queue[n].track.id
-            Task { _ = try? await app?.api?.run { try await $0.logPlay(body: .json(.init(trackId: id))).noContent } }
+            logPlay(queue[n])
             appendNext(generation)
         }
     }

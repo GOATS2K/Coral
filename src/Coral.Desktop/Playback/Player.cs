@@ -9,8 +9,16 @@ namespace Coral.Desktop.Playback;
 /// <param name="Playlist">The user playlist it was played from: plays are logged against it.</param>
 public sealed record QueueItem(SimpleTrackDto Track, ArtworkDto? Artwork, bool Auto = false, Guid? Playlist = null)
 {
-    public Guid Id { get; } = Guid.NewGuid();
+    /// <summary>The entry's id (W8 itemId): new for every entry, or the one another device gave it.</summary>
+    public Guid Id { get; init; } = Guid.NewGuid();
 }
+
+/// <summary>W8: a whole player state, to show another device's playback or to carry on with it here.</summary>
+/// <param name="Position">Seconds into the current entry.</param>
+/// <param name="Volume">0...100; null keeps this computer's volume.</param>
+public sealed record PlayerState(
+    IReadOnlyList<QueueItem> Queue, int? Index, bool Playing, double Position, bool Shuffle, IReadOnlyList<Guid>? Unshuffled,
+    RepeatMode Repeat, bool Autoplay, double? Volume, PlaybackContext? Context);
 
 public enum PlaybackContextKind { Album, Playlist, Queue }
 
@@ -58,6 +66,30 @@ public sealed partial class Player : ObservableObject
 
     /// <summary>Raised after any change to the queue or the playing index.</summary>
     public event EventHandler? QueueChanged;
+
+    /// <summary>Raised when the user seeks (not as the track plays on).</summary>
+    public event EventHandler? Seeked;
+
+    /// <summary>
+    /// W8 Play on: another device is playing. The controls send it commands instead of playing here, and
+    /// <see cref="Mirror"/> shows its state. Null: this computer plays.
+    /// </summary>
+    public Action<Coral.Desktop.Api.PlaybackCommandDto>? Remote { get; set; }
+
+    /// <summary>True while <see cref="Mirror"/> applies another device's state (no commands, no reports).</summary>
+    public bool Mirroring { get; private set; }
+
+    /// <summary>The queue's item ids before shuffling, while shuffled.</summary>
+    public IReadOnlyList<Guid>? UnshuffledOrder => Shuffle && _unshuffled.Count > 0 ? _unshuffled : null;
+
+    private bool Send(Coral.Desktop.Api.PlaybackCommandDto command)
+    {
+        if (Remote is not { } remote) return false;
+        remote(command);
+        return true;
+    }
+
+    private static Coral.Desktop.Api.PlaybackCommandDto Command(Coral.Desktop.Api.PlaybackCommandKind kind) => new(kind);
 
     [ObservableProperty] private int? _index;
     [ObservableProperty] private PlaybackContext? _context;
@@ -122,6 +154,8 @@ public sealed partial class Player : ObservableObject
     public void Play(IReadOnlyList<QueueItem> items, int start = 0, PlaybackContext? context = null)
     {
         if (items.Count == 0) return;
+        if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.PlayTracks, TrackIds: items.Select(i => i.Track.Id).ToList(),
+                StartIndex: Math.Clamp(start, 0, items.Count - 1), Context: Hub(context)))) return;
         if (Playable(items) is var playable && playable.Count < items.Count)
         {
             // The chosen track may be missing: start at the next one that can play.
@@ -157,6 +191,12 @@ public sealed partial class Player : ObservableObject
     public void ShufflePlay(IReadOnlyList<QueueItem> items, PlaybackContext? context = null)
     {
         if (items.Count == 0) return;
+        if (Remote is not null)
+        {
+            Send(new(Coral.Desktop.Api.PlaybackCommandKind.SetShuffle, On: true));
+            Play(items, Random.Shared.Next(items.Count), context);
+            return;
+        }
         _suppressReshuffle = true;
         Shuffle = true;
         _suppressReshuffle = false;
@@ -166,6 +206,7 @@ public sealed partial class Player : ObservableObject
     /// <summary>A tapped More like this track plays now as if autoplay had picked it; it never joins Up next.</summary>
     public void PlayRecommendation(SimpleTrackDto track, ArtworkDto? artwork)
     {
+        if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.PlayInterlude, TrackIds: [track.Id]))) return;
         var item = new QueueItem(track, artwork, Auto: true);
         if (Index is not { } i)
         {
@@ -179,7 +220,9 @@ public sealed partial class Player : ObservableObject
 
     public void Jump(int queueIndex)
     {
-        if (queueIndex >= 0 && queueIndex < _queue.Count) Load(queueIndex);
+        if (queueIndex < 0 || queueIndex >= _queue.Count) return;
+        if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.JumpTo, ItemId: _queue[queueIndex].Id))) return;
+        Load(queueIndex);
     }
 
     public void Enqueue(SimpleTrackDto track, ArtworkDto? artwork) => Enqueue([new QueueItem(track, artwork)]);
@@ -189,6 +232,7 @@ public sealed partial class Player : ObservableObject
     /// <summary>Add to queue: after everything queued. Nothing playing yet starts the first one. Returns the entries' ids (for Undo).</summary>
     public IReadOnlyList<Guid> Enqueue(IReadOnlyList<QueueItem> items)
     {
+        if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.AddToQueue, TrackIds: items.Select(i => i.Track.Id).ToList()))) return [];
         items = Playable(items);
         if (items.Count == 0) return [];
         if (Current is null) { Play(items); return items.Select(i => i.Id).ToList(); }
@@ -206,6 +250,7 @@ public sealed partial class Player : ObservableObject
     /// <summary>Play next: right after the playing track, in order. Nothing playing yet starts the first one.</summary>
     public IReadOnlyList<Guid> PlayNext(IReadOnlyList<QueueItem> items)
     {
+        if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.PlayNext, TrackIds: items.Select(i => i.Track.Id).ToList()))) return [];
         items = Playable(items);
         if (items.Count == 0) return [];
         if (Current is null) { Play(items); return items.Select(i => i.Id).ToList(); }
@@ -224,6 +269,7 @@ public sealed partial class Player : ObservableObject
     {
         var current = Current?.Id;
         if (!_queue.Any(q => ids.Contains(q.Id) && q.Id != current)) return;
+        if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.Remove, ItemIds: ids.Where(id => id != current).ToList()))) return;
         EditQueue(q => q.RemoveAll(x => ids.Contains(x.Id) && x.Id != current));
         Reseed();
     }
@@ -233,6 +279,7 @@ public sealed partial class Player : ObservableObject
     {
         var i = _queue.FindIndex(q => q.Id == id);
         if (i < 0 || i == Index) return;
+        if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.Remove, ItemIds: [id]))) return;
         EditQueue(q => q.RemoveAt(i));
         Reseed();
     }
@@ -243,6 +290,16 @@ public sealed partial class Player : ObservableObject
     /// </summary>
     public void Move(int from, int to)
     {
+        if (Remote is not null)
+        {
+            var mine = _queue.Where(q => !q.Auto).ToList();
+            if (from < 0 || from >= mine.Count) return;
+            to = Math.Clamp(to, 0, mine.Count - 1);
+            var item = mine[from];
+            mine.RemoveAt(from);
+            Send(new(Coral.Desktop.Api.PlaybackCommandKind.Move, ItemId: item.Id, AfterItemId: to == 0 ? null : mine[to - 1].Id));
+            return;
+        }
         EditQueue(q =>
         {
             var slots = Enumerable.Range(0, q.Count).Where(i => !q[i].Auto).ToList();
@@ -261,6 +318,12 @@ public sealed partial class Player : ObservableObject
     public void ClearQueue()
     {
         if (Current is not { } current) return;
+        if (Remote is not null)
+        {
+            var rest = _queue.Where(q => q.Id != current.Id).Select(q => q.Id).ToList();
+            if (rest.Count > 0) Send(new(Coral.Desktop.Api.PlaybackCommandKind.Remove, ItemIds: rest));
+            return;
+        }
         EditQueue(q =>
         {
             q.Clear();
@@ -272,9 +335,10 @@ public sealed partial class Player : ObservableObject
     public void Toggle()
     {
         if (Current is null) return;
+        if (Send(Command(Paused ? Coral.Desktop.Api.PlaybackCommandKind.Play : Coral.Desktop.Api.PlaybackCommandKind.Pause))) return;
         if (_idle && Index is { } i)
         {
-            Load(i);
+            Load(i, Position);
             return;
         }
         _engine.SetPause(!Paused);
@@ -283,9 +347,10 @@ public sealed partial class Player : ObservableObject
     public void SetPaused(bool paused)
     {
         if (Current is null) return;
+        if (Send(Command(paused ? Coral.Desktop.Api.PlaybackCommandKind.Pause : Coral.Desktop.Api.PlaybackCommandKind.Play))) return;
         if (!paused && _idle && Index is { } i)
         {
-            Load(i);
+            Load(i, Position);
             return;
         }
         _engine.SetPause(paused);
@@ -293,6 +358,7 @@ public sealed partial class Player : ObservableObject
 
     public void Next()
     {
+        if (Send(Command(Coral.Desktop.Api.PlaybackCommandKind.Next))) return;
         if (Index is { } i && NextIndex(i) is { } n) Load(n);
     }
 
@@ -300,6 +366,7 @@ public sealed partial class Player : ObservableObject
     public void Previous()
     {
         if (Index is not { } i) return;
+        if (Send(Command(Coral.Desktop.Api.PlaybackCommandKind.Previous))) return;
         if (!_awaitingFile && Position > 3) Seek(0);
         else if (i > 0) Load(i - 1);
         else if (Repeat == RepeatMode.All) Load(_queue.Count - 1);
@@ -309,28 +376,43 @@ public sealed partial class Player : ObservableObject
     public void Seek(double seconds)
     {
         Position = seconds;
+        if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.Seek, PositionMs: (int)(seconds * 1000)))) return;
         _engine.Seek(seconds);
+        Seeked?.Invoke(this, EventArgs.Empty);
     }
 
     public void CycleRepeat() => Repeat = Repeat switch { RepeatMode.Off => RepeatMode.All, RepeatMode.All => RepeatMode.One, _ => RepeatMode.Off };
 
     public void ShowMoreRecommendations() => RecommendationsShown = Math.Min(RecommendationsShown + 10, RecommendationsMax);
 
-    partial void OnVolumeChanged(double value) => _engine.SetVolume(value);
+    partial void OnVolumeChanged(double value)
+    {
+        if (Mirroring) return;
+        if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.SetVolume, Volume: Math.Clamp(value / 100, 0, 1)))) return;
+        _engine.SetVolume(value);
+    }
 
     partial void OnRepeatChanged(RepeatMode value)
     {
+        if (Mirroring) return;
+        if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.SetRepeat, Repeat: Hub(value)))) return;
         _engine.SetLoopFile(value == RepeatMode.One);
         AutoChanged();
     }
 
-    partial void OnAutoplayChanged(bool value) => AutoChanged();
+    partial void OnAutoplayChanged(bool value)
+    {
+        if (Mirroring) return;
+        if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.SetAutoplay, On: value))) return;
+        AutoChanged();
+    }
 
     private bool _suppressReshuffle;
 
     partial void OnShuffleChanged(bool value)
     {
-        if (_suppressReshuffle) return;
+        if (_suppressReshuffle || Mirroring) return;
+        if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.SetShuffle, On: value))) return;
         if (value) ShuffleUpcoming(); else Unshuffle();
     }
 
@@ -348,11 +430,14 @@ public sealed partial class Player : ObservableObject
 
     private int? NextIndex(int i) => i + 1 < _queue.Count ? i + 1 : Repeat == RepeatMode.All && _queue.Count > 0 ? 0 : null;
 
-    private void Load(int i)
+    /// <param name="startAt">Seconds into the track (W8: carrying on from another device); not logged as a new play.</param>
+    /// <param name="play">False: load it paused at <paramref name="startAt"/>.</param>
+    private void Load(int i, double startAt = 0, bool play = true)
     {
         var gen = ++_generation;
         Index = i;
-        Position = 0;
+        Position = startAt;
+        _pendingStart = startAt > 0 || !play ? new PendingStart(startAt, play) : null;
         _awaitingFile = true;
         Duration = _queue[i].Track.DurationInSeconds;
         Error = null;
@@ -363,17 +448,20 @@ public sealed partial class Player : ObservableObject
         _ = Start();
         _played.Add(item.Track.Id);
         LineUpAuto();
-        LogPlay(item);
+        if (startAt <= 0) LogPlay(item);
         return;
 
         async Task Start()
         {
             var url = await StreamUrl(item.Track);
             if (url is null || gen != _generation) return;
+            // Starting part-way or paused: hold it paused until the file has loaded, then seek (Handle, FileLoaded).
+            var held = _pendingStart is not null;
+            if (held) _engine.SetPause(true);
             _engine.Replace(url);
-            _engine.SetPause(false);
+            if (!held) _engine.SetPause(false);
             // The engine reports pause only when it changes; after a failed track it may already be unpaused.
-            Paused = false;
+            Paused = held;
             _loaded = [i];
             AppendNext(gen);
         }
@@ -496,6 +584,12 @@ public sealed partial class Player : ObservableObject
 
     internal void Handle(EngineEvent e)
     {
+        if (Remote is not null)
+        {
+            // Another device plays; this engine was halted and its late events mustn't touch the state shown.
+            if (e is EngineEvent.Idle idle) _idle = idle.IsIdle;
+            return;
+        }
         switch (e)
         {
             case EngineEvent.Pause p:
@@ -515,6 +609,17 @@ public sealed partial class Player : ObservableObject
             case EngineEvent.FileLoaded:
                 Buffering = false;
                 _awaitingFile = false;
+                if (_pendingStart is { } start)
+                {
+                    _pendingStart = null;
+                    if (start.At > 0) _engine.Seek(start.At);
+                    Position = start.At;
+                    if (start.Play)
+                    {
+                        _engine.SetPause(false);
+                        Paused = false;
+                    }
+                }
                 break;
             case EngineEvent.Idle idle:
                 _idle = idle.IsIdle;
@@ -560,6 +665,135 @@ public sealed partial class Player : ObservableObject
                 break;
         }
     }
+
+    // MARK: W8 Play on
+
+    private sealed record PendingStart(double At, bool Play);
+    private PendingStart? _pendingStart;
+
+    /// <summary>Shows another device's playback: queue, position and modes, without playing or sending anything.</summary>
+    public void Mirror(PlayerState state)
+    {
+        Mirroring = true;
+        try
+        {
+            var queueChanged = !_queue.Select(q => q.Id).SequenceEqual(state.Queue.Select(q => q.Id));
+            _generation++;
+            _loaded = [];
+            _pendingStart = null;
+            _awaitingFile = false;
+            _queue.Clear();
+            _queue.AddRange(state.Queue);
+            _unshuffled = state.Unshuffled?.ToList() ?? [];
+            Index = state.Index is { } i && i >= 0 && i < _queue.Count ? i : null;
+            Duration = Current?.Track.DurationInSeconds ?? 0;
+            Position = state.Position;
+            Paused = !state.Playing;
+            Buffering = false;
+            Error = null;
+            Shuffle = state.Shuffle;
+            Repeat = state.Repeat;
+            Autoplay = state.Autoplay;
+            if (state.Volume is { } v) Volume = v;
+            Context = state.Context;
+            Changed();
+            if (queueChanged) Reseed();
+        }
+        finally
+        {
+            Mirroring = false;
+        }
+    }
+
+    /// <summary>Carries on here from another device's state (TakeOver, Play here): its queue, at its position.</summary>
+    public void Resume(PlayerState state)
+    {
+        Remote = null;
+        _queue.Clear();
+        _queue.AddRange(state.Queue);
+        _unshuffled = state.Unshuffled?.ToList() ?? [];
+        Mirroring = true;
+        try
+        {
+            Shuffle = state.Shuffle;
+            Repeat = state.Repeat;
+            Autoplay = state.Autoplay;
+            if (state.Volume is { } v) Volume = v;
+        }
+        finally
+        {
+            Mirroring = false;
+        }
+        _engine.SetLoopFile(Repeat == RepeatMode.One);
+        _engine.SetVolume(Volume);
+        Context = state.Context;
+        if (state.Index is { } i && i >= 0 && i < _queue.Count) Load(i, state.Position, state.Playing);
+        else
+        {
+            Index = null;
+            Changed();
+        }
+        Reseed();
+    }
+
+    /// <summary>Another device took over: stop playing here (W8 Stop) and leave the state as it was.</summary>
+    public void Halt()
+    {
+        _generation++;
+        _loaded = [];
+        _pendingStart = null;
+        _engine.Stop();
+        Paused = true;
+        Buffering = false;
+    }
+
+    /// <summary>W8 commands for the play queue as items (Move by item id): applied here as the active player.</summary>
+    public void MoveItem(Guid itemId, Guid? afterItemId)
+    {
+        var mine = _queue.Where(q => !q.Auto).ToList();
+        var from = mine.FindIndex(q => q.Id == itemId);
+        if (from < 0) return;
+        var item = mine[from];
+        mine.RemoveAt(from);
+        var to = afterItemId is { } after ? mine.FindIndex(q => q.Id == after) + 1 : 0;
+        if (afterItemId is not null && to == 0) return; // unknown anchor: ignored
+        Move(from, to);
+    }
+
+    public void JumpTo(Guid itemId)
+    {
+        var i = _queue.FindIndex(q => q.Id == itemId);
+        if (i >= 0) Jump(i);
+    }
+
+    internal static Coral.Desktop.Api.HubRepeatMode Hub(RepeatMode mode) => mode switch
+    {
+        RepeatMode.All => Coral.Desktop.Api.HubRepeatMode.All,
+        RepeatMode.One => Coral.Desktop.Api.HubRepeatMode.One,
+        _ => Coral.Desktop.Api.HubRepeatMode.Off,
+    };
+
+    internal static RepeatMode FromHub(Coral.Desktop.Api.HubRepeatMode mode) => mode switch
+    {
+        Coral.Desktop.Api.HubRepeatMode.All => RepeatMode.All,
+        Coral.Desktop.Api.HubRepeatMode.One => RepeatMode.One,
+        _ => RepeatMode.Off,
+    };
+
+    internal static Coral.Desktop.Api.PlaybackContextDto? Hub(PlaybackContext? context) => context?.Kind switch
+    {
+        PlaybackContextKind.Album => new(Coral.Desktop.Api.HubContextKind.Album, context.Id),
+        PlaybackContextKind.Playlist => new(Coral.Desktop.Api.HubContextKind.Playlist, context.Id),
+        PlaybackContextKind.Queue => new(Coral.Desktop.Api.HubContextKind.Other, context.Id),
+        _ => null,
+    };
+
+    internal static PlaybackContext? FromHub(Coral.Desktop.Api.PlaybackContextDto? context) => context switch
+    {
+        { Kind: Coral.Desktop.Api.HubContextKind.Album, Id: { } id } => new(PlaybackContextKind.Album, id),
+        { Kind: Coral.Desktop.Api.HubContextKind.Playlist, Id: { } id } => new(PlaybackContextKind.Playlist, id),
+        _ => null,
+    };
 
     // MARK: Autoplay
 
@@ -607,6 +841,7 @@ public sealed partial class Player : ObservableObject
     /// <summary>On the last track, put the next recommendation after it so it plays (and preloads) like any other.</summary>
     private void LineUpAuto()
     {
+        if (Remote is not null || Mirroring) return;
         if (!AutoOn || Index is not { } i || i != _queue.Count - 1) return;
         var t = Recommendations.FirstOrDefault(r => !_played.Contains(r.Id) && r.Id != _queue[i].Track.Id);
         if (t is not null)

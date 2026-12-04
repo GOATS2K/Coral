@@ -78,6 +78,12 @@ public static class Icons
     /// <summary>Stroked: lines and a play triangle (view switch, list).</summary>
     public const string ListView = "M4 6h12M4 11h12M4 16h7 M15 14.5v5l4-2.5z";
     /// <summary>Stroked: the sort menu's tick.</summary>
+    // W8 Play on: the control's screen-and-speaker glyph and the device kinds (board AvaPlayOnMenu).
+    public const string PlayOn = "M4,4 h10 a1.5,1.5 0 0 1 1.5,1.5 v7 a1.5,1.5 0 0 1 -1.5,1.5 h-10 a1.5,1.5 0 0 1 -1.5,-1.5 v-7 a1.5,1.5 0 0 1 1.5,-1.5 z M6 18h6M9 14v4 M18.2,7 h2.1 a1.2,1.2 0 0 1 1.2,1.2 v10.6 a1.2,1.2 0 0 1 -1.2,1.2 h-2.1 a1.2,1.2 0 0 1 -1.2,-1.2 v-10.6 a1.2,1.2 0 0 1 1.2,-1.2 z M19.25 16.5h0";
+    public const string DeviceComputer = "M4.5,4.5 h15 a1.5,1.5 0 0 1 1.5,1.5 v9 a1.5,1.5 0 0 1 -1.5,1.5 h-15 a1.5,1.5 0 0 1 -1.5,-1.5 v-9 a1.5,1.5 0 0 1 1.5,-1.5 z M9 20h6M12 16.5V20";
+    public const string DeviceBrowser = "M5,4.5 h14 a2,2 0 0 1 2,2 v11 a2,2 0 0 1 -2,2 h-14 a2,2 0 0 1 -2,-2 v-11 a2,2 0 0 1 2,-2 z M3 9h18 M6 6.8h0M8.3 6.8h0";
+    public const string DevicePhone = "M9.3,2.5 h5.4 a2.3,2.3 0 0 1 2.3,2.3 v14.4 a2.3,2.3 0 0 1 -2.3,2.3 h-5.4 a2.3,2.3 0 0 1 -2.3,-2.3 v-14.4 a2.3,2.3 0 0 1 2.3,-2.3 z M11 18.5h2";
+    public const string DeviceTablet = "M6.5,3 h11 a2,2 0 0 1 2,2 v14 a2,2 0 0 1 -2,2 h-11 a2,2 0 0 1 -2,-2 v-14 a2,2 0 0 1 2,-2 z M11 18h2";
     public const string Check = "M5 12.5l4.5 4.5L19 7.5";
     /// <summary>Stroked.</summary>
     public const string Sort = "M7 4v16M3.5 16.5L7 20l3.5-3.5M17 20V4M13.5 7.5L17 4l3.5 3.5";

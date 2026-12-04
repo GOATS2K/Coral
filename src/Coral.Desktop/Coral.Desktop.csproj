@@ -26,6 +26,7 @@
 		<PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.23" />
 		<PackageReference Include="Avalonia.Diagnostics" Version="11.3.23" Condition="'$(Configuration)' == 'Debug'" />
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+		<PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="9.0.23" />
 	</ItemGroup>
 
 	<ItemGroup>

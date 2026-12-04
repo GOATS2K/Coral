@@ -68,6 +68,7 @@ public interface ICoralApi
     Task<IReadOnlyList<DeviceDto>> Devices(CancellationToken ct = default);
     Task SignOutDevice(Guid deviceId, CancellationToken ct = default);
     Task SignOutOtherDevices(CancellationToken ct = default);
+    Task RenameDevice(Guid deviceId, string? name, CancellationToken ct = default);
     Task ChangePassword(string current, string fresh, CancellationToken ct = default);
     Task Logout(CancellationToken ct = default);
     Task<IReadOnlyList<MusicFolderDto>> MusicFolders(CancellationToken ct = default);
@@ -105,6 +106,21 @@ public sealed class CoralApi : ICoralApi
     private Tokens _tokens;
 
     public Uri Base { get; }
+
+    /// <summary>
+    /// W8: a bearer token for the playback hub, which signs in once per connection. A quick authorized call first
+    /// refreshes it if it expired.
+    /// </summary>
+    public async Task<string?> HubToken()
+    {
+        try { await Me(); }
+        catch (CoralApiException e) { Console.Error.WriteLine($"[Coral] hub token: {e.Message}"); }
+        return _tokens.Access;
+    }
+
+    /// <summary>W8 This computer: renames one of the user's devices (an empty name restores the system default).</summary>
+    public Task RenameDevice(Guid deviceId, string? name, CancellationToken ct = default) =>
+        Call<DeviceDto>(HttpMethod.Patch, $"api/devices/{deviceId}", new RenameDeviceRequest { Name = name }, ct);
 
     /// <summary>
     /// W7 offline: GET answers are kept in this folder, and served from it when the server can't be reached

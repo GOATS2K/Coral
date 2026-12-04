@@ -14,11 +14,15 @@ internal sealed class FakeEngine : IAudioEngine
 
     public ChannelReader<EngineEvent> Events => _events.Reader;
 
+    /// <summary>Report loaded files and pause changes, like mpv does (read by <see cref="Player.Run"/>).</summary>
+    public bool LoadsFiles { get; init; }
+
     public void Replace(Uri url)
     {
         Calls.Add($"replace {url.AbsolutePath}");
         Playlist.Clear();
         Playlist.Add(url);
+        if (LoadsFiles) _events.Writer.TryWrite(new EngineEvent.FileLoaded());
     }
 
     public void Append(Uri url)
@@ -40,7 +44,11 @@ internal sealed class FakeEngine : IAudioEngine
     }
 
     public void Stop() => Calls.Add("stop");
-    public void SetPause(bool paused) => Calls.Add(paused ? "pause" : "play");
+    public void SetPause(bool paused)
+    {
+        Calls.Add(paused ? "pause" : "play");
+        if (LoadsFiles) _events.Writer.TryWrite(new EngineEvent.Pause(paused));
+    }
     public void Seek(double seconds) => Calls.Add($"seek {seconds}");
     public void SetLoopFile(bool loop) => Calls.Add($"loop {loop}");
     public void SetVolume(double volume) => Calls.Add($"volume {volume}");

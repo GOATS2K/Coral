@@ -174,14 +174,18 @@ struct SwapFade<Value: Equatable, Content: View>: View {
     var lift: CGFloat = 0
     @ViewBuilder let content: (Value) -> Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// What was showing before the last change, until the swap point.
+    /// What was showing before the last change, and what it changed to, set together (so the keyframes never
+    /// start on a frame without them).
     @State private var previous: Value?
+    @State private var current: Value?
+    @State private var changes = 0
 
     private struct Frame { var opacity = 1.0; var offset: CGFloat = 0; var swapped = 1.0; var cross = 1.0 }
 
     var body: some View {
         let rm = reduceMotion, lift = reduceMotion ? 0 : self.lift
-        KeyframeAnimator(initialValue: Frame(), trigger: value) { f in
+        let value = current ?? self.value
+        KeyframeAnimator(initialValue: Frame(), trigger: changes) { f in
             if reduceMotion {
                 // R78, Reduce Motion: a 200 ms crossfade, old and new overlapping.
                 ZStack(alignment: .topLeading) {
@@ -216,7 +220,7 @@ struct SwapFade<Value: Equatable, Content: View>: View {
                 MoveKeyframe(1)
             }
         }
-        .onChange(of: value) { old, _ in previous = old }
+        .onChange(of: self.value) { old, new in previous = old; current = new; changes += 1 }
     }
 }
 

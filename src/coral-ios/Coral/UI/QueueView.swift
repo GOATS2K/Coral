@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// R36 Queue: the whole queue as a playlist, opened from "See all" on Up next. The queue's mosaic stays put
-/// while the list scrolls over it; press and hold a song to move it, swipe it to remove it.
+/// R36 Queue: the whole queue as a playlist, opened from "See all" on Up next. The queue's mosaic heads the list
+/// and scrolls away with it; press and hold a song to move it, swipe it to remove it.
 struct QueueView: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
@@ -10,7 +10,6 @@ struct QueueView: View {
     /// R64QueueScrolled: the art has scrolled away, so the compact bar shows (Now playing sets the status bar from it).
     @Binding var compact: Bool
     let close: () -> Void
-    @State private var dim: CGFloat = 0
     /// Glass after the last row: enough to fill the screen when the queue is short, else room for the bottom fade.
     @State private var tail: CGFloat = 190
     private static let scrim = Color(UIColor(hex: 0x080A0E))
@@ -22,11 +21,11 @@ struct QueueView: View {
                 Wash(colors: accent.colors, glow: app.api?.url(player.current?.artwork?.medium),
                      height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
                     .ignoresSafeArea()
-                Mosaic(artworks: mine.map(\.element.artwork)).frame(width: w, height: w).clipped()
-                    .overlay(Theme.ground.opacity(dim))
-                    .ignoresSafeArea(edges: .top)
                 List {
-                    Color.clear.frame(height: w).listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    // R36Queue / R64QueueScrolled: the mosaic is the page's header and scrolls away with the rows,
+                    // so every row sits over the Wash and its glass reads the same.
+                    Mosaic(artworks: mine.map(\.element.artwork)).frame(width: w, height: w).clipped()
+                        .listRowBackground(Color.clear).listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
                         .accessibilityHidden(true)
                     header.listRowBackground(PanelGlass()).listRowSeparator(.hidden)
                     // The user's queue; autoplayed tracks (R56) live in More like this below.
@@ -56,7 +55,6 @@ struct QueueView: View {
                     if abs(want - tail) > 1 { tail = want }
                 }
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
-                    dim = min(0.85, max(0, y / w))
                     let c = y > w - 91
                     if c != compact { withAnimation(.easeOut(duration: 0.18)) { compact = c } }
                 }

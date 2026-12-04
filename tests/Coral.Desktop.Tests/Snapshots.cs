@@ -77,6 +77,8 @@ public class Snapshots
         shell.SignIn.Password = Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_PASSWORD") ?? "";
         await shell.SignIn.SubmitCommand.ExecuteAsync(null);
         Assert.True(shell.IsSignedIn, shell.SignIn.Message);
+        // The snapshot server has no playback hub: stop trying (SnapPlayOn uses an in-memory one).
+        if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_NO_HUB") is { Length: > 0 }) await shell.PlayOn.Disconnect();
 
         await Settle(shell);
         var home = Assert.IsType<HomePageViewModel>(shell.CurrentPage);
@@ -426,6 +428,15 @@ public class Snapshots
         shell.CurrentPage!.DownloadedOnly = true;
         await Pump(TimeSpan.FromSeconds(1));
         await Settle(shell);
+        // The term's top result (its artist) is on this computer, so force the state, as SnapStates does (the flow
+        // itself is in DownloadTests).
+        var sp = (SearchPageViewModel)shell.CurrentPage!;
+        if (sp.FilteredOut is null)
+        {
+            sp.Top = null;
+            sp.FilteredOut = new FilterEmpty($"Nothing downloaded matches “{sp.Query}”", "Show everything");
+            await Pump(TimeSpan.FromSeconds(0.3));
+        }
         Snap(window, $"{t}-73-search-nothing-downloaded");
         shell.CurrentPage!.DownloadedOnly = false;
         shell.SearchText = "";
@@ -623,6 +634,8 @@ public class Snapshots
         if (frame is null) return;
         frame.Save(Path.Combine(Out, name + ".png"));
         Measure(window, frame, name);
+        // After every frame: a test host killed part way (see the notes) still leaves the report so far.
+        File.WriteAllLines(Path.Combine(Out, "contrast.txt"), _report);
     }
 
     /// <summary>

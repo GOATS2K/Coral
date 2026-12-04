@@ -104,6 +104,12 @@ public class Snapshots
             }
             await Pump(TimeSpan.FromSeconds(1.5));
             Snap(window, $"{t}-02-album-playing");
+            // CORAL_SNAPSHOT_ONLY=play-on: only the dark Play on frames (80–89), for a quick re-render.
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "play-on")
+            {
+                await SnapPlayOn(window, shell, player, firstAlbum, t);
+                return;
+            }
 
             shell.ToggleNowPlayingCommand.Execute(null);
             await Pump(TimeSpan.FromSeconds(1.5));

@@ -97,16 +97,16 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     public string? PlayingGlyph => PlayingOn is { } d ? Glyph(d.Kind) : null;
 
     /// <summary>Nobody else to play on: the menu says how to get one.</summary>
-    public bool NoOtherDevices => !Devices.Any(d => d.Id != ThisDevice && d.CanPlay);
+    public bool NoOtherDevices => !Devices.Any(d => d.Id != ThisDevice && d.CanPlay && d.IsOnline);
 
     /// <summary>Clicking a menu row.</summary>
     [CommunityToolkit.Mvvm.Input.RelayCommand]
-    private Task Pick(DeviceRow row) => row.IsOffline || row.IsActive ? Task.CompletedTask : PlayOn(row.Id);
+    private Task Pick(DeviceRow row) => row.IsActive ? Task.CompletedTask : PlayOn(row.Id);
 
     /// <summary>The player bar's volume: shown here, and on another device only if it has one.</summary>
     public bool ShowsVolume => PlayingOn is not { } d || d.SupportsVolume;
 
-    /// <summary>The device menu: this computer first, then the other devices that can play, by name.</summary>
+    /// <summary>The device menu: this computer, then the active device, then the other online devices by when they last played, newest first. Offline devices aren't listed.</summary>
     public IReadOnlyList<DeviceRow> Rows
     {
         get
@@ -115,15 +115,13 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             var rows = new List<DeviceRow>
             {
                 new(ThisDevice, "This computer", PlaybackDeviceKind.Desktop, IsActive: PlayingOn is null && _player.Current is not null,
-                    IsOffline: false, IsConnecting: Connecting == ThisDevice, SupportsVolume: me?.SupportsVolume ?? true),
+                    IsConnecting: Connecting == ThisDevice, SupportsVolume: me?.SupportsVolume ?? true),
             };
             rows.AddRange(Devices
-                .Where(d => d.Id != ThisDevice && d.CanPlay)
-                // Online first (the active one at the top), then offline; each by when it last played, newest first.
-                .OrderBy(d => d.IsOnline ? 0 : 1)
-                .ThenBy(d => d.Id == PlayingOn?.Id ? 0 : 1)
+                .Where(d => d.Id != ThisDevice && d.CanPlay && d.IsOnline)
+                .OrderBy(d => d.Id == PlayingOn?.Id ? 0 : 1)
                 .ThenByDescending(d => d.LastActiveAt ?? DateTimeOffset.MinValue)
-                .Select(d => new DeviceRow(d.Id, d.Name, d.Kind, IsActive: d.Id == PlayingOn?.Id, IsOffline: !d.IsOnline,
+                .Select(d => new DeviceRow(d.Id, d.Name, d.Kind, IsActive: d.Id == PlayingOn?.Id,
                     IsConnecting: Connecting == d.Id, d.SupportsVolume)));
             return rows;
         }
@@ -623,10 +621,9 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
 }
 
 /// <summary>A row of the Play on menu (44px; the active one with ✓ and, if it has one, a volume slider).</summary>
-public sealed record DeviceRow(Guid Id, string Name, PlaybackDeviceKind Kind, bool IsActive, bool IsOffline, bool IsConnecting, bool SupportsVolume)
+public sealed record DeviceRow(Guid Id, string Name, PlaybackDeviceKind Kind, bool IsActive, bool IsConnecting, bool SupportsVolume)
 {
     public string Glyph => RemoteControl.Glyph(Kind);
     public bool ShowsCheck => IsActive && !IsConnecting;
     public bool ShowsVolume => IsActive && SupportsVolume;
-    public bool IsEnabled => !IsOffline;
 }

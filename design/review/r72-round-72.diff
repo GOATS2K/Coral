@@ -1,0 +1,37 @@
+diff --git a/src/coral-ios/Coral/UI/SearchView.swift b/src/coral-ios/Coral/UI/SearchView.swift
+index 91a3505..ca0317c 100644
+--- a/src/coral-ios/Coral/UI/SearchView.swift
++++ b/src/coral-ios/Coral/UI/SearchView.swift
+@@ -64,7 +64,9 @@ struct SearchView: View {
+             Button("Cancel") { close() }
+                 .font(.body).foregroundStyle(accent.coral).frame(height: 44)
+         }
+-        .padding(.horizontal, 16).padding(.top, -13).padding(.bottom, 8)
++        // R72: the field's top sits 8pt under the safe area on every device (the 44pt row centres the 40pt
++        // field, so 6pt here); Cancel stays centred on it, and the content keeps its gap below.
++        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8)
+     }
+ 
+     // MARK: Content
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index 63204da..03a3a4d 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -282,6 +282,17 @@ final class CoralUITests: XCTestCase {
+         app.swipeUp(); sleep(1); shot("r70-pill")
+     }
+ 
++    /// Round 72: the search field sits 8pt under the safe area.
++    func testRound72() {
++        signIn()
++        let field = app.textFields["Artists, albums, tracks"]
++        for _ in 0..<3 where !field.exists { app.buttons["Search"].firstMatch.tap(); _ = field.waitForExistence(timeout: 3) }
++        if !field.waitForExistence(timeout: 5) { shot("r72-nofield"); XCTFail("no search field") }
++        sleep(1)
++        print("R72-PROBE field \(field.frame) cancel \(app.buttons["Cancel"].firstMatch.frame) window \(app.windows.firstMatch.frame)")
++        shot("r72-search")
++    }
++
+     /// Round 64: no Edit on the Playlists tab; swipe a playlist left for Delete (asks first). The queue scrolled
+     /// shows the compact bar with an inline "Queue".
+     func testRound64() {

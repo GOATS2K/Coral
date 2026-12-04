@@ -282,6 +282,17 @@ final class CoralUITests: XCTestCase {
         app.swipeUp(); sleep(1); shot("r70-pill")
     }
 
+    /// Round 72: the search field sits 8pt under the safe area.
+    func testRound72() {
+        signIn()
+        let field = app.textFields["Artists, albums, tracks"]
+        for _ in 0..<3 where !field.exists { app.buttons["Search"].firstMatch.tap(); _ = field.waitForExistence(timeout: 3) }
+        if !field.waitForExistence(timeout: 5) { shot("r72-nofield"); XCTFail("no search field") }
+        sleep(1)
+        print("R72-PROBE field \(field.frame) cancel \(app.buttons["Cancel"].firstMatch.frame) window \(app.windows.firstMatch.frame)")
+        shot("r72-search")
+    }
+
     /// Round 64: no Edit on the Playlists tab; swipe a playlist left for Delete (asks first). The queue scrolled
     /// shows the compact bar with an inline "Queue".
     func testRound64() {

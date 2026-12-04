@@ -64,7 +64,9 @@ struct SearchView: View {
             Button("Cancel") { close() }
                 .font(.body).foregroundStyle(accent.coral).frame(height: 44)
         }
-        .padding(.horizontal, 16).padding(.top, -13).padding(.bottom, 8)
+        // R72: the field's top sits 8pt under the safe area on every device (the 44pt row centres the 40pt
+        // field, so 6pt here); Cancel stays centred on it, and the content keeps its gap below.
+        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8)
     }
 
     // MARK: Content

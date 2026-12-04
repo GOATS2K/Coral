@@ -1,0 +1,36 @@
+import { getDefaultStore } from 'jotai'
+import { api, get, type SimpleAlbum, type Track } from '../api/client'
+import { albumsAtom } from '../state/atoms'
+
+const store = getDefaultStore()
+
+export async function loadAlbums() {
+  const all = await get(api.GET('/api/albums/all'))
+  store.set(albumsAtom, new Map((all ?? []).map((a) => [a.id, a])))
+}
+
+/** Adds albums we've seen elsewhere (search, pages) so their covers are known. */
+export function rememberAlbums(albums: SimpleAlbum[]) {
+  const map = store.get(albumsAtom)
+  if (albums.every((a) => map.has(a.id))) return
+  const next = new Map(map)
+  for (const a of albums) next.set(a.id, a)
+  store.set(albumsAtom, next)
+}
+
+export function trackArtwork(t: Track, albums: Map<string, SimpleAlbum>) {
+  if ('artworks' in t.album) return t.album.artworks ?? undefined
+  return albums.get(t.album.id)?.artworks ?? undefined
+}
+
+/** Main artists for a track's subtitle ("Lenzman", "LSB, DRS"). */
+export function trackArtists(t: Track) {
+  const main = t.artists.filter((a) => a.role === 'Main')
+  return (main.length ? main : t.artists).map((a) => a.name).join(', ')
+}
+
+/** For loaders: remembers the albums and passes them on. */
+export function remember<T extends SimpleAlbum[] | undefined>(albums: T): T {
+  if (albums) rememberAlbums(albums)
+  return albums
+}

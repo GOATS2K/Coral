@@ -1,0 +1,355 @@
+import Hls from 'hls.js'
+import { getDefaultStore } from 'jotai'
+import { api, get, art, type Track } from '../api/client'
+import { trackArtists, trackArtwork } from '../lib/albums'
+import {
+  albumsAtom, autoplayAtom, bufferingAtom, contextAtom, currentAtom, durationAtom, indexAtom, interludeAtom,
+  moreLikeThisAtom, pausedAtom, playerErrorAtom, positionAtom, queueAtom, repeatAtom, shuffleAtom, volumeAtom,
+  type PlaybackContext, type QueueItem,
+} from '../state/atoms'
+
+/**
+ * The one audio element and everything that drives it. Components read the player atoms and call these functions.
+ *
+ * Streams come from GET /api/stream/tracks/{id} (the agreed delivery API): HLS in fMP4, or MPEG-TS for MP3 sources
+ * (Chrome's MSE rejects MP3 in fMP4), with `codecs` naming what this browser decodes. hls.js plays it where Media
+ * Source Extensions exist; elsewhere (iOS Safari) the browser's own HLS does.
+ */
+
+const store = getDefaultStore()
+const audio = new Audio()
+audio.preload = 'auto'
+let hls: Hls | null = null
+let loadToken = 0
+let logged: string | null = null
+
+const mse = Hls.isSupported()
+const nativeHls = audio.canPlayType('application/vnd.apple.mpegurl') !== ''
+
+/** What this browser decodes inside fMP4 (or TS for MP3). */
+const codecs = (() => {
+  const MS = 'MediaSource' in window ? window.MediaSource : undefined
+  const ok = (t: string) => (MS ? MS.isTypeSupported(t) : audio.canPlayType(t) !== '')
+  const list = ['aac']
+  if (ok('audio/mp4; codecs="flac"') || ok('audio/mp4; codecs="fLaC"')) list.push('flac')
+  if (ok('audio/mp4; codecs="opus"')) list.push('opus')
+  if (ok('audio/mp4; codecs="alac"')) list.push('alac')
+  list.push('mp3')
+  return list.join(',')
+})()
+
+let keyCounter = 0
+export const item = (track: Track): QueueItem => ({ key: `${track.id}:${++keyCounter}`, track })
+
+function shuffled<T>(a: T[]) {
+  const b = [...a]
+  for (let i = b.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [b[i], b[j]] = [b[j], b[i]]
+  }
+  return b
+}
+
+// MARK: commands
+
+/** Replaces the queue and starts it. With shuffle on, the start track leads and the rest is shuffled. */
+export function playTracks(tracks: Track[], start = 0, context: PlaybackContext | null = null, shuffle?: boolean) {
+  if (!tracks.length) return
+  if (shuffle !== undefined) store.set(shuffleAtom, shuffle)
+  let items = tracks.map(item)
+  let index = Math.max(0, Math.min(start, items.length - 1))
+  if (store.get(shuffleAtom)) {
+    const first = shuffle && start === 0 ? items[Math.floor(Math.random() * items.length)] : items[index]
+    items = [first, ...shuffled(items.filter((i) => i !== first))]
+    index = 0
+  }
+  store.set(queueAtom, items)
+  store.set(indexAtom, index)
+  store.set(interludeAtom, null)
+  store.set(contextAtom, context)
+  void load(true)
+}
+
+/** More like this: plays now, never joins the queue. */
+export function playInterlude(track: Track) {
+  store.set(interludeAtom, item(track))
+  void load(true)
+}
+
+export function playIndex(index: number) {
+  store.set(interludeAtom, null)
+  store.set(indexAtom, index)
+  void load(true)
+}
+
+export function toggle() {
+  if (!store.get(currentAtom)) return
+  if (audio.paused) {
+    if (!audio.src && !hls) void load(true)
+    else void audio.play().catch(onPlayError)
+  } else audio.pause()
+}
+
+export function next(auto = false) {
+  const queue = store.get(queueAtom)
+  const index = store.get(indexAtom)
+  if (store.get(interludeAtom)) {
+    store.set(interludeAtom, null)
+    if (index + 1 < queue.length) return playIndex(index + 1)
+  }
+  if (auto && store.get(repeatAtom) === 'one') {
+    audio.currentTime = 0
+    return void audio.play().catch(onPlayError)
+  }
+  if (index + 1 < queue.length) return playIndex(index + 1)
+  if (store.get(repeatAtom) === 'all' && queue.length) return playIndex(0)
+  if (store.get(autoplayAtom)) return continueWithAutoplay()
+  if (auto) {
+    audio.pause()
+    audio.currentTime = 0
+  }
+}
+
+export function previous() {
+  if (audio.currentTime > 3 || store.get(indexAtom) <= 0) {
+    audio.currentTime = 0
+    return
+  }
+  playIndex(store.get(indexAtom) - 1)
+}
+
+export function seek(seconds: number) {
+  audio.currentTime = seconds
+  store.set(positionAtom, seconds)
+}
+
+export function setVolume(v: number) {
+  store.set(volumeAtom, v)
+  audio.volume = v
+}
+
+export function setShuffle(on: boolean) {
+  store.set(shuffleAtom, on)
+  const queue = store.get(queueAtom)
+  const index = store.get(indexAtom)
+  if (on && index >= 0) {
+    store.set(queueAtom, [...queue.slice(0, index + 1), ...shuffled(queue.slice(index + 1))])
+  }
+}
+
+export function cycleRepeat() {
+  const r = store.get(repeatAtom)
+  store.set(repeatAtom, r === 'off' ? 'all' : r === 'all' ? 'one' : 'off')
+}
+
+/** Removes a queue entry; removing the playing one moves on to the next. */
+export function removeFromQueue(key: string) {
+  const queue = store.get(queueAtom)
+  const at = queue.findIndex((i) => i.key === key)
+  if (at < 0) return
+  const index = store.get(indexAtom)
+  store.set(queueAtom, queue.filter((i) => i.key !== key))
+  if (at < index) store.set(indexAtom, index - 1)
+  else if (at === index && !store.get(interludeAtom)) {
+    if (at < queue.length - 1) void load(!audio.paused)
+    else {
+      store.set(indexAtom, at - 1)
+      stop()
+    }
+  }
+}
+
+/** Moves a queue entry from one position to another, keeping the playing entry playing. */
+export function moveInQueue(from: number, to: number) {
+  const queue = [...store.get(queueAtom)]
+  const playing = queue[store.get(indexAtom)]
+  const [moved] = queue.splice(from, 1)
+  queue.splice(to, 0, moved)
+  store.set(queueAtom, queue)
+  store.set(indexAtom, queue.indexOf(playing))
+}
+
+/** Clear: everything but what's playing. */
+export function clearQueue() {
+  const current = store.get(queueAtom)[store.get(indexAtom)]
+  store.set(queueAtom, current ? [current] : [])
+  store.set(indexAtom, current ? 0 : -1)
+}
+
+export function addToQueue(tracks: Track[], playNext = false) {
+  const queue = store.get(queueAtom)
+  const index = store.get(indexAtom)
+  const items = tracks.map(item)
+  if (!queue.length) return playTracks(tracks)
+  store.set(queueAtom, playNext ? [...queue.slice(0, index + 1), ...items, ...queue.slice(index + 1)] : [...queue, ...items])
+}
+
+function stop() {
+  audio.pause()
+  detach()
+  store.set(pausedAtom, true)
+}
+
+// MARK: loading
+
+function detach() {
+  hls?.destroy()
+  hls = null
+  audio.removeAttribute('src')
+  audio.load()
+}
+
+async function streamLink(track: Track) {
+  const mp3 = track.format.codec?.toLowerCase() === 'mp3'
+  const res = await get(api.GET('/api/stream/tracks/{trackId}', {
+    params: { path: { trackId: track.id }, query: { delivery: mp3 && mse ? 'hls:ts' : 'hls:fmp4', codecs } },
+  }))
+  // The server builds links from the host it was reached on; keep them on this origin (the /api proxy).
+  const u = new URL(res.link, location.href)
+  return u.pathname + u.search
+}
+
+async function load(autoplay: boolean) {
+  const current = store.get(currentAtom)
+  const token = ++loadToken
+  detach()
+  store.set(positionAtom, 0)
+  store.set(durationAtom, current?.track.durationInSeconds ?? 0)
+  store.set(playerErrorAtom, null)
+  if (!current) return stop()
+  store.set(bufferingAtom, true)
+  updateMediaSession()
+  void loadMoreLikeThis(current.track)
+  let src: string
+  try {
+    src = await streamLink(current.track)
+  } catch (e) {
+    if (token !== loadToken) return
+    store.set(bufferingAtom, false)
+    store.set(playerErrorAtom, e instanceof Error ? e.message : 'This track can’t be played.')
+    console.warn('[player] no stream for', current.track.id, e)
+    return
+  }
+  if (token !== loadToken) return
+  console.info('[player] loading', current.track.title, src)
+  if (mse) {
+    // The server's playlists are EVENT playlists that grow while it remuxes or encodes. hls.js treats them as live
+    // and would start at the live edge and chase it; Coral wants on-demand playback from the start.
+    hls = new Hls({
+      enableWorker: true, lowLatencyMode: false, maxBufferLength: 60, startPosition: 0,
+      liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 1e9,
+    })
+    hls.on(Hls.Events.ERROR, (_e, data) => {
+      if (!data.fatal) return
+      console.warn('[player] hls fatal error', data.type, data.details)
+      if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls?.startLoad()
+      else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls?.recoverMediaError()
+      else store.set(playerErrorAtom, 'This track can’t be played.')
+    })
+    hls.loadSource(src)
+    hls.attachMedia(audio)
+  } else if (nativeHls) {
+    audio.src = src
+  } else {
+    store.set(playerErrorAtom, 'This browser can’t play streams.')
+    return
+  }
+  audio.volume = store.get(volumeAtom)
+  if (autoplay) void audio.play().catch(onPlayError)
+}
+
+function onPlayError(e: unknown) {
+  // Autoplay policies reject play() until the user has interacted; just show paused.
+  console.info('[player] play() rejected', e)
+  store.set(pausedAtom, true)
+  store.set(bufferingAtom, false)
+}
+
+async function loadMoreLikeThis(track: Track) {
+  store.set(moreLikeThisAtom, [])
+  try {
+    const recs = await get(api.GET('/api/tracks/{trackId}/recommendations', { params: { path: { trackId: track.id } } }))
+    if (store.get(currentAtom)?.track.id === track.id) store.set(moreLikeThisAtom, (recs ?? []).filter((t) => t.id !== track.id))
+  } catch (e) {
+    console.info('[player] no recommendations', e)
+  }
+}
+
+/** ∞: when the queue runs out, More like this carries on (appended to the queue so Previous works). */
+function continueWithAutoplay() {
+  let recs = store.get(moreLikeThisAtom)
+  const queued = new Set(store.get(queueAtom).map((i) => i.track.id))
+  recs = recs.filter((t) => !queued.has(t.id)).slice(0, 10)
+  if (!recs.length) return stop()
+  const queue = store.get(queueAtom)
+  store.set(queueAtom, [...queue, ...recs.map(item)])
+  playIndex(queue.length)
+}
+
+function logPlay(track: Track) {
+  if (logged === track.id) return
+  logged = track.id
+  const ctx = store.get(contextAtom)
+  void api.POST('/api/history/plays', {
+    body: { trackId: track.id, playlistId: ctx?.kind === 'playlist' ? ctx.id : undefined },
+  }).catch((e: unknown) => console.info('[player] logPlay failed', e))
+}
+
+// MARK: element events
+
+audio.addEventListener('playing', () => {
+  store.set(pausedAtom, false)
+  store.set(bufferingAtom, false)
+})
+audio.addEventListener('play', () => store.set(pausedAtom, false))
+audio.addEventListener('pause', () => store.set(pausedAtom, true))
+audio.addEventListener('waiting', () => store.set(bufferingAtom, true))
+audio.addEventListener('timeupdate', () => {
+  store.set(positionAtom, audio.currentTime)
+  const cur = store.get(currentAtom)
+  // A play counts after 30 s or half the track, whichever comes first.
+  if (cur && audio.currentTime >= Math.min(30, cur.track.durationInSeconds / 2)) logPlay(cur.track)
+})
+// The length comes from the track: a growing playlist reports only what's been made so far.
+audio.addEventListener('ended', () => {
+  logged = null
+  next(true)
+})
+audio.addEventListener('error', () => {
+  if (!audio.getAttribute('src') && !hls) return
+  console.warn('[player] media error', audio.error)
+  store.set(playerErrorAtom, 'This track can’t be played.')
+  store.set(bufferingAtom, false)
+})
+audio.volume = store.get(volumeAtom)
+
+// MARK: media keys and the OS media controls
+
+function updateMediaSession() {
+  if (!('mediaSession' in navigator)) return
+  const cur = store.get(currentAtom)
+  if (!cur) {
+    navigator.mediaSession.metadata = null
+    return
+  }
+  const artwork = trackArtwork(cur.track, store.get(albumsAtom))
+  const src = art(artwork, 'medium')
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: cur.track.title,
+    artist: trackArtists(cur.track),
+    album: cur.track.album.name,
+    artwork: src ? [{ src: new URL(src, location.href).href }] : [],
+  })
+}
+
+if ('mediaSession' in navigator) {
+  const ms = navigator.mediaSession
+  ms.setActionHandler('play', () => toggle())
+  ms.setActionHandler('pause', () => toggle())
+  ms.setActionHandler('nexttrack', () => next())
+  ms.setActionHandler('previoustrack', () => previous())
+  ms.setActionHandler('seekto', (d) => d.seekTime !== undefined && seek(d.seekTime))
+}
+
+// Development: lets automated checks read the element's state.
+if (import.meta.env.DEV) Object.assign(window, { __coral: { audio, hls: () => hls } })

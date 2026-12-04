@@ -1,0 +1,90 @@
+import { useAtomValue } from 'jotai'
+import { Link, useParams } from 'react-router'
+import { api, art, get, type Album as AlbumDto } from '../api/client'
+import { remember, rememberAlbums } from '../lib/albums'
+import { plural, totalLength } from '../lib/format'
+import { useCoverStyle, useLoad } from '../lib/hooks'
+import * as engine from '../player/engine'
+import { contextAtom, currentAtom, pausedAtom } from '../state/atoms'
+import { AlbumCard, Section } from '../ui/Cards'
+import { Cover } from '../ui/Cover'
+import { HeroButtons } from '../ui/Hero'
+import { Page } from '../ui/Shell'
+import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
+
+/** The details line starts with the genre when more than half the tracks share it (iOS R73). */
+function details(a: AlbumDto) {
+  const counts = new Map<string, number>()
+  for (const t of a.tracks) if (t.genre) counts.set(t.genre.name, (counts.get(t.genre.name) ?? 0) + 1)
+  const top = [...counts].sort((x, y) => y[1] - x[1])[0]
+  const genre = top && top[1] > a.tracks.length / 2 ? top[0] : null
+  const length = a.tracks.reduce((s, t) => s + t.durationInSeconds, 0)
+  return [genre, a.releaseYear || null, plural(a.tracks.length, 'track'), totalLength(length)].filter(Boolean).join(' · ')
+}
+
+export function Album() {
+  const { id = '' } = useParams()
+  const album = useLoad(async () => {
+    const a = await get(api.GET('/api/albums/{albumId}', { params: { path: { albumId: id } } }))
+    rememberAlbums([a])
+    return a
+  }, [id])
+  const similar = useLoad(async () => {
+    const recs = await get(api.GET('/api/albums/{albumId}/recommendations', { params: { path: { albumId: id } } }))
+    return remember((recs ?? []).map((r) => r.album))
+  }, [id])
+  const a = album.data?.id === id ? album.data : undefined
+  const mainArtist = a?.artists[0]
+  const artist = useLoad(async () => mainArtist ? get(api.GET('/api/artists/{artistId}', { params: { path: { artistId: mainArtist.id } } })) : undefined, [mainArtist?.id])
+  const style = useCoverStyle(art(a?.artworks, 'small'))
+  const current = useAtomValue(currentAtom)
+  const context = useAtomValue(contextAtom)
+  const paused = useAtomValue(pausedAtom)
+
+  if (!a) return <Page title="Album" wash="plain">{album.error && <p className="status">{album.error}</p>}</Page>
+
+  const tracks = [...a.tracks].sort((x, y) => x.discNumber - y.discNumber || x.trackNumber - y.trackNumber)
+  const compilation = a.type === 'Compilation' || a.artists.length > 3
+  const playingHere = context?.kind === 'album' && context.id === a.id
+  // "More by <artist>" (iOS R71): at most 4 other releases.
+  const more = (artist.data?.releases ?? []).filter((r) => r.id !== a.id).slice(0, 4)
+  const isPlaying = (trackId: string) => current?.track.id === trackId && (playingHere || current.track.album.id === a.id)
+
+  return (
+    <Page title={a.name} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(a.artworks, 'small')} style={style}>
+      <div className="hero">
+        <Cover artwork={a.artworks} alt={`Cover of ${a.name}`} className="art" />
+        <div className="meta">
+          <h1>{a.name}</h1>
+          {compilation ? <span className="by">Various artists</span> : (
+            <span className="by">{a.artists.map((ar, i) => <span key={ar.id}>{i > 0 && ', '}<Link to={`/artists/${ar.id}`}>{ar.name}</Link></span>)}</span>
+          )}
+          <span className="details num">{details(a)}</span>
+          <HeroButtons
+            playing={playingHere && !paused}
+            onPlay={() => playingHere ? engine.toggle() : engine.playTracks(tracks, 0, { kind: 'album', id: a.id }, false)}
+            onShuffle={() => engine.playTracks(tracks, 0, { kind: 'album', id: a.id }, true)}
+            favourite={{ kind: 'album', id: a.id, initial: a.favorited }}
+          />
+        </div>
+      </div>
+      <div role="list" className="tracks">
+        {tracks.map((t, i) => (
+          <TrackRow key={t.id} track={t} number={t.trackNumber || i + 1} playing={isPlaying(t.id)}
+            subtitle={compilation || t.artists.some((x) => x.role === 'Main' && !a.artists.some((y) => y.id === x.id)) ? <TrackSubtitle track={t} /> : undefined}
+            onPlay={() => engine.playTracks(tracks, i, { kind: 'album', id: a.id })} />
+        ))}
+      </div>
+      {!!similar.data?.length && (
+        <Section title="Sonically similar">
+          <div className="cards one-row">{similar.data.map((s) => <AlbumCard key={s.id} album={s} />)}</div>
+        </Section>
+      )}
+      {!compilation && mainArtist && more.length > 0 && (
+        <Section title={`More by ${mainArtist.name}`}>
+          <div className="cards one-row">{more.map((s) => <AlbumCard key={s.id} album={s} subtitle="type" />)}</div>
+        </Section>
+      )}
+    </Page>
+  )
+}

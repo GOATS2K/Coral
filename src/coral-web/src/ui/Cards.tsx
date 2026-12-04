@@ -1,0 +1,39 @@
+import { Link } from 'react-router'
+import type { PlaylistSummary, SimpleAlbum } from '../api/client'
+import { albumType, artistLine, plural } from '../lib/format'
+import { Cover, Mosaic } from './Cover'
+
+export function AlbumCard({ album, subtitle = 'artist' }: { album: SimpleAlbum; subtitle?: 'artist' | 'type' }) {
+  const sub = subtitle === 'type'
+    ? [albumType(album.type), album.releaseYear || null].filter(Boolean).join(' · ')
+    : artistLine(album.artists, album.type)
+  return (
+    <Link to={`/albums/${album.id}`} className="card">
+      <Cover artwork={album.artworks} alt={`Cover of ${album.name}`} />
+      <b className="ell">{album.name}</b>
+      <i className="ell sub">{sub}</i>
+    </Link>
+  )
+}
+
+export function PlaylistCard({ playlist }: { playlist: PlaylistSummary }) {
+  return (
+    <Link to={`/playlists/${playlist.id}`} className="card">
+      <Mosaic artworks={playlist.artworks} />
+      <b className="ell">{playlist.name}</b>
+      <i className="ell sub">{plural(playlist.trackCount, 'track')}</i>
+    </Link>
+  )
+}
+
+export function Section({ title, more, children }: { title: string; more?: { to: string; label?: string }; children: React.ReactNode }) {
+  return (
+    <section className="section">
+      <div className="h2">
+        <h2>{title}</h2>
+        {more && <Link to={more.to}>{more.label ?? 'See all'}</Link>}
+      </div>
+      {children}
+    </section>
+  )
+}

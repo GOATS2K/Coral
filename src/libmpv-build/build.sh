@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Builds Coral's audio-only libmpv: FFmpeg with only the decoders, demuxers and protocols Coral plays, and libmpv on
 # top, all linked statically into the one library Coral.Desktop loads (LibMpv.Candidates). See README.md.
-#   build.sh win-x64                  in the container from the Dockerfile, cross-compiled with MinGW-w64
+#   build.sh win-x64                  in the Dockerfile.windows container, cross-compiled with MinGW-w64
+#   build.sh linux-x64 | linux-arm64  in the Dockerfile.linux container, on a machine of that architecture
 #   build.sh osx-arm64 | osx-x64      on a Mac with Xcode, meson, ninja, pkg-config (and nasm for osx-x64)
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/versions.sh"
 
-rid=${1:?Usage: build.sh win-x64 | osx-arm64 | osx-x64}
+rid=${1:?Usage: build.sh win-x64 | linux-x64 | linux-arm64 | osx-arm64 | osx-x64}
 work=${WORK:-$here/work}
 src=$work/src
 prefix=$work/prefix-$rid
@@ -22,7 +23,8 @@ macos_min=${MACOS_MIN:-13.0}
 decoders=aac,alac,flac,mp1float,mp2float,mp3float,opus,vorbis,pcm_s8,pcm_u8,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_s32be,pcm_f32le,pcm_f32be,pcm_f64le,pcm_f64be,pcm_alaw,pcm_mulaw
 demuxers=aac,aiff,flac,hls,mov,mp3,ogg,wav
 parsers=aac,flac,mpegaudio,opus,vorbis
-protocols=file,http,https,tcp,tls
+# udp: FFmpeg's TLS code calls its helpers for DTLS even when only TLS is built.
+protocols=file,http,https,tcp,tls,udp
 filters=aformat,anull,aresample
 
 # Per platform: the compilers, FFmpeg's target, threads and TLS, mpv's audio output, and how the library links.
@@ -67,8 +69,34 @@ strip = 'strip'"
         mpv_platform=(-Dcoreaudio=enabled)
         mpv_link="-Wl,-dead_strip -lc++"
         ;;
+    linux-x64 | linux-arm64)
+        arch=$([ "$rid" = linux-arm64 ] && echo aarch64 || echo x86_64)
+        if [ "$(uname -m)" != "$arch" ]; then
+            echo "$rid builds natively: run it on an $arch machine (this is $(uname -m))." >&2
+            exit 1
+        fi
+        cc=gcc
+        cxx=g++
+        library=libmpv.so.2
+        cross_binaries="c = 'gcc'
+cpp = 'g++'
+ar = 'ar'
+strip = 'strip'"
+        cross_system=linux
+        platform_flags=""
+        # Linux has no TLS of its own, so mbedTLS is linked in. FFmpeg counts it as LGPLv3-compatible only, hence
+        # --enable-version3: the Linux library is LGPLv3, the others LGPLv2.1+. --enable-pic because the static
+        # libraries end up in a shared one.
+        ffmpeg_platform=(--target-os=linux --enable-pthreads --enable-pic --enable-mbedtls --enable-version3)
+        # PulseAudio also covers PipeWire desktops (pipewire-pulse); 22.04's PipeWire is older than mpv supports.
+        mpv_platform=(-Dalsa=enabled -Dpulse=enabled)
+        # The C++ runtime and libgcc are linked in so the library doesn't depend on the system's libstdc++
+        # version; --exclude-libs keeps the bundled libraries' symbols out of its exports. -z defs makes an
+        # unresolved symbol a link error rather than a library that fails to load.
+        mpv_link="-Wl,-z,defs -Wl,--gc-sections -Wl,--exclude-libs,ALL -static-libgcc -Wl,-Bstatic -lstdc++ -Wl,-Bdynamic"
+        ;;
     *)
-        echo "Unsupported RID '$rid': win-x64, osx-arm64 or osx-x64." >&2
+        echo "Unsupported RID '$rid': win-x64, linux-x64, linux-arm64, osx-arm64 or osx-x64." >&2
         exit 1
         ;;
 esac
@@ -83,6 +111,10 @@ meson_list() {
 mkdir -p "$src" "$out"
 export PKG_CONFIG_LIBDIR=$prefix/lib/pkgconfig
 unset PKG_CONFIG_PATH
+if [ "$cross_system" = linux ]; then
+    # The system's ALSA and PulseAudio, after the libraries built here.
+    PKG_CONFIG_LIBDIR+=":/usr/lib/$(gcc -dumpmachine)/pkgconfig:/usr/share/pkgconfig"
+fi
 
 # Everything but mpv itself is a static library, optimised for size; nothing here is hot enough to need -O2.
 # needs_exe_wrapper is false because the build machine can run what it builds (Rosetta for osx-x64 on arm64).
@@ -138,7 +170,8 @@ build_ffmpeg() {
     rm -rf "$build"
     mkdir -p "$build"
     (cd "$build" && "$src/ffmpeg/configure" \
-        --prefix="$prefix" --arch="$arch" --enable-cross-compile --cc="$cc" --cxx="$cxx" --pkg-config=pkg-config \
+        --prefix="$prefix" --arch="$arch" --enable-cross-compile --cc="$cc" --cxx="$cxx" \
+        --pkg-config=pkg-config --pkg-config-flags=--static \
         "${ffmpeg_platform[@]}" \
         --enable-static --disable-shared --disable-programs --disable-doc --disable-debug --enable-small \
         --disable-autodetect --disable-everything --disable-avdevice \
@@ -153,16 +186,54 @@ build_ffmpeg() {
     echo "::endgroup::"
 }
 
+build_mbedtls() {
+    [ -f "$prefix/lib/pkgconfig/mbedtls.pc" ] && return 0
+    echo "::group::mbedtls"
+    local build=$src/mbedtls/build-$rid
+    rm -rf "$build"
+    cmake -S "$src/mbedtls" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel \
+        -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+        -DCMAKE_C_FLAGS="-ffunction-sections -fdata-sections" \
+        -DENABLE_PROGRAMS=OFF -DENABLE_TESTING=OFF -DMBEDTLS_FATAL_WARNINGS=OFF \
+        -DUSE_STATIC_MBEDTLS_LIBRARY=ON -DUSE_SHARED_MBEDTLS_LIBRARY=OFF
+    cmake --build "$build"
+    cmake --install "$build"
+    echo "::endgroup::"
+}
+
+# Makes each .pc file built here list its private dependencies as public ones. On Linux, mpv can't ask pkg-config
+# for static linking: that would also pull in the private libraries of the system's PulseAudio, which only exist
+# as shared ones. With this, the libraries built here still bring their whole static closure along.
+flatten_pkgconfig() {
+    local pc
+    for pc in "$prefix"/lib/pkgconfig/*.pc; do
+        awk '
+            /^Requires:/         { sub(/^Requires:/, "");         req = req " " $0; next }
+            /^Requires\.private:/ { sub(/^Requires\.private:/, ""); reqp = reqp " " $0; next }
+            /^Libs:/             { sub(/^Libs:/, "");             libs = libs " " $0; next }
+            /^Libs\.private:/     { sub(/^Libs\.private:/, "");     libsp = libsp " " $0; next }
+            { print }
+            END { print "Requires:" req " " reqp; print "Libs:" libs " " libsp }
+        ' "$pc" | sed 's/,/ /g' >"$pc.flat"
+        mv "$pc.flat" "$pc"
+    done
+}
+
 build_mpv() {
     echo "::group::mpv"
     local build=$src/mpv/build-$rid
     rm -rf "$build"
+    local prefer_static=true
+    if [ "$cross_system" = linux ]; then
+        flatten_pkgconfig
+        prefer_static=false
+    fi
     # Every optional feature off, then only what an audio-only libmpv needs. LGPL (gpl=false), so the library can
     # ship with Coral as long as it stays a separate, replaceable file.
     meson setup "$build" "$src/mpv" --cross-file "$cross" --prefix "$prefix" --libdir lib \
         -Ddefault_library=shared -Dauto_features=disabled \
         -Dgpl=false -Dlibmpv=true -Dcplayer=false -Dbuild-date=false -Dtests=false \
-        -Dlua=disabled -Dgl=disabled "${mpv_platform[@]}" \
+        -Dlua=disabled -Dgl=disabled "${mpv_platform[@]}" -Dprefer_static="$prefer_static" \
         -Dc_link_args="$platform_flags $mpv_link"
     meson compile -C "$build"
     echo "::endgroup::"
@@ -199,17 +270,38 @@ package_macos() {
     fi
 }
 
+package_linux() {
+    strip --strip-unneeded -o "$out/$library" "$(readlink -f "$src/mpv/build-$rid/$library")"
+    local needed
+    needed=$(readelf -d "$out/$library" | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p')
+    echo "Needs:" $needed
+    echo "Newest glibc symbol: $(objdump -T "$out/$library" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)"
+    # glibc, ALSA and PulseAudio, which every desktop has; not libstdc++ or libgcc_s, which are linked in.
+    local foreign
+    foreign=$(grep -vE '^(libc|libm|libdl|libpthread|librt)\.so\.[0-9]+$|^ld-linux.*\.so\.[0-9]+$|^libasound\.so\.2$|^libpulse\.so\.0$' <<<"$needed" || true)
+    if [ -n "$foreign" ]; then
+        echo "$library needs libraries a desktop may not have: $foreign" >&2
+        exit 1
+    fi
+}
+
 package() {
     rm -rf "$out"
     mkdir -p "$out/licenses"
     case "$rid" in
         win-*) package_windows ;;
         osx-*) package_macos ;;
+        linux-*) package_linux ;;
     esac
 
     cp "$src/mpv/LICENSE.LGPL" "$out/licenses/mpv-LGPL.txt"
     cp "$src/mpv/Copyright" "$out/licenses/mpv-Copyright.txt"
-    cp "$src/ffmpeg/COPYING.LGPLv2.1" "$out/licenses/ffmpeg-LGPL.txt"
+    if [ "$cross_system" = linux ]; then
+        cp "$src/ffmpeg/COPYING.LGPLv3" "$out/licenses/ffmpeg-LGPLv3.txt"
+        cp "$src/mbedtls/LICENSE" "$out/licenses/mbedtls.txt"
+    else
+        cp "$src/ffmpeg/COPYING.LGPLv2.1" "$out/licenses/ffmpeg-LGPL.txt"
+    fi
     cp "$src/libplacebo/LICENSE" "$out/licenses/libplacebo.txt"
     cp "$src/libass/COPYING" "$out/licenses/libass.txt"
     cp "$src/freetype/LICENSE.TXT" "$out/licenses/freetype.txt"
@@ -219,7 +311,8 @@ package() {
 
     {
         echo "Coral audio-only libmpv for $rid, built $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-        for dir in mpv ffmpeg libplacebo libass freetype fribidi harfbuzz; do
+        for dir in mpv ffmpeg libplacebo libass freetype fribidi harfbuzz mbedtls; do
+            [ "$dir" = mbedtls ] && [ "$cross_system" != linux ] && continue
             printf '%-11s %s %s\n' "$dir" "$(git -C "$src/$dir" describe --tags --always)" "$(git -C "$src/$dir" rev-parse HEAD)"
         done
         echo "decoders:  $decoders"
@@ -239,6 +332,10 @@ fetch libass "$LIBASS_REPO" "$LIBASS_TAG"
 fetch freetype "$FREETYPE_REPO" "$FREETYPE_TAG"
 fetch fribidi "$FRIBIDI_REPO" "$FRIBIDI_TAG"
 fetch harfbuzz "$HARFBUZZ_REPO" "$HARFBUZZ_TAG"
+if [ "$cross_system" = linux ]; then
+    fetch mbedtls "$MBEDTLS_REPO" "$MBEDTLS_TAG"
+    build_mbedtls
+fi
 
 build_ffmpeg
 # libplacebo: only the CPU-side code mpv links against; no GPU APIs, shader compilers or colour management.

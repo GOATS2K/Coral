@@ -76,6 +76,8 @@ export function Rail() {
 
 /** Narrow: the iOS floating tab bar, the search circle and the mini player pill. */
 export function NarrowChrome() {
+  // Now playing is a full page at narrow widths: no tab bar, mini player or fade over it.
+  if (useLocation().pathname === '/now-playing') return null
   return (
     <>
       <div className="fade-bottom" aria-hidden="true" />

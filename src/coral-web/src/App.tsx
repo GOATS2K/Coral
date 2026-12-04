@@ -8,6 +8,7 @@ import { Album } from './pages/Album'
 import { Artist } from './pages/Artist'
 import { SignIn, Setup } from './pages/Auth'
 import { Home } from './pages/Home'
+import { NowPlayingPage } from './pages/NowPlaying'
 import { Albums, Artists, Discography, Favourites, Playlist, Recent, Tracks } from './pages/Library'
 import { Playlists } from './pages/Playlists'
 import { Queue } from './pages/Queue'
@@ -67,7 +68,7 @@ function Shell() {
             <Route path="/recent" element={<Recent />} />
             <Route path="/tracks" element={<Tracks />} />
             <Route path="/settings" element={<Pending title="Settings" />} />
-            <Route path="/now-playing" element={<Pending title="Now playing" />} />
+            <Route path="/now-playing" element={<NowPlayingPage />} />
             <Route path="*" element={<Pending title="Not found" />} />
           </Routes>
         </div>

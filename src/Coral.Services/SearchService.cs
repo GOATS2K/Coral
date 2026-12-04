@@ -60,6 +60,30 @@ namespace Coral.Services
 
         private record CandidateList(SearchResultKind Kind, List<NamedCandidate> Names);
 
+        /// <summary>
+        /// Tracks by an artist the query names come first, then tracks featuring or remixed by one, then the rest
+        /// (matched on the title, album and so on), each group keeping its bm25 order. Searching "halogenix" lists
+        /// Halogenix's own tracks before other artists' "(feat. Halogenix)".
+        /// </summary>
+        private async Task<List<RankedTrack>> ArtistMatchesFirst(List<RankedTrack> tracks, List<Guid> matchedArtistIds)
+        {
+            if (matchedArtistIds.Count == 0 || tracks.Count == 0)
+            {
+                return tracks;
+            }
+
+            var credits = await _context.Set<TrackArtist>()
+                .Where(l => matchedArtistIds.Contains(l.ArtistWithRole.ArtistId))
+                .Select(l => new { l.TracksId, l.ArtistWithRole.Role })
+                .ToListAsync();
+            var mainCredit = credits.Where(c => c.Role == ArtistRole.Main).Select(c => c.TracksId).ToHashSet();
+            var otherCredit = credits.Select(c => c.TracksId).ToHashSet();
+
+            return tracks
+                .OrderBy(t => mainCredit.Contains(t.Id) ? 0 : otherCredit.Contains(t.Id) ? 1 : 2)
+                .ToList();
+        }
+
         public async Task<PaginatedCustomData<SearchResult>> Search(
             string query, int offset = 0, int limit = 100, SearchType type = SearchType.All)
         {
@@ -85,7 +109,7 @@ namespace Coral.Services
                 + "JOIN ArtistsWithRoles awr ON awr.Id = x.ArtistsId "
                 + "WHERE TrackSearch MATCH {0} ORDER BY bm25(TrackSearch)", ftsQuery);
 
-            rankedTracks = rankedTracks.DistinctBy(t => t.Id).ToList();
+            rankedTracks = await ArtistMatchesFirst(rankedTracks.DistinctBy(t => t.Id).ToList(), directArtistIds);
             var trackIds = rankedTracks.Select(t => t.Id).ToList();
             var albumIds = directAlbumIds.Concat(rankedTracks.Select(t => t.AlbumId)).Distinct().ToList();
             var artistIds = directArtistIds.Concat(trackArtistIds).Distinct().ToList();

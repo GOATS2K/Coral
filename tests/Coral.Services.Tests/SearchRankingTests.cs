@@ -205,4 +205,27 @@ public class SearchRankingTests(DatabaseFixture fixture) : TransactionTestBase(f
         Assert.Equal(0, last.AvailableRecords);
         Assert.Empty(first.Data.Albums.Select(a => a.Id).Intersect(last.Data.Albums.Select(a => a.Id)));
     }
+
+    [Fact]
+    public async Task Search_TracksByTheArtist_RankAboveTitleMatches()
+    {
+        var halogenyx = AddArtist("Halogenyx");
+        var other = AddArtist("Somebody");
+        var ownAlbum = AddAlbum("A Rather Long Album Name With Many Words", halogenyx);
+        var otherAlbum = AddAlbum("Other", other);
+        // Long texts: on bm25 alone these would rank below the short "(feat. Halogenyx)" title
+        var tekina = AddTrack("Tekina Extended Version Of The Original Long Title", ownAlbum, halogenyx);
+        var onlyEver = AddTrack("Only Ever Kind Extended Version Of The Original Title", ownAlbum, halogenyx);
+        var featured = AddTrack("Short (feat. Halogenyx)", otherAlbum, other);
+        featured.Artists.Add(new ArtistWithRole { Artist = halogenyx, Role = ArtistRole.Guest });
+        var titleOnly = AddTrack("Halogenyx", otherAlbum, other);
+        await Save();
+
+        var result = await SearchService.Search("halogenyx", 0, 50, SearchType.Tracks);
+        var ids = result.Data.Tracks.Select(t => t.Id).ToList();
+
+        Assert.Equal(new[] { tekina.Id, onlyEver.Id }.Order(), ids.Take(2).Order());
+        Assert.Equal(featured.Id, ids[2]);
+        Assert.Equal(titleOnly.Id, ids[3]);
+    }
 }

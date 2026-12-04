@@ -29,7 +29,7 @@ export function problemToast(d: D & { id?: string }, p: PlaybackProblem, title?:
   lastProblem = { device: p.deviceId, at: now }
   if (again) return showToast({ icon: icon(d), text: `Some tracks couldn’t play on ${nameOf(d)}` })
   // One track (b8ba102): the same copy for every reason.
-  showToast({ icon: icon(d), text: `“${title ?? 'A track'}” couldn’t play on ${nameOf(d)}`, detail: 'Skipped to the next track.' })
+  showToast({ icon: icon(d), title: title ?? 'A track', text: `couldn’t play on ${nameOf(d).replace(/ /g, '\u00a0')}`, detail: 'Skipped to the next track.' })
 }
 
 /** The playing device went offline: stays until Play here or until anything plays. */

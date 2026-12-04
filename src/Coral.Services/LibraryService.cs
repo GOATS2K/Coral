@@ -15,6 +15,8 @@ namespace Coral.Services
     public interface ILibraryService
     {
         public Task<TrackStream> GetStreamForTrack(Guid trackId);
+        /// <summary>The tracks with these ids that exist, by id.</summary>
+        public Task<Dictionary<Guid, SimpleTrackDto>> GetTracksById(IEnumerable<Guid> trackIds);
         public Task<Track?> GetTrack(Guid trackId);
         public Task<TrackDto?> GetTrackDto(Guid trackId);
         public IAsyncEnumerable<TrackDto> GetTracks();
@@ -193,6 +195,21 @@ namespace Coral.Services
             var album = await _context.Albums
                 .FirstOrDefaultAsync(a => a.Id == albumId);
             return album?.CoverFilePath;
+        }
+
+        public async Task<Dictionary<Guid, SimpleTrackDto>> GetTracksById(IEnumerable<Guid> trackIds)
+        {
+            var ids = trackIds.Distinct().ToList();
+            var tracks = new List<SimpleTrackDto>();
+            foreach (var chunk in ids.Chunk(500))
+            {
+                tracks.AddRange(await _context.Tracks
+                    .Where(t => chunk.Contains(t.Id))
+                    .ProjectTo<SimpleTrackDto>(_mapper.ConfigurationProvider)
+                    .ToListAsync());
+            }
+            await _favoritedMappingHelper.MapFavoritedToTracks(tracks);
+            return tracks.ToDictionary(t => t.Id);
         }
 
         public async Task<AlbumDto?> GetAlbum(Guid albumId)

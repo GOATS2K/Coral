@@ -18,7 +18,10 @@ public enum OperatingSystem
 
 public class Device : BaseTable
 {
+    /// <summary>The name the client signs in with: the system default ("iPhone 17 Pro", the computer's name).</summary>
     public string Name { get; set; } = null!;
+    /// <summary>The user's own name for the device; sign-ins don't overwrite it. Shown instead of Name.</summary>
+    public string? CustomName { get; set; }
     public DeviceType Type { get; set; }
     public OperatingSystem OS { get; set; }
     public DateTime LastSeenAt { get; set; }

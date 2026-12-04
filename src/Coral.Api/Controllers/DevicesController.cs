@@ -2,6 +2,7 @@ using Coral.Dto;
 using System.Security.Claims;
 using Coral.Dto.Auth;
 using Coral.Services;
+using Coral.Api.RemoteControl;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -13,10 +14,12 @@ namespace Coral.Api.Controllers;
 public class DevicesController : ControllerBase
 {
     private readonly IDeviceService _deviceService;
+    private readonly PlaybackCoordinator _playback;
 
-    public DevicesController(IDeviceService deviceService)
+    public DevicesController(IDeviceService deviceService, PlaybackCoordinator playback)
     {
         _deviceService = deviceService;
+        _playback = playback;
     }
 
     [HttpGet]
@@ -39,6 +42,37 @@ public class DevicesController : ControllerBase
         return Ok(devices);
     }
 
+    [HttpPatch("{id}")]
+    [EndpointSummary("Renames one of the current user's devices.")]
+    [EndpointDescription("The name shows in Sessions and in Play on. Sign-ins no longer overwrite it. An empty or null "
+        + "name goes back to the name the device signs in with.")]
+    [ProducesResponseType<DeviceDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DeviceDto>> RenameDevice(Guid id, [FromBody] RenameDeviceRequest request)
+    {
+        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (!Guid.TryParse(userIdClaim, out var userId))
+        {
+            return Unauthorized(new ApiError("Invalid user claims"));
+        }
+        if (request.Name?.Trim().Length > 100)
+        {
+            return BadRequest(new ApiError("Device names can be at most 100 characters."));
+        }
+
+        if (!await _deviceService.RenameDeviceAsync(userId, id, request.Name))
+        {
+            return NotFound(new ApiError("Device not found."));
+        }
+
+        await _playback.DevicesChanged(userId);
+        var current = Guid.TryParse(User.FindFirst(AuthConstants.ClaimTypes.DeviceId)?.Value, out var deviceId) ? deviceId : (Guid?)null;
+        var devices = await _deviceService.GetUserDevicesAsync(userId, current);
+        return Ok(devices.Single(d => d.Id == id));
+    }
+
     [HttpDelete("{id}")]
     [EndpointSummary("Signs a device out and removes it.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -58,6 +92,7 @@ public class DevicesController : ControllerBase
             return NotFound(new ApiError("Device not found."));
         }
 
+        await _playback.DevicesChanged(userId);
         return NoContent();
     }
 
@@ -75,6 +110,7 @@ public class DevicesController : ControllerBase
         }
 
         await _deviceService.DeleteOtherDevicesAsync(userId, deviceId);
+        await _playback.DevicesChanged(userId);
         return NoContent();
     }
 }

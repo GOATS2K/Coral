@@ -46,6 +46,9 @@ public sealed partial class ToastViewModel(Uri? cover, string text, Func<Task>? 
     public string? Icon { get; init; }
     public bool HasIcon => Icon is not null;
     public string? Detail { get; init; }
+    /// <summary>The end of the first line that always shows (" isn’t downloaded"); only <see cref="Text"/> is shortened.</summary>
+    public string Tail { get; init; } = "";
+    public string Line => Text + Tail;
     public bool HasDetail => Detail is not null;
 }
 

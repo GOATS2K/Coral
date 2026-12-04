@@ -423,6 +423,17 @@ public class Snapshots
         await Pump(TimeSpan.FromSeconds(0.4));
         Snap(window, $"{t}-69-offline-toast");
         shell.Toast = null;
+        var page = (AlbumPageViewModel)shell.CurrentPage!;
+        shell.ShowNotDownloaded(new TrackTarget(page.Tracks[0].Track with
+        {
+            Title = "For Your Sampling Pleasure A. B. C. D. E. F. G. H. I. J. K. L. M. N. O. P. Q. R. S. T. U. V. W. X. Y. Z. (feat. Everyone)",
+        }));
+        await Pump(TimeSpan.FromSeconds(0.4));
+        Snap(window, $"{t}-70-offline-toast-long-title");
+        shell.ShowNotDownloaded(new TrackTarget(page.Tracks[0].Track with { Title = "Gimmie a Sec (feat. Danny Byrd, Calibre and Friends)" }));
+        await Pump(TimeSpan.FromSeconds(0.4));
+        Snap(window, $"{t}-71-offline-toast-two-lines");
+        shell.Toast = null;
         FreshOffline(shell);
         await Pump(TimeSpan.FromSeconds(0.3));
         Assert.True(window.FindControl<Button>("OfflinePill")!.IsEffectivelyVisible);

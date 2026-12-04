@@ -359,7 +359,7 @@ public class DownloadTests : IDisposable
         _shell.Offline = true;
         row.PlayCommand.Execute(null);
         Assert.Null(_player.Current);
-        Assert.Equal("Lost isn’t downloaded", _shell.Toast?.Text);
+        Assert.Equal("Lost isn’t downloaded", _shell.Toast?.Line);
         Assert.Equal("It’ll play when you’re back online.", _shell.Toast?.Detail);
         Assert.True(_shell.Toast!.HasIcon);
     }

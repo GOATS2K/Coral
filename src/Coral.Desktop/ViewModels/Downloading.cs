@@ -189,12 +189,18 @@ public sealed partial class ShellViewModel
 
     private const string BackOnline = "It’ll play when you’re back online.";
 
-    private void OfflineToast(string title, string detail) =>
-        ShowToast(new ToastViewModel(null, title, null) { Icon = Theme.Icons.CloudOff, Detail = detail });
+    private void OfflineToast(string title, string detail, string tail = "") =>
+        ShowToast(new ToastViewModel(null, title, null) { Icon = Theme.Icons.CloudOff, Detail = detail, Tail = tail });
 
-    /// <summary>A greyed track, album, playlist or artist was clicked offline.</summary>
-    public void ShowNotDownloaded(MenuTarget target) =>
-        OfflineToast(target is TrackTarget t ? $"{t.Track.Title} isn’t downloaded" : "Nothing here is downloaded", BackOnline);
+    /// <summary>
+    /// A greyed track, album, playlist or artist was clicked offline. A track names itself in full ("(feat. …)"
+    /// included); a long title wraps, then shortens, but " isn’t downloaded" always shows.
+    /// </summary>
+    public void ShowNotDownloaded(MenuTarget target)
+    {
+        if (target is TrackTarget t) OfflineToast(t.Track.Title, BackOnline, " isn’t downloaded");
+        else OfflineToast("Nothing here is downloaded", BackOnline);
+    }
 
     /// <summary>Play or Shuffle on a page with nothing on this computer.</summary>
     public void ShowNothingDownloaded() => OfflineToast("Nothing here is downloaded", BackOnline);

@@ -1,0 +1,287 @@
+import SwiftUI
+
+// Offline, from the Final page: R24HubOffline, R24OfflineInfo, R24AlbumOffline, R24AlbumOfflineTap, R24BackOnline.
+
+/// The small pill at the top of a page: "Offline" (tap for what it means) or, briefly, "Back online".
+struct OfflinePill: View {
+    /// VoiceOver's label while offline, where the page needs more than "Offline" (R82SearchOffline).
+    var label: String? = nil
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        if app.offline || app.backOnline {
+            Button { if app.offline { withAnimation(Theme.ease) { app.offlineInfo = true } } } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: app.offline ? "icloud.slash" : "icloud").font(.system(size: 13, weight: .semibold))
+                    Text(app.offline ? "Offline" : "Back online").font(.footnote.weight(.semibold))
+                }
+                .foregroundStyle(app.offline ? Theme.fg : accent.lit)
+                .padding(.horizontal, 10).padding(.vertical, 4).frame(minHeight: 28)
+                .background(Capsule().fill(.ultraThinMaterial))
+                .overlay(Capsule().strokeBorder(PagePill.glassEdge(scheme == .light), lineWidth: 1))
+                .frame(height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel(app.offline ? label ?? "Offline" : "Back online")
+            .accessibilityHint(app.offline ? (label == nil ? "What offline means" : "More about offline") : "")
+            .transition(.opacity)
+        }
+    }
+}
+
+/// R24OfflineInfo: what offline means, with Downloads and Try again: a glass card under the pill, the page dimmed.
+/// Drawn over the whole app (a popover inside the hub's paging scroll view reset its page).
+struct OfflineInfo: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.colorScheme) private var scheme
+    @State private var trying = false
+
+    private func close() { withAnimation(Theme.ease) { app.offlineInfo = false } }
+
+    var body: some View {
+        if app.offlineInfo {
+            ZStack(alignment: .topLeading) {
+                Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { close() }.accessibilityHidden(true)
+                card.padding(.top, 50).padding(.horizontal, 10)
+            }
+            .transition(.opacity)
+            .onChange(of: app.offline) { _, off in if !off { close() } }
+        }
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Can’t reach \(app.serverHost)", systemImage: "icloud.slash").font(.headline)
+            Text("Your downloads still play. Everything else comes back when the server does.")
+                .font(.subheadline).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                // Bug 5: Downloads opens the downloads page itself, not the top of Settings.
+                Button { close(); app.settingsOpensDownloads = true; app.accountOpen = true } label: { pill("Downloads") }
+                Button {
+                    trying = true
+                    Task { await app.checkServer(); trying = false; if !app.offline { close() } }
+                } label: { pill(trying ? "Trying…" : "Try again") }
+                .disabled(trying)
+            }
+            .buttonStyle(PressStyle())
+            .padding(.top, 8)
+        }
+        .padding(16)
+        .frame(maxWidth: 360, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.regularMaterial))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.edge, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+    }
+
+    private func pill(_ s: String) -> some View {
+        Text(s).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
+            .frame(maxWidth: .infinity).padding(.vertical, 4).frame(minHeight: 40)
+            .background(Capsule().fill(PagePill.glass(scheme == .light)))
+    }
+}
+
+/// R24AlbumOfflineTap's banner: .lg glass, radius 20, 16pt from the sides, its bottom edge 180pt up the screen (above
+/// the mini player and tab bar), gone after three seconds.
+struct ToastView: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        if let t = app.toast {
+            HStack(spacing: 12) {
+                Image(systemName: t.symbol).font(.system(size: 22)).foregroundStyle(Theme.fg)
+                VStack(alignment: .leading, spacing: 1) {
+                    if let suffix = t.suffix {
+                        FittedTitle(subject: t.title, suffix: suffix)
+                    } else {
+                        Text(t.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    }
+                    if let d = t.detail { Text(d).font(.footnote).foregroundStyle(Theme.accessoryDim).lineLimit(t.suffix == nil ? nil : 1) }
+                }
+                // R24AlbumOfflineTap: the text column fills the banner (flex-grow), so lines wrap at its full width.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .background(LgGlass(shape: RoundedRectangle(cornerRadius: 20, style: .continuous)))
+            .padding(.horizontal, 16)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .task(id: t.id) {
+                UIAccessibility.post(notification: .announcement, argument: [t.title, t.detail].compactMap { $0 }.joined(separator: ". "))
+                try? await Task.sleep(for: .seconds(3))
+                if app.toast?.id == t.id { withAnimation(Theme.ease) { app.toast = nil } }
+            }
+            .onTapGesture { withAnimation(Theme.ease) { app.toast = nil } }
+        }
+    }
+}
+
+/// R23PlayingNextAdded: a 44pt glass pill centred above the mini player: the track's round thumb, the action,
+/// a hairline and Undo in the accent. Gone after four seconds.
+struct QueueNoticeView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    @Environment(Accent.self) private var accent
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        if let n = app.queueNotice {
+            HStack(spacing: 10) {
+                Cover(url: app.api?.url(n.artwork?.small), radius: 16).frame(width: 32, height: 32).clipShape(Circle())
+                // R59AddedToPlaylist: long playlist names truncate past ~220pt.
+                Text(n.text).font(.subheadline.weight(.semibold)).lineLimit(1).frame(maxWidth: 220, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                if n.undo != nil || n.undoPlaylist != nil {
+                    (scheme == .light ? Color(UIColor(hex: 0x111821)).opacity(0.2) : Color.white.opacity(0.25)).frame(width: 1, height: 18)
+                    Button("Undo") {
+                        if let undo = n.undo { player.removeItem(undo) }
+                        if let add = n.undoPlaylist { Task { await app.playlists.undoAdd(add) } }
+                        withAnimation(Theme.ease) { app.queueNotice = nil }
+                    }
+                    .font(.subheadline).foregroundStyle(accent.litText)
+                }
+            }
+            .padding(.leading, 6).padding(.trailing, 18).frame(height: 44)
+            .background(Capsule().fill(.regularMaterial))
+            .overlay(Capsule().strokeBorder(Theme.edge, lineWidth: 1))
+            .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .task(id: n.id) {
+                UIAccessibility.post(notification: .announcement, argument: n.text)
+                try? await Task.sleep(for: .seconds(4))
+                if app.queueNotice?.id == n.id { withAnimation(Theme.ease) { app.queueNotice = nil } }
+            }
+        }
+    }
+}
+
+/// R82NotDownloaded: offline, a page for something that isn't on the phone says so, in place of the server error.
+/// Downloads opens the downloads page (bug 5); Try again asks the server and, if it answers, the page reloads.
+struct NotDownloaded: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    /// "album", "artist", "playlist".
+    let noun: String
+    let reload: () -> Void
+    @State private var trying = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("This \(noun) isn’t downloaded. It opens when Coral can reach \(app.serverHost) again.")
+                .font(.subheadline).foregroundStyle(accent.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                PillButton(title: "Downloads") { app.settingsOpensDownloads = true; app.accountOpen = true }
+                PillButton(title: trying ? "Trying…" : "Try again") {
+                    trying = true
+                    Task { await app.checkServer(); trying = false; if !app.offline { reload() } }
+                }
+                .disabled(trying)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// R82 (revised): offline, anything with no files on the phone stays listed, at 40%, and says so to VoiceOver.
+struct Greyed: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        content.opacity(on ? 0.4 : 1).accessibilityValue(on ? "Not downloaded" : "")
+    }
+}
+
+extension View {
+    func greyed(_ on: Bool) -> some View { modifier(Greyed(on: on)) }
+}
+
+/// R63HomeOfflineEmpty: offline before the library has ever loaded (Home, and the tabs, R82). Centred, 32pt from each
+/// side, about a third of the way down; body #C9D0D8 (accessoryDim); Try again asks the server.
+struct OfflineEmpty: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.colorScheme) private var scheme
+    @State private var trying = false
+    var body: some View {
+        VStack(spacing: 0) {
+            Text("Nothing downloaded yet").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+            Text("Coral can’t reach your server. Music you download plays here when you’re offline.")
+                .font(.subheadline).foregroundStyle(Theme.accessoryDim).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 8)
+            Button { Task { trying = true; await app.checkServer(); trying = false } } label: {
+                Text(trying ? "Trying…" : "Try again").font(.headline).foregroundStyle(Theme.fg)
+                    .padding(.horizontal, 22).padding(.vertical, 6).frame(minHeight: 44)
+                    .background(Capsule().fill(scheme == .light ? Color(UIColor(hex: 0x111821, alpha: 0.084)) : Color.white.opacity(0.12)))
+            }
+            .buttonStyle(PressStyle()).padding(.top, 20)
+        }
+        .frame(maxWidth: .infinity)
+        // The page already insets 16pt on the left; 16 more each side centres it 32pt in.
+        .padding(.horizontal, 16)
+        .padding(.top, 140)
+    }
+}
+
+/// R24AlbumOfflineTap (ruling): the whole title, "(feat. …)" included, on up to two lines; when title and suffix don't
+/// fit, only the title is shortened with "…", so the suffix (" isn't downloaded") always shows.
+struct FittedTitle: View {
+    let subject: String
+    let suffix: String
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        Text(fitted).font(.subheadline.weight(.semibold)).lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    private var fitted: String {
+        let whole = subject + suffix
+        guard width > 0 else { return whole }
+        let font = UIFont.systemFont(ofSize: UIFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)
+        func fits(_ s: String) -> Bool {
+            let h = (s as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                                                 options: [.usesLineFragmentOrigin], attributes: [.font: font], context: nil).height
+            return h <= font.lineHeight * 2 + 1
+        }
+        if fits(whole) { return whole }
+        let chars = Array(subject)
+        var lo = 0, hi = chars.count
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2
+            if fits(String(chars[..<mid]).trimmingCharacters(in: .whitespaces) + "…" + suffix) { lo = mid } else { hi = mid - 1 }
+        }
+        return String(chars[..<lo]).trimmingCharacters(in: .whitespaces) + "…" + suffix
+    }
+}
+
+/// R83SearchNoneDownloaded / R83AlbumsNoneDownloaded: "Downloaded only" left nothing. R28SearchNothing's centred block
+/// with a 44pt download glyph, a 22/28 title and, 20pt under it, a pill (R63's Try again) that turns the filter off.
+/// No body text (the user: "Remove the subtitle copy. The button is enough.").
+struct DownloadedOnlyEmpty: View {
+    @Environment(\.colorScheme) private var scheme
+    let title: String
+    let action: String
+    var top: CGFloat = 140
+    let turnOff: () -> Void
+    var body: some View {
+        VStack(spacing: 0) {
+            Image(systemName: "arrow.down.to.line").font(.system(size: 36, weight: .light)).foregroundStyle(Theme.accessoryDim)
+                .frame(width: 44, height: 44).accessibilityHidden(true)
+            Text(title).font(.title2.weight(.bold)).padding(.top, 12).accessibilityAddTraits(.isHeader)
+            Button(action: turnOff) {
+                Text(action).font(.headline).foregroundStyle(Theme.fg)
+                    .padding(.horizontal, 22).frame(minHeight: 44)
+                    .background(Capsule().fill(scheme == .light ? Color(UIColor(hex: 0x111821, alpha: 0.084)) : Color.white.opacity(0.12)))
+            }
+            .buttonStyle(PressStyle()).padding(.top, 20)
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 16)
+        .padding(.top, top)
+        .frame(maxWidth: .infinity)
+    }
+}

@@ -1,0 +1,676 @@
+import AVFoundation
+import MediaPlayer
+import Observation
+import UIKit
+
+struct QueueItem: Identifiable, Hashable {
+    let id = UUID()
+    let track: Track
+    let artwork: Artwork?
+    /// Played by autoplay from More like this (R56), not queued by the user: the lists leave it out of the queue.
+    var auto = false
+    /// The user playlist it was played from: plays are logged against it (R26RecentlyPlayed).
+    var playlist: String? = nil
+}
+
+/// R68: the album or playlist page the queue was started from. On that page Play becomes Pause.
+struct PlaybackContext: Equatable {
+    enum Kind { case album, playlist, artist }
+    let kind: Kind
+    let id: String
+    static func album(_ id: some CustomStringConvertible) -> Self { .init(kind: .album, id: id.description) }
+    static func playlist(_ id: some CustomStringConvertible) -> Self { .init(kind: .playlist, id: id.description) }
+    /// Finding 50: the artist page's Play and its Most played rows.
+    static func artist(_ id: some CustomStringConvertible) -> Self { .init(kind: .artist, id: id.description) }
+}
+
+/// The play queue and everything that reflects it: mpv, the lock screen and Control Center.
+///
+/// mpv's own playlist only ever holds the current track and the one after it, so gapless playback and
+/// prefetching work while shuffle, repeat and queue edits stay here. `loaded` mirrors that playlist:
+/// loaded[i] is the queue index of mpv playlist entry i.
+@MainActor @Observable
+final class Player {
+    private(set) var queue: [QueueItem] = []
+    private(set) var index: Int?
+    private(set) var source = ""
+    /// R68: set by Play, Shuffle or a track tap on an album or playlist page; anything else that replaces the queue
+    /// clears it. Play next and Add to queue leave it alone.
+    private(set) var context: PlaybackContext?
+    private(set) var paused = true
+    private(set) var buffering = false
+    private(set) var position: Double = 0
+    private(set) var duration: Double = 0
+    private(set) var error: String?
+    /// The error is about this one track (it can be skipped), not the connection.
+    private(set) var canSkipError = false
+    /// Shuffle reorders the queue itself, as Apple Music does: the tracks after the playing one get one random
+    /// order, so each plays once, Up next shows what's really coming, and the queue still runs out (then stops,
+    /// autoplays or wraps under Repeat All). Turning it off puts the original order back.
+    var shuffle = false {
+        didSet {
+            guard shuffle != oldValue else { return }
+            if shuffle { shuffleUpcoming() } else { unshuffle() }
+        }
+    }
+    /// The queue's order before shuffling, by item id.
+    @ObservationIgnored private var unshuffled: [UUID] = []
+    /// R23NowPlayingModes: Off → All → One. One loops the playing track (mpv's loop-file); Next still moves on.
+    enum RepeatMode: String { case off = "Off", all = "All", one = "One" }
+    var repeatMode = RepeatMode.off {
+        didSet {
+            mpv.command(["set", "loop-file", repeatMode == .one ? "inf" : "no"])
+            autoChanged()
+        }
+    }
+    var repeatAll: Bool { repeatMode == .all }
+    func cycleRepeat() { repeatMode = switch repeatMode { case .off: .all; case .all: .one; case .one: .off } }
+    /// R56: when the queue runs out, keep playing down More like this. Remembered; off while repeat is on.
+    var autoplay = UserDefaults.standard.object(forKey: "autoplay") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(autoplay, forKey: "autoplay"); autoChanged() }
+    }
+    /// More like this: recommendations seeded from the last track the user queued (R56), without the seed's
+    /// album, duplicates or anything played this session.
+    private(set) var recommendations: [Track] = []
+    private(set) var recommendationsLoaded = false
+    /// R70MoreLikeThisShowMore: how many of `recommendations` the lists show; Show more adds 10, up to 90.
+    /// A new seed set starts again at 10. Autoplay goes through the whole list either way.
+    private(set) var recommendationsShown = 10
+    static let recommendationsMax = 90
+    /// The recommendations the lists show: the first `recommendationsShown`, and never cutting off the one playing.
+    var shownRecommendations: ArraySlice<Track> {
+        var n = recommendationsShown
+        if let c = current, c.auto, let i = recommendations.firstIndex(where: { $0.id == c.track.id }) { n = max(n, i + 1) }
+        return recommendations.prefix(n)
+    }
+    var canShowMore: Bool { recommendations.count > recommendationsShown && recommendationsShown < Self.recommendationsMax }
+    /// Show more: the next 10. The tracks are already here (each seed's list holds up to 100), so no fetch.
+    func showMoreRecommendations() {
+        recommendationsShown = min(recommendationsShown + 10, Self.recommendationsMax)
+    }
+
+    var current: QueueItem? { index.flatMap { queue.indices.contains($0) ? queue[$0] : nil } }
+
+    @ObservationIgnored private let mpv = MPV()
+    let equalizer = Equalizer()
+    @ObservationIgnored private var loaded: [Int] = []
+    @ObservationIgnored private let prefetch = Prefetch()
+    @ObservationIgnored private var generation = 0
+    /// The URL mpv was given for the current track (for PlayLog).
+    @ObservationIgnored private var playing: URL?
+    @ObservationIgnored private var appended: URL?
+    @ObservationIgnored private var idle = true
+    @ObservationIgnored private var artworkImage: UIImage?
+    @ObservationIgnored weak var app: AppModel?
+    /// The track More like this was seeded from, and every track played this session.
+    @ObservationIgnored private var seed: String?
+    @ObservationIgnored private var played: Set<String> = []
+    @ObservationIgnored private var seeding: Task<Void, Never>?
+
+    init() {
+        mpv.onEvent = { [weak self] in self?.handle($0) }
+        let mpv = mpv
+        equalizer.apply = { mpv.setAudioFilter($0) }
+        mpv.setAudioFilter(equalizer.filter)
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+        setupRemoteCommands()
+        observeSession()
+    }
+
+    private func logPlay(_ item: QueueItem) {
+        let body = Components.Schemas.LogPlayRequest(trackId: item.track.id, playlistId: item.playlist)
+        Task { _ = try? await app?.api?.run { try await $0.logPlay(body: .json(body)).noContent } }
+    }
+
+    // MARK: Public controls
+
+    func play(_ items: [QueueItem], at start: Int = 0, from source: String, context: PlaybackContext? = nil) {
+        guard !items.isEmpty else { return }
+        queue = items
+        self.source = source
+        self.context = context
+        unshuffled = []
+        if shuffle {
+            // Start from the chosen track, everything else in a random order after it.
+            unshuffled = items.map(\.id)
+            queue = [items[start]] + (items[..<start] + items[(start + 1)...]).shuffled()
+        }
+        load(shuffle ? 0 : start)
+        reseed()
+    }
+
+    func play(tracks: [Track], at start: Int = 0, from source: String, playlist: String? = nil, context: PlaybackContext? = nil) {
+        var tracks = tracks, start = start
+        // Offline (R24): only what's downloaded can play.
+        if let app, app.offline {
+            let picked = tracks.indices.contains(start) ? tracks[start] : nil
+            if let picked, app.downloads.local(picked.id) == nil, tracks.count == 1 || start > 0 {
+                return app.toast = Toast(symbol: "icloud.slash", title: "\(picked.title) isn’t downloaded", detail: "It’ll play when you’re back online.")
+            }
+            tracks = tracks.filter { app.downloads.local($0.id) != nil }
+            guard !tracks.isEmpty else {
+                return app.toast = Toast(symbol: "icloud.slash", title: "Nothing here is downloaded", detail: "It’ll play when you’re back online.")
+            }
+            start = picked.flatMap { p in tracks.firstIndex { $0.id == p.id } } ?? 0
+        }
+        play(tracks.map { QueueItem(track: $0, artwork: app?.artwork($0.album.id), playlist: playlist) }, at: start, from: source, context: context)
+    }
+
+    /// R69MoreLikeThisTap: a tapped recommendation plays now as if autoplay had picked it. It never joins the queue
+    /// (Up next is untouched and carries on after it), the playback context stays, and the interrupted track has
+    /// already counted as played.
+    func playRecommendation(_ track: Track) {
+        let item = QueueItem(track: track, artwork: app?.artwork(track.album.id), auto: true)
+        guard let i = index else { return play([QueueItem(track: track, artwork: item.artwork)], from: "Recommendations") }
+        // Anything autoplay had lined up after the current track gives way to it.
+        dropPendingAuto()
+        queue.insert(item, at: i + 1)
+        load(i + 1)
+    }
+
+    func jump(to i: Int) { if queue.indices.contains(i) { load(i) } }
+
+    /// Adds a track to the end of the queue, ahead of anything autoplay lined up.
+    @discardableResult
+    func enqueue(_ track: Track) -> UUID {
+        dropPendingAuto()
+        let item = QueueItem(track: track, artwork: app?.artwork(track.album.id))
+        defer { reseed() }
+        queue.append(item)
+        recommendations.removeAll { $0.id == track.id }
+        // If it is now the next track, give mpv the chance to preload it.
+        if let i = index, i == queue.count - 2 { refreshNext() }
+        return item.id
+    }
+
+    /// R23PlayingNextAdded's Undo: takes an added track back out (not the one playing).
+    func removeItem(_ id: UUID) {
+        guard let i = queue.firstIndex(where: { $0.id == id }), i != index else { return }
+        remove(atOffsets: [i])
+        reseed()
+    }
+
+    /// Play next from a More like this row's ···: right after the playing track.
+    @discardableResult
+    func playNext(_ track: Track) -> UUID {
+        dropPendingAuto()
+        let item = QueueItem(track: track, artwork: app?.artwork(track.album.id))
+        defer { refreshNext(); reseed() }
+        if let i = index { queue.insert(item, at: i + 1) } else { queue.append(item) }
+        recommendations.removeAll { $0.id == track.id }
+        return item.id
+    }
+
+    /// R56QueueAutoplay: swipe a recommendation away so autoplay skips it.
+    func skipRecommendation(_ track: Track) {
+        recommendations.removeAll { $0.id == track.id }
+        if let i = index, let n = queue.indices.last, n > i, queue[n].auto, queue[n].track.id == track.id {
+            queue.removeLast()
+            loaded = loaded.filter { $0 != n }
+            refreshNext()
+            lineUpAuto()
+        }
+    }
+
+    // MARK: Queue edits (R36): the playing song stays put; what mpv plays next is rebuilt afterwards.
+
+    /// Removes songs from the queue. The playing song can't be removed.
+    func remove(atOffsets offsets: IndexSet) {
+        let removing = offsets.filter { $0 != index && queue.indices.contains($0) }
+        guard !removing.isEmpty else { return }
+        editQueue { $0.remove(atOffsets: IndexSet(removing)) }
+    }
+
+    /// Moves within the user's queue (the lists show it without autoplayed tracks): offsets count queued tracks
+    /// only, and autoplayed tracks keep their places.
+    func move(fromOffsets source: IndexSet, toOffset destination: Int) {
+        editQueue { q in
+            let slots = q.indices.filter { !q[$0].auto }
+            var mine = slots.map { q[$0] }
+            mine.move(fromOffsets: source, toOffset: destination)
+            for (slot, item) in zip(slots, mine) { q[slot] = item }
+        }
+        reseed()
+    }
+
+    /// Clear (R36Queue, as on the web): keeps only the song that's playing. Autoplay lines up again after it.
+    func clearQueue() {
+        guard let current else { return }
+        editQueue { $0 = [current] }
+        reseed()
+    }
+
+    private func editQueue(_ edit: (inout [QueueItem]) -> Void) {
+        let playing = current?.id
+        edit(&queue)
+        index = playing.flatMap { id in queue.firstIndex { $0.id == id } }
+        guard let i = index, !loaded.isEmpty else { return }
+        loaded = [i]
+        refreshNext()
+    }
+
+    func toggle() {
+        guard current != nil else { return }
+        if idle, let i = index { return load(i) }
+        mpv.setPause(!paused)
+    }
+
+    func setPaused(_ p: Bool) {
+        guard current != nil else { return }
+        if !p, idle, let i = index { return load(i) }
+        mpv.setPause(p)
+    }
+
+    func next() {
+        trace("next", reset: true)
+        guard let i = index, let n = nextIndex(after: i) else { return }
+        load(n)
+    }
+
+    func previous() {
+        trace("previous: index \(index.map(String.init) ?? "nil") of \(queue.count), position \(position), auto \(current?.auto ?? false)", reset: true)
+        guard let i = index else { return }
+        // Finding 42: only restart a track that has really played 3 s; a late time-pos from the track before
+        // (or an HLS offset) can make `position` read high right after a change.
+        if position > 3, Date().timeIntervalSince(loadedAt) > 3 { return seek(to: 0) }
+        if i > 0 { load(i - 1) } else if repeatAll { load(queue.count - 1) } else { seek(to: 0) }
+    }
+
+    func seek(to seconds: Double) {
+        position = seconds
+        mpv.command(["seek", String(seconds), "absolute"])
+        updateNowPlaying()
+    }
+
+    // MARK: Queue → mpv
+
+    private func nextIndex(after i: Int) -> Int? {
+        if i + 1 < queue.count { return i + 1 }
+        return repeatAll ? 0 : nil
+    }
+
+    /// When the playing track last changed (finding 42).
+    @ObservationIgnored private var loadedAt = Date.distantPast
+
+    private func load(_ i: Int) {
+        loadedAt = Date()
+        trace("load start \(i): \(queue[i].track.title)")
+        defer { trace("load end") }
+        generation += 1
+        let gen = generation
+        index = i
+        position = 0
+        duration = Double(queue[i].track.durationInSeconds)
+        error = nil
+        canSkipError = false
+        buffering = true
+        loaded = []
+        let item = queue[i]
+        updateNowPlaying()
+        loadArtwork(item)
+        Task {
+            // Claim the (non-mixable) session up front so iOS treats Coral as the Now Playing app.
+            await Task.detached { try? AVAudioSession.sharedInstance().setActive(true) }.value
+            guard let url = await streamURL(item.track), gen == generation else { return }
+            playing = url
+            trace("mpv loadfile")
+            mpv.command(["loadfile", url.absoluteString, "replace"])
+            mpv.setPause(false)
+            // mpv reports pause only when it changes; after a failed track or the end of the queue it may already
+            // be unpaused, so the state is set here rather than waiting for an event that won't come.
+            paused = false
+            loaded = [i]
+            appendNext(gen)
+            prefetchAhead()
+        }
+        app?.remember(item.track)
+        played.insert(item.track.id)
+        lineUpAuto()
+        logPlay(item)
+    }
+
+    /// Queue up the following track in mpv so it starts gaplessly.
+    private func appendNext(_ gen: Int) {
+        guard app?.gapless != false, let i = index, let n = nextIndex(after: i) else { return }
+        let track = queue[n].track
+        Task {
+            guard let url = await streamURL(track), gen == generation, index == i, loaded == [i] else { return }
+            mpv.command(["loadfile", url.absoluteString, "append"])
+            loaded.append(n)
+            appended = url
+        }
+    }
+
+    /// Shuffle from the queue page: the whole queue in a new random order, starting now.
+    func shuffleAll() {
+        let mine = queue.filter { !$0.auto }
+        guard !mine.isEmpty else { return }
+        dropPendingAuto()
+        unshuffled = shuffle ? unshuffled : mine.map(\.id)
+        let order = mine.shuffled()
+        withoutReshuffle { shuffle = true }
+        queue = order
+        load(0)
+        reseed()
+    }
+
+    @ObservationIgnored private var reshuffling = true
+    private func withoutReshuffle(_ f: () -> Void) { reshuffling = false; f(); reshuffling = true }
+
+    /// Shuffle turned on: the user's tracks after the playing one, in a random order.
+    private func shuffleUpcoming() {
+        guard reshuffling else { return }
+        unshuffled = queue.filter { !$0.auto }.map(\.id)
+        guard let i = index else { return }
+        dropPendingAuto()
+        editQueue { q in
+            let rest = q[(i + 1)...].filter { !$0.auto }.shuffled()
+            q = Array(q[...i]) + rest
+        }
+        reseed()
+    }
+
+    /// Shuffle turned off: back to the order the tracks were queued in, carrying on from the playing one.
+    private func unshuffle() {
+        guard !unshuffled.isEmpty else { return refreshNext() }
+        let rank = Dictionary(uniqueKeysWithValues: unshuffled.enumerated().map { ($1, $0) })
+        dropPendingAuto()
+        editQueue { q in
+            // Tracks added while shuffled keep their order, after the rest.
+            q = q.filter { !$0.auto }.enumerated().sorted { (rank[$0.element.id] ?? Int.max, $0.offset) < (rank[$1.element.id] ?? Int.max, $1.offset) }.map(\.element)
+        }
+        unshuffled = []
+        reseed()
+    }
+
+    /// Shuffle, repeat or the queue changed: replace whatever mpv was going to play next.
+    private func refreshNext() {
+        guard let i = index, !loaded.isEmpty else { return }
+        generation += 1
+        mpv.command(["playlist-clear"]) // keeps the playing entry
+        loaded = [i]
+        appendNext(generation)
+        prefetchAhead()
+    }
+
+    /// The server's link for a track at the current quality.
+    private func link(_ track: Track) async throws -> URL? {
+        guard let api = app?.api else { return nil }
+        // Original: the stored file, which mpv plays as is. A bitrate: AAC over HLS, encoded as it plays (the server
+        // only converts lossless sources; MP3 and AAC files come through untouched).
+        let query: Operations.GetStream.Input.Query = if let br = app?.quality.bitrate {
+            .init(delivery: "hls:fmp4", quality: "aac:\(br)")
+        } else {
+            .init(delivery: "original", quality: "original")
+        }
+        let link = try await api.run { try await $0.getStream(path: .init(trackId: track.id), query: query).ok.body.json.link }
+        return api.rebase(link)
+    }
+
+    /// Load ahead: keep the next `loadAhead` songs on disk (Original quality only, see Prefetch).
+    private func prefetchAhead() {
+        // Shuffle picks the next song at random, so there's nothing to fetch ahead.
+        guard app?.quality.bitrate == nil, let n = app?.loadAhead, n > 0, var i = index else { prefetch.keep([], playing: current?.track.id); return }
+        var wanted: [(id: String, url: () async -> URL?)] = []
+        while wanted.count < n, let next = nextIndex(after: i), next != index {
+            let track = queue[next].track
+            if !wanted.contains(where: { $0.id == track.id }) {
+                wanted.append((track.id, { [weak self] in try? await self?.link(track) }))
+            }
+            i = next
+        }
+        prefetch.keep(wanted, playing: current?.track.id)
+    }
+
+    private func streamURL(_ track: Track) async -> URL? {
+        if let f = app?.downloads.local(track.id) { return f }
+        if app?.quality.bitrate == nil, let f = prefetch.local(track.id) { return f }
+        do {
+            return try await link(track)
+        } catch APIError.unreachable {
+            // R13QueueLoadingError: the server can't be reached; try the same track again shortly.
+            self.error = "Can’t reach your Coral server. Retrying…"
+            buffering = false
+            let gen = generation
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(5))
+                if gen == generation, error != nil, let i = index { load(i) }
+            }
+            return nil
+        } catch {
+            self.error = error.localizedDescription
+            buffering = false
+            PlayLog.add("no link for \(track.id) “\(track.title)”: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    // MARK: mpv events
+
+    private func handle(_ e: MPV.Event) {
+        switch e {
+        case .pause(let p):
+            paused = p
+            updateNowPlaying()
+        case .timePos(let t):
+            // mpv reports many times a second; a quarter second is plenty for the seek bar and keeps
+            // the main thread free while scrolling.
+            if Date().timeIntervalSince(loadedAt) < 3, t - position > 5 { trace("time-pos jumped \(position) → \(t) right after a track change") }
+            if abs(t - position) >= 0.25 || t < position { position = t }
+        case .duration(let d):
+            if d > 0 { duration = d; updateNowPlaying() }
+        case .buffering(let b):
+            buffering = b
+        case .idle(let i):
+            idle = i
+            if i, loaded.count <= 1, let cur = index, !buffering {
+                // Gapless off (R20Playback): nothing was appended, so start the next song now.
+                if app?.gapless == false, error == nil, let n = nextIndex(after: cur) { return load(n) }
+                // Played past the end of the queue. Pause mpv too, so its pause state matches ours.
+                mpv.setPause(true)
+                paused = true
+                position = 0
+                updateNowPlaying()
+            }
+        case .fileLoaded:
+            buffering = false
+        case .endFile(let err):
+            if let err {
+                // R16CantPlay: plain copy; the raw mpv error goes to the log only.
+                error = "Can’t play this track. The file may be missing or damaged. Skipping to the next one…"
+                canSkipError = true
+                buffering = false
+                console("mpv end-file error: \(err)")
+                if let i = index {
+                    let t = queue[i].track
+                    PlayLog.add("can't play \(t.id) “\(t.title)” from \(playing.map(PlayLog.strip) ?? "?"): \(err)")
+                }
+                // R16CantPlay (2026-12-04, the user's call: skip on its own): stop on the broken song long
+                // enough to read the line, then move to the next one. mpv doesn't run on into the entry we had
+                // appended for gapless playback; next() loads it afresh.
+                generation += 1
+                let gen = generation
+                Task {
+                    try? await Task.sleep(for: .seconds(2.5))
+                    guard gen == generation, canSkipError else { return }
+                    next()
+                }
+                loaded = []
+                mpv.command(["stop"])
+                mpv.setPause(true)
+                paused = true
+                position = 0
+                updateNowPlaying()
+            }
+        case .playlistPos(let p):
+            // mpv moved on to the entry we appended: the next track started on its own.
+            // (Not after a track failed: that stops on the failed track, see .endFile.)
+            trace("mpv playlist-pos \(p), loaded \(loaded), index \(index.map(String.init) ?? "nil")")
+            guard !canSkipError, p > 0, p < loaded.count else { return }
+            let n = loaded[p]
+            playing = appended
+            for _ in 0..<p { mpv.command(["playlist-remove", "0"]) }
+            loaded = Array(loaded[p...])
+            index = n
+            loadedAt = Date()
+            position = 0
+            duration = Double(queue[n].track.durationInSeconds)
+            loadArtwork(queue[n])
+            updateNowPlaying()
+            app?.remember(queue[n].track)
+            played.insert(queue[n].track.id)
+            lineUpAuto()
+            logPlay(queue[n])
+            appendNext(generation)
+        }
+    }
+
+    // MARK: Autoplay (R56)
+
+    private var autoOn: Bool { autoplay && repeatMode == .off }
+
+    /// Re-seeds More like this from the last track the user queued, when that changed.
+    private func reseed() {
+        // More like this is about the whole queue: the last 10 tracks the user queued.
+        var seen: Set<String> = []
+        let seeds = queue.filter { !$0.auto }.map(\.track).reversed().filter { seen.insert($0.id).inserted }.prefix(10)
+        let key = seeds.map(\.id).joined(separator: ",")
+        guard !seeds.isEmpty, key != seed else { return lineUpAuto() }
+        seed = key
+        recommendationsShown = 10
+        seeding?.cancel()
+        let queued = Set(queue.filter { !$0.auto }.map(\.track.id))
+        seeding = Task { [weak self] in
+            guard let self, let api = self.app?.api else { return }
+            let bySeed = await withTaskGroup(of: (String, [Track]).self) { group in
+                for t in seeds {
+                    group.addTask {
+                        let recs = (try? await api.run { try await $0.recommendationsForTrack(path: .init(trackId: t.id)).ok.body.json }) ?? []
+                        return (t.id, Track.moreLikeThis(recs, for: t))
+                    }
+                }
+                return await group.reduce(into: [String: [Track]]()) { $0[$1.0] = $1.1 }
+            }
+            guard !Task.isCancelled, self.seed == key else { return }
+            let lists = seeds.compactMap { bySeed[$0.id] }
+            // R70 / BUG 36: the shared tracks first, then the rest of every seed's recommendations, ranked the same
+            // way (how many seeds have it, then summed rank), without duplicates, up to 90.
+            var ranked = Track.shared(lists)
+            var ids = Set(ranked.map(\.id))
+            for t in Track.ranked(lists) where ids.insert(t.id).inserted { ranked.append(t) }
+            let merged = Array(ranked.filter { !queued.contains($0.id) && (!self.played.contains($0.id) || $0.id == self.current?.track.id) }
+                .prefix(Self.recommendationsMax))
+            console("More like this from \(seeds.count) tracks: \(lists.map(\.count)) → \(merged.count)")
+            self.recommendations = merged
+            self.recommendationsLoaded = true
+            self.lineUpAuto()
+        }
+    }
+
+    /// On the last queued track (or an autoplayed one), put the next recommendation after it so it plays (and
+    /// preloads) like any other next track. When the list runs out, seed again from the track that's playing.
+    private func lineUpAuto() {
+        guard autoOn, let i = index, i == queue.count - 1 else { return }
+        if let t = recommendations.first(where: { !played.contains($0.id) && $0.id != queue[i].track.id }) {
+            queue.append(QueueItem(track: t, artwork: app?.artwork(t.album.id), auto: true))
+            if !loaded.isEmpty { refreshNext() }
+        } else if recommendationsLoaded, seed != queue[i].track.id {
+            // Ran out: more like what's playing now.
+            let now = queue[i].track
+            seed = now.id
+            seeding = Task { [weak self] in
+                guard let self, let api = self.app?.api else { return }
+                let recs = (try? await api.run { try await $0.recommendationsForTrack(path: .init(trackId: now.id)).ok.body.json }) ?? []
+                guard !Task.isCancelled, self.seed == now.id else { return }
+                let fresh = Track.moreLikeThis(recs, for: now).filter { r in !self.played.contains(r.id) && !self.recommendations.contains { $0.id == r.id } }
+                guard !fresh.isEmpty else { return }
+                self.recommendations += fresh
+                self.lineUpAuto()
+            }
+        }
+    }
+
+    /// Autoplay was switched off, or repeat on: take back what autoplay lined up.
+    private func autoChanged() {
+        if autoOn { lineUpAuto() } else { dropPendingAuto(); refreshNext() }
+    }
+
+    /// Removes autoplayed tracks that haven't played yet.
+    private func dropPendingAuto() {
+        guard let i = index else { return }
+        let before = queue.count
+        queue = queue.enumerated().filter { $0.offset <= i || !$0.element.auto }.map(\.element)
+        if queue.count != before { loaded = loaded.filter { $0 < queue.count } }
+    }
+
+    // MARK: Lock screen and Control Center
+
+    private func setupRemoteCommands() {
+        let c = MPRemoteCommandCenter.shared()
+        c.playCommand.addTarget { [weak self] _ in self?.setPaused(false); return .success }
+        c.pauseCommand.addTarget { [weak self] _ in self?.setPaused(true); return .success }
+        c.togglePlayPauseCommand.addTarget { [weak self] _ in self?.toggle(); return .success }
+        c.nextTrackCommand.addTarget { [weak self] _ in self?.next(); return .success }
+        c.previousTrackCommand.addTarget { [weak self] _ in self?.previous(); return .success }
+        c.changePlaybackPositionCommand.addTarget { [weak self] e in
+            guard let e = e as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            self?.seek(to: e.positionTime)
+            return .success
+        }
+        c.skipForwardCommand.isEnabled = false
+        c.skipBackwardCommand.isEnabled = false
+    }
+
+    private func updateNowPlaying() {
+        guard let item = current else {
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            return
+        }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: item.track.title,
+            MPMediaItemPropertyArtist: item.track.artistLine,
+            MPMediaItemPropertyAlbumTitle: item.track.album.name,
+            MPMediaItemPropertyPlaybackDuration: duration,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
+            MPNowPlayingInfoPropertyPlaybackRate: paused || buffering ? 0.0 : 1.0,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+        ]
+        // The lock screen, Dynamic Island, Control Center and CarPlay always get artwork: the cover, or the
+        // flat no-cover tile when there's none (or none yet, with nothing before it to keep showing).
+        let img = artworkImage ?? NoCoverArt.image
+        info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        MPNowPlayingInfoCenter.default().playbackState = paused ? .paused : .playing
+    }
+
+    /// While a cover loads the previous one stays up (no placeholder flash); no cover, or one that won't load,
+    /// gets the no-cover tile.
+    private func loadArtwork(_ item: QueueItem) {
+        guard let url = app?.api?.url(item.artwork?.original) else { artworkImage = NoCoverArt.image; return updateNowPlaying() }
+        let id = item.id
+        Task {
+            let img = await ImageStore.shared.image(url)
+            guard current?.id == id else { return }
+            artworkImage = img ?? NoCoverArt.image
+            updateNowPlaying()
+        }
+    }
+
+    // MARK: Audio session: calls, Siri, unplugged headphones
+
+    private func observeSession() {
+        let nc = NotificationCenter.default
+        nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
+            guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            let resume = (n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt).map { AVAudioSession.InterruptionOptions(rawValue: $0).contains(.shouldResume) } ?? false
+            MainActor.assumeIsolated {
+                if type == .began { self?.setPaused(true) } else if resume { self?.setPaused(false) }
+            }
+        }
+        nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in
+            guard let raw = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                  AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable else { return }
+            MainActor.assumeIsolated { self?.setPaused(true) }
+        }
+    }
+}

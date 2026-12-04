@@ -1,0 +1,12 @@
+# R83 empty states: no subtitle (canvas 1796404456-1abf -> 1796405218-f384; rollback: republish 1796404456-1abf)
+# User: "Remove the subtitle copy. The button is enough."
+--- /private/tmp/claude-501/-Users-jpg--claude-spares-spare-fAtFJU/9473d1dd-92f9-4e51-8340-99fb08424740/scratchpad/render_r83_v2.py	2026-12-04 18:25:17
++++ /private/tmp/claude-501/-Users-jpg--claude-spares-spare-fAtFJU/9473d1dd-92f9-4e51-8340-99fb08424740/scratchpad/render_r83.py	2026-12-04 18:25:22
+@@ -64,7 +64,6 @@
+ def empty_block(title, body, action, top):
+     return (f'<div style="margin-top:{top}px;text-align:center;padding:0 16px"><span style="display:inline-flex;color:#C9D0D8">{DOWN44}</span>'
+             f'<h2 style="margin:12px 0 0;font-size:22px;line-height:28px;font-weight:700">{title}</h2>'
+-            f'<p style="margin:8px 0 0;font-size:17px;line-height:24px;color:#C9D0D8">{body}</p>'
+             f'<button style="font:inherit;border:0;margin-top:20px;height:44px;padding:0 22px;border-radius:22px;font-size:17px;font-weight:600;background:rgba(255,255,255,.12);color:#EEF2F6">{action}</button></div>')
+ 
+ def search_none():

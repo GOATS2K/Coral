@@ -1,0 +1,64 @@
+name: Coral
+options:
+  bundleIdPrefix: app.coral
+  deploymentTarget:
+    iOS: "26.1"
+  createIntermediateGroups: true
+packages:
+  MPVKit:
+    url: https://github.com/mpvkit/MPVKit
+    exactVersion: 1.1.0-n9.0.2
+  OpenAPIRuntime:
+    url: https://github.com/apple/swift-openapi-runtime
+    from: 1.13.4
+  OpenAPIURLSession:
+    url: https://github.com/apple/swift-openapi-urlsession
+    from: 1.4.0
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Automatic
+targets:
+  Coral:
+    type: application
+    platform: iOS
+    sources:
+      - path: Coral
+    dependencies:
+      - package: MPVKit
+        product: MPVKit
+      - package: OpenAPIRuntime
+        product: OpenAPIRuntime
+      - package: OpenAPIURLSession
+        product: OpenAPIURLSession
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.coral.ios
+        DEVELOPMENT_TEAM: R4VYPXZC7T
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "2"
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_FILE: Coral/Resources/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        OTHER_LDFLAGS: ["-ObjC"]
+  CoralUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: CoralUITests
+    dependencies:
+      - target: Coral
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: app.coral.ios.uitests
+schemes:
+  Coral:
+    build:
+      targets:
+        Coral: all
+        CoralUITests: [test]
+    test:
+      targets:
+        - CoralUITests

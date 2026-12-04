@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coral desktop sign-in, server needs setup (Windows), light</title>
+
+</head>
+<body>
+<x-dc>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}a:hover{text-decoration:underline}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+.num{font-variant-numeric:tabular-nums}
+.ib{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none}
+.pill{height:40px;padding:0 18px 0 14px;border-radius:20px;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;flex:none}
+.h2{display:flex;align-items:baseline;justify-content:space-between;margin:0 0 16px}
+.h2 h2{margin:0;font-size:22px;line-height:28px;font-weight:700;letter-spacing:-.01em}
+.h2 a{font-size:15px;font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:24px}
+.card b{display:block;margin-top:10px;font-size:15px;line-height:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card i{display:block;font-style:normal;font-size:13px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr{display:flex;align-items:center;gap:16px;height:52px;padding:0 12px;border-radius:8px;box-sizing:border-box}
+.tr .t{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}
+.tr .t b{font-size:15px;line-height:20px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr .t i{font-style:normal;font-size:13px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav{display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:10px;font-size:15px;font-weight:600}
+.pl{display:flex;align-items:center;gap:12px;height:44px;padding:0 12px;border-radius:10px;font-size:14px}
+.pl span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dots{position:absolute;inset:0;background-size:20px 20px;background-position:0 0,10px 10px;pointer-events:none}
+</style>
+
+<div style="--edge:rgba(17,24,33,.10);position:relative;overflow:hidden;width:1120px;height:800px;background:#000;color:#111821;font-family:'Inter',system-ui,sans-serif;font-size:15px">
+<img src="../art/08835719.jpg" alt="" aria-hidden="true" style="position:absolute;inset:0;width:1120px;height:800px;object-fit:cover;filter:blur(24px) brightness(1.05) saturate(1.2);transform:scale(1.1)"><div role="application" aria-label="Coral" style="--edge:rgba(17,24,33,.10);position:absolute;left:40px;top:40px;width:1040px;height:720px;overflow:hidden;border-radius:8px;background:#E3E9EF;box-shadow:0 0 0 .5px rgba(17,24,33,.16),0 30px 80px rgba(0,0,0,.45)"><div aria-hidden="true" style="position:absolute;left:0;top:0;width:0px;height:1px;overflow:hidden"><img src="../art/08835719.jpg" alt="" style="position:absolute;left:-40px;top:-40px;width:1120px;height:800px;object-fit:cover;filter:blur(90px) saturate(1.3)"><div style="position:absolute;inset:0;background:rgba(227,233,239,.80)"></div></div><div aria-hidden="true" style="position:absolute;inset:0;background:linear-gradient(180deg,hsl(5 32% 84%) 0,hsl(5 22% 88%) 276px,#E3E9EF 503px)"></div><div class="dots" aria-hidden="true" style="top:0px;opacity:0.5;background-image:radial-gradient(#B9C3CD .5px,transparent .5px),radial-gradient(#C6CED7 .5px,transparent .5px)"></div><main style="position:absolute;left:340px;top:90px;width:360px"><div style="display:flex;flex-direction:column;align-items:center;gap:8px;margin-bottom:32px"><img src="../art/logo.png" alt="" style="width:96px;height:96px"><h1 style="margin:0;font-size:34px;line-height:1.2;font-weight:700;letter-spacing:-.02em">Coral</h1></div><div style="border-radius:12px;background:rgba(255,255,255,.55);box-shadow:inset 0 0 0 1px rgba(17,24,33,.10)"><label style="display:flex;align-items:center;gap:14px;height:52px;padding:0 12px 0 16px;font-size:17px;"><span style="color:#4F5A67;display:flex"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4.5" width="16" height="6" rx="2"/><rect x="4" y="13.5" width="16" height="6" rx="2"/><path d="M7.5 7.5h.01M7.5 16.5h.01"/></svg></span><span style="flex:1;min-width:0" aria-label="Server">coral.home:7124</span></label><div style="height:1px;background:rgba(17,24,33,.10);margin-left:50px"></div><label style="display:flex;align-items:center;gap:14px;height:52px;padding:0 12px 0 16px;font-size:17px;"><span style="color:#4F5A67;display:flex"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.8-3.6 3.8-5.5 7.5-5.5s6.7 1.9 7.5 5.5"/></svg></span><span style="flex:1;min-width:0" aria-label="Username"><span style="color:#4F5A67">Username</span></span></label><div style="height:1px;background:rgba(17,24,33,.10);margin-left:50px"></div><label style="display:flex;align-items:center;gap:14px;height:52px;padding:0 12px 0 16px;font-size:17px;"><span style="color:#4F5A67;display:flex"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg></span><span style="flex:1;min-width:0" aria-label="Password"><span style="color:#4F5A67">Password</span></span><button class="ib" aria-label="Show password" style="color:#4F5A67;width:32px;height:32px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></button></label></div><p style="margin:12px 4px 0;font-size:15px;line-height:20px;color:#4F5A67">This server hasn’t been set up yet. Use Coral’s web UI to complete setup.</p><div style="height:20px"></div><button disabled style="width:100%;height:50px;border-radius:25px;font-size:17px;font-weight:600;background:rgba(17,24,33,.07);color:rgba(17,24,33,.38)">Sign in</button></main><div style="position:absolute;right:0;top:0;display:flex;z-index:6"><button aria-label="Minimize" style="width:46px;height:32px;display:flex;align-items:center;justify-content:center;color:#111821"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M6 12h12"/></svg></button><button aria-label="Maximize" style="width:46px;height:32px;display:flex;align-items:center;justify-content:center;color:#111821"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/></svg></button><button aria-label="Close" style="width:46px;height:32px;display:flex;align-items:center;justify-content:center;color:#111821"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div></div>
+</div>
+</x-dc>
+
+</body>
+</html>

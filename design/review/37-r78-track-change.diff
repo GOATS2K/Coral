@@ -1,0 +1,6 @@
+Round 78 added to canvas (page final, y=47364):
++ board R78TrackChange.dc.html : Now playing · changing track, not scrolled (motion, loops every 3 s). For a More like this tap with the player unscrolled, Next, Previous and autoplay. The new cover fades in over the old in 240 ms, ease-out, with no movement. The title and artist fade out in 120 ms, ease-in, then the new ones fade in over 180 ms, ease-out. The Wash, the accent (Pause, seek bar, playing row) and its colours fade over 400 ms, ease-in-out, settling after the cover. The seek bar and times reset at once. Up next moves its playing row with an overlapped fade: old out over 180 ms, new in from 60 ms to 240 ms. Reduce Motion: a 200 ms crossfade of everything. Replaces the build's 300 ms easeInOut. The scrolled case stays R69MoreLikeThisTap
++ board R78TrackChangeLight.dc.html : Now playing · changing track, not scrolled, light (motion): the same timings as R78TrackChange
++ note final32: Round 78 · final 2026-12-04 (the user approved the spec): the track change on an unscrolled Now playing, for More like this taps, Next, Previous and autoplay
+Canvas rollback: version 1796384759-8d38 (before), 1796385419-134f (after)
+Generator: render_r78.py (scratchpad); motion files in design/motion/r78-track-change/

@@ -1,0 +1,300 @@
+import Foundation
+import HTTPTypes
+import OpenAPIRuntime
+import OpenAPIURLSession
+import Security
+import UIKit
+
+enum APIError: LocalizedError {
+    case unreachable
+    case unauthorized
+    case server(String)
+    case needsSetup
+
+    var errorDescription: String? {
+        switch self {
+        case .unreachable: "Couldn’t reach the server. Check the address and that Coral is running."
+        case .unauthorized: "Wrong username or password."
+        case .server(let m): m
+        case .needsSetup: "This server hasn’t been set up yet. Finish setup in Coral on the web first."
+        }
+    }
+}
+
+/// Talks to Coral's REST API with the JWT a native client gets from /api/auth/login.
+///
+/// The endpoints and models are generated from the backend's OpenAPI spec (Coral/API/Generated, regenerated with
+/// scripts/generate-client.sh). This file adds what the spec can't describe: the bearer token, signing out on 401,
+/// turning failures into `APIError`, and the URLs the app builds itself.
+final class CoralAPI: Sendable {
+    let base: URL
+    private let client: Client
+
+    /// `refreshToken` keeps a native session alive: when the 1-hour access token lapses, the next request's 401 is
+    /// answered by one call to /api/auth/refresh and a retry. Only a failed refresh (the session was signed out)
+    /// signs the app out. `onTokens` stores each new pair.
+    init(base: URL, token: String, refreshToken: String?, onTokens: @escaping @Sendable (String, String) -> Void,
+         onUnauthorized: @escaping @Sendable () -> Void) {
+        self.base = base
+        let tokens = Tokens(access: token, refresh: refreshToken)
+        let refresher = Refresher(base: base, tokens: tokens, onTokens: onTokens)
+        client = Self.client(base, Session(tokens: tokens, refresher: refresher, onUnauthorized: onUnauthorized))
+    }
+
+    /// A server address as typed: "saturn", "100.80.166.36:5031", "https://coral.example.com", "[::1]:5031".
+    /// nil (R20LoginBadAddress) for anything else: spaces, other schemes, characters a host can't have, a bad
+    /// port. URL(string:) would percent-encode "ht!tp:/bad server" into a URL that only fails as unreachable.
+    static func normalize(_ server: String) -> URL? {
+        var s = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty, !s.contains(where: \.isWhitespace) else { return nil }
+        if !s.contains("://") { s = "http://" + s }
+        while s.hasSuffix("/"), !s.hasSuffix("://") { s.removeLast() }
+        guard let url = URL(string: s, encodingInvalidCharacters: false),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host(percentEncoded: false), validHost(host) else { return nil }
+        if let p = url.port, !(1...65535).contains(p) { return nil }
+        return url
+    }
+
+    /// A hostname (letters, digits and hyphens in dot-separated labels), an IPv4 address, or an IPv6 literal.
+    private static func validHost(_ h: String) -> Bool {
+        if h.contains(":") { return h.count >= 2 && h.allSatisfy { $0.isHexDigit || ":.%".contains($0) } }
+        let labels = h.split(separator: ".", omittingEmptySubsequences: false)
+        guard h.count <= 253 else { return false }
+        return labels.allSatisfy { l in
+            !l.isEmpty && l.count <= 63 && !l.hasPrefix("-") && !l.hasSuffix("-")
+                && l.allSatisfy { ($0.isASCII && ($0.isLetter || $0.isNumber)) || $0 == "-" }
+        }
+    }
+
+    /// Signs in as a native device: the server returns a bearer token instead of setting a cookie.
+    static func login(server: URL, username: String, password: String, deviceId: String?) async throws -> LoginResponse {
+        let client = client(server, Session(tokens: nil, refresher: nil, onUnauthorized: nil))
+        let status = try await run(client) { try await $0.getStatus().ok.body.json }
+        if status.requiresSetup { throw APIError.needsSetup }
+        let device = Components.Schemas.DeviceInfo(name: await MainActor.run { UIDevice.current.name }, _type: .native, os: .iOS)
+        let body = Components.Schemas.LoginRequest(username: username, password: password, device: device, deviceId: deviceId)
+        return try await run(client) { try await $0.login(body: .json(body)).ok.body.json }
+    }
+
+    /// Calls the generated client, e.g. `try await api.run { try await $0.allAlbums().ok.body.json }`.
+    /// Every failure comes out as an `APIError`; a 401 has already signed the app out.
+    func run<T>(_ call: (Client) async throws -> T) async throws -> T {
+        try await Self.run(client, call)
+    }
+
+    fileprivate static func run<T>(_ client: Client, _ call: (Client) async throws -> T) async throws -> T {
+        do { return try await call(client) } catch { throw appError(error) }
+    }
+
+    /// The generated client wraps everything in `ClientError`; the cause is its underlying error.
+    private static func appError(_ error: any Error) -> APIError {
+        let cause = (error as? ClientError)?.underlyingError ?? error
+        switch cause {
+        case let e as APIError: return e
+        case is URLError: return .unreachable
+        default:
+            console("\((error as? ClientError)?.operationID ?? "request") failed: \(cause)")
+            return .server("The server sent something this app doesn’t understand.")
+        }
+    }
+
+    fileprivate static func client(_ base: URL, _ session: Session) -> Client {
+        Client(serverURL: base, configuration: .init(dateTranscoder: ServerDates()), transport: transport, middlewares: [session])
+    }
+
+    private static let transport: URLSessionTransport = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 15
+        return URLSessionTransport(configuration: .init(session: URLSession(configuration: config)))
+    }()
+
+    /// Artwork paths come back relative (/api/artwork/...); the artwork endpoint needs no token.
+    func url(_ relative: String?) -> URL? {
+        guard let relative, !relative.isEmpty else { return nil }
+        return URL(string: relative, relativeTo: base)?.absoluteURL
+    }
+
+    /// The server builds stream links from the host it was reached on. Re-root them on the configured
+    /// server so they also work behind a reverse proxy that rewrites the scheme.
+    func rebase(_ link: String) -> URL? {
+        guard let u = URLComponents(string: link) else { return nil }
+        var c = URLComponents(url: base, resolvingAgainstBaseURL: false)!
+        c.path = (c.path == "/" ? "" : c.path) + u.path
+        c.percentEncodedQuery = u.percentEncodedQuery
+        return c.url
+    }
+}
+
+/// Adds the bearer token, and turns any non-2xx answer into an `APIError` before the generated code sees it, so
+/// callers only ever decode successful responses. With `onUnauthorized` set, a 401 signs the app out.
+private struct Session: ClientMiddleware {
+    let tokens: Tokens?
+    let refresher: Refresher?
+    let onUnauthorized: (@Sendable () -> Void)?
+
+    /// Calls that never retry through a refresh: the refresh itself, and signing in or out.
+    private static let noRefresh: Set<String> = ["Refresh", "Login", "Logout", "Register"]
+
+    func intercept(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String,
+        next: @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
+    ) async throws -> (HTTPResponse, HTTPBody?) {
+        var request = request
+        let sent = tokens?.access
+        if let sent { request.headerFields[.authorization] = "Bearer \(sent)" }
+        var (response, responseBody) = try await next(request, body, baseURL)
+        // The access token lapsed (or another request already replaced it): refresh once, then replay the request.
+        if response.status.code == 401, let refresher, !Self.noRefresh.contains(operationID),
+           body?.iterationBehavior != .single, let fresh = await refresher.refresh(after: sent) {
+            request.headerFields[.authorization] = "Bearer \(fresh)"
+            (response, responseBody) = try await next(request, body, baseURL)
+        }
+        if response.status.code == 401 {
+            if let onUnauthorized {
+                AuthLog.add("401 on \(operationID): signing out")
+                onUnauthorized()
+            }
+            throw APIError.unauthorized
+        }
+        guard response.status.kind == .successful else {
+            let message = await Self.message(responseBody)
+            throw APIError.server(message ?? "The server answered with an error (\(response.status.code)).")
+        }
+        return (response, responseBody)
+    }
+
+    /// Most endpoints answer errors with `ApiError` ({"error": ...}); a few (StreamController) still send {"message": ...}.
+    private static func message(_ body: HTTPBody?) async -> String? {
+        guard let body, let data = try? await Data(collecting: body, upTo: 64 * 1024) else { return nil }
+        if let e = try? JSONDecoder().decode(Components.Schemas.ApiError.self, from: data) { return e.error }
+        return (try? JSONDecoder().decode(LegacyError.self, from: data))?.message
+    }
+
+    private struct LegacyError: Decodable { let message: String }
+}
+
+/// The server writes `DateTime`s without an offset ("2025-12-07T04:04:20.840402"), which strict ISO 8601 rejects.
+/// They are UTC, so read them as such; dates that carry an offset parse as they are.
+private struct ServerDates: DateTranscoder {
+    func encode(_ date: Date) throws -> String { date.formatted(.iso8601) }
+
+    func decode(_ string: String) throws -> Date {
+        let style = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        if let date = try? style.parse(string) { return date }
+        return try style.parse(string + "Z")
+    }
+}
+
+/// Track-change timing (R69/R78): milliseconds since the last `trace(reset: true)`.
+@MainActor var traceStart = CACurrentMediaTime()
+@MainActor func trace(_ s: String, reset: Bool = false) {
+    #if DEBUG
+    if reset { traceStart = CACurrentMediaTime() }
+    NSLog("[Coral] TRACE %6.1f ms %@", (CACurrentMediaTime() - traceStart) * 1000, s)
+    #endif
+}
+
+func console(_ s: String) {
+    #if DEBUG
+    NSLog("[Coral] %@", s)
+    #endif
+}
+
+/// The bearer token lives in the keychain; everything else about the session is in UserDefaults.
+enum Keychain {
+    private static let service = "app.coral.ios"
+
+    static func set(_ value: String?, for key: String) {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: key]
+        let del = SecItemDelete(q as CFDictionary)
+        guard let value else { return AuthLog.add("keychain delete \(key): \(del)") }
+        var add = q
+        add[kSecValueData as String] = Data(value.utf8)
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        let status = SecItemAdd(add as CFDictionary, nil)
+        AuthLog.add("keychain add \(key): \(status)")
+    }
+
+    static func get(_ key: String) -> String? {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: key, kSecReturnData as String: true]
+        var out: AnyObject?
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        AuthLog.add("keychain get \(key): \(status)")
+        guard status == errSecSuccess, let d = out as? Data else { return nil }
+        return String(data: d, encoding: .utf8)
+    }
+}
+
+/// A short log of sign-in events (keychain results, 401s, sign-outs), kept in UserDefaults so it can be read off
+/// a device. Diagnostics for "the app forgets my session"; the last 40 entries.
+enum AuthLog {
+    static func add(_ s: String) { DeviceLog.add(s, to: "authLog") }
+}
+
+/// Playback failures (UserDefaults "playLog"): the track, the URL without its signature, and mpv's or the
+/// server's error, so a track that wouldn't play can be traced on the server afterwards.
+enum PlayLog {
+    static func add(_ s: String) { DeviceLog.add(s, to: "playLog") }
+
+    /// A link without its query string (the signature and expiry).
+    static func strip(_ url: URL) -> String {
+        url.isFileURL ? "file:" + url.lastPathComponent : (url.host() ?? "") + url.path()
+    }
+}
+
+/// A short rolling log kept on the device; read it with `xcrun devicectl device copy from … app.coral.ios.plist`.
+enum DeviceLog {
+    static func add(_ s: String, to key: String) {
+        var log = UserDefaults.standard.stringArray(forKey: key) ?? []
+        log.append("\(Date().formatted(.iso8601)) \(s)")
+        UserDefaults.standard.set(Array(log.suffix(60)), forKey: key)
+    }
+}
+
+/// The session's current pair. Read on every request, replaced by a refresh.
+final class Tokens: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _access: String
+    private var _refresh: String?
+    init(access: String, refresh: String?) { _access = access; _refresh = refresh }
+    var access: String { lock.withLock { _access } }
+    var refresh: String? { lock.withLock { _refresh } }
+    func set(_ access: String, _ refresh: String) { lock.withLock { _access = access; _refresh = refresh } }
+}
+
+/// One refresh at a time: requests that hit a 401 together share it.
+actor Refresher {
+    private let base: URL
+    private let tokens: Tokens
+    private let onTokens: @Sendable (String, String) -> Void
+    private var running: Task<String?, Never>?
+
+    init(base: URL, tokens: Tokens, onTokens: @escaping @Sendable (String, String) -> Void) {
+        self.base = base; self.tokens = tokens; self.onTokens = onTokens
+    }
+
+    /// A working access token, or nil when the session has ended. `sent` is the token the failed request carried:
+    /// if it has already been replaced, the new one is returned without another refresh.
+    func refresh(after sent: String?) async -> String? {
+        if let sent, tokens.access != sent { return tokens.access }
+        if let running { return await running.value }
+        guard let refreshToken = tokens.refresh else { return nil }
+        let task = Task<String?, Never> { [base, tokens, onTokens] in
+            let client = CoralAPI.client(base, Session(tokens: nil, refresher: nil, onUnauthorized: nil))
+            guard let r = try? await CoralAPI.run(client, { try await $0.refresh(body: .json(.init(refreshToken: refreshToken))).ok.body.json })
+            else {
+                AuthLog.add("refresh failed")
+                return nil
+            }
+            tokens.set(r.accessToken, r.refreshToken)
+            onTokens(r.accessToken, r.refreshToken)
+            AuthLog.add("refreshed")
+            return r.accessToken
+        }
+        running = task
+        let result = await task.value
+        running = nil
+        return result
+    }
+}

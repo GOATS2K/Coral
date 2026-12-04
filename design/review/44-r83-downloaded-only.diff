@@ -1,0 +1,76 @@
+# Round 83: Downloaded only filter (canvas 1796397783-2332 -> 1796398076-a1ee; rollback: republish 1796397783-2332)
+# User: "Allow the user to show only offline content on those screens too."
+--- /dev/null	2026-12-04 16:28:03
++++ /private/tmp/claude-501/-Users-jpg--claude-spares-spare-fAtFJU/9473d1dd-92f9-4e51-8340-99fb08424740/scratchpad/render_r83.py	2026-12-04 16:26:23
+@@ -0,0 +1,71 @@
++# Round 83 (2026-12-04, user asked, delegated): "Allow the user to show only offline content on those screens too."
++# Offline lists show everything (R82); the user can choose to show only downloaded music.
++import os, re, dcstatic
++from render_r23 import retitle
++from render_r62 import g, CHECK, menu_light
++from render_r82 import light, artists as all_artists, albums as all_albums, playlists as all_playlists, search as all_search
++import render_r82_hidden as hid
++OUT = "r83/"; os.makedirs(OUT, exist_ok=True)
++
++DOWN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10.5l5 5 5-5"/><path d="M5 20h14"/></svg>'
++SEP = 'box-shadow:inset 0 -.5px 0 rgba(255,255,255,.12)'
++
++def item(t, on, role, last=False, icon=""):
++    return (f'<button role="{role}" aria-checked="{"true" if on else "false"}" style="font:inherit;border:0;background:none;color:#EEF2F6;width:100%;height:44px;display:flex;align-items:center;gap:10px;padding:0 16px;font-size:17px;text-align:left;'
++            + ("" if last else SEP) + f'"><span style="width:18px;display:flex;color:#EEF2F6">{CHECK if on else ""}</span><span style="flex-grow:1">{t}</span>'
++            + (f'<span style="display:flex;color:#EEF2F6">{icon}</span>' if icon else "") + '</button>')
++
++def menu(label, sorts, current):
++    gap = '<div aria-hidden="true" style="height:8px;background:rgba(0,0,0,.22)"></div>'
++    body = item("Downloaded only", False, "menuitemcheckbox", True, DOWN) + gap
++    body += "".join(item(s, s == current, "menuitemradio", i == len(sorts) - 1) for i, s in enumerate(sorts))
++    return ('  <div aria-hidden="true" style="position:absolute;inset:0;background:rgba(4,6,9,.25);z-index:8"></div>\n'
++            f'  <div role="menu" aria-label="{label}" style="position:absolute;right:16px;top:92px;width:250px;border-radius:16px;overflow:hidden;z-index:9;background:rgba(38,44,52,.9);-webkit-backdrop-filter:blur(40px);backdrop-filter:blur(40px);box-shadow:0 12px 40px rgba(0,0,0,.45)">'
++            + body + '</div>\n')
++
++def open_menu(h, label, sorts, current):
++    i = h.index('  <div aria-hidden="true" style="position:absolute;left:50%;bottom:8px')
++    return h[:i] + menu(label, sorts, current) + h[i:]
++
++def active_sort(h):
++    """filter on: the sort button is tinted, as a toggled bar button"""
++    h, n = re.subn(r'<button class="ib" aria-label="Sort: ([^"]*)">',
++                   r'<button class="ib" aria-label="Sort: \1. Showing downloaded only" style="background:#FF6B5E;color:#10141A">', h, 1)
++    assert n == 1
++    return h
++
++def search_chip(h, on):
++    m = re.search(r'(<div role="tablist" aria-label="Show" style="display:flex;gap:8px;margin-top:4px">)(.*?)(</div>)', h, re.S); assert m
++    bg = "background:#FF6B5E;color:#10141A" if on else "background:rgba(255,255,255,.12);color:#EEF2F6"
++    chip = (f'<span aria-hidden="true" style="width:.5px;height:20px;align-self:center;background:rgba(255,255,255,.24);margin:0 2px"></span>'
++            f'<button aria-pressed="{"true" if on else "false"}" aria-label="Downloaded only" style="font:inherit;border:0;width:32px;height:32px;padding:0;border-radius:16px;display:flex;align-items:center;justify-content:center;{bg}">{DOWN}</button>')
++    return h[:m.end(2)] + chip + h[m.end(2):]
++
++def albums_menu(): return retitle(open_menu(all_albums(), "Sort and filter albums", ["Recently added", "Title", "Artist", "Year", "Recently played"], "Recently added"), "Coral albums offline, sort menu")
++def artists_menu(): return retitle(open_menu(all_artists(), "Sort and filter artists", ["Name", "Recently added", "Recently played"], "Name"), "Coral artists offline, sort menu")
++def albums_only(): return active_sort(hid.albums())
++def artists_only(): return active_sort(hid.artists())
++def playlists_only(): return active_sort(hid.playlists())
++def search_off(): return search_chip(all_search(), False)
++def search_on():
++    h = search_chip(all_search(), True)
++    h2 = re.sub(r'<div aria-disabled="true" style="opacity:\.4;display:flex;align-items:center;gap:12px;height:60px;.*?</button></div>', '', h, 1, flags=re.S)
++    assert h2 != h
++    return retitle(h2, "Coral search offline, downloaded only")
++
++BOARDS = {"R83AlbumsFilterMenu": albums_menu, "R83AlbumsDownloadedOnly": albums_only, "R83ArtistsDownloadedOnly": artists_only,
++          "R83PlaylistsDownloadedOnly": playlists_only, "R83SearchFilter": search_off, "R83SearchDownloadedOnly": search_on}
++if __name__ == "__main__":
++    for n, fn in BOARDS.items():
++        for l in (False, True):
++            h = fn()
++            if l:
++                h = light(h)
++                h = re.sub(r'(  <div aria-hidden="true" style="position:absolute;inset:0;background:rgba\(4,6,9,\.25\).*?</div>\n  <div role="menu".*?</button></div>\n)', lambda m: menu_light(m.group(1)).replace("rgba(0,0,0,.22)", "rgba(17,24,33,.08)"), h, 1, flags=re.S)
++                h = re.sub(r'(Showing downloaded only" style=")background:[^;]*;color:[^"]*', r'\1background:#7C403C;color:#FFFFFF', h)
++                h = re.sub(r'<title>([^<]*)</title>', r'<title>\1, light</title>', h, 1)
++            name = n + ("Light" if l else "")
++            open(OUT + name + ".dc.html", "w").write(h)
++            um = dcstatic.preview(OUT + name + ".dc.html", name)
++            if um: print(name, "unmapped", um)
++    print("ok")

@@ -1,0 +1,138 @@
+diff --git a/src/coral-ios/Coral/UI/HubView.swift b/src/coral-ios/Coral/UI/HubView.swift
+index f1ddaba..6f5f37b 100644
+--- a/src/coral-ios/Coral/UI/HubView.swift
++++ b/src/coral-ios/Coral/UI/HubView.swift
+@@ -204,10 +204,14 @@ struct HomePage: View {
+     @State private var discover: [AlbumRecommendation] = []
+     @State private var discoverFrom: Album?
+     @State private var sample: [Album] = []
++    @State private var trying = false
++    @Environment(\.colorScheme) private var scheme
+ 
+     var body: some View {
+         LazyVStack(alignment: .leading, spacing: 28) {
+-            if app.albums.isEmpty {
++            if app.offline {
++                offlineHome
++            } else if app.albums.isEmpty {
+                 LibraryStatus()
+             } else {
+                 VStack(alignment: .leading, spacing: 0) {
+@@ -229,7 +233,7 @@ struct HomePage: View {
+                         AlbumRail(albums: sample, small: true, margin: 16)
+                     }
+                 }
+-                favourites
++                favourites(app.artists)
+                 VStack(alignment: .leading, spacing: 0) {
+                     SectionTitle(title: "New to you", hig: true)
+                     if discover.isEmpty {
+@@ -247,10 +251,63 @@ struct HomePage: View {
+         .task(id: app.history.lastAlbum) { await loadDiscover() }
+     }
+ 
+-    @ViewBuilder private var favourites: some View {
+-        let favs = app.artists.filter { app.history.artists[$0.id] != nil }
++    /// R63HomeOffline: each section keeps only downloaded albums and hides when it has none; no See all.
++    /// R63HomeOfflineEmpty: nothing downloaded at all.
++    @ViewBuilder private var offlineHome: some View {
++        let local = downloadedAlbums
++        let recent = app.albums.prefix(24).filter { local.contains($0.id) }
++        let unplayed = sample.filter { local.contains($0.id) }
++        let artists = app.artists.filter { a in a.albums.contains { local.contains($0.id) } }
++        let fresh = discover.map(\.album).filter { local.contains($0.id) }
++        if local.isEmpty {
++            VStack(alignment: .leading, spacing: 0) {
++                Text("Nothing downloaded yet").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
++                Text("Coral can’t reach your server. Music you download plays here when you’re offline.")
++                    .font(.subheadline).foregroundStyle(accent.secondary).fixedSize(horizontal: false, vertical: true)
++                    .padding(.top, 6)
++                Button { Task { trying = true; await app.checkServer(); trying = false } } label: {
++                    Text(trying ? "Trying…" : "Try again").font(.headline).foregroundStyle(Theme.fg)
++                        .padding(.horizontal, 20).padding(.vertical, 6).frame(minHeight: 44)
++                        .background(Capsule().fill(scheme == .light ? Color(UIColor(hex: 0x111821, alpha: 0.07)) : Color.white.opacity(0.12)))
++                }
++                .buttonStyle(PressStyle()).padding(.top, 16)
++            }
++            .padding(.top, 8).padding(.trailing, 16)
++        } else {
++            if !recent.isEmpty {
++                VStack(alignment: .leading, spacing: 0) {
++                    SectionTitle(title: "Recently added", hig: true)
++                    AlbumRail(albums: Array(recent), margin: 16)
++                }
++            }
++            if !unplayed.isEmpty {
++                VStack(alignment: .leading, spacing: 0) {
++                    SectionTitle(title: "Not played yet", hig: true)
++                    AlbumRail(albums: unplayed, small: true, margin: 16)
++                }
++            }
++            favourites(artists, hideEmpty: true)
++            if !fresh.isEmpty {
++                VStack(alignment: .leading, spacing: 0) {
++                    SectionTitle(title: "New to you", hig: true)
++                    AlbumRail(albums: fresh, small: true, margin: 16)
++                }
++            }
++        }
++    }
++
++    /// Albums with at least one track on the phone.
++    private var downloadedAlbums: Set<String> {
++        let d = app.downloads
++        _ = d.onDisk
++        return Set(d.items.flatMap { $0.entries }.filter { d.isOnDisk($0) }.map(\.track.album.id))
++    }
++
++    @ViewBuilder private func favourites(_ pool: [LibraryArtist], hideEmpty: Bool = false) -> some View {
++        let favs = pool.filter { app.history.artists[$0.id] != nil }
+             .sorted { app.history.artists[$0.id]! > app.history.artists[$1.id]! }
+             .prefix(20)
++        if !(hideEmpty && favs.isEmpty) {
+         VStack(alignment: .leading, spacing: 0) {
+             SectionTitle(title: "Favourites", hig: true)
+             if favs.isEmpty {
+@@ -276,6 +333,7 @@ struct HomePage: View {
+                 .padding(.horizontal, -16)
+             }
+         }
++        }
+     }
+ 
+     /// A fresh handful of albums you haven't played, beyond the ones already in Recently added.
+diff --git a/src/coral-ios/Coral/UI/PlaylistViews.swift b/src/coral-ios/Coral/UI/PlaylistViews.swift
+index 7c2daf8..a95c5e4 100644
+--- a/src/coral-ios/Coral/UI/PlaylistViews.swift
++++ b/src/coral-ios/Coral/UI/PlaylistViews.swift
+@@ -534,7 +534,7 @@ struct NewPlaylistSheet: View {
+             HStack {
+                 Button("Cancel") { dismiss() }.font(.body).foregroundStyle(Theme.fg)
+                 Spacer()
+-                Button("Create") { create() }.font(.headline).foregroundStyle(ok ? SheetInk2.create : Theme.dim).disabled(!ok)
++                Button("Create") { create() }.font(.headline).foregroundStyle(ok ? SheetInk2.create : NewPlaylistInk.disabled).disabled(!ok)
+             }
+             .overlay { SheetTitle(text: "New playlist") }
+             .frame(height: 44).padding(.horizontal, 16).padding(.top, 12)
+@@ -551,7 +551,9 @@ struct NewPlaylistSheet: View {
+                 }
+             }
+             .frame(width: 148, height: 148).padding(.top, 20)
+-            TextField("Playlist name", text: $name).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
++            // R63NewPlaylistEmpty: the placeholder in the field's font, #9AA3AE dark / #4F5A67 light.
++            TextField("", text: $name, prompt: Text("Playlist name").foregroundStyle(NewPlaylistInk.placeholder))
++                .font(.title3.weight(.semibold)).multilineTextAlignment(.center)
+                 .focused($focused).submitLabel(.done).onSubmit { if ok { create() } }
+                 .tint(accent.coral)
+                 .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
+@@ -774,3 +776,10 @@ struct SheetTitle: View {
+             .padding(.horizontal, side).accessibilityAddTraits(.isHeader)
+     }
+ }
++
++/// R63NewPlaylistEmpty / Light.
++enum NewPlaylistInk {
++    private static func dyn(_ light: UIColor, _ dark: UIColor) -> Color { Color(UIColor { $0.userInterfaceStyle == .light ? light : dark }) }
++    static let placeholder = dyn(UIColor(hex: 0x4F5A67), UIColor(hex: 0x9AA3AE))
++    static let disabled = dyn(UIColor(hex: 0x111821, alpha: 0.28), UIColor(hex: 0xEEF2F6, alpha: 0.3))
++}

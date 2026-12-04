@@ -1,0 +1,140 @@
+diff --git a/src/coral-ios/Coral/UI/Components.swift b/src/coral-ios/Coral/UI/Components.swift
+index 52ffab9..ed5fcd0 100644
+--- a/src/coral-ios/Coral/UI/Components.swift
++++ b/src/coral-ios/Coral/UI/Components.swift
+@@ -174,14 +174,18 @@ struct SwapFade<Value: Equatable, Content: View>: View {
+     var lift: CGFloat = 0
+     @ViewBuilder let content: (Value) -> Content
+     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+-    /// What was showing before the last change, until the swap point.
++    /// What was showing before the last change, and what it changed to, set together (so the keyframes never
++    /// start on a frame without them).
+     @State private var previous: Value?
++    @State private var current: Value?
++    @State private var changes = 0
+ 
+     private struct Frame { var opacity = 1.0; var offset: CGFloat = 0; var swapped = 1.0; var cross = 1.0 }
+ 
+     var body: some View {
+         let rm = reduceMotion, lift = reduceMotion ? 0 : self.lift
+-        KeyframeAnimator(initialValue: Frame(), trigger: value) { f in
++        let value = current ?? self.value
++        KeyframeAnimator(initialValue: Frame(), trigger: changes) { f in
+             if reduceMotion {
+                 // R78, Reduce Motion: a 200 ms crossfade, old and new overlapping.
+                 ZStack(alignment: .topLeading) {
+@@ -216,7 +220,7 @@ struct SwapFade<Value: Equatable, Content: View>: View {
+                 MoveKeyframe(1)
+             }
+         }
+-        .onChange(of: value) { old, _ in previous = old }
++        .onChange(of: self.value) { old, new in previous = old; current = new; changes += 1 }
+     }
+ }
+ 
+diff --git a/src/coral-ios/Coral/UI/NowPlayingView.swift b/src/coral-ios/Coral/UI/NowPlayingView.swift
+index c2802b9..050a1c5 100644
+--- a/src/coral-ios/Coral/UI/NowPlayingView.swift
++++ b/src/coral-ios/Coral/UI/NowPlayingView.swift
+@@ -291,8 +291,9 @@ struct NowPlayingView: View {
+             }
+             .buttonStyle(IconButtonStyle()).accessibilityLabel("Previous track")
+             Spacer()
++            // R39's loading ring sits behind the button without taking part in layout: as a sibling it grew the
++            // row by 10pt for the frames it showed (QA on 36b2651).
+             ZStack {
+-                if player.buffering && !player.paused { LoadingRing() }
+                 Button { player.toggle() } label: {
+                     Image(systemName: player.paused ? "play.fill" : "pause.fill").font(.system(size: 23))
+                         .foregroundStyle(light ? Color.white : Theme.onCoral)
+@@ -304,6 +305,7 @@ struct NowPlayingView: View {
+                 .accessibilityIdentifier("np-play")
+                 .accessibilityValue(player.buffering && !player.paused ? "Loading" : "")
+             }
++            .background { if player.buffering && !player.paused { LoadingRing().allowsHitTesting(false) } }
+             Spacer()
+             Button { player.next() } label: {
+                 Image(systemName: "forward.end.fill").font(.system(size: 25)).frame(width: 48, height: 48)
+@@ -477,8 +479,10 @@ private struct QueueRow: View {
+ 
+     /// 0 upcoming, 1 played, 2 playing.
+     private var state: Int { playing ? 2 : played ? 1 : 0 }
+-    /// The row's state before the last change (R78).
++    /// The states the fade shows, set together when the state changes (R78); `shown` nil until the first change.
+     @State private var old: Int?
++    @State private var shown: Int?
++    @State private var changes = 0
+ 
+     private struct Fade { var old = 0.0; var new = 1.0 }
+ 
+@@ -488,10 +492,10 @@ private struct QueueRow: View {
+             // R78TrackChange: when a row's state changes, the old state fades out over 0–180 ms while the new fades
+             // in over 60–240 ms, both ease-in-out, so Up next never goes blank. Reduce Motion: 200 ms crossfade.
+             // On keyframes, which keep their own clock (withAnimation completed at once here).
+-            KeyframeAnimator(initialValue: Fade(), trigger: state) { f in
++            KeyframeAnimator(initialValue: Fade(), trigger: changes) { f in
+                 ZStack {
+                     if let old, f.old > 0 { content(old).opacity(f.old).accessibilityHidden(true) }
+-                    content(state).opacity(f.new)
++                    content(shown ?? state).opacity(f.new)
+                 }
+             } keyframes: { _ in
+                 KeyframeTrack(\.old) {
+@@ -506,7 +510,7 @@ private struct QueueRow: View {
+             }
+             .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+         }
+-        .onChange(of: state) { prev, _ in old = prev }
++        .onChange(of: state) { prev, new in old = prev; shown = new; changes += 1 }
+         .buttonStyle(RowStyle())
+         .accessibilityLabel("\(title)\(subtitle.map { ", \($0)" } ?? "")")
+         .accessibilityAddTraits(playing ? .isSelected : [])
+diff --git a/src/coral-ios/Coral/UI/QueueView.swift b/src/coral-ios/Coral/UI/QueueView.swift
+index 6a84379..a18a75d 100644
+--- a/src/coral-ios/Coral/UI/QueueView.swift
++++ b/src/coral-ios/Coral/UI/QueueView.swift
+@@ -268,11 +268,12 @@ struct SwipeToRemove: ViewModifier {
+     private var red: Color { playlist ? Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0xB8333D) : UIColor(hex: 0xC4343F) }) : Self.red }
+     private var bleed: CGFloat { queue ? 16 : 0 }
+ 
+-    @ViewBuilder func body(content: Content) -> some View {
+-        if enabled {
++    /// One structure whether or not it's enabled: switching branches gave the row a new identity whenever the
++    /// playing track moved, which reset the row's R78 fade (QA on 36b2651).
++    func body(content: Content) -> some View {
+             content.offset(x: x)
+             .background(alignment: .trailing) {
+-                Button { withAnimation(Theme.ease) { x = 0; open = false; remove() } } label: {
++                if enabled { Button { withAnimation(Theme.ease) { x = 0; open = false; remove() } } label: {
+                     Group {
+                         if queue {
+                             VStack(spacing: 2) {
+@@ -291,23 +292,23 @@ struct SwipeToRemove: ViewModifier {
+                 }
+                 .buttonStyle(.plain)
+                 .padding(.trailing, -bleed)
+-                .accessibilityHidden(true)
++                .accessibilityHidden(true) }
+             }
+             // The row slides under its own edge; the queue's block runs on to the screen edge.
+             // R64PlaylistsSwipe: the sliding row runs on past the left margin to the screen edge too.
+             .mask(Rectangle().padding(.trailing, -bleed).padding(.leading, playlist ? -16 : 0))
+             .gesture(SidewaysPan { t in
++                guard enabled else { return }
+                 x = min(0, (open ? -width : 0) + t)
+             } ended: { t in
++                guard enabled else { return }
+                 let end = (open ? -width : 0) + t
+                 withAnimation(Theme.ease) {
+                     if end < -width * 2 { x = 0; open = false; remove() } else { open = end < -width / 2; x = open ? -width : 0 }
+                 }
+             })
+-            .accessibilityAction(named: Text(actionName), remove)
+-        } else {
+-            content
+-        }
++            .accessibilityActions { if enabled { Button(actionName, action: remove) } }
++            .onChange(of: enabled) { _, on in if !on { x = 0; open = false } }
+     }
+ }
+ 

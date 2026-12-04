@@ -1,0 +1,233 @@
+diff --git a/src/coral-ios/Coral/API/CoralAPI.swift b/src/coral-ios/Coral/API/CoralAPI.swift
+index a3d87e6..d6e6674 100644
+--- a/src/coral-ios/Coral/API/CoralAPI.swift
++++ b/src/coral-ios/Coral/API/CoralAPI.swift
+@@ -188,7 +188,7 @@ private struct ServerDates: DateTranscoder {
+ 
+ func console(_ s: String) {
+     #if DEBUG
+-    print("[Coral] \(s)")
++    NSLog("[Coral] %@", s)
+     #endif
+ }
+ 
+diff --git a/src/coral-ios/Coral/Player/Player.swift b/src/coral-ios/Coral/Player/Player.swift
+index be1fc96..5e0d6d8 100644
+--- a/src/coral-ios/Coral/Player/Player.swift
++++ b/src/coral-ios/Coral/Player/Player.swift
+@@ -71,6 +71,21 @@ final class Player {
+     /// album, duplicates or anything played this session.
+     private(set) var recommendations: [Track] = []
+     private(set) var recommendationsLoaded = false
++    /// R70MoreLikeThisShowMore: how many of `recommendations` the lists show; Show more adds 10, up to 90.
++    /// A new seed set starts again at 10. Autoplay goes through the whole list either way.
++    private(set) var recommendationsShown = 10
++    static let recommendationsMax = 90
++    /// The recommendations the lists show: the first `recommendationsShown`, and never cutting off the one playing.
++    var shownRecommendations: ArraySlice<Track> {
++        var n = recommendationsShown
++        if let c = current, c.auto, let i = recommendations.firstIndex(where: { $0.id == c.track.id }) { n = max(n, i + 1) }
++        return recommendations.prefix(n)
++    }
++    var canShowMore: Bool { recommendations.count > recommendationsShown && recommendationsShown < Self.recommendationsMax }
++    /// Show more: the next 10. The tracks are already here (each seed's list holds up to 100), so no fetch.
++    func showMoreRecommendations() {
++        recommendationsShown = min(recommendationsShown + 10, Self.recommendationsMax)
++    }
+ 
+     var current: QueueItem? { index.flatMap { queue.indices.contains($0) ? queue[$0] : nil } }
+ 
+@@ -506,21 +521,29 @@ final class Player {
+         let key = seeds.map(\.id).joined(separator: ",")
+         guard !seeds.isEmpty, key != seed else { return lineUpAuto() }
+         seed = key
++        recommendationsShown = 10
+         seeding?.cancel()
+         let queued = Set(queue.filter { !$0.auto }.map(\.track.id))
+         seeding = Task { [weak self] in
+             guard let self, let api = self.app?.api else { return }
+-            let lists = await withTaskGroup(of: [Track].self) { group in
++            let bySeed = await withTaskGroup(of: (String, [Track]).self) { group in
+                 for t in seeds {
+                     group.addTask {
+                         let recs = (try? await api.run { try await $0.recommendationsForTrack(path: .init(trackId: t.id)).ok.body.json }) ?? []
+-                        return Track.moreLikeThis(recs, for: t)
++                        return (t.id, Track.moreLikeThis(recs, for: t))
+                     }
+                 }
+-                return await group.reduce(into: []) { $0.append($1) }
++                return await group.reduce(into: [String: [Track]]()) { $0[$1.0] = $1.1 }
+             }
+             guard !Task.isCancelled, self.seed == key else { return }
+-            let merged = Track.shared(lists).filter { !queued.contains($0.id) && (!self.played.contains($0.id) || $0.id == self.current?.track.id) }
++            let lists = seeds.compactMap { bySeed[$0.id] }
++            // R70: ranked as before; if the shared tracks run out before 90, carry on with the playing track's own
++            // recommendations (or the newest seed's), in rank order and without duplicates.
++            var ranked = Track.shared(lists)
++            let own = bySeed[self.current?.track.id ?? ""] ?? bySeed[seeds.first?.id ?? ""] ?? []
++            var ids = Set(ranked.map(\.id))
++            for t in own where ranked.count < Self.recommendationsMax && ids.insert(t.id).inserted { ranked.append(t) }
++            let merged = ranked.filter { !queued.contains($0.id) && (!self.played.contains($0.id) || $0.id == self.current?.track.id) }
+             console("More like this from \(seeds.count) tracks: \(lists.map(\.count)) → \(merged.count)")
+             self.recommendations = merged
+             self.recommendationsLoaded = true
+diff --git a/src/coral-ios/Coral/UI/Components.swift b/src/coral-ios/Coral/UI/Components.swift
+index 73a728d..ea302fb 100644
+--- a/src/coral-ios/Coral/UI/Components.swift
++++ b/src/coral-ios/Coral/UI/Components.swift
+@@ -165,6 +165,32 @@ struct NumberedRow: View {
+     }
+ }
+ 
++/// R70MoreLikeThisShowMore: "Show more" under More like this. Centred, 44pt, at least 132 wide, glass; while
++/// the next tracks load it shows a spinner and "Loading", at the same size, and can't be pressed.
++struct ShowMorePill: View {
++    @Environment(\.colorScheme) private var scheme
++    var loading = false
++    let action: () -> Void
++    var body: some View {
++        let light = scheme == .light
++        Button(action: action) {
++            HStack(spacing: 8) {
++                if loading { ProgressView().controlSize(.small).tint(light ? Color(UIColor(hex: 0x111821)) : Color(UIColor(hex: 0xEEF2F6))) }
++                Text(loading ? "Loading" : "Show more").font(.headline)
++            }
++            .foregroundStyle(light ? Color(UIColor(hex: 0x111821)) : Color(UIColor(hex: 0xEEF2F6)))
++            .padding(.horizontal, 22).frame(minWidth: 132, minHeight: 44)
++            .background(Capsule().fill(light ? Color(UIColor(hex: 0x111821)).opacity(0.07) : Color.white.opacity(0.12)))
++            .contentShape(Capsule())
++        }
++        .buttonStyle(PressStyle())
++        .disabled(loading)
++        .frame(maxWidth: .infinity)
++        .padding(.top, 16)
++        .accessibilityLabel(loading ? "Loading more tracks like this" : "Show more tracks like this")
++    }
++}
++
+ /// Three coral bars bouncing out of phase; they hold still while paused.
+ struct EqBars: View {
+     @Environment(Accent.self) private var accent
+diff --git a/src/coral-ios/Coral/UI/NowPlayingView.swift b/src/coral-ios/Coral/UI/NowPlayingView.swift
+index 7bbc53f..b5986ec 100644
+--- a/src/coral-ios/Coral/UI/NowPlayingView.swift
++++ b/src/coral-ios/Coral/UI/NowPlayingView.swift
+@@ -18,6 +18,7 @@ struct NowPlayingView: View {
+     /// R69MoreLikeThisTap: the compact bar's art slot, and a copy of a tapped recommendation's cover flying to it.
+     @State private var barArt: CGRect = .zero
+     @State private var flight: Flight?
++    @AccessibilityFocusState private var similarFocus: String?
+     private struct Flight { let url: URL?; let from: CGRect; var landed = false }
+     @State private var topH: CGFloat = 64
+     @State private var scroll = ScrollPosition(edge: .top)
+@@ -144,6 +145,13 @@ struct NowPlayingView: View {
+     /// Scrolled: frosted bar with the track, a flat pause button and a 3pt progress line (R13ScrolledMoreLikeThis).
+     /// R69MoreLikeThisTap: play it now without queueing it. On the scrolled player its cover flies to the bar's
+     /// art (450 ms, cubic-bezier(.32,.72,0,1)); unscrolled, or with Reduce Motion, things only crossfade.
++    private func showMore() {
++        let first = player.shownRecommendations.count
++        player.showMoreRecommendations()
++        let next = player.shownRecommendations
++        if next.count > first { DispatchQueue.main.async { similarFocus = next[next.startIndex + first].id } }
++    }
++
+     private func playSimilar(_ t: Track, from rect: CGRect) {
+         if scrolled, !reduceMotion, rect != .zero, barArt != .zero {
+             flight = Flight(url: app.api?.url(app.artwork(t.album.id)?.small), from: rect)
+@@ -332,13 +340,18 @@ struct NowPlayingView: View {
+             .padding(.bottom, 6)
+             .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+             .padding(.top, 16).id("similar")
+-            let similar = player.recommendations
++            let similar = player.shownRecommendations
+             if similar.isEmpty, player.recommendationsLoaded {
+                 Text("Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has.")
+                     .font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary).padding(.top, 12)
+             } else {
+                 ForEach(similar) { t in
+                     SimilarRow(track: t, playing: autoplaying && player.current?.track.id == t.id) { playSimilar(t, from: $0) }
++                        .accessibilityFocused($similarFocus, equals: t.id)
++                }
++                if player.canShowMore {
++                    // R70: the next 10 appear below without moving the list; VoiceOver goes to the first of them.
++                    ShowMorePill(loading: !player.recommendationsLoaded) { showMore() }
+                 }
+             }
+         }
+diff --git a/src/coral-ios/Coral/UI/QueueView.swift b/src/coral-ios/Coral/UI/QueueView.swift
+index 2d7c604..8b2f7b0 100644
+--- a/src/coral-ios/Coral/UI/QueueView.swift
++++ b/src/coral-ios/Coral/UI/QueueView.swift
+@@ -12,6 +12,7 @@ struct QueueView: View {
+     let close: () -> Void
+     /// Glass after the last row: enough to fill the screen when the queue is short, else room for the bottom fade.
+     @State private var tail: CGFloat = 190
++    @AccessibilityFocusState private var similarFocus: String?
+     private static let scrim = Color(UIColor(hex: 0x080A0E))
+ 
+     var body: some View {
+@@ -35,8 +36,21 @@ struct QueueView: View {
+                     .onMove { player.move(fromOffsets: $0, toOffset: $1) }
+                     // R56QueueAutoplay: More like this with its ∞ switch; no handles, swipe skips, ··· moves into the queue.
+                     similarHeader.listRowBackground(PanelGlass()).listRowSeparator(.hidden)
+-                    ForEach(player.recommendations) { t in
++                    ForEach(player.shownRecommendations) { t in
+                         similarRow(t).listRowBackground(PanelGlass()).listRowSeparator(.hidden)
++                            .accessibilityFocused($similarFocus, equals: t.id)
++                    }
++                    if player.canShowMore {
++                        // R70 on R57QueueSimilarMenu: the same Show more.
++                        ShowMorePill(loading: !player.recommendationsLoaded) {
++                            let first = player.shownRecommendations.count
++                            player.showMoreRecommendations()
++                            let next = player.shownRecommendations
++                            if next.count > first { DispatchQueue.main.async { similarFocus = next[next.startIndex + first].id } }
++                        }
++                        .padding(.bottom, 8)
++                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
++                        .listRowBackground(PanelGlass()).listRowSeparator(.hidden)
+                     }
+                     // The glass runs on past the last song so the panel reaches the bottom of the screen.
+                     Color.clear.frame(height: tail).listRowBackground(PanelGlass()).accessibilityHidden(true)
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index 54233a1..c55f4b4 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -241,6 +241,37 @@ final class CoralUITests: XCTestCase {
+         shot("r69-top")
+     }
+ 
++    /// Round 70: More like this shows 10, and Show more adds the next 10.
++    func testRound70() throws {
++        signIn()
++        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
++        app.buttons["Search"].firstMatch.tap()
++        let field = app.textFields["Artists, albums, tracks"]
++        XCTAssertTrue(field.waitForExistence(timeout: 5))
++        field.tap(); field.typeText(albumName)
++        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
++        XCTAssertTrue(album.waitForExistence(timeout: 10))
++        album.tap(); sleep(3)
++        app.buttons["Play \(albumName)"].firstMatch.tap()
++        openNowPlaying(); sleep(4)
++        let more = app.buttons["Show more tracks like this"].firstMatch
++        for _ in 0..<6 where !(more.exists && more.isHittable) { app.swipeUp(); sleep(1) }
++        let rows = app.buttons.matching(identifier: "similar-row").count
++        if rows < 10 {
++            // A small library: 10 or fewer recommendations, so there's nothing to show more of.
++            XCTAssertFalse(more.exists, "Show more with only \(rows) recommendations")
++            shot("r70-few")
++            throw XCTSkip("only \(rows) recommendations in this library")
++        }
++        XCTAssertTrue(more.waitForExistence(timeout: 5), "no Show more")
++        XCTAssertEqual(app.buttons.matching(identifier: "similar-row").count, 10)
++        shot("r70-ten")
++        more.tap(); sleep(1)
++        XCTAssertEqual(app.buttons.matching(identifier: "similar-row").count, 20)
++        shot("r70-twenty")
++        app.swipeUp(); sleep(1); shot("r70-pill")
++    }
++
+     /// Round 64: no Edit on the Playlists tab; swipe a playlist left for Delete (asks first). The queue scrolled
+     /// shows the compact bar with an inline "Queue".
+     func testRound64() {

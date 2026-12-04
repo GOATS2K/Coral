@@ -30,8 +30,8 @@
       <TextBlock Text="Check the spelling, or try an artist, album or track name." FontSize="15" Foreground="{DynamicResource Secondary}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
     </StackPanel>
 
-    <!-- Top result (no Play) beside Tracks. -->
-    <Grid ColumnDefinitions="*,*" ColumnSpacing="32" Margin="0,0,0,40" IsVisible="{Binding ShowTracks}">
+    <!-- Top result (no Play) beside Tracks; either can be alone. -->
+    <Grid ColumnDefinitions="*,*" ColumnSpacing="32" Margin="0,0,0,40" IsVisible="{Binding ShowTopRow}">
       <StackPanel Grid.Column="0" IsVisible="{Binding ShowTop}">
         <TextBlock Classes="h2" Text="Top result" Margin="0,0,0,16" />
         <Button Classes="plain" CornerRadius="12" Background="{DynamicResource Tile}" Padding="20" Height="216" Command="{Binding OpenTopCommand}"
@@ -50,7 +50,8 @@
           </DockPanel>
         </Button>
       </StackPanel>
-      <StackPanel Grid.Column="{Binding ShowTop, Converter={x:Static c:Converters.Column}}" Grid.ColumnSpan="{Binding ShowTop, Converter={x:Static c:Converters.Span}}">
+      <StackPanel Grid.Column="{Binding ShowTop, Converter={x:Static c:Converters.Column}}" Grid.ColumnSpan="{Binding ShowTop, Converter={x:Static c:Converters.Span}}"
+                  IsVisible="{Binding ShowTracks}">
         <DockPanel Margin="0,0,0,16">
           <Button DockPanel.Dock="Right" Classes="plain seeAll" IsVisible="{Binding MoreTracks}"
                   Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:SearchFilter.Tracks}">See all</Button>

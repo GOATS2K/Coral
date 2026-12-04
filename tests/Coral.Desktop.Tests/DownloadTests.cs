@@ -312,14 +312,34 @@ public class DownloadTests : IDisposable
         {
             Artists = [], Albums = [album], Tracks = [], TotalArtists = 0, TotalAlbums = 1, TotalTracks = 0,
         }));
-        var search = new SearchPageViewModel(_shell) { DownloadedOnly = true };
+        // Turned on after the results came in, as in the app.
+        var search = new SearchPageViewModel(_shell);
         search.Query = "some";
+        await Until(() => search.Albums.Count == 1);
+        search.DownloadedOnly = true;
         await Until(() => search.FilteredOut is not null);
         Assert.Equal(new FilterEmpty("Nothing downloaded matches “some”", "Show everything"), search.FilteredOut);
         Assert.Null(search.NoResults);
         search.ShowEverythingCommand.Execute(null);
         await Until(() => search.Albums.Count == 1);
         Assert.Null(search.FilteredOut);
+    }
+
+    [AvaloniaFact]
+    public async Task SearchShowsATopResultThatIsAllThereIs()
+    {
+        var album = AlbumDto(Guid.NewGuid(), "Alone");
+        _api.Search(Arg.Any<string>(), Arg.Any<SearchType>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(new SearchResult
+        {
+            TopResult = new SearchTopResult { Kind = SearchResultKind.Album, Album = album },
+            Artists = [], Albums = [], Tracks = [], TotalArtists = 0, TotalAlbums = 0, TotalTracks = 0,
+        }));
+        var search = new SearchPageViewModel(_shell);
+        search.Query = "alone";
+        await Until(() => search.Top is not null);
+        Assert.True(search.ShowTopRow);
+        Assert.False(search.ShowTracks);
+        Assert.Null(search.NoResults);
     }
 
     [AvaloniaFact]

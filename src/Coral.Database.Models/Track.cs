@@ -4,6 +4,8 @@ public class Track : BaseTable
 {
     public int? TrackNumber { get; set; }
     public int? DiscNumber { get; set; }
+    /// <summary>The track's 0-based position in its album, set after each scan (AlbumTrackOrder).</summary>
+    public int SortIndex { get; set; }
     public int DurationInSeconds { get; set; }
 
     public string Title { get; set; } = null!;

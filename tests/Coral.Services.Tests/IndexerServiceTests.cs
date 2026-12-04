@@ -811,6 +811,32 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task ScanLibrary_SetsSortIndex_ByTrackNumber_ElseFileOrder()
+    {
+        var services = CreateServices();
+        var library = await CreateTaggedLibrary(services, "Zed", "Zed");
+        var files = Directory.GetFiles(library.LibraryPath, "*", SearchOption.AllDirectories)
+            .Where(f => f.EndsWith(".flac") || f.EndsWith(".mp3"))
+            .Order(NaturalStringComparer.Instance)
+            .ToList();
+        Assert.Equal(2, files.Count);
+        // The first file is track 5; the second has no number, so it is track 2 by its place in the folder
+        await new ATL.Track(files[0]) { DiscNumber = 1, TrackNumber = 5 }.SaveAsync();
+        await new ATL.Track(files[1]) { DiscNumber = 1, TrackNumber = 0 }.SaveAsync();
+
+        await ScanLibrary(services, library);
+
+        var tracks = await TestDatabase.Context.Tracks
+            .Where(t => t.AudioFile.FilePath.StartsWith(library.LibraryPath))
+            .OrderBy(t => t.SortIndex)
+            .Select(t => new { t.AudioFile.FilePath, t.SortIndex, t.TrackNumber })
+            .ToListAsync();
+        Assert.Equal([files[1], files[0]], tracks.Select(t => t.FilePath));
+        Assert.Equal([0, 1], tracks.Select(t => t.SortIndex));
+        Assert.Equal(0, tracks[0].TrackNumber);   // the API still serves 0
+    }
+
+    [Fact]
     public async Task ScanLibrary_SplitsGenreTags_InTagOrder()
     {
         var services = CreateServices();

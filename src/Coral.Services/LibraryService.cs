@@ -209,7 +209,7 @@ namespace Coral.Services
             await _artworkMappingHelper.MapArtworksToAlbums(album);
             await _favoritedMappingHelper.MapFavoritedToTracks(album.Tracks);
 
-            album.Tracks = album.Tracks.OrderBy(t => t.DiscNumber).ThenBy(a => a.TrackNumber).ToList();
+            album.Tracks = album.Tracks.OrderBy(t => t.SortIndex).ToList();
             album.Genres = album.Tracks
                 .SelectMany(t => t.Genres)
                 .DistinctBy(g => g.Id)

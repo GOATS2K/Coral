@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             x:Class="Coral.Desktop.Views.SessionsView"
+             x:DataType="vm:SessionsPageViewModel">
+  <!-- W5 Sessions: "This computer", then other sessions with Sign out each and "Sign out all other sessions". -->
+  <StackPanel Classes="settings">
+    <TextBlock Classes="h1" Text="Sessions" Margin="0,0,0,24" />
+    <StackPanel IsVisible="{Binding Current, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <TextBlock Classes="setHeader" Text="This computer" />
+      <Border Classes="setCard">
+        <Border Classes="setRow" Height="64">
+          <DockPanel>
+            <!-- W8 (iOS R85): rename this computer where other rows have Sign out. -->
+            <Button DockPanel.Dock="Right" Classes="plain smallPill" Height="32" CornerRadius="16" Content="Rename" Command="{Binding RenameCommand}" />
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="{Binding Current.Name, FallbackValue=''}" FontSize="15" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="t13 dim" Text="{Binding Current.Line, FallbackValue=''}" />
+            </StackPanel>
+          </DockPanel>
+        </Border>
+      </Border>
+    </StackPanel>
+
+    <StackPanel IsVisible="{Binding HasOthers}">
+      <TextBlock Classes="setHeader" Text="Other sessions" />
+      <Border Classes="setCard">
+        <StackPanel>
+          <ItemsControl ItemsSource="{Binding Others}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:SessionRow">
+                <StackPanel>
+                  <Border Classes="setRow" Height="64">
+                    <DockPanel>
+                      <Button DockPanel.Dock="Right" Classes="plain smallPill" Content="Sign out" Command="{Binding SignOutCommand}" />
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" FontSize="15" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="t13 dim" Text="{Binding Line}" />
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
+                  <Border Classes="setRule" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Classes="plain setRow center" Content="Sign out all other sessions" Command="{Binding SignOutOthersCommand}" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

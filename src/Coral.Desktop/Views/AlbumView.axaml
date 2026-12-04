@@ -1,0 +1,96 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:v="using:Coral.Desktop.Views"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.AlbumView"
+             x:DataType="vm:AlbumPageViewModel">
+  <Panel>
+    <!-- The blurred upside-down cover over the Wash (top 160, 480 tall, overlay at .5, fading out). -->
+    <v:CoverGlow Source="{Binding Cover}" />
+    <StackPanel Margin="32,0,32,24">
+      <!-- Header: 232px art, title 48/700, artist 17/600, details 13, pills. -->
+      <DockPanel Margin="0,8,0,32">
+        <Border DockPanel.Dock="Left" Width="232" Height="232" CornerRadius="8" BoxShadow="0 16 40 0 #59000000" VerticalAlignment="Bottom">
+          <c:Cover Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" DecodeWidth="464" />
+        </Border>
+        <StackPanel Margin="32,0,0,0" VerticalAlignment="Bottom" Spacing="2">
+          <TextBlock Classes="hero" Text="{Binding Title}" />
+          <TextBlock Name="ArtistLink" Text="{Binding ArtistLine}" FontSize="17" LineHeight="24" FontWeight="SemiBold" Classes="link" />
+          <TextBlock Classes="num t13 pageDim" Text="{Binding Details}" />
+          <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,20,0,0">
+            <Button Classes="plain pill accent" Command="{Binding PlayOrPauseCommand}" Opacity="{Binding Download.CanPlay, FallbackValue=True, Converter={x:Static c:Converters.DimUnless}}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Panel>
+                  <c:Icon Data="{x:Static t:Icons.Pause}" Size="18" IsVisible="{Binding ShowsPause}" />
+                  <c:Icon Data="{x:Static t:Icons.Play}" Size="18" IsVisible="{Binding !ShowsPause}" />
+                </Panel>
+                <TextBlock Text="{Binding ShowsPause, Converter={x:Static c:Converters.PlayPauseLabel}}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Classes="plain pill" Command="{Binding ShufflePlayCommand}" Opacity="{Binding Download.CanPlay, FallbackValue=True, Converter={x:Static c:Converters.DimUnless}}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="18" />
+                <TextBlock Text="Shuffle" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <!-- W7: the download circle (↓, a ring with a stop square while downloading, ✓); dims offline. -->
+            <Button Classes="plain ib glass circle40" IsVisible="{Binding Download, Converter={x:Static ObjectConverters.IsNotNull}}"
+                    Command="{Binding Download.ClickCommand, FallbackValue={x:Null}}" ToolTip.Tip="{Binding Download.Label, FallbackValue=''}"
+                    AutomationProperties.Name="{Binding Download.Label, FallbackValue=''}"
+                    Opacity="{Binding Download.Offline, FallbackValue=False, Converter={x:Static c:Converters.DimWhen}}">
+              <Panel>
+                <c:Icon Data="{x:Static t:Icons.Download}" Size="20" IsVisible="{Binding Download.IsIdle, FallbackValue=False}" />
+                <c:ProgressRing Width="24" Height="24" Stop="True" Value="{Binding Download.Fraction, FallbackValue=0}"
+                                Foreground="{DynamicResource Page.AccentText}" Track="{DynamicResource RingTrack}" IsVisible="{Binding Download.IsDownloading, FallbackValue=False}" />
+                <c:Icon Data="{x:Static t:Icons.Check}" Size="20" IsVisible="{Binding Download.IsDone, FallbackValue=False}" />
+              </Panel>
+            </Button>
+            <Button Classes="plain ib glass circle40" Command="{Binding ToggleFavoriteCommand}" ToolTip.Tip="Add to favourites">
+              <Panel>
+                <c:Icon Data="{x:Static t:Icons.Heart}" Size="18" IsVisible="{Binding !Favorited}" />
+                <c:Icon Data="{x:Static t:Icons.Heart}" Filled="True" Size="18" IsVisible="{Binding Favorited}" Foreground="{DynamicResource Page.AccentText}" />
+              </Panel>
+            </Button>
+            <Button Classes="plain ib glass circle40 more" ToolTip.Tip="More"><c:Icon Data="{x:Static t:Icons.More}" Size="18" /></Button>
+          </StackPanel>
+        </StackPanel>
+      </DockPanel>
+
+      <!-- Tracks: 52px rows, number column 24; hover shows ▶; the playing row has an accent title and bars. -->
+      <ItemsControl ItemsSource="{Binding Tracks}" Margin="-12,0,-12,48">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:TrackRowViewModel">
+            <Button Classes="plain tr" Command="{Binding PlayCommand}" c:Offline.Target="{Binding Target}">
+              <Grid ColumnDefinitions="24,*,Auto,32" ColumnSpacing="16">
+                <Panel Grid.Column="0" HorizontalAlignment="Center">
+                  <Panel Classes="restOnly">
+                    <TextBlock Classes="num pageDim" Text="{Binding Number}" IsVisible="{Binding !IsPlaying}" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                    <v:PlayingBars IsVisible="{Binding IsPlaying}" />
+                  </Panel>
+                  <c:Icon Classes="hoverOnly" Data="{x:Static t:Icons.Play}" Size="14" />
+                </Panel>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                  <TextBlock Classes="t15 title" Classes.playing="{Binding IsPlaying}" Text="{Binding Title}" />
+                  <TextBlock Classes="t13 pageDim" Text="{Binding Subtitle}" IsVisible="{Binding HasSubtitle}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
+                  <c:DownloadMark TrackId="{Binding Track.Id}" Foreground="{DynamicResource Page.Secondary}" />
+                  <TextBlock Classes="num t13 pageDim" Text="{Binding Duration}" VerticalAlignment="Center" />
+                </StackPanel>
+                <Button Classes="plain more hoverOnly" ToolTip.Tip="More"><c:Icon Data="{x:Static t:Icons.More}" Size="18" /></Button>
+              </Grid>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <ItemsControl ItemsSource="{Binding Sections}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:CardSection"><v:CardRow /></DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </Panel>
+</UserControl>

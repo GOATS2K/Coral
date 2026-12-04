@@ -1,0 +1,119 @@
+using Coral.Desktop.Api;
+using Coral.Desktop.Playback;
+using Coral.Desktop.Services;
+using Coral.Desktop.ViewModels;
+
+namespace Coral.Desktop.Tests;
+
+/// <summary>W4 menus and the queue actions behind them.</summary>
+public class MenuTests
+{
+    private readonly FakeEngine _engine = new();
+    private readonly Player _player;
+    private readonly ShellViewModel _shell;
+
+    public MenuTests()
+    {
+        _player = new Player(_engine, () => _shell?.Api) { Autoplay = false };
+        _shell = new ShellViewModel(_player, new SessionStore(Path.Combine(Path.GetTempPath(), "coral-menu-tests", Guid.NewGuid().ToString("N"))), null)
+        {
+            Api = Make.Api(),
+        };
+    }
+
+    private static IReadOnlyList<string> Labels(IReadOnlyList<MenuEntry> menu) => menu.Select(m => m.IsSeparator ? "—" : m.Label).ToList();
+
+    [Fact]
+    public void TrackMenuHasTheW4Order()
+    {
+        var menu = _shell.TrackMenu(new TrackTarget(Make.Track("A")));
+        Assert.Equal(["Play next", "Add to queue", "Add to playlist", "Download", "Add to favourites", "—", "Go to Album", "Go to Artist"], Labels(menu));
+        Assert.Equal("New playlist", menu[2].Children![0].Label);
+    }
+
+    [Fact]
+    public void QueueRowMenuEndsWithADestructiveRemove()
+    {
+        var menu = _shell.TrackMenu(new TrackTarget(Make.Track("A"), QueueId: Guid.NewGuid()));
+        Assert.Equal(["Play next", "Add to playlist", "Download", "Add to favourites", "—", "Go to Album", "Go to Artist", "—", "Remove from queue"], Labels(menu));
+        Assert.True(menu[^1].Destructive);
+    }
+
+    [Fact]
+    public void PlaylistRowMenuEndsWithRemoveFromPlaylist()
+    {
+        var menu = _shell.TrackMenu(new TrackTarget(Make.Track("A"), PlaylistId: Guid.NewGuid(), PlaylistTrackId: Guid.NewGuid()));
+        Assert.Equal("Remove from playlist", menu[^1].Label);
+        Assert.True(menu[^1].Destructive);
+    }
+
+    [Fact]
+    public void TwoMainArtistsMakeGoToArtistASubmenu()
+    {
+        var t = Make.Track("A") with
+        {
+            Artists =
+            [
+                new ArtistWithRoleDto { Id = Guid.NewGuid(), Name = "One", Favorited = false, Role = ArtistRole.Main },
+                new ArtistWithRoleDto { Id = Guid.NewGuid(), Name = "Two", Favorited = false, Role = ArtistRole.Main },
+                new ArtistWithRoleDto { Id = Guid.NewGuid(), Name = "Guest", Favorited = false, Role = ArtistRole.Guest },
+            ],
+        };
+        var go = _shell.TrackMenu(new TrackTarget(t)).Single(m => m.Label == "Go to Artist");
+        Assert.Null(go.Pick);
+        Assert.Equal(["One", "Two"], go.Children!.Select(c => c.Label));
+    }
+
+    [Fact]
+    public void FavouritedTrackOffersRemove()
+    {
+        var t = Make.Track("A") with { Favorited = true };
+        Assert.Contains("Remove from favourites", Labels(_shell.TrackMenu(new TrackTarget(t))));
+    }
+
+    [Fact]
+    public void ArtistAndPlaylistMenus()
+    {
+        Assert.Equal(["Play next", "Add to queue", "Download", "Add to favourites", "—", "Discography"], Labels(_shell.ArtistMenu(new ArtistTarget(Guid.NewGuid(), "X"))));
+        var playlist = _shell.PlaylistMenu(new PlaylistTarget(Guid.NewGuid(), "P"));
+        Assert.Equal(["Rename", "Add to queue", "Download", "—", "Delete playlist"], Labels(playlist));
+        Assert.True(playlist[^1].Destructive);
+    }
+
+    [Fact]
+    public void PlayNextThenUndoRestoresTheQueue()
+    {
+        var a = Make.Track("A");
+        var b = Make.Track("B");
+        _player.Play([new QueueItem(a, null), new QueueItem(b, null)]);
+        var x = Make.Track("X");
+        var y = Make.Track("Y");
+        var ids = _player.PlayNext([new QueueItem(x, null), new QueueItem(y, null)]);
+        Assert.Equal(["X", "Y", "B"], _player.UpNext.Select(q => q.Track.Title));
+        _player.Remove(ids.ToHashSet());
+        Assert.Equal(["B"], _player.UpNext.Select(q => q.Track.Title));
+    }
+
+    [Fact]
+    public void AddToQueueAppendsAndStartsWhenNothingPlays()
+    {
+        var a = Make.Track("A");
+        _player.Enqueue([new QueueItem(a, null)]);
+        Assert.Equal("A", _player.Current?.Track.Title);
+        _player.Enqueue([new QueueItem(Make.Track("B"), null)]);
+        Assert.Equal(["B"], _player.UpNext.Select(q => q.Track.Title));
+    }
+
+    [Fact]
+    public void QueueMenuPlayNextShowsAToastWhoseUndoRemovesIt()
+    {
+        _player.Play([new QueueItem(Make.Track("A"), null), new QueueItem(Make.Track("B"), null)]);
+        var x = Make.Track("X");
+        _shell.TrackMenu(new TrackTarget(x))[0].Pick!();
+        Assert.Equal("Playing next", _shell.Toast?.Line);
+        Assert.Equal(["X", "B"], _player.UpNext.Select(q => q.Track.Title));
+        _shell.UndoToastCommand.Execute(null);
+        Assert.Null(_shell.Toast);
+        Assert.Equal(["B"], _player.UpNext.Select(q => q.Track.Title));
+    }
+}

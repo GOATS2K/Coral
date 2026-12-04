@@ -1,0 +1,209 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Coral.Desktop.Api;
+using Coral.Desktop.Playback;
+
+namespace Coral.Desktop.ViewModels;
+
+/// <summary>What the player bar, the Now playing panel and the mini player show and control.</summary>
+public sealed partial class NowPlayingViewModel : ObservableObject
+{
+    private readonly ShellViewModel _shell;
+    private Player Player => _shell.Player;
+
+    public NowPlayingViewModel(ShellViewModel shell)
+    {
+        _shell = shell;
+        shell.Player.PropertyChanged += OnPlayer;
+    }
+
+    private void OnPlayer(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(Player.Paused):
+                OnPropertyChanged(nameof(IsPlaying));
+                break;
+            case nameof(Player.Position):
+            case nameof(Player.Duration):
+                if (!IsSeeking) OnPropertyChanged(nameof(Progress));
+                OnPropertyChanged(nameof(Elapsed));
+                OnPropertyChanged(nameof(Remaining));
+                break;
+            case nameof(Player.Shuffle):
+                OnPropertyChanged(nameof(Shuffle));
+                break;
+            case nameof(Player.Repeat):
+                OnPropertyChanged(nameof(RepeatOn));
+                OnPropertyChanged(nameof(RepeatOne));
+                break;
+            case nameof(Player.Autoplay):
+                OnPropertyChanged(nameof(Autoplay));
+                OnPropertyChanged(nameof(UpNextEmpty));
+                break;
+            case nameof(Player.RecommendationsLoaded):
+                OnPropertyChanged(nameof(NoMoreLikeThis));
+                break;
+            case nameof(Player.Volume):
+                OnPropertyChanged(nameof(Volume));
+                break;
+            case nameof(Player.Error):
+                OnPropertyChanged(nameof(Error));
+                OnPropertyChanged(nameof(HasError));
+                break;
+            case nameof(Player.ShownRecommendations):
+            case nameof(Player.CanShowMore):
+                RefreshRecommendations();
+                break;
+        }
+    }
+
+    public bool HasTrack => Player.Current is not null;
+
+    /// <summary>W8 Play on (the mini player's artist line shows the device playing).</summary>
+    public Coral.Desktop.Playback.RemoteControl PlayOn => _shell.PlayOn;
+
+    /// <summary>The player bar shows from the first queued track on and then stays, even if the queue is cleared.</summary>
+    public bool ShowsBar { get; private set; }
+    public SimpleTrackDto? Track => Player.Current?.Track;
+    /// <summary>The playing queue entry: a new one is a track change (R78 animates it).</summary>
+    public Guid? Entry => Player.Current?.Id;
+    public string Title => Track?.Title ?? "";
+    public string Artist => Track?.ArtistLine() ?? "";
+    public Uri? Cover => Track is { } t ? _shell.AlbumArt(t.Album.Id, "Medium") : null;
+    public Uri? LargeCover => Track is { } t ? _shell.AlbumArt(t.Album.Id, "Original") : null;
+    public bool IsPlaying => !Player.Paused;
+    /// <summary>W6: replaces the artist line, in the error colour, until the player skips on.</summary>
+    public string? Error => Player.Error;
+    public bool HasError => Player.Error is not null;
+
+    [ObservableProperty] private bool _favorited;
+
+    public bool IsSeeking { get; set; }
+
+    /// <summary>0...1; setting it seeks.</summary>
+    public double Progress
+    {
+        get => Player.Duration > 0 ? Math.Clamp(Player.Position / Player.Duration, 0, 1) : 0;
+        set
+        {
+            if (Player.Duration > 0) Player.Seek(value * Player.Duration);
+        }
+    }
+
+    public string Elapsed => ModelExtensions.Time(Player.Position);
+    public string Remaining => "-" + ModelExtensions.Time(Math.Max(0, Player.Duration - Player.Position));
+
+    public bool Shuffle => Player.Shuffle;
+    public bool RepeatOn => Player.Repeat != RepeatMode.Off;
+    public bool RepeatOne => Player.Repeat == RepeatMode.One;
+    public bool Autoplay => Player.Autoplay;
+
+    public double Volume
+    {
+        get => Player.Volume;
+        set => Player.Volume = value;
+    }
+
+    [RelayCommand] private void Toggle() => Player.Toggle();
+    [RelayCommand] private void Next() => Player.Next();
+    [RelayCommand] private void Previous() => Player.Previous();
+    [RelayCommand] private void ToggleShuffle() => Player.Shuffle = !Player.Shuffle;
+    [RelayCommand] private void CycleRepeat() => Player.CycleRepeat();
+    [RelayCommand] private void ToggleAutoplay() => Player.Autoplay = !Player.Autoplay;
+    [RelayCommand] private void ShowMore() => Player.ShowMoreRecommendations();
+
+    [RelayCommand]
+    private async Task ToggleFavorite()
+    {
+        if (Track is not { } t || _shell.Api is not { } api) return;
+        var want = !Favorited;
+        Favorited = want;
+        try
+        {
+            await api.SetFavoriteTrack(t.Id, want);
+        }
+        catch (CoralApiException e)
+        {
+            Favorited = !want;
+            _shell.Failed(e);
+        }
+    }
+
+    // MARK: Up next and More like this (Now playing panel)
+
+    /// <summary>The next 4 queued tracks.</summary>
+    public ObservableCollection<TrackRowViewModel> UpNext { get; } = [];
+    public bool HasUpNext => UpNext.Count > 0;
+
+    public ObservableCollection<TrackRowViewModel> MoreLikeThis { get; } = [];
+    public bool HasMoreLikeThis => MoreLikeThis.Count > 0;
+
+    /// <summary>W6: nothing queued after this track. With autoplay on, More like this carries on.</summary>
+    public bool NoUpNext => HasTrack && !HasUpNext;
+    public string UpNextEmpty => Autoplay ? "Nothing up next. More like this keeps playing when this track ends." : "Nothing up next.";
+
+    /// <summary>W6: the recommendations came back empty: the track hasn't been analysed.</summary>
+    public bool NoMoreLikeThis => HasTrack && !HasMoreLikeThis && Player.RecommendationsLoaded;
+    public bool CanShowMore => Player.CanShowMore;
+
+    private Guid? _favoriteFor;
+
+    /// <summary>The queue or playing track changed.</summary>
+    public void Refresh()
+    {
+        OnPropertyChanged(nameof(HasTrack));
+        if (!ShowsBar && Player.Queue.Count > 0)
+        {
+            ShowsBar = true;
+            OnPropertyChanged(nameof(ShowsBar));
+        }
+        OnPropertyChanged(nameof(Track));
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(Artist));
+        OnPropertyChanged(nameof(Cover));
+        OnPropertyChanged(nameof(LargeCover));
+        OnPropertyChanged(nameof(IsPlaying));
+        OnPropertyChanged(nameof(Progress));
+        if (Track?.Id != _favoriteFor)
+        {
+            _favoriteFor = Track?.Id;
+            Favorited = Track?.Favorited ?? false;
+        }
+
+        UpNext.Clear();
+        if (Player.Index is { } i)
+        {
+            var n = 0;
+            for (var k = i + 1; k < Player.Queue.Count && n < 4; k++)
+            {
+                var item = Player.Queue[k];
+                if (item.Auto) continue;
+                var index = k;
+                UpNext.Add(new TrackRowViewModel(item.Track, n++, item.Track.ArtistLine(), _shell.AlbumArt(item.Track.Album.Id), () => Player.Jump(index)));
+            }
+        }
+        OnPropertyChanged(nameof(HasUpNext));
+        OnPropertyChanged(nameof(NoUpNext));
+        RefreshRecommendations();
+    }
+
+    private void RefreshRecommendations()
+    {
+        MoreLikeThis.Clear();
+        var n = 0;
+        foreach (var t in Player.ShownRecommendations)
+        {
+            var track = t;
+            MoreLikeThis.Add(new TrackRowViewModel(t, n++, t.ArtistLine(), _shell.AlbumArt(t.Album.Id), () => Player.PlayRecommendation(track, null))
+            {
+                IsPlaying = Player.Current is { Auto: true } c && c.Track.Id == t.Id,
+            });
+        }
+        OnPropertyChanged(nameof(HasMoreLikeThis));
+        OnPropertyChanged(nameof(NoMoreLikeThis));
+        OnPropertyChanged(nameof(CanShowMore));
+    }
+}

@@ -1,0 +1,685 @@
+using Avalonia.Interactivity;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Coral.Desktop.Playback;
+using Coral.Desktop.Services;
+using Coral.Desktop.Api;
+using Coral.Desktop.Theme;
+using Coral.Desktop.ViewModels;
+using Coral.Desktop.Views;
+
+[assembly: AvaloniaTestApplication(typeof(Coral.Desktop.Tests.SnapshotApp))]
+
+namespace Coral.Desktop.Tests;
+
+public static class SnapshotApp
+{
+    /// <summary>The real App and styles, drawn by Skia without a screen.</summary>
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
+        .UseSkia()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+        .WithInterFont();
+}
+
+/// <summary>The headless Avalonia session can't share the process with tests running in parallel.</summary>
+[CollectionDefinition(nameof(Snapshots), DisableParallelization = true)]
+public sealed class SnapshotsCollection;
+
+/// <summary>
+/// Renders every W1 screen against a running Coral server, in dark and light, with real libmpv playback, and
+/// measures text contrast on the rendered pixels. Opt-in: set CORAL_SNAPSHOT_SERVER, CORAL_SNAPSHOT_USER,
+/// CORAL_SNAPSHOT_PASSWORD and CORAL_SNAPSHOT_OUT (a folder for the PNGs and contrast.txt).
+/// </summary>
+[Collection(nameof(Snapshots))]
+public class Snapshots
+{
+    private static readonly string? Server = Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_SERVER");
+    private static readonly string Out = Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_OUT") ?? "";
+    private readonly List<string> _report = [];
+
+    [AvaloniaFact]
+    public async Task EveryW1Screen()
+    {
+        if (string.IsNullOrEmpty(Server) || Out.Length == 0) return;
+        Directory.CreateDirectory(Out);
+        // A crash in a background task aborts the test host without a word: keep what it was.
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            File.WriteAllText(Path.Combine(Out, "crash.txt"), e.ExceptionObject.ToString());
+        Motion.Override = true; // track changes swap at once, so each render is the settled screen
+        var app = Application.Current!;
+
+        // The sign-in form, before anyone is signed in.
+        foreach (var theme in new[] { ThemeVariant.Dark, ThemeVariant.Light })
+        {
+            app.RequestedThemeVariant = theme;
+            var (signIn, _, _) = NewShell(new FakeEngine());
+            var w = Window(signIn);
+            await Pump(TimeSpan.FromSeconds(1));
+            Snap(w, $"{Name(theme)}-00-sign-in");
+            w.Close();
+        }
+
+        app.RequestedThemeVariant = ThemeVariant.Dark;
+        using var engine = new MpvEngine();
+        var (shell, player, _) = NewShell(engine);
+        _ = player.Run();
+        var window = Window(shell);
+        shell.SignIn.Server = Server;
+        shell.SignIn.Username = Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_USER") ?? "";
+        shell.SignIn.Password = Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_PASSWORD") ?? "";
+        await shell.SignIn.SubmitCommand.ExecuteAsync(null);
+        Assert.True(shell.IsSignedIn, shell.SignIn.Message);
+        // The snapshot server has no playback hub: stop trying (SnapPlayOn uses an in-memory one).
+        if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_NO_HUB") is { Length: > 0 }) await shell.PlayOn.Disconnect();
+
+        await Settle(shell);
+        var home = Assert.IsType<HomePageViewModel>(shell.CurrentPage);
+        var firstAlbum = home.Sections.SelectMany(s => s.Cards).First(c => !c.IsPerson);
+
+        foreach (var theme in new[] { ThemeVariant.Dark, ThemeVariant.Light })
+        {
+            app.RequestedThemeVariant = theme;
+            var t = Name(theme);
+            shell.GoHomeCommand.Execute(null);
+            await Settle(shell);
+            Snap(window, $"{t}-01-home{(player.Current is null ? "-nothing-playing" : "")}");
+
+            firstAlbum.OpenCommand.Execute(null);
+            await Settle(shell);
+            var album = Assert.IsType<AlbumPageViewModel>(shell.CurrentPage);
+            if (player.Current is null)
+            {
+                album.Tracks[0].PlayCommand.Execute(null);
+                await Pump(TimeSpan.FromSeconds(10), () => player.Position > 2);
+                Assert.True(player.Position > 2, $"libmpv didn't play: {player.Error}");
+                _report.Add($"playback: {player.Current!.Track.Title} at {player.Position:0.0}s of {player.Duration:0}s, paused={player.Paused}");
+            }
+            await Pump(TimeSpan.FromSeconds(1.5));
+            Snap(window, $"{t}-02-album-playing");
+
+            shell.ToggleNowPlayingCommand.Execute(null);
+            await Pump(TimeSpan.FromSeconds(1.5));
+            Snap(window, $"{t}-03-now-playing");
+            shell.ToggleNowPlayingCommand.Execute(null);
+
+            var artist = album.Album!.Artists[0];
+            shell.OpenArtist(artist.Id, artist.Name);
+            await Settle(shell);
+            Snap(window, $"{t}-04-artist");
+
+            shell.SearchText = artist.Name.Split(' ')[0];
+            await Pump(TimeSpan.FromSeconds(0.5));
+            await Settle(shell);
+            Snap(window, $"{t}-05-search");
+
+            shell.GoPlaylistsCommand.Execute(null);
+            await Settle(shell);
+            Snap(window, $"{t}-06-playlists");
+
+            shell.GoQueueCommand.Execute(null);
+            await Settle(shell);
+            Snap(window, $"{t}-07-queue");
+
+            await SnapLibrary(window, shell, artist, t);
+            await SnapMenus(window, shell, firstAlbum, t);
+            await SnapSettings(window, shell, t);
+            await SnapStates(window, shell, firstAlbum, t);
+            await SnapDownloads(window, shell, firstAlbum, home.Sections.SelectMany(c => c.Cards).Where(c => !c.IsPerson).Skip(1).First(), t);
+            await SnapPlayOn(window, shell, player, firstAlbum, t);
+
+            window.OpenMiniPlayer();
+            await Pump(TimeSpan.FromSeconds(1.5));
+            var mini = MiniOf(window);
+            if (mini is not null) Snap(mini, $"{t}-08-mini-player");
+            window.CloseMiniPlayer();
+            await Pump(TimeSpan.FromSeconds(0.3));
+        }
+
+        player.Next();
+        await Pump(TimeSpan.FromSeconds(6), () => player.Position > 1);
+        _report.Add($"next: {player.Current!.Track.Title} at {player.Position:0.0}s, error={player.Error ?? "none"}");
+        player.SetPaused(true);
+        await Pump(TimeSpan.FromSeconds(0.5));
+        File.WriteAllLines(Path.Combine(Out, "contrast.txt"), _report);
+        await shell.PlayOn.Disconnect();
+        window.Close();
+    }
+
+    /// <summary>The W3 library pages: Playlist, Favourites (three tabs), Recently played, Tracks, Artists, Albums (grid, list, sort menu), Discography.</summary>
+    private async Task SnapLibrary(MainWindow window, ShellViewModel shell, SimpleArtistDto artist, string t)
+    {
+        var playlist = shell.Playlists.FirstOrDefault();
+        if (playlist is not null)
+        {
+            shell.OpenSidebarPlaylistCommand.Execute(playlist);
+            await Settle(shell);
+            Snap(window, $"{t}-10-playlist");
+        }
+
+        shell.GoFavouritesCommand.Execute(null);
+        await Settle(shell);
+        var fav = Assert.IsType<FavouritesPageViewModel>(shell.CurrentPage);
+        foreach (var tab in Enum.GetValues<FavouritesTab>())
+        {
+            fav.Tab = tab;
+            await Pump(TimeSpan.FromSeconds(1.5));
+            Snap(window, $"{t}-11-favourites-{tab.ToString().ToLowerInvariant()}");
+        }
+
+        shell.GoRecentlyPlayedCommand.Execute(null);
+        await Settle(shell);
+        Snap(window, $"{t}-12-recently-played");
+
+        shell.GoTracksCommand.Execute(null);
+        await Settle(shell);
+        Snap(window, $"{t}-13-tracks");
+
+        shell.GoArtistsCommand.Execute(null);
+        await Settle(shell);
+        Snap(window, $"{t}-14-artists");
+
+        shell.GoAlbumsCommand.Execute(null);
+        await Settle(shell);
+        Snap(window, $"{t}-15-albums-grid");
+        window.ShowSortMenu();
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-16-albums-sort-menu");
+        CloseMenus(window);
+        shell.CurrentPage!.ShowListCommand.Execute(null);
+        await Pump(TimeSpan.FromSeconds(1.5));
+        Snap(window, $"{t}-17-albums-list");
+        shell.CurrentPage.ShowGridCommand.Execute(null);
+
+        shell.OpenDiscography(artist.Id, artist.Name);
+        await Settle(shell);
+        Snap(window, $"{t}-18-discography");
+    }
+
+    /// <summary>W4 menus, the toast and the artist chooser; W5 playlist dialogs (never confirmed).</summary>
+    private async Task SnapMenus(MainWindow window, ShellViewModel shell, CardViewModel firstAlbum, string t)
+    {
+        firstAlbum.OpenCommand.Execute(null);
+        await Settle(shell);
+        var row = Buttons(window, "tr").Skip(2).First();
+        var more = row.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("more"));
+        more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, more));
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-20-track-menu");
+        var addTo = window.GetVisualDescendants().OfType<MenuItem>().First(m => m.Header as string == "Add to playlist");
+        addTo.IsSubMenuOpen = true;
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-21-track-menu-add-to-playlist");
+        CloseMenus(window);
+
+        var track = ((TrackRowViewModel)row.DataContext!).Target;
+        shell.TrackMenu(track)[0].Pick!();
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-22-toast-playing-next");
+        await shell.UndoToastCommand.ExecuteAsync(null);
+
+        var album = (AlbumPageViewModel)shell.CurrentPage!;
+        var albumMenu = window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("more") && b.DataContext == album);
+        albumMenu.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, albumMenu));
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-23-album-menu");
+        CloseMenus(window);
+
+        shell.GoHomeCommand.Execute(null);
+        await Settle(shell);
+        var card = Buttons(window, "card").Skip(1).First();
+        MenuHost.Show(card, shell.MenuFor(card.DataContext)!, atPointer: false);
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-24-album-card-menu");
+        CloseMenus(window);
+
+        shell.GoArtistsCommand.Execute(null);
+        await Settle(shell);
+        var cell = Buttons(window, "cell").Skip(4).First();
+        MenuHost.Show(cell, shell.MenuFor(cell.DataContext)!, atPointer: false);
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-25-artist-menu");
+        CloseMenus(window);
+
+        shell.GoQueueCommand.Execute(null);
+        await Settle(shell);
+        if (Buttons(window, "tr").FirstOrDefault(b => b.DataContext is TrackRowViewModel { QueueId: not null }) is { } queueRow)
+        {
+            var q = queueRow.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("more"));
+            q.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, q));
+            await Pump(TimeSpan.FromSeconds(0.6));
+            Snap(window, $"{t}-26-queue-menu");
+            CloseMenus(window);
+        }
+
+        // The album artist chooser: an album with two or more album artists.
+        var albums = await shell.Api!.AllAlbums();
+        if (albums.FirstOrDefault(a => a.Artists.Count >= 2 && a.Type != AlbumType.Compilation) is { } duo)
+        {
+            shell.OpenAlbum(duo.Id);
+            await Settle(shell);
+            ((AlbumPageViewModel)shell.CurrentPage!).OpenArtistCommand.Execute(null);
+            await Pump(TimeSpan.FromSeconds(0.6));
+            Snap(window, $"{t}-27-artist-chooser");
+            shell.CloseModalCommand.Execute(null);
+        }
+
+        if (shell.Playlists.FirstOrDefault() is { } playlist)
+        {
+            shell.OpenSidebarPlaylistCommand.Execute(playlist);
+            await Settle(shell);
+            var header = window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("more") && b.DataContext is PlaylistPageViewModel);
+            header.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, header));
+            await Pump(TimeSpan.FromSeconds(0.6));
+            Snap(window, $"{t}-28-playlist-menu");
+            CloseMenus(window);
+
+            var menu = shell.PlaylistMenu(new PlaylistTarget(playlist.Playlist.Id, playlist.Name));
+            menu[0].Pick!(); // Rename
+            await Pump(TimeSpan.FromSeconds(1.5), () => shell.Modal is not null);
+            await Pump(TimeSpan.FromSeconds(1));
+            Snap(window, $"{t}-30-rename-playlist");
+            shell.CloseModalCommand.Execute(null);
+            menu[^1].Pick!(); // Delete: the confirmation only
+            await Pump(TimeSpan.FromSeconds(0.6));
+            Snap(window, $"{t}-31-delete-playlist");
+            shell.CloseModalCommand.Execute(null);
+        }
+
+        shell.GoPlaylistsCommand.Execute(null);
+        await Settle(shell);
+        shell.NewPlaylistCommand.Execute(null);
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-29-new-playlist");
+        shell.CloseModalCommand.Execute(null);
+        await Pump(TimeSpan.FromSeconds(0.3));
+    }
+
+    /// <summary>
+    /// W5 Settings and its pages, and the Playlists sort menu. Looks only: nothing here changes the server
+    /// (Sound analysis' − and + write the shared config, so they're never pressed).
+    /// </summary>
+    private async Task SnapSettings(MainWindow window, ShellViewModel shell, string t)
+    {
+        shell.GoPlaylistsCommand.Execute(null);
+        await Settle(shell);
+        window.ShowSortMenu();
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-40-playlists-sort");
+        CloseMenus(window);
+
+        shell.GoSettingsCommand.Execute(null);
+        await Settle(shell);
+        Snap(window, $"{t}-41-settings");
+        window.GetVisualDescendants().OfType<SettingsView>().First().ShowQualityMenu();
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-42-streaming-quality");
+        CloseMenus(window);
+
+        shell.Navigate(new AccountPageViewModel(shell));
+        await Settle(shell);
+        Snap(window, $"{t}-43-account");
+        shell.Navigate(new SessionsPageViewModel(shell));
+        await Settle(shell);
+        Snap(window, $"{t}-44-sessions");
+        shell.Navigate(new MusicFoldersPageViewModel(shell));
+        await Settle(shell);
+        Snap(window, $"{t}-45-music-folders");
+        shell.Navigate(new SoundAnalysisPageViewModel(shell));
+        await Settle(shell);
+        Snap(window, $"{t}-46-sound-analysis");
+    }
+
+    /// <summary>W6 states, forced on real pages (the server itself stays healthy).</summary>
+    private async Task SnapStates(MainWindow window, ShellViewModel shell, CardViewModel firstAlbum, string t)
+    {
+        shell.GoHomeCommand.Execute(null);
+        await Settle(shell);
+        var home = (HomePageViewModel)shell.CurrentPage!;
+        home.ShowLoading = true;
+        await Pump(TimeSpan.FromSeconds(0.4));
+        Snap(window, $"{t}-50-home-loading");
+        home.ShowLoading = false;
+        home.Error = "Couldn’t reach the server.";
+        await Pump(TimeSpan.FromSeconds(0.3));
+        Snap(window, $"{t}-51-home-error");
+        home.Error = null;
+        home.NoMusic = true;
+        await Pump(TimeSpan.FromSeconds(0.3));
+        Snap(window, $"{t}-52-home-no-music");
+        home.NoMusic = false;
+
+        shell.GoOffline();
+        await Pump(TimeSpan.FromSeconds(0.3));
+        Snap(window, $"{t}-53-offline");
+        await shell.RetryOfflineCommand.ExecuteAsync(null);
+
+        firstAlbum.OpenCommand.Execute(null);
+        await Settle(shell);
+        shell.CurrentPage!.ShowLoading = true;
+        await Pump(TimeSpan.FromSeconds(0.3));
+        Snap(window, $"{t}-54-album-skeleton");
+        shell.CurrentPage!.ShowLoading = false;
+
+        shell.SearchText = "zqxjv";
+        await Pump(TimeSpan.FromSeconds(0.5));
+        await Settle(shell);
+        await Pump(TimeSpan.FromSeconds(1));
+        Snap(window, $"{t}-55-search-none");
+        shell.SearchText = "";
+    }
+
+    /// <summary>
+    /// W7: the quality dialog, the album downloading and downloaded, Downloads, Downloaded only (R83), and offline
+    /// (Albums greyed, the downloaded album, one not downloaded, the Offline popover). Downloads into a scratch folder.
+    /// </summary>
+    private async Task SnapDownloads(MainWindow window, ShellViewModel shell, CardViewModel firstAlbum, CardViewModel otherAlbum, string t)
+    {
+        firstAlbum.OpenCommand.Execute(null);
+        await Settle(shell);
+        var album = (AlbumPageViewModel)shell.CurrentPage!;
+        shell.SavePrefs(shell.Prefs with { NewDownloads = DownloadQuality.Ask });
+        shell.DownloadAlbum(album.Album!);
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-60-download-quality");
+        var dialog = (DownloadQualityDialog)shell.Modal!;
+        if (shell.Downloads.State(DownloadScope.Album, album.Id) == DownloadState.None)
+        {
+            dialog.ConfirmCommand.Execute(null);
+            await Pump(TimeSpan.FromSeconds(1.5));
+            Snap(window, $"{t}-61-album-downloading");
+            await Pump(TimeSpan.FromSeconds(120), () => shell.Downloads.State(DownloadScope.Album, album.Id) == DownloadState.Downloaded);
+            _report.Add($"download: {album.Title} {shell.Downloads.State(DownloadScope.Album, album.Id)}, {shell.Downloads.BytesOnDisk} bytes");
+        }
+        else shell.Modal = null;
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-62-album-downloaded");
+
+        shell.GoDownloadsCommand.Execute(null);
+        await Settle(shell);
+        Snap(window, $"{t}-63-downloads");
+
+        shell.GoAlbumsCommand.Execute(null);
+        await Settle(shell);
+        shell.CurrentPage!.DownloadedOnly = true;
+        window.ShowSortMenu();
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-64-albums-downloaded-only");
+        CloseMenus(window);
+        shell.CurrentPage!.DownloadedOnly = false;
+
+        // Downloaded only with nothing to show: no playlist is downloaded, nor the other album (only the first one is).
+        shell.GoPlaylistsCommand.Execute(null);
+        await Settle(shell);
+        shell.CurrentPage!.DownloadedOnly = true;
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-72-playlists-nothing-downloaded");
+        shell.CurrentPage!.DownloadedOnly = false;
+        shell.SearchText = otherAlbum.Title;
+        await Pump(TimeSpan.FromSeconds(0.5));
+        await Settle(shell);
+        shell.CurrentPage!.DownloadedOnly = true;
+        await Pump(TimeSpan.FromSeconds(1));
+        await Settle(shell);
+        // The term's top result (its artist) is on this computer, so force the state, as SnapStates does (the flow
+        // itself is in DownloadTests).
+        var sp = (SearchPageViewModel)shell.CurrentPage!;
+        if (sp.FilteredOut is null)
+        {
+            sp.Top = null;
+            sp.FilteredOut = new FilterEmpty($"Nothing downloaded matches “{sp.Query}”", "Show everything");
+            await Pump(TimeSpan.FromSeconds(0.3));
+        }
+        Snap(window, $"{t}-73-search-nothing-downloaded");
+        shell.CurrentPage!.DownloadedOnly = false;
+        shell.SearchText = "";
+        shell.GoAlbumsCommand.Execute(null);
+        await Settle(shell);
+
+        FreshOffline(shell);
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-65-offline-albums");
+        FreshOffline(shell);
+        firstAlbum.OpenCommand.Execute(null);
+        await Settle(shell);
+        Snap(window, $"{t}-66-offline-album");
+        FreshOffline(shell);
+        otherAlbum.OpenCommand.Execute(null);
+        await Settle(shell);
+        Snap(window, $"{t}-67-not-downloaded");
+        ((AlbumPageViewModel)shell.CurrentPage!).PlayOrPauseCommand.Execute(null);
+        await Pump(TimeSpan.FromSeconds(0.4));
+        Snap(window, $"{t}-69-offline-toast");
+        shell.Toast = null;
+        var page = (AlbumPageViewModel)shell.CurrentPage!;
+        shell.ShowNotDownloaded(new TrackTarget(page.Tracks[0].Track with
+        {
+            Title = "For Your Sampling Pleasure A. B. C. D. E. F. G. H. I. J. K. L. M. N. O. P. Q. R. S. T. U. V. W. X. Y. Z. (feat. Everyone)",
+        }));
+        await Pump(TimeSpan.FromSeconds(0.4));
+        Snap(window, $"{t}-70-offline-toast-long-title");
+        shell.ShowNotDownloaded(new TrackTarget(page.Tracks[0].Track with { Title = "Gimmie a Sec (feat. Danny Byrd, Calibre and Friends)" }));
+        await Pump(TimeSpan.FromSeconds(0.4));
+        Snap(window, $"{t}-71-offline-toast-two-lines");
+        shell.Toast = null;
+        FreshOffline(shell);
+        await Pump(TimeSpan.FromSeconds(0.3));
+        Assert.True(window.FindControl<Button>("OfflinePill")!.IsEffectivelyVisible);
+        Assert.Contains("downloaded", ((AlbumPageViewModel)shell.CurrentPage!).Details);
+        window.FindControl<Button>("OfflinePill")!.Flyout!.ShowAt(window.FindControl<Button>("OfflinePill")!);
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-68-offline-popover");
+        window.FindControl<Button>("OfflinePill")!.Flyout!.Hide();
+        await shell.RetryOfflineCommand.ExecuteAsync(null);
+        await Pump(TimeSpan.FromSeconds(0.5));
+    }
+
+    /// <summary>
+    /// W8 Play on, with an in-memory hub (other devices: Firefox on Windows, iPhone 17 Pro without volume, iPad Air
+    /// offline): the menu here, playing on the iPhone (pill, artist line, menu, mini player), a transfer connecting,
+    /// went offline, a failed transfer, nothing downloaded there, the menu alone, and Rename on Sessions. Ends playing
+    /// here again.
+    /// </summary>
+    private async Task SnapPlayOn(MainWindow window, ShellViewModel shell, Player player, CardViewModel firstAlbum, string t)
+    {
+        firstAlbum.OpenCommand.Execute(null);
+        await Settle(shell);
+        var me = shell.PlayOn.ThisDevice;
+        var phone = Guid.Parse("00000000-0000-0000-0000-0000000000a1");
+        var browser = Guid.Parse("00000000-0000-0000-0000-0000000000a2");
+        var tablet = Guid.Parse("00000000-0000-0000-0000-0000000000a3");
+        IReadOnlyList<PlaybackDeviceDto> Devices(Guid active) =>
+        [
+            FakeHubData.Device(me, "satellite", PlaybackDeviceKind.Desktop, active: active == me),
+            FakeHubData.Device(browser, "Firefox on Windows", PlaybackDeviceKind.Web, active: active == browser),
+            FakeHubData.Device(phone, "iPhone 17 Pro", PlaybackDeviceKind.Phone, active: active == phone, volume: false),
+            FakeHubData.Device(tablet, "iPad Air", PlaybackDeviceKind.Tablet, online: false),
+        ];
+        var hub = new FakeHub { Snapshot = FakeHubData.Snapshot(Devices(me), FakeHubData.State(1, me, player.Current?.Id, true), FakeHubData.Queue(player.Queue)) };
+        await shell.PlayOn.Connect(hub, me);
+        await Pump(TimeSpan.FromSeconds(0.5));
+        var button = window.GetVisualDescendants().OfType<Button>().First(b => b.Name == "PlayOnButton");
+
+        button.Flyout!.ShowAt(button);
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-80-play-on-menu");
+        button.Flyout!.Hide();
+
+        // The iPhone takes over at this track's position.
+        var position = (int)(player.Position * 1000);
+        var context = Player.Hub(player.Context);
+        hub.Events!.Stop();
+        hub.Events!.DevicesChanged(Devices(phone));
+        // From this album, as the iPhone reports it: the album's rows and pill show it playing.
+        hub.Events!.StateChanged(FakeHubData.State(2, phone, player.Current?.Id, true, position, context: context));
+        await Pump(TimeSpan.FromSeconds(1.5));
+        Assert.True(shell.PlayOn.IsElsewhere);
+        Snap(window, $"{t}-81-playing-on-iphone");
+        button.Flyout!.ShowAt(button);
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-82-play-on-menu-remote");
+        await shell.PlayOn.PlayOn(browser);
+        await Pump(TimeSpan.FromSeconds(0.4));
+        Snap(window, $"{t}-83-play-on-connecting");
+        button.Flyout!.Hide();
+
+        window.OpenMiniPlayer();
+        await Pump(TimeSpan.FromSeconds(1.5));
+        if (MiniOf(window) is { } mini) Snap(mini, $"{t}-84-mini-player-playing-on-iphone");
+        window.CloseMiniPlayer();
+        await Pump(TimeSpan.FromSeconds(0.3));
+
+        hub.Events!.TransferFailed(new TransferFailedDto(browser, TransferFailureReason.Timeout));
+        await Pump(TimeSpan.FromSeconds(0.4));
+        Snap(window, $"{t}-85-play-on-failed");
+        hub.Events!.Problem(new PlaybackProblemDto(phone, null, PlaybackProblemReason.NotDownloaded, null));
+        await Pump(TimeSpan.FromSeconds(0.4));
+        Snap(window, $"{t}-86-nothing-downloaded-on-iphone");
+
+        hub.Events!.DevicesChanged(Devices(Guid.Empty));
+        hub.Events!.StateChanged(FakeHubData.State(3, null, player.Current?.Id, false, position + 20_000));
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Assert.True(shell.Toast is { Sticky: true });
+        Snap(window, $"{t}-87-iphone-went-offline");
+
+        hub.Events!.DevicesChanged([FakeHubData.Device(me, "satellite", PlaybackDeviceKind.Desktop)]);
+        await Pump(TimeSpan.FromSeconds(0.3));
+        button.Flyout!.ShowAt(button);
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-88-play-on-alone");
+        button.Flyout!.Hide();
+
+        // Play here: carries on where it stopped.
+        shell.ToastPillCommand.Execute(null);
+        await Pump(TimeSpan.FromSeconds(6), () => !player.Paused && player.Position > 1);
+        Assert.False(player.Paused);
+
+        shell.Navigate(new SessionsPageViewModel(shell));
+        await Settle(shell);
+        ((SessionsPageViewModel)shell.CurrentPage!).RenameCommand.Execute(null);
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-89-rename-this-computer");
+        shell.CloseModalCommand.Execute(null);
+        await shell.PlayOn.Disconnect();
+    }
+
+    /// <summary>The test server is reachable, so the 5s watch reconnects: each offline frame starts a fresh spell.</summary>
+    private static void FreshOffline(ShellViewModel shell)
+    {
+        shell.Offline = false;
+        shell.GoOffline();
+    }
+
+    private static IEnumerable<Button> Buttons(Window w, string cls) =>
+        w.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains(cls) && b.IsEffectivelyVisible);
+
+    private static void CloseMenus(Window w)
+    {
+        foreach (var m in w.GetVisualDescendants().OfType<ContextMenu>().ToList()) m.Close();
+        foreach (var layer in w.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.OverlayLayer>())
+        foreach (var m in layer.GetVisualDescendants().OfType<ContextMenu>().ToList()) m.Close();
+    }
+
+    private static MiniPlayerWindow? MiniOf(MainWindow w) =>
+        typeof(MainWindow).GetField("_mini", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(w) as MiniPlayerWindow;
+
+    private static string Name(ThemeVariant t) => t == ThemeVariant.Light ? "light" : "dark";
+
+    private sealed record TestShell(ShellViewModel Shell, Player Player, Lighting Lighting);
+
+    private static TestShell NewShell(IAudioEngine engine)
+    {
+        var lighting = new Lighting(Application.Current!);
+        ShellViewModel? shell = null;
+        var player = new Player(engine, () => shell?.Api);
+        shell = new ShellViewModel(player, new SessionStore(Path.Combine(Out, "session", Guid.NewGuid().ToString("N"))), lighting);
+        return new TestShell(shell, player, lighting);
+    }
+
+    private static MainWindow Window(ShellViewModel shell)
+    {
+        var w = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+        w.Show();
+        return w;
+    }
+
+    private static async Task Settle(ShellViewModel shell)
+    {
+        await Pump(TimeSpan.FromSeconds(10), () => shell.CurrentPage is { IsLoading: false });
+        await Pump(TimeSpan.FromSeconds(2)); // covers and cover colours
+    }
+
+    private static async Task Pump(TimeSpan max, Func<bool>? until = null)
+    {
+        var end = DateTime.UtcNow + max;
+        while (DateTime.UtcNow < end)
+        {
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            if (until?.Invoke() == true) return;
+            await Task.Delay(50);
+        }
+    }
+
+    private void Snap(Window window, string name)
+    {
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        var frame = window.CaptureRenderedFrame();
+        if (frame is null) return;
+        frame.Save(Path.Combine(Out, name + ".png"));
+        Measure(window, frame, name);
+        // After every frame: a test host killed part way (see the notes) still leaves the report so far.
+        File.WriteAllLines(Path.Combine(Out, "contrast.txt"), _report);
+    }
+
+    /// <summary>
+    /// For each visible TextBlock: the background is the most common colour in its box, the text colour the pixel
+    /// that differs most from it; anything under 4.5:1 is reported.
+    /// </summary>
+    private void Measure(Window window, WriteableBitmap frame, string name)
+    {
+        using var fb = frame.Lock();
+        var scale = fb.Size.Width / window.Bounds.Width;
+        var pixels = new byte[fb.RowBytes * fb.Size.Height];
+        System.Runtime.InteropServices.Marshal.Copy(fb.Address, pixels, 0, pixels.Length);
+        var bgra = fb.Format == PixelFormat.Bgra8888;
+
+        foreach (var tb in window.GetVisualDescendants().OfType<TextBlock>())
+        {
+            if (!tb.IsEffectivelyVisible || string.IsNullOrWhiteSpace(tb.Text) || tb.Bounds.Width < 4) continue;
+            if (tb.TranslatePoint(new Point(0, 0), window) is not { } p) continue;
+            var x0 = (int)(p.X * scale); var y0 = (int)(p.Y * scale);
+            var x1 = Math.Min(fb.Size.Width, (int)((p.X + tb.Bounds.Width) * scale));
+            var y1 = Math.Min(fb.Size.Height, (int)((p.Y + tb.Bounds.Height) * scale));
+            if (x0 < 0 || y0 < 0 || x1 - x0 < 2 || y1 - y0 < 2) continue;
+
+            var counts = new Dictionary<int, int>();
+            var all = new List<Color>();
+            for (var y = y0; y < y1; y++)
+            for (var x = x0; x < x1; x++)
+            {
+                var i = y * fb.RowBytes + x * 4;
+                var c = bgra ? Color.FromRgb(pixels[i + 2], pixels[i + 1], pixels[i]) : Color.FromRgb(pixels[i], pixels[i + 1], pixels[i + 2]);
+                all.Add(c);
+                var key = (c.R >> 3) << 10 | (c.G >> 3) << 5 | c.B >> 3;
+                counts[key] = counts.GetValueOrDefault(key) + 1;
+            }
+            var bgKey = counts.MaxBy(kv => kv.Value).Key;
+            var bg = all.First(c => ((c.R >> 3) << 10 | (c.G >> 3) << 5 | c.B >> 3) == bgKey);
+            var fg = all.MaxBy(c => CoverColors.Contrast(c, bg));
+            var ratio = CoverColors.Contrast(fg, bg);
+            if (ratio < 4.5)
+                _report.Add($"{name}: “{Trim(tb.Text!)}” {ratio:0.00}:1 fg {fg} on {bg}");
+        }
+    }
+
+    private static string Trim(string s) => s.Length > 40 ? s[..40] + "…" : s;
+}

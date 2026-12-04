@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:v="using:Coral.Desktop.Views"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.ArtistsView"
+             x:DataType="vm:ArtistsPageViewModel">
+  <!-- W3 Artists: h1, then a 4-column grid of 64px cells. -->
+  <StackPanel Margin="32,0,32,24">
+    <TextBlock Classes="h1" Text="Artists" Margin="0,0,0,20" />
+    <ItemsControl ItemsSource="{Binding Rows}">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:ArtistCellRow"><v:ArtistCellRowView /></DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <!-- Downloaded only hid everything. -->
+    <v:FilterEmptyView />
+  </StackPanel>
+</UserControl>

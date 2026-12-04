@@ -1,0 +1,231 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Coral.Desktop.Api;
+
+namespace Coral.Desktop.ViewModels;
+
+public enum NavSection { None, Home, Artists, Albums, Playlists, Downloads, Settings }
+
+/// <summary>A row of the top bar's sort menu (iOS R32 glass menu): a label, ticked when it's the current order.</summary>
+public sealed partial class SortChoice(string label, bool selected, Action pick)
+{
+    public string Label { get; } = label;
+    public bool IsSelected { get; } = selected;
+
+    [RelayCommand]
+    private void Pick() => pick();
+}
+
+/// <summary>The skeleton's row bars: varied widths, like titles.</summary>
+public static class PageSkeleton
+{
+    public static IReadOnlyList<double> Rows { get; } = [200, 253, 306, 359, 232, 285, 338, 211];
+}
+
+/// <summary>A page in the content area. Loaded once when first shown; kept in the back/forward history.</summary>
+/// <summary>The W6 empty state for Downloaded only: title, body, and the pill that turns the filter off.</summary>
+public sealed record FilterEmpty(string Title, string Pill);
+
+public abstract partial class PageViewModel(ShellViewModel shell) : ObservableObject
+{
+    protected ShellViewModel Shell { get; } = shell;
+    protected ICoralApi Api => Shell.Api!;
+
+    /// <summary>The sidebar row this page belongs to.</summary>
+    public virtual NavSection Section => NavSection.None;
+
+    /// <summary>The page's own cover lights its Wash and pills; null follows the playing cover.</summary>
+    public virtual Uri? LightingCover => null;
+
+    /// <summary>Whether the page draws the Wash behind its top.</summary>
+    public virtual bool HasWash => true;
+
+    // MARK: Top-bar actions (W3: sort, grid/list)
+
+    /// <summary>The page's sort orders, first is the default; empty hides the sort button.</summary>
+    public virtual IReadOnlyList<string> SortOrders => [];
+    public bool HasSort => SortOrders.Count > 0;
+
+    /// <summary>Whether the top bar shows the grid/list switch.</summary>
+    public virtual bool HasViewSwitch => false;
+
+    /// <summary>Whether the top bar shows the "New playlist" pill (W5, Playlists).</summary>
+    public virtual bool HasNewPlaylist => false;
+
+    [ObservableProperty] private string? _sort;
+    [ObservableProperty] private bool _listView;
+
+    public IReadOnlyList<SortChoice> SortChoices =>
+        SortOrders.Select(o => new SortChoice(o, o == CurrentSort, () => Sort = o)).ToList();
+
+    public string CurrentSort => Sort ?? SortOrders.FirstOrDefault() ?? "";
+
+    partial void OnSortChanged(string? value)
+    {
+        OnPropertyChanged(nameof(SortChoices));
+        OnPropertyChanged(nameof(CurrentSort));
+        Resort();
+    }
+
+    partial void OnListViewChanged(bool value) => Resort();
+
+    [RelayCommand] private void ShowGrid() => ListView = false;
+    [RelayCommand] private void ShowList() => ListView = true;
+
+    // MARK: Downloaded only (W7, iOS R83)
+
+    /// <summary>The screen's key for its remembered Downloaded only switch; null where it doesn't apply.</summary>
+    public virtual string? FilterKey => null;
+
+    /// <summary>Remote-server mode only (there are downloads).</summary>
+    public bool HasDownloadedOnly => FilterKey is not null && Shell.HasDownloads;
+
+    /// <summary>Lists only what's on this computer; per screen, remembered, online too.</summary>
+    public bool DownloadedOnly
+    {
+        get => HasDownloadedOnly && Shell.Prefs.DownloadedOnly?.Contains(FilterKey!) == true;
+        set
+        {
+            if (!HasDownloadedOnly || value == DownloadedOnly) return;
+            var keys = (Shell.Prefs.DownloadedOnly ?? []).Where(k => k != FilterKey).ToList();
+            if (value) keys.Add(FilterKey!);
+            Shell.SavePrefs(Shell.Prefs with { DownloadedOnly = keys });
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SortLabel));
+            Resort();
+        }
+    }
+
+    [RelayCommand] private void ToggleDownloadedOnly() => DownloadedOnly = !DownloadedOnly;
+
+    /// <summary>
+    /// Downloaded only left nothing to show (shared with iOS, README 8d34829): the W6 empty state with a pill that
+    /// turns the filter off. Null otherwise.
+    /// </summary>
+    [ObservableProperty] private FilterEmpty? _filteredOut;
+
+    /// <summary>The page's own copy when Downloaded only hides everything ("albums", "artists", "playlists").</summary>
+    /// <param name="total">Before filtering: an empty library keeps its own W6 state.</param>
+    protected void FilterResult(int shown, int total, string things) =>
+        FilteredOut = DownloadedOnly && shown == 0 && total > 0
+            ? new FilterEmpty("Nothing downloaded yet", $"Show all {things}")
+            : null;
+
+    [RelayCommand] private void ShowEverything() => DownloadedOnly = false;
+
+    /// <summary>The sort button's accessible name.</summary>
+    public string SortLabel => DownloadedOnly ? "Sort and filter, Downloaded only on" : HasDownloadedOnly ? "Sort and filter" : "Sort";
+
+    /// <summary>Whether a row passes the Downloaded only filter.</summary>
+    protected bool Shows(MenuTarget? target) =>
+        !DownloadedOnly || DownloadMarks.Of(target) is { } r && Shell.Downloads.HasLocal(r.Scope, r.Id);
+
+    /// <summary>The sort order, the view or the card columns changed: rebuild what's shown.</summary>
+    public virtual void Resort()
+    {
+    }
+
+    // MARK: Loading and errors (W6)
+
+    [ObservableProperty] private bool _isLoading;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowContent))] private string? _error;
+
+    /// <summary>Still loading after 300ms (a faster load shows nothing): the spinner or the skeleton.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowContent), nameof(ShowSkeleton), nameof(ShowSpinner))]
+    private bool _showLoading;
+
+    /// <summary>W7: a page never cached, offline, offers Downloads beside Try again.</summary>
+    [ObservableProperty] private bool _showDownloadsButton;
+
+    [RelayCommand] private void OpenDownloads() => Shell.GoDownloadsCommand.Execute(null);
+
+    /// <summary>Try again is running: the pill reads "Trying…".</summary>
+    [ObservableProperty] private bool _retrying;
+
+    /// <summary>The h1 the loading and error states keep (empty for pages titled by what they show).</summary>
+    public virtual string Heading => "";
+
+    /// <summary>Album, artist and playlist load behind a skeleton of their header and rows.</summary>
+    public virtual bool HasSkeleton => false;
+
+    /// <summary>The line beside the spinner (Home: "Loading your library…"); null shows no spinner.</summary>
+    public virtual string? LoadingText => null;
+
+    public bool ShowContent => !ShowLoading && Error is null;
+    public bool ShowSkeleton => ShowLoading && HasSkeleton;
+    public bool ShowSpinner => ShowLoading && !HasSkeleton && LoadingText is not null;
+
+    private bool _loaded;
+    private bool _everLoaded;
+
+    public async Task EnsureLoaded()
+    {
+        if (_loaded) return;
+        _loaded = true;
+        IsLoading = true;
+        _ = RevealLoading();
+        try
+        {
+            await Load();
+            _everLoaded = true;
+            Error = null;
+        }
+        catch (CoralApiException e)
+        {
+            _loaded = false;
+            // A page that's showing keeps what it has; the failure goes to the shell (the offline card).
+            if (_everLoaded) Shell.Failed(e);
+            else
+            {
+                Error = e.Unreachable ? "Couldn’t reach the server." : e.Message;
+                ShowDownloadsButton = e.Unreachable && Shell.HasDownloads;
+            }
+        }
+        finally
+        {
+            IsLoading = false;
+            ShowLoading = false;
+        }
+    }
+
+    private async Task RevealLoading()
+    {
+        await Task.Delay(300);
+        // Try again keeps the error showing ("Trying…") rather than switching to the spinner.
+        if (IsLoading && !_everLoaded && Error is null) ShowLoading = true;
+    }
+
+    [RelayCommand]
+    private async Task TryAgain()
+    {
+        Retrying = true;
+        try
+        {
+            await Reload();
+        }
+        finally
+        {
+            Retrying = false;
+        }
+    }
+
+    protected abstract Task Load();
+
+    /// <summary>Loads again (Try again, a playlist that changed).</summary>
+    public Task Reload()
+    {
+        _loaded = false;
+        return EnsureLoaded();
+    }
+
+    /// <summary>The page's cover became known after loading: relight its Wash if it's still on screen.</summary>
+    protected void Relight()
+    {
+        if (Shell.CurrentPage == this) Shell.Lighting?.SetPage(LightingCover);
+    }
+
+    /// <summary>The player's queue or playing track changed.</summary>
+    public virtual void PlayerChanged()
+    {
+    }
+}

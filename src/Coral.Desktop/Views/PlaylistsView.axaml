@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:v="using:Coral.Desktop.Views"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.PlaylistsView"
+             x:DataType="vm:PlaylistsPageViewModel">
+  <StackPanel Margin="32,0,32,24">
+    <TextBlock Classes="h1" Text="Playlists" Margin="0,0,0,24" />
+    <!-- Favourites / Recently played / Tracks: 80px tiles. -->
+    <ItemsControl ItemsSource="{Binding Library}" Margin="0,0,-16,40">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:LibraryCard">
+          <Button Classes="plain" Command="{Binding OpenCommand}" Margin="0,0,16,0" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                  Opacity="{Binding Dimmed, Converter={x:Static c:Converters.DimWhen}}">
+          <Border Height="80" CornerRadius="12" Background="{DynamicResource Tile}" BorderBrush="{DynamicResource Hairline}" BorderThickness="1" Padding="16,0">
+            <DockPanel>
+              <Border DockPanel.Dock="Left" Width="48" Height="48" CornerRadius="10" Background="{DynamicResource Pill}" Classes.accent="{Binding Accent}">
+                <Border.Styles>
+                  <Style Selector="Border.accent"><Setter Property="Background" Value="#FF6B5E" /></Style>
+                </Border.Styles>
+                <c:Icon Data="{Binding Icon}" Filled="{Binding Accent}" Size="22" />
+              </Border>
+              <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="18" Foreground="{DynamicResource Secondary}" />
+              <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" />
+                <TextBlock Classes="t13 dim" Text="{Binding Detail}" IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+            </DockPanel>
+          </Border>
+          </Button>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <TextBlock Classes="h2" Text="Your playlists" Margin="0,0,0,16" />
+    <!-- W6: none yet. -->
+    <StackPanel IsVisible="{Binding NoPlaylists}">
+      <Button Classes="plain" Padding="4" CornerRadius="10" HorizontalAlignment="Left" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).NewPlaylistCommand}"
+              Opacity="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Offline, Converter={x:Static c:Converters.DimWhen}, FallbackValue=1}">
+        <StackPanel Orientation="Horizontal" Spacing="16">
+          <Border Width="56" Height="56" CornerRadius="8" Background="{DynamicResource Tile}">
+            <c:Icon Data="{x:Static t:Icons.Plus}" Size="22" />
+          </Border>
+          <TextBlock Text="New playlist" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <TextBlock Text="Make a playlist here, or with Add to playlist in any track’s ··· menu." FontSize="15" Foreground="{DynamicResource Secondary}" Margin="0,22,0,0" />
+    </StackPanel>
+    <ItemsControl ItemsSource="{Binding Playlists}" Margin="0,0,-24,0">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <UniformGrid Columns="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CardColumns}" />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:CardViewModel">
+          <v:CardTile Margin="0,0,24,24" />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <!-- Downloaded only hid everything. -->
+    <v:FilterEmptyView />
+  </StackPanel>
+</UserControl>

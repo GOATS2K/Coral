@@ -1,0 +1,70 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:v="using:Coral.Desktop.Views"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.ArtistView"
+             x:DataType="vm:ArtistPageViewModel">
+  <StackPanel Margin="32,0,32,24">
+    <!-- Header: the person-glyph tile (no artist images), name 48/700, Play / Shuffle / heart. -->
+    <DockPanel Margin="0,8,0,32">
+      <Border DockPanel.Dock="Left" Width="232" Height="232" CornerRadius="8" Background="{DynamicResource Tile}">
+        <c:Icon Data="{x:Static t:Icons.Person}" Size="96" StrokeWidth="1.1" Foreground="{DynamicResource Secondary}" />
+      </Border>
+      <StackPanel Margin="32,0,0,0" VerticalAlignment="Center" Spacing="2">
+        <TextBlock Classes="hero" Text="{Binding Name}" />
+        <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,20,0,0">
+          <Button Classes="plain pill accent" Command="{Binding PlayCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:Icon Data="{x:Static t:Icons.Play}" Size="18" />
+              <TextBlock Text="Play" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="plain pill" Command="{Binding ShufflePlayCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="18" />
+              <TextBlock Text="Shuffle" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="plain ib glass circle40" Command="{Binding ToggleFavoriteCommand}" ToolTip.Tip="Add to favourites">
+            <Panel>
+              <c:Icon Data="{x:Static t:Icons.Heart}" Size="18" IsVisible="{Binding !Favorited}" />
+              <c:Icon Data="{x:Static t:Icons.Heart}" Filled="True" Size="18" IsVisible="{Binding Favorited}" Foreground="{DynamicResource Page.AccentText}" />
+            </Panel>
+          </Button>
+          <Button Classes="plain ib glass circle40 more" ToolTip.Tip="More"><c:Icon Data="{x:Static t:Icons.More}" Size="18" /></Button>
+        </StackPanel>
+      </StackPanel>
+    </DockPanel>
+
+    <ItemsControl ItemsSource="{Binding Releases}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:CardSection"><v:CardRow /></DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <!-- Your most played: two columns of five. -->
+    <StackPanel IsVisible="{Binding HasMostPlayed}" Margin="0,0,0,40">
+      <TextBlock Classes="h2" Text="Your most played" Margin="0,0,0,16" />
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="48" Margin="-12,0">
+        <ItemsControl Grid.Column="0" ItemsSource="{Binding MostPlayedLeft}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:TrackRowViewModel"><v:TrackCoverRow /></DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <ItemsControl Grid.Column="1" ItemsSource="{Binding MostPlayedRight}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:TrackRowViewModel"><v:TrackCoverRow /></DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Grid>
+    </StackPanel>
+
+    <ItemsControl ItemsSource="{Binding AppearsOn}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:CardSection"><v:CardRow /></DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

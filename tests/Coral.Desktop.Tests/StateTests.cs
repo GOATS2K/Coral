@@ -1,0 +1,225 @@
+using System.Net;
+using Coral.Desktop.Api;
+using Coral.Desktop.Playback;
+using Coral.Desktop.Services;
+using Coral.Desktop.ViewModels;
+using NSubstitute;
+
+namespace Coral.Desktop.Tests;
+
+/// <summary>W5 Settings logic and the W6 loading, empty and error states.</summary>
+public class StateTests
+{
+    private readonly Player _player;
+    private readonly ShellViewModel _shell;
+    private readonly ICoralApi _api = Make.Api();
+
+    public StateTests()
+    {
+        _player = new Player(new FakeEngine(), () => _shell?.Api) { Autoplay = false };
+        _shell = new ShellViewModel(_player, new SessionStore(Path.Combine(Path.GetTempPath(), "coral-state-tests", Guid.NewGuid().ToString("N"))), null)
+        {
+            Api = _api,
+        };
+    }
+
+    /// <summary>A page whose load is whatever the test says.</summary>
+    private sealed class TestPage(ShellViewModel shell, Func<Task> load) : PageViewModel(shell)
+    {
+        public override string Heading => "Test";
+        protected override Task Load() => load();
+    }
+
+    private static CoralApiException NotFound() => new(new ApiError { Error = "Not found." }, HttpStatusCode.NotFound);
+
+    // MARK: W6 page states
+
+    [Fact]
+    public async Task AFastLoadShowsNoSpinner()
+    {
+        var page = new TestPage(_shell, () => Task.Delay(50));
+        await page.EnsureLoaded();
+        await Task.Delay(400);
+        Assert.False(page.ShowLoading);
+        Assert.True(page.ShowContent);
+    }
+
+    [Fact]
+    public async Task ASlowLoadShowsTheLoadingStateAfter300ms()
+    {
+        var done = new TaskCompletionSource();
+        var page = new TestPage(_shell, () => done.Task);
+        var load = page.EnsureLoaded();
+        await Task.Delay(500);
+        Assert.True(page.ShowLoading);
+        Assert.False(page.ShowContent);
+        done.SetResult();
+        await load;
+        Assert.False(page.ShowLoading);
+        Assert.True(page.ShowContent);
+    }
+
+    [Fact]
+    public async Task AnUnreachableServerReadsCouldntReach()
+    {
+        var page = new TestPage(_shell, () => throw CoralApiException.UnreachableServer(new HttpRequestException()));
+        await page.EnsureLoaded();
+        Assert.Equal("Couldn’t reach the server.", page.Error);
+        Assert.False(page.ShowContent);
+        Assert.False(_shell.Offline); // the page's own error says it; no card on top
+    }
+
+    [Fact]
+    public async Task TryAgainLoadsAgainAndClearsTheError()
+    {
+        var fail = true;
+        var page = new TestPage(_shell, () => fail ? throw NotFound() : Task.CompletedTask);
+        await page.EnsureLoaded();
+        Assert.Equal("Not found.", page.Error);
+        fail = false;
+        await page.TryAgainCommand.ExecuteAsync(null);
+        Assert.Null(page.Error);
+        Assert.False(page.Retrying);
+        Assert.True(page.ShowContent);
+    }
+
+    [Fact]
+    public async Task AReloadThatFailsKeepsTheContentAndShowsTheOfflineCard()
+    {
+        var fail = false;
+        var page = new TestPage(_shell, () => fail ? throw CoralApiException.UnreachableServer(new HttpRequestException()) : Task.CompletedTask);
+        await page.EnsureLoaded();
+        fail = true;
+        await page.Reload();
+        Assert.Null(page.Error);
+        Assert.True(page.ShowContent);
+        Assert.True(_shell.Offline);
+        Assert.Equal("Can’t reach 127.0.0.1:5036.", _shell.OfflineTitle);
+    }
+
+    [Fact]
+    public void FavouritesEmptyTabCopy()
+    {
+        var page = new FavouritesPageViewModel(_shell);
+        Assert.False(page.TabEmpty); // not before it has loaded
+        page.Tab = FavouritesTab.Albums;
+        Assert.Equal("Albums you favourite show up here. Click ♡ on any album.", page.EmptyLine);
+    }
+
+    [Fact]
+    public void NowPlayingUpNextLineFollowsAutoplay()
+    {
+        _player.Autoplay = true;
+        Assert.Equal("Nothing up next. More like this keeps playing when this track ends.", _shell.NowPlaying.UpNextEmpty);
+        _player.Autoplay = false;
+        Assert.Equal("Nothing up next.", _shell.NowPlaying.UpNextEmpty);
+    }
+
+    // MARK: W5 Settings
+
+    [Theory]
+    [InlineData(30, "Active now")]
+    [InlineData(5 * 60, "5 minutes ago")]
+    [InlineData(60, "Active now")]
+    [InlineData(2 * 3600, "2 hours ago")]
+    [InlineData(3600, "1 hour ago")]
+    [InlineData(30 * 3600, "Yesterday")]
+    [InlineData(12 * 86_400, "12 days ago")]
+    [InlineData(21 * 86_400, "3 weeks ago")]
+    public void SessionTimes(int secondsAgo, string expected)
+    {
+        var now = DateTimeOffset.Now;
+        Assert.Equal(expected, SessionsPageViewModel.Ago(now.AddSeconds(-secondsAgo), now));
+    }
+
+    [Theory]
+    [InlineData(DeviceType.Web, DeviceOs.MacOS, "Web")]
+    [InlineData(DeviceType.Native, DeviceOs.iOS, "iOS")]
+    [InlineData(DeviceType.Native, DeviceOs.Android, "Android")]
+    [InlineData(DeviceType.Native, DeviceOs.Windows, "Desktop")]
+    [InlineData(DeviceType.Electron, DeviceOs.Linux, "Desktop")]
+    public void SessionKinds(DeviceType type, DeviceOs os, string expected) =>
+        Assert.Equal(expected, SessionsPageViewModel.Kind(new DeviceDto
+        {
+            Id = Guid.NewGuid(), Name = "x", Type = type, Os = os, LastSeenAt = DateTimeOffset.Now, HasActiveSession = true, IsCurrent = false,
+        }));
+
+    [Fact]
+    public void FolderDetailShowsTracksOrScanProgress()
+    {
+        var idle = new MusicFolderDto { Id = Guid.NewGuid(), Path = "/music", TrackCount = 12480, LastScan = DateTimeOffset.Now };
+        Assert.Equal("12,480 tracks", MusicFoldersPageViewModel.Detail(idle));
+        var scanning = idle with
+        {
+            Scan = new ScanJobProgress
+            {
+                RequestId = Guid.NewGuid(), LibraryId = Guid.NewGuid(), LibraryName = "music", ExpectedTracks = 640, TracksAdded = 200,
+                TracksUpdated = 12, TracksDeleted = 0, EmbeddingsCompleted = 0, StartedAt = DateTimeOffset.Now, IsFailed = false,
+            },
+        };
+        Assert.Equal("Scanning · 212 of 640", MusicFoldersPageViewModel.Detail(scanning));
+    }
+
+    [Fact]
+    public void ChangePasswordNeedsAllThreeAndAMatch()
+    {
+        var page = new AccountPageViewModel(_shell) { Current = "old", New = "new-pw" };
+        Assert.False(page.ChangePasswordCommand.CanExecute(null));
+        page.Repeat = "new-p";
+        Assert.True(page.Mismatch);
+        Assert.Equal("The new passwords don’t match.", page.Footer);
+        Assert.False(page.ChangePasswordCommand.CanExecute(null));
+        page.Repeat = "new-pw";
+        Assert.True(page.ChangePasswordCommand.CanExecute(null));
+        Assert.Equal("Your other sessions stay signed in.", page.Footer);
+    }
+
+    [Fact]
+    public async Task AWrongCurrentPasswordSaysSo()
+    {
+        _api.ChangePassword(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new CoralApiException(new ApiError { Error = "no" }, HttpStatusCode.Unauthorized)));
+        var page = new AccountPageViewModel(_shell) { Current = "old", New = "a", Repeat = "a" };
+        await page.ChangePasswordCommand.ExecuteAsync(null);
+        Assert.Equal("The current password is wrong.", page.Footer);
+        Assert.True(page.FooterIsError);
+    }
+
+    [Fact]
+    public void StreamingQualityMenuSetsTheBitrate()
+    {
+        var page = new SettingsPageViewModel(_shell);
+        var menu = page.QualityMenu();
+        Assert.Equal(["Original", "320 kbps", "256 kbps", "192 kbps", "128 kbps"], menu.Select(m => m.Label));
+        Assert.True(menu[0].Checked);
+        menu[3].Pick!();
+        Assert.Equal(192, _player.Bitrate);
+        Assert.Equal(192, _shell.Prefs.Bitrate);
+        Assert.Equal("192 kbps", page.Quality);
+        Assert.True(page.QualityMenu()[3].Checked);
+    }
+
+    [Fact]
+    public void SoundAnalysisStepperIsBoundByTheServersCores()
+    {
+        var page = new SoundAnalysisPageViewModel(_shell)
+        {
+            Status = new SoundAnalysisStatusDto
+            {
+                TotalTracks = 10, AnalysedTracks = 10, FailedTracks = 0, RemainingTracks = 0, Analysing = false, MaxConcurrentInstances = 2, CpuCores = 2,
+            },
+            AtOnce = 2,
+        };
+        Assert.False(page.MoreCommand.CanExecute(null));
+        Assert.True(page.LessCommand.CanExecute(null));
+        Assert.Equal("More is faster but uses more of the server’s processor. The server has 2 cores.", page.Footer);
+    }
+
+    [Fact]
+    public void PlaylistsSortByName()
+    {
+        var page = new PlaylistsPageViewModel(_shell);
+        Assert.Equal(["Recently changed", "Recently added", "Name"], page.SortOrders);
+        Assert.True(page.HasNewPlaylist);
+    }
+}

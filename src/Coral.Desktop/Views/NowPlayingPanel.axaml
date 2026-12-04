@@ -1,0 +1,111 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.NowPlayingPanel"
+             x:DataType="vm:NowPlayingViewModel">
+  <!-- 360px sleeve layout: full-bleed art with close and ··· circles, a glass panel attached below. -->
+  <Panel Background="{DynamicResource Ground}">
+    <Border Background="{DynamicResource Now.Wash}" />
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+      <StackPanel>
+        <Panel Height="360">
+          <c:Cover Source="{Binding LargeCover}" Radius="0" DecodeWidth="720" Placeholder="{DynamicResource Tile}" Crossfade="0:0:0.24" />
+          <Button Name="CloseButton" Classes="plain ib" Margin="16" HorizontalAlignment="Left" VerticalAlignment="Top"
+                  Background="#66161B22" Foreground="White" ToolTip.Tip="Close Now playing">
+            <c:Icon Data="{x:Static t:Icons.CloseLarge}" Size="18" />
+          </Button>
+          <Button Classes="plain ib more" Margin="16" HorizontalAlignment="Right" VerticalAlignment="Top"
+                  Background="#66161B22" Foreground="White" ToolTip.Tip="More">
+            <c:Icon Data="{x:Static t:Icons.More}" Size="18" />
+          </Button>
+        </Panel>
+        <StackPanel Margin="24,20,24,24" Spacing="0">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Classes="plain ib dim" Classes.on="{Binding Favorited}" Command="{Binding ToggleFavoriteCommand}" ToolTip.Tip="Add to favourites">
+              <Panel>
+                <c:Icon Data="{x:Static t:Icons.Heart}" Size="18" IsVisible="{Binding !Favorited}" />
+                <c:Icon Data="{x:Static t:Icons.Heart}" Filled="True" Size="18" IsVisible="{Binding Favorited}" />
+              </Panel>
+            </Button>
+            <!-- R78: on a track change the text goes out in 120 ms and comes in over 180 ms (code-behind sets it). -->
+            <StackPanel Name="TrackText">
+              <TextBlock Name="TitleText" FontSize="22" LineHeight="28" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+              <TextBlock Name="ArtistText" Classes="t15" Foreground="{DynamicResource Now.Secondary}" IsVisible="{Binding !HasError}" />
+              <TextBlock Text="{Binding Error}" Classes="t15" Foreground="{DynamicResource Error}" IsVisible="{Binding HasError}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </DockPanel>
+
+          <!-- Up next: 4 rows, See all → Queue page. -->
+          <DockPanel Margin="0,24,0,8" IsVisible="{Binding HasTrack}">
+            <Button Name="SeeAllButton" DockPanel.Dock="Right" Classes="plain" Foreground="{DynamicResource Now.AccentText}" FontWeight="SemiBold" IsVisible="{Binding HasUpNext}">See all</Button>
+            <TextBlock Text="Up next" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" />
+          </DockPanel>
+          <TextBlock Text="{Binding UpNextEmpty}" IsVisible="{Binding NoUpNext}" FontSize="15" Foreground="{DynamicResource Now.Secondary}" TextWrapping="Wrap" />
+          <ItemsControl ItemsSource="{Binding UpNext}" Margin="-8,0">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:TrackRowViewModel">
+                <Button Classes="plain tr" Command="{Binding PlayCommand}" Padding="8,0">
+                  <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="16">
+                    <c:Cover Width="40" Height="40" Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <TextBlock Classes="t15" Text="{Binding Title}" />
+                      <TextBlock Classes="t13" Text="{Binding Subtitle}" Foreground="{DynamicResource Now.Secondary}" />
+                    </StackPanel>
+                    <Panel Grid.Column="2" VerticalAlignment="Center">
+                      <TextBlock Classes="num t13 restOnly" Text="{Binding Duration}" Foreground="{DynamicResource Now.Secondary}" VerticalAlignment="Center" />
+                      <Button Classes="plain more hoverOnly" ToolTip.Tip="More" Margin="0,0,-6,0"><c:Icon Data="{x:Static t:Icons.More}" Size="18" /></Button>
+                    </Panel>
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- More like this, with the ∞ autoplay toggle. -->
+          <DockPanel Margin="0,24,0,8" IsVisible="{Binding HasTrack}">
+            <Button DockPanel.Dock="Right" Classes="plain" Width="32" Height="32" CornerRadius="16" HorizontalContentAlignment="Center"
+                    Command="{Binding ToggleAutoplayCommand}" ToolTip.Tip="Autoplay"
+                    Background="{DynamicResource Pill}" Classes.autoOn="{Binding Autoplay}">
+              <Button.Styles>
+                <Style Selector="Button.autoOn">
+                  <Setter Property="Background" Value="{DynamicResource Now.AccentFill}" />
+                  <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+                </Style>
+              </Button.Styles>
+              <c:Icon Data="{x:Static t:Icons.Autoplay}" Size="18" StrokeWidth="2" />
+            </Button>
+            <TextBlock Text="More like this" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" />
+          </DockPanel>
+          <TextBlock Text="Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has." IsVisible="{Binding NoMoreLikeThis}"
+                     FontSize="15" Foreground="{DynamicResource Now.Secondary}" TextWrapping="Wrap" />
+          <ItemsControl ItemsSource="{Binding MoreLikeThis}" Margin="-8,0">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:TrackRowViewModel">
+                <Button Classes="plain tr" Command="{Binding PlayCommand}" Padding="8,0">
+                  <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="16">
+                    <c:Cover Width="40" Height="40" Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <TextBlock Classes="t15" Classes.playing="{Binding IsPlaying}" Text="{Binding Title}">
+                        <TextBlock.Styles>
+                          <Style Selector="TextBlock.playing"><Setter Property="Foreground" Value="{DynamicResource Now.PlayingText}" /></Style>
+                        </TextBlock.Styles>
+                      </TextBlock>
+                      <TextBlock Classes="t13" Text="{Binding Subtitle}" Foreground="{DynamicResource Now.Secondary}" />
+                    </StackPanel>
+                    <Panel Grid.Column="2" VerticalAlignment="Center">
+                      <TextBlock Classes="num t13 restOnly" Text="{Binding Duration}" Foreground="{DynamicResource Now.Secondary}" VerticalAlignment="Center" />
+                      <Button Classes="plain more hoverOnly" ToolTip.Tip="More" Margin="0,0,-6,0"><c:Icon Data="{x:Static t:Icons.More}" Size="18" /></Button>
+                    </Panel>
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Classes="plain pill text" HorizontalAlignment="Left" Margin="0,8,0,0" Command="{Binding ShowMoreCommand}" IsVisible="{Binding CanShowMore}">Show more</Button>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </Panel>
+</UserControl>

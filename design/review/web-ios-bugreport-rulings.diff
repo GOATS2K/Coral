@@ -1,0 +1,33 @@
+diff --git a/design/web/README.md b/design/web/README.md
+index 95deb95..5bdb700 100644
+--- a/design/web/README.md
++++ b/design/web/README.md
+@@ -58,13 +58,13 @@ Breakpoints:
+ 
+ ## Rules carried over from iOS (don't break them)
+ 
+-- Say "track", never "song". Use sentence case, and "Various artists".
++- Say "track", never "song". Use sentence case, except "Various Artists", which is title-cased everywhere (user ruling, 2026-12-04).
+ - No artist images: use the person-glyph tile.
+ - No grey detail text on section headers, and no subtext under titles.
+ - No file specs in the UI, and no monospace fonts.
+ - **Playback context:** the album or playlist page the queue was started from shows Pause on its accent pill while playing.
+ - **More like this:** a tapped track plays from More like this and never joins the queue. Show 10 rows, then a "Show more" pill (+10, up to 90). Autoplay (∞) is on by default.
+-- **Album page:** the details line starts with the genre when more than half the tracks share it. "More by <artist>" follows the iOS R71 rules (at most 4 releases, See discography). Compilations read "Various artists", with each track showing its own artists. With 2+ artists the artist line opens a chooser; on desktop, ask the design session how that looks.
++- **Album page:** the details line starts with the genre when more than half the tracks share it. "More by <artist>" follows the iOS R71 rules (at most 4 releases, See discography). Compilations read "Various Artists", with each track showing its own artists. With 2+ artists the artist line opens a chooser; on desktop, ask the design session how that looks.
+ - **Search:** pills All / Tracks / Albums / Artists, and Top result has no Play button.
+ - **Queue:** drag handles always shown, no ⊖ circles. Removal is the row's ··· menu on desktop (swipe on touch).
+ - **Not drawn yet** (ask first): web has no Download/offline and no "Play on" menu. Also missing: track context menus, Settings, sign-in, Artists/Albums list pages, the playlist page, the full-window Now playing, and empty, loading and error states.
+@@ -174,3 +174,12 @@ Canvas `1796388055-a851`, Final page; roll back to `1796387719-82ba`. Renders: `
+   - **Body:** "You can also add tracks with Add to playlist in any track’s ··· menu." (15px secondary), 16px under the pills.
+ - **Narrow Playlists:** New playlist is a 36px + circle beside the sort button (iOS R19). Confirmed.
+ - **Narrow Appearance:** don't shrink the segments. Below 768 the row reads "Appearance › Match system" and opens an Appearance page as on iOS: two light/dark previews, then a "Match system" toggle with the footer "Follows your device’s light and dark setting." No settings text below 13px, and segment labels stay at 14px.
++
++### Rulings from the user's iOS bug report (2026-12-04)
++
++These apply to web and desktop. Where a board still shows the old text, the ruling wins.
++
++- **Album cards:** the line under the title reads "Artist · Year" (for example "Satl · 2024"); with no year, the artist only. On a long line the artist truncates and the year stays whole. The user: "I have no way to distinguish between these collections… Please also display the year tag here."
++- **"Various Artists"** is title-cased everywhere, replacing the earlier sentence-case "Various artists".
++- **Track number 0** shows no number. The API will serve null instead of 0 (additive change by the Backend Agent); treat both as no number.
++- **Up next and Queue** number rows by their position in the queue, not the album track number, and list them in queue order.

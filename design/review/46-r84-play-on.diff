@@ -1,0 +1,118 @@
+# Round 84: remote control (canvas 1796401387-934a -> 1796402629-aa8b; rollback: republish 1796401387-934a)
+# User: "You may re-introduce the concept of remote control again, tell the backend server that I asked you to build it."
+--- /dev/null	2026-12-04 17:43:57
++++ /private/tmp/claude-501/-Users-jpg--claude-spares-spare-fAtFJU/9473d1dd-92f9-4e51-8340-99fb08424740/scratchpad/render_r84.py	2026-12-04 17:42:04
+@@ -0,0 +1,113 @@
++# Round 84 (2026-12-04, user asked, delegated): remote control is back. "You may re-introduce the concept of remote
++# control again, tell the backend server that I asked you to build it." Drawn against Backend's contract draft 2
++# (plans/remote-control-api.md): devices with name/kind/online/active/volume, transfer with a 10 s timeout,
++# 20 s offline grace, iPhone offline unless Coral is open.
++import os, re, dcstatic
++from render_r23 import retitle
++from render_r62 import g
++from render_r82 import light
++OUT = "r84/"; os.makedirs(OUT, exist_ok=True)
++
++SV = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
++ICON = {
++    "phone": SV + '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 5h3"/></svg>',
++    "tablet": SV + '<rect x="4.5" y="2.5" width="15" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
++    "desktop": SV + '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg>',
++    "web": SV + '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>',
++    "airplay": SV + '<path d="M6 17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-1"/><path d="M12 15l5 6H7z" fill="currentColor"/></svg>',
++}
++CHECK = '<span style="display:flex;color:hsl(2 85% 66%)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>'
++RING = '<span role="progressbar" aria-label="Connecting" style="display:flex;color:hsl(2 85% 66%)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8" opacity=".25"/><path d="M12 4a8 8 0 0 1 8 8"/></svg></span>'
++CHEV = '<span style="display:flex;color:hsl(2 16% 82%)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span>'
++ROW = 'font:inherit;border:0;background:none;width:100%;height:46px;padding:0 16px;display:flex;align-items:center;gap:12px;color:#EEF2F6;font-size:16px;text-align:left'
++HAIR = '<div style="height:1px;background:rgba(255,255,255,.08)"></div>'
++VOL = ('<div role="group" aria-label="Volume on saturn" style="height:46px;padding:0 16px 0 48px;display:flex;align-items:center;gap:10px;color:hsl(2 16% 82%)">'
++       '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/></svg>'
++       '<div role="slider" aria-label="Volume" aria-valuenow="60" style="position:relative;flex-grow:1;height:22px"><div style="position:absolute;left:0;right:0;top:9px;height:4px;border-radius:2px;background:rgba(255,255,255,.18)"></div>'
++       '<div style="position:absolute;left:0;width:60%;top:9px;height:4px;border-radius:2px;background:#EEF2F6"></div>'
++       '<div style="position:absolute;left:60%;top:1px;width:20px;height:20px;margin-left:-10px;border-radius:10px;background:#FFFFFF;box-shadow:0 1px 4px rgba(0,0,0,.35)"></div></div>'
++       '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" stroke="none"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></div>')
++
++DEVICES = [("This iPhone", "phone", True), ("saturn", "desktop", True), ("Safari on Mac", "web", True), ("iPad", "tablet", False)]
++
++def menu(active="This iPhone", connecting=None, volume=False):
++    out = '<div style="padding:10px 16px 2px;font-size:13px;color:hsl(2 16% 82%)">Play on</div>'
++    for i, (name, kind, online) in enumerate(DEVICES):
++        on = name == active and not connecting
++        trail = RING if name == connecting else (CHECK if on else "")
++        if not online:
++            trail = '<span style="font-size:15px;color:hsl(2 16% 82%)">Offline</span>'
++        dis = '' if online else ' aria-disabled="true"'
++        op = '' if online else ';opacity:.4'
++        out += (f'<button role="menuitemradio" aria-checked="{"true" if on else "false"}"{dis} style="{ROW}{op}"><span style="display:flex">{ICON[kind]}</span>'
++                f'<span style="flex-grow:1;white-space:nowrap">{name}</span>{trail}</button>')
++        if on and volume: out += VOL
++        if i < len(DEVICES) - 1: out += HAIR
++    out += ('<div style="height:8px;background:rgba(0,0,0,.22)"></div>'
++            f'<button role="menuitem" style="{ROW}"><span style="display:flex">{ICON["airplay"]}</span><span style="flex-grow:1;white-space:nowrap">AirPlay &amp; Bluetooth</span>{CHEV}</button>')
++    return out
++
++MENU = re.compile(r'(<div role="menu" aria-label="Play on" style="[^"]*">).*?(</button></div>\n)', re.S)
++def with_menu(base, **kw):
++    h = g(base); m = MENU.search(h); assert m, base
++    return h[:m.start()] + m.group(1) + menu(**kw) + '</div>\n' + h[m.end():]
++
++def rename(h):
++    return h.replace("Living room PC", "saturn")
++
++def banner(title, body, action=None, icon=ICON["desktop"].replace('width="20" height="20"', 'width="22" height="22"')):
++    act = (f'<button style="font:inherit;border:0;flex:none;height:34px;padding:0 14px;border-radius:17px;font-size:15px;font-weight:600;background:#FF6B5E;color:#10141A">{action}</button>' if action else "")
++    return ('  <div role="status" style="position:absolute;left:16px;right:16px;bottom:180px;padding:12px 14px;border-radius:20px;display:flex;align-items:center;gap:12px;z-index:9;background:rgba(30,36,44,.95);-webkit-backdrop-filter:blur(30px) saturate(1.4);backdrop-filter:blur(30px) saturate(1.4);box-shadow:0 18px 50px rgba(0,0,0,.35),inset 0 0 0 1px rgba(255,255,255,.08);color:#EEF2F6">'
++            f'<span style="display:flex;color:#EEF2F6">{icon}</span><span style="flex-grow:1;min-width:0;display:flex;flex-direction:column">'
++            f'<span style="font-size:15px;line-height:20px;font-weight:600">{title}</span><span style="font-size:13px;line-height:18px;color:#C9D0D8">{body}</span></span>{act}</div>\n')
++
++def add_banner(h, b):
++    i = h.index('  <div aria-hidden="true" style="position:absolute;left:50%;bottom:8px')
++    return h[:i] + b + h[i:]
++
++def b_menu(): return retitle(with_menu("R35PlayOnMenu"), "Coral play on")
++def b_menu_else(): return retitle(rename(with_menu("R35PlayOnMenuElsewhere", active="saturn", volume=True)), "Coral play on, playing on saturn")
++def b_connecting(): return retitle(with_menu("R35PlayOnMenu", connecting="saturn"), "Coral play on, connecting to saturn")
++def b_elsewhere(): return retitle(rename(g("R35PlayingElsewhere")), "Coral now playing on saturn")
++def b_failed():
++    h = add_banner(g("R35NowPlaying"), banner("Couldn’t play on saturn", "The music stayed on this iPhone."))
++    return retitle(h, "Coral now playing, transfer failed")
++def b_offline():
++    h = g("R15NowPlayingPaused")
++    h = add_banner(h, banner("saturn went offline", "Pick up where it stopped.", "Play here"))
++    return retitle(h, "Coral now playing, saturn went offline")
++def b_mini():
++    h = g("R12HubTabBar").replace("{{ title }}", "Home")
++    old = '<span style="font-size:12px;color:#C9D0D8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Halogenix</span>'
++    assert old in h
++    dev = ('<span style="font-size:12px;color:#FF6B5E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px">'
++           + ICON["desktop"].replace('width="20" height="20"', 'width="13" height="13"') + 'saturn</span>')
++    h = h.replace(old, dev, 1)
++    h = h.replace('<a href="R3NowPlayingDark.dc.html" class="lg"', '<a href="R84PlayingElsewhere.dc.html" aria-label="Dragonforce, playing on saturn" class="lg"', 1)
++    return retitle(h, "Coral home, playing on saturn")
++
++def light_menu(h):
++    m = re.search(r'<div role="menu" aria-label="Play on".*?</button></div>\n', h, re.S)
++    if not m: return h
++    b = m.group(0)
++    b = re.sub(r'background:rgba\(30,36,44,\.\d+\)', 'background:rgba(250,251,252,.86)', b)
++    b = b.replace('box-shadow:0 24px 60px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.08)', 'box-shadow:0 24px 60px rgba(17,24,33,.18),inset 0 0 0 1px rgba(17,24,33,.08)')
++    b = b.replace('background:rgba(255,255,255,.08)', 'background:rgba(17,24,33,.08)').replace('background:rgba(0,0,0,.22)', 'background:rgba(17,24,33,.06)')
++    b = b.replace('background:rgba(255,255,255,.18)', 'background:rgba(17,24,33,.14)')
++    b = re.sub(r'color:hsl\(2 16% 8\d%\)', 'color:#4F5A67', b)
++    b = re.sub(r'(left:0;width:60%;top:9px;height:4px;border-radius:2px;background:)#[0-9A-Fa-f]{6}', r'\1#111821', b)
++    return h[:m.start()] + b + h[m.end():]
++
++BOARDS = {"R84PlayOnMenu": b_menu, "R84PlayOnConnecting": b_connecting, "R84PlayOnMenuElsewhere": b_menu_else,
++          "R84PlayingElsewhere": b_elsewhere, "R84MiniPlayerElsewhere": b_mini, "R84TransferFailed": b_failed, "R84WentOffline": b_offline}
++if __name__ == "__main__":
++    for n, fn in BOARDS.items():
++        for l in (False, True):
++            h = fn()
++            if l:
++                h = light_menu(light(h)).replace('border-radius:22px;color:hsl(2 85% 74.2%)', 'border-radius:22px;color:#7C403C').replace('background:rgba(30,36,44,.95)', 'background:rgba(250,251,252,.86)').replace('0 18px 50px rgba(0,0,0,.35),inset 0 0 0 1px rgba(255,255,255,.08);color:#EEF2F6', '0 18px 50px rgba(17,24,33,.18),inset 0 0 0 1px rgba(17,24,33,.08);color:#111821'); h = re.sub(r'<title>([^<]*)</title>', r'<title>\1, light</title>', h, 1)
++            name = n + ("Light" if l else "")
++            open(OUT + name + ".dc.html", "w").write(h)
++            um = dcstatic.preview(OUT + name + ".dc.html", name)
++            if um: print(name, "unmapped", um)
++    print("ok")

@@ -1,0 +1,53 @@
+diff --git a/src/coral-ios/Coral/UI/SearchView.swift b/src/coral-ios/Coral/UI/SearchView.swift
+index ca0317c..6de854a 100644
+--- a/src/coral-ios/Coral/UI/SearchView.swift
++++ b/src/coral-ios/Coral/UI/SearchView.swift
+@@ -32,6 +32,9 @@ struct SearchView: View {
+         .background { AppBackground(active: true).ignoresSafeArea() }
+         .toolbar(.hidden, for: .navigationBar)
+         .onAppear { focused = true }
++        // Finding 43: a track menu's Go to Album / Go to Artist pushes onto search's (stackless) path; leave search
++        // so the page opens on the section's stack, as results do.
++        .onChange(of: app.paths[.search]?.count ?? 0) { _, n in if n > 0, app.searchOpen { close() } }
+         .task(id: query) { await search() }
+         .onChange(of: term) { _, t in if t.isEmpty { filter = .all } }
+         .onChange(of: filter) { page = SearchPage() }
+@@ -476,6 +479,8 @@ private struct SearchSongRow: View {
+                 Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(Theme.accessoryDim)
+                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+             }
++            // R79SearchTrackMenu: the menu's icons in the text colour, like every other track menu.
++            .tint(Theme.fg)
+             .padding(.trailing, -12)
+             .accessibilityLabel("More options for \(track.title)")
+         }
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index 4578e97..c566405 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -272,6 +272,25 @@ final class CoralUITests: XCTestCase {
+         XCTAssertTrue(playing.exists, "Up next lost its rows")
+     }
+ 
++    /// Finding 43: Go to Album from a search track menu leaves search and opens the album.
++    func testFinding43() {
++        signIn()
++        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
++        let field = app.textFields["Artists, albums, tracks"]
++        for _ in 0..<3 where !field.exists { app.buttons["Search"].firstMatch.tap(); sleep(2) }
++        XCTAssertTrue(field.waitForExistence(timeout: 5))
++        field.tap(); field.typeText(albumName); sleep(3)
++        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '")).firstMatch
++        XCTAssertTrue(more.waitForExistence(timeout: 10), "no track with a menu in the results")
++        more.tap()
++        let go = app.buttons["Go to Album"].firstMatch
++        XCTAssertTrue(go.waitForExistence(timeout: 3), "no Go to Album")
++        go.tap(); sleep(3)
++        shot("f43-after")
++        XCTAssertFalse(field.exists && field.isHittable, "search stayed open")
++        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.waitForExistence(timeout: 10), "the album page didn't open")
++    }
++
+     /// Finding 42: Previous on the first autoplayed track goes back to the last queued one.
+     func testFinding42() {
+         signIn()

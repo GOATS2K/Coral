@@ -1,0 +1,14 @@
+# R82 Search: no copy beside the Offline pill (canvas 1796397712-cfbb -> 1796397783-2332; rollback: republish 1796397712-cfbb)
+# User: "The extra copy next to the offline button is not necessary."
+--- /private/tmp/claude-501/-Users-jpg--claude-spares-spare-fAtFJU/9473d1dd-92f9-4e51-8340-99fb08424740/scratchpad/render_r82_copy.py	2026-12-04 16:22:37
++++ /private/tmp/claude-501/-Users-jpg--claude-spares-spare-fAtFJU/9473d1dd-92f9-4e51-8340-99fb08424740/scratchpad/render_r82.py	2026-12-04 16:22:38
+@@ -61,8 +61,7 @@
+ def search():
+     h = g("R28SearchResults")
+     tabs_end = h.index('</div>', h.index('<div role="tablist"')) + len('</div>')
+-    line = ('<div style="display:flex;align-items:center;gap:8px;margin-top:12px">' + offline_pill() +
+-            '<span style="font-size:15px;color:#C9D0D8">Only downloaded music plays</span></div>')
++    line = '<div style="display:flex;margin-top:12px">' + offline_pill() + '</div>'
+     h = h[:tabs_end] + line + h[tabs_end:]
+     m = re.search(r'<div style="display:flex;align-items:center;gap:12px;height:60px;[^"]*">(?=<img[^>]*><span[^>]*><span[^>]*>All Blue<)', h)
+     assert m, "All Blue row"

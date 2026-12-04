@@ -1,0 +1,430 @@
+import Foundation
+import Network
+import Observation
+import SwiftUI
+
+enum ThemeChoice: String, CaseIterable { case system = "System", light = "Light", dark = "Dark" }
+
+/// Streaming quality (R20QualityMobile): the files as they are, or a bitrate.
+enum StreamQuality: String, CaseIterable {
+    case original = "Original", k320 = "320 kbps", k256 = "256 kbps", k192 = "192 kbps", k128 = "128 kbps"
+    var bitrate: Int? { self == .original ? nil : Int(rawValue.prefix(3)) }
+
+    static func stored(_ key: String, default d: StreamQuality) -> StreamQuality {
+        let raw = UserDefaults.standard.string(forKey: key) ?? ""
+        // Before R20 there was one setting with "AAC 256" / "AAC 128".
+        return StreamQuality(rawValue: raw) ?? StreamQuality(rawValue: raw.replacingOccurrences(of: "AAC ", with: "") + " kbps") ?? d
+    }
+}
+
+/// An artist as the library shows it: grouped from the album list, like the prototype.
+struct LibraryArtist: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let albums: [Album]
+}
+
+enum Route: Hashable {
+    case album(String)
+    case artist(String, String)
+    case discography(String, String, filter: String = "All")
+    case playlist
+    case tracks
+    case recentlyPlayed
+    case recentlyAdded
+    /// One of the user's playlists (R19Playlist).
+    case userPlaylist(String)
+}
+
+@MainActor @Observable
+final class AppModel {
+    /// The offline card's Downloads button (bug 5): Settings opens straight onto its Downloads page.
+    var settingsOpensDownloads = false
+    private(set) var api: CoralAPI? { didSet { if api != nil { watchServer() } else { probing?.cancel(); offline = false } } }
+
+    // MARK: Offline (R24)
+
+    /// The server can't be reached: no network, or the server (often over Tailscale) dropped while Wi-Fi stays up.
+    private(set) var offline = false {
+        didSet {
+            guard offline != oldValue else { return }
+            if !offline {
+                backOnline = true; Task { try? await Task.sleep(for: .seconds(3)); backOnline = false }
+                // R82: lists refill in place when the server is back.
+                Task { await playlists.load(); await loadLibrary() }
+            }
+        }
+    }
+    /// R24BackOnline: "Back online" for a few seconds after the server comes back.
+    private(set) var backOnline = false
+    /// R24AlbumOfflineTap and other short notices.
+    var toast: Toast?
+    /// An album or playlist page's art is behind the status bar (see HeroStatusBar).
+    var heroStatusBar = false
+    var queueNotice: QueueNotice?
+    /// R24OfflineInfo is open.
+    var offlineInfo = false
+    @ObservationIgnored private var probing: Task<Void, Never>?
+
+    /// Asks the server every 30 seconds while online, every 8 while not, and whenever the network changes.
+    func watchServer() {
+        probing?.cancel()
+        probing = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                await self.checkServer()
+                try? await Task.sleep(for: .seconds(self.offline ? 8 : 30))
+            }
+        }
+    }
+
+    /// Any answer from the server counts as reachable.
+    func checkServer() async {
+        #if DEBUG
+        if CommandLine.arguments.contains("-uitest-offline") { offline = true; return }
+        #endif
+        guard let base = api?.base else { return }
+        var r = URLRequest(url: base, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
+        r.httpMethod = "HEAD"
+        let reached = (try? await URLSession.shared.data(for: r)) != nil
+        if offline == reached { offline = !reached }
+    }
+
+    /// The server's host name, for "Can't reach coral.home".
+    var serverHost: String { api?.base.host() ?? server }
+    private(set) var username = UserDefaults.standard.string(forKey: "username") ?? ""
+    private(set) var server = UserDefaults.standard.string(forKey: "server") ?? ""
+
+    var theme = ThemeChoice(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .dark {
+        didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") }
+    }
+    /// R20Playback: one quality on Wi-Fi, one on mobile data (also used in Low Data Mode).
+    var wifiQuality = StreamQuality.stored("quality", default: .original) {
+        didSet { UserDefaults.standard.set(wifiQuality.rawValue, forKey: "quality") }
+    }
+    var mobileQuality = StreamQuality.stored("mobileQuality", default: .k192) {
+        didSet { UserDefaults.standard.set(mobileQuality.rawValue, forKey: "mobileQuality") }
+    }
+    var gapless = UserDefaults.standard.object(forKey: "gapless") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(gapless, forKey: "gapless") }
+    }
+    /// R20Playback "Load ahead": how many upcoming songs to download before they play (0–5).
+    static let loadAheadRange = 0...5
+    var loadAhead = UserDefaults.standard.object(forKey: "loadAhead") as? Int ?? 2 {
+        didSet { UserDefaults.standard.set(loadAhead, forKey: "loadAhead") }
+    }
+    /// R21: albums kept on this phone.
+    let downloads = Downloads()
+    let favourites = Favourites()
+    let playlists = Playlists()
+    /// Every track (the Tracks page), loaded when first needed.
+    let library = LibraryTracks()
+    /// R82: the downloaded music shown while offline, and the saved album list and details it's built from.
+    let offlineLibrary = OfflineLibrary()
+    /// R19NewPlaylist and R19AddToPlaylist, presented over everything.
+    var newPlaylist: NewPlaylistRequest?
+    var addToPlaylist: Track?
+    /// A track's Download when New downloads is Ask: the quality sheet (R21DownloadQuality / R62DownloadLossy).
+    var downloadTrack: Track?
+    /// R19PlaylistsEdit, and the Playlists tab's sort ("recent" or "name").
+    var playlistSort = UserDefaults.standard.string(forKey: "playlistSort") ?? "recent" {
+        didSet { UserDefaults.standard.set(playlistSort, forKey: "playlistSort") }
+    }
+    var downloadQuality = DownloadQuality(rawValue: UserDefaults.standard.string(forKey: "downloadQuality") ?? "") ?? .ask {
+        didSet { UserDefaults.standard.set(downloadQuality.rawValue, forKey: "downloadQuality") }
+    }
+    var downloadOnMobile = UserDefaults.standard.bool(forKey: "downloadOnMobile") {
+        didSet { UserDefaults.standard.set(downloadOnMobile, forKey: "downloadOnMobile"); downloads.run() }
+    }
+    /// On mobile data or in Low Data Mode.
+    private(set) var onMobile = false { didSet { if !onMobile { downloads.run() } } }
+    @ObservationIgnored private let network = NWPathMonitor()
+    var quality: StreamQuality { onMobile ? mobileQuality : wifiQuality }
+    /// The signed-in user's role on the server, once known (Settings shows the Server section to admins).
+    private(set) var role: Components.Schemas.UserRole?
+
+    private(set) var albums: [Album] = []
+    private(set) var albumsById: [String: Album] = [:]
+    private(set) var artists: [LibraryArtist] = []
+    private(set) var libraryError: String?
+    private(set) var loading = false
+
+    /// The tab bar's selection. Each library section keeps its own navigation stack.
+    var tab: Section = .home { didSet { if tab != .search { lastTab = tab } } }
+    private(set) var lastTab: Section = .home
+    var paths: [Section: [Route]] = [:]
+    /// The navigation stack of the visible tab.
+    var path: [Route] {
+        get { paths[tab] ?? [] }
+        set { paths[tab] = newValue }
+    }
+
+    /// The title a page shows in its navigation bar, and that the page above it carries on its back button (HIG).
+    func title(_ r: Route) -> String {
+        switch r {
+        case .album(let id): albumsById[id]?.name ?? "Album"
+        case .artist(_, let name): name
+        case .discography: "Discography"
+        case .playlist: "Favourites"
+        case .tracks: "Tracks"
+        case .recentlyPlayed: "Recently played"
+        case .recentlyAdded: "Recently added"
+        case .userPlaylist(let id): playlists.list?.first { $0.id == id }?.name ?? "Playlist"
+        }
+    }
+
+    /// The back button's label on `r`: the page underneath it, or the tab's own title.
+    func backTitle(_ r: Route) -> String {
+        guard let i = path.lastIndex(of: r), i > 0 else { return (tab == .search ? lastTab : tab).title }
+        return title(path[i - 1])
+    }
+    /// Search is the tab bar's search tab; closing it goes back to the section you came from.
+    var searchOpen: Bool {
+        get { tab == .search }
+        set { tab = newValue ? .search : lastTab }
+    }
+    var accountOpen = false
+    var nowPlayingOpen = false
+
+    init() {
+        downloads.app = self
+        favourites.app = self
+        playlists.app = self
+        library.app = self
+        offlineLibrary.app = self
+        network.pathUpdateHandler = { [weak self] path in
+            let mobile = path.isExpensive || path.isConstrained
+            Task { @MainActor in
+                if self?.onMobile != mobile { self?.onMobile = mobile }
+                await self?.checkServer()
+            }
+        }
+        network.start(queue: .global(qos: .utility))
+        #if DEBUG
+        if CommandLine.arguments.contains("-uitest-reset") {
+            Keychain.set(nil, for: "token")
+            UserDefaults.standard.removeObject(forKey: "history")
+            UserDefaults.standard.removeObject(forKey: "server")
+            UserDefaults.standard.removeObject(forKey: "username")
+            // R83: every test starts with Downloaded only off.
+            for k in ["albumsDownloadedOnly", "artistsDownloadedOnly", "playlistsDownloadedOnly", "searchDownloadedOnly"] {
+                UserDefaults.standard.removeObject(forKey: k)
+            }
+            server = ""; username = ""
+            history = History()
+        }
+        // Simulates a lapsed access token: the next request gets a 401 and has to go through /api/auth/refresh.
+        if CommandLine.arguments.contains("-uitest-stale-token"), Keychain.get("token") != nil {
+            Keychain.set("stale", for: "token")
+        }
+        let env = ProcessInfo.processInfo.environment
+        if let s = env["CORAL_DEBUG_SERVER"], let t = env["CORAL_DEBUG_TOKEN"], let url = CoralAPI.normalize(s) {
+            server = url.absoluteString; username = "debug"
+            api = makeAPI(url, t)
+            return
+        }
+        #endif
+        AuthLog.add("launch, server \(server.isEmpty ? "none" : "set")")
+        if let url = CoralAPI.normalize(server), let token = Keychain.get("token") {
+            // R82: last launch's album list, so a launch with no server still lists what's downloaded.
+            setAlbums(OfflineLibrary.savedAlbums())
+            api = makeAPI(url, token)
+            AuthLog.add("restored session")
+            downloads.resume()
+        }
+    }
+
+    private func makeAPI(_ url: URL, _ token: String) -> CoralAPI {
+        CoralAPI(base: url, token: token, refreshToken: Keychain.get("refreshToken"),
+                 onTokens: { access, refresh in Keychain.set(access, for: "token"); Keychain.set(refresh, for: "refreshToken") },
+                 onUnauthorized: { [weak self] in Task { @MainActor in self?.signOut() } })
+    }
+
+    func signIn(server: String, username: String, password: String) async throws {
+        guard let url = CoralAPI.normalize(server) else { throw APIError.server("That doesn’t look like a server address.") }
+        let deviceId = UserDefaults.standard.string(forKey: "deviceId")
+        let res = try await CoralAPI.login(server: url, username: username, password: password, deviceId: deviceId)
+        guard let token = res.accessToken else { throw APIError.server("The server didn’t return a token.") }
+        Keychain.set(token, for: "token")
+        Keychain.set(res.refreshToken, for: "refreshToken")
+        UserDefaults.standard.set(url.absoluteString, forKey: "server")
+        UserDefaults.standard.set(res.user.username, forKey: "username")
+        UserDefaults.standard.set(res.deviceId, forKey: "deviceId")
+        self.server = url.absoluteString
+        self.username = res.user.username
+        api = makeAPI(url, token)
+        downloads.resume()
+    }
+
+    func signOut() {
+        guard let api else { return }
+        AuthLog.add("sign out")
+        favourites.reset()
+        playlists.reset()
+        library.reset()
+        offlineLibrary.reset()
+        Task { _ = try? await api.run { try await $0.logout() } }
+        Keychain.set(nil, for: "token")
+        Keychain.set(nil, for: "refreshToken")
+        self.api = nil
+        albums = []; albumsById = [:]; artists = []; role = nil
+        paths = [:]
+        tab = .home
+        accountOpen = false
+    }
+
+    func loadLibrary() async {
+        guard let api, !loading else { return }
+        loading = true
+        defer { loading = false }
+        do {
+            if role == nil { role = try? await api.run { try await $0.getCurrentUser().ok.body.json.role } }
+            let all = try await api.run { try await $0.allAlbums().ok.body.json }
+            setAlbums(all)
+            OfflineLibrary.save(albums: all)
+            libraryError = nil
+            Task { await offlineLibrary.sync() }
+        } catch {
+            libraryError = error.localizedDescription
+        }
+    }
+
+    private func setAlbums(_ all: [Album]) {
+        albums = all.sorted { $0.createdAt > $1.createdAt }
+        albumsById = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var groups: [String: (String, [Album])] = [:]
+        for a in all {
+            for ar in a.artists {
+                groups[ar.id, default: (ar.name, [])].1.append(a)
+            }
+        }
+        artists = groups.map { id, v in
+            LibraryArtist(id: id, name: v.0, albums: v.1.sorted { $0.releaseYear > $1.releaseYear })
+        }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    func artwork(_ albumId: String) -> Artwork? { albumsById[albumId]?.artworks }
+
+    // R82 (revised): offline, everything stays listed; what has no files on the phone is greyed (.4) and doesn't play.
+
+    func greyed(album id: String) -> Bool { offline && !downloads.hasAlbum(id) }
+
+    /// R83: what "Downloaded only" keeps: something with files on the phone, online or off.
+    func hasFiles(track id: String) -> Bool { downloads.local(id) != nil }
+    func hasFiles(album id: String) -> Bool { downloads.hasAlbum(id) }
+    /// Finding 59 (design ruling): an artist counts only when a downloaded track credits them, so a compilation's
+    /// one downloaded track doesn't bring in every artist on it, and "Various Artists" never does.
+    var downloadedArtistIds: Set<String> { Set(offlineLibrary.tracks.flatMap { $0.artists.map(\.id) }) }
+    func hasFiles(artist id: String) -> Bool { downloadedArtistIds.contains(id) }
+
+    /// Offline, downloading needs the server: a tap on Download says so (shared copy with desktop). True when offline.
+    func explainOfflineDownload() -> Bool {
+        guard offline else { return false }
+        toast = Toast(symbol: "icloud.slash", title: "You’re offline", detail: "You can download music when you’re back online.")
+        return true
+    }
+
+    /// Finding 57: a tap on a greyed track says why it doesn't play (R24AlbumOfflineTap). True when it was greyed.
+    func explainGreyed(_ t: Track) -> Bool {
+        guard greyed(track: t.id) else { return false }
+        toast = Toast(symbol: "icloud.slash", title: t.title, detail: "It’ll play when you’re back online.", suffix: " isn’t downloaded")
+        return true
+    }
+    func greyed(track id: String) -> Bool { offline && !hasFiles(track: id) }
+    func greyed(artist id: String) -> Bool { offline && !hasFiles(artist: id) }
+
+    func artistCover(_ artistId: String) -> Artwork? {
+        artists.first { $0.id == artistId }?.albums.first { $0.artworks != nil }?.artworks
+    }
+
+    // MARK: Listening history, kept on this phone only (as in the prototype).
+
+    private(set) var history = History.load()
+
+    func remember(_ track: Track) {
+        history.albums[track.album.id, default: 0] += 1
+        for a in track.artists { history.artists[a.id, default: 0] += 1 }
+        history.songs[track.id, default: 0] += 1
+        history.songInfo[track.id] = track
+        history.lastAlbum = track.album.id
+        history.albumPlayed[track.album.id] = Date().timeIntervalSince1970
+        history.save()
+    }
+
+    /// The artist's songs you've played most on this phone (R33ArtistScrolled), most played first.
+    func mostPlayed(artist: String) -> [Track] {
+        history.songInfo.values
+            .filter { t in t.artists.contains { $0.id == artist } }
+            .sorted { (history.songs[$0.id] ?? 0, $1.title) > (history.songs[$1.id] ?? 0, $0.title) }
+    }
+}
+
+struct History: Codable {
+    var albums: [String: Int] = [:]
+    var artists: [String: Int] = [:]
+    var lastAlbum: String?
+    /// Plays per song, and the song itself so the artist page can show it without asking the server.
+    var songs: [String: Int] = [:]
+    var songInfo: [String: Track] = [:]
+    /// When each album was last played (seconds since 1970), for the Albums tab's Recently played sort (R32AlbumsSort).
+    var albumPlayed: [String: Double] = [:]
+
+    init() {}
+
+    /// History saved before songs were counted has no songs keys. History saved before the generated API client
+    /// was keyed by UUID; its counts carry over under the server's lowercase ids, but its songs' details no longer
+    /// decode and are dropped.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func counts(_ key: CodingKeys) -> [String: Int] {
+            if let counts = try? c.decodeIfPresent([String: Int].self, forKey: key) { return counts }
+            let old = (try? c.decodeIfPresent([UUID: Int].self, forKey: key)) ?? [:]
+            return Dictionary(uniqueKeysWithValues: old.map { ($0.key.uuidString.lowercased(), $0.value) })
+        }
+        albums = counts(.albums)
+        artists = counts(.artists)
+        lastAlbum = (try? c.decodeIfPresent(String.self, forKey: .lastAlbum))?.lowercased()
+        songs = counts(.songs)
+        songInfo = (try? c.decodeIfPresent([String: Track].self, forKey: .songInfo)) ?? [:]
+        albumPlayed = (try? c.decodeIfPresent([String: Double].self, forKey: .albumPlayed)) ?? [:]
+    }
+
+    static func load() -> History {
+        guard let d = UserDefaults.standard.data(forKey: "history"), let h = try? JSONDecoder().decode(History.self, from: d) else { return History() }
+        return h
+    }
+
+    func save() {
+        if let d = try? JSONEncoder().encode(self) { UserDefaults.standard.set(d, forKey: "history") }
+    }
+}
+
+/// Tab bar sections (canvas round 12): four library sections and search.
+enum Section: Int, CaseIterable, Hashable {
+    case home, artists, albums, playlists, search
+
+    static let library: [Section] = [.home, .artists, .albums, .playlists]
+
+    var title: String {
+        switch self {
+        case .home: "Home"
+        case .artists: "Artists"
+        case .albums: "Albums"
+        case .playlists: "Playlists"
+        case .search: "Search"
+        }
+    }
+
+    /// Outline icon in the asset catalog (canvas R12HubTabBar); "-on" is the selected weight.
+    var tabImage: String { "tab-\(String(describing: self))" }
+
+    var symbol: String {
+        switch self {
+        case .home: "house"
+        case .artists: "person"
+        case .albums: "square.stack"
+        case .playlists: "music.note.list"
+        case .search: "magnifyingglass"
+        }
+    }
+}

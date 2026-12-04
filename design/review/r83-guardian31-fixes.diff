@@ -1,0 +1,86 @@
+diff --git a/src/coral-ios/Coral/UI/LibraryTabs.swift b/src/coral-ios/Coral/UI/LibraryTabs.swift
+index 24cf0ba..da48e8d 100644
+--- a/src/coral-ios/Coral/UI/LibraryTabs.swift
++++ b/src/coral-ios/Coral/UI/LibraryTabs.swift
+@@ -22,11 +22,13 @@ struct ArtistsPage: View {
+         let groups = Dictionary(grouping: artists) { Self.letter($0.name) }
+         let letters = zToA ? Array(Self.letters(all).reversed()) : Self.letters(all)
+         ScrollViewReader { proxy in
++          VStack(alignment: .leading, spacing: 0) {
++            // R83AlbumsNoneDownloaded, for artists: outside the list's padding so it sits where Albums' does (guardian 31).
++            if !app.artists.isEmpty && all.isEmpty {
++                DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Show all artists") { downloadedOnly = false }
++            }
+             LazyVStack(alignment: .leading, spacing: 0) {
+-                if app.artists.isEmpty { LibraryStatus() } else if all.isEmpty {
+-                    // R83AlbumsNoneDownloaded, for artists.
+-                    DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Show all artists") { downloadedOnly = false }
+-                }
++                if app.artists.isEmpty { LibraryStatus() }
+                 ForEach(letters, id: \.self) { l in
+                     Text(l).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accessoryDim)
+                         .frame(height: 38, alignment: .center)
+@@ -35,9 +37,19 @@ struct ArtistsPage: View {
+                     ForEach(groups[l] ?? []) { ArtistListRow(artist: $0) }
+                 }
+             }
+-            .padding(.top, -16)
++            .padding(.top, all.isEmpty && !app.artists.isEmpty ? 0 : -16)
+             .padding(.trailing, 14)
+-            .onChange(of: jump) { _, j in if let j { proxy.scrollTo("letter-\(j.letter)", anchor: .top) } }
++          }
++            .onChange(of: jump) { _, j in
++                // The rail is always A–Z and # (R83 ruling): a letter with no artists goes to the next one that has some.
++                guard let j else { return }
++                let rail = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ").map(String.init) + ["#"]
++                let order = zToA ? Array(rail.reversed()) : rail
++                let from = order.firstIndex(of: j.letter) ?? 0
++                if let target = order[from...].first(where: letters.contains) ?? letters.last {
++                    proxy.scrollTo("letter-\(target)", anchor: .top)
++                }
++            }
+         }
+     }
+ 
+diff --git a/src/coral-ios/Coral/UI/SearchView.swift b/src/coral-ios/Coral/UI/SearchView.swift
+index 7795b82..649beb9 100644
+--- a/src/coral-ios/Coral/UI/SearchView.swift
++++ b/src/coral-ios/Coral/UI/SearchView.swift
+@@ -93,8 +93,8 @@ struct SearchView: View {
+                         OfflinePill(label: "Offline. Only downloaded music plays.").padding(.bottom, 8)
+                     }
+                     if k.artists.isEmpty && k.albums.isEmpty && k.tracks.isEmpty {
+-                        // R83SearchNoneDownloaded: the scopes and the filled toggle stay, so it can be turned off.
+-                        DownloadedOnlyEmpty(title: "Nothing downloaded matches “\(term)”", action: "Show everything", top: 120) { downloadedOnly = false }
++                        // R83SearchNoneDownloaded: 120pt under the scopes, counting the pills' 16pt bottom padding (guardian 31). The scopes and the filled toggle stay, so it can be turned off.
++                        DownloadedOnlyEmpty(title: "Nothing downloaded matches “\(term)”", action: "Show everything", top: app.offline ? 120 : 104) { downloadedOnly = false }
+                     } else {
+                         results(k)
+                     }
+@@ -121,7 +121,7 @@ struct SearchView: View {
+                 .accessibilityAddTraits(on ? .isSelected : [])
+             }
+             // R83SearchFilter: after the scopes, behind a hairline, a 32pt "Downloaded only" toggle.
+-            (light ? Color(UIColor(hex: 0x111821, alpha: 0.24)) : Color.white.opacity(0.24)).frame(width: 0.5, height: 20).padding(.horizontal, 2)
++            (light ? Color(UIColor(hex: 0x111821, alpha: 0.16)) : Color.white.opacity(0.24)).frame(width: 0.5, height: 20).padding(.horizontal, 2)
+                 .accessibilityHidden(true)
+             Button { downloadedOnly.toggle() } label: {
+                 Image(systemName: "arrow.down.to.line").font(.system(size: 16, weight: .semibold))
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index ebad51e..f36fab0 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -27,6 +27,13 @@ final class CoralUITests: XCTestCase {
+         app.launch()
+     }
+ 
++    /// Experiment (test speed-up): end each test by terminating the app ourselves, so it doesn't get killed
++    /// from outside after the test, which XCTest may treat as a crash to wait for.
++    override func tearDown() {
++        app?.terminate()
++        super.tearDown()
++    }
++
+     /// Measures XCTest's own per-test overhead (launch and teardown) with nothing in between.
+     func testLaunchOnly() {
+         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))

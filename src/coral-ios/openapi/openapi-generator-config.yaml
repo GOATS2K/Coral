@@ -1,0 +1,62 @@
+# Config for scripts/generate-client.sh. Only the operations the app calls are generated: add an operationId here
+# when the app needs a new endpoint. (Filtering also sidesteps the spec's duplicate operationIds; see the script.)
+generate:
+  - types
+  - client
+namingStrategy: idiomatic
+filter:
+  operations:
+    - GetStatus
+    - Login
+    - Logout
+    - AllAlbums
+    - Album
+    - RecommendationsForAlbum
+    - Artist
+    - Search
+    - FavoriteTracks
+    - FavoriteTrack
+    - RemoveFavoriteTrack
+    - FavoriteAlbum
+    - RemoveFavoriteAlbum
+    - FavoriteArtist
+    - RemoveFavoriteArtist
+    - RecommendationsForTrack
+    - LogPlay
+    - GetCurrentUser
+    - ChangePassword
+    - GetDevices
+    - DeleteDevice
+    - GetSystemInfo
+    - ConfigureInference
+    - MusicLibraries
+    - RunIndexer
+    - GetActiveScans
+    - GetSoundAnalysis
+    - SetSoundAnalysisConcurrency
+    - GetMusicFolders
+    - AddMusicFolder
+    - FavoriteArtists
+    - FavoriteAlbums
+    - RecentlyPlayed
+    - RecentlyAddedAlbums
+    - Tracks
+    - SyncArtist
+    - GetPlaylists
+    - CreatePlaylist
+    - GetPlaylist
+    - UpdatePlaylist
+    - DeletePlaylist
+    - AddPlaylistTracks
+    - RemovePlaylistTrack
+    - SetPlaylistTrackPosition
+    - RecommendationsForPlaylist
+    - FavoritesSummary
+    - Refresh
+    - SignOutOtherDevices
+    - GetStream
+    - SyncTrack
+    - SyncAlbum
+    - SyncPlaylist
+    - GetSyncJob
+    - CancelSyncJob

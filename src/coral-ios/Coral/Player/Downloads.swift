@@ -1,0 +1,345 @@
+import Foundation
+import Observation
+
+/// R21 downloads: albums (and later playlists) kept on this phone to play offline.
+///
+/// Downloading an album creates a sync job on the server (POST /api/downloads/albums/{id}), which plans every
+/// track at one quality and starts the transcodes it needs. Each track's signed link works at once: when its
+/// transcode is still running, the server holds the download until it's ready. Files go to
+/// Application Support/Downloads/<trackId>.<container>; the list of downloads is saved next to them.
+@MainActor @Observable
+final class Downloads {
+    typealias SyncJob = Components.Schemas.SyncJobDto
+
+    struct Item: Codable, Identifiable, Hashable {
+        enum Scope: String, Codable { case album, playlist, artist, track }
+        var scope: Scope
+        var scopeId: String
+        var title: String
+        /// "Album", "EP", "Single", "Playlist": the list's subtitle starts with it.
+        var kind: String
+        var artistLine: String
+        var artwork: Artwork?
+        /// "original" or "aac:320".
+        var quality: String
+        var jobId: String?
+        var entries: [Entry]
+        var added: Date
+        var id: String { "\(scope.rawValue):\(scopeId)" }
+    }
+
+    struct Entry: Codable, Hashable {
+        var track: Track
+        var container: String?
+        var size: Int64?
+        /// The server's status: Ready, Queued, Transcoding, Failed or Unavailable.
+        var status: String
+        var link: String?
+        var error: String?
+    }
+
+    private(set) var items: [Item] = [] { didSet { localIndex = nil } }
+    /// Bumped when a file lands, so views asking local() update.
+    private(set) var onDisk = 0 { didSet { localIndex = nil } }
+    /// BUG 38: the downloaded file for each track, built once per change to `items` or `onDisk` (instead of a
+    /// search through every item and a file check per row per render).
+    @ObservationIgnored private var localIndex: [String: URL]?
+    /// R82: the albums with at least one file on the phone, built with `localIndex`.
+    @ObservationIgnored private var localAlbums: Set<String> = []
+    /// Bytes written for the file downloading now, by track.
+    private(set) var written: [String: Int64] = [:]
+    /// The download speed in bytes per second, averaged over the current file.
+    private(set) var speed: Double = 0
+    /// Items whose job couldn't be created (the server is unreachable or refused).
+    private(set) var failed: Set<String> = []
+
+    @ObservationIgnored weak var app: AppModel?
+    @ObservationIgnored private var runner: Task<Void, Never>?
+
+    static let dir: URL = {
+        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appending(path: "Downloads", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        var v = URLResourceValues(); v.isExcludedFromBackup = true
+        var u = d; try? u.setResourceValues(v)
+        return d
+    }()
+    private static var index: URL { dir.appending(path: "index.json") }
+
+    init() {
+        if let d = try? Data(contentsOf: Self.index), let saved = try? JSONDecoder().decode([Item].self, from: d) { items = saved }
+    }
+
+    private func save() {
+        if let d = try? JSONEncoder().encode(items) { try? d.write(to: Self.index, options: .atomic) }
+    }
+
+    // MARK: Files
+
+    private func file(_ e: Entry) -> URL { Self.dir.appending(path: "\(e.track.id).\(e.container ?? "audio")") }
+
+    /// The downloaded file of a track, from any download that has it.
+    func local(_ trackId: String) -> URL? {
+        // Reading both keeps views that ask up to date: a finished file or a change to the items.
+        _ = onDisk; _ = items
+        if localIndex == nil {
+            var index: [String: URL] = [:]
+            var albums: Set<String> = []
+            for i in items {
+                for e in i.entries where index[e.track.id] == nil {
+                    let f = file(e)
+                    if FileManager.default.fileExists(atPath: f.path) { index[e.track.id] = f; albums.insert(e.track.album.id) }
+                }
+            }
+            localIndex = index
+            localAlbums = albums
+        }
+        return localIndex?[trackId]
+    }
+
+    /// R82: whether any of an album's tracks is on the phone.
+    func hasAlbum(_ albumId: String) -> Bool { _ = local(""); return localAlbums.contains(albumId) }
+
+    func isOnDisk(_ e: Entry) -> Bool { local(e.track.id) == file(e) }
+
+    func item(_ scope: Item.Scope, _ id: String) -> Item? { items.first { $0.scope == scope && $0.scopeId == id } }
+
+    // MARK: Progress
+
+    struct Progress {
+        var done: Int
+        var total: Int
+        var bytesDone: Int64
+        var bytesTotal: Int64
+        /// Tracks the server is still transcoding (or hasn't started).
+        var preparing: Int
+        var failed: Int
+        var complete: Bool { done == total && total > 0 }
+        var fraction: Double { bytesTotal > 0 ? min(1, Double(bytesDone) / Double(bytesTotal)) : total > 0 ? Double(done) / Double(total) : 0 }
+    }
+
+    func progress(_ i: Item) -> Progress {
+        var p = Progress(done: 0, total: i.entries.count, bytesDone: 0, bytesTotal: 0, preparing: 0, failed: 0)
+        for e in i.entries {
+            p.bytesTotal += e.size ?? 0
+            if isOnDisk(e) { p.done += 1; p.bytesDone += e.size ?? 0; continue }
+            p.bytesDone += written[e.track.id] ?? 0
+            switch e.status {
+            case "Failed", "Unavailable": p.failed += 1
+            case "Queued", "Transcoding": p.preparing += 1
+            default: break
+            }
+        }
+        return p
+    }
+
+    var downloading: [Item] { items.filter { !progress($0).complete } }
+    var done: [Item] { items.filter { progress($0).complete } }
+
+    /// Bytes this app's downloads take on disk.
+    var bytesOnDisk: Int64 {
+        let names = (try? FileManager.default.contentsOfDirectory(at: Self.dir, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        // The music only: index.json isn't a download (NIT 12: it drew a Coral sliver at 0 KB).
+        return names.filter { $0.lastPathComponent != "index.json" }
+            .reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+    }
+
+    func size(_ i: Item) -> Int64 { i.entries.reduce(0) { $0 + ($1.size ?? 0) } }
+
+    // MARK: Actions
+
+    func download(album: Album, tracks: [Track], quality: String) {
+        let kind = switch album.type { case .ep: "EP"; case .single: "Single"; case .compilation: "Compilation"; default: "Album" }
+        start(Item(scope: .album, scopeId: album.id, title: album.name, kind: kind, artistLine: album.artistLine,
+                   artwork: album.artworks, quality: quality, jobId: nil,
+                   entries: tracks.map { Entry(track: $0, status: "Queued") }, added: .now))
+    }
+
+    /// One track (R34TrackMenu's Download).
+    func download(track t: Track, artwork: Artwork?, quality: String) {
+        start(Item(scope: .track, scopeId: t.id, title: t.title, kind: "Track", artistLine: t.artistLine,
+                   artwork: artwork, quality: quality, jobId: nil, entries: [Entry(track: t, status: "Queued")], added: .now))
+    }
+
+    /// Everything by an artist (R33Artist). The server's job lists the tracks.
+    func download(artist id: String, name: String, artwork: Artwork?, quality: String) {
+        start(Item(scope: .artist, scopeId: id, title: name, kind: "Artist", artistLine: "",
+                   artwork: artwork, quality: quality, jobId: nil, entries: [], added: .now))
+    }
+
+    func download(playlist p: Playlist, quality: String) {
+        start(Item(scope: .playlist, scopeId: p.id, title: p.name, kind: "Playlist", artistLine: "",
+                   artwork: p.artworks.first, quality: quality, jobId: nil,
+                   entries: p.orderedTracks.map { Entry(track: $0, status: "Queued") }, added: .now))
+    }
+
+    private func start(_ item: Item) {
+        items.removeAll { $0.id == item.id }
+        items.insert(item, at: 0)
+        save()
+        Task { await createJob(item.id) }
+        // R82 / finding 52: its details and covers, for offline.
+        Task { await app?.offlineLibrary.sync() }
+    }
+
+    func retry(_ i: Item) {
+        failed.remove(i.id)
+        Task { await createJob(i.id) }
+    }
+
+    func remove(_ i: Item) {
+        let others = Set(items.filter { $0.id != i.id }.flatMap { $0.entries.map(\.track.id) })
+        for e in i.entries where !others.contains(e.track.id) { try? FileManager.default.removeItem(at: file(e)) }
+        items.removeAll { $0.id == i.id }
+        failed.remove(i.id)
+        save()
+        if let job = i.jobId, let api = app?.api {
+            Task { _ = try? await api.run { try await $0.cancelSyncJob(path: .init(syncJobId: job)) } }
+        }
+    }
+
+    /// Remove download (R62TrackMenuDownloaded): one track off the phone, from every download that has it.
+    func removeTrack(_ trackId: String) {
+        for k in items.indices.reversed() {
+            guard let j = items[k].entries.firstIndex(where: { $0.track.id == trackId }) else { continue }
+            try? FileManager.default.removeItem(at: file(items[k].entries[j]))
+            items[k].entries.remove(at: j)
+            if items[k].entries.isEmpty { items.remove(at: k) }
+        }
+        save()
+    }
+
+    func removeAll() {
+        for i in items { remove(i) }
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: Self.dir.path)) ?? [] where name != "index.json" {
+            try? FileManager.default.removeItem(at: Self.dir.appending(path: name))
+        }
+    }
+
+    /// Plans the item on the server and takes the tracks' links and sizes from the job.
+    private func createJob(_ id: String) async {
+        guard let api = app?.api, let i = items.first(where: { $0.id == id }) else { return }
+        do {
+            let job: SyncJob = try await api.run { c in
+                switch i.scope {
+                case .album: try await c.syncAlbum(path: .init(albumId: i.scopeId), query: .init(quality: i.quality)).created.body.json
+                case .playlist: try await c.syncPlaylist(path: .init(playlistId: i.scopeId), query: .init(quality: i.quality)).created.body.json
+                case .artist: try await c.syncArtist(path: .init(artistId: i.scopeId), query: .init(quality: i.quality)).created.body.json
+                case .track: try await c.syncTrack(path: .init(trackId: i.scopeId), query: .init(quality: i.quality)).created.body.json
+                }
+            }
+            apply(job, to: id)
+            failed.remove(id)
+        } catch {
+            console("job for \(i.title) failed: \(error.localizedDescription)")
+            failed.insert(id)
+        }
+        run()
+    }
+
+    private func apply(_ job: SyncJob, to id: String) {
+        guard let k = items.firstIndex(where: { $0.id == id }) else { return }
+        items[k].jobId = job.id
+        items[k].entries = job.tracks.map { t in
+            Entry(track: Track(t.track), container: t.container, size: t.fileSizeInBytes, status: t.status.rawValue, link: t.link, error: t.error)
+        }
+        save()
+    }
+
+    // MARK: Runner
+
+    /// Downloads every missing file, one at a time, oldest download first.
+    func run() {
+        guard runner == nil else { return }
+        runner = Task { [weak self] in
+            while let self, let next = self.nextEntry() {
+                await self.fetch(next.item, next.entry)
+            }
+            self?.runner = nil
+        }
+    }
+
+    private func nextEntry() -> (item: String, entry: Entry)? {
+        if let app, app.onMobile, !app.downloadOnMobile { return nil }
+        for i in items.reversed() where i.jobId != nil && !failed.contains(i.id) {
+            if let e = i.entries.first(where: { !isOnDisk($0) && $0.link != nil && $0.status != "Failed" && $0.status != "Unavailable" && $0.error == nil }) {
+                return (i.id, e)
+            }
+        }
+        return nil
+    }
+
+    private func fetch(_ itemId: String, _ e: Entry) async {
+        guard let link = e.link, let url = app?.api?.rebase(link) ?? URL(string: link) else { return }
+        let dest = file(e)
+        let started = Date.now
+        let track = e.track.id
+        let watcher = ProgressDelegate { [weak self] bytes in
+            Task { @MainActor in
+                guard let self else { return }
+                self.written[track] = bytes
+                let s = Date.now.timeIntervalSince(started)
+                if s > 0.5 { self.speed = Double(bytes) / s }
+            }
+        }
+        do {
+            let (tmp, resp) = try await URLSession.shared.download(from: url, delegate: watcher)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            guard code == 200 else {
+                console("\(e.track.title): HTTP \(code)")
+                PlayLog.add("download \(e.track.id) “\(e.track.title)” from \(PlayLog.strip(url)): HTTP \(code)")
+                // An expired link, or a job the server forgot: plan again.
+                if code == 403 || code == 404 || code == 410 { await createJob(itemId) } else { mark(itemId, track, error: "HTTP \(code)") }
+                written[track] = nil
+                return
+            }
+            try? FileManager.default.removeItem(at: dest)
+            try FileManager.default.moveItem(at: tmp, to: dest)
+            onDisk += 1
+            console("saved \(dest.lastPathComponent)")
+            written[track] = nil
+            save()
+        } catch {
+            written[track] = nil
+            console("\(e.track.title): \(error.localizedDescription)")
+            // Offline or the server went away: stop and try again later.
+            failed.insert(itemId)
+        }
+    }
+
+    private func mark(_ itemId: String, _ track: String, error: String) {
+        guard let k = items.firstIndex(where: { $0.id == itemId }), let j = items[k].entries.firstIndex(where: { $0.track.id == track }) else { return }
+        items[k].entries[j].error = error
+        items[k].entries[j].status = "Failed"
+        save()
+    }
+
+    /// Picks up where the app left off (called once signed in).
+    func resume() {
+        failed.removeAll()
+        for i in items where i.jobId == nil || !progress(i).complete {
+            if i.jobId == nil { Task { await createJob(i.id) } }
+        }
+        run()
+    }
+
+    private func console(_ s: String) { NSLog("[Downloads] %@", s) }
+}
+
+/// Reports bytes written for one download task.
+private final class ProgressDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    let onBytes: (Int64) -> Void
+    init(_ onBytes: @escaping (Int64) -> Void) { self.onBytes = onBytes }
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
+                    totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) { onBytes(totalBytesWritten) }
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
+}
+
+/// "412 MB", "4.2 MB", "1.9 GB": one decimal for GB, and for MB under 10.
+func byteSize(_ b: Int64) -> String {
+    let gb = Double(b) / 1e9, mb = Double(b) / 1e6
+    if gb >= 1 { return String(format: "%.1f GB", gb) }
+    if mb >= 10 { return String(format: "%.0f MB", mb) }
+    if mb >= 1 { return String(format: "%.1f MB", mb) }
+    return String(format: "%.0f KB", Double(b) / 1e3)
+}

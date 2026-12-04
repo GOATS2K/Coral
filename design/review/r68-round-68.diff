@@ -1,0 +1,243 @@
+diff --git a/src/coral-ios/Coral/Player/Player.swift b/src/coral-ios/Coral/Player/Player.swift
+index 111cbf8..f718dd7 100644
+--- a/src/coral-ios/Coral/Player/Player.swift
++++ b/src/coral-ios/Coral/Player/Player.swift
+@@ -13,6 +13,15 @@ struct QueueItem: Identifiable, Hashable {
+     var playlist: String? = nil
+ }
+ 
++/// R68: the album or playlist page the queue was started from. On that page Play becomes Pause.
++struct PlaybackContext: Equatable {
++    enum Kind { case album, playlist }
++    let kind: Kind
++    let id: String
++    static func album(_ id: some CustomStringConvertible) -> Self { .init(kind: .album, id: id.description) }
++    static func playlist(_ id: some CustomStringConvertible) -> Self { .init(kind: .playlist, id: id.description) }
++}
++
+ /// The play queue and everything that reflects it: mpv, the lock screen and Control Center.
+ ///
+ /// mpv's own playlist only ever holds the current track and the one after it, so gapless playback and
+@@ -23,6 +32,9 @@ final class Player {
+     private(set) var queue: [QueueItem] = []
+     private(set) var index: Int?
+     private(set) var source = ""
++    /// R68: set by Play, Shuffle or a track tap on an album or playlist page; anything else that replaces the queue
++    /// clears it. Play next and Add to queue leave it alone.
++    private(set) var context: PlaybackContext?
+     private(set) var paused = true
+     private(set) var buffering = false
+     private(set) var position: Double = 0
+@@ -95,10 +107,11 @@ final class Player {
+ 
+     // MARK: Public controls
+ 
+-    func play(_ items: [QueueItem], at start: Int = 0, from source: String) {
++    func play(_ items: [QueueItem], at start: Int = 0, from source: String, context: PlaybackContext? = nil) {
+         guard !items.isEmpty else { return }
+         queue = items
+         self.source = source
++        self.context = context
+         unshuffled = []
+         if shuffle {
+             // Start from the chosen track, everything else in a random order after it.
+@@ -109,7 +122,7 @@ final class Player {
+         reseed()
+     }
+ 
+-    func play(tracks: [Track], at start: Int = 0, from source: String, playlist: String? = nil) {
++    func play(tracks: [Track], at start: Int = 0, from source: String, playlist: String? = nil, context: PlaybackContext? = nil) {
+         var tracks = tracks, start = start
+         // Offline (R24): only what's downloaded can play.
+         if let app, app.offline {
+@@ -123,7 +136,7 @@ final class Player {
+             }
+             start = picked.flatMap { p in tracks.firstIndex { $0.id == p.id } } ?? 0
+         }
+-        play(tracks.map { QueueItem(track: $0, artwork: app?.artwork($0.album.id), playlist: playlist) }, at: start, from: source)
++        play(tracks.map { QueueItem(track: $0, artwork: app?.artwork($0.album.id), playlist: playlist) }, at: start, from: source, context: context)
+     }
+ 
+     /// Plays a track right now and keeps the rest of the queue after it.
+diff --git a/src/coral-ios/Coral/UI/Components.swift b/src/coral-ios/Coral/UI/Components.swift
+index 326fde5..73a728d 100644
+--- a/src/coral-ios/Coral/UI/Components.swift
++++ b/src/coral-ios/Coral/UI/Components.swift
+@@ -169,6 +169,7 @@ struct NumberedRow: View {
+ struct EqBars: View {
+     @Environment(Accent.self) private var accent
+     let paused: Bool
++    var color: Color? = nil
+     var body: some View {
+         TimelineView(.animation(paused: paused)) { tl in
+             let t = tl.date.timeIntervalSinceReferenceDate
+@@ -176,7 +177,7 @@ struct EqBars: View {
+                 ForEach(0..<3) { i in
+                     let phase = (t / 1.1 + Double(i) * 0.25) * 2 * .pi
+                     // Paused: all three rest low (R15NowPlayingPaused, scaleY .35).
+-                    RoundedRectangle(cornerRadius: 1).fill(accent.coral)
++                    RoundedRectangle(cornerRadius: 1).fill(color ?? accent.coral)
+                         .frame(width: 3, height: paused ? 14 * 0.35 : 14 * (0.65 - 0.35 * cos(phase)))
+                 }
+             }
+diff --git a/src/coral-ios/Coral/UI/LibraryPages.swift b/src/coral-ios/Coral/UI/LibraryPages.swift
+index 7f365fb..fe47ec9 100644
+--- a/src/coral-ios/Coral/UI/LibraryPages.swift
++++ b/src/coral-ios/Coral/UI/LibraryPages.swift
+@@ -99,7 +99,7 @@ struct AlbumView: View {
+                         .padding(.top, -6).padding(.trailing, -10)
+                 }
+                 HStack {
+-                    PlayShuffle(name: album.name, play: { start(at: 0) }, shuffle: { start(shuffled: true) })
++                    PlayShuffle(name: album.name, context: .album(id), play: { start(at: 0) }, shuffle: { start(shuffled: true) })
+                     Spacer(minLength: 8)
+                     DownloadCircle(name: album.name, item: app.downloads.item(.album, album.id)) { download(album) }
+                 }
+@@ -204,7 +204,7 @@ struct AlbumView: View {
+         guard let d = detail, !d.tracks.isEmpty else { return }
+         let tracks = sorted(d)
+         player.shuffle = shuffled
+-        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: d.name)
++        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: d.name, context: .album(id))
+     }
+ 
+     private func enqueueAll() {
+@@ -234,13 +234,14 @@ private struct AlbumTrackRow: View {
+         Button(action: action) {
+             HStack(spacing: 14) {
+                 Group {
+-                    if playing { EqBars(paused: player.paused) } else { Text("\(track.trackNumber)") }
++                    // R68AlbumPlaying: bars hsl(h 85% 66%) / hsl(h 35% 36%) in place of the number.
++                    if playing { EqBars(paused: player.paused, color: accent.playingBars) } else { Text("\(track.trackNumber)") }
+                 }
+                 .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
+                 .frame(minWidth: numberWidth, alignment: .trailing).fixedSize()
+                 VStack(alignment: .leading, spacing: 0) {
+                     Text(track.title).font(.callout.weight(playing ? .semibold : .regular)).lineLimit(1)
+-                        .foregroundStyle(playing ? accent.pageCoral : Theme.fg)
++                        .foregroundStyle(playing ? accent.playingText : Theme.fg)
+                     if let sub { Text(sub).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1) }
+                 }
+                 // The padding sits on the text, so the 44pt ··· doesn't make the row taller.
+@@ -256,7 +257,7 @@ private struct AlbumTrackRow: View {
+             Menu {
+                 TrackMenuItems(track: track)
+             } label: {
+-                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
++                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(playing ? accent.playingText : accent.secondary)
+                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+             }
+             .tint(Theme.fg)
+@@ -849,7 +850,10 @@ struct PageSectionHeader: View {
+ struct PlayShuffle: View {
+     @Environment(Accent.self) private var accent
+     @Environment(\.colorScheme) private var scheme
++    @Environment(Player.self) private var player
+     let name: String
++    /// R68: on the page the queue was started from, Play shows Pause while playing and resumes in place while paused.
++    var context: PlaybackContext? = nil
+     let play: () -> Void
+     let shuffle: () -> Void
+     /// R26: two equal pills across the page.
+@@ -857,15 +861,20 @@ struct PlayShuffle: View {
+     var body: some View {
+         let light = scheme == .light
+         HStack(spacing: fill ? 12 : 8) {
+-            Button(action: play) {
+-                HStack(spacing: 8) { Image(systemName: "play.fill").font(.footnote); Text("Play").lineLimit(1).minimumScaleFactor(0.7) }
++            let here = context != nil && player.context == context && player.current != nil
++            let pause = here && !player.paused
++            Button { here ? player.toggle() : play() } label: {
++                HStack(spacing: 8) {
++                    Image(systemName: pause ? "pause.fill" : "play.fill").font(.footnote)
++                    Text(pause ? "Pause" : "Play").lineLimit(1).minimumScaleFactor(0.7)
++                }
+                     .frame(maxWidth: fill ? .infinity : nil)
+                     .foregroundStyle(light ? Color.white : Theme.onCoral)
+                     .modifier(PagePill())
+                     .background(Capsule().fill(accent.pageCoral).shadow(color: accent.pageCoralGlow, radius: 9, y: 6))
+             }
+             .buttonStyle(PressStyle())
+-            .accessibilityLabel("Play \(name)")
++            .accessibilityLabel("\(pause ? "Pause" : "Play") \(name)")
+             Button(action: shuffle) {
+                 HStack(spacing: 8) { Image(systemName: "shuffle").font(.subheadline.weight(.medium)); Text("Shuffle").lineLimit(1).minimumScaleFactor(0.7) }
+                     .frame(maxWidth: fill ? .infinity : nil)
+diff --git a/src/coral-ios/Coral/UI/PlaylistViews.swift b/src/coral-ios/Coral/UI/PlaylistViews.swift
+index 1066ccb..b36a667 100644
+--- a/src/coral-ios/Coral/UI/PlaylistViews.swift
++++ b/src/coral-ios/Coral/UI/PlaylistViews.swift
+@@ -310,7 +310,7 @@ struct UserPlaylistView: View {
+                     }
+                 } else {
+                     HStack {
+-                        PlayShuffle(name: p.name, play: { start(p) }, shuffle: { start(p, shuffled: true) })
++                        PlayShuffle(name: p.name, context: .playlist(p.id), play: { start(p) }, shuffle: { start(p, shuffled: true) })
+                         Spacer(minLength: 8)
+                         DownloadCircle(name: p.name, item: app.downloads.item(.playlist, p.id)) {
+                             app.downloads.download(playlist: p, quality: app.downloadQuality.query ?? "original")
+@@ -453,7 +453,7 @@ struct UserPlaylistView: View {
+         let tracks = p.orderedTracks
+         guard !tracks.isEmpty else { return }
+         player.shuffle = shuffled
+-        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: p.name, playlist: p.id)
++        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: p.name, playlist: p.id, context: .playlist(p.id))
+     }
+ }
+ 
+diff --git a/src/coral-ios/Coral/UI/Theme.swift b/src/coral-ios/Coral/UI/Theme.swift
+index 0bc4907..f8ba98b 100644
+--- a/src/coral-ios/Coral/UI/Theme.swift
++++ b/src/coral-ios/Coral/UI/Theme.swift
+@@ -130,6 +130,11 @@ final class Accent {
+         let c = colors
+         return Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hue: c.hue, saturation: 0.35, lightness: 0.36) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.85) })
+     }
++    /// R68AlbumPlaying's bars: hsl(hue 85% 66%) on dark, hsl(hue 35% 36%) on light.
++    var playingBars: Color {
++        let c = colors
++        return Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hue: c.hue, saturation: 0.35, lightness: 0.36) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.66) })
++    }
+     var coralGlow: Color { let c = colors; return Color(UIColor { c.accentGlow(light: $0.userInterfaceStyle == .light) }) }
+     /// The accent on the round 17 album, artist and discography pages: hsl(h 85% L).
+     var pageCoral: Color { let c = colors; return Color(UIColor { c.accent(light: $0.userInterfaceStyle == .light, page: true) }) }
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index ce80d01..ce6d9e4 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -181,6 +181,35 @@ final class CoralUITests: XCTestCase {
+         shot("pn-undone")
+     }
+ 
++    /// Round 68: the album the queue was started from shows Pause; it pauses and resumes in place, and Play next
++    /// doesn't change the context.
++    func testRound68() {
++        signIn()
++        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
++        app.buttons["Search"].firstMatch.tap()
++        let search = app.textFields["Artists, albums, tracks"]
++        XCTAssertTrue(search.waitForExistence(timeout: 5))
++        search.tap(); search.typeText(albumName)
++        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
++        XCTAssertTrue(album.waitForExistence(timeout: 10))
++        album.tap(); sleep(3)
++        shot("r68-album-idle")
++        app.buttons["Play \(albumName)"].firstMatch.tap()
++        let pause = app.buttons["Pause \(albumName)"].firstMatch
++        XCTAssertTrue(pause.waitForExistence(timeout: 10), "Play didn't become Pause")
++        sleep(2); shot("r68-album-playing")
++        pause.tap()
++        let resume = app.buttons["Play \(albumName)"].firstMatch
++        XCTAssertTrue(resume.waitForExistence(timeout: 5), "Pause didn't go back to Play")
++        sleep(1); shot("r68-album-paused")
++        resume.tap()
++        XCTAssertTrue(pause.waitForExistence(timeout: 5), "Play didn't resume")
++        let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
++        menus.element(boundBy: 2).tap()
++        app.buttons["Play next"].firstMatch.tap(); sleep(1)
++        XCTAssertTrue(pause.exists, "Play next changed the context")
++    }
++
+     /// Round 64: no Edit on the Playlists tab; swipe a playlist left for Delete (asks first). The queue scrolled
+     /// shows the compact bar with an inline "Queue".
+     func testRound64() {

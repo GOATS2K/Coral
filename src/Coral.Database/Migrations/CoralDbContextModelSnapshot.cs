@@ -445,7 +445,12 @@ namespace Coral.Database.Migrations
                         .HasColumnType("TEXT")
                         .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("Playlists");
                 });
@@ -477,9 +482,9 @@ namespace Coral.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("PlaylistId");
-
                     b.HasIndex("TrackId");
+
+                    b.HasIndex("PlaylistId", "TrackId");
 
                     b.ToTable("PlaylistTracks");
                 });
@@ -836,6 +841,16 @@ namespace Coral.Database.Migrations
                         .IsRequired();
 
                     b.Navigation("Artist");
+                });
+
+            modelBuilder.Entity("Coral.Database.Models.Playlist", b =>
+                {
+                    b.HasOne("Coral.Database.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Coral.Database.Models.PlaylistTrack", b =>

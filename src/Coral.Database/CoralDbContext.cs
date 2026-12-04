@@ -96,6 +96,18 @@ public class CoralDbContext : DbContext
         modelBuilder.Entity<Models.ArtistWithRole>()
             .HasIndex(a => new { a.ArtistId, a.Role });
 
+        // Playlists belong to a user; deleting the user deletes their playlists
+        modelBuilder.Entity<Models.Playlist>()
+            .HasOne(p => p.User)
+            .WithMany()
+            .HasForeignKey(p => p.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // Membership lookups. Not unique: a track can be in a playlist more than once
+        // (Liked Songs keeps one of each in code)
+        modelBuilder.Entity<Models.PlaylistTrack>()
+            .HasIndex(pt => new { pt.PlaylistId, pt.TrackId });
+
         // Credits: the many-to-many tables carry each credit's place in the tags (AppearanceOrder).
         // Table and column names are the ones EF Core gave the original implicit join tables.
         modelBuilder.Entity<Models.Track>()

@@ -261,7 +261,7 @@ namespace Coral.Services
         }
 
         /// <summary>The same song on different releases: same title and main artists, ignoring case.</summary>
-        private static string SongKey(SimpleTrackDto track)
+        internal static string SongKey(SimpleTrackDto track)
         {
             var mainArtists = track.Artists
                 .Where(a => a.Role == ArtistRole.Main)

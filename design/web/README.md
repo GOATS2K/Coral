@@ -234,3 +234,8 @@ The user: "Allow the user to show only offline content on those screens too." Th
 - **Artists, Albums and Playlists:** the sort menu gets a separator, then a "Downloaded only" checkbox row. While it's on, the sort button is filled (text-colour circle with a ground-colour glyph), and its label reads "Sort and filter, Downloaded only on".
 - **Search:** an icon toggle (the ↓ glyph, 36px circle, filled while on) after the scope pills.
 - **Behaviour:** the setting is per screen, remembered, and works online too. By default everything is listed, with missing items greyed while offline. Home and album pages are never filtered.
+
+### iOS R75 caption update (2026-12-04)
+
+- **Untagged track numbers:** a track with no number tag shows no number, never "0" and never a made-up 1…n. Its order comes from the API's `sortIndex`.
+- **Compilations:** on a Various Artists album, Up next (panel and Queue page) shows each track's own artist, as the Queue does, never "Various Artists".

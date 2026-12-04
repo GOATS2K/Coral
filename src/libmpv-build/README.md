@@ -56,7 +56,7 @@ python verify.py                                                               #
 arch -x86_64 /usr/bin/python3 verify.py output/osx-x64/libmpv.2.dylib          # osx-x64, under Rosetta
 ```
 
-`make-test-media.sh` needs an `ffmpeg` with libmp3lame, libvorbis and libopus: the Docker image has one, and so
+`make-test-media.sh` needs an `ffmpeg` with libmp3lame and libopus: the Docker image has one, and so
 does Homebrew's. `verify.py` loads the library and plays every sample silently, from disk and over HTTP with range
 requests, plus an HLS fMP4 stream, and fails if anything doesn't decode. The `libmpv` GitHub workflow runs both on
 every change here.

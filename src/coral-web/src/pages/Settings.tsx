@@ -182,7 +182,7 @@ export function Account() {
           {(mismatch || message) && (
             <p className="set-footer" role={mismatch || message?.error ? 'alert' : 'status'}>{mismatch ? 'The new passwords don’t match.' : message?.text}</p>
           )}
-          <div className="set-actions"><button className="pill text primary" disabled={!ready}>Change password</button></div>
+          <div className="set-actions"><button className="pill text accent" disabled={!ready}>Change password</button></div>
         </form>
       </div>
     </Page>
@@ -446,22 +446,25 @@ export function Appearance() {
 function RenameDevice({ device, onClose }: { device: Device; onClose: (renamed: boolean) => void }) {
   const [name, setName] = useState(device.name)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
   const save = async () => {
     setBusy(true)
+    setFailed(false)
     try {
       // An empty name goes back to the system default.
       await get(api.PATCH('/api/Devices/{id}', { params: { path: { id: device.id } }, body: { name: name.trim() } }))
       onClose(true)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t rename this browser.')
+    } catch {
+      // Stays open; the footnote says so (README f6ca339).
+      setFailed(true)
       setBusy(false)
     }
   }
   return (
     <Dialog title="Rename this browser" confirm="Save" busy={busy} onCancel={() => onClose(false)} onConfirm={() => void save()}>
       <input className="field" aria-label="Name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
-      <p className="dlg-note">{error ?? 'Your other devices show this name in Play on.'}</p>
+      <p className={`dlg-note${failed ? ' error' : ''}`} role={failed ? 'alert' : undefined}>
+        {failed ? 'Couldn’t rename this browser. Try again.' : 'Your other devices show this name in Play on.'}</p>
     </Dialog>
   )
 }

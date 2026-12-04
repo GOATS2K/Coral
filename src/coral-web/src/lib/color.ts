@@ -135,6 +135,8 @@ export function coverVars(c: CoverColors, light: boolean): Record<string, string
       '--accent': accent,
       '--accent-ink': '#FFFFFF',
       '--accent-text': accent,
+      // On .82 glass over cover art: the dark scheme's accent text in both themes (README f6ca339).
+      '--accent-text-art': hsl(h, 0.85, 0.85),
       '--accent-glow': `hsl(${h} 60% 50% / .18)`,
       '--wash-secondary': '#4F5A67',
       '--wash-0': hsl(h, 0.32, 0.84),
@@ -152,6 +154,7 @@ export function coverVars(c: CoverColors, light: boolean): Record<string, string
     '--accent': hsl(h, 0.85, l),
     '--accent-ink': '#10141A',
     '--accent-text': hsl(h, 0.85, 0.85),
+    '--accent-text-art': hsl(h, 0.85, 0.85),
     '--playing': hsl(h, 0.85, 0.85),
     '--accent-glow': `hsl(${h} 60% 50% / .3)`,
     '--wash-secondary': hsl(h, 0.16, 0.82),

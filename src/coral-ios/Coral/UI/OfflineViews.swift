@@ -101,7 +101,7 @@ struct ToastView: View {
                 }
                 // R24AlbumOfflineTap: the text column fills the banner (flex-grow), so lines wrap at its full width.
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Spacer(minLength: 0)
+                .layoutPriority(1)
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
             .background(LgGlass(shape: RoundedRectangle(cornerRadius: 20, style: .continuous)))
@@ -254,5 +254,34 @@ struct FittedTitle: View {
             if fits(String(chars[..<mid]).trimmingCharacters(in: .whitespaces) + "…" + suffix) { lo = mid } else { hi = mid - 1 }
         }
         return String(chars[..<lo]).trimmingCharacters(in: .whitespaces) + "…" + suffix
+    }
+}
+
+/// R83SearchNoneDownloaded / R83AlbumsNoneDownloaded: "Downloaded only" left nothing. R28SearchNothing's centred block
+/// with a 44pt download glyph, a 22/28 title and, 20pt under it, a pill (R63's Try again) that turns the filter off.
+/// No body text (the user: "Remove the subtitle copy. The button is enough.").
+struct DownloadedOnlyEmpty: View {
+    @Environment(\.colorScheme) private var scheme
+    let title: String
+    let action: String
+    var top: CGFloat = 140
+    let turnOff: () -> Void
+    var body: some View {
+        VStack(spacing: 0) {
+            Image(systemName: "arrow.down.to.line").font(.system(size: 36, weight: .light)).foregroundStyle(Theme.accessoryDim)
+                .frame(width: 44, height: 44).accessibilityHidden(true)
+            Text(title).font(.title2.weight(.bold)).padding(.top, 12).accessibilityAddTraits(.isHeader)
+            Button(action: turnOff) {
+                Text(action).font(.headline).foregroundStyle(Theme.fg)
+                    .padding(.horizontal, 22).frame(minHeight: 44)
+                    .background(Capsule().fill(scheme == .light ? Color(UIColor(hex: 0x111821, alpha: 0.084)) : Color.white.opacity(0.12)))
+            }
+            .buttonStyle(PressStyle()).padding(.top, 20)
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 16)
+        .padding(.top, top)
+        .frame(maxWidth: .infinity)
     }
 }

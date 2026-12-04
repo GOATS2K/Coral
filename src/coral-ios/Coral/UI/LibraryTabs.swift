@@ -12,16 +12,21 @@ struct LetterJump: Equatable {
 struct ArtistsPage: View {
     @Environment(AppModel.self) private var app
     @AppStorage("artistsZToA") private var zToA = false
+    @AppStorage("artistsDownloadedOnly") private var downloadedOnly = false
     let jump: LetterJump?
 
     var body: some View {
-        let all = app.artists
+        // R83ArtistsDownloadedOnly: only artists with something on the phone; empty letters drop out.
+        let all = downloadedOnly ? app.artists.filter { app.hasFiles(artist: $0.id) } : app.artists
         let artists = zToA ? Array(all.reversed()) : all
         let groups = Dictionary(grouping: artists) { Self.letter($0.name) }
         let letters = zToA ? Array(Self.letters(all).reversed()) : Self.letters(all)
         ScrollViewReader { proxy in
             LazyVStack(alignment: .leading, spacing: 0) {
-                if all.isEmpty { LibraryStatus() }
+                if app.artists.isEmpty { LibraryStatus() } else if all.isEmpty {
+                    // R83AlbumsNoneDownloaded, for artists.
+                    DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Show all artists") { downloadedOnly = false }
+                }
                 ForEach(letters, id: \.self) { l in
                     Text(l).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accessoryDim)
                         .frame(height: 38, alignment: .center)
@@ -115,10 +120,13 @@ struct LetterIndex: View {
 
 struct ArtistsSortButton: View {
     @AppStorage("artistsZToA") private var zToA = false
+    @AppStorage("artistsDownloadedOnly") private var downloadedOnly = false
     @State private var open = false
     var body: some View {
-        SortButton(label: zToA ? "Sort: name, Z to A" : "Sort: name, A to Z") { open = true }
-            .sortMenu("Sort artists", isPresented: $open, selection: $zToA, options: [(false, "Name, A to Z"), (true, "Name, Z to A")])
+        SortButton(label: zToA ? "Sort: name, Z to A" : "Sort: name, A to Z", filtered: downloadedOnly) { open = true }
+            .accessibilityIdentifier("sort-artists")
+            .sortMenu("Sort and filter artists", isPresented: $open, selection: $zToA, options: [(false, "Name, A to Z"), (true, "Name, Z to A")],
+                      downloadedOnly: $downloadedOnly)
     }
 }
 
@@ -142,11 +150,16 @@ struct AlbumsPage: View {
     @Environment(AppModel.self) private var app
     @AppStorage("libraryLayout") private var layout = "list"
     @AppStorage("albumsSort") private var sort = AlbumSort.added
+    @AppStorage("albumsDownloadedOnly") private var downloadedOnly = false
 
     var body: some View {
-        let albums = sorted(app.albums)
+        // R83AlbumsDownloadedOnly: only albums with something on the phone.
+        let albums = sorted(downloadedOnly ? app.albums.filter { app.hasFiles(album: $0.id) } : app.albums)
         VStack(spacing: 0) {
-            if albums.isEmpty { LibraryStatus() } else if layout == "grid" {
+            if app.albums.isEmpty { LibraryStatus() } else if albums.isEmpty {
+                // R83AlbumsNoneDownloaded.
+                DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Show all albums") { downloadedOnly = false }
+            } else if layout == "grid" {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 20) {
                     ForEach(albums) { AlbumCard(album: $0, tinted: true) }
                 }
@@ -211,11 +224,14 @@ struct AlbumsControls: View {
     @State private var sortOpen = false
     @AppStorage("libraryLayout") private var layout = "list"
     @AppStorage("albumsSort") private var sort = AlbumSort.added
+    @AppStorage("albumsDownloadedOnly") private var downloadedOnly = false
 
     var body: some View {
         HStack(spacing: 8) {
-            SortButton(label: "Sort: \(sort.label.lowercased())") { sortOpen = true }
-                .sortMenu("Sort albums", isPresented: $sortOpen, selection: $sort, options: AlbumSort.allCases.map { ($0, $0.label) })
+            SortButton(label: "Sort: \(sort.label.lowercased())", filtered: downloadedOnly) { sortOpen = true }
+                .accessibilityIdentifier("sort-albums")
+                .sortMenu("Sort and filter albums", isPresented: $sortOpen, selection: $sort, options: AlbumSort.allCases.map { ($0, $0.label) },
+                          downloadedOnly: $downloadedOnly)
             HStack(spacing: 2) {
                 segment("square.grid.2x2", "grid", "Grid")
                 segment("layout-list", "list", "List")
@@ -256,6 +272,8 @@ struct SortMenu<Value: Hashable>: View {
     @Binding var isPresented: Bool
     /// R62PlaylistsSort: under a sort button at the right of the bar.
     var trailing = false
+    /// R83AlbumsFilterMenu: "Downloaded only", a checkbox in its own section above the sort options.
+    var downloadedOnly: Binding<Bool>? = nil
     @State private var shown = false
 
     var body: some View {
@@ -267,6 +285,24 @@ struct SortMenu<Value: Hashable>: View {
                 .accessibilityLabel("Close menu")
                 .accessibilityAddTraits(.isButton)
             VStack(spacing: 0) {
+                if let downloadedOnly {
+                    Button { downloadedOnly.wrappedValue.toggle(); close() } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "checkmark").font(.system(size: 15, weight: .bold))
+                                .frame(width: 18).opacity(downloadedOnly.wrappedValue ? 1 : 0)
+                            Text("Downloaded only").font(.body)
+                            Spacer(minLength: 0)
+                            Image(systemName: "arrow.down.to.line").font(.system(size: 16, weight: .semibold)).frame(width: 18)
+                        }
+                        .padding(.horizontal, 16).frame(height: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(RowStyle())
+                    .accessibilityAddTraits(downloadedOnly.wrappedValue ? .isSelected : [])
+                    // The board's 8pt section gap: black .22 on dark, ink .06 on light.
+                    Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.06) : UIColor(white: 0, alpha: 0.22) })
+                        .frame(height: 8).accessibilityHidden(true)
+                }
                 ForEach(Array(options.enumerated()), id: \.offset) { i, o in
                     Button { selection = o.0; close() } label: {
                         HStack(spacing: 10) {
@@ -313,9 +349,10 @@ struct SortMenu<Value: Hashable>: View {
 
 extension View {
     /// Presents a SortMenu over everything, without the cover's slide-up.
-    func sortMenu<Value: Hashable>(_ title: String, isPresented: Binding<Bool>, selection: Binding<Value>, options: [(Value, String)], trailing: Bool = false) -> some View {
+    func sortMenu<Value: Hashable>(_ title: String, isPresented: Binding<Bool>, selection: Binding<Value>, options: [(Value, String)], trailing: Bool = false,
+                                   downloadedOnly: Binding<Bool>? = nil) -> some View {
         fullScreenCover(isPresented: isPresented) {
-            SortMenu(title: title, options: options, selection: selection, isPresented: isPresented, trailing: trailing)
+            SortMenu(title: title, options: options, selection: selection, isPresented: isPresented, trailing: trailing, downloadedOnly: downloadedOnly)
         }
         .transaction { $0.disablesAnimations = true }
     }
@@ -325,14 +362,19 @@ extension View {
 struct SortButton: View {
     @Environment(\.colorScheme) private var scheme
     let label: String
+    /// R83AlbumsDownloadedOnly: while "Downloaded only" is on, the button is a filled accent circle.
+    var filtered = false
     let action: () -> Void
     var body: some View {
+        let light = scheme == .light
         Button(action: action) {
             // R26Playlists / R32Albums: a plain glyph, no glass circle.
-            Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg)
+            Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium))
+                .foregroundStyle(filtered ? (light ? Color.white : Color(UIColor(hex: 0x10141A))) : Theme.fg)
                 .frame(width: 44, height: 44)
+                .background(Circle().fill(filtered ? Color(UIColor(hex: light ? 0x7C403C : 0xFF6B5E)) : .clear))
         }
         .buttonStyle(PressStyle())
-        .accessibilityLabel(label)
+        .accessibilityLabel(filtered ? "\(label). Showing downloaded only" : label)
     }
 }

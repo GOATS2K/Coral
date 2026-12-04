@@ -13,6 +13,8 @@ struct SearchView: View {
     @State private var error: String?
     @State private var filter = Filter.all
     @State private var page = SearchPage()
+    /// R83SearchFilter: remembered on its own, like each library tab's.
+    @AppStorage("searchDownloadedOnly") private var downloadedOnly = false
     @State private var recent = RecentSearches.load()
     @FocusState private var focused: Bool
 
@@ -83,13 +85,19 @@ struct SearchView: View {
             if r.artists.isEmpty && r.albums.isEmpty && r.tracks.isEmpty {
                 message("No results for “\(term)”", "Check the spelling, or try an artist, album or track name.")
             } else {
+                let k = kept(r)
                 VStack(alignment: .leading, spacing: 0) {
                     pills.padding(.top, 8).padding(.bottom, app.offline ? 4 : 16)
                     if app.offline {
                         // R82SearchOffline: the Offline pill alone under the filters; VoiceOver says what it means.
                         OfflinePill(label: "Offline. Only downloaded music plays.").padding(.bottom, 8)
                     }
-                    results(r)
+                    if k.artists.isEmpty && k.albums.isEmpty && k.tracks.isEmpty {
+                        // R83SearchNoneDownloaded: the scopes and the filled toggle stay, so it can be turned off.
+                        DownloadedOnlyEmpty(title: "Nothing downloaded matches “\(term)”", action: "Show everything", top: 120) { downloadedOnly = false }
+                    } else {
+                        results(k)
+                    }
                 }
             }
         } else {
@@ -112,8 +120,41 @@ struct SearchView: View {
                 .buttonStyle(PressStyle())
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
+            // R83SearchFilter: after the scopes, behind a hairline, a 32pt "Downloaded only" toggle.
+            (light ? Color(UIColor(hex: 0x111821, alpha: 0.24)) : Color.white.opacity(0.24)).frame(width: 0.5, height: 20).padding(.horizontal, 2)
+                .accessibilityHidden(true)
+            Button { downloadedOnly.toggle() } label: {
+                Image(systemName: "arrow.down.to.line").font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(downloadedOnly ? (light ? Color.white : Theme.onCoral) : Theme.fg)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(downloadedOnly ? AnyShapeStyle(accent.coral) : AnyShapeStyle(SettingsColor.tile)))
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .padding(.horizontal, -6)
+            .accessibilityLabel("Downloaded only")
+            .accessibilityAddTraits(downloadedOnly ? .isSelected : [])
         }
         .padding(.vertical, -6)
+    }
+
+    /// R83SearchDownloadedOnly: with the filter on, only what has files on the phone (the top result too).
+    private func kept(_ r: SearchResult) -> SearchResult {
+        guard downloadedOnly else { return r }
+        var r = r
+        r.artists = r.artists.filter { app.hasFiles(artist: $0.id) }
+        r.albums = r.albums.filter { app.hasFiles(album: $0.id) }
+        r.tracks = r.tracks.filter { app.hasFiles(track: $0.id) }
+        if let t = TopResult.pick(r), !keeps(t) { r.topResult = nil }
+        return r
+    }
+
+    private func keeps(_ t: TopResult) -> Bool {
+        switch t.target {
+        case .artist(let a): app.hasFiles(artist: a.id)
+        case .album(let a): app.hasFiles(album: a.id)
+        case .song(let s): app.hasFiles(track: s.id)
+        }
     }
 
     @ViewBuilder private func results(_ r: SearchResult) -> some View {
@@ -149,16 +190,16 @@ struct SearchView: View {
                 }
             }
         case .songs:
-            let songs = page.tracks.map(Track.init)
+            let songs = page.tracks.filter { !downloadedOnly || app.hasFiles(track: $0.id) }.map(Track.init)
             songRows(songs, all: songs)
             more
         case .albums:
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 20) {
-                ForEach(page.albums) { a in AlbumCard(album: a).simultaneousGesture(TapGesture().onEnded { opened(.album(a)) }) }
+                ForEach(page.albums.filter { !downloadedOnly || app.hasFiles(album: $0.id) }) { a in AlbumCard(album: a).simultaneousGesture(TapGesture().onEnded { opened(.album(a)) }) }
             }
             more
         case .artists:
-            ForEach(page.artists) { artistRow($0) }
+            ForEach(page.artists.filter { !downloadedOnly || app.hasFiles(artist: $0.id) }) { artistRow($0) }
             more
         }
     }

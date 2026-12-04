@@ -571,6 +571,74 @@ final class CoralUITests: XCTestCase {
         shot("r82-banner-download")
     }
 
+    /// R83: "Downloaded only" on Albums, Artists, Playlists and Search. Waits for each state; no sleeps.
+    func testRound83() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        let field = app.textFields["Artists, albums, tracks"]
+        app.buttons["Search"].firstMatch.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap(); field.clearAndType(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap()
+        // One track on the phone, so every filter has something to keep.
+        let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
+        XCTAssertTrue(menus.element(boundBy: 1).waitForExistence(timeout: 10))
+        menus.element(boundBy: 1).tap()
+        if app.buttons["Download"].waitForExistence(timeout: 3) {
+            app.buttons["Download"].firstMatch.tap()
+            if app.buttons["download-confirm"].waitForExistence(timeout: 3) { app.buttons["download-confirm"].tap() }
+            // Done when the track's menu offers Remove download.
+            var done = false
+            for _ in 0..<10 where !done {
+                XCTAssertTrue(menus.element(boundBy: 1).waitForExistence(timeout: 5))
+                menus.element(boundBy: 1).tap()
+                done = app.buttons["Remove download"].waitForExistence(timeout: 3)
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+                if !done { _ = app.buttons["Remove download"].waitForExistence(timeout: 3) }
+            }
+            XCTAssertTrue(done, "the track didn't finish downloading")
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        }
+
+        // Relaunch signed in (setUp's -uitest-reset would sign out), so the library tabs read the new download.
+        app.terminate(); app.launchArguments = []; app.launch()
+        XCTAssertTrue(app.buttons["Albums"].firstMatch.waitForExistence(timeout: 20), "no tab bar after relaunch")
+        func sortButton(_ tab: String) -> XCUIElement { app.buttons["sort-" + tab.lowercased()].firstMatch }
+        func filterOn(_ tab: String, shotName: String) {
+            app.buttons[tab].firstMatch.tap()
+            let sort = sortButton(tab)
+            XCTAssertTrue(sort.waitForExistence(timeout: 10), "\(tab) didn't open")
+            XCTAssertFalse(sort.label.hasSuffix("Showing downloaded only"), "\(tab) starts filtered")
+            sort.tap()
+            XCTAssertTrue(app.buttons["Downloaded only"].waitForExistence(timeout: 5), "no Downloaded only in \(tab)'s menu")
+            shot(shotName + "-menu")
+            app.buttons["Downloaded only"].tap()
+            let on = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label ENDSWITH 'Showing downloaded only'"), object: sort)
+            XCTAssertEqual(XCTWaiter().wait(for: [on], timeout: 5), .completed, "\(tab)'s sort button doesn't say it's filtered")
+            shot(shotName)
+        }
+        filterOn("Albums", shotName: "r83-albums")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", albumName + ",")).firstMatch.waitForExistence(timeout: 5), "the downloaded album isn't kept")
+        filterOn("Artists", shotName: "r83-artists")
+        filterOn("Playlists", shotName: "r83-playlists")
+        XCTAssertFalse(app.staticTexts["Your playlists"].exists, "Downloaded only still shows the library rows")
+        XCTAssertTrue(app.buttons["New playlist"].firstMatch.exists, "New playlist is gone")
+
+        app.buttons["Search"].firstMatch.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap(); field.clearAndType(albumName)
+        let toggle = app.buttons["Downloaded only"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10), "no Downloaded only toggle in search")
+        toggle.tap()
+        XCTAssertTrue(toggle.isSelected, "the search toggle doesn't read as on")
+        shot("r83-search")
+
+        // Every test's launch (-uitest-reset) clears the filters, so nothing to undo here.
+    }
+
     /// R19/R26: make a playlist, add a track from an album's track menu, open it, remove the track, delete it.
     func testPlaylistFlow() {
         signIn()

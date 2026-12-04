@@ -17,12 +17,15 @@ struct PlaylistsPage: View {
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
     @State private var deleting: PlaylistSummary?
+    @AppStorage("playlistsDownloadedOnly") private var downloadedOnly = false
 
     var body: some View {
         let store = app.playlists
-        let list = sorted(store.list ?? [])
+        // R83PlaylistsDownloadedOnly: New playlist, then only the downloaded playlists; no library rows or header.
+        let list = sorted((store.list ?? []).filter { !downloadedOnly || downloaded($0) })
         VStack(alignment: .leading, spacing: 0) {
             Group {
+                if !downloadedOnly {
                 // R26Playlists: Favourites (the heart tile, and what's in it), Recently played, Tracks.
                 libraryRow(.playlist, symbol: "heart", title: "Favourites", detail: store.favourites.map { f in
                     [(f.tracks, "track"), (f.albums, "album"), (f.artists, "artist")].filter { $0.0 > 0 }
@@ -37,6 +40,7 @@ struct PlaylistsPage: View {
 
                 Text("Your playlists").font(.title2.weight(.bold)).tracking(-0.3)
                     .padding(.top, 24).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
+                }
                 Button {
                     // R82PlaylistsOffline: greyed offline; a tap says why (R24AlbumOfflineTap's banner).
                     if app.offline {
@@ -61,7 +65,10 @@ struct PlaylistsPage: View {
                     // R64PlaylistsSwipe: swipe left any time: a 104pt red Delete with a trash glyph; it asks first (R58PlaylistDelete).
                     .modifier(SwipeToRemove(enabled: !app.offline, queue: true, playlist: true, title: "Delete", actionName: "Delete \(p.name)") { deleting = p })
             }
-            if let list = store.list, list.isEmpty {
+            if downloadedOnly, list.isEmpty, store.list != nil {
+                // R83AlbumsNoneDownloaded, for playlists: 76pt under New playlist, the same height on screen as Albums and Artists.
+                DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Show all playlists", top: 76) { downloadedOnly = false }
+            } else if !downloadedOnly, let list = store.list, list.isEmpty {
                 Text("Make a playlist here, or with Add to playlist in any track’s ··· menu.")
                     .font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 18)
             } else if store.list == nil, let e = store.error {
@@ -150,17 +157,16 @@ struct PlaylistsControls: View {
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
     @State private var sorting = false
+    @AppStorage("playlistsDownloadedOnly") private var downloadedOnly = false
 
     var body: some View {
         @Bindable var app = app
         // R26Playlists (Round 64): the sort glyph only; no Edit mode.
-        Button { sorting = true } label: {
-            Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg).frame(width: 44, height: 44)
-        }
-        .buttonStyle(IconButtonStyle())
-        .accessibilityLabel("Sort: \(["name": "name", "added": "recently added"][app.playlistSort] ?? "recently changed")")
+        SortButton(label: "Sort: \(["name": "name", "added": "recently added"][app.playlistSort] ?? "recently changed")", filtered: downloadedOnly) { sorting = true }
+            .accessibilityIdentifier("sort-playlists")
             .sortMenu("Sort by", isPresented: $sorting, selection: $app.playlistSort,
-                      options: [("recent", "Recently changed"), ("added", "Recently added"), ("name", "Name")], trailing: true)
+                      options: [("recent", "Recently changed"), ("added", "Recently added"), ("name", "Name")], trailing: true,
+                      downloadedOnly: $downloadedOnly)
     }
 }
 

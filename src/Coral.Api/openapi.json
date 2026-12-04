@@ -5076,6 +5076,7 @@
           "format",
           "genres",
           "id",
+          "sortIndex",
           "title",
           "trackNumber"
         ],
@@ -5097,6 +5098,10 @@
             "format": "int32"
           },
           "discNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sortIndex": {
             "type": "integer",
             "format": "int32"
           },
@@ -5304,6 +5309,7 @@
           "format",
           "genres",
           "id",
+          "sortIndex",
           "title",
           "trackNumber"
         ],
@@ -5329,6 +5335,10 @@
             "format": "int32"
           },
           "discNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sortIndex": {
             "type": "integer",
             "format": "int32"
           },

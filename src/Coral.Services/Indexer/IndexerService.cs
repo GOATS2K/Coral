@@ -959,6 +959,11 @@ public class IndexerService : IIndexerService
         if (retyped > 0)
             _logger.LogInformation("Updated the type of {Count} albums", retyped);
 
+        // So is the order of its tracks
+        var reordered = await AlbumTrackOrder.Refresh(_context, cancellationToken);
+        if (reordered > 0)
+            _logger.LogInformation("Updated the album position of {Count} tracks", reordered);
+
         _logger.LogInformation("Finalized indexing for {Directory}", library.LibraryPath);
 
         // The change tracker was cleared above, so `library` is no longer tracked: write the column directly

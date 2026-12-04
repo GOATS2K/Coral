@@ -284,8 +284,11 @@ The user: "You may re-introduce the concept of remote control again." The contra
   - **Timeout:** "Couldn’t play on <device>" / "It didn’t respond. Check that Coral is open there."
   - **NeedsUserGesture:** "Couldn’t play on <browser name>" / "Click in the Coral tab there, then try again."
   - **Nothing playable** (trackId null): "Nothing here is downloaded on <device>" / "It’ll play when it’s back online."
+  - **One track couldn’t play** (a problem with a trackId, alone within 10 s): "“<title>” couldn’t play on <device>" / "Skipped to the next track." It's the same for every reason. The full title wraps to two lines, and only the title truncates (the offline toast rule).
   - Several per-track problems in a row collapse into one: "Some tracks couldn’t play on <device>".
   - The music keeps playing where it was: the old device stops only once the new one has started.
 - **This device (iOS R85):** rename lives on the W5 Sessions page, not in a Settings row. The "This browser" / "This computer" card's row gets a 32px "Rename" pill where other rows have Sign out. It opens the W5 dialog "Rename this browser" / "Rename this computer": the name field (prefilled, focused), the footnote "Your other devices show this name in Play on.", and Cancel / Save. Save calls `PATCH /api/devices/{id}`. An empty name restores the system default. Session rows show device names as Play on does (for example "iPhone 17 Pro", "saturn").
 - **Desktop hosting the server:** quitting it takes the server away. Remotes then show the W7 offline state (the Offline pill), not "went offline".
+- **Device order in the menu:** this device first, then online devices (the active one first), then offline devices, each group by `lastActiveAt`, newest first. Offline devices sit at the bottom, so a long list never pushes the playing device out of view.
+- **Narrow (<768, web touch layouts):** Play on opens as a bottom sheet (the house rule for touch, as on iOS R84), not the 280px anchored menu. It has the same rows, the volume row under the active device, and a grabber, and it scrolls inside the sheet up to 70% of the height.
 - **Mini player (desktop):** no Play on control. While another device plays, its artist line shows the device glyph and name in accent, as the player bar does.

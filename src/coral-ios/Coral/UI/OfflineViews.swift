@@ -341,7 +341,12 @@ struct RemoteBannerView: View {
                 try? await Task.sleep(for: .seconds(4))
                 if remote.banner?.id == b.id { withAnimation(Theme.ease) { remote.banner = nil } }
             }
-            .onTapGesture { withAnimation(Theme.ease) { remote.banner = nil } }
+            // A tap dismisses a passing banner; went offline only goes with Play here or a swipe (bec42ee).
+            .onTapGesture { if !b.sticky { withAnimation(Theme.ease) { remote.banner = nil } } }
+            .gesture(DragGesture(minimumDistance: 20).onEnded { g in
+                if abs(g.translation.width) > 60 || g.translation.height > 40 { withAnimation(Theme.ease) { remote.banner = nil } }
+            })
+            .accessibilityAction(named: "Dismiss") { withAnimation(Theme.ease) { remote.banner = nil } }
         }
     }
 }

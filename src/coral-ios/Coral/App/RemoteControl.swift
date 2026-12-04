@@ -56,6 +56,8 @@ struct RemoteBanner: Identifiable, Equatable {
     var detail: String?
     var action: String?
     var sticky = false
+    /// For went offline: the device that dropped, so its coming back clears the banner.
+    var deviceId: String?
 }
 
 @MainActor @Observable
@@ -88,6 +90,8 @@ final class RemoteControl {
     /// The device this iPhone last asked to play, so its TransferFailed (sent a moment after the 10 s spinner
     /// ends) still finds who asked.
     @ObservationIgnored private var asked: String?
+    /// Counts failed transfers; Now playing closes Play on when it changes (R84TransferFailed shows the menu closed).
+    private(set) var transferFailures = 0
     @ObservationIgnored private var problemDevice: String?
     @ObservationIgnored private var problemCount = 0
     @ObservationIgnored private var problemVersion = 0
@@ -198,6 +202,8 @@ final class RemoteControl {
         devices = list
         if let target = asked, list.contains(where: { $0.id == target && $0.isActive }) { connecting = nil; asked = nil }
         if let on = playingOn { playingOn = list.first { $0.id == on.id } ?? on }
+        // R84WentOffline stays until Play here, a swipe, or the device coming back.
+        if let b = banner, b.sticky, let id = b.deviceId, list.contains(where: { $0.id == id && $0.isOnline }) { banner = nil }
     }
 
     private func queueChanged(_ q: HubQueue) {
@@ -219,7 +225,7 @@ final class RemoteControl {
                 player.remote = nil
                 mirrorNow(playing: false)
                 banner = RemoteBanner(kind: gone.kind, title: "\(gone.name) went offline", detail: "Pick up where it stopped.",
-                                      action: "Play here", sticky: true)
+                                      action: "Play here", sticky: true, deviceId: gone.id)
             }
             playingOn = nil
             return
@@ -502,9 +508,11 @@ final class RemoteControl {
         let device = devices.first { $0.id == deviceId }
         let detail = switch reason {
         case .Timeout: "It didn’t respond. Check that Coral is open there."
-        case .NeedsUserGesture: "Click in the Coral tab there, then try again."
+        // A browser tab that hasn't been clicked yet can't start audio; other kinds don't need a click.
+        case .NeedsUserGesture where device?.kind == .Web: "Click in the Coral tab there, then try again."
         default: "The music stayed on this iPhone."
         }
+        transferFailures += 1
         banner = RemoteBanner(kind: device?.kind ?? .Web, title: "Couldn’t play on \(device?.name ?? "that device")", detail: detail)
     }
 
@@ -514,7 +522,12 @@ final class RemoteControl {
         let name = device?.name ?? "that device"
         let kind = device?.kind ?? .Web
         guard let trackId = p.trackId else {
-            banner = RemoteBanner(kind: kind, title: "Nothing here is downloaded on \(name)", detail: "It’ll play when it’s back online.")
+            // Whole request (bec42ee): by reason.
+            banner = switch p.reason {
+            case .NotDownloaded: RemoteBanner(kind: kind, title: "Nothing here is downloaded on \(name)", detail: "Download it there, then try again.")
+            case .NeedsUserGesture where kind == .Web: RemoteBanner(kind: kind, title: "Couldn’t play on \(name)", detail: "Click in the Coral tab there, then try again.")
+            default: RemoteBanner(kind: kind, title: "Couldn’t play this on \(name)")
+            }
             return
         }
         // One track: name it. More from the same device within 10 s: one banner for all of them.

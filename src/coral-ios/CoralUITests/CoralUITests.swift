@@ -181,8 +181,9 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["Connecting to saturn"].waitForExistence(timeout: 3), "no connecting spinner")
         shot("r84-connecting")
         XCTAssertTrue(banner("Couldn’t play on saturn").waitForExistence(timeout: 15), "no Couldn't play banner")
+        // R84TransferFailed: the menu closes so the banner isn't under its dimming.
+        XCTAssertTrue(app.buttons["Close Play on"].waitForNonExistence(timeout: 3), "Play on stayed open after the failure")
         shot("r84-transfer-failed")
-        app.buttons["Close Play on"].tap()
         fake("deaf off")
 
         // R84WentOffline: saturn plays, then quits; after the server's 20 s grace the phone offers Play here.
@@ -190,9 +191,16 @@ final class CoralUITests: XCTestCase {
         app.buttons["saturn"].tap()
         XCTAssertTrue(pill.waitForExistence(timeout: 10))
         app.buttons["Close Play on"].tap()
+        // A whole-request problem for another reason than NotDownloaded: one line (bec42ee).
+        fake("problem none")
+        XCTAssertTrue(banner("Couldn’t play this on saturn").waitForExistence(timeout: 10), "no whole-request problem banner")
+        shot("r84-problem")
         fake("quit")
         XCTAssertTrue(banner("saturn went offline").waitForExistence(timeout: 40), "no went offline banner")
         shot("r84-went-offline")
+        // It stays when its text is tapped (bec42ee).
+        banner("saturn went offline").tap()
+        XCTAssertTrue(app.buttons["Play here"].exists, "tapping went offline dismissed it")
         app.buttons["Play here"].tap()
         XCTAssertTrue(app.buttons["Play on"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["np-play"].wait(for: \.label, toEqual: "Pause", timeout: 10), "Play here didn't play")

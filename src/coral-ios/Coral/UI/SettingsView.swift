@@ -19,9 +19,9 @@ struct SettingsSheet: View {
                         HStack(spacing: 14) {
                             Avatar(size: 52)
                             VStack(alignment: .leading, spacing: 0) {
-                                Text(app.username).font(.system(size: 20, weight: .semibold)).lineLimit(1)
+                                Text(app.username).font(.title3.weight(.semibold)).lineLimit(1)
                                 Text([serverHost(app.server), app.role?.rawValue].compactMap { $0 }.joined(separator: " · "))
-                                    .font(.system(size: 15)).foregroundStyle(Theme.accessoryDim).lineLimit(1)
+                                    .font(.subheadline).foregroundStyle(Theme.accessoryDim).lineLimit(1)
                             }
                             Spacer(minLength: 0)
                         }
@@ -58,7 +58,7 @@ struct SettingsSheet: View {
                 // R20Settings: Done is a glass pill, 44pt high.
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { dismiss() } label: {
-                        Text("Done").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.fg)
+                        Text("Done").font(.headline).foregroundStyle(Theme.fg)
                             .padding(.horizontal, 18).frame(height: 44)
                             .background(Capsule().fill(PagePill.glass(scheme == .light)))
                             .overlay(Capsule().strokeBorder(PagePill.glassEdge(scheme == .light), lineWidth: 1))
@@ -94,9 +94,9 @@ private struct AccountPage: View {
         SettingsPage(largeTitle: false) {
             VStack(spacing: 0) {
                 Avatar(size: 88)
-                Text(app.username).font(.system(size: 22, weight: .bold)).padding(.top, 10)
+                Text(app.username).font(.title2.weight(.bold)).padding(.top, 10)
                 if let role = app.role, let host = serverHost(app.server) {
-                    Text("\(role.rawValue) on \(host)").font(.system(size: 15)).foregroundStyle(Theme.accessoryDim)
+                    Text("\(role.rawValue) on \(host)").font(.subheadline).foregroundStyle(Theme.accessoryDim)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -144,7 +144,7 @@ private struct ChangePasswordPage: View {
                 ZStack {
                     if busy { ProgressView().tint(Theme.onCoral) } else { Text("Change password") }
                 }
-                .font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.onCoral)
+                .font(.headline).foregroundStyle(Theme.onCoral)
                 .frame(maxWidth: .infinity).frame(height: 50)
                 .background(Capsule().fill(accent.coral))
                 .opacity(ready || busy ? 1 : 0.5)
@@ -159,7 +159,7 @@ private struct ChangePasswordPage: View {
     private func field(_ prompt: String, _ text: Binding<String>, content: UITextContentType) -> some View {
         SecureField(prompt, text: text)
             .textContentType(content)
-            .font(.system(size: 17))
+            .font(.body)
             .padding(.horizontal, 16).frame(height: 52)
     }
 
@@ -202,7 +202,7 @@ private struct AppearancePage: View {
             SettingsCard {
                 Toggle(isOn: Binding(get: { app.theme == .system },
                                      set: { app.theme = $0 ? .system : (scheme == .light ? .light : .dark) })) {
-                    Text("Match iPhone").font(.system(size: 17))
+                    Text("Match iPhone").font(.body)
                 }
                 .tint(accent.coral)
                 .padding(.horizontal, 16).frame(height: 52)
@@ -239,7 +239,7 @@ private struct AppearancePage: View {
                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .strokeBorder(chosen ? accent.coral : Color.white.opacity(0.18), lineWidth: chosen ? 3 : 1))
                 .shadow(color: .black.opacity(0.3), radius: 12, y: 8)
-                Text(light ? "Light" : "Dark").font(.system(size: 17)).padding(.top, 12)
+                Text(light ? "Light" : "Dark").font(.body).padding(.top, 12)
                 ZStack {
                     if chosen {
                         Circle().fill(accent.coral)
@@ -266,15 +266,15 @@ private struct PlaybackPage: View {
         @Bindable var app = app
         SettingsPage {
             SettingsCard {
-                Toggle(isOn: $app.gapless) { Text("Gapless playback").font(.system(size: 17)) }
+                Toggle(isOn: $app.gapless) { Text("Gapless playback").font(.body) }
                     .tint(accent.coral)
                     .padding(.horizontal, 16).frame(height: 52)
             } footer: { "Albums that run into each other play without a gap." }
             SettingsCard {
                 HStack(spacing: 8) {
-                    Text("Load ahead").font(.system(size: 17))
+                    Text("Load ahead").font(.body)
                     Spacer(minLength: 8)
-                    Text(plural(app.loadAhead, "track")).font(.system(size: 17)).monospacedDigit()
+                    Text(plural(app.loadAhead, "track")).font(.body).monospacedDigit()
                     PlusMinus(label: "Tracks to load ahead", value: $app.loadAhead, range: AppModel.loadAheadRange)
                 }
                 .padding(.leading, 16).padding(.trailing, 14).frame(height: 52)
@@ -355,7 +355,7 @@ struct SettingsCard<Content: View>: View {
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(SettingsColor.ring, lineWidth: 1))
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             if let footer {
-                Text(footer()).font(.system(size: 13)).foregroundStyle(SettingsColor.value).padding(.horizontal, 16)
+                Text(footer()).font(.footnote).foregroundStyle(SettingsColor.value).padding(.horizontal, 16)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -368,7 +368,7 @@ struct SettingsSection<Content: View>: View {
     init(_ title: String, @ViewBuilder content: () -> Content) { self.title = title; self.content = content() }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accessoryDim).padding(.horizontal, 16)
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accessoryDim).padding(.horizontal, 16)
                 .accessibilityAddTraits(.isHeader)
             content
         }
@@ -403,9 +403,9 @@ struct SettingsLink<Destination: View>: View {
                         Image(systemName: icon).font(.system(size: 15, weight: .medium)).frame(width: 30, height: 30)
                             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(SettingsColor.tile))
                     }
-                    Text(title).font(.system(size: 17)).lineLimit(1)
+                    Text(title).font(.body).lineLimit(1)
                     Spacer(minLength: 8)
-                    if let value { Text(value).font(.system(size: 17)).foregroundStyle(SettingsColor.value).lineLimit(1) }
+                    if let value { Text(value).font(.body).foregroundStyle(SettingsColor.value).lineLimit(1) }
                     Chevron()
                 }
                 .padding(.leading, 16).padding(.trailing, 14).frame(height: 52).contentShape(Rectangle())
@@ -423,9 +423,9 @@ private struct SettingsValueRow: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(title).font(.system(size: 17))
+                Text(title).font(.body)
                 Spacer()
-                Text(value).font(.system(size: 17)).foregroundStyle(SettingsColor.value)
+                Text(value).font(.body).foregroundStyle(SettingsColor.value)
             }
             .padding(.leading, 16).padding(.trailing, 14).frame(height: 52)
             .accessibilityElement(children: .combine)
@@ -444,7 +444,7 @@ private struct Checklist<T: RawRepresentable & Hashable>: View where T.RawValue 
             VStack(spacing: 0) {
                 Button { selection = o } label: {
                     HStack {
-                        Text(o.rawValue).font(.system(size: 17))
+                        Text(o.rawValue).font(.body)
                         Spacer()
                         if o == selection { Image(systemName: "checkmark").font(.system(size: 16, weight: .semibold)).foregroundStyle(accent.coral) }
                     }
@@ -476,7 +476,7 @@ private struct SignOutCard: View {
     var body: some View {
         SettingsCard {
             Button { app.signOut() } label: {
-                Text("Sign out").font(.system(size: 17)).foregroundStyle(accent.coral)
+                Text("Sign out").font(.body).foregroundStyle(accent.coral)
                     .frame(maxWidth: .infinity).frame(height: 52).contentShape(Rectangle())
             }
             .buttonStyle(RowStyle())
@@ -516,14 +516,14 @@ private struct SessionsPage: View {
                 }
                 SettingsCard {
                     Button { confirmAll = true } label: {
-                        Text("Sign out all other sessions").font(.system(size: 17)).foregroundStyle(accent.coral)
+                        Text("Sign out all other sessions").font(.body).foregroundStyle(accent.coral)
                             .frame(maxWidth: .infinity).frame(height: 52).contentShape(Rectangle())
                     }
                     .buttonStyle(RowStyle())
                 }
             }
             if devices == nil, error == nil { Spinner().frame(maxWidth: .infinity).padding(.top, 40) }
-            if let error { Text(error).font(.system(size: 15)).foregroundStyle(SettingsColor.value).padding(.horizontal, 16) }
+            if let error { Text(error).font(.subheadline).foregroundStyle(SettingsColor.value).padding(.horizontal, 16) }
         }
         .navigationTitle("Sessions")
         .plainBack("Settings")
@@ -568,8 +568,8 @@ private struct DeviceRow: View {
                 Image(systemName: symbol).font(.system(size: 18)).frame(width: 40, height: 40)
                     .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(SettingsColor.tile))
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(device.name).font(.system(size: 17)).lineLimit(1)
-                    Text("\(kind) · \(ago(device.isCurrent ? .now : device.lastSeenAt))").font(.system(size: 15))
+                    Text(device.name).font(.body).lineLimit(1)
+                    Text("\(kind) · \(ago(device.isCurrent ? .now : device.lastSeenAt))").font(.subheadline)
                         .foregroundStyle(Theme.accessoryDim).lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -661,7 +661,7 @@ private struct MusicFoldersPage: View {
                         HStack(spacing: 8) {
                             Image(systemName: "plus").font(.system(size: 13, weight: .regular)).frame(width: 30, height: 30)
                                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(scheme == .light ? addColor.opacity(0.18) : Color(red: 1, green: 107 / 255, blue: 94 / 255).opacity(0.18)))
-                            Text("Add folder").font(.system(size: 17))
+                            Text("Add folder").font(.body)
                             Spacer()
                         }
                         .foregroundStyle(addColor)
@@ -671,7 +671,7 @@ private struct MusicFoldersPage: View {
                 } footer: { "Folders on the server that Coral watches for music. New files show up on their own." }
                 SettingsCard {
                     Button { scanAll() } label: {
-                        Text("Scan all folders now").font(.system(size: 17))
+                        Text("Scan all folders now").font(.body)
                             .frame(maxWidth: .infinity).frame(height: 52).contentShape(Rectangle())
                     }
                     .buttonStyle(RowStyle())
@@ -701,16 +701,16 @@ private struct MusicFoldersPage: View {
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(SettingsColor.tile))
                 .padding(.top, 17)
             VStack(alignment: .leading, spacing: 0) {
-                Text(f.path).font(.system(size: 17)).lineLimit(1).truncationMode(.middle)
+                Text(f.path).font(.body).lineLimit(1).truncationMode(.middle)
                 if let scan {
                     let done = Int(scan.tracksAdded + scan.tracksUpdated)
                     let total = max(Int(scan.expectedTracks), done)
-                    Text("Scanning · \(done.formatted()) of \(total.formatted())").font(.system(size: 13)).foregroundStyle(Theme.accessoryDim)
+                    Text("Scanning · \(done.formatted()) of \(total.formatted())").font(.footnote).foregroundStyle(Theme.accessoryDim)
                     ScanBar(fraction: total > 0 ? Double(done) / Double(total) : 0, height: 4).padding(.top, 6)
                 } else {
                     // A folder never scanned since the server started recording it reports year 1.
                     Text(f.lastScan.timeIntervalSince1970 > 0 ? "Checked \(ago(f.lastScan))" : "Never checked")
-                        .font(.system(size: 13)).foregroundStyle(Theme.accessoryDim)
+                        .font(.footnote).foregroundStyle(Theme.accessoryDim)
                 }
             }
             .padding(.vertical, 12)
@@ -761,15 +761,15 @@ private struct SoundAnalysisPage: View {
     var body: some View {
         SettingsPage {
             Text("Coral listens to each track once to find music that sounds alike.")
-                .font(.system(size: 15)).foregroundStyle(Theme.accessoryDim).padding(.top, -16)
+                .font(.subheadline).foregroundStyle(Theme.accessoryDim).padding(.top, -16)
                 .fixedSize(horizontal: false, vertical: true)
             if let status {
                 progress(status)
                 SettingsCard {
                     HStack(spacing: 8) {
-                        Text("Tracks at once").font(.system(size: 17))
+                        Text("Tracks at once").font(.body)
                         Spacer(minLength: 8)
-                        Text("\(concurrency)").font(.system(size: 17)).monospacedDigit()
+                        Text("\(concurrency)").font(.body).monospacedDigit()
                         PlusMinus(label: "Tracks analysed at once", value: $concurrency, range: 1...max(1, Int(status.cpuCores)))
                     }
                     .padding(.leading, 16).padding(.trailing, 14).frame(height: 52)
@@ -807,22 +807,22 @@ private struct SoundAnalysisPage: View {
         VStack(alignment: .leading, spacing: 0) {
             if s.analysing, total > 0 {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Analysing new tracks").font(.system(size: 17, weight: .semibold))
+                    Text("Analysing new tracks").font(.headline)
                     Spacer()
-                    Text("\(done.formatted()) of \(total.formatted())").font(.system(size: 15)).monospacedDigit()
+                    Text("\(done.formatted()) of \(total.formatted())").font(.subheadline).monospacedDigit()
                         .foregroundStyle(Theme.accessoryDim)
                 }
                 ScanBar(fraction: Double(done) / Double(total), height: 8).padding(.top, 12)
                 if let left = timeLeft(done: done, total: total) {
-                    Text(left).font(.system(size: 13)).foregroundStyle(Theme.accessoryDim).padding(.top, 10)
+                    Text(left).font(.footnote).foregroundStyle(Theme.accessoryDim).padding(.top, 10)
                 }
             } else {
                 HStack(spacing: 10) {
                     Image(systemName: "checkmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(accent.coral)
                         .frame(width: 20, height: 20)
-                    Text("Up to date").font(.system(size: 17, weight: .semibold))
+                    Text("Up to date").font(.headline)
                 }
-                Text("New tracks are analysed after each scan.").font(.system(size: 15)).foregroundStyle(Theme.accessoryDim).padding(.top, 6)
+                Text("New tracks are analysed after each scan.").font(.subheadline).foregroundStyle(Theme.accessoryDim).padding(.top, 6)
             }
         }
         .padding(16)
@@ -903,14 +903,14 @@ private struct AddFolderSheet: View {
         let ok = !path.trimmingCharacters(in: .whitespaces).isEmpty && !saving
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Button("Cancel") { dismiss() }.font(.system(size: 17)).foregroundStyle(Theme.fg)
+                Button("Cancel") { dismiss() }.font(.body).foregroundStyle(Theme.fg)
                 Spacer()
-                Button("Add") { submit() }.font(.system(size: 17, weight: .semibold)).foregroundStyle(ok ? SheetInk2.create : Theme.dim).disabled(!ok)
+                Button("Add") { submit() }.font(.headline).foregroundStyle(ok ? SheetInk2.create : Theme.dim).disabled(!ok)
             }
-            .overlay { Text("Add folder").font(.system(size: 17, weight: .semibold)).accessibilityAddTraits(.isHeader) }
+            .overlay { Text("Add folder").font(.headline).accessibilityAddTraits(.isHeader) }
             .frame(height: 44).padding(.top, 12)
             TextField("Folder on the server", text: $path)
-                .font(.system(size: 17)).autocorrectionDisabled().textInputAutocapitalization(.never)
+                .font(.body).autocorrectionDisabled().textInputAutocapitalization(.never)
                 .focused($focused).submitLabel(.done).onSubmit { if ok { submit() } }
                 .tint(accent.coral)
                 .padding(.horizontal, 16).frame(height: 52)
@@ -918,7 +918,7 @@ private struct AddFolderSheet: View {
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.fg.opacity(0.14), lineWidth: 1))
                 .padding(.top, 22)
             Text(error ?? "The folder’s path on the server")
-                .font(.system(size: 15)).foregroundStyle(error == nil ? SheetInk2.secondary : Color(UIColor(hex: 0xFF8A80)))
+                .font(.subheadline).foregroundStyle(error == nil ? SheetInk2.secondary : Color(UIColor(hex: 0xFF8A80)))
                 .padding(.horizontal, 16).padding(.top, 10)
             Spacer()
         }

@@ -46,13 +46,13 @@ struct SleeveHead: View {
     var body: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 26, weight: .semibold)).tracking(-0.5).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(.title.weight(.semibold)).tracking(-0.5).fixedSize(horizontal: false, vertical: true)
                 if let onBy {
-                    Button(action: onBy) { Text(by).font(.system(size: 16)).foregroundStyle(Theme.dim).multilineTextAlignment(.leading) }.buttonStyle(.plain)
+                    Button(action: onBy) { Text(by).font(.callout).foregroundStyle(Theme.dim).multilineTextAlignment(.leading) }.buttonStyle(.plain)
                 } else {
-                    Text(by).font(.system(size: 16)).foregroundStyle(Theme.dim)
+                    Text(by).font(.callout).foregroundStyle(Theme.dim)
                 }
-                Text(meta).font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.dim)
+                Text(meta).font(.footnote).monospacedDigit().foregroundStyle(Theme.dim)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             IconButton(symbol: "shuffle", size: 18, weight: .medium, label: "Shuffle", action: shuffle)

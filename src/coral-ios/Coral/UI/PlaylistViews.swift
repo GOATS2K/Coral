@@ -31,14 +31,14 @@ struct PlaylistsPage: View {
                 libraryRow(.recentlyPlayed, symbol: "clock", title: "Recently played", detail: nil)
                 libraryRow(.tracks, symbol: "music.note", title: "Tracks", detail: app.library.tracks.map { plural($0.count, "track") })
 
-                Text("Your playlists").font(.system(size: 22, weight: .bold)).tracking(-0.3)
+                Text("Your playlists").font(.title2.weight(.bold)).tracking(-0.3)
                     .padding(.top, 24).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
                 Button { app.newPlaylist = NewPlaylistRequest() } label: {
                     HStack(spacing: 14) {
                         Image(systemName: "plus").font(.system(size: 20, weight: .regular))
                             .frame(width: 48, height: 48)
                             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(PagePill.fill(scheme == .light)))
-                        Text("New playlist").font(.system(size: 17))
+                        Text("New playlist").font(.body)
                         Spacer()
                     }
                     .frame(height: 64).contentShape(Rectangle())
@@ -52,7 +52,7 @@ struct PlaylistsPage: View {
             }
             if let list = store.list, list.isEmpty, !app.playlistsEditing {
                 Text("Make a playlist here, or with Add to playlist in any track’s ··· menu.")
-                    .font(.system(size: 15)).foregroundStyle(accent.secondary).padding(.top, 18)
+                    .font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 18)
             } else if store.list == nil, let e = store.error {
                 PageError(message: e) { Task { await store.load() } }.padding(.top, 20)
             }
@@ -76,9 +76,9 @@ struct PlaylistsPage: View {
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(coral ? AnyShapeStyle(accent.coral.opacity(0.9)) : AnyShapeStyle(PagePill.fill(light))))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(size: 17))
+                    Text(title).font(.body)
                     if let detail, !detail.isEmpty {
-                        Text(detail).font(.system(size: 15)).foregroundStyle(accent.secondary).lineLimit(1)
+                        Text(detail).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 8)
@@ -103,13 +103,13 @@ struct PlaylistsPage: View {
             HStack(spacing: 14) {
                 PlaylistArt(artworks: p.artworks, size: 48, radius: 8)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(p.name).font(.system(size: 17)).lineLimit(1)
+                    Text(p.name).font(.body).lineLimit(1)
                     // R24HubOffline: offline, a downloaded playlist shows ↓; the rest say so and dim.
                     HStack(spacing: 4) {
                         if app.offline, downloaded(p) { Image(systemName: "arrow.down.to.line").font(.system(size: 11, weight: .semibold)) }
                         Text((p.trackCount == 0 ? "No tracks yet" : plural(Int(p.trackCount), "track")) + (app.offline && !downloaded(p) ? " · Not downloaded" : ""))
                     }
-                    .font(.system(size: 13)).foregroundStyle(accent.secondary)
+                    .font(.footnote).foregroundStyle(accent.secondary)
                 }
                 Spacer(minLength: 8)
                 if !app.playlistsEditing { Chevron() }
@@ -134,7 +134,7 @@ struct PlaylistsControls: View {
         @Bindable var app = app
         if app.playlistsEditing {
             Button { app.playlistsEditing = false } label: {
-                Text("Done").font(.system(size: 17, weight: .semibold)).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
+                Text("Done").font(.headline).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
                     .padding(.horizontal, 18).frame(height: 36).background(Capsule().fill(accent.coral))
             }
             .buttonStyle(PressStyle()).padding(.trailing, 8)
@@ -177,6 +177,7 @@ struct PlaylistArt: View {
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .overlay { if radius > 0, !artworks.isEmpty { RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(CoverEdge.color, lineWidth: 0.5) } }
     }
 }
 
@@ -255,7 +256,7 @@ struct UserPlaylistView: View {
     @ViewBuilder private func bar(_ p: Playlist?, overArt: Bool) -> some View {
         if editing {
             Button { finishEditing() } label: {
-                Text("Done").font(.system(size: 17, weight: .semibold)).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
+                Text("Done").font(.headline).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
                     .padding(.horizontal, 18).frame(height: 36).background(Capsule().fill(accent.coral))
             }
             .buttonStyle(PressStyle())
@@ -286,17 +287,17 @@ struct UserPlaylistView: View {
                 if editing {
                     // R19PlaylistEdit: the title becomes a field with a pencil.
                     HStack {
-                        TextField("Playlist name", text: $name).font(.system(size: 22, weight: .semibold)).submitLabel(.done)
+                        TextField("Playlist name", text: $name).font(.title2.weight(.semibold)).submitLabel(.done)
                             .onSubmit { finishEditing() }
                         Image(systemName: "pencil").font(.system(size: 15)).foregroundStyle(accent.secondary)
                     }
                     .padding(.horizontal, 12).frame(height: 48)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(PagePill.fill(scheme == .light)))
                 } else {
-                    Text(p.name).font(.system(size: 26, weight: .semibold)).tracking(-0.52)
+                    Text(p.name).font(.title.weight(.semibold)).tracking(-0.52)
                         .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 }
-                Text(meta(p)).font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, editing ? 8 : 2)
+                Text(meta(p)).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, editing ? 8 : 2)
                 if p.tracks.isEmpty || editing {
                     Button { addMusic() } label: {
                         HStack(spacing: 8) { Image(systemName: "plus").font(.system(size: 15, weight: .semibold)); Text("Add music") }
@@ -307,7 +308,7 @@ struct UserPlaylistView: View {
                     .buttonStyle(PressStyle()).padding(.top, 16)
                     if p.tracks.isEmpty {
                         Text("You can also add tracks with Add to playlist in any track’s ··· menu.")
-                            .font(.system(size: 15)).foregroundStyle(accent.secondary).padding(.top, 16)
+                            .font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 16)
                     }
                 } else {
                     HStack {
@@ -323,7 +324,7 @@ struct UserPlaylistView: View {
                     if editing { editList(p).padding(.top, 16) } else { trackList(p).padding(.top, 16) }
                     if !editing {
                         Text("\(plural(p.tracks.count, "track")) · \(longDuration(Int(p.durationInSeconds)))")
-                            .font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 12)
+                            .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 12)
                         recsSection(p).padding(.top, 32)
                     }
                 }
@@ -360,8 +361,8 @@ struct UserPlaylistView: View {
                 HStack(spacing: 12) {
                     Cover(url: app.api?.url((e.artworks ?? app.artwork(e.track.album.id))?.small), radius: 6).frame(width: 40, height: 40)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(e.track.title).font(.system(size: 16)).lineLimit(1)
-                        Text(e.track.artistLine).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
+                        Text(e.track.title).font(.callout).lineLimit(1)
+                        Text(e.track.artistLine).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
                     }
                     Spacer()
                 }
@@ -388,7 +389,7 @@ struct UserPlaylistView: View {
     private func recsSection(_ p: Playlist) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("More like this").font(.system(size: 22, weight: .bold)).tracking(-0.3).accessibilityAddTraits(.isHeader)
+                Text("More like this").font(.title2.weight(.bold)).tracking(-0.3).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button { recs = nil; Task { recs = await app.playlists.recommendations(id) } } label: {
                     Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.fg)
@@ -399,7 +400,7 @@ struct UserPlaylistView: View {
             }
             if let recs {
                 if recs.isEmpty {
-                    Text("Coral hasn’t analysed these tracks yet.").font(.system(size: 15)).foregroundStyle(accent.secondary).padding(.top, 8)
+                    Text("Coral hasn’t analysed these tracks yet.").font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 8)
                 }
                 ForEach(recs) { t in
                     let done = added.contains(t.id)
@@ -408,8 +409,8 @@ struct UserPlaylistView: View {
                             HStack(spacing: 12) {
                                 Cover(url: app.api?.url(app.artwork(t.album.id)?.small), radius: 6).frame(width: 40, height: 40)
                                 VStack(alignment: .leading, spacing: 0) {
-                                    Text(t.title).font(.system(size: 16)).lineLimit(1)
-                                    Text(t.artistLine).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
+                                    Text(t.title).font(.callout).lineLimit(1)
+                                    Text(t.artistLine).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             }
@@ -473,12 +474,12 @@ private struct PlaylistTrackRow: View {
                 HStack(spacing: 12) {
                     Cover(url: app.api?.url((entry.artworks ?? app.artwork(t.album.id))?.small), radius: 6).frame(width: 40, height: 40)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(t.title).font(.system(size: 16, weight: playing ? .semibold : .regular)).lineLimit(1)
+                        Text(t.title).font(.callout.weight(playing ? .semibold : .regular)).lineLimit(1)
                             .foregroundStyle(playing ? accent.pageCoral : Theme.fg)
-                        Text(t.artistLine).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
+                        Text(t.artistLine).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(fmt(Double(t.durationInSeconds))).font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary)
+                    Text(fmt(Double(t.durationInSeconds))).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
                 }
                 .contentShape(Rectangle())
             }
@@ -518,11 +519,11 @@ struct NewPlaylistSheet: View {
         let ok = !name.trimmingCharacters(in: .whitespaces).isEmpty && !saving
         VStack(spacing: 0) {
             HStack {
-                Button("Cancel") { dismiss() }.font(.system(size: 17)).foregroundStyle(Theme.fg)
+                Button("Cancel") { dismiss() }.font(.body).foregroundStyle(Theme.fg)
                 Spacer()
-                Button("Create") { create() }.font(.system(size: 17, weight: .semibold)).foregroundStyle(ok ? SheetInk2.create : Theme.dim).disabled(!ok)
+                Button("Create") { create() }.font(.headline).foregroundStyle(ok ? SheetInk2.create : Theme.dim).disabled(!ok)
             }
-            .overlay { Text("New playlist").font(.system(size: 17, weight: .semibold)).accessibilityAddTraits(.isHeader) }
+            .overlay { Text("New playlist").font(.headline).accessibilityAddTraits(.isHeader) }
             .frame(height: 44).padding(.horizontal, 16).padding(.top, 12)
             Group {
                 if let seed {
@@ -537,7 +538,7 @@ struct NewPlaylistSheet: View {
                 }
             }
             .frame(width: 148, height: 148).padding(.top, 20)
-            TextField("Playlist name", text: $name).font(.system(size: 20, weight: .semibold)).multilineTextAlignment(.center)
+            TextField("Playlist name", text: $name).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
                 .focused($focused).submitLabel(.done).onSubmit { if ok { create() } }
                 .tint(accent.coral)
                 .padding(.horizontal, 16).frame(height: 52)
@@ -545,7 +546,7 @@ struct NewPlaylistSheet: View {
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.fg.opacity(0.14), lineWidth: 1))
                 .padding(.horizontal, 16).padding(.top, 20)
             if let seed {
-                Text("Starts with \(seed.title)").font(.system(size: 13)).foregroundStyle(SheetInk2.secondary).lineLimit(1).padding(.top, 10).padding(.horizontal, 16)
+                Text("Starts with \(seed.title)").font(.footnote).foregroundStyle(SheetInk2.secondary).lineLimit(1).padding(.top, 10).padding(.horizontal, 16)
             }
             Spacer()
         }
@@ -580,16 +581,16 @@ struct AddToPlaylistSheet: View {
     var body: some View {
         let store = app.playlists
         VStack(spacing: 0) {
-            HStack { Button("Cancel") { dismiss() }.font(.system(size: 17)).foregroundStyle(Theme.fg); Spacer() }
-                .overlay { Text("Add to playlist").font(.system(size: 17, weight: .semibold)).accessibilityAddTraits(.isHeader) }
+            HStack { Button("Cancel") { dismiss() }.font(.body).foregroundStyle(Theme.fg); Spacer() }
+                .overlay { Text("Add to playlist").font(.headline).accessibilityAddTraits(.isHeader) }
                 .frame(height: 44).padding(.horizontal, 16).padding(.top, 12)
             ScrollView {
                 VStack(spacing: 0) {
                     HStack(spacing: 12) {
                         Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 6).frame(width: 40, height: 40)
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(track.title).font(.system(size: 16)).lineLimit(1)
-                            Text(track.artistLine).font(.system(size: 13)).foregroundStyle(SheetInk2.secondary).lineLimit(1)
+                            Text(track.title).font(.callout).lineLimit(1)
+                            Text(track.artistLine).font(.footnote).foregroundStyle(SheetInk2.secondary).lineLimit(1)
                         }
                         Spacer()
                     }
@@ -604,7 +605,7 @@ struct AddToPlaylistSheet: View {
                         HStack(spacing: 14) {
                             Image(systemName: "plus").font(.system(size: 22)).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
                                 .frame(width: 48, height: 48).background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(accent.coral))
-                            Text("New playlist").font(.system(size: 17))
+                            Text("New playlist").font(.body)
                             Spacer()
                         }
                         .frame(height: 64).contentShape(Rectangle())
@@ -620,8 +621,8 @@ struct AddToPlaylistSheet: View {
                             HStack(spacing: 14) {
                                 PlaylistArt(artworks: p.artworks, size: 48, radius: 8)
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(p.name).font(.system(size: 17)).lineLimit(1)
-                                    Text(has ? "Already in it" : plural(Int(p.trackCount), "track")).font(.system(size: 15)).foregroundStyle(SheetInk2.secondary)
+                                    Text(p.name).font(.body).lineLimit(1)
+                                    Text(has ? "Already in it" : plural(Int(p.trackCount), "track")).font(.subheadline).foregroundStyle(SheetInk2.secondary)
                                 }
                                 Spacer()
                                 if has { Image(systemName: "checkmark").font(.system(size: 16, weight: .semibold)).foregroundStyle(SheetInk2.secondary) }
@@ -674,13 +675,13 @@ struct AddMusicSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack { Spacer(); Button("Done") { dismiss() }.font(.system(size: 17, weight: .semibold)).foregroundStyle(SheetInk2.create) }
-                .overlay { Text("Add to \(name)").font(.system(size: 17, weight: .semibold)).lineLimit(1).padding(.horizontal, 70).accessibilityAddTraits(.isHeader) }
+            HStack { Spacer(); Button("Done") { dismiss() }.font(.headline).foregroundStyle(SheetInk2.create) }
+                .overlay { Text("Add to \(name)").font(.headline).lineLimit(1).padding(.horizontal, 70).accessibilityAddTraits(.isHeader) }
                 .frame(height: 44).padding(.horizontal, 16).padding(.top, 12)
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundStyle(SheetInk2.secondary)
                 TextField("", text: $query, prompt: Text("Artists, albums, tracks").foregroundStyle(SheetInk2.secondary))
-                    .font(.system(size: 17)).focused($focused).autocorrectionDisabled().submitLabel(.search).tint(accent.coral)
+                    .font(.body).focused($focused).autocorrectionDisabled().submitLabel(.search).tint(accent.coral)
                 if !query.isEmpty {
                     Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(SheetInk2.secondary) }
                         .accessibilityLabel("Clear")
@@ -720,8 +721,8 @@ struct AddMusicSheet: View {
         return HStack(spacing: 12) {
             Cover(url: app.api?.url(app.artwork(t.album.id)?.small), radius: 6).frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 0) {
-                Text(t.title).font(.system(size: 17)).lineLimit(1)
-                Text(t.artistLine).font(.system(size: 15)).foregroundStyle(SheetInk2.secondary).lineLimit(1)
+                Text(t.title).font(.body).lineLimit(1)
+                Text(t.artistLine).font(.subheadline).foregroundStyle(SheetInk2.secondary).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button {

@@ -22,7 +22,7 @@ struct ArtistsPage: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if app.artists.isEmpty { LibraryStatus() }
                 ForEach(letters, id: \.self) { l in
-                    Text(l).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.accessoryDim)
+                    Text(l).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accessoryDim)
                         .frame(height: 38, alignment: .center)
                         .accessibilityAddTraits(.isHeader)
                         .id("letter-\(l)")
@@ -55,8 +55,8 @@ private struct ArtistListRow: View {
             HStack(spacing: 12) {
                 Cover(url: app.api?.url(app.artistCover(artist.id)?.small), circle: true).frame(width: 48, height: 48)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(artist.name).font(.system(size: 17)).lineLimit(1)
-                    Text(plural(artist.albums.count, "album")).font(.system(size: 15)).foregroundStyle(Theme.accessoryDim)
+                    Text(artist.name).font(.body).lineLimit(1)
+                    Text(plural(artist.albums.count, "album")).font(.subheadline).foregroundStyle(Theme.accessoryDim)
                 }
                 Spacer(minLength: 0)
             }
@@ -86,7 +86,7 @@ struct LetterIndex: View {
         if letters.count > 1 {
             VStack(spacing: 0) {
                 ForEach(letters, id: \.self) { l in
-                    Text(l).font(.system(size: 11, weight: .semibold)).foregroundStyle(accent.coral).frame(width: 20, height: row)
+                    Text(l).font(.caption2.weight(.semibold)).foregroundStyle(accent.coral).frame(width: 20, height: row)
                 }
             }
             .padding(.vertical, 6)
@@ -188,8 +188,8 @@ private struct AlbumListRow: View {
             HStack(spacing: 12) {
                 Cover(url: app.api?.url(album.artworks?.small), radius: 8).frame(width: 56, height: 56)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(album.name).font(.system(size: 17)).lineLimit(1)
-                    Text(subtitle).font(.system(size: 15)).foregroundStyle(Theme.accessoryDim).lineLimit(1)
+                    Text(album.name).font(.body).lineLimit(1)
+                    Text(subtitle).font(.subheadline).foregroundStyle(Theme.accessoryDim).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
@@ -266,7 +266,7 @@ struct SortMenu<Value: Hashable>: View {
                         HStack(spacing: 10) {
                             Image(systemName: "checkmark").font(.system(size: 15, weight: .bold))
                                 .frame(width: 18).opacity(selection == o.0 ? 1 : 0)
-                            Text(o.1).font(.system(size: 17))
+                            Text(o.1).font(.body)
                             Spacer(minLength: 0)
                         }
                         .padding(.horizontal, 16).frame(height: 44)

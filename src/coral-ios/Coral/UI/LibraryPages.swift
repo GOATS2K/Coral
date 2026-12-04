@@ -84,15 +84,15 @@ struct AlbumView: View {
             if let album {
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(album.name).font(.system(size: 26, weight: .semibold)).tracking(-0.52)
+                        Text(album.name).font(.title.weight(.semibold)).tracking(-0.52)
                             .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                         if let a = mainArtist(album) {
                             Button { app.path.append(.artist(a.id, a.name)) } label: {
-                                Text(album.artistLine).font(.system(size: 16)).foregroundStyle(accent.secondary).multilineTextAlignment(.leading)
+                                Text(album.artistLine).font(.callout).foregroundStyle(accent.secondary).multilineTextAlignment(.leading)
                             }
                             .buttonStyle(.plain)
                         }
-                        Text(meta(album)).font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 2)
+                        Text(meta(album)).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     FavouriteButton(on: app.favourites.isOn(.album, album.id, server: album.favorited), name: album.name) { app.favourites.set(.album, album.id, !$0) }
@@ -123,7 +123,7 @@ struct AlbumView: View {
         return VStack(spacing: 0) {
             ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
                 if discs, i == 0 || tracks[i - 1].discNumber != t.discNumber {
-                    Text("Disc \(t.discNumber)").font(.system(size: 13, weight: .semibold)).foregroundStyle(accent.secondary)
+                    Text("Disc \(t.discNumber)").font(.footnote.weight(.semibold)).foregroundStyle(accent.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, i == 0 ? 8 : 22).padding(.bottom, 6)
                         .accessibilityAddTraits(.isHeader)
                 }
@@ -140,7 +140,7 @@ struct AlbumView: View {
                 if similar.isEmpty {
                     // R17AlbumSimilarNone, same voice as R15MoreLikeThisEmpty.
                     Text("Coral hasn’t analysed how this album sounds yet. Similar albums show up here once it has.")
-                        .font(.system(size: 15)).lineSpacing(4).foregroundStyle(accent.secondary)
+                        .font(.subheadline).lineSpacing(4).foregroundStyle(accent.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.trailing, 16)
                 } else {
@@ -234,16 +234,16 @@ private struct AlbumTrackRow: View {
                 Group {
                     if playing { EqBars(paused: player.paused) } else { Text("\(track.trackNumber)") }
                 }
-                .font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary)
+                .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
                 .frame(width: 20, alignment: .trailing)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(track.title).font(.system(size: 16, weight: playing ? .semibold : .regular)).lineLimit(1)
+                    Text(track.title).font(.callout.weight(playing ? .semibold : .regular)).lineLimit(1)
                         .foregroundStyle(playing ? accent.pageCoral : Theme.fg)
-                    if let sub { Text(sub).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1) }
+                    if let sub { Text(sub).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 TrackDownloadMark(trackId: track.id, item: download)
-                Text(fmt(Double(track.durationInSeconds))).font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary)
+                Text(fmt(Double(track.durationInSeconds))).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
             }
             .contentShape(Rectangle())
         }
@@ -299,7 +299,7 @@ struct ArtistView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 8) {
-                            Text(name).font(.system(size: 34, weight: .bold)).tracking(-0.68).lineLimit(2)
+                            Text(name).font(.largeTitle.weight(.bold)).tracking(-0.68).lineLimit(2)
                                 .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
                             FavouriteButton(on: app.favourites.isOn(.artist, id, server: detail?.favorited ?? false), name: name) { app.favourites.set(.artist, id, !$0) }
                                 .padding(.trailing, -10)
@@ -422,12 +422,12 @@ private struct MostPlayedRow: View {
         HStack(spacing: 12) {
             Button(action: action) {
                 HStack(spacing: 12) {
-                    Text("\(rank)").font(.system(size: 15)).monospacedDigit().foregroundStyle(accent.secondary)
+                    Text("\(rank)").font(.subheadline).monospacedDigit().foregroundStyle(accent.secondary)
                         .frame(width: 18)
                     Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 6).frame(width: 44, height: 44)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(track.title).font(.system(size: 16)).lineLimit(1)
-                        Text(track.album.name).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
+                        Text(track.title).font(.callout).lineLimit(1)
+                        Text(track.album.name).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -538,7 +538,7 @@ struct DiscographyView: View {
                     .ignoresSafeArea()
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text("Discography").font(.system(size: 34, weight: .bold)).tracking(-0.68).accessibilityAddTraits(.isHeader)
+                        Text("Discography").font(.largeTitle.weight(.bold)).tracking(-0.68).accessibilityAddTraits(.isHeader)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 if filter == "All" {
@@ -593,7 +593,7 @@ struct DiscographyView: View {
         let on = filter == title
         let light = scheme == .light
         return Button { withAnimation(.easeOut(duration: 0.18)) { filter = title } } label: {
-            Text(title).font(.system(size: 15, weight: .semibold))
+            Text(title).font(.subheadline.weight(.semibold))
                 .foregroundStyle(on ? (light ? Color.white : Theme.onCoral) : Theme.fg)
                 .padding(.horizontal, 14).frame(height: 34)
                 .background(Capsule().fill(on ? AnyShapeStyle(accent.pageCoral) : AnyShapeStyle(PagePill.fill(light))))
@@ -671,8 +671,8 @@ private struct ReleaseRow: View {
             HStack(spacing: 14) {
                 Cover(url: app.api?.url(album.artworks?.small), radius: 10, cardShadow: true).frame(width: art, height: art)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(album.name).font(.system(size: 17)).lineLimit(1)
-                    Text(subtitle).font(.system(size: 15)).foregroundStyle(accent.secondary).lineLimit(1)
+                    Text(album.name).font(.body).lineLimit(1)
+                    Text(subtitle).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -692,7 +692,7 @@ private struct GlassPill: View {
     var body: some View {
         let light = scheme == .light
         Button(action: action) {
-            Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.fg)
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
                 .padding(.horizontal, 20).frame(height: 40)
                 .background(Capsule().fill(PagePill.fill(light)))
                 .overlay(Capsule().strokeBorder(PagePill.sheen(light), lineWidth: 1))
@@ -778,7 +778,7 @@ struct PageBar<Trailing: View>: View {
                 Button { if !app.path.isEmpty { app.path.removeLast() } } label: {
                     HStack(spacing: 0) {
                         Image(systemName: "chevron.left").font(.system(size: 19, weight: .medium)).frame(width: 30, height: 44)
-                        Text(back).font(.system(size: 17)).lineLimit(1)
+                        Text(back).font(.body).lineLimit(1)
                     }
                     .foregroundStyle(accent.pageCoral)
                     .frame(maxWidth: 110, alignment: .leading)
@@ -787,7 +787,7 @@ struct PageBar<Trailing: View>: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Back to \(back)")
                 .layoutPriority(1)
-                Text(title ?? "").font(.system(size: 17, weight: .semibold)).lineLimit(1)
+                Text(title ?? "").font(.headline).lineLimit(1)
                     .frame(maxWidth: .infinity).padding(.horizontal, 4)
                     .accessibilityAddTraits(.isHeader).accessibilityHidden(title == nil)
                 trailing.foregroundStyle(Theme.fg)
@@ -814,7 +814,7 @@ struct PageSectionHeader: View {
     var seeAll: (() -> Void)? = nil
     var body: some View {
         HStack {
-            Text(title).font(.system(size: 22, weight: .bold)).tracking(-0.22).accessibilityAddTraits(.isHeader)
+            Text(title).font(.title2.weight(.bold)).tracking(-0.22).accessibilityAddTraits(.isHeader)
             Spacer()
             if let seeAll {
                 Button(action: seeAll) {
@@ -871,7 +871,7 @@ struct PlayShuffle: View {
 
 struct PagePill: ViewModifier {
     func body(content: Content) -> some View {
-        content.font(.system(size: 17, weight: .semibold))
+        content.font(.headline)
             .padding(.leading, 16).padding(.trailing, 20).frame(height: 44)
     }
     /// R16/R17 glass pill: white .13 on dark, ink .07 on light.
@@ -952,7 +952,7 @@ struct PageError: View {
     let retry: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(message).font(.system(size: 15)).lineSpacing(2).foregroundStyle(accent.secondary)
+            Text(message).font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             PillButton(title: "Try again", action: retry)
         }

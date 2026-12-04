@@ -23,7 +23,7 @@ private struct PlainBack: ViewModifier {
                     Button { if let action { action() } else { dismiss() } } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "chevron.left").font(.system(size: 20, weight: .medium))
-                            Text(title).font(.system(size: 17))
+                            Text(title).font(.body)
                         }
                         .foregroundStyle(Theme.fg)
                     }
@@ -74,12 +74,12 @@ private struct BottomActionSheet: View {
             if shown {
                 VStack(spacing: 8) {
                     VStack(spacing: 0) {
-                        Text(message).font(.system(size: 15)).lineSpacing(2).multilineTextAlignment(.center)
+                        Text(message).font(.subheadline).lineSpacing(2).multilineTextAlignment(.center)
                             .foregroundStyle(SheetInk.message)
                             .padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: .infinity)
                             .overlay(alignment: .bottom) { SheetInk.hairline.frame(height: 0.5) }
                         Button { dismiss(); perform() } label: {
-                            Text(action).font(.system(size: 20)).foregroundStyle(SheetInk.destructive)
+                            Text(action).font(.title3).foregroundStyle(SheetInk.destructive)
                                 .frame(maxWidth: .infinity).frame(height: 56).contentShape(Rectangle())
                         }
                         .buttonStyle(RowStyle())
@@ -88,7 +88,7 @@ private struct BottomActionSheet: View {
                     .background(SheetInk.card)
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                     Button { dismiss() } label: {
-                        Text("Cancel").font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.fg)
+                        Text("Cancel").font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
                             .frame(maxWidth: .infinity).frame(height: 56)
                             .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(SheetInk.cancel))
                     }

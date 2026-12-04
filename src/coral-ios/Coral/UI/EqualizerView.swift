@@ -53,10 +53,10 @@ struct EqualizerPage: View {
                 .background(Circle().fill(EqColor.tile))
                 .overlay(Circle().strokeBorder(EqColor.tileRing))
             VStack(alignment: .leading, spacing: 0) {
-                Text(c.name).font(.system(size: 17, weight: .semibold)).lineLimit(1)
+                Text(c.name).font(.headline).lineLimit(1)
                 if device == player.equalizer.current {
                     Text(c.kind == .headphones ? "Playing through these now" : "Playing through this now")
-                        .font(.system(size: 13)).foregroundStyle(EqColor.secondary(accent))
+                        .font(.footnote).foregroundStyle(EqColor.secondary(accent))
                 }
             }
             Spacer(minLength: 8)
@@ -74,7 +74,7 @@ struct EqualizerPage: View {
                 ForEach(Equalizer.Preset.allCases, id: \.self) { p in
                     let on = c.preset == p
                     Button { player.equalizer.choose(device, p) } label: {
-                        Text(p.rawValue).font(.system(size: 15, weight: on ? .semibold : .regular))
+                        Text(p.rawValue).font(.subheadline.weight(on ? .semibold : .regular))
                             .foregroundStyle(on ? Theme.onCoral : Theme.fg)
                             .padding(.horizontal, 14).frame(height: 32)
                             .background(Capsule().fill(on ? AnyShapeStyle(accent.coral) : AnyShapeStyle(EqColor.pill)))
@@ -93,9 +93,9 @@ struct EqualizerPage: View {
     private func preamp(_ c: Equalizer.Curve) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Preamp").font(.system(size: 17))
+                Text("Preamp").font(.body)
                 Spacer()
-                Text("Auto").font(.system(size: 15)).foregroundStyle(EqColor.secondary(accent))
+                Text("Auto").font(.subheadline).foregroundStyle(EqColor.secondary(accent))
                 Toggle("", isOn: Binding(get: { c.autoPreamp }, set: { a in
                     player.equalizer.update(device) { $0.manualPreamp = $0.preamp; $0.autoPreamp = a }
                 }))
@@ -103,20 +103,20 @@ struct EqualizerPage: View {
                 .accessibilityLabel("Automatic preamp")
             }
             if c.autoPreamp {
-                Text(db(c.preamp)).font(.system(size: 22, weight: .semibold)).monospacedDigit().padding(.top, 8)
+                Text(db(c.preamp)).font(.title2.weight(.semibold)).monospacedDigit().padding(.top, 8)
                 let peak = c.gains.enumerated().max { $0.element < $1.element }
                 if let peak, peak.element > 0 {
                     Text("Matches your biggest boost, so nothing clips\n\(db(peak.element)) at \(Self.freqHz(Equalizer.bands[peak.offset]))")
-                        .font(.system(size: 13)).foregroundStyle(EqColor.secondary(accent)).padding(.top, 2)
+                        .font(.footnote).foregroundStyle(EqColor.secondary(accent)).padding(.top, 2)
                 } else {
-                    Text("Nothing is boosted, so nothing clips").font(.system(size: 13)).foregroundStyle(EqColor.secondary(accent)).padding(.top, 2)
+                    Text("Nothing is boosted, so nothing clips").font(.footnote).foregroundStyle(EqColor.secondary(accent)).padding(.top, 2)
                 }
             } else {
                 HStack {
                     PreampSlider(value: c.manualPreamp) { v in player.equalizer.update(device) { $0.manualPreamp = v } }
                         .accessibilityLabel("Preamp")
                         .accessibilityValue(db(c.manualPreamp))
-                    Text(db(c.manualPreamp)).font(.system(size: 17, weight: .semibold)).monospacedDigit()
+                    Text(db(c.manualPreamp)).font(.headline).monospacedDigit()
                         .lineLimit(1).fixedSize().frame(minWidth: 64, alignment: .trailing)
                 }
                 .padding(.top, 10)
@@ -132,7 +132,7 @@ struct EqualizerPage: View {
 
     private func others(_ eq: Equalizer) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Other devices").font(.system(size: 22, weight: .bold)).padding(.bottom, 4)
+            Text("Other devices").font(.title2.weight(.bold)).padding(.bottom, 4)
                 .accessibilityAddTraits(.isHeader)
             ForEach(eq.others, id: \.id) { o in
                 NavigationLink { EqualizerPage(device: o.id).plainBack("Equalizer") } label: {
@@ -141,8 +141,8 @@ struct EqualizerPage: View {
                             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(EqColor.tile))
                             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(EqColor.tileRing))
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(o.curve.name).font(.system(size: 17)).lineLimit(1)
-                            Text(o.curve.summary).font(.system(size: 15)).foregroundStyle(EqColor.secondary(accent))
+                            Text(o.curve.name).font(.body).lineLimit(1)
+                            Text(o.curve.summary).font(.subheadline).foregroundStyle(EqColor.secondary(accent))
                         }
                         Spacer(minLength: 8)
                         Sparkline(gains: o.curve.on ? o.curve.gains : Array(repeating: 0, count: 10)).frame(width: 56, height: 24)
@@ -232,7 +232,7 @@ private struct EqGraph: View {
                 let y = top + plot / 2 - CGFloat(d / 12) * plot / 2
                 Rectangle().fill(d == 0 ? EqColor.zero : EqColor.grid).frame(width: gridRight - gridLeft, height: 1).offset(x: gridLeft, y: y)
                 if d.truncatingRemainder(dividingBy: 12) == 0 {
-                    Text(d > 0 ? "+12" : d < 0 ? "−12" : "0").font(.system(size: 13)).monospacedDigit().foregroundStyle(EqColor.secondary(accent))
+                    Text(d > 0 ? "+12" : d < 0 ? "−12" : "0").font(.footnote).monospacedDigit().foregroundStyle(EqColor.secondary(accent))
                         .frame(width: 26, alignment: .trailing)
                         .offset(x: 346 - 26, y: y - 8)
                 }
@@ -258,7 +258,7 @@ private struct EqGraph: View {
                 Circle().fill(EqColor.point).overlay(Circle().strokeBorder(accent.coral, lineWidth: on ? 3 : 2.5))
                     .frame(width: on ? 18 : 13, height: on ? 18 : 13)
                     .position(p)
-                Text(EqualizerPage.freq(Equalizer.bands[i])).font(.system(size: 13, weight: on ? .semibold : .regular)).monospacedDigit().fixedSize()
+                Text(EqualizerPage.freq(Equalizer.bands[i])).font(.footnote.weight(on ? .semibold : .regular)).monospacedDigit().fixedSize()
                     .foregroundStyle(on ? Theme.fg : accent.secondary)
                     .position(x: p.x, y: top + plot + 23)
             }
@@ -266,8 +266,8 @@ private struct EqGraph: View {
                 let p = pt(i)
                 VStack(spacing: 0) {
                     Text(String(format: "%@%.1f dB", gains[i] > 0 ? "+" : gains[i] < 0 ? "−" : "", abs(gains[i])))
-                        .font(.system(size: 17, weight: .semibold)).monospacedDigit().foregroundStyle(Color(UIColor(hex: 0xEEF2F6)))
-                    Text(EqualizerPage.freqHz(Equalizer.bands[i])).font(.system(size: 13)).foregroundStyle(EqColor.secondary(accent))
+                        .font(.headline).monospacedDigit().foregroundStyle(Color(UIColor(hex: 0xEEF2F6)))
+                    Text(EqualizerPage.freqHz(Equalizer.bands[i])).font(.footnote).foregroundStyle(EqColor.secondary(accent))
                 }
                 .frame(width: 104, height: 44)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.ultraThinMaterial).overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(EqColor.bubble)))
@@ -339,13 +339,13 @@ struct EqSwitchedBanner: View {
             Image(systemName: curve.kind.symbol).font(.system(size: 22)).frame(width: 40, height: 40)
                 .background(Circle().fill(Color.white.opacity(0.12)))
             VStack(alignment: .leading, spacing: 0) {
-                Text(curve.name).font(.system(size: 15, weight: .semibold))
-                Text("Equalizer: \(curve.preset.rawValue)").font(.system(size: 13)).foregroundStyle(EqColor.secondary(accent))
+                Text(curve.name).font(.subheadline.weight(.semibold))
+                Text("Equalizer: \(curve.preset.rawValue)").font(.footnote).foregroundStyle(EqColor.secondary(accent))
             }
             .lineLimit(1).fixedSize()
             Sparkline(gains: curve.gains).frame(width: 56, height: 24).accessibilityHidden(true)
             Button(action: edit) {
-                Text("Edit").font(.system(size: 15, weight: .semibold)).padding(.horizontal, 16).frame(height: 40)
+                Text("Edit").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 40)
                     .background(Capsule().fill(Color.white.opacity(0.14)))
             }
             .buttonStyle(PressStyle())

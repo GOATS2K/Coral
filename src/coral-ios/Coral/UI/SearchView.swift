@@ -44,7 +44,7 @@ struct SearchView: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(Theme.accessoryDim)
                 TextField("Artists, albums, tracks", text: $query, prompt: Text("Artists, albums, tracks").foregroundStyle(Theme.accessoryDim))
-                    .font(.system(size: 17))
+                    .font(.body)
                     .focused($focused)
                     .submitLabel(.search)
                     .autocorrectionDisabled()
@@ -62,7 +62,7 @@ struct SearchView: View {
             .frame(height: 40)
             .background(LgGlass())
             Button("Cancel") { close() }
-                .font(.system(size: 17)).foregroundStyle(accent.coral).frame(height: 44)
+                .font(.body).foregroundStyle(accent.coral).frame(height: 44)
         }
         .padding(.horizontal, 16).padding(.top, -13).padding(.bottom, 8)
     }
@@ -94,7 +94,7 @@ struct SearchView: View {
             ForEach(Filter.allCases, id: \.self) { f in
                 let on = filter == f
                 Button { filter = f } label: {
-                    Text(f.rawValue).font(.system(size: 15, weight: on ? .semibold : .regular))
+                    Text(f.rawValue).font(.subheadline.weight(on ? .semibold : .regular))
                         .foregroundStyle(on ? (light ? Color.white : Theme.onCoral) : Theme.fg)
                         .padding(.horizontal, 14).frame(height: 32)
                         .background(Capsule().fill(on ? AnyShapeStyle(accent.coral) : AnyShapeStyle(SettingsColor.tile)))
@@ -156,10 +156,10 @@ struct SearchView: View {
 
     private func header(_ title: String, seeAll: (() -> Void)? = nil) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.system(size: 22, weight: .bold)).accessibilityAddTraits(.isHeader)
+            Text(title).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
             Spacer()
             if let seeAll {
-                Button("See all", action: seeAll).font(.system(size: 15)).foregroundStyle(accent.coral)
+                Button("See all", action: seeAll).font(.subheadline).foregroundStyle(accent.coral)
                     .accessibilityLabel("See all tracks")
             }
         }
@@ -174,8 +174,8 @@ struct SearchView: View {
             HStack(spacing: 14) {
                 Cover(url: app.api?.url(topArtwork(top)?.medium), radius: top.round ? 36 : 8, circle: top.round).frame(width: 72, height: 72)
                 VStack(alignment: .leading, spacing: 0) {
-                    highlight(top.title, term, accent.coral).font(.system(size: 20, weight: .bold)).lineLimit(2)
-                    Text(top.kind).font(.system(size: 15)).foregroundStyle(Theme.accessoryDim).lineLimit(1)
+                    highlight(top.title, term, accent.coral).font(.title3.weight(.bold)).lineLimit(2)
+                    Text(top.kind).font(.subheadline).foregroundStyle(Theme.accessoryDim).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
@@ -223,9 +223,9 @@ struct SearchView: View {
         VStack(alignment: .leading, spacing: 0) {
             if !recent.items.isEmpty {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Recent").font(.system(size: 22, weight: .bold)).accessibilityAddTraits(.isHeader)
+                    Text("Recent").font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
                     Spacer()
-                    Button("Clear") { recent.items = []; recent.save() }.font(.system(size: 15)).foregroundStyle(accent.coral)
+                    Button("Clear") { recent.items = []; recent.save() }.font(.subheadline).foregroundStyle(accent.coral)
                         .accessibilityLabel("Clear recent searches")
                 }
                 .padding(.top, 16).padding(.bottom, 6)
@@ -254,8 +254,8 @@ struct SearchView: View {
         VStack(spacing: 0) {
             Image(systemName: "magnifyingglass").font(.system(size: 40, weight: .light)).foregroundStyle(Theme.accessoryDim)
                 .frame(width: 44, height: 44).accessibilityHidden(true)
-            Text(title).font(.system(size: 22, weight: .bold)).padding(.top, 12)
-            if let detail { Text(detail).font(.system(size: 17)).foregroundStyle(Theme.accessoryDim).padding(.top, 8) }
+            Text(title).font(.title2.weight(.bold)).padding(.top, 12)
+            if let detail { Text(detail).font(.body).foregroundStyle(Theme.accessoryDim).padding(.top, 8) }
         }
         .multilineTextAlignment(.center)
         .padding(.top, 156)
@@ -440,8 +440,8 @@ private struct SearchRow<Accessory: View>: View {
         HStack(spacing: 12) {
             Cover(url: art, radius: round ? 22 : 6, circle: round).frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: 0) {
-                title.font(.system(size: 16)).lineLimit(1)
-                Text(subtitle).font(.system(size: 13)).foregroundStyle(Theme.accessoryDim).lineLimit(1)
+                title.font(.callout).lineLimit(1)
+                Text(subtitle).font(.footnote).foregroundStyle(Theme.accessoryDim).lineLimit(1)
             }
             Spacer(minLength: 8)
             accessory

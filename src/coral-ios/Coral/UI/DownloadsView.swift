@@ -80,10 +80,10 @@ struct DownloadSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(title).font(.system(size: 20, weight: .semibold)).lineLimit(1).padding(.horizontal, 20)
+            Text(title).font(.title3.weight(.semibold)).lineLimit(1).padding(.horizontal, 20)
                 .accessibilityAddTraits(.isHeader)
             Text([tracks.map { plural($0.count, "track") }, DownloadFormat.freeBytes.map { "\(byteSize($0)) free" }].compactMap { $0 }.joined(separator: " · "))
-                .font(.system(size: 15)).foregroundStyle(accent.secondary).padding(.top, 4)
+                .font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 4)
             VStack(spacing: 8) {
                 option("original", title: "Original quality", detail: tracks.flatMap(DownloadFormat.line), size: tracks.map { byteSize(DownloadFormat.originalBytes($0)) })
                 if showsAAC {
@@ -100,7 +100,7 @@ struct DownloadSheet: View {
                 dismiss()
             } label: {
                 HStack(spacing: 8) { Image(systemName: "arrow.down.to.line").font(.system(size: 16, weight: .semibold)); Text("Download") }
-                    .font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.onCoral)
+                    .font(.headline).foregroundStyle(Theme.onCoral)
                     .frame(maxWidth: .infinity).frame(height: 50)
                     .background(Capsule().fill(accent.coral))
             }
@@ -123,11 +123,11 @@ struct DownloadSheet: View {
         return Button { choice = value } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(size: 17, weight: .semibold))
-                    if let detail { Text(detail).font(.system(size: 15)).foregroundStyle(accent.secondary) }
+                    Text(title).font(.headline)
+                    if let detail { Text(detail).font(.subheadline).foregroundStyle(accent.secondary) }
                 }
                 Spacer(minLength: 8)
-                if let size { Text(size).font(.system(size: 17)).monospacedDigit() }
+                if let size { Text(size).font(.body).monospacedDigit() }
             }
             .foregroundStyle(Theme.fg)
             .padding(.horizontal, 16).frame(height: detail == nil ? 50 : 70)
@@ -247,22 +247,22 @@ struct DownloadsPage: View {
                     }
                 } label: {
                     HStack {
-                        Text("New downloads").font(.system(size: 17)).foregroundStyle(Theme.fg)
+                        Text("New downloads").font(.body).foregroundStyle(Theme.fg)
                         Spacer()
-                        Text(app.downloadQuality == .ask ? "Ask" : app.downloadQuality.rawValue).font(.system(size: 17)).foregroundStyle(SettingsColor.value)
+                        Text(app.downloadQuality == .ask ? "Ask" : app.downloadQuality.rawValue).font(.body).foregroundStyle(SettingsColor.value)
                         Chevron()
                     }
                     .padding(.leading, 16).padding(.trailing, 14).frame(height: 52).contentShape(Rectangle())
                 }
                 SettingsSeparator(inset: 16)
-                Toggle(isOn: $app.downloadOnMobile) { Text("Download on mobile data").font(.system(size: 17)) }
+                Toggle(isOn: $app.downloadOnMobile) { Text("Download on mobile data").font(.body) }
                     .tint(accent.coral)
                     .padding(.leading, 16).padding(.trailing, 14).frame(height: 52)
             } footer: { "Ask lets you choose Original quality or AAC each time. Downloads keep playing when you’re offline." }
             if !d.items.isEmpty {
                 SettingsCard {
                     Button { confirmAll = true } label: {
-                        Text("Remove all downloads").font(.system(size: 17)).foregroundStyle(accent.coral)
+                        Text("Remove all downloads").font(.body).foregroundStyle(accent.coral)
                             .frame(maxWidth: .infinity).frame(height: 52).contentShape(Rectangle())
                     }
                     .buttonStyle(RowStyle())
@@ -282,8 +282,8 @@ struct DownloadsPage: View {
         let other = max(0, total - coral - free)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(byteSize(coral)).font(.system(size: 28, weight: .bold)).monospacedDigit()
-                Text("on this iPhone").font(.system(size: 15)).foregroundStyle(accent.secondary)
+                Text(byteSize(coral)).font(.title.weight(.bold)).monospacedDigit()
+                Text("on this iPhone").font(.subheadline).foregroundStyle(accent.secondary)
             }
             GeometryReader { g in
                 let w = g.size.width
@@ -313,7 +313,7 @@ struct DownloadsPage: View {
 
     private func legend(_ c: Color, _ s: String) -> some View {
         HStack(spacing: 6) { Circle().fill(c).frame(width: 10, height: 10); Text(s).lineLimit(1).fixedSize() }
-            .font(.system(size: 13)).foregroundStyle(accent.secondary).monospacedDigit()
+            .font(.footnote).foregroundStyle(accent.secondary).monospacedDigit()
     }
 
     private func art(_ i: Downloads.Item) -> some View {
@@ -328,12 +328,12 @@ struct DownloadsPage: View {
             HStack(spacing: 12) {
                 art(i)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(i.title).font(.system(size: 17)).lineLimit(1)
-                    Text(status(i, p, active: active)).font(.system(size: 15)).foregroundStyle(accent.secondary).lineLimit(1)
+                    Text(i.title).font(.body).lineLimit(1)
+                    Text(status(i, p, active: active)).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 if d.failed.contains(i.id) || p.failed > 0 {
-                    Button("Retry") { d.retry(i) }.font(.system(size: 17)).foregroundStyle(accent.coral).padding(8)
+                    Button("Retry") { d.retry(i) }.font(.body).foregroundStyle(accent.coral).padding(8)
                         .accessibilityLabel("Retry \(i.title)")
                 } else {
                     Button { d.remove(i) } label: {
@@ -365,7 +365,7 @@ struct DownloadsPage: View {
                     Spacer()
                     if d.speed > 0, p.bytesTotal > p.bytesDone { Text(timeLeft(Double(p.bytesTotal - p.bytesDone) / d.speed)) }
                 }
-                .font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary)
+                .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
                 .padding(.trailing, 16).padding(.top, 10)
                 ScanBar(fraction: p.fraction, height: 4).padding(.top, 6).padding(.bottom, 14).padding(.trailing, 16)
             }
@@ -389,11 +389,11 @@ struct DownloadsPage: View {
         HStack(spacing: 12) {
             art(i)
             VStack(alignment: .leading, spacing: 1) {
-                Text(i.title).font(.system(size: 17)).lineLimit(1)
-                Text("\(i.kind) · \(plural(i.entries.count, "track"))").font(.system(size: 15)).foregroundStyle(accent.secondary).lineLimit(1)
+                Text(i.title).font(.body).lineLimit(1)
+                Text("\(i.kind) · \(plural(i.entries.count, "track"))").font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
-            Text(byteSize(app.downloads.size(i))).font(.system(size: 15)).monospacedDigit().foregroundStyle(SettingsColor.value)
+            Text(byteSize(app.downloads.size(i))).font(.subheadline).monospacedDigit().foregroundStyle(SettingsColor.value)
         }
         .padding(.leading, 16).padding(.trailing, 16).frame(height: 64)
         .background(SettingsColor.cardOpaque)

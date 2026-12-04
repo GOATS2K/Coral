@@ -272,6 +272,38 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(playing.exists, "Up next lost its rows")
     }
 
+    /// Finding 42: Previous on the first autoplayed track goes back to the last queued one.
+    func testFinding42() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        for _ in 0..<3 where !app.textFields["Artists, albums, tracks"].exists { app.buttons["Search"].firstMatch.tap(); sleep(2) }
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        let info = app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' tracks'")).firstMatch.label
+        let count = Int(info.components(separatedBy: " tracks").first?.split(separator: " ").last ?? "") ?? 0
+        XCTAssertGreaterThan(count, 0, "no track count in \(info)")
+        app.buttons["Play \(albumName)"].firstMatch.tap()
+        openNowPlaying(); sleep(3)
+        let auto = app.buttons["Autoplay"].firstMatch
+        for _ in 0..<4 where !auto.isHittable { app.swipeUp(); sleep(1) }
+        if auto.value as? String != "On" { auto.tap(); sleep(1) }
+        for _ in 0..<4 where !app.buttons["np-next"].isHittable { app.swipeDown(); sleep(1) }
+        let title = app.staticTexts["np-title"].firstMatch
+        for _ in 0..<(count - 1) { app.buttons["np-next"].tap(); sleep(2) }
+        let last = title.label
+        sleep(4) // let autoplay line up its track
+        app.buttons["np-next"].tap(); sleep(1)
+        let autoTitle = title.label
+        XCTAssertNotEqual(autoTitle, last, "Next didn't move to the autoplayed track")
+        app.buttons["Previous track"].firstMatch.tap(); sleep(3)
+        shot("f42-after-previous")
+        XCTAssertEqual(title.label, last, "Previous stayed on \(autoTitle)")
+    }
+
     /// Round 70: More like this shows 10, and Show more adds the next 10.
     func testRound70() throws {
         signIn()
@@ -346,7 +378,7 @@ final class CoralUITests: XCTestCase {
         // Not on the album's own page.
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '")).element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["Play next"].firstMatch.waitForExistence(timeout: 3))
-        XCTAssertFalse(app.buttons["Go to \(albumName)"].exists, "Go to album on the album's own page")
+        XCTAssertFalse(app.buttons["Go to Album"].exists, "Go to Album on the album's own page")
         shot("r74-own-menu")
         app.buttons["Play next"].firstMatch.tap(); sleep(1)
         app.buttons["Play \(albumName)"].firstMatch.tap()

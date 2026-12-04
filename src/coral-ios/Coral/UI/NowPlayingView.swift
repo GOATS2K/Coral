@@ -22,7 +22,6 @@ struct NowPlayingView: View {
     @State private var eqOpen = false
     /// The AirPlay speaker the music is playing on, if any (R35PlayingElsewhere).
     @State private var elsewhere = PlayOn.elsewhere()
-    @State private var favourites: [String: Bool] = [:]
 
     private var light: Bool { scheme == .light }
 
@@ -180,11 +179,12 @@ struct NowPlayingView: View {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item?.track.title ?? "").font(.system(size: 26, weight: .semibold)).tracking(-0.52)
+                        .accessibilityIdentifier("np-title")
                     Text(item?.track.artistLine ?? "").font(.system(size: 16)).foregroundStyle(accent.secondary)
                 }
                 Spacer(minLength: 0)
                 if let t = item?.track {
-                    let fav = favourites[t.id] ?? t.favorited
+                    let fav = app.favourites.track(t)
                     Button { toggleFavourite(t, fav) } label: {
                         Image(systemName: fav ? "heart.fill" : "heart").font(.system(size: 22))
                             .foregroundStyle(fav ? accent.coral : Theme.fg).frame(width: 44, height: 44)
@@ -216,9 +216,10 @@ struct NowPlayingView: View {
         return HStack {
             Button { player.shuffle.toggle() } label: {
                 Image(systemName: "shuffle").font(.system(size: 20)).frame(width: 44, height: 44)
-                    .foregroundStyle(player.shuffle ? accent.coral : accent.secondary)
+                    .foregroundStyle(player.shuffle ? accent.lit : accent.secondary)
+                    .background(ModeCircle(on: player.shuffle))
             }
-            .buttonStyle(IconButtonStyle()).accessibilityLabel("Shuffle").accessibilityAddTraits(player.shuffle ? .isSelected : [])
+            .buttonStyle(IconButtonStyle()).accessibilityLabel("Shuffle").accessibilityValue(player.shuffle ? "On" : "Off")
             Spacer()
             Button { player.previous() } label: {
                 Image(systemName: "backward.end.fill").font(.system(size: 25)).frame(width: 48, height: 48)
@@ -244,11 +245,21 @@ struct NowPlayingView: View {
             }
             .buttonStyle(IconButtonStyle()).accessibilityLabel("Next track").accessibilityIdentifier("np-next")
             Spacer()
-            Button { player.repeatAll.toggle() } label: {
-                Image(systemName: "repeat").font(.system(size: 20)).frame(width: 44, height: 44)
-                    .foregroundStyle(player.repeatAll ? accent.coral : accent.secondary)
+            Button { player.cycleRepeat() } label: {
+                Image(systemName: "repeat").font(.system(size: 20))
+                    .foregroundStyle(player.repeatMode != .off ? accent.lit : accent.secondary)
+                    .frame(width: 44, height: 44)
+                    .background(ModeCircle(on: player.repeatMode != .off))
+                    // R23NowPlayingModes: repeat this track is the repeat glyph with a 14pt accent "1" badge.
+                    .overlay(alignment: .topTrailing) {
+                        if player.repeatMode == .one {
+                            Text("1").font(.system(size: 10, weight: .bold)).foregroundStyle(Color(UIColor(hex: 0x10141A)))
+                                .frame(minWidth: 14, minHeight: 14).background(Capsule().fill(accent.lit))
+                                .padding(.top, 6).padding(.trailing, 6)
+                        }
+                    }
             }
-            .buttonStyle(IconButtonStyle()).accessibilityLabel("Repeat").accessibilityAddTraits(player.repeatAll ? .isSelected : [])
+            .buttonStyle(IconButtonStyle()).accessibilityLabel("Repeat").accessibilityValue(player.repeatMode.rawValue)
         }
         .padding(.horizontal, -10)
     }
@@ -306,15 +317,7 @@ struct NowPlayingView: View {
         withAnimation(Theme.ease) { scroll.scrollTo(id: "similar", anchor: .top) }
     }
 
-    private func toggleFavourite(_ t: Track, _ fav: Bool) {
-        favourites[t.id] = !fav
-        Task {
-            let ok = (try? await app.api?.run { c in
-                if fav { _ = try await c.removeFavoriteTrack(path: .init(trackId: t.id)).ok } else { _ = try await c.favoriteTrack(path: .init(trackId: t.id)).ok }
-            }) != nil
-            if !ok { favourites[t.id] = fav }
-        }
-    }
+    private func toggleFavourite(_ t: Track, _ fav: Bool) { app.favourites.set(.track, t.id, !fav) }
 
 }
 
@@ -418,18 +421,19 @@ struct AutoplayButton: View {
     @Environment(Accent.self) private var accent
 
     var body: some View {
-        let on = player.autoplay && !player.repeatAll
+        let on = player.autoplay && player.repeatMode == .off
         Button { player.autoplay.toggle() } label: {
             Image(systemName: "infinity").font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(on ? Color(red: 0.955, green: 0.462, blue: 0.445) : accent.secondary)
+                // The cover's accent on the same tinted circle as active shuffle and repeat (R23), not a fixed coral.
+                .foregroundStyle(on ? accent.lit : accent.secondary)
                 .frame(width: 36, height: 36)
-                .background(Circle().fill(Color.white.opacity(on ? 0.14 : 0)))
+                .background(ModeCircle(on: on, size: 36))
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
         .padding(.trailing, -10).padding(.vertical, -4)
-        .disabled(player.repeatAll)
-        .opacity(player.repeatAll ? 0.35 : 1)
+        .disabled(player.repeatMode != .off)
+        .opacity(player.repeatMode != .off ? 0.35 : 1)
         .accessibilityLabel("Autoplay")
         .accessibilityValue(player.autoplay ? "On" : "Off")
         .accessibilityAddTraits(player.autoplay ? .isSelected : [])
@@ -443,7 +447,6 @@ private struct SimilarRow: View {
     var playing = false
     let action: () -> Void
     @Environment(Player.self) private var player
-    @State private var favourite: Bool?
 
     var body: some View {
         HStack(spacing: 4) {
@@ -466,7 +469,7 @@ private struct SimilarRow: View {
             // R34TrackMenu on a recommendation: Play next and Add to queue move it into the queue.
             Menu {
                 Button { player.playNext(track) } label: { Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward") }
-                TrackMenuItems(track: track, favourite: favourite ?? track.favorited) { favourite = $0 }
+                TrackMenuItems(track: track)
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(accent.secondary)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -763,6 +766,19 @@ private struct ArtDim: View {
 }
 
 /// Status bar content colour for the screen under it: iOS 27's status bar placement; nil follows the theme.
+/// Album and playlist pages: while the hero art is behind the status bar it's light, in either mode. Set through
+/// the app and applied at the root, since a page inside a navigation stack can't set it itself.
+struct HeroStatusBar: ViewModifier {
+    @Environment(AppModel.self) private var app
+    let overArt: Bool
+    func body(content: Content) -> some View {
+        content
+            .onAppear { app.heroStatusBar = overArt }
+            .onChange(of: overArt) { _, v in app.heroStatusBar = v }
+            .onDisappear { app.heroStatusBar = false }
+    }
+}
+
 struct StatusBarScheme: ViewModifier {
     let scheme: ColorScheme?
     func body(content: Content) -> some View {
@@ -903,4 +919,15 @@ private struct RoutePicker: UIViewRepresentable {
         return v
     }
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
+}
+
+/// R23NowPlayingModes: an active shuffle or repeat sits on a 44pt glass circle (white .14; ink .091 on light).
+struct ModeCircle: View {
+    @Environment(\.colorScheme) private var scheme
+    let on: Bool
+    var size: CGFloat = 44
+    var body: some View {
+        Circle().fill(scheme == .light ? Color(UIColor(hex: 0x111821)).opacity(0.091) : Color.white.opacity(0.14))
+            .frame(width: size, height: size).opacity(on ? 1 : 0)
+    }
 }

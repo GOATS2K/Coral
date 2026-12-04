@@ -72,7 +72,7 @@ struct DownloadSheet: View {
                 .accessibilityAddTraits(.isHeader)
             Text([plural(tracks.count, "track"), DownloadFormat.freeBytes.map { "\(byteSize($0)) free" }].compactMap { $0 }.joined(separator: " · "))
                 .font(.system(size: 15)).foregroundStyle(accent.secondary).padding(.top, 4)
-            VStack(spacing: 10) {
+            VStack(spacing: 8) {
                 option("original", title: "Original quality", detail: DownloadFormat.line(tracks), size: byteSize(DownloadFormat.originalBytes(tracks)))
                 if DownloadFormat.hasLossless(tracks) {
                     option("aac:320", title: "AAC 320 kbps", detail: nil, size: "About \(byteSize(DownloadFormat.aacBytes(tracks)))")
@@ -85,9 +85,9 @@ struct DownloadSheet: View {
                 app.downloads.download(album: album, tracks: tracks, quality: choice)
                 dismiss()
             } label: {
-                HStack(spacing: 8) { Image(systemName: "arrow.down").font(.system(size: 16, weight: .semibold)); Text("Download") }
+                HStack(spacing: 8) { Image(systemName: "arrow.down.to.line").font(.system(size: 16, weight: .semibold)); Text("Download") }
                     .font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.onCoral)
-                    .frame(maxWidth: .infinity).frame(height: 52)
+                    .frame(maxWidth: .infinity).frame(height: 50)
                     .background(Capsule().fill(accent.coral))
             }
             .buttonStyle(PressStyle())
@@ -95,9 +95,14 @@ struct DownloadSheet: View {
             .accessibilityLabel("Download \(album.name)")
             .accessibilityIdentifier("download-confirm")
         }
-        .padding(.horizontal, 16).padding(.top, 28).padding(.bottom, 8)
-        .presentationDetents([.height(DownloadFormat.hasLossless(tracks) ? 340 : 270)])
-        .presentationDragIndicator(.visible)
+        .padding(.horizontal, 16).padding(.top, 28).padding(.bottom, 16)
+        // R21DownloadQuality: a dark card floating 8pt from the screen's edges.
+        // One surface in each mode: the dark card on dark, the light page surface on light (no dark slab).
+        .background(RoundedRectangle(cornerRadius: 32, style: .continuous).fill(SheetColor.card))
+        .padding(8)
+        .presentationDetents([.height(DownloadFormat.hasLossless(tracks) ? 352 : 280)])
+        .presentationBackground(.clear)
+        .presentationDragIndicator(.hidden)
     }
 
     private func option(_ value: String, title: String, detail: String?, size: String) -> some View {
@@ -112,9 +117,9 @@ struct DownloadSheet: View {
                 Text(size).font(.system(size: 17)).monospacedDigit()
             }
             .foregroundStyle(Theme.fg)
-            .padding(.horizontal, 16).frame(height: detail == nil ? 52 : 64)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.fg.opacity(0.06)))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(on ? accent.coral : Theme.fg.opacity(0.1), lineWidth: on ? 2 : 1))
+            .padding(.horizontal, 16).frame(height: detail == nil ? 50 : 70)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.fg.opacity(on ? 0.12 : 0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(on ? accent.coral : Theme.fg.opacity(0.1), lineWidth: on ? 2 : 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
@@ -142,7 +147,7 @@ struct DownloadCircle: View {
             ZStack {
                 if let p, p.complete {
                     Circle().fill(accent.pageCoral)
-                    Image(systemName: "arrow.down").font(.system(size: 17, weight: .semibold)).foregroundStyle(light ? .white : Theme.onCoral)
+                    Image(systemName: "arrow.down.to.line").font(.system(size: 17, weight: .semibold)).foregroundStyle(light ? .white : Theme.onCoral)
                 } else if let p {
                     Circle().fill(PagePill.fill(light))
                     Circle().stroke(Theme.fg.opacity(0.18), lineWidth: 2.5).padding(9)
@@ -152,7 +157,7 @@ struct DownloadCircle: View {
                 } else {
                     Circle().fill(PagePill.fill(light))
                     Circle().strokeBorder(PagePill.sheen(light), lineWidth: 1)
-                    Image(systemName: "arrow.down").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg)
+                    Image(systemName: "arrow.down.to.line").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg)
                 }
             }
             .frame(width: 44, height: 44)
@@ -183,7 +188,7 @@ struct TrackDownloadMark: View {
     var body: some View {
         if let item, let e = item.entries.first(where: { $0.track.id == trackId }) {
             if app.downloads.isOnDisk(e) {
-                Image(systemName: "arrow.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(accent.secondary)
+                Image(systemName: "arrow.down.to.line").font(.system(size: 12, weight: .semibold)).foregroundStyle(accent.secondary)
                     .accessibilityLabel("Downloaded")
             } else if app.downloads.written[trackId] != nil {
                 Spinner(diameter: 12, line: 1.8).accessibilityLabel("Downloading")
@@ -195,6 +200,7 @@ struct TrackDownloadMark: View {
 /// R21Downloads / R21RemoveAll / R29DownloadsLight: storage, what's downloading, what's on the phone, and the
 /// download settings.
 struct DownloadsPage: View {
+    @Environment(\.colorScheme) private var scheme
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     @State private var confirmAll = false
@@ -230,7 +236,7 @@ struct DownloadsPage: View {
                     HStack {
                         Text("New downloads").font(.system(size: 17)).foregroundStyle(Theme.fg)
                         Spacer()
-                        Text(app.downloadQuality == .ask ? "Ask" : app.downloadQuality.rawValue).font(.system(size: 17)).foregroundStyle(accent.secondary)
+                        Text(app.downloadQuality == .ask ? "Ask" : app.downloadQuality.rawValue).font(.system(size: 17)).foregroundStyle(SettingsColor.value)
                         Chevron()
                     }
                     .padding(.leading, 16).padding(.trailing, 14).frame(height: 52).contentShape(Rectangle())
@@ -262,25 +268,26 @@ struct DownloadsPage: View {
         let total = (try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeTotalCapacityKey]).volumeTotalCapacity).flatMap { $0 }.map(Int64.init) ?? (coral + free)
         let other = max(0, total - coral - free)
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(byteSize(coral)).font(.system(size: 28, weight: .bold)).monospacedDigit()
                 Text("on this iPhone").font(.system(size: 15)).foregroundStyle(accent.secondary)
             }
             GeometryReader { g in
                 let w = g.size.width
-                HStack(spacing: 0) {
-                    accent.coral.frame(width: max(4, w * CGFloat(coral) / CGFloat(max(1, total))))
-                    Theme.fg.opacity(0.55).frame(width: w * CGFloat(other) / CGFloat(max(1, total)))
+                HStack(spacing: 2) {
+                    // Nothing downloaded: no Coral segment at all.
+                    if coral > 0 { accent.coral.frame(width: max(4, w * CGFloat(coral) / CGFloat(max(1, total)))) }
+                    StorageColor.other.frame(width: w * CGFloat(other) / CGFloat(max(1, total)))
                     Spacer(minLength: 0)
                 }
-                .background(Theme.fg.opacity(0.14))
+                .background(StorageColor.free)
                 .clipShape(Capsule())
             }
-            .frame(height: 8).padding(.top, 12)
-            HStack(spacing: 14) {
+            .frame(height: 12).padding(.top, 12)
+            HStack(spacing: 16) {
                 legend(accent.coral, "Coral \(byteSize(coral))")
-                legend(Theme.fg.opacity(0.55), "Other \(byteSize(other))")
-                legend(Theme.fg.opacity(0.14), "Free \(byteSize(free))")
+                legend(StorageColor.other, "Other \(byteSize(other))")
+                legend(StorageColor.free, "Free \(byteSize(free))")
             }
             .padding(.top, 10)
         }
@@ -292,12 +299,12 @@ struct DownloadsPage: View {
     }
 
     private func legend(_ c: Color, _ s: String) -> some View {
-        HStack(spacing: 5) { Circle().fill(c).frame(width: 7, height: 7); Text(s) }
-            .font(.system(size: 12)).foregroundStyle(accent.secondary).monospacedDigit()
+        HStack(spacing: 6) { Circle().fill(c).frame(width: 10, height: 10); Text(s) }
+            .font(.system(size: 13)).foregroundStyle(accent.secondary).monospacedDigit()
     }
 
     private func art(_ i: Downloads.Item) -> some View {
-        Cover(url: app.api?.url(i.artwork?.small ?? i.artwork?.medium), radius: 6).frame(width: 44, height: 44)
+        Cover(url: app.api?.url(i.artwork?.small ?? i.artwork?.medium), radius: 8).frame(width: 48, height: 48)
     }
 
     @ViewBuilder private func downloadingRow(_ i: Downloads.Item, last: Bool) -> some View {
@@ -317,13 +324,28 @@ struct DownloadsPage: View {
                         .accessibilityLabel("Retry \(i.title)")
                 } else {
                     Button { d.remove(i) } label: {
-                        Image(systemName: active ? "stop.circle" : "xmark").font(.system(size: active ? 26 : 15, weight: .medium))
-                            .foregroundStyle(active ? accent.coral : accent.secondary).frame(width: 44, height: 44)
+                        if active {
+                            // A 44pt glass circle with the progress ring and a stop square.
+                            // R21Downloads: a 44pt glass circle, a 3pt ring 1.5pt in, and a 5.5pt stop square.
+                            ZStack {
+                                Circle().fill(PagePill.glass(scheme == .light))
+                                Circle().strokeBorder(PagePill.glassEdge(scheme == .light), lineWidth: 1)
+                                Circle().stroke(StorageColor.ringTrack, lineWidth: 3).padding(3)
+                                Circle().trim(from: 0, to: p.fraction).stroke(accent.coral, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                    .rotationEffect(.degrees(-90)).padding(3)
+                                RoundedRectangle(cornerRadius: 1.1).fill(Theme.fg).frame(width: 5.5, height: 5.5)
+                            }
+                            .frame(width: 44, height: 44)
+                        } else {
+                            Image(systemName: "xmark").font(.system(size: 20, weight: .regular))
+                                .foregroundStyle(SettingsColor.value).frame(width: 44, height: 44)
+                        }
                     }
                     .accessibilityLabel(active ? "Downloading \(i.title), \(Int(p.fraction * 100)) percent. Stop" : "Cancel \(i.title)")
                 }
             }
-            .padding(.vertical, 10)
+            .padding(.top, active ? 12 : 0).padding(.trailing, 12)
+            .frame(minHeight: active ? nil : 64)
             if active {
                 HStack {
                     Text("\(p.done) / \(p.total) downloaded\(d.speed > 0 ? " • \(byteSize(Int64(d.speed)))/s" : "")")
@@ -331,11 +353,13 @@ struct DownloadsPage: View {
                     if d.speed > 0, p.bytesTotal > p.bytesDone { Text(timeLeft(Double(p.bytesTotal - p.bytesDone) / d.speed)) }
                 }
                 .font(.system(size: 13)).monospacedDigit().foregroundStyle(accent.secondary)
-                ScanBar(fraction: p.fraction, height: 4).padding(.top, 8).padding(.bottom, 12)
+                .padding(.trailing, 16).padding(.top, 4)
+                ScanBar(fraction: p.fraction, height: 4).padding(.top, 6).padding(.bottom, 14).padding(.trailing, 16)
             }
         }
-        .padding(.leading, 16).padding(.trailing, 8)
-        .overlay(alignment: .bottom) { if !last { SettingsColor.line.frame(height: 0.5) } }
+        .padding(.leading, 16)
+        // The line starts at the text, as in the list below.
+        .overlay(alignment: .bottom) { if !last { SettingsColor.line.frame(height: 0.5).padding(.leading, 76) } }
     }
 
     private func status(_ i: Downloads.Item, _ p: Downloads.Progress, active: Bool) -> String {
@@ -356,11 +380,11 @@ struct DownloadsPage: View {
                 Text("\(i.kind) · \(plural(i.entries.count, "track"))").font(.system(size: 15)).foregroundStyle(accent.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
-            Text(byteSize(app.downloads.size(i))).font(.system(size: 15)).monospacedDigit().foregroundStyle(accent.secondary)
+            Text(byteSize(app.downloads.size(i))).font(.system(size: 15)).monospacedDigit().foregroundStyle(SettingsColor.value)
         }
         .padding(.leading, 16).padding(.trailing, 16).frame(height: 64)
         .background(SettingsColor.cardOpaque)
-        .overlay(alignment: .bottom) { if !last { SettingsColor.line.frame(height: 0.5).padding(.leading, 72) } }
+        .overlay(alignment: .bottom) { if !last { SettingsColor.line.frame(height: 0.5).padding(.leading, 76) } }
         .accessibilityElement(children: .combine)
     }
 
@@ -369,4 +393,18 @@ struct DownloadsPage: View {
         if s < 3600 { return "\(Int((s / 60).rounded())) min left" }
         return String(format: "%.0f h left", s / 3600)
     }
+}
+
+/// R21Downloads' storage bar: Other is white .42 on dark, ink .42 on light.
+enum StorageColor {
+    /// Free space: white .12 on dark, ink .084 on light.
+    static let free = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.084) : .white.withAlphaComponent(0.12) })
+    /// The stop button's ring track: white .18 on dark, ink .126 on light.
+    static let ringTrack = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.126) : .white.withAlphaComponent(0.18) })
+    static let other = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.42) : .white.withAlphaComponent(0.42) })
+}
+
+/// The quality sheet's card: #1A1F26 on dark (R21DownloadQuality); the light ground on light.
+enum SheetColor {
+    static let card = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0xECF1F6) : UIColor(hex: 0x1A1F26) })
 }

@@ -74,32 +74,33 @@ private struct BottomActionSheet: View {
             if shown {
                 VStack(spacing: 8) {
                     VStack(spacing: 0) {
-                        Text(message).font(.system(size: 15)).lineSpacing(5).multilineTextAlignment(.center)
-                            .foregroundStyle(Color(UIColor(hex: 0xC9D0D8)))
+                        Text(message).font(.system(size: 15)).lineSpacing(2).multilineTextAlignment(.center)
+                            .foregroundStyle(SheetInk.message)
                             .padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: .infinity)
-                            .overlay(alignment: .bottom) { Color.white.opacity(0.16).frame(height: 0.5) }
+                            .overlay(alignment: .bottom) { SheetInk.hairline.frame(height: 0.5) }
                         Button { dismiss(); perform() } label: {
-                            Text(action).font(.system(size: 20)).foregroundStyle(Color(UIColor(hex: 0xFF8A80)))
+                            Text(action).font(.system(size: 20)).foregroundStyle(SheetInk.destructive)
                                 .frame(maxWidth: .infinity).frame(height: 56).contentShape(Rectangle())
                         }
                         .buttonStyle(RowStyle())
                     }
                     .background(.ultraThinMaterial)
-                    .background(Color(UIColor(hex: 0x262C34)).opacity(0.9))
+                    .background(SheetInk.card)
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                     Button { dismiss() } label: {
-                        Text("Cancel").font(.system(size: 20, weight: .semibold)).foregroundStyle(Color(UIColor(hex: 0xEEF2F6)))
+                        Text("Cancel").font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.fg)
                             .frame(maxWidth: .infinity).frame(height: 56)
-                            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(UIColor(hex: 0x30363E)).opacity(0.95)))
+                            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(SheetInk.cancel))
                     }
                     .buttonStyle(PressStyle())
                 }
                 .padding(.horizontal, 8).padding(.bottom, 8)
+                // 8pt from the screen's bottom edge, under the home indicator like the system sheet.
+                .ignoresSafeArea(edges: .bottom)
                 .transition(.move(edge: .bottom))
             }
         }
         .presentationBackground(.clear)
-        .environment(\.colorScheme, .dark)
         .onAppear { withAnimation(Theme.ease) { shown = true } }
     }
 
@@ -113,4 +114,15 @@ private struct BottomActionSheet: View {
 func joinedList(_ names: [String]) -> String {
     guard names.count > 1 else { return names.first ?? "" }
     return names.dropLast().joined(separator: ", ") + " and " + names.last!
+}
+
+/// The action sheet's colours: R20SessionsSignOutAll / R21RemoveAll on dark; their light-mode counterparts follow
+/// the system action sheet (a near-white card, ink text, a darker red).
+private enum SheetInk {
+    static func dyn(_ light: UIColor, _ dark: UIColor) -> Color { Color(UIColor { $0.userInterfaceStyle == .light ? light : dark }) }
+    static let card = dyn(UIColor(hex: 0xF4F6F8, alpha: 0.92), UIColor(hex: 0x262C34, alpha: 0.9))
+    static let cancel = dyn(UIColor(hex: 0xFFFFFF, alpha: 0.96), UIColor(hex: 0x30363E, alpha: 0.95))
+    static let message = dyn(UIColor(hex: 0x4F5A67), UIColor(hex: 0xC9D0D8))
+    static let destructive = dyn(UIColor(hex: 0xC4343F), UIColor(hex: 0xFF8A80))
+    static let hairline = dyn(UIColor(hex: 0x111821, alpha: 0.12), .white.withAlphaComponent(0.16))
 }

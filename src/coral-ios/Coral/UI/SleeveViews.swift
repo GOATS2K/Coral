@@ -78,7 +78,7 @@ struct PlaylistView: View {
         Sleeve {
             Mosaic(artworks: tracks.map { app.artwork($0.album.id) })
         } panel: {
-            SleeveHead(title: playlist?.name ?? "Favourites", by: "Playlist",
+            SleeveHead(title: "Favourites", by: "Playlist",
                        meta: "\(plural(tracks.count, "track")) · \(longDuration(tracks.reduce(0) { $0 + Int($1.durationInSeconds) }))",
                        shuffle: { start(tracks, shuffled: true) }, play: { start(tracks) })
             VStack(spacing: 0) {
@@ -103,7 +103,6 @@ struct PlaylistView: View {
     private func start(_ tracks: [Track], at i: Int = 0, shuffled: Bool = false) {
         guard !tracks.isEmpty else { return }
         player.shuffle = shuffled
-        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: playlist?.name ?? "Favourites")
-        app.nowPlayingOpen = true
+        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: "Favourites")
     }
 }

@@ -5,6 +5,14 @@ import XCTest
 private extension String { func repeated(_ n: Int) -> String { String(repeating: self, count: n) } }
 
 final class CoralUITests: XCTestCase {
+    /// Play no longer opens Now playing (R17AlbumPlaying); tap the mini player.
+    func openNowPlaying() {
+        let mini = app.buttons["Open now playing"].firstMatch
+        XCTAssertTrue(mini.waitForExistence(timeout: 10), "no mini player after Play")
+        mini.tap()
+        XCTAssertTrue(app.buttons["np-play"].waitForExistence(timeout: 10))
+    }
+
     let env = ProcessInfo.processInfo.environment
     var app: XCUIApplication!
     var shots: URL?
@@ -96,7 +104,8 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(album.waitForExistence(timeout: 10))
         album.tap(); sleep(3)
         app.buttons["Play \(albumName)"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["np-play"].waitForExistence(timeout: 10))
+        // R17AlbumPlaying: Play keeps the album page; the mini player opens Now playing.
+        openNowPlaying()
         sleep(4)
         let third = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "3, ")).firstMatch
         XCTAssertTrue(third.waitForExistence(timeout: 5))
@@ -113,6 +122,159 @@ final class CoralUITests: XCTestCase {
     }
 
     /// R56: the last track of an album hands over to More like this; the playing recommendation is highlighted.
+    /// R24: offline (forced with -uitest-offline; the API still answers, so pages load). The pill and its info,
+    /// and a tap on a track that isn't downloaded explains instead of failing.
+    func testOffline() {
+        signIn()
+        app.terminate()
+        app.launchArguments = ["-uitest-offline"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 20))
+        app.buttons["Playlists"].firstMatch.tap(); sleep(2)
+        XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 10), "no Offline pill")
+        shot("off-hub")
+        // Every hub page has its own pill; tap the one on screen.
+        guard let pill = app.buttons.matching(identifier: "Offline").allElementsBoundByIndex.first(where: \.isHittable) else { return XCTFail("no visible Offline pill") }
+        pill.tap(); sleep(1)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Can’t reach'")).firstMatch.waitForExistence(timeout: 5), "no offline info")
+        shot("off-info")
+        XCTAssertTrue(app.staticTexts["Your playlists"].exists, "opening the info left the Playlists page")
+        app.buttons["Try again"].firstMatch.tap(); sleep(2)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap(); sleep(1)  // the dimmed page closes it
+        XCTAssertFalse(app.buttons["Try again"].exists, "the info didn't close")
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        app.buttons["Search"].firstMatch.tap()
+        let search = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap(); search.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        shot("off-album")
+        let third = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "3, ")).firstMatch
+        XCTAssertTrue(third.waitForExistence(timeout: 5))
+        third.tap(); sleep(1)
+        shot("off-tap")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'isn’t downloaded'")).firstMatch.waitForExistence(timeout: 3), "no not-downloaded notice")
+        XCTAssertFalse(app.buttons["Open now playing"].exists, "something played while offline")
+    }
+
+    /// R19/R26: make a playlist, add a track from an album's track menu, open it, remove the track, delete it.
+    func testPlaylistFlow() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        let name = "UI test \(Int(Date().timeIntervalSince1970) % 100000)"
+        app.buttons["Playlists"].firstMatch.tap(); sleep(2)
+        shot("pl-tab")
+        app.buttons["New playlist"].firstMatch.tap()
+        let field = app.textFields["Playlist name"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText(name)
+        shot("pl-new")
+        app.buttons["Create"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Add music"].firstMatch.waitForExistence(timeout: 10), "the new playlist didn't open")
+        shot("pl-empty")
+
+        // Add a track from an album's track menu.
+        app.buttons["Search"].firstMatch.tap()
+        let search = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap(); search.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '")).firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        let trackTitle = String(more.label.dropFirst("More options for ".count))
+        more.tap()
+        app.buttons["Add to playlist"].firstMatch.tap()
+        let target = app.buttons["Add to \(name)"].firstMatch
+        XCTAssertTrue(target.waitForExistence(timeout: 10), "the new playlist isn't in Add to playlist")
+        shot("pl-addto")
+        target.tap(); sleep(2)
+
+        // It's in the playlist.
+        app.buttons["Playlists"].firstMatch.tap(); sleep(1)
+        app.buttons["Playlists"].firstMatch.tap(); sleep(2)
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ", ")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertTrue(row.label.contains("1 track"), "the playlist row says \(row.label)")
+        row.tap(); sleep(3)
+        shot("pl-page")
+        let entry = app.buttons["More options for \(trackTitle)"].firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 10), "the track isn't on the playlist page")
+        entry.tap()
+        app.buttons["Remove from this playlist"].firstMatch.tap(); sleep(2)
+        XCTAssertTrue(app.buttons["Add music"].firstMatch.waitForExistence(timeout: 10), "removing the only track didn't empty the playlist")
+        shot("pl-removed")
+
+        // Delete it.
+        app.buttons["More options"].firstMatch.tap()
+        app.buttons["Delete playlist"].firstMatch.tap(); sleep(1)
+        shot("pl-delete-sheet")
+        app.buttons["Delete playlist"].firstMatch.tap(); sleep(3)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ", ")).firstMatch.exists, "the playlist is still listed")
+        shot("pl-deleted")
+    }
+
+    /// QA batch 3, BUG 9: a favourite set on Now playing shows in the album page's track menu at once.
+    func testFavouriteIsShared() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        app.buttons["Search"].firstMatch.tap()
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        app.buttons["Play \(albumName)"].firstMatch.tap()
+        openNowPlaying()
+        let title = app.staticTexts["np-title"].firstMatch.label
+        let heart = app.buttons.matching(NSPredicate(format: "label == 'Add to favourites' OR label == 'Remove from favourites'")).firstMatch
+        XCTAssertTrue(heart.waitForExistence(timeout: 5))
+        let wasOn = heart.label == "Remove from favourites"
+        heart.tap(); sleep(2)
+        app.buttons["Close player"].firstMatch.tap(); sleep(2)
+        app.buttons["More options for \(title)"].firstMatch.tap(); sleep(1)
+        shot("fav-menu")
+        let expected = wasOn ? "Add to favourites" : "Remove from favourites"
+        XCTAssertTrue(app.buttons[expected].firstMatch.waitForExistence(timeout: 3), "the album's track menu didn't pick up the change")
+        // Play next and the other R34 items are there.
+        XCTAssertTrue(app.buttons["Play next"].firstMatch.exists, "no Play next in the track menu")
+        // Put it back.
+        app.buttons[expected].firstMatch.tap(); sleep(2)
+    }
+
+    /// QA batch 2: Shuffle plays every track once in one random order, then autoplay carries on (R56).
+    func testShuffleThenAutoplay() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        app.buttons["Search"].firstMatch.tap()
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        app.buttons["Shuffle \(albumName)"].firstMatch.tap()
+        openNowPlaying()
+        sleep(3)
+        var heard: [String] = []
+        for step in 0..<5 {
+            let title = app.staticTexts["np-title"].firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 5))
+            heard.append(title.label)
+            shot("sh-\(step)")
+            app.buttons["np-next"].tap(); sleep(4)
+        }
+        print("SHUFFLE-ORDER \(heard)")
+        XCTAssertEqual(Set(heard).count, 5, "shuffle repeated a track: \(heard)")
+        app.swipeUp(); sleep(1); shot("sh-after")
+        let rec = app.buttons.matching(NSPredicate(format: "selected == true AND NOT (label MATCHES %@)", "^[0-9]+, .*")).firstMatch
+        XCTAssertTrue(rec.waitForExistence(timeout: 5), "autoplay didn't continue after the shuffled queue")
+    }
+
     func testAutoplay() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
@@ -128,7 +290,7 @@ final class CoralUITests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", last)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
-        if !app.buttons["Close player"].waitForExistence(timeout: 5) { app.buttons["Open player"].firstMatch.tap() }
+        openNowPlaying()
         XCTAssertTrue(app.buttons["Autoplay"].firstMatch.waitForExistence(timeout: 10))
         sleep(4); shot("ap-last")
         app.buttons["np-next"].tap(); sleep(5)

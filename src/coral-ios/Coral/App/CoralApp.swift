@@ -61,6 +61,11 @@ struct RootView: View {
                 }
             }
         }
+        .overlay(alignment: .top) { ToastView().animation(Theme.ease, value: app.toast) }
+        .overlay { OfflineInfo() }
+        .modifier(StatusBarScheme(scheme: app.heroStatusBar && !app.nowPlayingOpen && !app.searchOpen ? .dark : nil))
+        .animation(Theme.ease, value: app.offline)
+        .animation(Theme.ease, value: app.backOnline)
         .foregroundStyle(Theme.fg)
         .preferredColorScheme(app.theme == .system ? nil : app.theme == .light ? .light : .dark)
         .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.55), value: app.nowPlayingOpen)
@@ -71,6 +76,8 @@ struct RootView: View {
             // A sheet keeps the scheme it was presented with; Appearance changes it while open.
             SettingsSheet().preferredColorScheme(app.theme == .system ? nil : app.theme == .light ? .light : .dark)
         }
+        .sheet(item: $app.newPlaylist) { r in NewPlaylistSheet(seed: r.seed) }
+        .sheet(item: $app.addToPlaylist) { t in AddToPlaylistSheet(track: t) }
         // The hub and Now playing are lit by what's playing; album and artist pages light themselves.
         .onChange(of: lightSource) { _, _ in relight() }
         // Closing Now playing over a library page: the page's own cover lights it again.
@@ -101,6 +108,7 @@ struct RootView: View {
                         case .artist(let id, let name): ArtistView(id: id, name: name)
                         case .discography(let id, let name, let filter): DiscographyView(id: id, name: name, filter: filter)
                         case .playlist: PlaylistView()
+                        case .userPlaylist(let id): UserPlaylistView(id: id)
                         }
                     }
                     .containerBackground(.clear, for: .navigation)

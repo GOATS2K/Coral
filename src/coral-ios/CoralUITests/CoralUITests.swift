@@ -293,6 +293,22 @@ final class CoralUITests: XCTestCase {
         shot("r72-search")
     }
 
+    /// Round 73: the genre most tracks share leads the album's details line.
+    func testRound73() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        let field = app.textFields["Artists, albums, tracks"]
+        for _ in 0..<3 where !field.exists { app.buttons["Search"].firstMatch.tap(); _ = field.waitForExistence(timeout: 3) }
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        let meta = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' tracks · '")).firstMatch
+        XCTAssertTrue(meta.waitForExistence(timeout: 5), "no details line")
+        print("R73-PROBE \(meta.label)")
+        shot("r73-album")
+    }
+
     /// Round 64: no Edit on the Playlists tab; swipe a playlist left for Delete (asks first). The queue scrolled
     /// shows the compact bar with an inline "Queue".
     func testRound64() {

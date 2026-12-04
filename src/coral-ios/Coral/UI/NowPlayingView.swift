@@ -305,7 +305,7 @@ struct NowPlayingView: View {
             Spacer()
             if let detail { Text(detail).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1) }
             if let seeAll {
-                Button(action: seeAll) { Text("See all").font(.system(size: 15)).foregroundStyle(accent.coral) }
+                Button(action: seeAll) { Text("See all").font(.system(size: 15)).foregroundStyle(accent.lit) }
                     .buttonStyle(.plain).accessibilityLabel("See all of the queue")
             }
         }

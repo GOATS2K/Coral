@@ -263,9 +263,22 @@ final class CoralUITests: XCTestCase {
         let entry = app.buttons["More options for \(trackTitle)"].firstMatch
         XCTAssertTrue(entry.waitForExistence(timeout: 10), "the track isn't on the playlist page")
         entry.tap()
-        app.buttons["Remove from this playlist"].firstMatch.tap(); sleep(2)
+        app.buttons["Remove from playlist"].firstMatch.tap(); sleep(2)
         XCTAssertTrue(app.buttons["Add music"].firstMatch.waitForExistence(timeout: 10), "removing the only track didn't empty the playlist")
         shot("pl-removed")
+
+        // R59AddMusic: search in the sheet, +, Done.
+        app.buttons["Add music"].firstMatch.tap(); sleep(1)
+        let find = app.textFields.firstMatch
+        XCTAssertTrue(find.waitForExistence(timeout: 5))
+        find.typeText(albumName); sleep(3)
+        let plus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add '")).firstMatch
+        XCTAssertTrue(plus.waitForExistence(timeout: 10), "no results in Add music")
+        plus.tap(); sleep(1)
+        shot("pl-addmusic")
+        app.buttons["Done"].firstMatch.tap(); sleep(3)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '")).firstMatch.waitForExistence(timeout: 10), "Add music didn't add the track")
+        shot("pl-added")
 
         // Delete it.
         app.buttons["More options"].firstMatch.tap()

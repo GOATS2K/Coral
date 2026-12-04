@@ -68,7 +68,7 @@ private struct BottomActionSheet: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Color(UIColor(hex: 0x040609)).opacity(shown ? 0.55 : 0).ignoresSafeArea()
+            SheetInk.dim.opacity(shown ? 1 : 0).ignoresSafeArea()
                 .onTapGesture { dismiss() }
                 .accessibilityHidden(true)
             if shown {
@@ -120,9 +120,12 @@ func joinedList(_ names: [String]) -> String {
 /// the system action sheet (a near-white card, ink text, a darker red).
 private enum SheetInk {
     static func dyn(_ light: UIColor, _ dark: UIColor) -> Color { Color(UIColor { $0.userInterfaceStyle == .light ? light : dark }) }
-    static let card = dyn(UIColor(hex: 0xF4F6F8, alpha: 0.92), UIColor(hex: 0x262C34, alpha: 0.9))
-    static let cancel = dyn(UIColor(hex: 0xFFFFFF, alpha: 0.96), UIColor(hex: 0x30363E, alpha: 0.95))
+    // R59RemoveAllLight / R59DeletePlaylistLight: #FAFBFC at 92% and 95%, #4F5A67, the action in #7C403C.
+    static let card = dyn(UIColor(hex: 0xFAFBFC, alpha: 0.92), UIColor(hex: 0x262C34, alpha: 0.9))
+    static let cancel = dyn(UIColor(hex: 0xFAFBFC, alpha: 0.95), UIColor(hex: 0x30363E, alpha: 0.95))
     static let message = dyn(UIColor(hex: 0x4F5A67), UIColor(hex: 0xC9D0D8))
-    static let destructive = dyn(UIColor(hex: 0xC4343F), UIColor(hex: 0xFF8A80))
+    static let destructive = dyn(UIColor(hex: 0x7C403C), UIColor(hex: 0xFF8A80))
+    /// The page behind: #040609 at 55% on dark, #111821 at 25% on light.
+    static let dim = dyn(UIColor(hex: 0x111821, alpha: 0.25), UIColor(hex: 0x040609, alpha: 0.55))
     static let hairline = dyn(UIColor(hex: 0x111821, alpha: 0.12), .white.withAlphaComponent(0.16))
 }

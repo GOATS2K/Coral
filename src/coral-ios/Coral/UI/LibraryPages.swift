@@ -287,6 +287,7 @@ struct ArtistView: View {
     @State private var scrolled = false
     @State private var reload = 0
     @State private var mostPlayedShown = 5
+    @State private var downloadSheet = false
 
     var body: some View {
         let releases = detail?.releases ?? app.artists.first { $0.id == id }?.albums ?? []
@@ -309,8 +310,8 @@ struct ArtistView: View {
                             Spacer(minLength: 8)
                             // R33Artist: the album page's download circle, for everything by the artist.
                             DownloadCircle(name: name, item: app.downloads.item(.artist, id)) {
-                                app.downloads.download(artist: id, name: name, artwork: releases.first?.artworks,
-                                                       quality: app.downloadQuality.query ?? "original")
+                                // As on the album page: ask for the quality (R21DownloadQuality) unless Settings set one.
+                                if let q = app.downloadQuality.query { downloadArtist(q) } else { downloadSheet = true }
                             }
                         }
                         .padding(.top, 17)
@@ -360,6 +361,9 @@ struct ArtistView: View {
         }
         .overlay(alignment: .bottom) { BottomScrim() }
         .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $downloadSheet) {
+            DownloadSheet(title: name, tracks: nil) { downloadArtist($0) }
+        }
         .onAppear { accent.lightPage(app.api?.url(Self.cover(releases)?.medium)) }
         .task(id: reload) {
             do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: id)).ok.body.json } } catch { self.error = error.localizedDescription }
@@ -384,6 +388,10 @@ struct ArtistView: View {
     }
 
     /// Plays everything the artist released, newest first; shuffle mixes all of it.
+    private func downloadArtist(_ quality: String) {
+        app.downloads.download(artist: id, name: name, artwork: ArtistView.cover(detail?.releases ?? []), quality: quality)
+    }
+
     private func play(_ releases: [Album], shuffled: Bool, enqueue: Bool = false) async {
         guard let api = app.api, !releases.isEmpty else { return }
         let ordered = ReleaseGroup.newest(releases)
@@ -901,8 +909,20 @@ struct FavouriteButton: View {
 
 /// R8 scrim over the top of full-bleed art: 170pt, rgba(8,10,14) at .66 / .46 / .18 / 0.
 struct ArtScrim: View {
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
+        if scheme == .light {
+            // R59AlbumLightOverArt: a soft scrim so the light status bar reads on any cover.
+            LinearGradient(stops: [.init(color: .black.opacity(0.42), location: 0), .init(color: .black.opacity(0.18), location: 0.5),
+                                   .init(color: .black.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 120).allowsHitTesting(false)
+        } else {
+            dark
+        }
+    }
+    private var dark: some View {
         let c = Color(red: 8 / 255, green: 10 / 255, blue: 14 / 255)
+        return
         LinearGradient(stops: [.init(color: c.opacity(0.66), location: 0), .init(color: c.opacity(0.46), location: 0.32),
                                .init(color: c.opacity(0.18), location: 0.66), .init(color: c.opacity(0), location: 1)],
                        startPoint: .top, endPoint: .bottom)

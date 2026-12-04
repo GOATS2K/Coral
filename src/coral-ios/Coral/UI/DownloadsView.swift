@@ -62,27 +62,41 @@ struct DownloadSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     @Environment(\.dismiss) private var dismiss
-    let album: Album
-    let tracks: [Track]
+    let title: String
+    /// The tracks, for sizes; nil when the server works them out (an artist).
+    let tracks: [Track]?
+    let start: (String) -> Void
     @State private var choice = "original"
+
+    init(album: Album, tracks: [Track]) {
+        title = album.name; self.tracks = tracks
+        start = { _ in }
+        self.album = album
+    }
+    init(title: String, tracks: [Track]?, start: @escaping (String) -> Void) {
+        self.title = title; self.tracks = tracks; self.start = start; album = nil
+    }
+    private let album: Album?
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(album.name).font(.system(size: 20, weight: .semibold)).lineLimit(1).padding(.horizontal, 20)
+            Text(title).font(.system(size: 20, weight: .semibold)).lineLimit(1).padding(.horizontal, 20)
                 .accessibilityAddTraits(.isHeader)
-            Text([plural(tracks.count, "track"), DownloadFormat.freeBytes.map { "\(byteSize($0)) free" }].compactMap { $0 }.joined(separator: " · "))
+            Text([tracks.map { plural($0.count, "track") }, DownloadFormat.freeBytes.map { "\(byteSize($0)) free" }].compactMap { $0 }.joined(separator: " · "))
                 .font(.system(size: 15)).foregroundStyle(accent.secondary).padding(.top, 4)
             VStack(spacing: 8) {
-                option("original", title: "Original quality", detail: DownloadFormat.line(tracks), size: byteSize(DownloadFormat.originalBytes(tracks)))
-                if DownloadFormat.hasLossless(tracks) {
-                    option("aac:320", title: "AAC 320 kbps", detail: nil, size: "About \(byteSize(DownloadFormat.aacBytes(tracks)))")
+                option("original", title: "Original quality", detail: tracks.flatMap(DownloadFormat.line), size: tracks.map { byteSize(DownloadFormat.originalBytes($0)) })
+                if showsAAC {
+                    // Lossy files stay as they are (never lossy to lossy): AAC only re-encodes the lossless ones.
+                    option("aac:320", title: "AAC 320 kbps", detail: tracks == nil ? "Lossless files only" : nil,
+                           size: tracks.map { "About \(byteSize(DownloadFormat.aacBytes($0)))" })
                 }
             }
-            .padding(.top, 18)
+            .padding(.top, 16)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Quality")
             Button {
-                app.downloads.download(album: album, tracks: tracks, quality: choice)
+                if let album, let tracks { app.downloads.download(album: album, tracks: tracks, quality: choice) } else { start(choice) }
                 dismiss()
             } label: {
                 HStack(spacing: 8) { Image(systemName: "arrow.down.to.line").font(.system(size: 16, weight: .semibold)); Text("Download") }
@@ -92,20 +106,19 @@ struct DownloadSheet: View {
             }
             .buttonStyle(PressStyle())
             .padding(.top, 16)
-            .accessibilityLabel("Download \(album.name)")
+            .accessibilityLabel("Download \(title)")
             .accessibilityIdentifier("download-confirm")
         }
-        .padding(.horizontal, 16).padding(.top, 28).padding(.bottom, 16)
-        // R21DownloadQuality: a dark card floating 8pt from the screen's edges.
-        // One surface in each mode: the dark card on dark, the light page surface on light (no dark slab).
-        .background(RoundedRectangle(cornerRadius: 32, style: .continuous).fill(SheetColor.card))
-        .padding(8)
-        .presentationDetents([.height(DownloadFormat.hasLossless(tracks) ? 352 : 280)])
-        .presentationBackground(.clear)
-        .presentationDragIndicator(.hidden)
+        .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 20)
+        // R21DownloadQuality: one card, which iOS floats 8pt from the screen's edges, with the grabber.
+        .presentationDetents([.height(showsAAC ? 352 : 280)])
+        .presentationBackground(SheetColor.card)
+        .presentationDragIndicator(.visible)
     }
 
-    private func option(_ value: String, title: String, detail: String?, size: String) -> some View {
+    private var showsAAC: Bool { tracks.map(DownloadFormat.hasLossless) ?? true }
+
+    private func option(_ value: String, title: String, detail: String?, size: String?) -> some View {
         let on = choice == value
         return Button { choice = value } label: {
             HStack(spacing: 12) {
@@ -114,7 +127,7 @@ struct DownloadSheet: View {
                     if let detail { Text(detail).font(.system(size: 15)).foregroundStyle(accent.secondary) }
                 }
                 Spacer(minLength: 8)
-                Text(size).font(.system(size: 17)).monospacedDigit()
+                if let size { Text(size).font(.system(size: 17)).monospacedDigit() }
             }
             .foregroundStyle(Theme.fg)
             .padding(.horizontal, 16).frame(height: detail == nil ? 50 : 70)

@@ -115,6 +115,10 @@ final class Accent {
         let c = colors
         return Color(UIColor { $0.userInterfaceStyle == .light ? c.accent(light: true) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.70) })
     }
+    /// A colour in the cover's hue (R38PlaylistEmpty's field: hsl(h 40% 30%) → hsl(h 30% 16%)).
+    func hsl(_ saturation: Double, _ lightness: Double) -> Color {
+        Color(UIColor(hue: colors.hue, saturation: saturation, lightness: lightness))
+    }
     var coralGlow: Color { let c = colors; return Color(UIColor { c.accentGlow(light: $0.userInterfaceStyle == .light) }) }
     /// The accent on the round 17 album, artist and discography pages: hsl(h 85% L).
     var pageCoral: Color { let c = colors; return Color(UIColor { c.accent(light: $0.userInterfaceStyle == .light, page: true) }) }

@@ -1,0 +1,569 @@
+diff --git a/src/coral-ios/Coral/UI/Components.swift b/src/coral-ios/Coral/UI/Components.swift
+index 4599298..8a68057 100644
+--- a/src/coral-ios/Coral/UI/Components.swift
++++ b/src/coral-ios/Coral/UI/Components.swift
+@@ -146,7 +146,7 @@ struct NumberedRow: View {
+                 .frame(width: 20, alignment: .trailing)
+                 VStack(alignment: .leading, spacing: 1) {
+                     Text(title).font(.system(size: 16, weight: playing ? .semibold : .regular))
+-                        .foregroundStyle(playing ? accent.coral : Theme.fg)
++                        .foregroundStyle(playing ? accent.lit : Theme.fg)
+                     if let subtitle { Text(subtitle).font(.system(size: 13)).foregroundStyle(Theme.dim) }
+                 }
+                 .frame(maxWidth: .infinity, alignment: .leading)
+diff --git a/src/coral-ios/Coral/UI/DownloadsView.swift b/src/coral-ios/Coral/UI/DownloadsView.swift
+index dad00ab..a9e1699 100644
+--- a/src/coral-ios/Coral/UI/DownloadsView.swift
++++ b/src/coral-ios/Coral/UI/DownloadsView.swift
+@@ -62,27 +62,41 @@ struct DownloadSheet: View {
+     @Environment(AppModel.self) private var app
+     @Environment(Accent.self) private var accent
+     @Environment(\.dismiss) private var dismiss
+-    let album: Album
+-    let tracks: [Track]
++    let title: String
++    /// The tracks, for sizes; nil when the server works them out (an artist).
++    let tracks: [Track]?
++    let start: (String) -> Void
+     @State private var choice = "original"
+ 
++    init(album: Album, tracks: [Track]) {
++        title = album.name; self.tracks = tracks
++        start = { _ in }
++        self.album = album
++    }
++    init(title: String, tracks: [Track]?, start: @escaping (String) -> Void) {
++        self.title = title; self.tracks = tracks; self.start = start; album = nil
++    }
++    private let album: Album?
++
+     var body: some View {
+         VStack(spacing: 0) {
+-            Text(album.name).font(.system(size: 20, weight: .semibold)).lineLimit(1).padding(.horizontal, 20)
++            Text(title).font(.system(size: 20, weight: .semibold)).lineLimit(1).padding(.horizontal, 20)
+                 .accessibilityAddTraits(.isHeader)
+-            Text([plural(tracks.count, "track"), DownloadFormat.freeBytes.map { "\(byteSize($0)) free" }].compactMap { $0 }.joined(separator: " · "))
++            Text([tracks.map { plural($0.count, "track") }, DownloadFormat.freeBytes.map { "\(byteSize($0)) free" }].compactMap { $0 }.joined(separator: " · "))
+                 .font(.system(size: 15)).foregroundStyle(accent.secondary).padding(.top, 4)
+             VStack(spacing: 8) {
+-                option("original", title: "Original quality", detail: DownloadFormat.line(tracks), size: byteSize(DownloadFormat.originalBytes(tracks)))
+-                if DownloadFormat.hasLossless(tracks) {
+-                    option("aac:320", title: "AAC 320 kbps", detail: nil, size: "About \(byteSize(DownloadFormat.aacBytes(tracks)))")
++                option("original", title: "Original quality", detail: tracks.flatMap(DownloadFormat.line), size: tracks.map { byteSize(DownloadFormat.originalBytes($0)) })
++                if showsAAC {
++                    // Lossy files stay as they are (never lossy to lossy): AAC only re-encodes the lossless ones.
++                    option("aac:320", title: "AAC 320 kbps", detail: tracks == nil ? "Lossless files only" : nil,
++                           size: tracks.map { "About \(byteSize(DownloadFormat.aacBytes($0)))" })
+                 }
+             }
+-            .padding(.top, 18)
++            .padding(.top, 16)
+             .accessibilityElement(children: .contain)
+             .accessibilityLabel("Quality")
+             Button {
+-                app.downloads.download(album: album, tracks: tracks, quality: choice)
++                if let album, let tracks { app.downloads.download(album: album, tracks: tracks, quality: choice) } else { start(choice) }
+                 dismiss()
+             } label: {
+                 HStack(spacing: 8) { Image(systemName: "arrow.down.to.line").font(.system(size: 16, weight: .semibold)); Text("Download") }
+@@ -92,20 +106,19 @@ struct DownloadSheet: View {
+             }
+             .buttonStyle(PressStyle())
+             .padding(.top, 16)
+-            .accessibilityLabel("Download \(album.name)")
++            .accessibilityLabel("Download \(title)")
+             .accessibilityIdentifier("download-confirm")
+         }
+-        .padding(.horizontal, 16).padding(.top, 28).padding(.bottom, 16)
+-        // R21DownloadQuality: a dark card floating 8pt from the screen's edges.
+-        // One surface in each mode: the dark card on dark, the light page surface on light (no dark slab).
+-        .background(RoundedRectangle(cornerRadius: 32, style: .continuous).fill(SheetColor.card))
+-        .padding(8)
+-        .presentationDetents([.height(DownloadFormat.hasLossless(tracks) ? 352 : 280)])
+-        .presentationBackground(.clear)
+-        .presentationDragIndicator(.hidden)
++        .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 20)
++        // R21DownloadQuality: one card, which iOS floats 8pt from the screen's edges, with the grabber.
++        .presentationDetents([.height(showsAAC ? 352 : 280)])
++        .presentationBackground(SheetColor.card)
++        .presentationDragIndicator(.visible)
+     }
+ 
+-    private func option(_ value: String, title: String, detail: String?, size: String) -> some View {
++    private var showsAAC: Bool { tracks.map(DownloadFormat.hasLossless) ?? true }
++
++    private func option(_ value: String, title: String, detail: String?, size: String?) -> some View {
+         let on = choice == value
+         return Button { choice = value } label: {
+             HStack(spacing: 12) {
+@@ -114,7 +127,7 @@ struct DownloadSheet: View {
+                     if let detail { Text(detail).font(.system(size: 15)).foregroundStyle(accent.secondary) }
+                 }
+                 Spacer(minLength: 8)
+-                Text(size).font(.system(size: 17)).monospacedDigit()
++                if let size { Text(size).font(.system(size: 17)).monospacedDigit() }
+             }
+             .foregroundStyle(Theme.fg)
+             .padding(.horizontal, 16).frame(height: detail == nil ? 50 : 70)
+diff --git a/src/coral-ios/Coral/UI/LibraryPages.swift b/src/coral-ios/Coral/UI/LibraryPages.swift
+index 04a2602..122b30d 100644
+--- a/src/coral-ios/Coral/UI/LibraryPages.swift
++++ b/src/coral-ios/Coral/UI/LibraryPages.swift
+@@ -287,6 +287,7 @@ struct ArtistView: View {
+     @State private var scrolled = false
+     @State private var reload = 0
+     @State private var mostPlayedShown = 5
++    @State private var downloadSheet = false
+ 
+     var body: some View {
+         let releases = detail?.releases ?? app.artists.first { $0.id == id }?.albums ?? []
+@@ -309,8 +310,8 @@ struct ArtistView: View {
+                             Spacer(minLength: 8)
+                             // R33Artist: the album page's download circle, for everything by the artist.
+                             DownloadCircle(name: name, item: app.downloads.item(.artist, id)) {
+-                                app.downloads.download(artist: id, name: name, artwork: releases.first?.artworks,
+-                                                       quality: app.downloadQuality.query ?? "original")
++                                // As on the album page: ask for the quality (R21DownloadQuality) unless Settings set one.
++                                if let q = app.downloadQuality.query { downloadArtist(q) } else { downloadSheet = true }
+                             }
+                         }
+                         .padding(.top, 17)
+@@ -360,6 +361,9 @@ struct ArtistView: View {
+         }
+         .overlay(alignment: .bottom) { BottomScrim() }
+         .toolbar(.hidden, for: .navigationBar)
++        .sheet(isPresented: $downloadSheet) {
++            DownloadSheet(title: name, tracks: nil) { downloadArtist($0) }
++        }
+         .onAppear { accent.lightPage(app.api?.url(Self.cover(releases)?.medium)) }
+         .task(id: reload) {
+             do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: id)).ok.body.json } } catch { self.error = error.localizedDescription }
+@@ -384,6 +388,10 @@ struct ArtistView: View {
+     }
+ 
+     /// Plays everything the artist released, newest first; shuffle mixes all of it.
++    private func downloadArtist(_ quality: String) {
++        app.downloads.download(artist: id, name: name, artwork: ArtistView.cover(detail?.releases ?? []), quality: quality)
++    }
++
+     private func play(_ releases: [Album], shuffled: Bool, enqueue: Bool = false) async {
+         guard let api = app.api, !releases.isEmpty else { return }
+         let ordered = ReleaseGroup.newest(releases)
+@@ -901,8 +909,20 @@ struct FavouriteButton: View {
+ 
+ /// R8 scrim over the top of full-bleed art: 170pt, rgba(8,10,14) at .66 / .46 / .18 / 0.
+ struct ArtScrim: View {
++    @Environment(\.colorScheme) private var scheme
+     var body: some View {
++        if scheme == .light {
++            // R59AlbumLightOverArt: a soft scrim so the light status bar reads on any cover.
++            LinearGradient(stops: [.init(color: .black.opacity(0.42), location: 0), .init(color: .black.opacity(0.18), location: 0.5),
++                                   .init(color: .black.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
++                .frame(height: 120).allowsHitTesting(false)
++        } else {
++            dark
++        }
++    }
++    private var dark: some View {
+         let c = Color(red: 8 / 255, green: 10 / 255, blue: 14 / 255)
++        return
+         LinearGradient(stops: [.init(color: c.opacity(0.66), location: 0), .init(color: c.opacity(0.46), location: 0.32),
+                                .init(color: c.opacity(0.18), location: 0.66), .init(color: c.opacity(0), location: 1)],
+                        startPoint: .top, endPoint: .bottom)
+diff --git a/src/coral-ios/Coral/UI/NavBar.swift b/src/coral-ios/Coral/UI/NavBar.swift
+index 7151904..1fdef8d 100644
+--- a/src/coral-ios/Coral/UI/NavBar.swift
++++ b/src/coral-ios/Coral/UI/NavBar.swift
+@@ -68,7 +68,7 @@ private struct BottomActionSheet: View {
+ 
+     var body: some View {
+         ZStack(alignment: .bottom) {
+-            Color(UIColor(hex: 0x040609)).opacity(shown ? 0.55 : 0).ignoresSafeArea()
++            SheetInk.dim.opacity(shown ? 1 : 0).ignoresSafeArea()
+                 .onTapGesture { dismiss() }
+                 .accessibilityHidden(true)
+             if shown {
+@@ -120,9 +120,12 @@ func joinedList(_ names: [String]) -> String {
+ /// the system action sheet (a near-white card, ink text, a darker red).
+ private enum SheetInk {
+     static func dyn(_ light: UIColor, _ dark: UIColor) -> Color { Color(UIColor { $0.userInterfaceStyle == .light ? light : dark }) }
+-    static let card = dyn(UIColor(hex: 0xF4F6F8, alpha: 0.92), UIColor(hex: 0x262C34, alpha: 0.9))
+-    static let cancel = dyn(UIColor(hex: 0xFFFFFF, alpha: 0.96), UIColor(hex: 0x30363E, alpha: 0.95))
++    // R59RemoveAllLight / R59DeletePlaylistLight: #FAFBFC at 92% and 95%, #4F5A67, the action in #7C403C.
++    static let card = dyn(UIColor(hex: 0xFAFBFC, alpha: 0.92), UIColor(hex: 0x262C34, alpha: 0.9))
++    static let cancel = dyn(UIColor(hex: 0xFAFBFC, alpha: 0.95), UIColor(hex: 0x30363E, alpha: 0.95))
+     static let message = dyn(UIColor(hex: 0x4F5A67), UIColor(hex: 0xC9D0D8))
+-    static let destructive = dyn(UIColor(hex: 0xC4343F), UIColor(hex: 0xFF8A80))
++    static let destructive = dyn(UIColor(hex: 0x7C403C), UIColor(hex: 0xFF8A80))
++    /// The page behind: #040609 at 55% on dark, #111821 at 25% on light.
++    static let dim = dyn(UIColor(hex: 0x111821, alpha: 0.25), UIColor(hex: 0x040609, alpha: 0.55))
+     static let hairline = dyn(UIColor(hex: 0x111821, alpha: 0.12), .white.withAlphaComponent(0.16))
+ }
+diff --git a/src/coral-ios/Coral/UI/NowPlayingView.swift b/src/coral-ios/Coral/UI/NowPlayingView.swift
+index 6a46445..9b541c7 100644
+--- a/src/coral-ios/Coral/UI/NowPlayingView.swift
++++ b/src/coral-ios/Coral/UI/NowPlayingView.swift
+@@ -305,7 +305,7 @@ struct NowPlayingView: View {
+             Spacer()
+             if let detail { Text(detail).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1) }
+             if let seeAll {
+-                Button(action: seeAll) { Text("See all").font(.system(size: 15)).foregroundStyle(accent.coral) }
++                Button(action: seeAll) { Text("See all").font(.system(size: 15)).foregroundStyle(accent.lit) }
+                     .buttonStyle(.plain).accessibilityLabel("See all of the queue")
+             }
+         }
+diff --git a/src/coral-ios/Coral/UI/PlaylistViews.swift b/src/coral-ios/Coral/UI/PlaylistViews.swift
+index 5d31d5c..5332ce2 100644
+--- a/src/coral-ios/Coral/UI/PlaylistViews.swift
++++ b/src/coral-ios/Coral/UI/PlaylistViews.swift
+@@ -60,7 +60,7 @@ struct PlaylistsPage: View {
+         .task { await store.load() }
+         .task { await app.library.loadTracks() }
+         .bottomActionSheet(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+-                           message: "“\(deleting?.name ?? "")” will be deleted. The tracks stay in your library.",
++                           message: "Deletes \(deleting?.name ?? "this playlist") on every device. The tracks stay in your library.",
+                            action: "Delete playlist") {
+             if let p = deleting { Task { await store.delete(p.id) } }
+         }
+@@ -158,15 +158,19 @@ struct PlaylistsControls: View {
+ /// A playlist's cover: the mosaic of its first four albums, or a note on an empty playlist.
+ struct PlaylistArt: View {
+     @Environment(\.colorScheme) private var scheme
++    @Environment(Accent.self) private var accent
+     let artworks: [Artwork]
+     var size: CGFloat? = nil
+     var radius: CGFloat = 0
+     var body: some View {
+         Group {
+             if artworks.isEmpty {
+-                Image(systemName: "music.note").font(.system(size: (size ?? 240) * 0.4, weight: .light)).foregroundStyle(Theme.dim)
++                // R38PlaylistEmpty: outlined notes in translucent white on a dark accent field.
++                Image("music-notes").resizable().renderingMode(.template).scaledToFit()
++                    .frame(width: (size ?? 240) * 0.25, height: (size ?? 240) * 0.25)
++                    .foregroundStyle(.white.opacity(0.5))
+                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+-                    .background(PagePill.fill(scheme == .light))
++                    .background(LinearGradient(colors: [accent.hsl(0.40, 0.30), accent.hsl(0.30, 0.16)], startPoint: .topLeading, endPoint: .bottomTrailing))
+             } else {
+                 Mosaic(artworks: artworks, size: (size ?? 240) < 100 ? .small : .medium)
+             }
+@@ -190,6 +194,7 @@ struct UserPlaylistView: View {
+     @State private var recs: [Track]?
+     @State private var added: Set<String> = []
+     @State private var deleting = false
++    @State private var addingMusic = false
+ 
+     var body: some View {
+         let p = app.playlists.details[id]
+@@ -233,10 +238,11 @@ struct UserPlaylistView: View {
+         }
+         .overlay(alignment: .bottom) { BottomScrim() }
+         .toolbar(.hidden, for: .navigationBar)
+-        .bottomActionSheet(isPresented: $deleting, message: "“\(p?.name ?? "")” will be deleted. The tracks stay in your library.",
++        .bottomActionSheet(isPresented: $deleting, message: "Deletes \(p?.name ?? "this playlist") on every device. The tracks stay in your library.",
+                            action: "Delete playlist") {
+             Task { await app.playlists.delete(id); if app.path.last == .userPlaylist(id) { app.path.removeLast() } }
+         }
++        .sheet(isPresented: $addingMusic) { AddMusicSheet(playlistId: id, name: p?.name ?? "playlist") }
+         .task {
+             let p = await app.playlists.open(id)
+             name = p?.name ?? ""
+@@ -254,10 +260,13 @@ struct UserPlaylistView: View {
+             }
+             .buttonStyle(PressStyle())
+         } else {
+-            Button { addMusic() } label: {
+-                if overArt { OverArtIcon(symbol: "plus") } else { Image(systemName: "plus").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44) }
++            // R38PlaylistEmpty has only ···: its Add music button is on the page.
++            if p?.tracks.isEmpty == false {
++                Button { addMusic() } label: {
++                    if overArt { OverArtIcon(symbol: "plus") } else { Image(systemName: "plus").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44) }
++                }
++                .buttonStyle(IconButtonStyle()).accessibilityLabel("Add music")
+             }
+-            .buttonStyle(IconButtonStyle()).accessibilityLabel("Add music")
+             Menu {
+                 Button { name = p?.name ?? ""; editing = true } label: { Label("Edit", systemImage: "pencil") }
+                 if let p, !p.tracks.isEmpty {
+@@ -437,7 +446,7 @@ struct UserPlaylistView: View {
+     }
+ 
+     /// Add music: search, where every track's ··· has Add to playlist.
+-    private func addMusic() { app.searchOpen = true }
++    private func addMusic() { addingMusic = true }
+ 
+     private func start(_ p: Playlist, at i: Int = 0, shuffled: Bool = false) {
+         let tracks = p.orderedTracks
+@@ -477,7 +486,7 @@ private struct PlaylistTrackRow: View {
+             .accessibilityAddTraits(playing ? .isSelected : [])
+             Menu {
+                 TrackMenuItems(track: t)
+-                Button(role: .destructive, action: remove) { Label("Remove from this playlist", systemImage: "minus.circle") }
++                Button(role: .destructive, action: remove) { Label("Remove from playlist", systemImage: "trash") }
+             } label: {
+                 Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(accent.secondary)
+                     .frame(width: 44, height: 44).contentShape(Rectangle())
+@@ -511,25 +520,38 @@ struct NewPlaylistSheet: View {
+             HStack {
+                 Button("Cancel") { dismiss() }.font(.system(size: 17)).foregroundStyle(Theme.fg)
+                 Spacer()
+-                Button("Create") { create() }.font(.system(size: 17, weight: .semibold)).foregroundStyle(ok ? accent.coral : Theme.dim).disabled(!ok)
++                Button("Create") { create() }.font(.system(size: 17, weight: .semibold)).foregroundStyle(ok ? SheetInk2.create : Theme.dim).disabled(!ok)
+             }
+             .overlay { Text("New playlist").font(.system(size: 17, weight: .semibold)).accessibilityAddTraits(.isHeader) }
+             .frame(height: 44).padding(.horizontal, 16).padding(.top, 12)
+             Group {
+-                if let seed { Cover(url: app.api?.url(app.artwork(seed.album.id)?.medium), radius: 12) } else { PlaylistArt(artworks: [], size: 128, radius: 12) }
++                if let seed {
++                    Cover(url: app.api?.url(app.artwork(seed.album.id)?.medium), radius: 16)
++                } else {
++                    // R58NewPlaylistBlank: a glass tile with a note.
++                    Image("music-notes").resizable().renderingMode(.template).scaledToFit().frame(width: 48, height: 48)
++                        .foregroundStyle(Theme.fg.opacity(0.6))
++                        .frame(maxWidth: .infinity, maxHeight: .infinity)
++                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(PagePill.fill(scheme == .light)))
++                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(PagePill.sheen(scheme == .light), lineWidth: 1))
++                }
+             }
+-            .frame(width: 128, height: 128).padding(.top, 20)
++            .frame(width: 148, height: 148).padding(.top, 20)
+             TextField("Playlist name", text: $name).font(.system(size: 20, weight: .semibold)).multilineTextAlignment(.center)
+                 .focused($focused).submitLabel(.done).onSubmit { if ok { create() } }
+-                .padding(.horizontal, 16).frame(height: 56)
++                .tint(accent.coral)
++                .padding(.horizontal, 16).frame(height: 52)
+                 .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(PagePill.fill(scheme == .light)))
++                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.fg.opacity(0.14), lineWidth: 1))
+                 .padding(.horizontal, 16).padding(.top, 20)
+             if let seed {
+-                Text("Starts with \(seed.title)").font(.system(size: 13)).foregroundStyle(Theme.dim).lineLimit(1).padding(.top, 8).padding(.horizontal, 16)
++                Text("Starts with \(seed.title)").font(.system(size: 13)).foregroundStyle(SheetInk2.secondary).lineLimit(1).padding(.top, 10).padding(.horizontal, 16)
+             }
+             Spacer()
+         }
+         .presentationDetents([.large])
++        .presentationBackground(SheetColor.card)
++        .presentationDragIndicator(.visible)
+         .onAppear { focused = true }
+     }
+ 
+@@ -566,22 +588,22 @@ struct AddToPlaylistSheet: View {
+                     HStack(spacing: 12) {
+                         Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 6).frame(width: 40, height: 40)
+                         VStack(alignment: .leading, spacing: 0) {
+-                            Text(track.title).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+-                            Text(track.artistLine).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
++                            Text(track.title).font(.system(size: 16)).lineLimit(1)
++                            Text(track.artistLine).font(.system(size: 13)).foregroundStyle(SheetInk2.secondary).lineLimit(1)
+                         }
+                         Spacer()
+                     }
+-                    .padding(12)
+-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(PagePill.fill(scheme == .light)))
+-                    .padding(.bottom, 12)
++                    .padding(.vertical, 10).padding(.horizontal, 12)
++                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.fg.opacity(0.06)))
++                    .padding(.top, 8).padding(.bottom, 12)
+                     Button {
+                         dismiss()
+                         let t = track
+                         Task { try? await Task.sleep(for: .milliseconds(400)); app.newPlaylist = NewPlaylistRequest(seed: t) }
+                     } label: {
+                         HStack(spacing: 14) {
+-                            Image(systemName: "plus").font(.system(size: 20)).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
+-                                .frame(width: 48, height: 48).background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(accent.coral))
++                            Image(systemName: "plus").font(.system(size: 22)).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
++                                .frame(width: 48, height: 48).background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(accent.coral))
+                             Text("New playlist").font(.system(size: 17))
+                             Spacer()
+                         }
+@@ -599,12 +621,13 @@ struct AddToPlaylistSheet: View {
+                                 PlaylistArt(artworks: p.artworks, size: 48, radius: 8)
+                                 VStack(alignment: .leading, spacing: 1) {
+                                     Text(p.name).font(.system(size: 17)).lineLimit(1)
+-                                    Text(has ? "Already in it" : plural(Int(p.trackCount), "track")).font(.system(size: 13)).foregroundStyle(accent.secondary)
++                                    Text(has ? "Already in it" : plural(Int(p.trackCount), "track")).font(.system(size: 15)).foregroundStyle(SheetInk2.secondary)
+                                 }
+                                 Spacer()
+-                                if has { Image(systemName: "checkmark").font(.system(size: 16, weight: .semibold)).foregroundStyle(accent.coral) }
++                                if has { Image(systemName: "checkmark").font(.system(size: 16, weight: .semibold)).foregroundStyle(SheetInk2.secondary) }
+                             }
+                             .frame(height: 64).contentShape(Rectangle())
++                            .overlay(alignment: .bottom) { Theme.fg.opacity(0.14).frame(height: 0.5) }
+                         }
+                         .buttonStyle(RowStyle())
+                         .disabled(has)
+@@ -615,6 +638,8 @@ struct AddToPlaylistSheet: View {
+             }
+         }
+         .presentationDetents([.large])
++        .presentationBackground(SheetColor.card)
++        .presentationDragIndicator(.visible)
+         .task {
+             await store.load()
+             // Which playlists already have it.
+@@ -624,3 +649,98 @@ struct AddToPlaylistSheet: View {
+         }
+     }
+ }
++
++/// Sheet text on SheetColor.card (R19NewPlaylist, R19AddToPlaylist; R59NewPlaylistLight, R58AddToPlaylistLight).
++enum SheetInk2 {
++    static func dyn(_ light: UIColor, _ dark: UIColor) -> Color { Color(UIColor { $0.userInterfaceStyle == .light ? light : dark }) }
++    static let secondary = dyn(UIColor(hex: 0x4F5A67), UIColor(hex: 0xB8C1CC))
++    static let create = dyn(UIColor(hex: 0x7C403C), UIColor(hex: 0xFF8A7E))
++}
++
++// MARK: Add music (R59AddMusic)
++
++/// "Add to <playlist>": search the library, + on each track (a tick once added), Done.
++struct AddMusicSheet: View {
++    @Environment(AppModel.self) private var app
++    @Environment(Accent.self) private var accent
++    @Environment(\.dismiss) private var dismiss
++    @Environment(\.colorScheme) private var scheme
++    let playlistId: String
++    let name: String
++    @State private var query = ""
++    @State private var results: [Track] = []
++    @State private var added: Set<String> = []
++    @FocusState private var focused: Bool
++
++    var body: some View {
++        VStack(spacing: 0) {
++            HStack { Spacer(); Button("Done") { dismiss() }.font(.system(size: 17, weight: .semibold)).foregroundStyle(SheetInk2.create) }
++                .overlay { Text("Add to \(name)").font(.system(size: 17, weight: .semibold)).lineLimit(1).padding(.horizontal, 70).accessibilityAddTraits(.isHeader) }
++                .frame(height: 44).padding(.horizontal, 16).padding(.top, 12)
++            HStack(spacing: 8) {
++                Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundStyle(SheetInk2.secondary)
++                TextField("", text: $query, prompt: Text("Artists, albums, tracks").foregroundStyle(SheetInk2.secondary))
++                    .font(.system(size: 17)).focused($focused).autocorrectionDisabled().submitLabel(.search).tint(accent.coral)
++                if !query.isEmpty {
++                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(SheetInk2.secondary) }
++                        .accessibilityLabel("Clear")
++                }
++            }
++            .padding(.horizontal, 12).frame(height: 40)
++            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.fg.opacity(0.08)))
++            .padding(.horizontal, 16).padding(.top, 8)
++            ScrollView {
++                LazyVStack(spacing: 0) {
++                    ForEach(results) { t in row(t) }
++                }
++                .padding(.horizontal, 16).padding(.top, 8)
++            }
++            .scrollDismissesKeyboard(.immediately)
++        }
++        .presentationDetents([.large])
++        .presentationBackground(SheetColor.card)
++        .presentationDragIndicator(.visible)
++        .onAppear {
++            focused = true
++            added = Set(app.playlists.details[playlistId]?.tracks.map(\.track.id) ?? [])
++        }
++        .task(id: query) {
++            let q = query.trimmingCharacters(in: .whitespaces)
++            guard !q.isEmpty else { results = []; return }
++            try? await Task.sleep(for: .milliseconds(250))
++            guard !Task.isCancelled, let api = app.api else { return }
++            let res = try? await api.run { try await $0.search(query: .init(query: q, limit: 40, _type: .tracks)).ok.body.json }
++            if !Task.isCancelled { results = (res?.data.tracks ?? []).map(Track.init) }
++        }
++    }
++
++    private func row(_ t: Track) -> some View {
++        let on = added.contains(t.id)
++        let light = scheme == .light
++        return HStack(spacing: 12) {
++            Cover(url: app.api?.url(app.artwork(t.album.id)?.small), radius: 6).frame(width: 40, height: 40)
++            VStack(alignment: .leading, spacing: 0) {
++                Text(t.title).font(.system(size: 17)).lineLimit(1)
++                Text(t.artistLine).font(.system(size: 15)).foregroundStyle(SheetInk2.secondary).lineLimit(1)
++            }
++            .frame(maxWidth: .infinity, alignment: .leading)
++            Button {
++                guard !on else { return }
++                added.insert(t.id)
++                Task { await app.playlists.add([t], to: playlistId) }
++            } label: {
++                Image(systemName: on ? "checkmark" : "plus").font(.system(size: 15, weight: .semibold))
++                    .foregroundStyle(on ? (light ? Color.white : Theme.onCoral) : Theme.fg)
++                    .frame(width: 32, height: 32)
++                    .background(Circle().fill(on ? AnyShapeStyle(accent.coral) : AnyShapeStyle(PagePill.fill(light))))
++                    .overlay(Circle().strokeBorder(PagePill.sheen(light, hidden: on), lineWidth: 1))
++                    .frame(width: 44, height: 44).contentShape(Rectangle())
++            }
++            .buttonStyle(PressStyle())
++            .padding(.trailing, -6)
++            .accessibilityLabel(on ? "\(t.title), added" : "Add \(t.title)")
++        }
++        .frame(height: 56)
++        .overlay(alignment: .bottom) { Theme.fg.opacity(0.14).frame(height: 0.5) }
++    }
++}
+diff --git a/src/coral-ios/Coral/UI/QueueView.swift b/src/coral-ios/Coral/UI/QueueView.swift
+index e13de2e..c2a0c9d 100644
+--- a/src/coral-ios/Coral/UI/QueueView.swift
++++ b/src/coral-ios/Coral/UI/QueueView.swift
+@@ -97,7 +97,7 @@ struct QueueView: View {
+                     Cover(url: app.api?.url(app.artwork(t.album.id)?.small), radius: 6).frame(width: 40, height: 40)
+                     VStack(alignment: .leading, spacing: 0) {
+                         Text(t.title).font(.system(size: 16, weight: playing ? .semibold : .regular))
+-                            .foregroundStyle(playing ? accent.coral : Theme.fg).lineLimit(1)
++                            .foregroundStyle(playing ? accent.lit : Theme.fg).lineLimit(1)
+                         Text(t.artistLine).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
+                     }
+                     Spacer(minLength: 0)
+@@ -172,7 +172,7 @@ struct QueueView: View {
+                 Cover(url: app.api?.url(q.artwork?.small), radius: 6).frame(width: 40, height: 40)
+                 VStack(alignment: .leading, spacing: 0) {
+                     Text(q.track.title).font(.system(size: 16, weight: playing ? .semibold : .regular))
+-                        .foregroundStyle(playing ? accent.coral : Theme.fg).lineLimit(1)
++                        .foregroundStyle(playing ? accent.lit : Theme.fg).lineLimit(1)
+                     Text(q.track.artistLine).font(.system(size: 13)).foregroundStyle(accent.secondary).lineLimit(1)
+                 }
+                 Spacer(minLength: 0)
+diff --git a/src/coral-ios/Coral/UI/Theme.swift b/src/coral-ios/Coral/UI/Theme.swift
+index 0ab81ed..0040a54 100644
+--- a/src/coral-ios/Coral/UI/Theme.swift
++++ b/src/coral-ios/Coral/UI/Theme.swift
+@@ -115,6 +115,10 @@ final class Accent {
+         let c = colors
+         return Color(UIColor { $0.userInterfaceStyle == .light ? c.accent(light: true) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.70) })
+     }
++    /// A colour in the cover's hue (R38PlaylistEmpty's field: hsl(h 40% 30%) → hsl(h 30% 16%)).
++    func hsl(_ saturation: Double, _ lightness: Double) -> Color {
++        Color(UIColor(hue: colors.hue, saturation: saturation, lightness: lightness))
++    }
+     var coralGlow: Color { let c = colors; return Color(UIColor { c.accentGlow(light: $0.userInterfaceStyle == .light) }) }
+     /// The accent on the round 17 album, artist and discography pages: hsl(h 85% L).
+     var pageCoral: Color { let c = colors; return Color(UIColor { c.accent(light: $0.userInterfaceStyle == .light, page: true) }) }
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index 1e44b8a..e8b4ff1 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -263,10 +263,23 @@ final class CoralUITests: XCTestCase {
+         let entry = app.buttons["More options for \(trackTitle)"].firstMatch
+         XCTAssertTrue(entry.waitForExistence(timeout: 10), "the track isn't on the playlist page")
+         entry.tap()
+-        app.buttons["Remove from this playlist"].firstMatch.tap(); sleep(2)
++        app.buttons["Remove from playlist"].firstMatch.tap(); sleep(2)
+         XCTAssertTrue(app.buttons["Add music"].firstMatch.waitForExistence(timeout: 10), "removing the only track didn't empty the playlist")
+         shot("pl-removed")
+ 
++        // R59AddMusic: search in the sheet, +, Done.
++        app.buttons["Add music"].firstMatch.tap(); sleep(1)
++        let find = app.textFields.firstMatch
++        XCTAssertTrue(find.waitForExistence(timeout: 5))
++        find.typeText(albumName); sleep(3)
++        let plus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add '")).firstMatch
++        XCTAssertTrue(plus.waitForExistence(timeout: 10), "no results in Add music")
++        plus.tap(); sleep(1)
++        shot("pl-addmusic")
++        app.buttons["Done"].firstMatch.tap(); sleep(3)
++        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '")).firstMatch.waitForExistence(timeout: 10), "Add music didn't add the track")
++        shot("pl-added")
++
+         // Delete it.
+         app.buttons["More options"].firstMatch.tap()
+         app.buttons["Delete playlist"].firstMatch.tap(); sleep(1)

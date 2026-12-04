@@ -260,19 +260,23 @@ struct HomePage: View {
         let artists = app.artists.filter { a in a.albums.contains { local.contains($0.id) } }
         let fresh = discover.map(\.album).filter { local.contains($0.id) }
         if recent.isEmpty && unplayed.isEmpty && fresh.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
+            // R63HomeOfflineEmpty: centred, 32pt from each side, about a third of the way down.
+            VStack(spacing: 0) {
                 Text("Nothing downloaded yet").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
                 Text("Coral can’t reach your server. Music you download plays here when you’re offline.")
-                    .font(.subheadline).foregroundStyle(accent.secondary).fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 6)
+                    .font(.subheadline).foregroundStyle(accent.secondary).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
                 Button { Task { trying = true; await app.checkServer(); trying = false } } label: {
                     Text(trying ? "Trying…" : "Try again").font(.headline).foregroundStyle(Theme.fg)
-                        .padding(.horizontal, 20).padding(.vertical, 6).frame(minHeight: 44)
-                        .background(Capsule().fill(scheme == .light ? Color(UIColor(hex: 0x111821, alpha: 0.07)) : Color.white.opacity(0.12)))
+                        .padding(.horizontal, 22).padding(.vertical, 6).frame(minHeight: 44)
+                        .background(Capsule().fill(scheme == .light ? Color(UIColor(hex: 0x111821, alpha: 0.084)) : Color.white.opacity(0.12)))
                 }
-                .buttonStyle(PressStyle()).padding(.top, 16)
+                .buttonStyle(PressStyle()).padding(.top, 20)
             }
-            .padding(.top, 8).padding(.trailing, 16)
+            .frame(maxWidth: .infinity)
+            .padding(.leading, 16).padding(.trailing, 32)
+            .padding(.top, 140)
         } else {
             if !recent.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {

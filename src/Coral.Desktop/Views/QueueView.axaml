@@ -1,0 +1,54 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:v="using:Coral.Desktop.Views"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.QueueView"
+             x:DataType="vm:QueuePageViewModel">
+  <StackPanel Margin="32,0,32,24">
+    <!-- Header: 2×2 mosaic, "Queue", count and length, Pause / Shuffle / Clear. -->
+    <DockPanel Margin="0,8,0,32">
+      <Border DockPanel.Dock="Left" Width="232" Height="232" CornerRadius="8" BoxShadow="0 16 40 0 #59000000">
+        <c:Cover Sources="{Binding Mosaic}" Radius="8" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" />
+      </Border>
+      <StackPanel Margin="32,0,0,0" VerticalAlignment="Center" Spacing="2">
+        <TextBlock Classes="hero" Text="Queue" />
+        <TextBlock Classes="num t13 pageDim" Text="{Binding Details}" />
+        <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,20,0,0">
+          <Button Classes="plain pill accent" Command="{Binding PlayOrPauseCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Panel>
+                <c:Icon Data="{x:Static t:Icons.Pause}" Size="18" IsVisible="{Binding ShowsPause}" />
+                <c:Icon Data="{x:Static t:Icons.Play}" Size="18" IsVisible="{Binding !ShowsPause}" />
+              </Panel>
+              <TextBlock Text="{Binding ShowsPause, Converter={x:Static c:Converters.PlayPauseLabel}}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="plain pill" Command="{Binding ShuffleQueueCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="18" />
+              <TextBlock Text="Shuffle" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="plain pill text" Command="{Binding ClearCommand}">Clear</Button>
+        </StackPanel>
+      </StackPanel>
+    </DockPanel>
+
+    <!-- The queue; drag handles always shown. -->
+    <ItemsControl Name="Rows" ItemsSource="{Binding Rows}" Margin="-12,0">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:TrackRowViewModel">
+          <v:TrackCoverRow>
+            <v:TrackCoverRow.Leading>
+              <Border Classes="handle" Width="20" Background="Transparent" Cursor="SizeNorthSouth" ToolTip.Tip="Drag to reorder">
+                <c:Icon Data="{x:Static t:Icons.Drag}" Size="18" Foreground="{DynamicResource Page.Secondary}" />
+              </Border>
+            </v:TrackCoverRow.Leading>
+          </v:TrackCoverRow>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

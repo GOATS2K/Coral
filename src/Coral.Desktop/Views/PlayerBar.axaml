@@ -1,0 +1,80 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.PlayerBar"
+             x:DataType="vm:ShellViewModel">
+  <!-- 88px, glass with a top hairline. Left 300 / centre 520 / right 300. -->
+  <Border Background="{DynamicResource Glass}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0" Padding="16,0">
+    <Grid ColumnDefinitions="300,*,520,*,300" DataContext="{Binding NowPlaying}" x:DataType="vm:NowPlayingViewModel">
+      <!-- Track: 56px art r6, title 15/600, artist 13 link, heart. -->
+      <DockPanel Grid.Column="0" IsVisible="{Binding HasTrack}" VerticalAlignment="Center">
+        <c:Cover DockPanel.Dock="Left" Width="56" Height="56" Radius="6" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" />
+        <Button DockPanel.Dock="Right" Classes="plain ib dim" Classes.on="{Binding Favorited}" Command="{Binding ToggleFavoriteCommand}"
+                ToolTip.Tip="Add to favourites">
+          <Panel>
+            <c:Icon Data="{x:Static t:Icons.Heart}" Size="18" IsVisible="{Binding !Favorited}" />
+            <c:Icon Data="{x:Static t:Icons.HeartFill}" Size="18" IsVisible="{Binding Favorited}" />
+          </Panel>
+        </Button>
+        <StackPanel Margin="12,0,4,0" VerticalAlignment="Center">
+          <TextBlock Classes="t15 b" Text="{Binding Title}" />
+          <TextBlock Classes="t13 dim link" Text="{Binding Artist}" Name="ArtistLink" />
+        </StackPanel>
+      </DockPanel>
+
+      <!-- Controls and seek bar. -->
+      <StackPanel Grid.Column="2" Spacing="6" VerticalAlignment="Center" IsEnabled="{Binding HasTrack}">
+        <StackPanel Orientation="Horizontal" Spacing="20" HorizontalAlignment="Center">
+          <Button Classes="plain ib dim" Classes.on="{Binding Shuffle}" Command="{Binding ToggleShuffleCommand}" ToolTip.Tip="Shuffle">
+            <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="20" />
+          </Button>
+          <Button Classes="plain ib" Command="{Binding PreviousCommand}" ToolTip.Tip="Previous track">
+            <c:Icon Data="{x:Static t:Icons.Previous}" Size="20" />
+          </Button>
+          <Button Classes="plain" Width="40" Height="40" CornerRadius="20" HorizontalContentAlignment="Center"
+                  Background="{DynamicResource Now.AccentFill}" Foreground="{DynamicResource OnAccent}" Command="{Binding ToggleCommand}"
+                  ToolTip.Tip="{Binding IsPlaying, Converter={x:Static c:Converters.PlayPauseLabel}}">
+            <Panel>
+              <c:Icon Data="{x:Static t:Icons.Pause}" Size="18" IsVisible="{Binding IsPlaying}" />
+              <c:Icon Data="{x:Static t:Icons.Play}" Size="18" IsVisible="{Binding !IsPlaying}" />
+            </Panel>
+          </Button>
+          <Button Classes="plain ib" Command="{Binding NextCommand}" ToolTip.Tip="Next track">
+            <c:Icon Data="{x:Static t:Icons.Next}" Size="20" />
+          </Button>
+          <Button Classes="plain ib dim" Classes.on="{Binding RepeatOn}" Command="{Binding CycleRepeatCommand}" ToolTip.Tip="Repeat">
+            <Panel>
+              <c:Icon Data="{x:Static t:Icons.Repeat}" Size="20" />
+              <TextBlock Text="1" FontSize="9" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding RepeatOne}" />
+            </Panel>
+          </Button>
+        </StackPanel>
+        <Grid ColumnDefinitions="36,*,36" ColumnSpacing="10">
+          <TextBlock Grid.Column="0" Classes="num dim" FontSize="12" Text="{Binding Elapsed}" TextAlignment="Right" />
+          <c:Bar Grid.Column="1" Height="12" Value="{Binding Progress}" Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Now.AccentFill}" />
+          <TextBlock Grid.Column="2" Classes="num dim" FontSize="12" Text="{Binding Remaining}" />
+        </Grid>
+      </StackPanel>
+
+      <!-- Up next toggle, volume, mini player. -->
+      <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+        <Button Name="UpNextButton" Classes="plain ib dim" ToolTip.Tip="Up next" IsEnabled="{Binding HasTrack}">
+          <c:Icon Data="{x:Static t:Icons.UpNext}" Size="20" />
+        </Button>
+        <Button Classes="plain ib dim" ToolTip.Tip="Volume" Name="MuteButton">
+          <c:Icon Data="{x:Static t:Icons.Volume}" Size="20" />
+        </Button>
+        <c:Bar Width="96" Height="12" Margin="0,0,8,0" Value="{Binding Volume, Converter={x:Static c:Converters.Percent}}"
+               Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Text}" VerticalAlignment="Center" />
+        <Button Name="MiniButton" Classes="plain ib dim" ToolTip.Tip="Open mini player" IsEnabled="{Binding HasTrack}">
+          <Panel>
+            <c:Icon Data="{x:Static t:Icons.MiniPlayer}" Size="20" />
+            <c:Icon Data="{x:Static t:Icons.MiniPlayerFill}" Size="20" />
+          </Panel>
+        </Button>
+      </StackPanel>
+    </Grid>
+  </Border>
+</UserControl>

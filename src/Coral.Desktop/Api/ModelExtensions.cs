@@ -1,0 +1,113 @@
+namespace Coral.Desktop.Api;
+
+/// <summary>What the views compute from the API's models (ported from the iOS Models.swift).</summary>
+public static class ModelExtensions
+{
+    /// <summary>The main artists (or everyone, when none is marked main): "DJ Marky, Pola & Bryson".</summary>
+    public static string ArtistLine(IEnumerable<string> names)
+    {
+        var list = names.ToList();
+        return list.Count switch
+        {
+            0 => "",
+            1 => list[0],
+            _ => string.Join(", ", list.Take(list.Count - 1)) + " & " + list[^1],
+        };
+    }
+
+    public static string ArtistLine(this SimpleTrackDto t) => TrackArtists(t.Artists);
+
+    public static string ArtistLine(this TrackDto t) => TrackArtists(t.Artists);
+
+    private static string TrackArtists(IReadOnlyList<ArtistWithRoleDto> artists)
+    {
+        var main = artists.Where(a => a.Role == ArtistRole.Main).ToList();
+        return ArtistLine((main.Count > 0 ? main : artists).Select(a => a.Name));
+    }
+
+    /// <summary>Compilations read "Various artists"; otherwise the album's artists.</summary>
+    public static string ArtistLine(this SimpleAlbumDto a) =>
+        a.Type == AlbumType.Compilation ? "Various artists" : ArtistLine(a.Artists.Select(x => x.Name));
+
+    public static string ArtistLine(this AlbumDto a) =>
+        a.Type == AlbumType.Compilation ? "Various artists" : ArtistLine(a.Artists.Select(x => x.Name));
+
+    public static SimpleAlbumDto Simple(this AlbumDto a) => new()
+    {
+        Id = a.Id, Name = a.Name, Artists = a.Artists, Type = a.Type, ReleaseYear = a.ReleaseYear,
+        Artworks = a.Artworks, CreatedAt = a.CreatedAt, Favorited = a.Favorited,
+    };
+
+    /// <summary>Search returns full TrackDtos; the lists show every track as a SimpleTrackDto.</summary>
+    public static SimpleTrackDto Simple(this TrackDto t) => new()
+    {
+        Id = t.Id, Title = t.Title, DurationInSeconds = t.DurationInSeconds, TrackNumber = t.TrackNumber,
+        DiscNumber = t.DiscNumber, Album = new SimpleTrackAlbumDto { Id = t.Album.Id, Name = t.Album.Name },
+        Artists = t.Artists, Genre = t.Genre, Genres = t.Genres, Favorited = t.Favorited, Format = t.Format,
+    };
+
+    /// <summary>"EP · 2021", "Album · 2019".</summary>
+    public static string TypeAndYear(this SimpleAlbumDto a)
+    {
+        var type = a.Type switch
+        {
+            AlbumType.EP => "EP",
+            AlbumType.MiniAlbum => "Mini album",
+            AlbumType.Single => "Single",
+            AlbumType.Compilation => "Compilation",
+            _ => "Album",
+        };
+        return a.ReleaseYear > 0 ? $"{type} · {a.ReleaseYear}" : type;
+    }
+
+    /// <summary>"4:14", or "1:02:03" past an hour.</summary>
+    public static string Time(double seconds)
+    {
+        var t = TimeSpan.FromSeconds(Math.Max(0, Math.Floor(seconds)));
+        return t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes}:{t.Seconds:00}";
+    }
+
+    /// <summary>"39 min", "1 h 12 min".</summary>
+    public static string Length(int totalSeconds)
+    {
+        var minutes = (int)Math.Round(totalSeconds / 60.0);
+        return minutes >= 60 ? $"{minutes / 60} h {minutes % 60} min" : $"{minutes} min";
+    }
+
+    public static string Count(int n, string one) => n == 1 ? $"1 {one}" : $"{n:N0} {one}s";
+}
+
+/// <summary>More like this rules, as the iOS app ranks them.</summary>
+public static class Recommend
+{
+    private static string Key(SimpleTrackDto t) => t.Title.Trim().ToLowerInvariant() + "|" + t.ArtistLine().ToLowerInvariant();
+
+    /// <summary>A track's recommendations without the track itself, anything from its album, or the same title by the same artists twice.</summary>
+    public static IReadOnlyList<SimpleTrackDto> MoreLikeThis(IEnumerable<SimpleTrackDto> recs, SimpleTrackDto current)
+    {
+        var seen = new HashSet<string>();
+        return recs.Where(t => t.Id != current.Id && t.Album.Id != current.Album.Id && seen.Add(Key(t))).ToList();
+    }
+
+    /// <summary>The tracks two or more lists share, most shared first (unless there is one list or nothing is shared).</summary>
+    public static IReadOnlyList<SimpleTrackDto> Shared(IReadOnlyList<IReadOnlyList<SimpleTrackDto>> lists) => Ranked(lists, sharedOnly: true);
+
+    /// <summary>Every list's tracks: by how many lists have one, then by summed rank.</summary>
+    public static IReadOnlyList<SimpleTrackDto> Ranked(IReadOnlyList<IReadOnlyList<SimpleTrackDto>> lists, bool sharedOnly = false)
+    {
+        var stats = new Dictionary<Guid, TrackStat>();
+        foreach (var list in lists)
+            for (var i = 0; i < list.Count; i++)
+            {
+                var t = list[i];
+                stats[t.Id] = stats.TryGetValue(t.Id, out var s) ? s with { Count = s.Count + 1, Rank = s.Rank + i } : new TrackStat(t, 1, i);
+            }
+        var all = stats.Values.ToList();
+        if (sharedOnly && lists.Count(l => l.Count > 0) > 1 && all.Any(s => s.Count > 1)) all = all.Where(s => s.Count > 1).ToList();
+        var seen = new HashSet<string>();
+        return all.OrderByDescending(s => s.Count).ThenBy(s => s.Rank).ThenBy(s => s.Track.Id)
+            .Select(s => s.Track).Where(t => seen.Add(Key(t))).ToList();
+    }
+
+    private sealed record TrackStat(SimpleTrackDto Track, int Count, int Rank);
+}

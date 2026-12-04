@@ -1,0 +1,43 @@
+using Avalonia.Controls;
+using Avalonia.Markup.Xaml;
+using Avalonia.Platform;
+
+namespace Coral.Desktop.Views;
+
+/// <summary>The 320×440 mini player. Its expand circle brings back the full window; closing it does the same.</summary>
+public partial class MiniPlayerWindow : Window
+{
+    private readonly MainWindow _main;
+
+    public MiniPlayerWindow() : this(null!)
+    {
+    }
+
+    public MiniPlayerWindow(MainWindow main)
+    {
+        _main = main;
+        AvaloniaXamlLoader.Load(this);
+        if (OperatingSystem.IsMacOS() || OperatingSystem.IsWindows())
+        {
+            ExtendClientAreaToDecorationsHint = true;
+            ExtendClientAreaChromeHints = OperatingSystem.IsMacOS() ? ExtendClientAreaChromeHints.PreferSystemChrome : ExtendClientAreaChromeHints.NoChrome;
+            ExtendClientAreaTitleBarHeightHint = OperatingSystem.IsMacOS() ? 44 : -1;
+        }
+        this.FindControl<Button>("ExpandButton")!.Click += (_, _) => _main.CloseMiniPlayer();
+        this.FindControl<Border>("DragArea")!.PointerPressed += (_, e) =>
+        {
+            if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) BeginMoveDrag(e);
+        };
+    }
+
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        // Closing the mini player goes back to the full window rather than quitting.
+        if (!e.IsProgrammatic && _main is not null)
+        {
+            e.Cancel = true;
+            _main.CloseMiniPlayer();
+        }
+        base.OnClosing(e);
+    }
+}

@@ -1,0 +1,141 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Threading.Channels;
+
+namespace Coral.Desktop.Playback;
+
+/// <summary>
+/// Audio-only libmpv, set up like the iOS app and the Electron client (gapless, prefetching the next entry).
+/// A dedicated thread waits on mpv's events and writes them to an unbounded channel; the player reads them on the
+/// UI thread.
+/// </summary>
+public sealed unsafe class MpvEngine : IAudioEngine
+{
+    private readonly IntPtr _ctx;
+    private readonly Channel<EngineEvent> _events = Channel.CreateUnbounded<EngineEvent>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+    private readonly Thread _thread;
+    private volatile bool _disposed;
+
+    public ChannelReader<EngineEvent> Events => _events.Reader;
+
+    public MpvEngine()
+    {
+        LibMpv.UseResolver();
+        _ctx = LibMpv.Create();
+        if (_ctx == IntPtr.Zero) throw new InvalidOperationException("mpv_create failed");
+
+        Option("vo", "null");
+        Option("vid", "no");
+        Option("audio-display", "no");
+        Option("gapless-audio", "yes");
+        Option("prefetch-playlist", "yes");
+        Option("audio-buffer", "1.0");
+        Option("idle", "yes");
+        Option("keep-open", "no");
+        Option("cache", "yes");
+        Option("demuxer-max-bytes", "64MiB");
+        Option("network-timeout", "20");
+        Option("user-agent", "Coral Desktop");
+        Option("input-default-bindings", "no");
+        Option("terminal", "no");
+        Option("audio-client-name", "Coral");
+        if (Environment.GetEnvironmentVariable("CORAL_MPV_AO") is { Length: > 0 } ao) Option("ao", ao);
+        Check(LibMpv.RequestLogMessages(_ctx, Environment.GetEnvironmentVariable("CORAL_MPV_LOG") ?? "warn"), "log");
+        Check(LibMpv.Initialize(_ctx), "initialize");
+
+        LibMpv.ObserveProperty(_ctx, 1, "pause", LibMpv.FormatFlag);
+        LibMpv.ObserveProperty(_ctx, 2, "time-pos", LibMpv.FormatDouble);
+        LibMpv.ObserveProperty(_ctx, 3, "duration", LibMpv.FormatDouble);
+        LibMpv.ObserveProperty(_ctx, 4, "playlist-pos", LibMpv.FormatInt64);
+        LibMpv.ObserveProperty(_ctx, 5, "idle-active", LibMpv.FormatFlag);
+        LibMpv.ObserveProperty(_ctx, 6, "paused-for-cache", LibMpv.FormatFlag);
+
+        _thread = new Thread(Loop) { Name = "mpv-events", IsBackground = true };
+        _thread.Start();
+    }
+
+    private void Option(string name, string value) => Check(LibMpv.SetOptionString(_ctx, name, value), $"option {name}");
+
+    private static void Check(int status, string what)
+    {
+        if (status < 0) Console.Error.WriteLine($"[Coral] mpv {what} failed: {LibMpv.Error(status)}");
+    }
+
+    private void Command(params string[] args)
+    {
+        if (_disposed) return;
+        Check(LibMpv.Command(_ctx, args), $"command {args[0]}");
+    }
+
+    public void Replace(Uri url) => Command("loadfile", url.AbsoluteUri, "replace");
+    public void Append(Uri url) => Command("loadfile", url.AbsoluteUri, "append");
+    public void ClearUpcoming() => Command("playlist-clear");
+    public void RemoveEntry(int index) => Command("playlist-remove", index.ToString(CultureInfo.InvariantCulture));
+    public void Stop() => Command("stop");
+    public void Seek(double seconds) => Command("seek", seconds.ToString(CultureInfo.InvariantCulture), "absolute");
+    public void SetLoopFile(bool loop) => Property("loop-file", loop ? "inf" : "no");
+    public void SetVolume(double volume) => Property("volume", Math.Clamp(volume, 0, 100).ToString(CultureInfo.InvariantCulture));
+
+    public void SetPause(bool paused)
+    {
+        if (_disposed) return;
+        var flag = paused ? 1 : 0;
+        Check(LibMpv.SetProperty(_ctx, "pause", LibMpv.FormatFlag, &flag), "set pause");
+    }
+
+    private void Property(string name, string value)
+    {
+        if (_disposed) return;
+        Check(LibMpv.SetPropertyString(_ctx, name, value), $"set {name}");
+    }
+
+    private void Loop()
+    {
+        var w = _events.Writer;
+        while (true)
+        {
+            var ev = LibMpv.WaitEvent(_ctx, -1);
+            if (ev == null) continue;
+            switch (ev->EventId)
+            {
+                case LibMpv.EventShutdown:
+                    w.TryComplete();
+                    return;
+                case LibMpv.IdLogMessage:
+                    var log = (LibMpv.EventLogMessage*)ev->Data;
+                    Console.Error.WriteLine($"[Coral] mpv[{Marshal.PtrToStringUTF8(log->Prefix)}] {Marshal.PtrToStringUTF8(log->Text)?.TrimEnd()}");
+                    break;
+                case LibMpv.EventFileLoaded:
+                    w.TryWrite(new EngineEvent.FileLoaded());
+                    break;
+                case LibMpv.IdEndFile:
+                    var end = (LibMpv.EventEndFile*)ev->Data;
+                    w.TryWrite(new EngineEvent.EndFile(end->Reason == LibMpv.EndFileReasonError ? LibMpv.Error(end->Error) : null));
+                    break;
+                case LibMpv.EventPropertyChange:
+                    var p = (LibMpv.EventProperty*)ev->Data;
+                    var has = p->Format != LibMpv.FormatNone && p->Data != IntPtr.Zero;
+                    EngineEvent? e = ev->ReplyUserdata switch
+                    {
+                        1 when has => new EngineEvent.Pause(*(int*)p->Data != 0),
+                        2 => new EngineEvent.TimePos(has ? *(double*)p->Data : 0),
+                        3 => new EngineEvent.Duration(has ? *(double*)p->Data : 0),
+                        4 => new EngineEvent.PlaylistPos(has ? (int)*(long*)p->Data : -1),
+                        5 when has => new EngineEvent.Idle(*(int*)p->Data != 0),
+                        6 when has => new EngineEvent.Buffering(*(int*)p->Data != 0),
+                        _ => null,
+                    };
+                    if (e is not null) w.TryWrite(e);
+                    break;
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        LibMpv.TerminateDestroy(_ctx);
+        _thread.Join(TimeSpan.FromSeconds(2));
+    }
+}

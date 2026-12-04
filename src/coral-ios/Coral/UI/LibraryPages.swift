@@ -15,7 +15,10 @@ struct AlbumView: View {
     @State private var error: String?
     /// nil while loading; empty when Coral hasn't analysed the album (the server answers 404).
     @State private var similar: [Album]?
-    @State private var y: CGFloat = 0
+    @State private var ordered: [Track] = []
+    /// BUG 38: the offset is observed only by the views that follow it; `scrolled` changes once per crossing.
+    @State private var pageScroll = SheetScroll()
+    @State private var scrolled = false
     @State private var reload = 0
     @State private var downloadSheet = false
 
@@ -24,17 +27,16 @@ struct AlbumView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let top = geo.safeAreaInsets.top
-            let scrolled = y > w - top - 52
             ZStack(alignment: .top) {
                 // The glow sits under the art (330) and rides up with the panel (R17AlbumSimilar: -120).
-                Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + top + geo.safeAreaInsets.bottom, glowY: max(-120, 330 - y), page: true)
+                OffsetReader(scroll: pageScroll) { y in Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + top + geo.safeAreaInsets.bottom, glowY: max(-120, 330 - y), page: true) }
                     .ignoresSafeArea()
                 Cover(url: app.api?.url(album?.artworks?.original), radius: 0)
                     .frame(width: w, height: w)
                     .clipped()
                     .overlay(alignment: .top) { ArtScrim() }
                     // The glass slides over the art; the art darkens as it is covered (R17AlbumSimilar).
-                    .overlay(ArtCover(progress: max(0, y / w)))
+                    .overlay(OffsetReader(scroll: pageScroll) { y in ArtCover(progress: max(0, y / w)) })
                     .ignoresSafeArea(edges: .top)
                     .accessibilityLabel(album.map { "Cover of \($0.name) by \($0.artistLine)" } ?? "")
                 ScrollView(showsIndicators: false) {
@@ -45,7 +47,11 @@ struct AlbumView: View {
                             .background(alignment: .top) { PanelGlass().padding(.bottom, -1200) }
                     }
                 }
-                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, v in y = v }
+                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, v in
+                    pageScroll.y = v
+                    let s = v > w - top - 52
+                    if s != scrolled { scrolled = s }
+                }
                 if scrolled {
                     PageBar(back: app.backTitle(.album(id)), title: album?.name, frosted: true, menu: { menu(album) })
                         .transition(.opacity)
@@ -74,6 +80,8 @@ struct AlbumView: View {
             guard let api = app.api else { return }
             async let recs = try? await api.run { try await $0.recommendationsForAlbum(path: .init(albumId: id)).ok.body.json }
             do { detail = try await api.run { try await $0.album(path: .init(albumId: id)).ok.body.json } } catch { self.error = error.localizedDescription }
+            ordered = []
+            if let detail { ordered = sorted(detail) }
             accent.lightPage(api.url(detail?.artworks?.medium))
             similar = (await recs ?? []).map(\.album).filter { $0.id != id }
         }
@@ -130,7 +138,8 @@ struct AlbumView: View {
     private func tracks(_ d: AlbumDetail) -> some View {
         let tracks = sorted(d)
         let discs = Set(tracks.map(\.discNumber)).count > 1
-        return VStack(spacing: 0) {
+        // BUG 38: lazy, so a 70-track album builds only the rows on screen.
+        return LazyVStack(spacing: 0) {
             ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
                 if discs, i == 0 || tracks[i - 1].discNumber != t.discNumber {
                     Text("Disc \(t.discNumber)").font(.footnote.weight(.semibold)).foregroundStyle(accent.secondary)
@@ -197,7 +206,9 @@ struct AlbumView: View {
     }
 
     private func sorted(_ d: AlbumDetail) -> [Track] {
-        d.tracks.sorted { ($0.discNumber, $0.trackNumber) < ($1.discNumber, $1.trackNumber) }
+        // BUG 38: sorted once per load.
+        if ordered.count == d.tracks.count { return ordered }
+        return d.tracks.sorted { ($0.discNumber, $0.trackNumber) < ($1.discNumber, $1.trackNumber) }
     }
 
     /// R73: the genre more than half the album's tracks have (each track's own genre), or nil.

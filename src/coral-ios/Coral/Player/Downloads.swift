@@ -38,9 +38,12 @@ final class Downloads {
         var error: String?
     }
 
-    private(set) var items: [Item] = []
+    private(set) var items: [Item] = [] { didSet { localIndex = nil } }
     /// Bumped when a file lands, so views asking local() update.
-    private(set) var onDisk = 0
+    private(set) var onDisk = 0 { didSet { localIndex = nil } }
+    /// BUG 38: the downloaded file for each track, built once per change to `items` or `onDisk` (instead of a
+    /// search through every item and a file check per row per render).
+    @ObservationIgnored private var localIndex: [String: URL]?
     /// Bytes written for the file downloading now, by track.
     private(set) var written: [String: Int64] = [:]
     /// The download speed in bytes per second, averaged over the current file.
@@ -75,16 +78,22 @@ final class Downloads {
 
     /// The downloaded file of a track, from any download that has it.
     func local(_ trackId: String) -> URL? {
-        _ = onDisk // a finished file changes what this returns
-        for i in items {
-            if let e = i.entries.first(where: { $0.track.id == trackId }), FileManager.default.fileExists(atPath: file(e).path) {
-                return file(e)
+        // Reading both keeps views that ask up to date: a finished file or a change to the items.
+        _ = onDisk; _ = items
+        if localIndex == nil {
+            var index: [String: URL] = [:]
+            for i in items {
+                for e in i.entries where index[e.track.id] == nil {
+                    let f = file(e)
+                    if FileManager.default.fileExists(atPath: f.path) { index[e.track.id] = f }
+                }
             }
+            localIndex = index
         }
-        return nil
+        return localIndex?[trackId]
     }
 
-    func isOnDisk(_ e: Entry) -> Bool { FileManager.default.fileExists(atPath: file(e).path) }
+    func isOnDisk(_ e: Entry) -> Bool { local(e.track.id) == file(e) }
 
     func item(_ scope: Item.Scope, _ id: String) -> Item? { items.first { $0.scope == scope && $0.scopeId == id } }
 

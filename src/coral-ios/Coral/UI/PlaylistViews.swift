@@ -187,7 +187,9 @@ struct UserPlaylistView: View {
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
     let id: String
-    @State private var y: CGFloat = 0
+    /// BUG 38: the offset is observed only by the views that follow it; `scrolled` changes once per crossing.
+    @State private var pageScroll = SheetScroll()
+    @State private var scrolled = false
     @State private var editing = false
     @State private var name = ""
     @State private var recs: [Track]?
@@ -200,14 +202,13 @@ struct UserPlaylistView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let top = geo.safeAreaInsets.top
-            let scrolled = y > w - top - 52
             ZStack(alignment: .top) {
-                Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + top + geo.safeAreaInsets.bottom, glowY: max(-120, 330 - y), page: true)
+                OffsetReader(scroll: pageScroll) { y in Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + top + geo.safeAreaInsets.bottom, glowY: max(-120, 330 - y), page: true) }
                     .ignoresSafeArea()
                 PlaylistArt(artworks: p?.artworks ?? [])
                     .frame(width: w, height: w).clipped()
                     .overlay(alignment: .top) { ArtScrim() }
-                    .overlay(ArtCover(progress: max(0, y / w)))
+                    .overlay(OffsetReader(scroll: pageScroll) { y in ArtCover(progress: max(0, y / w)) })
                     .ignoresSafeArea(edges: .top)
                     .accessibilityHidden(true)
                 ScrollView(showsIndicators: false) {
@@ -218,7 +219,11 @@ struct UserPlaylistView: View {
                             .background(alignment: .top) { PanelGlass().padding(.bottom, -1200) }
                     }
                 }
-                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, v in y = v }
+                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, v in
+                    pageScroll.y = v
+                    let s = v > w - top - 52
+                    if s != scrolled { scrolled = s }
+                }
                 if scrolled {
                     PageBar(back: app.backTitle(.userPlaylist(id)), title: p?.name, frosted: true) { bar(p, overArt: false) }
                         .transition(.opacity)

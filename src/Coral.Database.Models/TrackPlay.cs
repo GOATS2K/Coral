@@ -21,4 +21,10 @@ public class TrackPlay : BaseTable
     /// When playback started (UTC).
     /// </summary>
     public DateTime PlayedAt { get; set; }
+
+    /// <summary>
+    /// The playlist the track was played from, if any. Set to null if the playlist is deleted.
+    /// </summary>
+    public Guid? PlaylistId { get; set; }
+    public Playlist? Playlist { get; set; }
 }

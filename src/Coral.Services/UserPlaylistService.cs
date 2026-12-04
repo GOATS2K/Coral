@@ -45,7 +45,6 @@ public interface IUserPlaylistService
 
 public class UserPlaylistService : IUserPlaylistService
 {
-    private const int MosaicSize = 4;
     private const int RecommendationSeeds = 10;
     private const int RecommendationLimit = 50;
 
@@ -334,36 +333,15 @@ public class UserPlaylistService : IUserPlaylistService
         return new PlaylistResult(PlaylistOutcome.Done, await GetPlaylist(userId, playlistId));
     }
 
-    /// <summary>Fills each playlist's mosaic: the artwork of its first four different albums that have artwork.</summary>
     private async Task FillMosaics(IReadOnlyCollection<PlaylistSummaryDto> playlists)
     {
-        var ids = playlists.Select(p => p.Id).ToList();
-        var albumsInOrder = await _context.PlaylistTracks
-            .Where(pt => ids.Contains(pt.PlaylistId) && pt.Track.Album.Artwork != null)
-            .OrderBy(pt => pt.Position)
-            .Select(pt => new { pt.PlaylistId, pt.Track.AlbumId })
-            .ToListAsync();
-        var mosaicAlbums = albumsInOrder
-            .GroupBy(a => a.PlaylistId)
-            .ToDictionary(g => g.Key, g => g.Select(a => a.AlbumId).Distinct().Take(MosaicSize).ToList());
-
-        var artworks = await ArtworksByAlbum(mosaicAlbums.Values.SelectMany(a => a));
+        var mosaics = await PlaylistArtwork.Mosaics(_context, _mapper, playlists.Select(p => p.Id).ToList());
         foreach (var playlist in playlists)
         {
-            playlist.Artworks = mosaicAlbums.GetValueOrDefault(playlist.Id, [])
-                .Select(albumId => artworks[albumId])
-                .ToList();
+            playlist.Artworks = mosaics.GetValueOrDefault(playlist.Id, []);
         }
     }
 
-    private async Task<Dictionary<Guid, ArtworkDto>> ArtworksByAlbum(IEnumerable<Guid> albumIds)
-    {
-        var ids = albumIds.Distinct().ToList();
-        var artworks = await _context.Artworks
-            .Where(a => ids.Contains(a.AlbumId))
-            .ToListAsync();
-        return artworks
-            .GroupBy(a => a.AlbumId)
-            .ToDictionary(g => g.Key, g => _mapper.Map<ArtworkDto>(g.First()));
-    }
+    private Task<Dictionary<Guid, ArtworkDto>> ArtworksByAlbum(IEnumerable<Guid> albumIds) =>
+        PlaylistArtwork.ByAlbum(_context, _mapper, albumIds);
 }

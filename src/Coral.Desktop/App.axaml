@@ -107,8 +107,8 @@
           <SolidColorBrush x:Key="DisabledText" Color="#61111821" />
           <SolidColorBrush x:Key="Skeleton" Color="#12111821" />
           <SolidColorBrush x:Key="RingTrack" Color="#1A111821" />
-          <SolidColorBrush x:Key="StorageOther" Color="#4D111821" />
-          <SolidColorBrush x:Key="StorageFree" Color="#1A111821" />
+          <SolidColorBrush x:Key="StorageOther" Color="#47111821" />
+          <SolidColorBrush x:Key="StorageFree" Color="#12111821" />
           <SolidColorBrush x:Key="QualityTile" Color="#0F111821" />
           <SolidColorBrush x:Key="IllustrationTile" Color="#3A434E" />
         </ResourceDictionary>

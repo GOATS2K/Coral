@@ -21,6 +21,7 @@ public interface IFavoritesService
     Task<List<SimpleAlbumDto>> GetAllAlbums();
     Task<PlaylistDto> GetAllTracks();
     Task<List<SimpleArtistDto>> GetAllArtists();
+    Task<FavoritesSummaryDto> GetSummary();
 }
 
 public class FavoritesService : IFavoritesService
@@ -104,5 +105,13 @@ public class FavoritesService : IFavoritesService
             .Where(c => artistIds.Contains(c.Id))
             .ProjectTo<SimpleArtistDto>(_mapper.ConfigurationProvider)
             .ToListAsync();
+    }
+
+    public async Task<FavoritesSummaryDto> GetSummary()
+    {
+        var tracks = await _context.PlaylistTracks.CountAsync(pt => pt.Playlist.Type == PlaylistType.LikedSongs);
+        var albums = await _context.FavoriteAlbums.CountAsync();
+        var artists = await _context.FavoriteArtists.CountAsync();
+        return new FavoritesSummaryDto(tracks, albums, artists);
     }
 }

@@ -36,6 +36,7 @@ namespace Coral.Api
             services.AddScoped<IPaginationService, PaginationService>();
             services.AddScoped<IPlaybackService, PlaybackService>();
             services.AddScoped<IPlaylistService, PlaylistService>();
+            services.AddScoped<IUserPlaylistService, UserPlaylistService>();
             services.AddScoped<ITrackDeliveryService, TrackDeliveryService>();
             services.AddSingleton<ISyncJobStore, SyncJobStore>();
             services.AddScoped<IFileSystemService, FileSystemService>();

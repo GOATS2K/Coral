@@ -22,6 +22,14 @@ public class FavoritesController : ControllerBase
         _playlistService = playlistService;
     }
 
+    [HttpGet("summary")]
+    [EndpointSummary("How many tracks, albums and artists are favourited.")]
+    [ProducesResponseType<FavoritesSummaryDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<FavoritesSummaryDto>> FavoritesSummary()
+    {
+        return Ok(await _favoritesService.GetSummary());
+    }
+
     // Track favorites
 
     [HttpGet]

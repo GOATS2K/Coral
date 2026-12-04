@@ -15,6 +15,9 @@ OUT = HERE / "Models.g.cs"
 # Schema names that clash with System types the app uses.
 RENAME = {"OperatingSystem": "DeviceOs"}
 
+# Fields the spec requires that older servers (saturn) don't send yet: generated nullable so those still decode.
+OPTIONAL = {("TrackDto", "sortIndex"), ("SimpleTrackDto", "sortIndex")}
+
 
 def name(n: str) -> str:
     return RENAME.get(n, n)
@@ -75,7 +78,7 @@ def main() -> None:
         lines.append("{")
         for prop, p in s.get("properties", {}).items():
             t = cs_type(p)
-            nullable = prop not in required or p.get("nullable", False)
+            nullable = prop not in required or p.get("nullable", False) or (raw, prop) in OPTIONAL
             member = pascal(prop)
             if member == n:
                 member += "Value"

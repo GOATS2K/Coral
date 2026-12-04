@@ -804,6 +804,8 @@ public sealed record SimpleTrackDto
     public required int TrackNumber { get; init; }
     [JsonPropertyName("discNumber")]
     public required int DiscNumber { get; init; }
+    [JsonPropertyName("sortIndex")]
+    public int? SortIndex { get; init; }
     [JsonPropertyName("album")]
     public required SimpleTrackAlbumDto Album { get; init; }
     [JsonPropertyName("artists")]
@@ -917,6 +919,8 @@ public sealed record TrackDto
     public required int TrackNumber { get; init; }
     [JsonPropertyName("discNumber")]
     public required int DiscNumber { get; init; }
+    [JsonPropertyName("sortIndex")]
+    public int? SortIndex { get; init; }
     [JsonPropertyName("artists")]
     public required IReadOnlyList<ArtistWithRoleDto> Artists { get; init; }
     [JsonPropertyName("album")]

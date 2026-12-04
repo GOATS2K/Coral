@@ -30,10 +30,13 @@ final class Favourites {
                 case (.artist, false): _ = try await c.removeFavoriteArtist(path: .init(artistId: id)).ok
                 }
             }) != nil
-            if !ok { changed[k] = was }
+            if !ok { changed[k] = was } else { version += 1 }
         }
     }
 
     /// Signing out or in as someone else: forget local changes.
     func reset() { changed = [:] }
+
+    /// Bumped after each change the server accepted: Favourites reloads on it.
+    private(set) var version = 0
 }

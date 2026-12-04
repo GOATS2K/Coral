@@ -833,11 +833,14 @@ struct PlayShuffle: View {
     let name: String
     let play: () -> Void
     let shuffle: () -> Void
+    /// R26: two equal pills across the page.
+    var fill = false
     var body: some View {
         let light = scheme == .light
-        HStack(spacing: 8) {
+        HStack(spacing: fill ? 12 : 8) {
             Button(action: play) {
                 HStack(spacing: 8) { Image(systemName: "play.fill").font(.system(size: 13)); Text("Play") }
+                    .frame(maxWidth: fill ? .infinity : nil)
                     .foregroundStyle(light ? Color.white : Theme.onCoral)
                     .modifier(PagePill())
                     .background(Capsule().fill(accent.pageCoral).shadow(color: accent.pageCoralGlow, radius: 9, y: 6))
@@ -846,6 +849,7 @@ struct PlayShuffle: View {
             .accessibilityLabel("Play \(name)")
             Button(action: shuffle) {
                 HStack(spacing: 8) { Image(systemName: "shuffle").font(.system(size: 14, weight: .medium)); Text("Shuffle") }
+                    .frame(maxWidth: fill ? .infinity : nil)
                     .foregroundStyle(Theme.fg)
                     .modifier(PagePill())
                     .background(Capsule().fill(PagePill.fill(light)))

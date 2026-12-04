@@ -29,6 +29,9 @@ enum Route: Hashable {
     case artist(String, String)
     case discography(String, String, filter: String = "All")
     case playlist
+    case tracks
+    case recentlyPlayed
+    case recentlyAdded
     /// One of the user's playlists (R19Playlist).
     case userPlaylist(String)
 }
@@ -108,6 +111,8 @@ final class AppModel {
     let downloads = Downloads()
     let favourites = Favourites()
     let playlists = Playlists()
+    /// Every track (the Tracks page), loaded when first needed.
+    let library = LibraryTracks()
     /// R19NewPlaylist and R19AddToPlaylist, presented over everything.
     var newPlaylist: NewPlaylistRequest?
     var addToPlaylist: Track?
@@ -152,6 +157,9 @@ final class AppModel {
         case .artist(_, let name): name
         case .discography: "Discography"
         case .playlist: "Favourites"
+        case .tracks: "Tracks"
+        case .recentlyPlayed: "Recently played"
+        case .recentlyAdded: "Recently added"
         case .userPlaylist(let id): playlists.list?.first { $0.id == id }?.name ?? "Playlist"
         }
     }
@@ -173,6 +181,7 @@ final class AppModel {
         downloads.app = self
         favourites.app = self
         playlists.app = self
+        library.app = self
         network.pathUpdateHandler = { [weak self] path in
             let mobile = path.isExpensive || path.isConstrained
             Task { @MainActor in
@@ -236,6 +245,7 @@ final class AppModel {
         AuthLog.add("sign out")
         favourites.reset()
         playlists.reset()
+        library.reset()
         Task { _ = try? await api.run { try await $0.logout() } }
         Keychain.set(nil, for: "token")
         Keychain.set(nil, for: "refreshToken")

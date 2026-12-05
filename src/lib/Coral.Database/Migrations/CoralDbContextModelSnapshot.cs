@@ -15,7 +15,7 @@ namespace Coral.Database.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "9.0.9");
+            modelBuilder.HasAnnotation("ProductVersion", "9.0.8");
 
             modelBuilder.Entity("Coral.Database.Models.Album", b =>
                 {
@@ -126,6 +126,97 @@ namespace Coral.Database.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Artists");
+                });
+
+            modelBuilder.Entity("Coral.Database.Models.ArtistNameRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ArtistId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("ArtistWasFavorite")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ArtistNameRules");
+                });
+
+            modelBuilder.Entity("Coral.Database.Models.ArtistNameRuleEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Alias")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("ArtistId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("RuleId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("WasFavorite")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RuleId");
+
+                    b.ToTable("ArtistNameRuleEntries");
+                });
+
+            modelBuilder.Entity("Coral.Database.Models.ArtistSuggestionDismissal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
+
+                    b.ToTable("ArtistSuggestionDismissals");
                 });
 
             modelBuilder.Entity("Coral.Database.Models.ArtistWithRole", b =>
@@ -523,6 +614,30 @@ namespace Coral.Database.Migrations
                     b.ToTable("RecordLabels");
                 });
 
+            modelBuilder.Entity("Coral.Database.Models.SkippedFile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FilePath")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("LibraryId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ModifiedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LibraryId", "FilePath")
+                        .IsUnique();
+
+                    b.ToTable("SkippedFiles");
+                });
+
             modelBuilder.Entity("Coral.Database.Models.Track", b =>
                 {
                     b.Property<Guid>("Id")
@@ -768,6 +883,17 @@ namespace Coral.Database.Migrations
                     b.Navigation("Album");
 
                     b.Navigation("ArtistWithRole");
+                });
+
+            modelBuilder.Entity("Coral.Database.Models.ArtistNameRuleEntry", b =>
+                {
+                    b.HasOne("Coral.Database.Models.ArtistNameRule", "Rule")
+                        .WithMany("Entries")
+                        .HasForeignKey("RuleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Rule");
                 });
 
             modelBuilder.Entity("Coral.Database.Models.ArtistWithRole", b =>
@@ -1030,6 +1156,11 @@ namespace Coral.Database.Migrations
                     b.Navigation("Favorite");
 
                     b.Navigation("Roles");
+                });
+
+            modelBuilder.Entity("Coral.Database.Models.ArtistNameRule", b =>
+                {
+                    b.Navigation("Entries");
                 });
 
             modelBuilder.Entity("Coral.Database.Models.Genre", b =>

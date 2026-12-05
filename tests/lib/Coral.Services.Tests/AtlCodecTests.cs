@@ -45,6 +45,8 @@ public class AtlCodecTests : IDisposable
 
     [Theory]
     [InlineData("a.flac", "flac", new[] { "-c:a", "flac" })]
+    [InlineData("a.mp3", "mp3", new[] { "-c:a", "libmp3lame", "-b:a", "192k" })]
+    [InlineData("c.mp3", "mp3", new[] { "-c:a", "libmp3lame", "-b:a", "64k", "-ar", "22050" })]
     [InlineData("a.m4a", "alac", new[] { "-c:a", "alac" })]
     [InlineData("b.m4a", "aac", new[] { "-c:a", "aac", "-b:a", "128k" })]
     [InlineData("a.wav", "pcm", new[] { "-c:a", "pcm_s16le" })]
@@ -60,14 +62,15 @@ public class AtlCodecTests : IDisposable
     }
 
     [Theory]
-    [InlineData("a.mp3", new[] { "-c:a", "libmp3lame", "-b:a", "192k" })]
     [InlineData("b.wav", new[] { "-c:a", "pcm_s24le" })]
+    [InlineData("a.mp2", new[] { "-c:a", "mp2", "-b:a", "192k" })]
     public async Task From_OtherFormats_IsUnknownOrMatchesFfprobe(string fileName, string[] args)
     {
         var path = await Make(fileName, args);
 
         var atl = AtlCodec.From(new ATL.Track(path));
 
+        Assert.NotEqual("mp3", atl);   // MP2 in an MPEG stream isn't MP3
         if (atl != null)
         {
             Assert.Equal(await Ffprobe(path), atl);

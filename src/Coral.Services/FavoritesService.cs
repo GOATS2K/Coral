@@ -12,7 +12,8 @@ public interface IFavoritesService
 {
     Task AddAlbum(Guid albumId);
     Task AddTrack(Guid trackId);
-    Task AddArtist(Guid artistId);
+    /// <summary>Favourites the artist. False for "Various Artists", which is no artist to favourite.</summary>
+    Task<bool> AddArtist(Guid artistId);
 
     Task RemoveAlbum(Guid albumId);
     Task RemoveTrack(Guid trackId);
@@ -52,13 +53,29 @@ public class FavoritesService : IFavoritesService
         await _playlistService.AddTrackToLikedSongs(trackId);
     }
 
-    public async Task AddArtist(Guid artistId)
+    public async Task<bool> AddArtist(Guid artistId)
     {
+        var variousArtists = Indexer.AlbumIdentity.VariousArtists.ToLower();
+        if (await _context.Artists.AnyAsync(a => a.Id == artistId && a.Name.ToLower() == variousArtists))
+            return false;
         if (await _context.FavoriteArtists.AnyAsync(a => a.ArtistId == artistId))
-            return;
-        
+            return true;
+
         await _context.FavoriteArtists.AddAsync(new FavoriteArtist {ArtistId = artistId});
         await _context.SaveChangesAsync();
+        return true;
+    }
+
+    /// <summary>
+    /// Removes favourites of "Various Artists" (the user: "VA is not a valid artist"; the artist lists leave it out).
+    /// Run at startup; returns how many went.
+    /// </summary>
+    public static Task<int> RemoveVariousArtistsFavorites(CoralDbContext context)
+    {
+        var variousArtists = Indexer.AlbumIdentity.VariousArtists.ToLower();
+        return context.FavoriteArtists
+            .Where(f => f.Artist.Name.ToLower() == variousArtists)
+            .ExecuteDeleteAsync();
     }
 
     public async Task RemoveAlbum(Guid albumId)

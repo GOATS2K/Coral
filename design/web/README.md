@@ -553,3 +553,13 @@ Album and playlist headers, and anywhere else a total length shows. The Overseer
 - **An hour or more:** "1 h 15 min", with minutes rounded down; a whole hour is "2 h", never "2 h 0 min". Never "hr".
 - An empty playlist leaves the length out: "Playlist · 0 tracks".
 - Track-row durations (3:41) don't change.
+
+## Round W18: disc headers on multi-disc albums (2026-12-05, web and desktop; matches iOS AlbumView; boards `WebAlbumDiscs`, `WebAlbumDiscsLight`, `WebAlbumDiscsNarrow`; awaiting the user's approval)
+The VM's QA run found a two-disc album listing tracks 1…14, 1…15 with nothing between the discs.
+- **When:** only when the album's tracks have more than one distinct `discNumber`. A one-disc album has no header (as now).
+- **Text:** "Disc 1", "Disc 2". The API has no disc titles, so there are none.
+- **Style:** 13/18, 600, secondary colour (the cover-hue secondary on the album wash), left edge aligned with the track numbers (row padding 12; 16 at narrow widths). A 32 px tall heading (`h3`, so screen readers can jump between discs).
+- **Spacing:** 8 above the first disc's header, 24 above each later one; the rows follow directly.
+- **Numbers** restart per disc, from each track's own track number, as now. Play order is unchanged (disc, then track, the server's `sortIndex`).
+- **Narrow (<768):** the same header, inside the list, scrolling with it (not sticky).
+- Playlists never show disc headers.

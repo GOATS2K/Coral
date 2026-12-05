@@ -13,12 +13,14 @@ public record ArtistSpellingGroupDto(string Id, List<ArtistListItemDto> Artists,
 /// <param name="Name">The name as the tags spell it most often.</param>
 /// <param name="SharedTrackCount">The tracks whose artist tag reads this name.</param>
 /// <param name="ArtistIds">The artists the name is split into today, in tag order.</param>
+/// <param name="Artists">The same artists as list items, in the same order.</param>
 /// <param name="OtherSpelling">An artist with the same name spelled differently ("Pola and Bryson"), for "Also merge".</param>
 public record ArtistCoCreditDto(
     string Id,
     string Name,
     int SharedTrackCount,
     List<Guid> ArtistIds,
+    List<ArtistListItemDto> Artists,
     ArtistListItemDto? OtherSpelling);
 
 /// <summary>Everything Settings › Artist names suggests.</summary>

@@ -135,6 +135,8 @@ public class ArtistNamesServiceTests(DatabaseFixture fixture) : TransactionTestB
         Assert.Equal("Pola & Bryson", together.Name);
         Assert.Equal(6, together.SharedTrackCount);
         Assert.Equal([await IdOf("Pola"), await IdOf("Bryson")], together.ArtistIds);
+        Assert.Equal(together.ArtistIds, together.Artists.Select(a => a.Id));
+        Assert.Equal(["Pola", "Bryson"], together.Artists.Select(a => a.Name));
         Assert.Equal("Pola and Bryson", together.OtherSpelling?.Name);
         Assert.Equal(2, suggestions.Count);
 

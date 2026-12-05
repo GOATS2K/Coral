@@ -114,7 +114,7 @@ struct NowPlayingView: View {
 
     private func art(_ w: CGFloat) -> some View {
         let item = player.current
-        return Cover(url: app.api?.url(item?.artwork?.original), radius: 0, crossfade: reduceMotion ? 0.2 : 0.24)
+        return Cover(url: ImageStore.fullSize(item?.artwork, api: app.api, offline: app.offline), radius: 0, crossfade: reduceMotion ? 0.2 : 0.24)
             .scaleEffect(player.paused ? 1.04 : 1)
             .saturation(player.paused ? 0.55 : 1)
             .colorMultiply(Color(white: player.paused ? 0.82 : 1))

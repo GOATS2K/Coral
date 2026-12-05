@@ -27,4 +27,15 @@ public class SingleInstanceTests
     [Fact]
     public void NobodyRunningMeansNothingToSignal() =>
         Assert.False(SingleInstance.SignalExisting($"t{Guid.NewGuid():N}", timeoutMs: 200));
+
+    [Fact]
+    public void ALaunchThatDoesntRunLeavesALineInTheLaunchesLog()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "coral-launch-tests", Guid.NewGuid().ToString("N"));
+        Services.LogFile.Launch("first", dir);
+        Services.LogFile.Launch("second", dir);
+        var lines = File.ReadAllLines(Path.Combine(dir, "coral-desktop.launches.log"));
+        Assert.Equal(2, lines.Length);
+        Assert.EndsWith(" second", lines[1]);
+    }
 }

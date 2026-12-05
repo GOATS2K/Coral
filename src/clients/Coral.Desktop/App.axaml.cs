@@ -27,7 +27,9 @@ public partial class App : Application
         {
             var lighting = new Lighting(this);
             ShellViewModel? shell = null;
+            Startup("Avalonia ready");
             _engine = CreateEngine();
+            Startup("audio engine loaded");
             var player = new Player(_engine, () => shell?.Api);
             var preferences = new PreferencesStore();
             var downloads = new DownloadStore(() => shell?.Api, preferences.Load().DownloadLocation);
@@ -40,12 +42,14 @@ public partial class App : Application
             // Another launch asked for the window: bring this one forward instead of a second Coral.
             Instance?.Listen(() => Dispatcher.UIThread.Post(() =>
             {
+                Console.Error.WriteLine($"[Coral] another launch asked for the window (state {main.WindowState}, visible {main.IsVisible}): showing it");
                 if (main.WindowState == WindowState.Minimized) main.WindowState = WindowState.Normal;
                 main.Show();
                 main.Activate();
             }));
             // The OS media controls (media keys, Windows' flyout, macOS Now Playing), once the window has a handle.
             MediaSessionBridge? media = null;
+            main.Opened += (_, _) => Startup("main window shown");
             main.Opened += (_, _) => media ??= new MediaSessionBridge(player, MediaSessions.Create(main), t => shell.AlbumArt(t.Album.Id, "Medium"), ImageStore.Shared.Bytes,
                 async album => shell.Api is { } api ? (await api.Album(album)).ArtistLine() : null);
             desktop.ShutdownRequested += (_, _) =>
@@ -58,6 +62,10 @@ public partial class App : Application
         }
         base.OnFrameworkInitializationCompleted();
     }
+
+    /// <summary>A startup step and how long after launch it came (the log otherwise says nothing until the window).</summary>
+    private static void Startup(string step) =>
+        Console.Error.WriteLine($"[Coral] startup: {step} at {(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalSeconds:0.00} s");
 
     /// <summary>libmpv, or, when it can't be loaded, an engine that plays nothing, so the window still opens.</summary>
     internal static IAudioEngine CreateEngine(Func<IAudioEngine>? make = null)

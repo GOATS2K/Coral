@@ -6,7 +6,7 @@ import { trackArtwork } from '../lib/albums'
 import { duration } from '../lib/format'
 import { albumsAtom, pausedAtom } from '../state/atoms'
 import { Cover } from './Cover'
-import { isMenuKey, openMenuAt, openMenuAtPointer, type MenuSpec } from '../state/menu'
+import { isMenuKey, openMenuAt, rowMenuProps, type MenuSpec } from '../state/menu'
 import { Bars, More, Play } from './icons'
 
 export interface TrackRowProps {
@@ -44,7 +44,7 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
           openMenuAt(menu(), e.currentTarget, e.currentTarget, true)
         }
       }}
-      onContextMenu={menu ? (e) => openMenuAtPointer(menu(), e, e.currentTarget) : undefined}
+      {...(menu ? rowMenuProps(menu) : {})}
       tabIndex={0}
       aria-label={track.title}
       {...(menu ? { 'aria-description': 'Actions: Shift+F10' } : {})}

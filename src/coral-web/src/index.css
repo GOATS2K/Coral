@@ -474,6 +474,7 @@ dialog.chooser::backdrop { background: var(--scrim); }
   .search-top { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .lib-tiles { grid-template-columns: minmax(0, 1fr); }
   .tr .more { opacity: 1; }
+  .tr { -webkit-touch-callout: none; }
   .ctx-menu, .ctx-menu.sub { width: min(270px, calc(100vw - 32px)); padding: 0; border-radius: 14px; overflow: hidden; }
   .ctx-menu > button { height: 48px; padding: 0 16px; border-radius: 0; font-size: 17px; gap: 14px; }
   .ctx-menu > button + button { box-shadow: inset 0 1px 0 var(--hairline); }

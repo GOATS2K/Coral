@@ -7,11 +7,12 @@ public enum Appearance { System, Light, Dark }
 
 /// <summary>
 /// What the app remembers apart from the session: the server address (kept after Sign out, W5), the appearance and
-/// the streaming quality (null bitrate: Original), and W7's New downloads and download folder (null: ~/Music/Coral).
+/// the streaming quality (null bitrate: Original), W7's New downloads and download folder (null: ~/Music/Coral), and
+/// each screen's sort order (QA: it used to reset on every visit).
 /// </summary>
 public sealed record Preferences(string? Server = null, Appearance Appearance = Appearance.System, int? Bitrate = null,
     DownloadQuality NewDownloads = DownloadQuality.Ask, string? DownloadLocation = null,
-    IReadOnlyList<string>? DownloadedOnly = null);
+    IReadOnlyList<string>? DownloadedOnly = null, IReadOnlyDictionary<string, string>? Sorts = null);
 
 /// <summary>prefs.json next to session.json; unlike the session it survives Sign out.</summary>
 public sealed class PreferencesStore(string? directory = null)

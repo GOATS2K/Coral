@@ -57,7 +57,8 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
         }
         catch (CoralApiException e) when (e.NeedsSetup)
         {
-            Message = "This server hasn’t been set up yet. Use Coral’s web UI to complete setup.";
+            // QA: say where the web UI is (the server's own address).
+            Message = $"This server hasn’t been set up yet. Open {server.ToString().TrimEnd('/')} in a browser to finish setting it up.";
         }
         catch (CoralApiException e)
         {

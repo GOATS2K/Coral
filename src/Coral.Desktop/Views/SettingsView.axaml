@@ -95,8 +95,6 @@
       </StackPanel>
     </Border>
 
-    <Border Classes="setCard">
-      <Button Classes="plain setRow center" Content="Sign out" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).SignOutHereCommand}" />
-    </Border>
+    <Button Classes="authButton" Content="Sign out" Margin="0,0,0,32" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).SignOutHereCommand}" />
   </StackPanel>
 </UserControl>

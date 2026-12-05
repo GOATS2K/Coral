@@ -215,7 +215,11 @@ public sealed partial class NowPlayingViewModel : ObservableObject
                 var item = Player.Queue[k];
                 if (item.Auto) continue;
                 var index = k;
-                UpNext.Add(new TrackRowViewModel(item.Track, n++, item.Track.ArtistLine(), _shell.AlbumArt(item.Track.Album.Id), () => Player.Jump(index)));
+                // QA: a queue row, so its menu is the Queue's (Remove from queue; Play next moves it, no second copy).
+                UpNext.Add(new TrackRowViewModel(item.Track, n++, item.Track.ArtistLine(), _shell.AlbumArt(item.Track.Album.Id), () => Player.Jump(index))
+                {
+                    QueueId = item.Id,
+                });
             }
         }
         OnPropertyChanged(nameof(HasUpNext));

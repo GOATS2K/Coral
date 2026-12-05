@@ -26,6 +26,11 @@ export function kindLabel(t: string | undefined | null) {
   return t === 'MiniAlbum' ? 'EP' : albumType(t)
 }
 
+/** The indexer's Various Artists test (AlbumIdentity.IsVariousArtists): not a real artist (README fbac92c). */
+export function isVariousArtists(name: string | null | undefined) {
+  return ['various artists', 'various', 'va'].includes(name?.trim().toLowerCase() ?? '')
+}
+
 /** Compilations read "Various Artists", title-cased (user ruling 2026-12-04). */
 export function artistLine(artists: { name: string }[], type?: string | null) {
   if (type === 'Compilation' || artists.length > 3) return 'Various Artists'

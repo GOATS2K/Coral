@@ -9,6 +9,7 @@ import { Mosaic } from '../ui/Cover'
 import * as I from '../ui/icons'
 import { trackArtwork } from './albums'
 import { isFavourite, setFavourite, type FavouriteKind } from './favourite'
+import { isVariousArtists } from './format'
 import { go } from './nav'
 import { albumTracks, artistTracks } from './tracks'
 
@@ -65,8 +66,9 @@ function favouriteItem(kind: FavouriteKind, id: string, initial: boolean): MenuI
   return { label: on ? 'Remove from favourites' : 'Add to favourites', icon: <I.Heart filled={on} />, onSelect: () => void setFavourite(kind, id, !on) }
 }
 
-/** Go to Artist; with 2+ artists a submenu of their names (iOS R79). */
-function artistItem(artists: { id: string; name: string }[]): MenuItem | null {
+/** Go to Artist; with 2+ artists a submenu of their names (iOS R79). Never Various Artists; none left, no item (README 1b1a650). */
+function artistItem(all: { id: string; name: string }[]): MenuItem | null {
+  const artists = all.filter((a) => !isVariousArtists(a.name))
   if (!artists.length) return null
   if (artists.length === 1) return { label: 'Go to Artist', icon: <I.Person />, onSelect: () => go(`/artists/${artists[0].id}`) }
   return {

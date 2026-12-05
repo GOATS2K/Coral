@@ -17,6 +17,10 @@ public sealed partial class CardViewModel(string title, string subtitle, Uri? co
     public bool HasYear => Year is not null;
     /// <summary>What its ··· and right-click menu is about (W4); null has no menu.</summary>
     public MenuTarget? Target { get; init; }
+    /// <summary>W15: album and playlist cards show the play circle and ··· on hover.</summary>
+    public bool HasHoverActions => Target is AlbumTarget or PlaylistTarget;
+    /// <summary>The covers W15's play circle takes its colour from.</summary>
+    public IReadOnlyList<Uri> ColourSources => Mosaic is { Count: > 0 } m ? m : Cover is { } c ? [c] : [];
 
     [RelayCommand]
     private void Open() => open();

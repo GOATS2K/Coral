@@ -306,6 +306,30 @@ public sealed partial class ShellViewModel
         QueueTracks(albums.SelectMany(SortedAlbumTracks).ToList(), next, cover);
     });
 
+    /// <summary>W15's play circle: the album or playlist from its first track, without opening it.</summary>
+    public async Task PlayFromStart(MenuTarget target) => await Guarded(async () =>
+    {
+        switch (target)
+        {
+            case AlbumTarget a:
+                var tracks = SortedAlbumTracks(await Api!.Album(a.Id));
+                if (tracks.Count > 0) Play(tracks, 0, new PlaybackContext(PlaybackContextKind.Album, a.Id));
+                break;
+            case PlaylistTarget p:
+                var list = (await Api!.Playlist(p.Id)).Tracks.OrderBy(t => t.Position).Select(t => t.Track).ToList();
+                if (list.Count > 0) Play(list, 0, new PlaybackContext(PlaybackContextKind.Playlist, p.Id), p.Id);
+                break;
+        }
+    });
+
+    /// <summary>Whether playback started from this album or playlist (its card's play circle then shows pause).</summary>
+    public bool IsPlayingFrom(MenuTarget? target) => Player.Context is { } c && target switch
+    {
+        AlbumTarget a => c.Kind == PlaybackContextKind.Album && c.Id == a.Id,
+        PlaylistTarget p => c.Kind == PlaybackContextKind.Playlist && c.Id == p.Id,
+        _ => false,
+    };
+
     private async Task QueuePlaylist(Guid id) => await Guarded(async () =>
     {
         var p = await Api!.Playlist(id);

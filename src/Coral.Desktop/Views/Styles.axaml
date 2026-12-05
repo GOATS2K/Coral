@@ -171,6 +171,30 @@
     <Setter Property="RenderTransform" Value="scale(0.98)" />
   </Style>
 
+  <!-- W15 card hover: overlay, play circle and ··· appear on hover, keyboard focus or while the menu is open; the
+       circle also stays while its release is playing. Hidden by opacity, so Tab still reaches them. -->
+  <Style Selector="Button.card :is(Control).hov">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+  <Style Selector="Button.card:pointerover :is(Control).hov, Button.card:focus-visible :is(Control).hov, Button.card.menuOpen :is(Control).hov, Button.card.here Border.playCircle, Button.card :is(Control).hov:focus-within">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Button.card c|Icon.pauseGlyph">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Button.card.playing c|Icon.pauseGlyph">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="Button.card.playing c|Icon.playGlyph">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Button.cardMore">
+    <Setter Property="Background" Value="#8C0A0C10" />
+  </Style>
+  <Style Selector="Button.card.menuOpen Button.cardMore">
+    <Setter Property="Background" Value="#BF0A0C10" />
+  </Style>
+
   <Style Selector="TextBlock.h1">
     <Setter Property="FontSize" Value="34" />
     <Setter Property="LineHeight" Value="41" />

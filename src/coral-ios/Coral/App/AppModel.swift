@@ -22,6 +22,11 @@ struct LibraryArtist: Identifiable, Hashable {
     let id: String
     let name: String
     let albums: [Album]
+    /// R26 row, rule final44: the artist's own releases (albums, EPs, singles); compilations they appear on aren't counted.
+    var countText: String {
+        let own = albums.filter { $0.type != .compilation }.count
+        return own > 0 ? plural(own, "release") : "Appears on \(plural(albums.count, "release"))"
+    }
 }
 
 enum Route: Hashable {

@@ -1088,6 +1088,21 @@ extension Components {
                 case refreshToken
             }
         }
+        /// - Remark: Generated from `#/components/schemas/RenameDeviceRequest`.
+        internal struct RenameDeviceRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RenameDeviceRequest/name`.
+            internal var name: Swift.String?
+            /// Creates a new `RenameDeviceRequest`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            internal init(name: Swift.String? = nil) {
+                self.name = name
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case name
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/ScanInitiatedDto`.
         internal struct ScanInitiatedDto: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/ScanInitiatedDto/scans`.

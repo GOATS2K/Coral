@@ -1,0 +1,494 @@
+diff --git a/design/approved-boards.txt b/design/approved-boards.txt
+index bcc04e2..a11fc55 100644
+--- a/design/approved-boards.txt
++++ b/design/approved-boards.txt
+@@ -441,3 +441,6 @@ R83SearchNoneDownloaded
+ R83SearchNoneDownloadedLight
+ R83AlbumsNoneDownloaded
+ R83AlbumsNoneDownloadedLight
++# R84 rulings, delegated (relayed by the iOS design agent): Play on lists online devices only, quoting the user "The "Play on" screen should not display offline clients." (canvas 1796424062-259c); the alone line (canvas 1796424373-95b2, design 84f121f); then canvas 1796426001-c77f (design eaa4825): device pill fill rgba(10,12,16,.82) in every state for contrast over bright covers, Play here and Save pills in the cover accent, rename failure "Couldn’t rename this iPhone. Try again." in the footnote.
++R84PlayOnMenuAlone
++R84PlayOnMenuAloneLight
+diff --git a/src/coral-ios/Coral/UI/NowPlayingView.swift b/src/coral-ios/Coral/UI/NowPlayingView.swift
+index d129088..0200ac7 100644
+--- a/src/coral-ios/Coral/UI/NowPlayingView.swift
++++ b/src/coral-ios/Coral/UI/NowPlayingView.swift
+@@ -9,6 +9,7 @@ import SwiftUI
+ struct NowPlayingView: View {
+     @Environment(AppModel.self) private var app
+     @Environment(Player.self) private var player
++    @Environment(RemoteControl.self) private var remote
+     @Environment(Accent.self) private var accent
+     @Environment(\.colorScheme) private var scheme
+     /// Scroll offset lives outside the view's state so scrolling only redraws what depends on it.
+@@ -74,7 +75,7 @@ struct NowPlayingView: View {
+                     MoreOptionsMenu(open: $menuOpen, onFindSimilar: { scrollToSimilar() },
+                                     onEqualizer: { withAnimation(Theme.ease) { eqOpen = true } })
+                 }
+-                if playOnOpen { PlayOnMenu(open: $playOnOpen, elsewhere: elsewhere) }
++                if playOnOpen { PlayOnMenu(open: $playOnOpen, elsewhere: playingOn) }
+                 if queueOpen {
+                     QueueView(compact: $queueCompact) { withAnimation(Theme.ease) { queueOpen = false; queueCompact = false } }
+                         .transition(.move(edge: .trailing)).zIndex(5)
+@@ -132,13 +133,16 @@ struct NowPlayingView: View {
+ 
+     private static let scrim = Color(red: 8 / 255, green: 10 / 255, blue: 14 / 255)
+ 
++    /// R84PlayingElsewhere: the Coral device playing; else the AirPlay speaker (R35PlayingElsewhere).
++    private var playingOn: String? { remote.playingOn?.name ?? elsewhere }
++
+     /// Close on the left; Play on and More options on the right (R35NowPlaying), all in dark frosted circles over the art.
+     private var topBar: some View {
+         HStack(spacing: 8) {
+             Button { app.nowPlayingOpen = false } label: { OverArtIcon(symbol: "chevron.down") }
+                 .buttonStyle(IconButtonStyle()).accessibilityLabel("Close player")
+             Spacer()
+-            PlayOnButton(elsewhere: elsewhere, expanded: false) { withAnimation(.easeOut(duration: 0.2)) { playOnOpen = true } }
++            PlayOnButton(elsewhere: playingOn, expanded: false) { withAnimation(.easeOut(duration: 0.2)) { playOnOpen = true } }
+             Button { withAnimation(.easeOut(duration: 0.2)) { menuOpen = true } } label: { OverArtIcon(symbol: "ellipsis") }
+                 .buttonStyle(IconButtonStyle()).accessibilityLabel("More options")
+         }
+@@ -813,6 +817,7 @@ struct SeekBar: View {
+ struct MiniPlayer: View {
+     @Environment(AppModel.self) private var app
+     @Environment(Player.self) private var player
++    @Environment(RemoteControl.self) private var remote
+     @Environment(Accent.self) private var accent
+ 
+     var body: some View {
+@@ -825,15 +830,24 @@ struct MiniPlayer: View {
+                         .grayscale(failed ? 1 : 0).opacity(failed ? 0.5 : 1)
+                     VStack(alignment: .leading, spacing: 0) {
+                         Text(item?.track.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
+-                        Text(failed ? "Can’t play this track · skipping" : item?.track.artistLine ?? "").font(.caption)
+-                            .foregroundStyle(failed ? coral : Theme.accessoryDim).lineLimit(1)
++                        if let on = remote.playingOn, !failed {
++                            // R84MiniPlayerElsewhere: the device playing, in the accent.
++                            HStack(spacing: 4) {
++                                Image(systemName: deviceSymbol(on.kind)).font(.system(size: 10))
++                                Text(on.name).lineLimit(1)
++                            }
++                            .font(.caption).foregroundStyle(elsewhereInk)
++                        } else {
++                            Text(failed ? "Can’t play this track · skipping" : item?.track.artistLine ?? "").font(.caption)
++                                .foregroundStyle(failed ? coral : Theme.accessoryDim).lineLimit(1)
++                        }
+                     }
+                     Spacer(minLength: 0)
+                 }
+                 .contentShape(Rectangle())
+             }
+             .buttonStyle(.plain)
+-            .accessibilityLabel("Open now playing")
++            .accessibilityLabel(remote.playingOn.map { "\(item?.track.title ?? ""), playing on \($0.name)" } ?? "Open now playing")
+             if player.buffering, !failed {
+                 Button { player.toggle() } label: {
+                     Spinner(ring: Self.track, head: Theme.fg, diameter: 15.6, line: 2.2).frame(width: 40, height: 40)
+@@ -872,6 +886,8 @@ struct MiniPlayer: View {
+ 
+     /// R31: #FF8A7F on dark; on light the cover's accent (35% saturation, 1796343978-2806). The track is white .2 / ink .2.
+     private var coral: Color { Color(UIColor { $0.userInterfaceStyle == .light ? accent.colors.accent(light: true) : UIColor(hex: 0xFF8A7F) }) }
++    /// R84MiniPlayerElsewhere: #FF6B5E on dark, the cover's accent on light.
++    private var elsewhereInk: Color { Color(UIColor { $0.userInterfaceStyle == .light ? accent.colors.accent(light: true) : UIColor(hex: 0xFF6B5E) }) }
+     static let track = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.2) : UIColor(white: 1, alpha: 0.2) })
+ }
+ 
+@@ -965,8 +981,8 @@ struct DevicesGlyph: Shape {
+     }
+ }
+ 
+-/// The top bar's Play on button: a dark glass circle, or, while the music plays on a speaker, a pill with
+-/// the speaker's name in the accent (R35PlayingElsewhere).
++/// The top bar's Play on button: a dark glass circle, or, while the music plays elsewhere (another Coral device,
++/// R84PlayingElsewhere, or an AirPlay speaker, R35), a pill with its name in the accent. Dark in both modes (R13).
+ struct PlayOnButton: View {
+     @Environment(Accent.self) private var accent
+     let elsewhere: String?
+@@ -983,7 +999,8 @@ struct PlayOnButton: View {
+                     }
+                     .foregroundStyle(accent.onDarkGlass)
+                     .padding(.leading, 11).padding(.trailing, 14).frame(height: 44)
+-                    .background(Capsule().fill(.ultraThinMaterial).overlay(Capsule().fill(dark.opacity(0.55))))
++                    // R84PlayOnMenuElsewhere: .7 while its menu is open.
++                    .background(Capsule().fill(.ultraThinMaterial).overlay(Capsule().fill(dark.opacity(0.82))))
+                 } else {
+                     DevicesGlyph().frame(width: 22, height: 22).foregroundStyle(Theme.onArt)
+                         .frame(width: 44, height: 44)
+@@ -997,13 +1014,33 @@ struct PlayOnButton: View {
+     }
+ }
+ 
+-/// R35PlayOnMenu: where the music plays, in More options' style. Other Coral apps need server support, so
+-/// for now the list is this iPhone, then AirPlay & Bluetooth, which opens the system route picker (R35AirPlayPicker).
++/// The SF Symbol for a kind of Coral device (R84: phone, desktop, browser, tablet).
++func deviceSymbol(_ kind: HubDeviceKind) -> String {
++    switch kind {
++    case .Phone: "iphone"
++    case .Tablet: "ipad"
++    case .Desktop: "display"
++    case .Web: "globe"
++    }
++}
++
++/// R84PlayOnMenu: where the music plays, in More options' style. This iPhone, the user's other Coral devices that
++/// are online (R84 2026-12-04: offline ones aren't listed), then AirPlay & Bluetooth, which opens the system route
++/// picker (R35AirPlayPicker). A device being switched to shows a spinner (R84PlayOnConnecting); the playing one, a
++/// tick and, if it has one, its volume (R84PlayOnMenuElsewhere). The panel follows light and dark; the scrim and
++/// the buttons above it stay dark.
+ private struct PlayOnMenu: View {
+     @Environment(Accent.self) private var accent
++    @Environment(RemoteControl.self) private var remote
++    @Environment(\.colorScheme) private var scheme
+     @Binding var open: Bool
+     let elsewhere: String?
+ 
++    private var light: Bool { scheme == .light }
++    private var ink: Color { light ? Color(UIColor(hex: 0x111821)) : Color(UIColor(hex: 0xEEF2F6)) }
++    private var secondary: Color { light ? Color(UIColor(hex: 0x4F5A67)) : accent.secondary }
++    private var hairline: Color { light ? Color(UIColor(hex: 0x111821)).opacity(0.056) : Color.white.opacity(0.08) }
++
+     var body: some View {
+         ZStack(alignment: .topTrailing) {
+             Rectangle().fill(.ultraThinMaterial).overlay(Color(red: 6 / 255, green: 8 / 255, blue: 11 / 255).opacity(0.42))
+@@ -1018,37 +1055,40 @@ private struct PlayOnMenu: View {
+                     OverArtIcon(symbol: "ellipsis").accessibilityHidden(true)
+                 }
+                 VStack(spacing: 0) {
+-                    Text("Play on").font(.footnote).foregroundStyle(accent.secondary)
++                    Text("Play on").font(.footnote).foregroundStyle(secondary)
+                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 2)
+-                    Button { close() } label: {
+-                        HStack(spacing: 12) {
+-                            Image(systemName: "iphone").font(.system(size: 17)).frame(width: 20)
+-                            Text("This iPhone").font(.callout).lineLimit(1)
+-                            Spacer(minLength: 8)
+-                            if elsewhere == nil {
+-                                Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(accent.pageCoral)
+-                            }
+-                        }
+-                        .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 46).contentShape(Rectangle())
++                    let rows = remote.rows
++                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
++                        if i > 0 { hairline.frame(height: 1) }
++                        deviceRow(row)
++                        if row.active, row.supportsVolume, let v = remote.volume { volumeRow(v, name: row.name) }
++                    }
++                    if remote.noOtherDevices, remote.connected {
++                        hairline.frame(height: 1)
++                        // R84PlayOnMenuAlone: 15/20, lined up with the device names, not tappable.
++                        Text("Open Coral on another device to play there.").font(.subheadline).foregroundStyle(secondary)
++                            .fixedSize(horizontal: false, vertical: true)
++                            .frame(maxWidth: .infinity, alignment: .leading)
++                            .padding(.leading, 48).padding(.trailing, 16).padding(.top, 11).padding(.bottom, 13)
+                     }
+-                    .buttonStyle(RowStyle())
+-                    .accessibilityAddTraits(elsewhere == nil ? .isSelected : [])
+-                    Color.black.opacity(0.22).frame(height: 8)
++                    (light ? Color(UIColor(hex: 0x111821)).opacity(0.06) : Color.black.opacity(0.22)).frame(height: 8)
+                     HStack(spacing: 12) {
+                         Image(systemName: "airplay.video").font(.system(size: 17)).frame(width: 20)
+                         Text("AirPlay & Bluetooth").font(.callout).lineLimit(1)
+                         Spacer(minLength: 8)
+-                        Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium)).foregroundStyle(accent.secondary)
++                        Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium)).foregroundStyle(secondary)
+                     }
+-                    .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 46)
++                    .padding(.horizontal, 16).frame(height: 46)
+                     // The system draws the list (R35AirPlayPicker): an invisible route picker takes the tap.
+                     .overlay { RoutePicker().accessibilityLabel("AirPlay & Bluetooth") }
+                 }
+                 .frame(width: 300)
++                .foregroundStyle(ink)
+                 .background {
+                     RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.ultraThinMaterial)
+-                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(UIColor(hex: 0x1E242C)).opacity(0.72)))
+-                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.08)))
++                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
++                            .fill(light ? Color(UIColor(hex: 0xFAFBFC)).opacity(0.86) : Color(UIColor(hex: 0x1E242C)).opacity(0.72)))
++                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(hairline))
+                         .shadow(color: .black.opacity(0.45), radius: 30, y: 24)
+                 }
+                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+@@ -1056,15 +1096,89 @@ private struct PlayOnMenu: View {
+                 .accessibilityLabel("Play on")
+             }
+             .padding(.trailing, 16)
+-            .foregroundStyle(Color(UIColor(hex: 0xEEF2F6)))
+-            .environment(\.colorScheme, .dark)
+         }
+         .transition(.opacity)
+     }
+ 
++    private func deviceRow(_ row: RemoteControl.Row) -> some View {
++        Button { remote.playOn(row.id) } label: {
++            HStack(spacing: 12) {
++                Image(systemName: deviceSymbol(row.kind)).font(.system(size: 17)).frame(width: 20)
++                Text(row.name).font(.callout).lineLimit(1)
++                Spacer(minLength: 8)
++                if row.connecting {
++                    Spinner(ring: accent.pageCoral.opacity(0.25), head: accent.pageCoral, diameter: 13.3, line: 2)
++                        .frame(width: 20, height: 20)
++                        .accessibilityLabel("Connecting to \(row.name)")
++                } else if row.active {
++                    Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(accent.pageCoral)
++                }
++            }
++            .padding(.horizontal, 16).frame(height: 46).contentShape(Rectangle())
++        }
++        .buttonStyle(RowStyle())
++        .accessibilityAddTraits(row.active ? .isSelected : [])
++    }
++
++    /// R84PlayOnMenuElsewhere: under the playing device, its volume (only for devices that have one).
++    private func volumeRow(_ v: Double, name: String) -> some View {
++        HStack(spacing: 10) {
++            Image(systemName: "speaker.fill").font(.system(size: 10))
++            VolumeSlider(value: v, track: light ? Color(UIColor(hex: 0x111821)).opacity(0.126) : Color.white.opacity(0.18), fill: ink) {
++                remote.setVolume($0)
++            }
++            Image(systemName: "speaker.wave.2.fill").font(.system(size: 12))
++        }
++        .foregroundStyle(secondary)
++        .padding(.leading, 48).padding(.trailing, 16).frame(height: 46)
++        .accessibilityElement(children: .contain)
++        .accessibilityLabel("Volume on \(name)")
++    }
++
+     private func close() { withAnimation(.easeOut(duration: 0.2)) { open = false } }
+ }
+ 
++/// R84's volume slider: a 4pt track, the filled part in ink, a 20pt white knob. Sends changes while dragging (at most
++/// ten a second) and on release.
++private struct VolumeSlider: View {
++    let value: Double
++    let track: Color
++    let fill: Color
++    let set: (Double) -> Void
++    @State private var dragging: Double?
++    @State private var sent = Date.distantPast
++
++    var body: some View {
++        let v = dragging ?? value
++        GeometryReader { g in
++            ZStack(alignment: .leading) {
++                Capsule().fill(track).frame(height: 4)
++                Capsule().fill(fill).frame(width: max(0, g.size.width * v), height: 4)
++                Circle().fill(.white).frame(width: 20, height: 20).shadow(color: .black.opacity(0.35), radius: 2, y: 1)
++                    .offset(x: g.size.width * v - 10)
++            }
++            .frame(maxHeight: .infinity)
++            .contentShape(Rectangle())
++            .gesture(DragGesture(minimumDistance: 0).onChanged { d in
++                let x = min(1, max(0, d.location.x / max(1, g.size.width)))
++                dragging = x
++                if Date().timeIntervalSince(sent) > 0.1 { sent = Date(); set(x) }
++            }.onEnded { _ in
++                if let x = dragging { set(x) }
++                Task { try? await Task.sleep(for: .seconds(1)); dragging = nil }
++            })
++        }
++        .frame(height: 22)
++        .accessibilityElement()
++        .accessibilityLabel("Volume")
++        .accessibilityValue("\(Int(v * 100)) percent")
++        .accessibilityAdjustableAction { dir in
++            let x = min(1, max(0, v + (dir == .increment ? 0.1 : -0.1)))
++            set(x)
++        }
++    }
++}
++
+ /// AVRoutePickerView with its own glyph hidden, so a row can look like the menu and still open the system picker.
+ private struct RoutePicker: UIViewRepresentable {
+     func makeUIView(context: Context) -> AVRoutePickerView {
+diff --git a/src/coral-ios/Coral/UI/OfflineViews.swift b/src/coral-ios/Coral/UI/OfflineViews.swift
+index 89b319b..ac2e217 100644
+--- a/src/coral-ios/Coral/UI/OfflineViews.swift
++++ b/src/coral-ios/Coral/UI/OfflineViews.swift
+@@ -285,3 +285,63 @@ struct DownloadedOnlyEmpty: View {
+         .frame(maxWidth: .infinity)
+     }
+ }
++
++/// R84TransferFailed, R84WentOffline and the R83/R84 one-track problem: an opaque card 180pt up the screen with the
++/// device's glyph, a title and a line, and for WentOffline a Play here pill. Sticky banners stay until something
++/// plays; the others go after four seconds. Tap to dismiss.
++struct RemoteBannerView: View {
++    @Environment(RemoteControl.self) private var remote
++    @Environment(Accent.self) private var accent
++    @Environment(\.colorScheme) private var scheme
++
++    var body: some View {
++        ZStack { card }.animation(Theme.ease, value: remote.banner)
++    }
++
++    @ViewBuilder private var card: some View {
++        let light = scheme == .light
++        if let b = remote.banner {
++            HStack(spacing: 12) {
++                Image(systemName: deviceSymbol(b.kind)).font(.system(size: 20))
++                VStack(alignment: .leading, spacing: 0) {
++                    Text(b.title).font(.subheadline.weight(.semibold)).lineLimit(2)
++                    if let d = b.detail {
++                        Text(d).font(.footnote).foregroundStyle(light ? Color(UIColor(hex: 0x4F5A67)) : Color(UIColor(hex: 0xC9D0D8)))
++                    }
++                }
++                .frame(maxWidth: .infinity, alignment: .leading)
++                .layoutPriority(1)
++                if let action = b.action {
++                    Button { withAnimation(Theme.ease) { remote.playHere() } } label: {
++                        Text(action).font(.subheadline.weight(.semibold))
++                            .foregroundStyle(Theme.onCoral)
++                            .padding(.horizontal, 14).frame(height: 34)
++                            .background(Capsule().fill(accent.coral))
++                    }
++                    .buttonStyle(.plain)
++                    .fixedSize()
++                }
++            }
++            .foregroundStyle(light ? Color(UIColor(hex: 0x111821)) : Color(UIColor(hex: 0xEEF2F6)))
++            .padding(.horizontal, 14).padding(.vertical, 12)
++            .background {
++                let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
++                shape.fill(.ultraThinMaterial)
++                    .overlay(shape.fill(light ? Color(UIColor(hex: 0xFAFBFC)).opacity(0.86) : Color(UIColor(hex: 0x1E242C)).opacity(0.95)))
++                    .overlay(shape.strokeBorder(light ? Color(UIColor(hex: 0x111821)).opacity(0.056) : Color.white.opacity(0.08)))
++                    .shadow(color: .black.opacity(0.35), radius: 25, y: 18)
++            }
++            .padding(.horizontal, 16)
++            .accessibilityElement(children: .combine)
++            .accessibilityAddTraits(.updatesFrequently)
++            .transition(.move(edge: .bottom).combined(with: .opacity))
++            .task(id: b.id) {
++                UIAccessibility.post(notification: .announcement, argument: [b.title, b.detail].compactMap { $0 }.joined(separator: ". "))
++                guard !b.sticky else { return }
++                try? await Task.sleep(for: .seconds(4))
++                if remote.banner?.id == b.id { withAnimation(Theme.ease) { remote.banner = nil } }
++            }
++            .onTapGesture { withAnimation(Theme.ease) { remote.banner = nil } }
++        }
++    }
++}
+diff --git a/src/coral-ios/Coral/UI/SettingsView.swift b/src/coral-ios/Coral/UI/SettingsView.swift
+index 2791207..60d0a24 100644
+--- a/src/coral-ios/Coral/UI/SettingsView.swift
++++ b/src/coral-ios/Coral/UI/SettingsView.swift
+@@ -523,7 +523,14 @@ private struct SessionsPage: View {
+         SettingsPage {
+             if let current {
+                 SettingsSection("This \(UIDevice.current.model)") {
+-                    SettingsCard { DeviceRow(device: current, last: true) }
++                    // R85Sessions: this device's row opens Rename this iPhone.
++                    SettingsCard {
++                        NavigationLink { RenameDevicePage(device: current) { await load() } } label: {
++                            DeviceRow(device: current, last: true, chevron: true)
++                        }
++                        .buttonStyle(RowStyle())
++                        .accessibilityLabel("\(current.name), iOS app, now. Rename")
++                    }
+                 }
+             }
+             if !others.isEmpty {
+@@ -583,6 +590,7 @@ private struct SessionsPage: View {
+ private struct DeviceRow: View {
+     let device: Device
+     var last = false
++    var chevron = false
+     var body: some View {
+         VStack(spacing: 0) {
+             HStack(spacing: 12) {
+@@ -594,9 +602,10 @@ private struct DeviceRow: View {
+                         .foregroundStyle(Theme.accessoryDim).lineLimit(1)
+                 }
+                 Spacer(minLength: 0)
++                if chevron { Chevron() }
+             }
+-            .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 64)
+-            .background(SettingsColor.cardOpaque)
++            .padding(.leading, 16).padding(.trailing, chevron ? 14 : 16).padding(.vertical, 6).frame(minHeight: 64)
++            .background(chevron ? Color.clear : SettingsColor.cardOpaque)
+             .accessibilityElement(children: .combine)
+             if !last { SettingsSeparator(inset: 68) }
+         }
+@@ -628,6 +637,81 @@ private struct DeviceRow: View {
+     }
+ }
+ 
++/// R85RenameDevice: the name this iPhone has in Sessions and in other devices' Play on. An empty name goes back to
++/// the one it signs in with.
++private struct RenameDevicePage: View {
++    @Environment(AppModel.self) private var app
++    @Environment(Accent.self) private var accent
++    @Environment(\.dismiss) private var dismiss
++    let device: Device
++    let saved: () async -> Void
++    @State private var name: String
++    @State private var busy = false
++    @State private var error: String?
++    @FocusState private var focused: Bool
++
++    init(device: Device, saved: @escaping () async -> Void) {
++        self.device = device
++        self.saved = saved
++        _name = State(initialValue: device.name)
++    }
++
++    var body: some View {
++        SettingsPage {
++            SettingsCard {
++                HStack(spacing: 12) {
++                    TextField("Name", text: $name)
++                        .font(.body)
++                        .focused($focused)
++                        .submitLabel(.done)
++                        .onSubmit { Task { await save() } }
++                        .onChange(of: name) { _, _ in error = nil }
++                        .accessibilityLabel("Name")
++                    if !name.isEmpty {
++                        Button { name = "" } label: {
++                            Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(Color(UIColor(hex: 0x9AA4B0)))
++                                .frame(width: 44, height: 44)
++                        }
++                        .buttonStyle(.plain)
++                        .accessibilityLabel("Clear")
++                    }
++                }
++                .padding(.leading, 16).frame(height: 52)
++            } footer: { error ?? "Your other devices show this name in Play on." }
++            Button { Task { await save() } } label: {
++                ZStack {
++                    if busy { ProgressView().tint(Theme.onCoral) } else { Text("Save") }
++                }
++                .font(.headline).foregroundStyle(Theme.onCoral)
++                .frame(maxWidth: .infinity).frame(height: 50)
++                .background(Capsule().fill(accent.coral))
++            }
++            .buttonStyle(PressStyle())
++            .disabled(busy)
++        }
++        .navigationTitle("Rename this \(UIDevice.current.model)")
++        .plainBack("Sessions")
++        .onAppear { focused = true }
++    }
++
++    private func save() async {
++        guard let api = app.api, !busy else { return }
++        busy = true
++        defer { busy = false }
++        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
++        do {
++            _ = try await api.run {
++                try await $0.renameDevice(path: .init(id: device.id), body: .json(.init(name: trimmed.isEmpty ? nil : trimmed))).ok
++            }
++            await saved()
++            dismiss()
++        } catch {
++            console("rename device: \(error)")
++            self.error = "Couldn’t rename this \(UIDevice.current.model). Try again."
++        }
++    }
++}
++
+ /// "now", "5 min ago", "2 h ago", "yesterday", "4 days ago", "3 weeks ago", "2 months ago".
+ func ago(_ date: Date, now: Date = .now) -> String {
+     let s = max(0, now.timeIntervalSince(date))

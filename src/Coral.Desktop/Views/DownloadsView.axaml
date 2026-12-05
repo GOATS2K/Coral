@@ -44,8 +44,8 @@
     <!-- The tile: a cover, a mosaic (playlists) or a person (artists). -->
     <DataTemplate x:Key="RowTile" DataType="vm:DownloadRow">
       <Panel Width="44" Height="44">
-        <c:Cover Radius="6" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" IsVisible="{Binding IsCover}" />
-        <c:Cover Radius="6" Sources="{Binding Mosaic}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" IsVisible="{Binding IsMosaic}" />
+        <c:Cover Radius="6" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" IsVisible="{Binding IsCover}" />
+        <c:Cover Radius="6" Sources="{Binding Mosaic}" Edge="{DynamicResource ArtEdge}" IsVisible="{Binding IsMosaic}" />
         <Border CornerRadius="22" Background="{DynamicResource Pill}" IsVisible="{Binding IsArtist}">
           <c:Icon Data="{x:Static t:Icons.Person}" Size="22" Foreground="{DynamicResource Secondary}" />
         </Border>

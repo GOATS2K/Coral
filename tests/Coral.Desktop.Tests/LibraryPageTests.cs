@@ -1,6 +1,7 @@
 using System.Globalization;
 using Coral.Desktop.Api;
 using Coral.Desktop.ViewModels;
+using NSubstitute;
 
 namespace Coral.Desktop.Tests;
 
@@ -68,5 +69,73 @@ public class LibraryPageTests
         Assert.Equal(["Albums", "EPs", "Singles", "Featured in"], groups.Select(g => g.Title));
         Assert.Equal([feat.Id], groups[3].Albums.Select(x => x.Id));
         Assert.Equal(["Single", "EP", "LP"], DiscographyPageViewModel.Newest([lp, ep, single]).Select(x => x.Name));
+    }
+
+    [Fact]
+    public async Task DiscographyFiltersByTypeFromAll()
+    {
+        var lp = Album("LP", 2018);
+        var ep = Album("EP", 2019, AlbumType.EP);
+        var comp = Album("Comp", 2020, AlbumType.Compilation, artists: [Artist("Various")]);
+        var artist = new ArtistDto
+        {
+            Id = Guid.NewGuid(), Name = "X", Favorited = false,
+            Releases = [lp, ep], FeaturedIn = [], RemixerIn = [], InCompilation = [comp],
+        };
+        var api = Make.Api();
+        api.Artist(artist.Id, Arg.Any<CancellationToken>()).Returns(artist);
+        var shell = new ShellViewModel(new Coral.Desktop.Playback.Player(new FakeEngine(), () => null) { Autoplay = false },
+            new Coral.Desktop.Services.SessionStore(Path.Combine(Path.GetTempPath(), "coral-disc-tests", Guid.NewGuid().ToString("N"))), null) { Api = api };
+        var page = new DiscographyPageViewModel(shell, artist.Id, "X");
+        await page.EnsureLoaded();
+
+        Assert.True(page.HasFilters);
+        Assert.Equal(["All", "Albums", "EPs", "Appears in"], page.Filters.Select(f => f.Title));
+        Assert.Equal([true, false, false, false], page.Filters.Select(f => f.IsSelected));
+        Assert.Equal(["Albums", "EPs", "Appears in"], page.Sections.Select(x => x.Title));
+        Assert.All(page.Sections, x => Assert.True(x.ShowTitle));
+
+        page.Filters[2].PickCommand.Execute(null); // EPs
+        var only = Assert.Single(page.Sections);
+        Assert.Equal("EPs", only.Title);
+        Assert.False(only.ShowTitle);
+        Assert.Equal([false, false, true, false], page.Filters.Select(f => f.IsSelected));
+
+        page.Filters[2].PickCommand.Execute(null); // the active pill again: nothing
+        Assert.Equal("EPs", Assert.Single(page.Sections).Title);
+
+        page.ListView = true; // the switch applies to what's shown
+        Assert.Single(Assert.Single(page.Sections).ListRows);
+
+        page.Filters[0].PickCommand.Execute(null);
+        Assert.Equal(3, page.Sections.Count);
+
+        // A fresh page (opening it again) starts at All.
+        var again = new DiscographyPageViewModel(shell, artist.Id, "X");
+        await again.EnsureLoaded();
+        Assert.Null(again.Filter);
+    }
+
+    [Fact]
+    public void DiscographyHidesThePillsUnderTwoTypes()
+    {
+        var artist = new ArtistDto
+        {
+            Id = Guid.NewGuid(), Name = "X", Favorited = false,
+            Releases = [Album("A", 2018), Album("B", 2019)], FeaturedIn = [], RemixerIn = [], InCompilation = [],
+        };
+        Assert.Single(DiscographyPageViewModel.Groups(artist));
+    }
+
+    [Fact]
+    public void DiscographySubtitles()
+    {
+        Assert.Equal("Album · 2019", DiscographyPageViewModel.Subtitle("Albums", Album("A", 2019)));
+        Assert.Equal("EP · 2020", DiscographyPageViewModel.Subtitle("EPs", Album("A", 2020, AlbumType.EP)));
+        Assert.Equal("Charli Brix · 2023", DiscographyPageViewModel.Subtitle("Featured in", Album("A", 2023, artists: [Artist("Charli Brix")])));
+        Assert.Equal("Charli Brix & X · 2023", DiscographyPageViewModel.Subtitle("Featured in", Album("A", 2023, artists: [Artist("Charli Brix"), Artist("X")])));
+        Assert.Equal("EP · 2017", DiscographyPageViewModel.Subtitle("EPs", Album("A", 2017, AlbumType.MiniAlbum)));
+        Assert.Equal("Compilation · 2017", DiscographyPageViewModel.Subtitle("Appears in", Album("A", 2017, AlbumType.Compilation)));
+        Assert.Equal("Someone · 2016", DiscographyPageViewModel.Subtitle("Appears in", Album("A", 2016)));
     }
 }

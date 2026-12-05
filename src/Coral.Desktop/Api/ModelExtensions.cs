@@ -52,7 +52,7 @@ public static class ModelExtensions
         var type = a.Type switch
         {
             AlbumType.EP => "EP",
-            AlbumType.MiniAlbum => "Mini album",
+            AlbumType.MiniAlbum => "EP", // as iOS typeLabel: mini albums sit under EPs
             AlbumType.Single => "Single",
             AlbumType.Compilation => "Compilation",
             _ => "Album",

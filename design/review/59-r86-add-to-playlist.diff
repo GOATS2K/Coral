@@ -1,0 +1,61 @@
+# Round 86 (2026-12-05, delegated; Web design proposal backed by the user's words relayed by coral-97:
+# "Add to Playlist is relevant. Why does iOS not have that?"): Now playing's More options gains Add to playlist after Add to queue.
+import os, re, dcstatic
+from render_r23 import retitle
+from render_r62 import g
+OUT = "r86/"; os.makedirs(OUT, exist_ok=True)
+GLYPH = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7M17 13v8M13 17h8"/></svg>'
+ROW = 'font:inherit;border:0;background:none;width:100%;height:46px;padding:0 16px;display:flex;align-items:center;gap:12px;color:#EEF2F6;font-size:16px;text-align:left'
+def menu():
+    h = g("R17EqEntry")
+    anchor = '<span style="flex-grow:1;white-space:nowrap">Add to queue</span></button>'
+    assert h.count(anchor) == 1
+    new = anchor + ('<div style="height:1px;background:rgba(255,255,255,.08)"></div>'
+                    f'<button role="menuitem" style="{ROW}"><span style="display:flex">{GLYPH}</span><span style="flex-grow:1;white-space:nowrap">Add to playlist</span></button>')
+    h = h.replace(anchor, new, 1)
+    h = h.replace('color:#F4F6F8;background:rgba(10,12,16,.28)', 'color:#F4F6F8;background:rgba(10,12,16,.55)')  # final38
+    return retitle(h, "Coral now playing, more options with Add to playlist")
+if __name__ == "__main__":
+    n = "R86NowPlayingMenu"; open(OUT + n + ".dc.html", "w").write(menu())
+    um = dcstatic.preview(OUT + n + ".dc.html", n)
+    if um: print(n, "unmapped", um)
+    print("ok")
+--- /dev/fd/11	2026-12-05 03:25:05
++++ /private/tmp/claude-501/-Users-jpg--claude-spares-spare-fAtFJU/9473d1dd-92f9-4e51-8340-99fb08424740/scratchpad/r86/R86NowPlayingMenu.dc.html	2026-12-05 03:24:33
+@@ -2,7 +2,7 @@
+ <html lang="en">
+ <head>
+ <meta charset="utf-8">
+-<title>Coral now playing, more options with equalizer</title>
++<title>Coral now playing, more options with Add to playlist</title>
+ <script src="./support.js"></script>
+ </head>
+ <body>
+@@ -41,8 +41,8 @@
+     </span>
+   </div>
+   <div style="position:absolute;left:16px;right:16px;top:47px;height:44px;display:flex;align-items:center;justify-content:space-between;color:#F4F6F8">
+-    <button class="ib" aria-label="Close player" style="color:#F4F6F8;background:rgba(10,12,16,.28);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+-    <button class="ib" aria-label="More options" style="color:#F4F6F8;background:rgba(10,12,16,.28);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
++    <button class="ib" aria-label="Close player" style="color:#F4F6F8;background:rgba(10,12,16,.55);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
++    <button class="ib" aria-label="More options" style="color:#F4F6F8;background:rgba(10,12,16,.55);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
+   </div>
+   <div style="position:absolute;left:0;right:0;top:390px;bottom:0;box-sizing:border-box;padding:22px 16px 0;overflow:hidden;background:rgba(15,19,24,.14);-webkit-backdrop-filter:blur(28px) saturate(1.3);backdrop-filter:blur(28px) saturate(1.3);display:flex;flex-direction:column">
+     <div style="display:flex;align-items:flex-start;gap:12px">
+@@ -76,9 +76,9 @@
+     </div>
+   </div>
+   <div aria-hidden="true" style="position:absolute;inset:0;background:rgba(6,8,11,.42);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)"></div>
+-  <div style="position:absolute;right:16px;top:47px;height:44px;display:flex;align-items:center;color:#F4F6F8"><button class="ib" aria-label="Close options" aria-expanded="true" style="color:#F4F6F8;background:rgba(10,12,16,.28);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);background:rgba(10,12,16,.55)"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button></div>
++  <div style="position:absolute;right:16px;top:47px;height:44px;display:flex;align-items:center;color:#F4F6F8"><button class="ib" aria-label="Close options" aria-expanded="true" style="color:#F4F6F8;background:rgba(10,12,16,.55);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);background:rgba(10,12,16,.55)"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button></div>
+   <div role="menu" aria-label="Track options" style="position:absolute;right:16px;width:300px;top:99px;border-radius:16px;overflow:hidden;background:rgba(30,36,44,.72);-webkit-backdrop-filter:blur(30px) saturate(1.4);backdrop-filter:blur(30px) saturate(1.4);box-shadow:0 24px 60px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.08)">
+-    <button role="menuitem" style="font:inherit;border:0;background:none;width:100%;height:46px;padding:0 16px;display:flex;align-items:center;gap:12px;color:#EEF2F6;font-size:16px;text-align:left"><span style="display:flex"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3l1.6 4.4L16 9l-4.4 1.6L10 15l-1.6-4.4L4 9l4.4-1.6z"/><path d="M18 14l.8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8z"/></svg></span><span style="flex-grow:1;white-space:nowrap">Find similar tracks</span></button><div style="height:1px;background:rgba(255,255,255,.08)"></div><button role="menuitem" style="font:inherit;border:0;background:none;width:100%;height:46px;padding:0 16px;display:flex;align-items:center;gap:12px;color:#EEF2F6;font-size:16px;text-align:left"><span style="display:flex"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span style="flex-grow:1;white-space:nowrap">Add to queue</span></button>
++    <button role="menuitem" style="font:inherit;border:0;background:none;width:100%;height:46px;padding:0 16px;display:flex;align-items:center;gap:12px;color:#EEF2F6;font-size:16px;text-align:left"><span style="display:flex"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3l1.6 4.4L16 9l-4.4 1.6L10 15l-1.6-4.4L4 9l4.4-1.6z"/><path d="M18 14l.8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8z"/></svg></span><span style="flex-grow:1;white-space:nowrap">Find similar tracks</span></button><div style="height:1px;background:rgba(255,255,255,.08)"></div><button role="menuitem" style="font:inherit;border:0;background:none;width:100%;height:46px;padding:0 16px;display:flex;align-items:center;gap:12px;color:#EEF2F6;font-size:16px;text-align:left"><span style="display:flex"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span style="flex-grow:1;white-space:nowrap">Add to queue</span></button><div style="height:1px;background:rgba(255,255,255,.08)"></div><button role="menuitem" style="font:inherit;border:0;background:none;width:100%;height:46px;padding:0 16px;display:flex;align-items:center;gap:12px;color:#EEF2F6;font-size:16px;text-align:left"><span style="display:flex"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7M17 13v8M13 17h8"/></svg></span><span style="flex-grow:1;white-space:nowrap">Add to playlist</span></button>
+     <div style="height:8px;background:rgba(0,0,0,.22)"></div>
+     <button role="menuitem" style="font:inherit;border:0;background:none;width:100%;height:46px;padding:0 16px;display:flex;align-items:center;gap:12px;color:#EEF2F6;font-size:16px;text-align:left"><span style="display:flex"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg></span><span style="flex-grow:1;white-space:nowrap">Go to album</span><span style="font-size:15px;color:hsl(2 16% 82%);max-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Midnight Marauders</span></button>
+     <div style="height:8px;background:rgba(0,0,0,.22)"></div>
+@@ -96,4 +96,3 @@
+ </script>
+ </body>
+ </html>
+-

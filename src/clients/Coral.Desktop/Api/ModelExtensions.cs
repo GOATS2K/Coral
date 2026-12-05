@@ -82,11 +82,16 @@ public static class ModelExtensions
         return t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes}:{t.Seconds:00}";
     }
 
-    /// <summary>"39 min", "1 h 12 min".</summary>
+    /// <summary>
+    /// A total length (README "Total lengths", dd7f8e9): "24 sec" under a minute, "39 min" under an hour, else
+    /// "1 h 15 min" or "2 h"; minutes round down. Never "0 min" or "2 h 0 min".
+    /// </summary>
     public static string Length(int totalSeconds)
     {
-        var minutes = (int)Math.Round(totalSeconds / 60.0);
-        return minutes >= 60 ? $"{minutes / 60} h {minutes % 60} min" : $"{minutes} min";
+        if (totalSeconds < 60) return $"{Math.Max(totalSeconds, 0)} sec";
+        var minutes = totalSeconds / 60;
+        if (minutes < 60) return $"{minutes} min";
+        return minutes % 60 == 0 ? $"{minutes / 60} h" : $"{minutes / 60} h {minutes % 60} min";
     }
 
     public static string Count(int n, string one) => n == 1 ? $"1 {one}" : $"{n:N0} {one}s";

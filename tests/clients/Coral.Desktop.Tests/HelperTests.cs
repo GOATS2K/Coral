@@ -104,8 +104,14 @@ public class FormattingTests
     public void Time_FormatsClock(double seconds, string expected) => Assert.Equal(expected, ModelExtensions.Time(seconds));
 
     [Theory]
-    [InlineData(2340, "39 min")]
+    [InlineData(24, "24 sec")]
+    [InlineData(59, "59 sec")]
+    [InlineData(60, "1 min")]
+    [InlineData(2399, "39 min")]
     [InlineData(4320, "1 h 12 min")]
+    [InlineData(4559, "1 h 15 min")]
+    [InlineData(7200, "2 h")]
+    [InlineData(7259, "2 h")]
     public void Length_FormatsDuration(int seconds, string expected) => Assert.Equal(expected, ModelExtensions.Length(seconds));
 
     [Fact]

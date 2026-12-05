@@ -249,7 +249,9 @@ public sealed partial class MergePickerDialog(NamedArtist source, Func<string, T
 
     [ObservableProperty] private string _query = "";
 
-    partial void OnQueryChanged(string value) => _ = Search(++_version, value.Trim());
+    private Task _searching = Task.CompletedTask;
+
+    partial void OnQueryChanged(string value) => _searching = Search(++_version, value.Trim());
 
     /// <summary>The newest query's results only; the artist being merged is never among them.</summary>
     internal async Task Search(int version, string query)
@@ -269,14 +271,15 @@ public sealed partial class MergePickerDialog(NamedArtist source, Func<string, T
             }
         }
         if (version != _version) return;
+        var rows = found.Where(a => a.Id != source.Id).DistinctBy(a => a.Id).Take(Limit).Select(a => new PickerArtist(a)).ToList();
         Matches.Clear();
-        foreach (var a in found.Where(a => a.Id != source.Id).Take(Limit)) Matches.Add(new PickerArtist(a));
+        foreach (var row in rows) Matches.Add(row);
         if (Matches.Count > 0) Matches[0].Selected = true;
         NextCommand.NotifyCanExecuteChanged();
     }
 
-    /// <summary>Tests: wait for the current query's results.</summary>
-    internal Task Searched() => Search(_version, Query.Trim());
+    /// <summary>Tests: wait for the newest query's results (not a second search of it).</summary>
+    internal Task Searched() => _searching;
 
     [RelayCommand]
     private void Choose(PickerArtist artist)

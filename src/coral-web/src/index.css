@@ -146,7 +146,9 @@ i.split .yr { flex: none; white-space: pre; }
   background: linear-gradient(180deg, var(--wash-0) 0, var(--wash-1) 45%, var(--wash-2) 70%, var(--ground) 100%); transition: background .6s; }
 :root[data-theme='light'] .wash { background: linear-gradient(180deg, var(--wash-0) 0, var(--wash-1) 55%, var(--ground) 100%); }
 .wash-art { position: absolute; left: 0; right: 0; top: calc(var(--wash-h) * .25); height: calc(var(--wash-h) * .75); width: 100%; object-fit: cover; transform: rotate(180deg);
-  filter: blur(60px) saturate(1.8); mix-blend-mode: overlay; opacity: .5; pointer-events: none; mask-image: linear-gradient(180deg, #000 30%, transparent); }
+  filter: blur(60px) saturate(1.8); mix-blend-mode: overlay; opacity: .5; pointer-events: none;
+  /* Turned 180°: the mask's start is drawn at the bottom. Its first 20% fades in so the box's drawn bottom edge has no step. */
+  mask-image: linear-gradient(180deg, transparent, #000 20%, #000 30%, transparent); }
 /* Light (README e86bfb2): the glow rises from 0 at its top edge to full at 60% of the header (at least 24px in), then
    falls to 0 by the header's bottom, so there's no step at either edge and none under the track list. The image is
    turned 180°, so its mask runs 0deg (from its own bottom, drawn at the top); stops are distances from the drawn top. */

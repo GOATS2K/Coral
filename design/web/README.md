@@ -327,3 +327,17 @@ The Overseer asked for this after a bug the user reported. Under `bun run dev` t
 - **After sign-in:** keep the W6 card ("Can’t reach the server." …) as it is. It matches iOS and the Offline pill rules. Development builds add the same proxy line under that card's text.
 - The wrong-password line ("Username or password is incorrect") is unchanged. "Couldn’t reach the server." no longer appears as an inline form error.
 - Contrast, measured on the renders: the secondary line is 5.1:1 dark and 5.2:1 light, and the dev card is 6.0:1 dark and 6.4:1 light.
+
+## Round W11: audio engine didn't load, startup dialog (2026-12-05, desktop; board `AvaAudioEngineDialog`)
+
+The user, in the desktop worker's session: "Please present a message box in error state if libmpv can't be found instead of crashing silently." They chose a startup dialog in addition to W9.
+
+- **When:** on every launch where libmpv fails to load (missing, broken or the wrong architecture). It doesn't remember being dismissed: the problem persists until Coral is reinstalled, so it keeps saying so.
+- **Where:** after the main window appears, as the W5 dialog (440px, r16) on the scrim over Home. It isn't a native message box before the window, because the app works and the user should see that it does.
+- **Error treatment:** a 32px warning glyph in the error colour (#FF8A80 dark / #A3352E light) above the title. The title stays in the text colour.
+- **Copy:**
+  - Title: "Coral can’t play audio"
+  - Body (15/21 secondary): "The audio engine didn’t load, so music can’t play on this computer. You can still browse and play on your other devices."
+  - Second paragraph: "Reinstall Coral to fix it."
+- **Buttons:** "Show log" (glass) opens the log folder in Explorer or Finder with coral-desktop.log selected, and the dialog stays open. "Continue" (accent, coral since nothing is playing) closes it. Enter and Esc also close it, and focus starts on Continue.
+- **Afterwards:** W9 exactly as it is (canPlay false, the banner on Play, This computer greyed in Play on).

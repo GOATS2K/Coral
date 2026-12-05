@@ -15,6 +15,10 @@ public sealed unsafe class MpvEngine : IAudioEngine
     private readonly Channel<EngineEvent> _events = Channel.CreateUnbounded<EngineEvent>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
     private readonly Thread _thread;
     private volatile bool _disposed;
+    /// <summary>The entry the last Replace loaded (mpv's playlist entry ids only grow).</summary>
+    private long _replacedId;
+
+    public bool IsReplaced(long entry) => entry > 0 && entry < Interlocked.Read(ref _replacedId);
 
     public ChannelReader<EngineEvent> Events => _events.Reader;
 
@@ -98,7 +102,13 @@ public sealed unsafe class MpvEngine : IAudioEngine
         Check(LibMpv.Command(_ctx, args), $"command {args[0]}");
     }
 
-    public void Replace(Uri url) => Command("loadfile", url.AbsoluteUri, "replace");
+    public void Replace(Uri url)
+    {
+        Command("loadfile", url.AbsoluteUri, "replace");
+        if (_disposed) return;
+        long id = 0;
+        if (LibMpv.GetProperty(_ctx, "playlist/0/id", LibMpv.FormatInt64, &id) >= 0) Interlocked.Exchange(ref _replacedId, id);
+    }
     public void Append(Uri url) => Command("loadfile", url.AbsoluteUri, "append");
     public void ClearUpcoming() => Command("playlist-clear");
     public void RemoveEntry(int index) => Command("playlist-remove", index.ToString(CultureInfo.InvariantCulture));
@@ -141,7 +151,7 @@ public sealed unsafe class MpvEngine : IAudioEngine
                     break;
                 case LibMpv.IdEndFile:
                     var end = (LibMpv.EventEndFile*)ev->Data;
-                    w.TryWrite(new EngineEvent.EndFile(end->Reason == LibMpv.EndFileReasonError ? LibMpv.Error(end->Error) : null));
+                    w.TryWrite(new EngineEvent.EndFile(end->Reason == LibMpv.EndFileReasonError ? LibMpv.Error(end->Error) : null, end->PlaylistEntryId));
                     break;
                 case LibMpv.EventPropertyChange:
                     var p = (LibMpv.EventProperty*)ev->Data;

@@ -13,8 +13,8 @@ public abstract record EngineEvent
     public sealed record Idle(bool IsIdle) : EngineEvent;
     public sealed record Buffering(bool IsBuffering) : EngineEvent;
     public sealed record FileLoaded : EngineEvent;
-    /// <summary>A file ended; <see cref="Error"/> is set when it couldn't be played.</summary>
-    public sealed record EndFile(string? Error) : EngineEvent;
+    /// <summary>A file ended; <see cref="Error"/> is set when it couldn't be played. <see cref="Entry"/>: the engine's id for it.</summary>
+    public sealed record EndFile(string? Error, long Entry = 0) : EngineEvent;
 }
 
 /// <summary>
@@ -37,6 +37,12 @@ public interface IAudioEngine : IDisposable
     void SetLoopFile(bool loop);
     /// <summary>0...100.</summary>
     void SetVolume(double volume);
+
+    /// <summary>
+    /// True for an entry a later <see cref="Replace"/> took the place of. Its end (an error, say) can still be queued
+    /// after Replace, but it's about a track the player has left.
+    /// </summary>
+    bool IsReplaced(long entry) => false;
 }
 
 /// <summary>

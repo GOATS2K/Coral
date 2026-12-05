@@ -179,6 +179,18 @@ public class PlayerTests
     }
 
     [Fact]
+    public void FailedTrack_ThatWasReplaced_IsNotAnErrorForTheNewOne()
+    {
+        _player.Play(_tracks, _ => null);
+        _engine.Replaced.Add(1); // the user picked another track before the old one's error was read
+
+        _player.Handle(new EngineEvent.EndFile("loading failed", Entry: 1));
+
+        Assert.Null(_player.Error);
+        Assert.DoesNotContain("stop", _engine.Calls);
+    }
+
+    [Fact]
     public void Idle_AfterTheLastTrack_StopsAtTheStart()
     {
         _player.Play(_tracks, _ => null, start: 2);

@@ -667,6 +667,9 @@ public sealed partial class Player : ObservableObject
                     Position = 0;
                 }
                 break;
+            case EngineEvent.EndFile { Error: not null } stale when _engine.IsReplaced(stale.Entry):
+                Console.Error.WriteLine($"[Coral] ignored an error from a replaced track: {stale.Error}");
+                break;
             case EngineEvent.EndFile { Error: { } err }:
                 Error = "Can’t play this track · skipping";
                 Buffering = false;

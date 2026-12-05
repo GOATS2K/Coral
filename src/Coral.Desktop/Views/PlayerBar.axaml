@@ -4,6 +4,7 @@
              xmlns:c="using:Coral.Desktop.Views.Controls"
              xmlns:t="using:Coral.Desktop.Theme"
              xmlns:pb="using:Coral.Desktop.Playback"
+             xmlns:v="using:Coral.Desktop.Views"
              x:Class="Coral.Desktop.Views.PlayerBar"
              x:DataType="vm:ShellViewModel">
   <!-- 88px, glass with a top hairline. Left 300 / centre 520 / right 300. -->
@@ -86,46 +87,9 @@
             </Panel>
             <Button.Flyout>
               <Flyout Placement="TopEdgeAlignedRight" FlyoutPresenterClasses="coral">
-                <!-- The W4 menu surface, 280px, right edges aligned, 8px above the player bar (the button sits 26px
-                     below the bar's top edge; the left and top margins are shadow room). -->
-                <Border Name="PlayOnMenu" Classes="menuPanel" Background="{DynamicResource MenuBg}" Padding="6" Margin="24,40,0,34" Width="280">
-                  <StackPanel>
-                    <ItemsControl ItemsSource="{Binding Rows}">
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="pb:DeviceRow">
-                          <StackPanel>
-                            <Button Classes="plain deviceRow" Classes.active="{Binding IsActive}"
-                                    Command="{Binding $parent[ItemsControl].((pb:RemoteControl)DataContext).PickCommand}" CommandParameter="{Binding}"
-                                    AutomationProperties.Name="{Binding Name}">
-                              <DockPanel>
-                                <c:Icon DockPanel.Dock="Left" Classes="glyph" Data="{Binding Glyph}" Size="22" Margin="0,0,12,0" VerticalAlignment="Center" />
-                                <Panel DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center">
-                                  <c:Icon Data="{x:Static t:Icons.Check}" Size="18" StrokeWidth="2.2" IsVisible="{Binding ShowsCheck}" />
-                                  <Path Classes="spinner" Width="16" Height="16" Stretch="Uniform" Data="M11,1.25 A9.75,9.75 0 0 1 20.75,11"
-                                        Stroke="{DynamicResource Secondary}" StrokeThickness="2" StrokeLineCap="Round" IsVisible="{Binding IsConnecting}" />
-                                </Panel>
-                                <TextBlock Text="{Binding Name}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                              </DockPanel>
-                            </Button>
-                            <!-- The active device's volume (SetVolume when it's another device). -->
-                            <DockPanel Height="32" Margin="44,0,12,4" IsVisible="{Binding ShowsVolume}">
-                              <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Volume}" Size="16" Margin="0,0,10,0" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center" />
-                              <c:Bar Height="12" VerticalAlignment="Center" Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Text}"
-                                     Value="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).NowPlaying.Volume, Converter={x:Static c:Converters.Percent}}" />
-                            </DockPanel>
-                          </StackPanel>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <!-- Alone (W8, README 7ed41cf): the W4 hairline, then 13/18 secondary text lined up with the names,
-                         8px below the hairline and 10px above the menu's edge (4 + the panel's 6). -->
-                    <StackPanel IsVisible="{Binding NoOtherDevices}">
-                      <Border Height="1" Margin="10,5,10,0" Background="{DynamicResource Hairline}" />
-                      <TextBlock Text="Open Coral on another device to play there." FontSize="13" LineHeight="18" Foreground="{DynamicResource Secondary}"
-                                 TextWrapping="Wrap" Margin="44,8,10,4" />
-                    </StackPanel>
-                  </StackPanel>
-                </Border>
+                <!-- Right edges aligned, 8px above the player bar (the button sits 26px below the bar's top edge;
+                     the left and top margins are shadow room). -->
+                <v:PlayOnMenu Name="PlayOnMenu" Margin="24,40,0,34" />
               </Flyout>
             </Button.Flyout>
           </Button>

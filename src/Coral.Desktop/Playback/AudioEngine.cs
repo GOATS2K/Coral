@@ -38,3 +38,24 @@ public interface IAudioEngine : IDisposable
     /// <summary>0...100.</summary>
     void SetVolume(double volume);
 }
+
+/// <summary>
+/// Stands in when libmpv can't be loaded (none installed, or the wrong architecture), so the app still opens:
+/// the library can be browsed and another device can be played on, but nothing plays here.
+/// </summary>
+public sealed class NoAudioEngine : IAudioEngine
+{
+    private readonly Channel<EngineEvent> _events = Channel.CreateUnbounded<EngineEvent>();
+
+    public ChannelReader<EngineEvent> Events => _events.Reader;
+    public void Replace(Uri url) { }
+    public void Append(Uri url) { }
+    public void ClearUpcoming() { }
+    public void RemoveEntry(int index) { }
+    public void Stop() { }
+    public void SetPause(bool paused) { }
+    public void Seek(double seconds) { }
+    public void SetLoopFile(bool loop) { }
+    public void SetVolume(double volume) { }
+    public void Dispose() => _events.Writer.TryComplete();
+}

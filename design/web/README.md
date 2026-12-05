@@ -573,4 +573,5 @@ The user, on the backend's automatic merge of spelling variants: "3. No, tell th
 - **Merge dialog** ("Merge 3 artists"): "Keep the name" radio rows, each with its release count, the one with the most releases selected first. Then "All 5 releases will be under L-Side. Your music files aren't changed, and you can unmerge in Settings." Cancel / Merge (accent).
 - **Merge with…** (admin only): the last item of an artist's ··· / right-click menu, after Discography. It opens "Merge <artist> with…": a search field and up to 8 matching artists with release counts; Next opens the merge dialog for the two.
 - **After merging:** a toast "Merged into L-Side" with Undo (same as Unmerge). Links to a merged-away artist open the kept one.
+- **Merges are per server**, so every client shows the result after a refresh. The merged-away spellings stay searchable: "Dj Marky" finds DJ Marky.
 - Desktop: the same screens in its Settings and menus. iOS: asked of the iOS Design Agent.

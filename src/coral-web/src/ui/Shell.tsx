@@ -23,6 +23,9 @@ export function Sidebar() {
   // The field shows the search page's query; elsewhere it's empty.
   const query = location.pathname === '/search' ? params.get('q') ?? '' : ''
 
+  // Only the most specific row lights (README 43a2d9e): a pinned playlist's page lights its row, not Playlists.
+  const pinned = playlists.some((p) => location.pathname === `/playlists/${p.id}`)
+
   const search = (q: string) => {
     void navigate(q ? `/search?q=${encodeURIComponent(q)}` : '/search', { replace: location.pathname === '/search' })
   }
@@ -38,7 +41,7 @@ export function Sidebar() {
       </label>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {nav.map(({ to, label, Icon, end }) => (
-          <NavLink key={to} to={to} end={end} className="nav">
+          <NavLink key={to} to={to} end={end || (to === '/playlists' && pinned)} className="nav">
             {({ isActive }) => <><Icon size={22} active={isActive} />{label}</>}
           </NavLink>
         ))}

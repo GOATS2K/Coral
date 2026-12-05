@@ -1,0 +1,20 @@
+diff --git a/design/web/README.md b/design/web/README.md
+index 58f8099..3493c08 100644
+--- a/design/web/README.md
++++ b/design/web/README.md
+@@ -377,3 +377,15 @@ The user asked (relayed by the Overseer): "Clicking on the artwork should take y
+ - **Not in the menu:** Play next (the track is already playing) and Equalizer (web and desktop have none).
+ - Phone-sized web keeps the mini player; Now playing there keeps its own iOS-style ··· menu.
+ - The boards show the final menu: web without Download, desktop (connected to another server) with it.
++
++## Round W13: the Up next panel drops the artwork (2026-12-05, web and desktop; boards `WebUpNextPanel`, `AvaUpNextPanel`)
++
++The user, from a screenshot of the desktop app: "The artwork should not be duplicated in the queue screen." They approved the draft via the approval notifier: "Looks great." (artifact Jr49cFkaSt2zs1PxtPAt14).
++
++- **Replaces the W1 Now playing panel** (360px right column, mouse layouts). It has no cover sleeve and no title / artist / heart block. The player bar already shows them, and its ··· (W12) has favourites.
++- **Header row** (40px, top padding 16): "Up next" (22/28, 700), then a **See all** link (15/600, accent) to the Queue page, then the round × button ("Close Up next"). The panel's ··· button is gone, and W12's player bar ··· replaces it. This overrides the "Now playing panel's header keeps ···" line under "Track rows lose the ··· button".
++- **Then:** the next six tracks (autoplay items hidden), then "More like this" (17/22) with the ∞ autoplay toggle and its tracks, as before. The cover-tinted wash background stays.
++- **Nothing queued after the current track:** the header stays, then one line, "Nothing up next." (15/20 secondary), then More like this.
++- The player bar's toggle, ×, and Esc open and close it as before. At tablet width it still overlays.
++- **Phone-width web** keeps the full-screen iOS-style Now playing with the big cover.
++- Contrast, measured on the renders: See all is 5.3:1 dark and light. Track titles are 8.2:1 dark and 12:1 light.

@@ -31,10 +31,10 @@
     </StackPanel>
 
     <!-- Top result (no Play) beside Tracks; either can be alone. -->
-    <Grid ColumnDefinitions="*,*" ColumnSpacing="32" Margin="0,0,0,40" IsVisible="{Binding ShowTopRow}">
+    <Grid ColumnDefinitions="*,*" ColumnSpacing="32" Margin="0,0,0,48" IsVisible="{Binding ShowTopRow}">
       <StackPanel Grid.Column="0" IsVisible="{Binding ShowTop}">
         <TextBlock Classes="h2" Text="Top result" Margin="0,0,0,16" />
-        <Button Classes="plain" CornerRadius="12" Background="{DynamicResource Tile}" Padding="20" Height="216" Command="{Binding OpenTopCommand}"
+        <Button Classes="plain" CornerRadius="12" Background="{DynamicResource Tile}" Padding="24" Height="216" Command="{Binding OpenTopCommand}"
                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
           <DockPanel>
             <Panel DockPanel.Dock="Top" Width="96" Height="96" HorizontalAlignment="Left">
@@ -82,7 +82,7 @@
             <Button Classes="plain card" Command="{Binding OpenCommand}" Margin="0,0,24,24">
               <StackPanel>
                 <c:Square><c:Cover Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" /></c:Square>
-                <TextBlock Classes="t15 b" Text="{Binding Title}" Margin="0,10,0,0" />
+                <TextBlock Classes="t15 b" Text="{Binding Title}" Margin="0,12,0,0" />
                 <TextBlock Classes="t13 dim" Text="{Binding Subtitle}" />
               </StackPanel>
             </Button>
@@ -108,7 +108,7 @@
                     <c:Icon Data="{x:Static t:Icons.Person}" Size="64" StrokeWidth="1.25" Foreground="{DynamicResource Secondary}" />
                   </Border>
                 </c:Square>
-                <TextBlock Classes="t15 b" Text="{Binding Title}" Margin="0,10,0,0" />
+                <TextBlock Classes="t15 b" Text="{Binding Title}" Margin="0,12,0,0" />
                 <TextBlock Classes="t13 dim" Text="{Binding Subtitle}" />
               </StackPanel>
             </Button>

@@ -15,6 +15,17 @@
 		<RuntimeIdentifiers>osx-arm64;osx-x64;win-x64;win-arm64;linux-x64;linux-arm64</RuntimeIdentifiers>
 	</PropertyGroup>
 
+	<!-- Windows builds (on Windows, or for a win-* RID) target Windows 10 for SystemMediaTransportControls, the media
+	     flyout and media keys (Playback/WindowsMediaSession.cs). Same publish command: dotnet publish -r win-x64;
+	     the output folder is net9.0-windows10.0.19041.0 instead of net9.0. -->
+	<PropertyGroup>
+		<EnableWindowsTargeting>true</EnableWindowsTargeting>
+	</PropertyGroup>
+	<PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Windows')) Or $(RuntimeIdentifier.StartsWith('win'))">
+		<TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
+		<SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+	</PropertyGroup>
+
 	<ItemGroup>
 		<AvaloniaResource Include="Assets\**" />
 	</ItemGroup>

@@ -18,14 +18,16 @@
                   ToolTip.Tip="Close Up next" AutomationProperties.Name="Close Up next">
             <c:Icon Data="{x:Static t:Icons.CloseLarge}" Size="18" />
           </Button>
-          <Button Name="SeeAllButton" DockPanel.Dock="Right" Classes="plain" Margin="8,0,4,0" Foreground="{DynamicResource Now.AccentText}"
+          <Button Name="SeeAllButton" DockPanel.Dock="Right" Classes="plain" Margin="8,0,4,0"
                   FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="{Binding HasTrack}">See all</Button>
           <TextBlock Text="Up next" FontSize="22" LineHeight="28" FontWeight="Bold" VerticalAlignment="Center" />
         </DockPanel>
         <!-- Rulings (README 835357b): empty lines are 15/20 secondary, aligned with the rows' content. -->
         <TextBlock Text="{Binding UpNextEmpty}" IsVisible="{Binding NoUpNext}" Margin="12,4" FontSize="15" LineHeight="20"
                    Foreground="{DynamicResource Now.Secondary}" TextWrapping="Wrap" />
-        <ItemsControl ItemsSource="{Binding UpNext}">
+        <!-- README ac51782: rows reorder by dragging the whole row; a More like this row dropped here is queued there. -->
+        <Panel Name="UpNextArea">
+        <ItemsControl Name="UpNextRows" ItemsSource="{Binding UpNext}">
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:TrackRowViewModel">
               <Button Classes="plain tr" Command="{Binding PlayCommand}" Padding="12,0">
@@ -41,9 +43,12 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
+          <Border Name="DropLine" Height="2" CornerRadius="1" Background="{DynamicResource Now.AccentFill}" VerticalAlignment="Top"
+                  Margin="12,0" IsVisible="False" IsHitTestVisible="False" />
+        </Panel>
 
           <!-- More like this, with the ∞ autoplay toggle. -->
-          <DockPanel Name="MoreLikeThisHead" Margin="12,20,12,4" IsVisible="{Binding HasTrack}">
+          <DockPanel Name="MoreLikeThisHead" Margin="12,24,12,4" IsVisible="{Binding HasTrack}">
             <!-- Off: the text colour on the pill; on: the accent fill with its ink (Styles.axaml, Button.autoplay). -->
             <Button DockPanel.Dock="Right" Classes="plain autoplay" Width="32" Height="32" CornerRadius="16" HorizontalContentAlignment="Center"
                     Command="{Binding ToggleAutoplayCommand}" ToolTip.Tip="Autoplay"
@@ -54,7 +59,7 @@
           </DockPanel>
           <TextBlock Text="Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has." IsVisible="{Binding NoMoreLikeThis}"
                      Margin="12,4" FontSize="15" LineHeight="20" Foreground="{DynamicResource Now.Secondary}" TextWrapping="Wrap" />
-          <ItemsControl ItemsSource="{Binding MoreLikeThis}">
+          <ItemsControl Name="SimilarRows" ItemsSource="{Binding MoreLikeThis}">
             <ItemsControl.ItemTemplate>
               <DataTemplate DataType="vm:TrackRowViewModel">
                 <Button Classes="plain tr" Command="{Binding PlayCommand}" Padding="12,0">

@@ -15,7 +15,7 @@
       <DataTemplate DataType="vm:ArtistCellViewModel">
         <Button Classes="plain cell" Command="{Binding OpenCommand}" c:Offline.Target="{Binding Target}" Margin="0,0,24,0">
           <DockPanel>
-            <Border DockPanel.Dock="Left" Width="48" Height="48" CornerRadius="6" Background="{DynamicResource Tile}" Margin="0,0,14,0">
+            <Border DockPanel.Dock="Left" Width="48" Height="48" CornerRadius="4" Background="{DynamicResource Tile}" Margin="0,0,16,0">
               <c:Icon Data="{x:Static t:Icons.Person}" Size="22" StrokeWidth="1.5" Foreground="{DynamicResource Secondary}" />
             </Border>
             <StackPanel VerticalAlignment="Center">

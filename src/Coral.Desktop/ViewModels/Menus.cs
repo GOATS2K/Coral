@@ -125,7 +125,8 @@ public sealed partial class ShellViewModel
         if (HasDownloads) menu.Add(DownloadEntry(target));
         menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Track, t.Id, !fav)));
         menu.Add(MenuEntry.Separator);
-        if (!(CurrentPage is AlbumPageViewModel page && page.Id == t.Album.Id))
+        // Hidden on the album's own page, but a queue row (Queue page, Up next panel) always has it (README W4).
+        if (inQueue || !(CurrentPage is AlbumPageViewModel page && page.Id == t.Album.Id))
             menu.Add(new("Go to Album", Icons.GoToAlbum, () => OpenAlbum(t.Album.Id)));
         var main = t.Artists.Where(a => a.Role == ArtistRole.Main).ToList();
         menu.Add(GoToArtist((main.Count > 0 ? main : t.Artists.Take(1)).Select(a => new ArtistTarget(a.Id, a.Name)).ToList()));
@@ -305,6 +306,30 @@ public sealed partial class ShellViewModel
         var cover = releases.FirstOrDefault(r => r.Artworks is not null) is { } c ? Art(c.Artworks) : null;
         QueueTracks(albums.SelectMany(SortedAlbumTracks).ToList(), next, cover);
     });
+
+    /// <summary>W15's play circle: the album or playlist from its first track, without opening it.</summary>
+    public async Task PlayFromStart(MenuTarget target) => await Guarded(async () =>
+    {
+        switch (target)
+        {
+            case AlbumTarget a:
+                var tracks = SortedAlbumTracks(await Api!.Album(a.Id));
+                if (tracks.Count > 0) Play(tracks, 0, new PlaybackContext(PlaybackContextKind.Album, a.Id));
+                break;
+            case PlaylistTarget p:
+                var list = (await Api!.Playlist(p.Id)).Tracks.OrderBy(t => t.Position).Select(t => t.Track).ToList();
+                if (list.Count > 0) Play(list, 0, new PlaybackContext(PlaybackContextKind.Playlist, p.Id), p.Id);
+                break;
+        }
+    });
+
+    /// <summary>Whether playback started from this album or playlist (its card's play circle then shows pause).</summary>
+    public bool IsPlayingFrom(MenuTarget? target) => Player.Context is { } c && target switch
+    {
+        AlbumTarget a => c.Kind == PlaybackContextKind.Album && c.Id == a.Id,
+        PlaylistTarget p => c.Kind == PlaybackContextKind.Playlist && c.Id == p.Id,
+        _ => false,
+    };
 
     private async Task QueuePlaylist(Guid id) => await Guarded(async () =>
     {

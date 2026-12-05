@@ -44,7 +44,7 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
 
     /// <summary>The page's sort orders, first is the default; empty hides the sort button.</summary>
     public virtual IReadOnlyList<string> SortOrders => [];
-    public bool HasSort => SortOrders.Count > 0;
+    public virtual bool HasSort => SortOrders.Count > 0;
 
     /// <summary>Whether the top bar shows the grid/list switch.</summary>
     public virtual bool HasViewSwitch => false;
@@ -58,12 +58,24 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     public IReadOnlyList<SortChoice> SortChoices =>
         SortOrders.Select(o => new SortChoice(o, o == CurrentSort, () => Sort = o)).ToList();
 
-    public string CurrentSort => Sort ?? SortOrders.FirstOrDefault() ?? "";
+    public string CurrentSort => Sort ?? RememberedSort ?? SortOrders.FirstOrDefault() ?? "";
+
+    /// <summary>The key a screen's sort order is remembered under (one per kind of page).</summary>
+    protected virtual string SortKey => GetType().Name;
+
+    /// <summary>The order last picked on this kind of page, if it still offers it.</summary>
+    private string? RememberedSort =>
+        Shell.Prefs.Sorts?.GetValueOrDefault(SortKey) is { } s && SortOrders.Contains(s) ? s : null;
 
     partial void OnSortChanged(string? value)
     {
         OnPropertyChanged(nameof(SortChoices));
         OnPropertyChanged(nameof(CurrentSort));
+        if (value is not null && Shell.Prefs.Sorts?.GetValueOrDefault(SortKey) != value)
+        {
+            var sorts = new Dictionary<string, string>(Shell.Prefs.Sorts ?? new Dictionary<string, string>()) { [SortKey] = value };
+            Shell.SavePrefs(Shell.Prefs with { Sorts = sorts });
+        }
         Resort();
     }
 

@@ -36,6 +36,18 @@ public sealed class CoverGlow : Control
 
     private const float GlowOpacity = 0.5f;
 
+    /// <summary>The web's saturate(1.8).</summary>
+    private const float Saturation = 1.8f;
+
+    /// <summary>The CSS saturate(s) matrix (Filter Effects 1, feColorMatrix type="saturate").</summary>
+    internal static float[] Saturate(float s) =>
+    [
+        0.213f + 0.787f * s, 0.715f - 0.715f * s, 0.072f - 0.072f * s, 0, 0,
+        0.213f - 0.213f * s, 0.715f + 0.285f * s, 0.072f - 0.072f * s, 0, 0,
+        0.213f - 0.213f * s, 0.715f - 0.715f * s, 0.072f + 0.928f * s, 0, 0,
+        0, 0, 0, 1, 0,
+    ];
+
     private SKImage? _cover;
     private SKImage? _band;
     private BandKey? _key;
@@ -154,8 +166,11 @@ public sealed class CoverGlow : Control
         b.Clear(SKColors.Transparent);
         b.Scale(scale * small);
         b.RotateDegrees(180, dest.MidX, dest.MidY);
+        // CSS filter: blur(60px) saturate(1.8), in that order (the web's .wash-art).
         using (var blur = SKImageFilter.CreateBlur(Sigma, Sigma))
-        using (var paint = new SKPaint { ImageFilter = blur, FilterQuality = SKFilterQuality.High, Color = SKColors.White.WithAlpha((byte)Math.Round(255 * GlowOpacity)) })
+        using (var saturate = SKColorFilter.CreateColorMatrix(Saturate(Saturation)))
+        using (var filter = SKImageFilter.CreateColorFilter(saturate, blur))
+        using (var paint = new SKPaint { ImageFilter = filter, FilterQuality = SKFilterQuality.High, Color = SKColors.White.WithAlpha((byte)Math.Round(255 * GlowOpacity)) })
             b.DrawImage(cover, src, dest, paint);
         using var blurredImage = blurred.Snapshot();
 
@@ -188,6 +203,9 @@ public sealed class CoverGlow : Control
                 // One image pixel per device pixel, so the dither reaches the screen as it is; smooth while stretched.
                 FilterQuality = exact ? SKFilterQuality.None : SKFilterQuality.Low,
                 Color = SKColors.White.WithAlpha((byte)Math.Round(255 * lease.CurrentOpacity)),
+                // The web's mix-blend-mode: overlay, onto the Wash already drawn on this canvas. (QA on Windows: drawn
+                // normally, the light band came out ~3× as saturated as the web's.)
+                BlendMode = SKBlendMode.Overlay,
             };
             lease.SkCanvas.DrawImage(image, bounds.ToSKRect(), paint);
         }

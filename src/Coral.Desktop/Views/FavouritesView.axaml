@@ -8,8 +8,8 @@
              x:DataType="vm:FavouritesPageViewModel">
   <!-- W3 Favourites: h1, pills Tracks / Albums / Artists with Play and Shuffle on the right of the same row. -->
   <StackPanel Margin="32,0,32,24">
-    <TextBlock Classes="h1" Text="Favourites" Margin="0,0,0,20" />
-    <DockPanel Margin="0,0,0,20">
+    <TextBlock Classes="h1" Text="Favourites" Margin="0,0,0,24" />
+    <DockPanel Margin="0,0,0,24">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="12" IsVisible="{Binding ShowPlay}">
           <Button Classes="plain pill accent" Command="{Binding PlayCommand}">
             <StackPanel Orientation="Horizontal" Spacing="8">

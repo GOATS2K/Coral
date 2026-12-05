@@ -262,10 +262,13 @@ public class IndexerService : IIndexerService
         ATL.Track atlTrack,
         MusicLibrary library)
     {
-        // Check if track already exists (for rescans)
+        // Check if track already exists (for rescans). A path stored twice updates its newest copy, the one
+        // DeleteMissingTracks keeps; the oldest would win at random and replace the track's id.
         var existingTrack = await _context.Tracks
             .Include(t => t.AudioFile)
-            .FirstOrDefaultAsync(t => t.AudioFile.FilePath == atlTrack.Path);
+            .Where(t => t.AudioFile.FilePath == atlTrack.Path)
+            .OrderByDescending(t => t.AudioFile.UpdatedAt)
+            .FirstOrDefaultAsync();
 
         if (existingTrack == null)
             return new IndexEvent(IndexerOperation.Create, atlTrack.Path,

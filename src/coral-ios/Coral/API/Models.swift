@@ -56,9 +56,13 @@ extension Album {
     /// The generator names the `type` property `_type`.
     var type: AlbumType? { _type }
 
-    /// R17 (bug 3, title case): compilations read "Various Artists"; otherwise the main artists, the last two joined with "&".
+    /// final45: a compilation is typed Compilation, or has more than 3 Main album artists (`artists` holds only Main).
+    var isCompilation: Bool { type == .compilation || artists.count > 3 }
+
+    /// R17 (bug 3, title case), final45: compilations read "Various Artists"; otherwise the main artists, the last two
+    /// joined with "&".
     var artistLine: String {
-        type == .compilation ? "Various Artists" : ArtistRef.line(artists)
+        isCompilation ? variousArtists : ArtistRef.line(artists)
     }
 }
 

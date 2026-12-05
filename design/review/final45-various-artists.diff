@@ -173,3 +173,36 @@ index 514f9eb..fd37f24 100644
                              }
                          }
                      }
+diff --git a/src/coral-ios/Coral/API/Models.swift b/src/coral-ios/Coral/API/Models.swift
+index 634d415..265c1e7 100644
+--- a/src/coral-ios/Coral/API/Models.swift
++++ b/src/coral-ios/Coral/API/Models.swift
+@@ -56,9 +56,13 @@ extension Album {
+     /// The generator names the `type` property `_type`.
+     var type: AlbumType? { _type }
+ 
+-    /// R17 (bug 3, title case): compilations read "Various Artists"; otherwise the main artists, the last two joined with "&".
++    /// final45: a compilation is typed Compilation, or has more than 3 Main album artists (`artists` holds only Main).
++    var isCompilation: Bool { type == .compilation || artists.count > 3 }
++
++    /// R17 (bug 3, title case), final45: compilations read "Various Artists"; otherwise the main artists, the last two
++    /// joined with "&".
+     var artistLine: String {
+-        type == .compilation ? "Various Artists" : ArtistRef.line(artists)
++        isCompilation ? variousArtists : ArtistRef.line(artists)
+     }
+ }
+ 
+diff --git a/src/coral-ios/Coral/UI/LibraryPages.swift b/src/coral-ios/Coral/UI/LibraryPages.swift
+index 5aed240..146b4f7 100644
+--- a/src/coral-ios/Coral/UI/LibraryPages.swift
++++ b/src/coral-ios/Coral/UI/LibraryPages.swift
+@@ -228,7 +228,7 @@ struct AlbumView: View {
+     /// The album artist the header and Go to link to. None on a compilation (final45 revised): type Compilation, or
+     /// more than 3 album artists.
+     private func mainArtist(_ a: Album) -> ArtistRef? {
+-        guard a.type != .compilation, a.artists.count <= 3, let first = a.artists.first, first.name != variousArtists else { return nil }
++        guard !a.isCompilation, let first = a.artists.first, first.name != variousArtists else { return nil }
+         return first
+     }
+ 

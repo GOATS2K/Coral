@@ -171,6 +171,7 @@ i.split .yr { flex: none; white-space: pre; }
 .card i { display: block; font-style: normal; font-size: 13px; line-height: 18px; color: var(--secondary); }
 .mosaic { display: grid; grid-template-columns: 1fr 1fr; aspect-ratio: 1; border-radius: 8px; overflow: hidden; outline: .5px solid var(--edge); outline-offset: -.5px; background: var(--tile); }
 .mosaic img { display: block; width: 100%; height: 100%; object-fit: cover; aspect-ratio: 1; }
+.mosaic .q { display: block; aspect-ratio: 1; background: var(--tile); }
 .mosaic.small { width: 32px; height: 32px; border-radius: 6px; flex: none; }
 .person { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; border-radius: 8px; background: var(--tile); color: var(--secondary); }
 

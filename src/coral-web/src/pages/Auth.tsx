@@ -1,14 +1,20 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useAtomValue } from 'jotai'
+import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { device, savedDeviceId, saveDeviceId, signedOutKey } from '../lib/device'
 import { api, APIError, get, unreachableMessage } from '../api/client'
+import { coral, coverVars } from '../lib/color'
 import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/folders'
+import { isLightAtom } from '../state/atoms'
 import { reachable } from '../state/net'
 import { proxyLine } from '../ui/States'
 
 /** Round W2: a centred column on the coral Wash with one glass field group and a 50px button. */
 function Column({ wide, children }: { wide?: boolean; children: ReactNode }) {
+  // A cover-tinted surface in Coral's own hue (README ae0f9da): placeholders and icons use its hue-tinted secondary.
+  const light = useAtomValue(isLightAtom)
+  const style = { '--wash-secondary': coverVars(coral, light)['--wash-secondary'] } as CSSProperties
   return (
-    <div className="auth">
+    <div className="auth" style={style}>
       <div className="auth-wash" aria-hidden="true" />
       <div className="dots" aria-hidden="true" style={{ opacity: .35 }} />
       <main className="auth-col" style={{ width: wide ? 400 : 360 }}>

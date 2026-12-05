@@ -355,6 +355,88 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task ScanLibrary_FilesWithoutAudio_AreSkipped_ATruncatedOneIsKept()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var album = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "Broken Files"));
+        var source = Directory.GetFiles(TestDataRepository.MarsWhoDiscoveredMe.LibraryPath, "*.flac").Order().First();
+        var good = Path.Combine(album.FullName, "04 truncated.mp3");
+        await CliWrap.Cli.Wrap("ffmpeg")
+            .WithArguments(["-hide_banner", "-loglevel", "error", "-i", source, "-map", "0:a:0",
+                "-c:a", "libmp3lame", "-b:a", "128k", "-y", good])
+            .ExecuteAsync();
+        var bytes = await File.ReadAllBytesAsync(good);
+        await File.WriteAllBytesAsync(good, bytes[..(bytes.Length * 2 / 3)]);
+        await File.WriteAllBytesAsync(Path.Combine(album.FullName, "01 zero bytes.mp3"), []);
+        var random = new byte[64 * 1024];
+        new Random(42).NextBytes(random);
+        await File.WriteAllBytesAsync(Path.Combine(album.FullName, "02 random bytes.flac"), random);
+        await File.WriteAllTextAsync(Path.Combine(album.FullName, "03 text.mp3"),
+            string.Concat(Enumerable.Repeat("This is not audio. ", 2000)));
+
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            LastScan = DateTime.UtcNow,
+            AudioFiles = new List<AudioFile>()
+        };
+        services.TestDatabase.Context.MusicLibraries.Add(library);
+        await services.TestDatabase.Context.SaveChangesAsync();
+        await ScanLibrary(services, library);
+
+        var indexed = await services.TestDatabase.Context.AudioFiles.AsNoTracking()
+            .Where(af => af.Library.Id == library.Id)
+            .Select(af => Path.GetFileName(af.FilePath))
+            .ToListAsync();
+        Assert.Equal(["04 truncated.mp3"], indexed);
+    }
+
+    [Fact]
+    public async Task ScanLibrary_UnreachableLibrary_IsSkipped_AndKeepsItsTracks()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        CopyDirectory(TestDataRepository.NeptuneDiscovery.LibraryPath,
+            Path.Combine(testFolder.FullName, Path.GetFileName(TestDataRepository.NeptuneDiscovery.LibraryPath)));
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            LastScan = DateTime.UtcNow,
+            AudioFiles = new List<AudioFile>()
+        };
+        services.TestDatabase.Context.MusicLibraries.Add(library);
+        await services.TestDatabase.Context.SaveChangesAsync();
+        await ScanLibrary(services, library);
+        var tracks = await services.TestDatabase.Context.AudioFiles.CountAsync(af => af.Library.Id == library.Id);
+        Assert.True(tracks > 0);
+
+        // The drive goes away: counting and scanning skip it without throwing, and nothing is removed
+        var unplugged = testFolder.FullName + "-unplugged";
+        Directory.Move(testFolder.FullName, unplugged);
+        try
+        {
+            Assert.Equal(0, await services.DirectoryScanner.CountFiles(library));
+            await ScanLibrary(services, library);
+            Assert.Equal(tracks, await services.TestDatabase.Context.AudioFiles.CountAsync(af => af.Library.Id == library.Id));
+        }
+        finally
+        {
+            Directory.Move(unplugged, testFolder.FullName);
+        }
+    }
+
+    [Fact]
+    public void FolderImage_TakesWebp()
+    {
+        var folder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        File.WriteAllBytes(Path.Combine(folder.FullName, "folder.webp"), [0]);
+        File.WriteAllBytes(Path.Combine(folder.FullName, "notes.txt"), [0]);
+
+        Assert.Equal(Path.Combine(folder.FullName, "folder.webp"), AlbumArtworkSource.FolderImage(folder.FullName));
+    }
+
+    [Fact]
     public async Task AudioFormatBackfill_FillsCodecAndFormat_ForFilesIndexedWithoutThem()
     {
         var services = CreateServices();

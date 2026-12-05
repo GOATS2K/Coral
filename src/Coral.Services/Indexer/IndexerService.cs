@@ -915,6 +915,29 @@ public class IndexerService : IIndexerService
         return existingLibrary ?? library;
     }
 
+    /// <summary>
+    /// Whether the file holds audio. ATL finds no duration or bitrate in an empty, random or non-audio file with an
+    /// audio extension, but also in some real files (long DJ mixes, some AIFFs and MP3s): those are asked of ffprobe,
+    /// and only a file it finds no audio stream with a sample rate in is skipped. Without ffprobe, every file is kept.
+    /// </summary>
+    private static async Task<bool> HasAudio(ATL.Track track)
+    {
+        if (track.DurationMs > 0 && track.Bitrate > 0)
+            return true;
+        if (!Coral.Encoders.CommonEncoderMethods.CheckEncoderExists("ffprobe"))
+            return true;
+
+        // ffprobe guesses a stream even in random bytes (probe score 1), but without a sample rate. A duration isn't
+        // required: a FLAC written as a stream (a recorder's) has none in its header
+        var probe = await Ffprobe.GetAudioMetadata(track.Path);
+        if (probe == null)
+            return false;
+        static bool Positive(string? value) =>
+            double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture,
+                out var number) && number > 0;
+        return probe.Streams.Any(stream => stream.CodecType == "audio" && Positive(stream.SampleRate));
+    }
+
     private async Task<List<ATL.Track>> ReadTracksInDirectory(List<FileInfo> tracksInDirectory)
     {
         var maxRetries = 10;
@@ -928,7 +951,14 @@ public class IndexerService : IIndexerService
                 try
                 {
                     var track = new ATL.Track(file.FullName);
-                    analyzedTracks.Add(track);
+                    if (await HasAudio(track))
+                    {
+                        analyzedTracks.Add(track);
+                    }
+                    else
+                    {
+                        _logger.LogWarning("Skipped {File}: no audio could be read from it", file.FullName);
+                    }
                     break;
                 }
                 catch (IOException ex)

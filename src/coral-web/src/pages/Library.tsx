@@ -60,7 +60,7 @@ export function Playlist() {
   if (!tracks.length) return <EmptyPlaylist p={p} />
   return (
     <Page title={p.name} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(p.artworks.find((a) => a.small), 'small')} style={style}>
-      <div className="hero">
+      <div className="hero top">
         <div className="art mosaic-art"><Mosaic artworks={p.artworks} /></div>
         <div className="meta">
           <h1>{p.name}</h1>
@@ -88,7 +88,7 @@ function EmptyPlaylist({ p }: { p: Playlist }) {
   const style = useCoverStyle(undefined)
   return (
     <Page title={p.name} narrowTitle="" wash="plain" washHeight={640} style={style}>
-      <div className="hero">
+      <div className="hero top">
         <div className="art note-art" aria-hidden="true"><I.Note size={72} /></div>
         <div className="meta">
           <h1>{p.name}</h1>

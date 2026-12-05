@@ -33,7 +33,7 @@ public partial class App : Application
             desktop.MainWindow = main;
             // The OS media controls (media keys, Windows' flyout, macOS Now Playing), once the window has a handle.
             MediaSessionBridge? media = null;
-            main.Opened += (_, _) => media ??= new MediaSessionBridge(player, MediaSessions.Create(main), a => shell.Art(a, large: true), ImageStore.Shared.Bytes);
+            main.Opened += (_, _) => media ??= new MediaSessionBridge(player, MediaSessions.Create(main), t => shell.AlbumArt(t.Album.Id, "Medium"), ImageStore.Shared.Bytes);
             desktop.ShutdownRequested += (_, _) =>
             {
                 media?.Dispose();

@@ -20,6 +20,7 @@ final class OfflineLibrary {
     }()
     private static var albumsFile: URL { dir.appending(path: "albums.json") }
     private static var detailsFile: URL { dir.appending(path: "details.json") }
+    private static var artistsFile: URL { dir.appending(path: "artists.json") }
 
     init() {
         if let d = try? Data(contentsOf: Self.detailsFile), let saved = try? JSONDecoder().decode([String: AlbumDetail].self, from: d) {
@@ -39,6 +40,19 @@ final class OfflineLibrary {
         let file = albumsFile
         Task.detached(priority: .utility) {
             if let d = try? JSONEncoder().encode(albums) { try? d.write(to: file, options: .atomic) }
+        }
+    }
+
+    /// The artist list as last loaded (final44 revised), so offline still lists every artist.
+    static func savedArtists() -> [ArtistListItem]? {
+        guard let d = try? Data(contentsOf: artistsFile) else { return nil }
+        return try? JSONDecoder().decode([ArtistListItem].self, from: d)
+    }
+
+    static func save(artists: [ArtistListItem]) {
+        let file = artistsFile
+        Task.detached(priority: .utility) {
+            if let d = try? JSONEncoder().encode(artists) { try? d.write(to: file, options: .atomic) }
         }
     }
 

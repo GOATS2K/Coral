@@ -573,6 +573,144 @@ internal enum Operations {
             }
         }
     }
+    /// - Remark: HTTP `GET /api/artists`.
+    /// - Remark: Generated from `#/paths//api/artists/get(Artists)`.
+    internal enum Artists {
+        internal static let id: Swift.String = "Artists"
+        internal struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/api/artists/GET/query`.
+            internal struct Query: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/artists/GET/query/limit`.
+                internal var limit: Swift.Int32?
+                /// - Remark: Generated from `#/paths/api/artists/GET/query/offset`.
+                internal var offset: Swift.Int32?
+                /// - Remark: Generated from `#/paths/api/artists/GET/query/sort`.
+                internal var sort: Components.Schemas.ArtistSort?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - limit:
+                ///   - offset:
+                ///   - sort:
+                internal init(
+                    limit: Swift.Int32? = nil,
+                    offset: Swift.Int32? = nil,
+                    sort: Components.Schemas.ArtistSort? = nil
+                ) {
+                    self.limit = limit
+                    self.offset = offset
+                    self.sort = sort
+                }
+            }
+            internal var query: Operations.Artists.Input.Query
+            /// - Remark: Generated from `#/paths/api/artists/GET/header`.
+            internal struct Headers: Sendable, Hashable {
+                internal var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.Artists.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                internal init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.Artists.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            internal var headers: Operations.Artists.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            ///   - headers:
+            internal init(
+                query: Operations.Artists.Input.Query = .init(),
+                headers: Operations.Artists.Input.Headers = .init()
+            ) {
+                self.query = query
+                self.headers = headers
+            }
+        }
+        internal enum Output: Sendable, Hashable {
+            internal struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/artists/GET/responses/200/content`.
+                internal enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/artists/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.ArtistListItemDtoPaginatedQuery)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    internal var json: Components.Schemas.ArtistListItemDtoPaginatedQuery {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                internal var body: Operations.Artists.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                internal init(body: Operations.Artists.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// OK
+            ///
+            /// - Remark: Generated from `#/paths//api/artists/get(Artists)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.Artists.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            internal var ok: Operations.Artists.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Undocumented response.
+            ///
+            /// A response with a code that is not documented in the OpenAPI document.
+            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
+        }
+        internal enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            internal init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            internal var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            internal static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
     /// - Remark: HTTP `GET /api/artists/{artistId}`.
     /// - Remark: Generated from `#/paths//api/artists/{artistId}/get(Artist)`.
     internal enum Artist {
@@ -4254,12 +4392,12 @@ internal enum Operations {
                 /// - Remark: Generated from `#/paths/api/favorites/artists/GET/responses/200/content`.
                 internal enum Body: Sendable, Hashable {
                     /// - Remark: Generated from `#/paths/api/favorites/artists/GET/responses/200/content/application\/json`.
-                    case json([Components.Schemas.SimpleArtistDto])
+                    case json([Components.Schemas.ArtistListItemDto])
                     /// The associated value of the enum case if `self` is `.json`.
                     ///
                     /// - Throws: An error if `self` is not `.json`.
                     /// - SeeAlso: `.json`.
-                    internal var json: [Components.Schemas.SimpleArtistDto] {
+                    internal var json: [Components.Schemas.ArtistListItemDto] {
                         get throws {
                             switch self {
                             case let .json(body):

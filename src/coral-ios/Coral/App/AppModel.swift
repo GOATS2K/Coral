@@ -21,12 +21,20 @@ enum StreamQuality: String, CaseIterable {
 struct LibraryArtist: Identifiable, Hashable {
     let id: String
     let name: String
+    /// Albums from the album list that credit the artist as an album artist (the artist page's fallback).
     let albums: [Album]
-    /// R26 row, rule final44: the artist's own releases (albums, EPs, singles); compilations they appear on aren't counted.
-    var countText: String {
-        let own = albums.filter { $0.type != .compilation }.count
-        return own > 0 ? plural(own, "release") : "Appears on \(plural(albums.count, "release"))"
+    /// The server's count of every album the artist is credited on, any role and type (final44 revised).
+    var releaseCount: Int? = nil
+    /// The newest credited album's artwork, from the server's artist list.
+    var artwork: Artwork? = nil
+
+    init(id: String, name: String, albums: [Album], releaseCount: Int? = nil, artwork: Artwork? = nil) {
+        self.id = id; self.name = name; self.albums = albums; self.releaseCount = releaseCount; self.artwork = artwork
     }
+
+    /// R26 row, final44 revised: "N releases" from the server's count. A server without the artist list (older than
+    /// 5e43ad8) gives no count; then the album list's albums are counted.
+    var countText: String { plural(releaseCount ?? albums.count, "release") }
 }
 
 enum Route: Hashable {
@@ -183,6 +191,8 @@ final class AppModel {
     private(set) var albums: [Album] = []
     private(set) var albumsById: [String: Album] = [:]
     private(set) var artists: [LibraryArtist] = []
+    /// The server's artist list as last loaded (nil until a server that has it answers).
+    @ObservationIgnored private var artistList: [ArtistListItem]?
     private(set) var libraryError: String?
     private(set) var loading = false
 
@@ -266,6 +276,7 @@ final class AppModel {
         AuthLog.add("launch, server \(server.isEmpty ? "none" : "set")")
         if let url = CoralAPI.normalize(server), let token = Keychain.get("token") {
             // R82: last launch's album list, so a launch with no server still lists what's downloaded.
+            artistList = OfflineLibrary.savedArtists()
             setAlbums(OfflineLibrary.savedAlbums())
             api = makeAPI(url, token)
             AuthLog.add("restored session")
@@ -323,8 +334,14 @@ final class AppModel {
         do {
             if role == nil { role = try? await api.run { try await $0.getCurrentUser().ok.body.json.role } }
             let all = try await api.run { try await $0.allAlbums().ok.body.json }
+            // final44 revised: every artist the server lists, with release counts and artwork. A server without it
+            // (or a failed call) keeps the last list, or the album artists.
+            if let list = try? await api.run({ try await $0.artists(query: .init(limit: 100_000)).ok.body.json.data }) {
+                artistList = list
+                OfflineLibrary.save(artists: list)
+            }
             setAlbums(all)
-            console("library loaded, \(all.count) albums")
+            console("library loaded, \(all.count) albums, \(artistList?.count ?? 0) listed artists")
             OfflineLibrary.save(albums: all)
             libraryError = nil
             Task { await offlineLibrary.sync() }
@@ -342,9 +359,14 @@ final class AppModel {
                 groups[ar.id, default: (ar.name, [])].1.append(a)
             }
         }
-        artists = groups.map { id, v in
-            LibraryArtist(id: id, name: v.0, albums: v.1.sorted { $0.releaseYear > $1.releaseYear })
-        }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        let byYear = { (v: [Album]) in v.sorted { $0.releaseYear > $1.releaseYear } }
+        let built: [LibraryArtist] = if let artistList {
+            artistList.map { LibraryArtist(id: $0.id, name: $0.name, albums: byYear(groups[$0.id]?.1 ?? []),
+                                           releaseCount: Int($0.releaseCount), artwork: $0.artwork) }
+        } else {
+            groups.map { id, v in LibraryArtist(id: id, name: v.0, albums: byYear(v.1)) }
+        }
+        artists = built.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     func artwork(_ albumId: String) -> Artwork? { albumsById[albumId]?.artworks }
@@ -378,7 +400,8 @@ final class AppModel {
     func greyed(artist id: String) -> Bool { offline && !hasFiles(artist: id) }
 
     func artistCover(_ artistId: String) -> Artwork? {
-        artists.first { $0.id == artistId }?.albums.first { $0.artworks != nil }?.artworks
+        guard let a = artists.first(where: { $0.id == artistId }) else { return nil }
+        return a.artwork ?? a.albums.first { $0.artworks != nil }?.artworks
     }
 
     // MARK: Listening history, kept on this phone only (as in the prototype).

@@ -133,7 +133,7 @@ struct FavouritesView: View {
     @State private var segment = Segment.tracks
     @State private var tracks: [Track]?
     @State private var albums: [Album]?
-    @State private var artists: [ArtistRef]?
+    @State private var artists: [ArtistListItem]?
     @State private var error: String?
 
     var body: some View {
@@ -164,7 +164,7 @@ struct FavouritesView: View {
             case .artists:
                 let list = artists ?? []
                 LazyVStack(spacing: 0) {
-                    ForEach(list, id: \.id) { a in FavouriteArtistRow(id: a.id, name: a.name) }
+                    ForEach(list, id: \.id) { a in FavouriteArtistRow(id: a.id, name: a.name, count: plural(Int(a.releaseCount), "release")) }
                 }
                 .padding(.top, 8)
                 status(loaded: artists != nil, empty: list.isEmpty, hint: "Artists you favourite show up here. Tap ♡ on any artist.")
@@ -206,14 +206,15 @@ private struct FavouriteArtistRow: View {
     @Environment(Accent.self) private var accent
     let id: String
     let name: String
+    /// final44 revised: the server's release count, which comes with the favourite.
+    let count: String
     var body: some View {
-        let count = app.artists.first { $0.id == id }?.countText
         Button { app.path.append(Route.artist(id, name)) } label: {
             HStack(spacing: 12) {
                 Cover(url: app.api?.url(app.artistCover(id)?.small), circle: true).frame(width: 48, height: 48)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(name).font(.body).lineLimit(1)
-                    if let count { Text(count).font(.subheadline).foregroundStyle(accent.secondary) }
+                    Text(count).font(.subheadline).foregroundStyle(accent.secondary)
                 }
                 Spacer(minLength: 8)
                 Chevron()
@@ -222,7 +223,7 @@ private struct FavouriteArtistRow: View {
             .overlay(alignment: .bottom) { Hairline() }
         }
         .buttonStyle(RowStyle())
-        .accessibilityLabel([name, count].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel("\(name), \(count)")
     }
 }
 

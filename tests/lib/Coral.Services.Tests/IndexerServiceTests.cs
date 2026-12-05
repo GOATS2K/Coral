@@ -504,8 +504,11 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         await ScanLibrary(services, library);
         for (var i = 1; i <= 3; i++)
             await Make($"0{i} - tagged.flac", "album=Mixed Formats", "album_artist=Mixed Artist",
-                "artist=Mixed Artist", $"title=Tagged {i}", $"track={i}");
+                "artist=Mixed Artist", $"title=Tagged {i}", $"track={i}/6", "date=2024");
         await ScanLibrary(services, library);
+        var storedRelease = await services.TestDatabase.Context.Albums.AsNoTracking()
+            .Where(a => a.Name == "Mixed Formats").Select(a => new { a.Id, a.ReleaseYear }).SingleAsync();
+        Assert.Equal(2024, storedRelease.ReleaseYear);
 
         async Task<List<(string File, string Album, int? Number, List<string> Artists)>> Tracks()
         {
@@ -535,6 +538,9 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         Assert.Equal(6, adopted.Number);
         Assert.Single(tracks.Select(t => t.Album).Distinct());
         Assert.False(await services.TestDatabase.Context.Albums.AnyAsync(a => a.Name == "2021 - Mixed Formats"));
+        // It joins the release itself (Overseer QA: a second "Mixed Formats" with year 0 had been made)
+        var albums = await services.TestDatabase.Context.Albums.AsNoTracking().Where(a => a.Name.Contains("Mixed Formats")).Select(a => a.Id).ToListAsync();
+        Assert.Equal([storedRelease.Id], albums);
     }
 
     [Fact]

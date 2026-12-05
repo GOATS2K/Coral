@@ -271,7 +271,10 @@ public class IndexerService : IIndexerService
         if (untagged.Count == 0)
             return;
 
-        var all = tracks.Select(t => new FolderSibling(t.Album, t.AlbumArtist, t.Artist)).Concat(stored).ToList();
+        var all = tracks
+            .Select(t => new FolderSibling(t.Album, t.AlbumArtist, t.Artist, t.Year, t.DiscTotal, t.TrackTotal))
+            .Concat(stored)
+            .ToList();
         if (!OneRelease(all.Select(t => t.Album)))
             return;
 
@@ -286,11 +289,20 @@ public class IndexerService : IIndexerService
             .FirstOrDefault();
 
         var album = tagged[0].Album!.Trim();
+        // The release's identity as its album key has it (name, year, totals: see GetAlbumBulk), so the file joins
+        // the release itself, not a new album of the same name
+        var identity = tagged
+            .GroupBy(t => (t.Year, t.DiscTotal, t.TrackTotal))
+            .OrderByDescending(g => g.Count())
+            .First().Key;
         var albumArtist = MostCommon(tagged.Select(t => t.AlbumArtist));
         var artist = albumArtist ?? MostCommon(tagged.Select(t => t.Artist));
         foreach (var track in untagged)
         {
             track.Album = album;
+            track.Year = identity.Year;
+            track.DiscTotal = identity.DiscTotal;
+            track.TrackTotal = identity.TrackTotal;
             if (albumArtist != null)
                 track.AlbumArtist = albumArtist;
             if (string.IsNullOrWhiteSpace(track.Artist) && artist != null)
@@ -301,8 +313,12 @@ public class IndexerService : IIndexerService
         }
     }
 
-    /// <summary>A file's tags as they count for <see cref="OneRelease"/>: album, album artist, artist.</summary>
-    internal record FolderSibling(string? Album, string? AlbumArtist, string? Artist);
+    /// <summary>
+    /// A file's tags as they count for <see cref="OneRelease"/> and for joining its release: album, album artist,
+    /// artist, and the album key's year and totals.
+    /// </summary>
+    internal record FolderSibling(
+        string? Album, string? AlbumArtist, string? Artist, int? Year, int? DiscTotal, int? TrackTotal);
 
     private static readonly Regex LeadingNumberRegex = new(@"^(\d{1,3})(?!\d)", RegexOptions.Compiled);
 
@@ -320,11 +336,16 @@ public class IndexerService : IIndexerService
         var readNow = tracks.Select(t => t.Path).ToHashSet(StringComparer.Ordinal);
         return (await _context.Tracks.AsNoTracking()
                 .Where(t => t.AudioFile.FilePath.StartsWith(prefix))
-                .Select(t => new { t.AudioFile.FilePath, t.Album.Name, t.Album.AlbumArtistTag, t.ArtistTag })
+                .Select(t => new
+                {
+                    t.AudioFile.FilePath, t.Album.Name, t.Album.AlbumArtistTag, t.ArtistTag,
+                    t.Album.ReleaseYear, t.Album.DiscTotal, t.Album.TrackTotal,
+                })
                 .ToListAsync())
             .Where(t => Path.GetDirectoryName(t.FilePath) == directory && !readNow.Contains(t.FilePath))
             .Select(t => new FolderSibling(
-                t.Name == folderName && t.AlbumArtistTag == null ? null : t.Name, t.AlbumArtistTag, t.ArtistTag))
+                t.Name == folderName && t.AlbumArtistTag == null ? null : t.Name, t.AlbumArtistTag, t.ArtistTag,
+                t.ReleaseYear, t.DiscTotal, t.TrackTotal))
             .ToList();
     }
 

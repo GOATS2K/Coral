@@ -115,6 +115,23 @@ public class ArtistNamesTests
     }
 
     [Fact]
+    public async Task ANameNoTagContainsSaysSoUnderTheFieldAndSavesNothing()
+    {
+        var page = new ArtistNamesPageViewModel(_shell);
+        _api.MakeOneArtist(Arg.Any<string>(), Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>())
+            .Returns<Task<Guid>>(_ => throw new CoralApiException(new ApiError { Error = "none" }, System.Net.HttpStatusCode.NotFound));
+        page.AddNameCommand.Execute(null);
+        var d = (MakeOneArtistDialog)_shell.Modal!;
+        d.Name = "Zed & Q";
+        await d.ConfirmCommand.ExecuteAsync(null);
+        Assert.Equal("No tracks have an artist tag containing “Zed & Q”.", d.Error);
+        Assert.Same(d, _shell.Modal);
+        Assert.Null(_shell.Toast);
+        d.Name = "Zed";
+        Assert.Null(d.Error);
+    }
+
+    [Fact]
     public void ThePickerMatchesByNameOthersFirstThenReleasesAndShowsAtMostEight()
     {
         var source = A("Kaytranada", 1);

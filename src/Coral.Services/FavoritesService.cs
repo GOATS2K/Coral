@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+using AutoMapper;
 using AutoMapper.QueryableExtensions;
 using Coral.Database;
 using Coral.Database.Models;
@@ -10,10 +10,10 @@ namespace Coral.Services;
 
 public interface IFavoritesService
 {
-    Task AddAlbum(Guid albumId);
-    Task AddTrack(Guid trackId);
-    /// <summary>Favourites the artist. False for "Various Artists", which is no artist to favourite.</summary>
-    Task<bool> AddArtist(Guid artistId);
+    Task<FavoriteResult> AddAlbum(Guid albumId);
+    Task<FavoriteResult> AddTrack(Guid trackId);
+    /// <summary>Favourites the artist. NotAllowed for "Various Artists", which is no artist to favourite.</summary>
+    Task<FavoriteResult> AddArtist(Guid artistId);
 
     Task RemoveAlbum(Guid albumId);
     Task RemoveTrack(Guid trackId);
@@ -22,6 +22,14 @@ public interface IFavoritesService
     Task<List<SimpleAlbumDto>> GetAllAlbums();
     Task<PlaylistDto> GetAllTracks();
     Task<FavoritesSummaryDto> GetSummary();
+}
+
+/// <summary>The outcome of favouriting something. Favouriting twice is Added both times.</summary>
+public enum FavoriteResult
+{
+    Added,
+    NotFound,
+    NotAllowed,
 }
 
 public class FavoritesService : IFavoritesService
@@ -39,31 +47,34 @@ public class FavoritesService : IFavoritesService
         _playlistService = playlistService;
     }
 
-    public async Task AddAlbum(Guid albumId)
+    public async Task<FavoriteResult> AddAlbum(Guid albumId)
     {
+        if (!await _context.Albums.AnyAsync(a => a.Id == albumId))
+            return FavoriteResult.NotFound;
         if (await _context.FavoriteAlbums.AnyAsync(a => a.AlbumId == albumId))
-            return;
-        
+            return FavoriteResult.Added;
+
         await _context.FavoriteAlbums.AddAsync(new FavoriteAlbum {AlbumId = albumId});
         await _context.SaveChangesAsync();
+        return FavoriteResult.Added;
     }
 
-    public async Task AddTrack(Guid trackId)
-    {
-        await _playlistService.AddTrackToLikedSongs(trackId);
-    }
+    public async Task<FavoriteResult> AddTrack(Guid trackId) =>
+        await _playlistService.AddTrackToLikedSongs(trackId) ? FavoriteResult.Added : FavoriteResult.NotFound;
 
-    public async Task<bool> AddArtist(Guid artistId)
+    public async Task<FavoriteResult> AddArtist(Guid artistId)
     {
-        var variousArtists = Indexer.AlbumIdentity.VariousArtists.ToLower();
-        if (await _context.Artists.AnyAsync(a => a.Id == artistId && a.Name.ToLower() == variousArtists))
-            return false;
+        var name = await _context.Artists.Where(a => a.Id == artistId).Select(a => a.Name).FirstOrDefaultAsync();
+        if (name == null)
+            return FavoriteResult.NotFound;
+        if (name.ToLower() == Indexer.AlbumIdentity.VariousArtists.ToLower())
+            return FavoriteResult.NotAllowed;
         if (await _context.FavoriteArtists.AnyAsync(a => a.ArtistId == artistId))
-            return true;
+            return FavoriteResult.Added;
 
         await _context.FavoriteArtists.AddAsync(new FavoriteArtist {ArtistId = artistId});
         await _context.SaveChangesAsync();
-        return true;
+        return FavoriteResult.Added;
     }
 
     /// <summary>

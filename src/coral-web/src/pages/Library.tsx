@@ -18,7 +18,7 @@ import { AlbumCard, PlaylistCard } from '../ui/Cards'
 import { Mosaic } from '../ui/Cover'
 import { HeroButtons } from '../ui/Hero'
 import * as I from '../ui/icons'
-import { AlbumRow, ArtistCell, type ReleaseCount, PlayShuffle, SortMenu, ViewSwitch } from '../ui/Library'
+import { AlbumRow, ArtistCell, PlayShuffle, SortMenu, ViewSwitch } from '../ui/Library'
 import { Page } from '../ui/Shell'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { EmptyLine, LoadError, PageState, RowsSkeleton } from '../ui/States'
@@ -119,8 +119,6 @@ export function Favourites() {
   const tracks = useLoad(async () => (await get(api.GET('/api/favorites/tracks'))).tracks.sort((a, b) => a.position - b.position).map((x) => x.track), [])
   const albums = useLoad(async () => remember(await get(api.GET('/api/favorites/albums'))), [])
   const artists = useLoad(() => get(api.GET('/api/favorites/artists')), [])
-  const all = useAtomValue(albumsAtom)
-  const counts = useAlbumCounts(all)
   const list = tracks.data ?? []
   // A tab is empty once its list has loaded with nothing in it: the chips stay, Play and Shuffle go.
   const shown = { Tracks: tracks.data, Albums: albums.data, Artists: artists.data }[tab]
@@ -138,7 +136,7 @@ export function Favourites() {
       {tab === 'Tracks' && <TrackList tracks={list} context={{ kind: 'favourites', id: 'favourites' }} />}
       {tab === 'Albums' && <div className="cards wrap">{(albums.data ?? []).map((a) => <AlbumCard key={a.id} album={a} />)}</div>}
       {tab === 'Artists' && (
-        <div className="artist-grid">{[...(artists.data ?? [])].sort((a, b) => byName(a.name, b.name)).map((a) => <ArtistCell key={a.id} id={a.id} name={a.name} releases={counts.get(a.id)} favorited={a.favorited} />)}</div>
+        <div className="artist-grid">{[...(artists.data ?? [])].sort((a, b) => byName(a.name, b.name)).map((a) => <ArtistCell key={a.id} id={a.id} name={a.name} releases={a.releaseCount} favorited={a.favorited} />)}</div>
       )}
     </Page>
   )
@@ -226,35 +224,19 @@ export function Tracks() {
 
 // MARK: Artists
 
-/** Album counts per artist, from the full album list. */
-/** Per artist, from the album list's Main artists (iOS LibraryArtist.countText, README c4638c3/08cd14a): own releases are non-compilations. */
-function useAlbumCounts(albums: Map<string, SimpleAlbum>) {
-  return useMemo(() => {
-    const m = new Map<string, ReleaseCount>()
-    for (const a of albums.values()) {
-      for (const ar of a.artists) {
-        const c = m.get(ar.id) ?? { own: 0, all: 0 }
-        m.set(ar.id, { own: c.own + (a.type === 'Compilation' ? 0 : 1), all: c.all + 1 })
-      }
-    }
-    return m
-  }, [albums])
-}
-
 const artistSorts = [{ value: 'name', label: 'Name' }, { value: 'albums', label: 'Most releases' }]
 
 export function Artists() {
-  const list = useLoad(async () => (await get(api.GET('/api/artists', { params: { query: { limit: 100_000 } } }))).data, [])
-  const counts = useAlbumCounts(useAtomValue(albumsAtom))
   const [sort, setSort] = useAtom(artistsSortAtom)
-  const artists = useMemo(() => [...(list.data ?? [])].sort((a, b) =>
-    sort === 'albums' ? (counts.get(b.id)?.own ?? 0) - (counts.get(a.id)?.own ?? 0) || byName(a.name, b.name) : byName(a.name, b.name)), [list.data, counts, sort])
+  // The server sorts (README b7c40c4): Most releases is releaseCount, highest first, ties by name. 'albums' is the stored value.
+  const list = useLoad(async () => (await get(api.GET('/api/artists', { params: { query: { limit: 100_000, sort: sort === 'albums' ? 'Releases' : 'Name' } } }))).data, [sort])
+  const artists = list.data ?? []
   const { shown, sentinel } = useWindowed(artists, sort)
   return (
     <Page title="Artists" actions={<SortMenu options={artistSorts} value={sort} onChange={setSort} />}>
       <h1 className="page-title">Artists</h1>
       {list.error && <LoadError message={list.error} retrying={list.loading} onRetry={list.reload} />}
-      <div className="artist-grid">{shown.map((a) => <ArtistCell key={a.id} id={a.id} name={a.name} releases={counts.get(a.id)} favorited={a.favorited} />)}</div>
+      <div className="artist-grid">{shown.map((a) => <ArtistCell key={a.id} id={a.id} name={a.name} releases={a.releaseCount} favorited={a.favorited} />)}</div>
       {sentinel}
     </Page>
   )

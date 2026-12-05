@@ -315,3 +315,15 @@ This happens when the desktop app's audio engine (libmpv) doesn't load: the DLL 
 - **While another device plays,** the controls drive that device as usual (W8 remote mode), so nothing changes there.
 - **Play on menu:** "This computer" stays first but is disabled at .4 with "Can’t play" trailing, so the user can see why it isn't picked. The other online devices work as usual. Picking one plays there (`Transfer` with `play: true`).
 - **No sticky banner and no Settings line.** It only shows when the user tries to play here.
+
+## Round W10: can't reach Coral before sign-in (2026-12-05, web; boards `WebCantReach`, `WebCantReachDev`)
+
+The Overseer asked for this after a bug the user reported. Under `bun run dev` the usual cause is the dev proxy pointing at an API that isn't running.
+
+- **Trigger:** before sign-in (on the sign-in, setup and first-user pages), `/api` answers 502, 503 or 504, or the request fails with a network error. That includes the page's first status check and a submit.
+- **The state replaces the form:** the logo and "Coral" stay, then "Can’t reach Coral" (22/700), then "The server isn’t answering. It may be starting up or offline." (15/20 secondary), then a full-width accent "Try again" button, which reads "Trying…" while it runs. It uses `role="alert"`. It has no glyph, because the logo already sits above it.
+- **Coming back:** it also retries on its own every 10 s. When the server answers, the form returns with the username the user typed kept. The password is cleared.
+- **Development builds only** (`import.meta.env.DEV`): under the button, a hairline card in 13/18 secondary reads "**Development build**" (in the text colour) and then "The API proxy points at <target>. Set CORAL_API to your Coral server, then restart bun dev." <target> is the proxy target that Vite logs. Production builds never show it.
+- **After sign-in:** keep the W6 card ("Can’t reach the server." …) as it is. It matches iOS and the Offline pill rules. Development builds add the same proxy line under that card's text.
+- The wrong-password line ("Username or password is incorrect") is unchanged. "Couldn’t reach the server." no longer appears as an inline form error.
+- Contrast, measured on the renders: the secondary line is 5.1:1 dark and 5.2:1 light, and the dev card is 6.0:1 dark and 6.4:1 light.

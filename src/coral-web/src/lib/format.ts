@@ -21,6 +21,11 @@ export function albumType(t: string | undefined | null) {
   return albumTypes[t ?? 'Album'] ?? 'Album'
 }
 
+/** Card and row subtitles (iOS typeLabel): a mini album reads "EP", matching the Discography pill it sits under. */
+export function kindLabel(t: string | undefined | null) {
+  return t === 'MiniAlbum' ? 'EP' : albumType(t)
+}
+
 /** Compilations read "Various Artists", title-cased (user ruling 2026-12-04). */
 export function artistLine(artists: { name: string }[], type?: string | null) {
   if (type === 'Compilation' || artists.length > 3) return 'Various Artists'

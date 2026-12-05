@@ -13,7 +13,7 @@
   <!-- 320×440: 320px art with the expand glass circle; title, artist, heart, seek bar and the five controls. -->
   <Panel>
     <c:Wash Brush="{DynamicResource Now.Wash}" />
-    <c:Cover Width="320" Height="320" VerticalAlignment="Top" Radius="0" Source="{Binding LargeCover}" DecodeWidth="640" Placeholder="{DynamicResource Tile}" />
+    <c:Cover Width="320" Height="320" VerticalAlignment="Top" Radius="0" Source="{Binding LargeCover}" DecodeWidth="640" EmptyIsNoCover="{Binding HasTrack}" />
     <Border Name="DragArea" Height="72" VerticalAlignment="Top">
       <Border.Background>
         <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">

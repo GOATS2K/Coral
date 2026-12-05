@@ -54,7 +54,7 @@
                   <Border CornerRadius="8" Background="{DynamicResource DialogTile}" IsVisible="{Binding !HasMosaic}">
                     <c:Icon Data="{x:Static t:Icons.Note}" Size="28" Foreground="{DynamicResource Secondary}" />
                   </Border>
-                  <c:Cover Sources="{Binding Mosaic}" Radius="8" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" IsVisible="{Binding HasMosaic}" />
+                  <c:Cover Sources="{Binding Mosaic}" Radius="8" Edge="{DynamicResource ArtEdge}" IsVisible="{Binding HasMosaic}" />
                 </Panel>
                 <TextBox Classes="field" Text="{Binding Name}" Watermark="Playlist name" VerticalAlignment="Center" />
               </DockPanel>

@@ -128,7 +128,7 @@
                     <Button Classes="plain pl" Classes.active="{Binding IsActive}" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).OpenSidebarPlaylistCommand}" CommandParameter="{Binding}"
                             c:Offline.Target="{Binding Target}">
                       <StackPanel Orientation="Horizontal" Spacing="12">
-                        <c:Cover Width="32" Height="32" Radius="6" Sources="{Binding Mosaic}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" />
+                        <c:Cover Width="32" Height="32" Radius="6" Sources="{Binding Mosaic}" Edge="{DynamicResource ArtEdge}" />
                         <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="150" />
                       </StackPanel>
                     </Button>
@@ -239,7 +239,7 @@
                 IsVisible="{Binding Toast, Converter={x:Static ObjectConverters.IsNotNull}}">
           <!-- A DockPanel, not a horizontal StackPanel, so the text gets a finite width to wrap in. -->
           <DockPanel>
-            <c:Cover DockPanel.Dock="Left" Width="30" Height="30" Radius="5" Margin="0,0,12,0" Source="{Binding Toast.Cover, FallbackValue={x:Null}}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}"
+            <c:Cover DockPanel.Dock="Left" Width="30" Height="30" Radius="5" Margin="0,0,12,0" Source="{Binding Toast.Cover, FallbackValue={x:Null}}" Edge="{DynamicResource ArtEdge}"
                      IsVisible="{Binding !Toast.HasIcon, FallbackValue=True}" />
             <c:Icon DockPanel.Dock="Left" Data="{Binding Toast.Icon, FallbackValue={x:Null}}" Size="20" Margin="0,0,12,0" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center"
                     IsVisible="{Binding Toast.HasIcon, FallbackValue=False}" />

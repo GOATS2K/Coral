@@ -428,7 +428,7 @@ The user, about iOS (relayed by the Overseer): "The discography section of the a
 - **One type** shows only that type's cards, without a heading. Selecting the active pill again does nothing; All goes back.
 - Sort and the grid/list switch apply to what's shown. The filter resets to All each time the page opens. Back/forward restores it within the session.
 - **Types and order (matches iOS R87, approved: "Yes. This is needed."):** Albums, EPs, Singles, Featured in, Remixer in, Appears in. A type with no releases gets no pill and no section. There's no separate Compilations type: compilations the artist is on go under Appears in.
-- **Card subtitles:** the artist's own releases read "Album · 2019" (or EP, Single). Releases by other artists (Featured in, Remixer in) read "<main artist> · year", e.g. "Charli Brix · 2023". Compilations read "Compilation · year".
+- **Card subtitles:** the artist's own releases read "Album · 2019" (or EP, Single). Releases by other artists (Featured in, Remixer in) read "<main artist> · year", e.g. "Charli Brix · 2023". Compilations read "Compilation · year". Mini albums are listed under EPs and read "EP · year", like iOS's type label, so a card's word matches its pill. "<main artist>" is the release's full artist line ("A, B · 2019", trimmed with the year kept), like iOS's artistLine; a remixed compilation reads "Various Artists · year".
 - **Platform difference, intended:** web and desktop keep the All pill. iOS collapses the chip row to ✕ plus the chosen chip, where ✕ means All. The behaviour is the same.
 - **Fewer than 2 types:** no pill row, because All and the single type would show the same thing.
 - If iOS settles a detail differently, web and desktop follow it after a new approval.

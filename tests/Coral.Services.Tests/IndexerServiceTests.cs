@@ -836,6 +836,130 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         Assert.Equal(0, tracks[0].TrackNumber);   // the API still serves 0
     }
 
+    /// <summary>A solid-colour PNG, to tell pictures apart by colour.</summary>
+    private static byte[] SolidPng(SixLabors.ImageSharp.Color colour)
+    {
+        using var image = new SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgba32>(40, 40, colour);
+        using var stream = new MemoryStream();
+        SixLabors.ImageSharp.ImageExtensions.SaveAsPng(image, stream);
+        return stream.ToArray();
+    }
+
+    private static async Task Tag(string file, string album, string artist, byte[]? picture)
+    {
+        var track = new ATL.Track(file) { Album = album, Artist = artist, AlbumArtist = "", TrackTotal = 0, DiscTotal = 0 };
+        track.EmbeddedPictures.Clear();
+        if (picture != null)
+            track.EmbeddedPictures.Add(ATL.PictureInfo.fromBinaryData(picture, ATL.PictureInfo.PIC_TYPE.Front));
+        await track.SaveAsync();
+    }
+
+    /// <summary>The colour in the middle of the album's original-size artwork, or null when it has none.</summary>
+    private async Task<SixLabors.ImageSharp.PixelFormats.Rgba32?> ArtworkColour(MusicLibrary library, string albumName)
+    {
+        var albumId = await TestDatabase.Context.Tracks
+            .Where(t => t.AudioFile.FilePath.StartsWith(library.LibraryPath) && t.Album.Name == albumName)
+            .Select(t => t.AlbumId)
+            .FirstAsync();
+        var artwork = await TestDatabase.Context.Artworks.AsNoTracking().FirstOrDefaultAsync(a => a.AlbumId == albumId);
+        if (artwork == null)
+            return null;
+        var original = artwork.GetPath(ArtworkSize.Original)!;
+        Assert.StartsWith(Coral.Configuration.ApplicationConfiguration.AppData, original);   // a copy, not the music folder's file
+        using var image = await SixLabors.ImageSharp.Image.LoadAsync<SixLabors.ImageSharp.PixelFormats.Rgba32>(original);
+        return image[image.Width / 2, image.Height / 2];
+    }
+
+    [Fact]
+    public async Task ScanLibrary_MixedFolder_EachAlbumKeepsItsOwnEmbeddedArt_NotTheStrayFolderImage()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var downloads = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "Downloads")).FullName;
+        var source = Directory.GetFiles(TestDataRepository.NeptuneDiscovery.LibraryPath, "*.flac").Order().ToList();
+        string Copy(int i, string name)
+        {
+            var copy = Path.Combine(downloads, name);
+            File.Copy(source[i % source.Count], copy);
+            return copy;
+        }
+        await Tag(Copy(0, "a1.flac"), "Alpha EP", "A", SolidPng(SixLabors.ImageSharp.Color.Red));
+        await Tag(Copy(1, "a2.flac"), "Alpha EP", "A", null);
+        await Tag(Copy(0, "b.flac"), "Beta Single", "B", SolidPng(SixLabors.ImageSharp.Color.Blue));
+        await Tag(Copy(1, "c.flac"), "Gamma", "C", null);
+        await File.WriteAllBytesAsync(Path.Combine(downloads, "cover.jpg"), SolidPng(SixLabors.ImageSharp.Color.Yellow));
+        var library = new MusicLibrary { LibraryPath = testFolder.FullName, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+
+        var alpha = await ArtworkColour(library, "Alpha EP");
+        Assert.True(alpha is { R: > 200, G: < 50, B: < 50 }, $"Alpha EP: {alpha}");
+        var beta = await ArtworkColour(library, "Beta Single");
+        Assert.True(beta is { B: > 200, R: < 50, G: < 50 }, $"Beta Single: {beta}");
+        Assert.Null(await ArtworkColour(library, "Gamma"));   // no art of its own, and the folder isn't its album
+    }
+
+    [Fact]
+    public async Task ArtworkRepair_GivesBackTheTracksOwnArt_WhereTheOldPickUsedTheStrayFolderImage()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var downloads = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "Downloads")).FullName;
+        var source = Directory.GetFiles(TestDataRepository.NeptuneDiscovery.LibraryPath, "*.flac").Order().ToList();
+        var red = Path.Combine(downloads, "a.flac");
+        var plain = Path.Combine(downloads, "c.flac");
+        File.Copy(source[0], red);
+        File.Copy(source[1], plain);
+        await Tag(red, "Alpha EP", "A", SolidPng(SixLabors.ImageSharp.Color.Red));
+        await Tag(plain, "Gamma", "C", null);
+        var cover = Path.Combine(downloads, "cover.jpg");
+        await File.WriteAllBytesAsync(cover, SolidPng(SixLabors.ImageSharp.Color.Yellow));
+        var library = new MusicLibrary { LibraryPath = testFolder.FullName, AudioFiles = new List<AudioFile>() };
+        await ScanLibrary(services, library);
+
+        // What the old indexer stored: both albums on the folder's cover.jpg, original size pointing at it
+        var context = TestDatabase.Context;
+        var artworkService = new ArtworkService(context, Substitute.For<ILogger<ArtworkService>>());
+        var albumIds = await context.Tracks.Where(t => t.AudioFile.FilePath.StartsWith(downloads))
+            .Select(t => t.AlbumId).Distinct().ToListAsync();
+        await context.Artworks.Where(a => albumIds.Contains(a.AlbumId)).ExecuteDeleteAsync();
+        context.Artworks.AddRange(await artworkService.ProcessArtworksParallel(albumIds.ToDictionary(id => id, _ => cover)));
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        var repair = new ArtworkRepair(context, artworkService, Substitute.For<ILogger<ArtworkRepair>>());
+        Assert.Equal(2, await repair.Run(CancellationToken.None));
+
+        var alpha = await ArtworkColour(library, "Alpha EP");
+        Assert.True(alpha is { R: > 200, G: < 50, B: < 50 }, $"Alpha EP: {alpha}");
+        Assert.Null(await ArtworkColour(library, "Gamma"));
+        Assert.Equal(0, await repair.Run(CancellationToken.None));   // nothing left pointing into a music folder
+    }
+
+    [Fact]
+    public async Task ScanLibrary_AlbumFolder_UsesACopyOfTheFolderImage_ThatOutlivesTheOriginal()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var albumFolder = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "Delta")).FullName;
+        foreach (var file in Directory.GetFiles(TestDataRepository.NeptuneDiscovery.LibraryPath, "*.flac"))
+        {
+            var copy = Path.Combine(albumFolder, Path.GetFileName(file));
+            File.Copy(file, copy);
+            await Tag(copy, "Delta", "D", null);
+        }
+        var cover = Path.Combine(albumFolder, "cover.jpg");
+        await File.WriteAllBytesAsync(Path.Combine(albumFolder, "back.png"), SolidPng(SixLabors.ImageSharp.Color.Blue));
+        await File.WriteAllBytesAsync(cover, SolidPng(SixLabors.ImageSharp.Color.Lime));
+        var library = new MusicLibrary { LibraryPath = testFolder.FullName, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+        File.Delete(cover);
+
+        var delta = await ArtworkColour(library, "Delta");   // cover.jpg over back.png, and still there without it
+        Assert.True(delta is { G: > 200, R: < 50, B: < 50 }, $"Delta: {delta}");
+    }
+
     [Fact]
     public async Task ScanLibrary_SplitsGenreTags_InTagOrder()
     {

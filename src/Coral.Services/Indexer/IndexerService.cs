@@ -39,7 +39,6 @@ public class IndexerService : IIndexerService
     private readonly ILogger<IndexerService> _logger;
 
     private const int DirectoriesPerBatch = 50; // ~500-1000 tracks per batch
-    private static readonly string[] ImageFileFormats = [".jpg", ".png"];
 
 
     public IndexerService(
@@ -90,6 +89,10 @@ public class IndexerService : IIndexerService
 
     private readonly Dictionary<Guid, string> _albumsForArtworkProcessing = new();
 
+    // Albums given artwork during this scan: each is picked once, so an album spread over folders (CD1, CD2) or
+    // batches doesn't flip between pictures
+    private readonly HashSet<Guid> _albumsPickedThisScan = new();
+
     private async Task<List<IndexEvent>> IndexDirectory(List<FileInfo> tracksInDirectory, MusicLibrary library)
     {
         var analyzedTracks = await ReadTracksInDirectory(tracksInDirectory);
@@ -136,6 +139,7 @@ public class IndexerService : IIndexerService
         // Get or create album with bulk caching. Its type is set after the scan (AlbumTypes).
         var firstTrack = tracks.First();
         var album = await GetAlbumBulk(albumArtists, firstTrack);
+        await PickArtwork(album, tracks, folderIsAlbum: true);
 
         // Index each track
         List<IndexEvent> events = [];
@@ -152,6 +156,7 @@ public class IndexerService : IIndexerService
     private async Task<List<IndexEvent>> IndexSingleFilesBulk(List<ATL.Track> tracks, MusicLibrary library)
     {
         List<IndexEvent> events = [];
+        var tracksByAlbum = new Dictionary<Guid, AlbumTracks>();
         foreach (var track in tracks)
         {
             var artists = await ParseArtistsBulk(track.Artist, track.Title);
@@ -159,10 +164,58 @@ public class IndexerService : IIndexerService
 
             // Create single-track album
             var album = await GetAlbumBulk(artists, track);
+            if (!tracksByAlbum.TryGetValue(album.Id, out var entry))
+            {
+                entry = new AlbumTracks(album, []);
+                tracksByAlbum[album.Id] = entry;
+            }
+            entry.Tracks.Add(track);
 
             events.Add(await IndexTrackBulk(artists, album, genres, track, library));
         }
+
+        // Each album from its own tracks' art; a mixed folder's loose image belongs to none of them
+        foreach (var (album, albumTracks) in tracksByAlbum.Values)
+        {
+            await PickArtwork(album, AlbumOrder(albumTracks), folderIsAlbum: false);
+        }
         return events;
+    }
+
+    private record AlbumTracks(Album Album, List<ATL.Track> Tracks);
+
+    private static List<ATL.Track> AlbumOrder(IEnumerable<ATL.Track> tracks) => tracks
+        .OrderBy(t => t.DiscNumber ?? 0)
+        .ThenBy(t => t.TrackNumber ?? 0)
+        .ThenBy(t => t.Path, StringComparer.Ordinal)
+        .ToList();
+
+    /// <summary>
+    /// Queues the album's artwork (see AlbumArtworkSource): the first of these tracks with embedded art, else, for a
+    /// folder that is one album, its image. On a rescan, a track's own art replaces what the album had; a folder
+    /// image only fills an album that has none.
+    /// </summary>
+    private async Task PickArtwork(Album album, List<ATL.Track> tracksInAlbumOrder, bool folderIsAlbum)
+    {
+        if (_albumsPickedThisScan.Contains(album.Id))
+            return;
+
+        string? artworkPath = null;
+        if (AlbumArtworkSource.FirstWithPicture(tracksInAlbumOrder) is { } withPicture)
+        {
+            artworkPath = await _artworkService.ExtractEmbeddedArtwork(withPicture);
+        }
+        else if (folderIsAlbum
+                 && AlbumArtworkSource.FolderImage(Path.GetDirectoryName(tracksInAlbumOrder[0].Path)) is { } image
+                 && !await _context.Artworks.AnyAsync(a => a.AlbumId == album.Id))
+        {
+            artworkPath = await _artworkService.CopyFolderArtwork(image);
+        }
+
+        if (artworkPath == null)
+            return;
+        _albumsPickedThisScan.Add(album.Id);
+        _albumsForArtworkProcessing[album.Id] = artworkPath;
     }
 
     private async Task<IndexEvent> IndexTrackBulk(
@@ -191,16 +244,6 @@ public class IndexerService : IIndexerService
         ATL.Track atlTrack,
         MusicLibrary library)
     {
-        // Defer artwork processing until after bulk save completes
-        if (!_albumsForArtworkProcessing.ContainsKey(album.Id))
-        {
-            var albumArtwork = await GetAlbumArtwork(atlTrack);
-            if (albumArtwork != null)
-            {
-                _albumsForArtworkProcessing[album.Id] = albumArtwork;
-            }
-        }
-
         // Get or create audio metadata (cached automatically)
         var audioMetadata = await _context.AudioMetadata.GetOrAddBulk(
             am => new {am.Codec, am.Bitrate, am.SampleRate, am.BitDepth, am.Channels},
@@ -640,16 +683,6 @@ public class IndexerService : IIndexerService
     internal static string? AlbumArtistTag(ATL.Track atlTrack) =>
         string.IsNullOrWhiteSpace(atlTrack.AlbumArtist) ? null : TextSanitizer.SanitizeForUtf8(atlTrack.AlbumArtist);
 
-    private async Task<string?> GetAlbumArtwork(ATL.Track atlTrack)
-    {
-        var albumDirectory = new DirectoryInfo(atlTrack.Path).Parent;
-
-        var artwork = albumDirectory?.EnumerateFiles("*", SearchOption.TopDirectoryOnly)
-            .FirstOrDefault(f => ImageFileFormats.Contains(Path.GetExtension(f.FullName)));
-
-        return artwork?.FullName ?? await _artworkService.ExtractEmbeddedArtwork(atlTrack);
-    }
-
     private static string BuildTrackSearchText(
         string title,
         IEnumerable<ArtistWithRole> artists,
@@ -915,6 +948,14 @@ public class IndexerService : IIndexerService
         var artworkEntities = await _artworkService.ProcessArtworksParallel(_albumsForArtworkProcessing);
         _albumsForArtworkProcessing.Clear();
 
+        // A rescan's new pick replaces the album's old artwork (its files in the data directory go with it)
+        var albumIds = artworkEntities.Select(a => a.AlbumId).ToList();
+        var replaced = await _context.Artworks.Where(a => albumIds.Contains(a.AlbumId)).ToListAsync();
+        foreach (var old in replaced)
+        {
+            await _artworkService.DeleteArtwork(old);
+        }
+
         foreach (var artwork in artworkEntities)
         {
             await _context.Artworks.GetOrAddBulk(
@@ -934,6 +975,7 @@ public class IndexerService : IIndexerService
 
         // Process any remaining artworks from the final batch
         await ProcessPendingArtworksAsync();
+        _albumsPickedThisScan.Clear();
 
         // Save all remaining bulk operations
         var stats = await _context.SaveBulkChangesAsync(

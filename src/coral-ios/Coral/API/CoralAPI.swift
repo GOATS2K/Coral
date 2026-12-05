@@ -30,13 +30,16 @@ final class CoralAPI: Sendable {
     let base: URL
     private let client: Client
     private let tokens: Tokens
+    /// Called after every successful request: real traffic proves the server is reachable.
+    private let onReachable: @Sendable () -> Void
 
     /// `refreshToken` keeps a native session alive: when the 1-hour access token lapses, the next request's 401 is
     /// answered by one call to /api/auth/refresh and a retry. Only a failed refresh (the session was signed out)
     /// signs the app out. `onTokens` stores each new pair.
     init(base: URL, token: String, refreshToken: String?, onTokens: @escaping @Sendable (String, String) -> Void,
-         onUnauthorized: @escaping @Sendable () -> Void) {
+         onUnauthorized: @escaping @Sendable () -> Void, onReachable: @escaping @Sendable () -> Void = {}) {
         self.base = base
+        self.onReachable = onReachable
         let tokens = Tokens(access: token, refresh: refreshToken)
         self.tokens = tokens
         let refresher = Refresher(base: base, tokens: tokens, onTokens: onTokens)
@@ -79,10 +82,18 @@ final class CoralAPI: Sendable {
         return try await run(client) { try await $0.login(body: .json(body)).ok.body.json }
     }
 
+    /// For the offline check: asks /api/status with this client's own session and timeout (a real API path, not
+    /// the server root). nil when the server answered at all; the cause otherwise.
+    func probe() async -> (any Error)? {
+        do { _ = try await client.getStatus(); return nil } catch { return (error as? ClientError)?.underlyingError ?? error }
+    }
+
     /// Calls the generated client, e.g. `try await api.run { try await $0.allAlbums().ok.body.json }`.
     /// Every failure comes out as an `APIError`; a 401 has already signed the app out.
     func run<T>(_ call: (Client) async throws -> T) async throws -> T {
-        try await Self.run(client, call)
+        let result = try await Self.run(client, call)
+        onReachable()
+        return result
     }
 
     fileprivate static func run<T>(_ client: Client, _ call: (Client) async throws -> T) async throws -> T {

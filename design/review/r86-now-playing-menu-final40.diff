@@ -1,0 +1,154 @@
+diff --git a/src/coral-ios/Coral/UI/LibraryPages.swift b/src/coral-ios/Coral/UI/LibraryPages.swift
+index f959452..d97a58f 100644
+--- a/src/coral-ios/Coral/UI/LibraryPages.swift
++++ b/src/coral-ios/Coral/UI/LibraryPages.swift
+@@ -196,18 +196,23 @@ struct AlbumView: View {
+     }
+ 
+     @ViewBuilder private func menu(_ album: Album?) -> some View {
+-        Button { enqueueAll() } label: { Label("Add to queue", systemImage: "text.badge.plus") }.disabled(detail == nil)
++        Button { enqueueAll() } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }.disabled(detail == nil)
+         if let album {
+             if let item = app.downloads.item(.album, album.id) {
+                 Button(role: .destructive) { app.downloads.remove(item) } label: {
+-                    Label(app.downloads.progress(item).complete ? "Remove download" : "Stop download", systemImage: "xmark.circle")
++                    // Rule final40: Remove download is the slashed download glyph; Stop download cancels, so it keeps xmark.circle.
++                    if app.downloads.progress(item).complete {
++                        Label { Text("Remove download") } icon: { Image("download-slash") }
++                    } else {
++                        Label("Stop download", systemImage: "xmark.circle")
++                    }
+                 }
+             } else {
+                 Button { download(album) } label: {
+                     Label {
+                         Text("Download")
+                         if let d = detail { Text(byteSize(DownloadFormat.originalBytes(d.tracks))) }
+-                    } icon: { Image(systemName: "arrow.down") }
++                    } icon: { Image(systemName: "arrow.down.to.line") }
+                 }
+                 .disabled(detail == nil)
+             }
+@@ -466,7 +471,7 @@ struct ArtistView: View {
+ 
+     @ViewBuilder private func menu(_ releases: [Album]) -> some View {
+         Button { app.path.append(.discography(id, name)) } label: { Label("Discography", systemImage: "square.grid.2x2") }
+-        Button { Task { await play(releases, shuffled: false, enqueue: true) } } label: { Label("Add to queue", systemImage: "text.badge.plus") }
++        Button { Task { await play(releases, shuffled: false, enqueue: true) } } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
+     }
+ 
+ 
+@@ -836,8 +841,8 @@ struct TrackMenuItems: View {
+         Button {
+             let id = player.enqueue(track)
+             app.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: "Added to queue", undo: id)
+-        } label: { Label("Add to queue", systemImage: "text.badge.plus") }
+-        Button { app.nowPlayingOpen = false; app.addToPlaylist = track } label: { Label("Add to playlist", systemImage: "music.note.list") }
++        } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
++        Button { app.nowPlayingOpen = false; app.addToPlaylist = track } label: { Label("Add to playlist", systemImage: "text.badge.plus") }
+         if app.downloads.local(track.id) == nil {
+             Button {
+                 if app.explainOfflineDownload() { return }
+diff --git a/src/coral-ios/Coral/UI/NowPlayingView.swift b/src/coral-ios/Coral/UI/NowPlayingView.swift
+index 3e91695..9525643 100644
+--- a/src/coral-ios/Coral/UI/NowPlayingView.swift
++++ b/src/coral-ios/Coral/UI/NowPlayingView.swift
+@@ -701,7 +701,25 @@ private struct MoreOptionsMenu: View {
+                     VStack(spacing: 0) {
+                         row("sparkles", "Find similar tracks") { close(); onFindSimilar() }
+                         Theme.line.frame(height: 1)
+-                        row("plus", "Add to queue") { close(); player.enqueue(t) }
++                        row("text.line.last.and.arrowtriangle.forward", "Add to queue") { close(); player.enqueue(t) }
++                        Theme.line.frame(height: 1)
++                        // R86NowPlayingMenu: the R19AddToPlaylist sheet for the playing track (glyphs: rule final40).
++                        row("text.badge.plus", "Add to playlist") { close(); app.addToPlaylist = t }
++                        Theme.line.frame(height: 1)
++                        // R86NowPlayingMenu(Downloaded): this track only, as R62's track menu.
++                        if app.downloads.local(t.id) == nil {
++                            row(Image(systemName: "arrow.down.to.line"), "Download") {
++                                close()
++                                if app.explainOfflineDownload() { return }
++                                if let q = app.downloadQuality.query {
++                                    app.downloads.download(track: t, artwork: app.artwork(t.album.id), quality: q)
++                                } else { app.downloadTrack = t }
++                            }
++                            .opacity(app.offline ? 0.4 : 1)
++                            .accessibilityValue(app.offline ? "Unavailable offline" : "")
++                        } else {
++                            row(Image("download-slash"), "Remove download") { close(); app.downloads.removeTrack(t.id) }
++                        }
+                         groupGap
+                         row("smallcircle.filled.circle", "Go to album", detail: t.album.name) {
+                             close(); app.nowPlayingOpen = false; app.path.append(Route.album(t.album.id))
+@@ -742,9 +760,13 @@ private struct MoreOptionsMenu: View {
+     private var groupGap: some View { Color.black.opacity(0.22).frame(height: 8) }
+ 
+     private func row(_ symbol: String, _ label: String, detail: String? = nil, action: @escaping () -> Void) -> some View {
++        row(Image(systemName: symbol), label, detail: detail, action: action)
++    }
++
++    private func row(_ icon: Image, _ label: String, detail: String? = nil, action: @escaping () -> Void) -> some View {
+         Button(action: action) {
+             HStack(spacing: 12) {
+-                Image(systemName: symbol).font(.system(size: 17)).frame(width: 20)
++                icon.font(.system(size: 17)).frame(width: 20)
+                 Text(label).font(.callout).lineLimit(1).layoutPriority(1)
+                 Spacer(minLength: 8)
+                 if let detail { Text(detail).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1).frame(maxWidth: 180, alignment: .trailing) }
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index 1b7e543..2fdf783 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -264,6 +264,52 @@ final class CoralUITests: XCTestCase {
+         shot("album-hero")
+     }
+ 
++    /// R86NowPlayingMenu: Now playing's ··· has Add to playlist, which opens the sheet for the playing track.
++    func testNowPlayingAddToPlaylist() throws {
++        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {
++            throw XCTSkip("needs a debug session")
++        }
++        app.terminate()
++        app.launchArguments = ["-autoplay-album", album] + (env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? [])
++        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
++        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
++        app.launch()
++        openNowPlaying()
++        app.buttons["More options"].firstMatch.tap()
++        let add = app.buttons["Add to playlist"]
++        XCTAssertTrue(add.waitForExistence(timeout: 5), "no Add to playlist in More options")
++        XCTAssertFalse(app.buttons["Play next"].exists, "Play next shouldn't be in Now playing's menu")
++        shot("r86-menu")
++        add.tap()
++        XCTAssertTrue(app.staticTexts["New playlist"].waitForExistence(timeout: 5), "the Add to playlist sheet didn't open")
++        shot("r86-sheet")
++        app.swipeDown(velocity: .fast)
++        // The fixture's tracks are 20 s: pause so the menu stays on the same track while it downloads.
++        if app.buttons["np-play"].label == "Pause" { app.buttons["np-play"].tap() }
++        // R86 Download: the playing track only; then Remove download (R86NowPlayingMenuDownloaded).
++        XCTAssertTrue(app.buttons["More options"].firstMatch.waitForExistence(timeout: 5))
++        app.buttons["More options"].firstMatch.tap()
++        let menuButton = { (label: String) in self.app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch }
++        if menuButton("Remove download").waitForExistence(timeout: 3) {
++            menuButton("Remove download").tap()
++            app.buttons["More options"].firstMatch.tap()
++        }
++        XCTAssertTrue(menuButton("Download").waitForExistence(timeout: 5), "no Download in More options")
++        menuButton("Download").tap()
++        if app.buttons["download-confirm"].waitForExistence(timeout: 3) { app.buttons["download-confirm"].tap() }
++        // Wait until the track is on the phone: the menu then offers Remove download.
++        let deadline = Date().addingTimeInterval(60)
++        var downloaded = false
++        while !downloaded, Date() < deadline {
++            app.buttons["More options"].firstMatch.tap()
++            downloaded = menuButton("Remove download").waitForExistence(timeout: 2)
++            if !downloaded { app.buttons["Close options"].firstMatch.tap(); _ = menuButton("Download").waitForNonExistence(timeout: 2) }
++        }
++        XCTAssertTrue(downloaded, "the track didn't download")
++        shot("r86-menu-downloaded")
++        menuButton("Remove download").tap()
++    }
++
+     /// A lapsed access token is renewed with the refresh token, without signing out.
+     func testStaleTokenRefreshes() {
+         signIn()

@@ -12,6 +12,10 @@ export interface MenuItem {
   submenuLabel?: string
   /** Sort menus: a menuitemradio with this state. */
   checked?: boolean
+  /** Secondary text at the right (the album's name, an artist's role). */
+  detail?: string
+  /** A small heading row, not an item ("Artists", Round W12). */
+  header?: boolean
 }
 
 /** A menu is groups of items; groups are drawn with hairline separators between them. */

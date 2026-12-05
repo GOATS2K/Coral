@@ -145,6 +145,8 @@ final class PlaybackHub {
     private var nextId = 0
     private var lastHeard = Date()
     private(set) var connected = false
+    /// Heard from the server recently (it pings every 15 s). False right after the app was suspended.
+    var fresh: Bool { connected && Date().timeIntervalSince(lastHeard) < 20 }
 
     private static let separator: Character = "\u{1e}"
     static let decoder: JSONDecoder = {

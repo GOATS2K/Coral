@@ -23,6 +23,9 @@ export function Sidebar() {
   // The field shows the search page's query; elsewhere it's empty.
   const query = location.pathname === '/search' ? params.get('q') ?? '' : ''
 
+  // Only the most specific row lights (README 43a2d9e): a pinned playlist's page lights its row, not Playlists.
+  const pinned = playlists.some((p) => location.pathname === `/playlists/${p.id}`)
+
   const search = (q: string) => {
     void navigate(q ? `/search?q=${encodeURIComponent(q)}` : '/search', { replace: location.pathname === '/search' })
   }
@@ -38,7 +41,7 @@ export function Sidebar() {
       </label>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {nav.map(({ to, label, Icon, end }) => (
-          <NavLink key={to} to={to} end={end} className="nav">
+          <NavLink key={to} to={to} end={end || (to === '/playlists' && pinned)} className="nav">
             {({ isActive }) => <><Icon size={22} active={isActive} />{label}</>}
           </NavLink>
         ))}
@@ -121,6 +124,21 @@ export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, 
     return () => el.removeEventListener('scroll', on)
   }, [title])
   useEffect(() => { if (title) document.title = `${title} · Coral` }, [title])
+  // Light mode: the cover glow fades out by the bottom of the header, so the track list sits on the plain wash (README e86bfb2).
+  useEffect(() => {
+    const page = ref.current
+    if (!page || wash !== 'cover') return
+    const place = () => {
+      const top = page.getBoundingClientRect().top
+      const hero = page.querySelector('.hero')
+      const list = page.querySelector('.tracks')
+      const end = hero ? hero.getBoundingClientRect().bottom : list?.getBoundingClientRect().top
+      if (end !== undefined) page.style.setProperty('--glow-end', `${Math.round(end - top)}px`)
+    }
+    const ro = new ResizeObserver(place)
+    ro.observe(page)
+    return () => ro.disconnect()
+  }, [wash])
   return (
     <div ref={ref} className={`page${wash !== 'none' ? ' on-wash' : ''}`} style={{ ...style, '--wash-h': `${washHeight}px` } as CSSProperties}>
       {wash !== 'none' && (

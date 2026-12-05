@@ -149,11 +149,13 @@ final class RemoteControl {
             let data = try await hub.invoke("Register", true, false)
             let snapshot = try PlaybackHub.decoder.decode(HubSnapshot.self, from: data)
             connected = true
+            app?.hubConnected = true
             devices = snapshot.devices
             revision = -1
+            let s = snapshot.state
             queueChanged(snapshot.queue)
-            stateChanged(snapshot.state)
-            // Playing here already (before the hub came up): tell everyone.
+            stateChanged(s)
+            // Still playing here: tell everyone.
             queueDirty = true
             if !player.isRemote, !player.paused { localChanged(queue: true) }
         } catch {
@@ -163,6 +165,7 @@ final class RemoteControl {
 
     private func disconnected() {
         connected = false
+        app?.hubConnected = false
         connecting = nil
         // Can't reach the player any more: stop sending into the void and show it paused here.
         if player.isRemote {
@@ -235,8 +238,16 @@ final class RemoteControl {
             return
         }
         if banner?.sticky == true { banner = nil }
-        // Playing here and someone else is reported active: the server sends Stop when it means it.
-        if !player.isRemote, !player.paused, playingOn == nil { return }
+        // Playing here and someone else is reported active. If the music was started here after their last report,
+        // this iPhone's own report is on its way and the server will Stop them. If not, this iPhone missed their
+        // take-over (a launch, a network drop, a suspended socket): stop here and mirror them, rather than reporting
+        // and stopping them (the user's report, 2026-12-05).
+        if !player.isRemote, !player.paused, playingOn == nil {
+            let theirs = s.updatedAt.addingTimeInterval(Date().timeIntervalSince(s.serverTime))  // in this iPhone's clock
+            if (player.playedAt ?? .distantPast) > theirs { return }
+            console("playback hub: \(active) took over while this iPhone wasn't listening; stopping here")
+            player.halt()
+        }
         enterRemote()
         playingOn = devices.first { $0.id == active }
             ?? PlaybackDevice(id: active, name: "Another device", kind: .Web, isOnline: true, isActive: true, canPlay: true,
@@ -402,13 +413,17 @@ final class RemoteControl {
 
     private func report() async {
         guard !player.isRemote, connected, let hub else { return }
+        // Just woken from a suspension: what's buffered may say another device took over. Wait for the hub to catch
+        // up (or reconnect) instead of claiming the music with a stale report.
+        guard hub.fresh else { return console("playback hub: not reporting, nothing heard for a while") }
         if queueDirty {
             queueDirty = false
             let items = player.queue.map { HubItemReport(itemId: $0.id.hub, trackId: $0.track.id, auto: $0.auto, playlistId: $0.playlist) }
             do { try await hub.invoke("ReportQueue", items) } catch { console("playback hub ReportQueue: \(error)") }
         }
         let p = player
-        let r = HubStateReport(currentItemId: p.current?.id.hub, interlude: nil, isPlaying: !p.paused, positionMs: Int(p.position * 1000),
+        // Not playing until the audio has started (Player.waiting), so other devices' clocks start with it.
+        let r = HubStateReport(currentItemId: p.current?.id.hub, interlude: nil, isPlaying: !p.paused && !p.waiting, positionMs: Int(p.position * 1000),
                                shuffle: p.shuffle, unshuffledOrder: p.unshuffledOrder?.map(\.hub), repeat: p.repeatMode.hub,
                                autoplay: p.autoplay, volume: nil,
                                context: Player.hubContext(p.context, source: p.source, playlist: p.current?.playlist))

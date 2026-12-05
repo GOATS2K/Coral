@@ -390,6 +390,11 @@ public class IndexerServiceTests(DatabaseFixture fixture)
             .Select(af => Path.GetFileName(af.FilePath))
             .ToListAsync();
         Assert.Equal(["04 truncated.mp3"], indexed);
+
+        // Skipped files are remembered: an unchanged library has nothing to read, until a junk file changes
+        Assert.Equal(0, await services.DirectoryScanner.CountFiles(library));
+        File.SetLastWriteTimeUtc(Path.Combine(album.FullName, "03 text.mp3"), DateTime.UtcNow.AddMinutes(5));
+        Assert.Equal(1, await services.DirectoryScanner.CountFiles(library));
     }
 
     [Fact]
@@ -471,6 +476,65 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         Assert.Equal(["Mixed Artist"], adopted.Artists);
         Assert.Single(tracks.Where(t => t.File.Contains("2021 - Mixed Formats")).Select(t => t.Album).Distinct());
         Assert.Equal(2, tracks.Where(t => t.File.Contains("Mixes")).Select(t => t.Album).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task ScanLibrary_UntaggedFileReadAgain_JoinsTheReleaseItsStoredSiblingsMake()
+    {
+        // The upgrade path (Overseer QA on existing data): the untagged file was indexed as an album of its own, the
+        // tagged files are stored already, and a rescan reads only the untagged file again
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var release = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "2021 - Mixed Formats"));
+        var source = Directory.GetFiles(TestDataRepository.MarsWhoDiscoveredMe.LibraryPath, "*.flac").Order().First();
+        async Task Make(string name, params string[] tags) => await CliWrap.Cli.Wrap("ffmpeg")
+            .WithArguments(["-hide_banner", "-loglevel", "error", "-i", source, "-map", "0:a:0", "-map_metadata", "-1",
+                .. tags.SelectMany(t => new[] { "-metadata", t }), "-c:a", "flac", "-y", Path.Combine(release.FullName, name)])
+            .ExecuteAsync();
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            LastScan = DateTime.UtcNow,
+            AudioFiles = new List<AudioFile>()
+        };
+        services.TestDatabase.Context.MusicLibraries.Add(library);
+        await services.TestDatabase.Context.SaveChangesAsync();
+
+        await Make("06 - Mixed wav.flac");
+        await ScanLibrary(services, library);
+        for (var i = 1; i <= 3; i++)
+            await Make($"0{i} - tagged.flac", "album=Mixed Formats", "album_artist=Mixed Artist",
+                "artist=Mixed Artist", $"title=Tagged {i}", $"track={i}");
+        await ScanLibrary(services, library);
+
+        async Task<List<(string File, string Album, int? Number, List<string> Artists)>> Tracks()
+        {
+            services.TestDatabase.Context.ChangeTracker.Clear();
+            return (await services.TestDatabase.Context.Tracks.AsNoTracking()
+                    .Where(t => t.AudioFile.Library.Id == library.Id)
+                    .Select(t => new
+                    {
+                        File = t.AudioFile.FilePath, Album = t.Album.Name, t.TrackNumber,
+                        Artists = t.Artists.Select(a => a.Artist.Name).ToList(),
+                    })
+                    .ToListAsync())
+                .Select(t => (t.File, t.Album, t.TrackNumber, t.Artists))
+                .ToList();
+        }
+
+        // Not read again: still apart, as before this change
+        Assert.Equal(2, (await Tracks()).Select(t => t.Album).Distinct().Count());
+
+        File.SetLastWriteTimeUtc(Path.Combine(release.FullName, "06 - Mixed wav.flac"), DateTime.UtcNow.AddMinutes(5));
+        await ScanLibrary(services, library);
+
+        var tracks = await Tracks();
+        var adopted = tracks.Single(t => t.File.EndsWith("06 - Mixed wav.flac"));
+        Assert.Equal("Mixed Formats", adopted.Album);
+        Assert.Equal(["Mixed Artist"], adopted.Artists);
+        Assert.Equal(6, adopted.Number);
+        Assert.Single(tracks.Select(t => t.Album).Distinct());
+        Assert.False(await services.TestDatabase.Context.Albums.AnyAsync(a => a.Name == "2021 - Mixed Formats"));
     }
 
     [Fact]

@@ -106,11 +106,12 @@ public class IndexerService : IIndexerService
     {
         var (analyzedTracks, skipped) = await ReadTracksInDirectory(tracksInDirectory);
         var skipEvents = skipped.Select(path => new IndexEvent(IndexerOperation.Skip, path, null)).ToList();
+        await RememberSkipped(library, skipped);
         if (analyzedTracks.Count == 0)
         {
             return skipEvents;
         }
-        AdoptUntaggedFiles(analyzedTracks);
+        AdoptUntaggedFiles(analyzedTracks, await StoredSiblings(analyzedTracks));
         // One album name and one album artist (or, untagged, one artist): see AlbumIdentity
         bool folderIsAlbum = analyzedTracks
             .Select(x => new { x.Album, GroupKey = AlbumIdentity.GroupKey(x) })
@@ -261,15 +262,20 @@ public class IndexerService : IIndexerService
     /// name and album artist, and, without an artist tag, the album artist as its artist. Only the read tags change,
     /// never the file.
     /// </summary>
-    internal static void AdoptUntaggedFiles(List<ATL.Track> tracks)
+    /// <param name="tracks">The files read now.</param>
+    /// <param name="stored">The folder's other indexed files, not read again this time (a rescan reads only changed
+    /// files): they count towards the release as much as the files read now.</param>
+    internal static void AdoptUntaggedFiles(List<ATL.Track> tracks, IReadOnlyList<FolderSibling> stored)
     {
-        if (!OneRelease(tracks.Select(t => t.Album)))
-            return;
-
-        var tagged = tracks.Where(t => !string.IsNullOrWhiteSpace(t.Album)).ToList();
         var untagged = tracks.Where(t => string.IsNullOrWhiteSpace(t.Album)).ToList();
         if (untagged.Count == 0)
             return;
+
+        var all = tracks.Select(t => new FolderSibling(t.Album, t.AlbumArtist, t.Artist)).Concat(stored).ToList();
+        if (!OneRelease(all.Select(t => t.Album)))
+            return;
+
+        var tagged = all.Where(t => !string.IsNullOrWhiteSpace(t.Album)).ToList();
 
         static string? MostCommon(IEnumerable<string?> values) => values
             .Where(v => !string.IsNullOrWhiteSpace(v))
@@ -279,7 +285,7 @@ public class IndexerService : IIndexerService
             .Select(g => g.Key)
             .FirstOrDefault();
 
-        var album = tagged[0].Album.Trim();
+        var album = tagged[0].Album!.Trim();
         var albumArtist = MostCommon(tagged.Select(t => t.AlbumArtist));
         var artist = albumArtist ?? MostCommon(tagged.Select(t => t.Artist));
         foreach (var track in untagged)
@@ -289,7 +295,37 @@ public class IndexerService : IIndexerService
                 track.AlbumArtist = albumArtist;
             if (string.IsNullOrWhiteSpace(track.Artist) && artist != null)
                 track.Artist = artist;
+            // Its place in the release from the file name ("06 - Mixed wav.wav" is track 6)
+            if (track.TrackNumber is null or 0 && LeadingNumberRegex.Match(Path.GetFileName(track.Path)) is { Success: true } number)
+                track.TrackNumber = int.Parse(number.Groups[1].Value);
         }
+    }
+
+    /// <summary>A file's tags as they count for <see cref="OneRelease"/>: album, album artist, artist.</summary>
+    internal record FolderSibling(string? Album, string? AlbumArtist, string? Artist);
+
+    private static readonly Regex LeadingNumberRegex = new(@"^(\d{1,3})(?!\d)", RegexOptions.Compiled);
+
+    /// <summary>
+    /// The indexed files in the folder of <paramref name="tracks"/> that aren't among them, with their stored tags.
+    /// An album named after the folder, without an album artist tag, is an untagged file's (see GetAlbumBulk).
+    /// </summary>
+    private async Task<List<FolderSibling>> StoredSiblings(List<ATL.Track> tracks)
+    {
+        var directory = Path.GetDirectoryName(tracks[0].Path);
+        if (directory == null)
+            return [];
+        var folderName = Path.GetFileName(directory);
+        var prefix = directory.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var readNow = tracks.Select(t => t.Path).ToHashSet(StringComparer.Ordinal);
+        return (await _context.Tracks.AsNoTracking()
+                .Where(t => t.AudioFile.FilePath.StartsWith(prefix))
+                .Select(t => new { t.AudioFile.FilePath, t.Album.Name, t.Album.AlbumArtistTag, t.ArtistTag })
+                .ToListAsync())
+            .Where(t => Path.GetDirectoryName(t.FilePath) == directory && !readNow.Contains(t.FilePath))
+            .Select(t => new FolderSibling(
+                t.Name == folderName && t.AlbumArtistTag == null ? null : t.Name, t.AlbumArtistTag, t.ArtistTag))
+            .ToList();
     }
 
     private bool ReceivedTracks(Guid albumId) => _albumMoves.Values.Any(targets => targets.ContainsKey(albumId));
@@ -799,6 +835,21 @@ public class IndexerService : IIndexerService
         return original == normalized ? original : $"{original} {normalized}";
     }
 
+    /// <summary>Stores the files skipped in a folder with their write time, so the next scan leaves them unread.</summary>
+    private async Task RememberSkipped(MusicLibrary library, List<string> skipped)
+    {
+        if (skipped.Count == 0)
+            return;
+        await _context.SkippedFiles
+            .Where(f => f.LibraryId == library.Id && skipped.Contains(f.FilePath))
+            .ExecuteDeleteAsync();
+        await _context.SkippedFiles.AddRangeAsync(skipped.Select(path => new SkippedFile
+        {
+            Id = Guid.NewGuid(), LibraryId = library.Id, FilePath = path, ModifiedAt = File.GetLastWriteTimeUtc(path),
+        }));
+        await _context.SaveChangesAsync();
+    }
+
     private async Task<List<IndexEvent>> DeleteMissingTracks(MusicLibrary library)
     {
         // Paths as they are spelled on disk. File.Exists ignores case on Windows and macOS, so a file renamed only in
@@ -810,6 +861,11 @@ public class IndexerService : IIndexerService
         }
         var onDisk = Directory.EnumerateFiles(library.LibraryPath, "*", SearchOption.AllDirectories)
             .ToHashSet(StringComparer.Ordinal);
+        var goneSkipped = (await _context.SkippedFiles.Where(f => f.LibraryId == library.Id)
+                .Select(f => new { f.Id, f.FilePath }).ToListAsync())
+            .Where(f => !onDisk.Contains(f.FilePath)).Select(f => f.Id).ToList();
+        if (goneSkipped.Count > 0)
+            await _context.SkippedFiles.Where(f => goneSkipped.Contains(f.Id)).ExecuteDeleteAsync();
         var indexedFiles = await _context.AudioFiles
             .Where(f => f.Library.Id == library.Id)
             .Select(f => new { f.Id, f.FilePath, f.UpdatedAt })

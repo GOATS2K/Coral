@@ -78,10 +78,23 @@ jobs:
       - name: Build the app and every UI test
         working-directory: src/coral-ios
         run: |
+          xcodebuild -version
+          echo "SIM=$SIM"
+          xcodebuild -list -project Coral.xcodeproj
+          set +e
           xcodebuild build-for-testing -project Coral.xcodeproj -scheme Coral \
             -destination "id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" \
-            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= -quiet
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= -quiet \
+            > "$RUNNER_TEMP/build.log" 2>&1
+          status=$?
+          cat "$RUNNER_TEMP/build.log"
+          if [ $status -ne 0 ]; then
+            # Annotations are readable without signing in to GitHub; the job log isn't.
+            grep -E "error|xcodebuild:" "$RUNNER_TEMP/build.log" | tail -20 | while IFS= read -r line; do echo "::error::$line"; done
+            tail -5 "$RUNNER_TEMP/build.log" | while IFS= read -r line; do echo "::error::$line"; done
+          fi
+          exit $status
 
       - name: Run the smoke tests
         working-directory: src/coral-ios

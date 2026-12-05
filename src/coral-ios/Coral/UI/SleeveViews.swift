@@ -59,8 +59,16 @@ struct SleeveHead: View {
     }
 }
 
-func longDuration(_ seconds: Int) -> String {
-    let h = seconds / 3600, m = seconds % 3600 / 60
-    return h > 0 ? "\(h) hr \(m) min" : "\(m) min"
+/// final46: one duration format for album, playlist and queue headers. "1 h 15 min", a whole hour "2 h", under an hour
+/// whole minutes floored ("59 min"), under a minute seconds ("24 sec", never "0 min"). Spoken, the words are in full
+/// ("1 hour 15 minutes", "24 seconds").
+func durationText(_ seconds: Int, spoken: Bool = false) -> String {
+    let s = max(seconds, 0), h = s / 3600, m = s % 3600 / 60
+    if spoken {
+        if h > 0 { return m > 0 ? "\(plural(h, "hour")) \(plural(m, "minute"))" : plural(h, "hour") }
+        return m > 0 ? plural(m, "minute") : plural(s, "second")
+    }
+    if h > 0 { return m > 0 ? "\(h) h \(m) min" : "\(h) h" }
+    return m > 0 ? "\(m) min" : "\(s) sec"
 }
 

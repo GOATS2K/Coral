@@ -25,7 +25,9 @@ public interface IIndexerService
 
 public enum IndexerOperation
 {
-    Create, Update, Delete
+    Create, Update, Delete,
+    /// <summary>A file in the scan that holds no audio: not indexed.</summary>
+    Skip
 }
 
 public record IndexEvent(IndexerOperation Operation, string FilePath, Track? Track);
@@ -99,7 +101,12 @@ public class IndexerService : IIndexerService
 
     private async Task<List<IndexEvent>> IndexDirectory(List<FileInfo> tracksInDirectory, MusicLibrary library)
     {
-        var analyzedTracks = await ReadTracksInDirectory(tracksInDirectory);
+        var (analyzedTracks, skipped) = await ReadTracksInDirectory(tracksInDirectory);
+        var skipEvents = skipped.Select(path => new IndexEvent(IndexerOperation.Skip, path, null)).ToList();
+        if (analyzedTracks.Count == 0)
+        {
+            return skipEvents;
+        }
         // One album name and one album artist (or, untagged, one artist): see AlbumIdentity
         bool folderIsAlbum = analyzedTracks
             .Select(x => new { x.Album, GroupKey = AlbumIdentity.GroupKey(x) })
@@ -110,11 +117,11 @@ public class IndexerService : IIndexerService
         if (folderIsAlbum)
         {
             _logger.LogDebug("Indexing {Path} as album", parent);
-            return await IndexAlbumBulk(analyzedTracks, library);
+            return [.. await IndexAlbumBulk(analyzedTracks, library), .. skipEvents];
         }
 
         _logger.LogDebug("Indexing {Path} as single files", parent);
-        return await IndexSingleFilesBulk(analyzedTracks, library);
+        return [.. await IndexSingleFilesBulk(analyzedTracks, library), .. skipEvents];
     }
 
     private async Task<List<IndexEvent>> IndexAlbumBulk(List<ATL.Track> tracks, MusicLibrary library)
@@ -754,8 +761,7 @@ public class IndexerService : IIndexerService
         // An unreachable library (a drive not mounted) has lost nothing: delete no tracks for it.
         if (!Directory.Exists(library.LibraryPath))
         {
-            _logger.LogWarning("Library {Path} is unreachable; not removing any of its tracks", library.LibraryPath);
-            return [];
+            return [];   // DirectoryScanner has logged it
         }
         var onDisk = Directory.EnumerateFiles(library.LibraryPath, "*", SearchOption.AllDirectories)
             .ToHashSet(StringComparer.Ordinal);
@@ -938,10 +944,13 @@ public class IndexerService : IIndexerService
         return probe.Streams.Any(stream => stream.CodecType == "audio" && Positive(stream.SampleRate));
     }
 
-    private async Task<List<ATL.Track>> ReadTracksInDirectory(List<FileInfo> tracksInDirectory)
+    private record DirectoryRead(List<ATL.Track> Tracks, List<string> Skipped);
+
+    private async Task<DirectoryRead> ReadTracksInDirectory(List<FileInfo> tracksInDirectory)
     {
         var maxRetries = 10;
         var analyzedTracks = new List<ATL.Track>();
+        var skipped = new List<string>();
 
         foreach (var file in tracksInDirectory)
         {
@@ -958,6 +967,7 @@ public class IndexerService : IIndexerService
                     else
                     {
                         _logger.LogWarning("Skipped {File}: no audio could be read from it", file.FullName);
+                        skipped.Add(file.FullName);
                     }
                     break;
                 }
@@ -970,6 +980,7 @@ public class IndexerService : IIndexerService
                     if (retries >= maxRetries)
                     {
                         _logger.LogError("Failed to read track {File} after {Max} attempts", file.FullName, maxRetries);
+                        skipped.Add(file.FullName);
                     }
                     else
                     {
@@ -979,7 +990,7 @@ public class IndexerService : IIndexerService
             }
         }
 
-        return analyzedTracks;
+        return new DirectoryRead(analyzedTracks, skipped);
     }
     
     public async IAsyncEnumerable<IndexEvent> IndexDirectoryGroups(

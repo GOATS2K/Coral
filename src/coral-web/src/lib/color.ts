@@ -163,3 +163,86 @@ export function coverVars(c: CoverColors, light: boolean): Record<string, string
     '--wash-2': wash[2],
   }
 }
+
+// MARK: dominant colour (Round W15, the album card's play circle; README dom.py)
+
+export interface Dominant {
+  /** The circle's fill. */
+  fill: string
+  /** #10141A or white, whichever has more contrast on the fill. */
+  ink: string
+}
+
+const grey: Dominant = { fill: 'hsl(0 0% 50%)', ink: '#10141A' }
+const domCache = new Map<string, Promise<Dominant>>()
+
+/**
+ * A 48×48 copy binned by HLS hue into 18 bins plus grey (chroma < .08), skipping L < 8% and > 95%. The bin with the
+ * most area, counting half of each neighbour, wins; grey only when coloured pixels are under 12%. Its circular mean
+ * hue, saturation capped at 40%, lightness clamped to 32–72%.
+ */
+function dominant(data: Uint8ClampedArray): Dominant {
+  const n = new Array<number>(18).fill(0), cos = [...n], sin = [...n], sat = [...n], lig = [...n]
+  let greyN = 0, greyL = 0, counted = 0
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2
+    if (l < 0.08 || l > 0.95) continue
+    counted++
+    const d = mx - mn
+    if (d < 0.08) { greyN++; greyL += l; continue }
+    const s = d / (1 - Math.abs(2 * l - 1))
+    let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4
+    h = ((h / 6) % 1 + 1) % 1
+    const k = Math.floor(h * 18) % 18
+    n[k]++; cos[k] += Math.cos(h * 2 * Math.PI); sin[k] += Math.sin(h * 2 * Math.PI); sat[k] += s; lig[k] += l
+  }
+  const coloured = counted - greyN
+  const clampL = (l: number) => Math.min(0.72, Math.max(0.32, l))
+  let h = 0, s = 0, l: number
+  if (!counted) return grey
+  if (coloured < 0.12 * counted) {
+    l = clampL(greyL / greyN)
+  } else {
+    let k = 0, best = -1
+    for (let i = 0; i < 18; i++) {
+      const score = n[i] + 0.5 * (n[(i + 17) % 18] + n[(i + 1) % 18])
+      if (score > best) { best = score; k = i }
+    }
+    h = ((Math.atan2(sin[k], cos[k]) / (2 * Math.PI)) % 1 + 1) % 1 * 360
+    s = Math.min(sat[k] / n[k], 0.4)
+    l = clampL(lig[k] / n[k])
+  }
+  const fill = luminance(h, s, l)
+  const dark = 0.00685 // #10141A
+  const ink = (fill + 0.05) / (dark + 0.05) >= 1.05 / (fill + 0.05) ? '#10141A' : '#FFFFFF'
+  return { fill: hsl(h, s, l), ink }
+}
+
+/** The dominant colour of a cover, or of a playlist's mosaic (up to four covers drawn as its 2×2). */
+export function dominantColor(urls: string[]): Promise<Dominant> {
+  const list = urls.length < 4 ? urls.slice(0, 1) : urls.slice(0, 4)
+  if (!list.length) return Promise.resolve(grey)
+  const key = list.join('|')
+  let p = domCache.get(key)
+  if (p === undefined) {
+    p = Promise.all(list.map((u) => new Promise<HTMLImageElement | null>((resolve) => {
+      const img = new Image()
+      img.onload = () => resolve(img)
+      img.onerror = () => resolve(null)
+      img.src = u
+    }))).then((imgs) => {
+      const size = 48
+      const canvas = document.createElement('canvas')
+      canvas.width = size
+      canvas.height = size
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })
+      if (!ctx || imgs.every((i) => !i)) return grey
+      const q = imgs.length === 1 ? size : size / 2
+      imgs.forEach((img, i) => { if (img) ctx.drawImage(img, (i % 2) * q, Math.floor(i / 2) * q, q, q) })
+      return dominant(ctx.getImageData(0, 0, size, size).data)
+    })
+    domCache.set(key, p)
+  }
+  return p
+}

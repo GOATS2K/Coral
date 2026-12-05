@@ -1,0 +1,100 @@
+using AutoMapper;
+using Coral.Database;
+using Coral.Database.Models;
+using Coral.Dto.Models;
+using Coral.Services.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace Coral.Services;
+
+public interface IArtistListService
+{
+    /// <summary>A page of the library's artists, with release counts and artwork.</summary>
+    Task<PaginatedQuery<ArtistListItemDto>> GetArtists(int offset, int limit, ArtistSort sort);
+
+    /// <summary>The favourite artists, by name, with release counts and artwork.</summary>
+    Task<List<ArtistListItemDto>> GetFavoriteArtists();
+}
+
+public class ArtistListService : IArtistListService
+{
+    private readonly CoralDbContext _context;
+    private readonly IMapper _mapper;
+
+    public ArtistListService(CoralDbContext context, IMapper mapper)
+    {
+        _context = context;
+        _mapper = mapper;
+    }
+
+    public async Task<PaginatedQuery<ArtistListItemDto>> GetArtists(int offset, int limit, ArtistSort sort)
+    {
+        var total = await _context.Artists.CountAsync();
+        var rows = Rows(_context.Artists);
+        var ordered = sort switch
+        {
+            ArtistSort.Name => rows.OrderBy(r => r.Name).ThenBy(r => r.Id),
+            ArtistSort.Releases => rows.OrderByDescending(r => r.ReleaseCount).ThenBy(r => r.Name).ThenBy(r => r.Id),
+            _ => rows.OrderByDescending(r => r.Id),
+        };
+        var page = await ordered.Skip(offset).Take(limit).ToListAsync();
+        var data = await ToDtos(page);
+
+        return new PaginatedQuery<ArtistListItemDto>
+        {
+            AvailableRecords = Math.Max(0, total - (offset + limit)),
+            ResultCount = data.Count,
+            TotalRecords = total,
+            Data = data,
+        };
+    }
+
+    public async Task<List<ArtistListItemDto>> GetFavoriteArtists()
+    {
+        var page = await Rows(_context.Artists.Where(a => a.Favorite != null))
+            .OrderBy(r => r.Name)
+            .ToListAsync();
+        return await ToDtos(page);
+    }
+
+    /// <summary>Release count: distinct albums over all the artist's roles. Artwork: the newest of those albums
+    /// (release year, then when it was added) that has artwork.</summary>
+    private static IQueryable<Row> Rows(IQueryable<Artist> artists) =>
+        artists.Select(a => new Row
+        {
+            Id = a.Id,
+            Name = a.Name,
+            Favorited = a.Favorite != null,
+            ReleaseCount = a.Roles.SelectMany(r => r.Albums).Select(al => al.Id).Distinct().Count(),
+            ArtworkId = a.Roles.SelectMany(r => r.Albums)
+                .Where(al => al.Artwork != null)
+                .OrderByDescending(al => al.ReleaseYear)
+                .ThenByDescending(al => al.CreatedAt)
+                .Select(al => (Guid?)al.Artwork!.Id)
+                .FirstOrDefault(),
+        });
+
+    private class Row
+    {
+        public Guid Id { get; init; }
+        public string Name { get; init; } = null!;
+        public bool Favorited { get; init; }
+        public int ReleaseCount { get; init; }
+        public Guid? ArtworkId { get; init; }
+    }
+
+    private async Task<List<ArtistListItemDto>> ToDtos(List<Row> rows)
+    {
+        var artworkIds = rows.Where(r => r.ArtworkId != null).Select(r => r.ArtworkId!.Value).Distinct().ToList();
+        var artworks = (await _context.Artworks.AsNoTracking().Where(a => artworkIds.Contains(a.Id)).ToListAsync())
+            .ToDictionary(a => a.Id, a => _mapper.Map<ArtworkDto>(a));
+        return rows.Select(r => new ArtistListItemDto
+        {
+            Id = r.Id,
+            Name = r.Name,
+            Favorited = r.Favorited,
+            ReleaseCount = r.ReleaseCount,
+            Artwork = r.ArtworkId is { } id ? artworks.GetValueOrDefault(id) : null,
+        }).ToList();
+    }
+}

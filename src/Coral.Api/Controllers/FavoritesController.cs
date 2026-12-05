@@ -13,11 +13,14 @@ public class FavoritesController : ControllerBase
 {
     private readonly IFavoritesService _favoritesService;
     private readonly IPlaylistService _playlistService;
+    private readonly IArtistListService _artistListService;
 
     public FavoritesController(
         IFavoritesService favoritesService,
-        IPlaylistService playlistService)
+        IPlaylistService playlistService,
+        IArtistListService artistListService)
     {
+        _artistListService = artistListService;
         _favoritesService = favoritesService;
         _playlistService = playlistService;
     }
@@ -129,9 +132,9 @@ public class FavoritesController : ControllerBase
 
     [HttpGet]
     [Route("artists")]
-    public async Task<ActionResult<List<SimpleArtistDto>>> FavoriteArtists()
+    public async Task<ActionResult<List<ArtistListItemDto>>> FavoriteArtists()
     {
-        var artists = await _favoritesService.GetAllArtists();
+        var artists = await _artistListService.GetFavoriteArtists();
         return Ok(artists);
     }
 

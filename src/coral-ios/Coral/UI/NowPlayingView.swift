@@ -701,7 +701,25 @@ private struct MoreOptionsMenu: View {
                     VStack(spacing: 0) {
                         row("sparkles", "Find similar tracks") { close(); onFindSimilar() }
                         Theme.line.frame(height: 1)
-                        row("plus", "Add to queue") { close(); player.enqueue(t) }
+                        row("text.line.last.and.arrowtriangle.forward", "Add to queue") { close(); player.enqueue(t) }
+                        Theme.line.frame(height: 1)
+                        // R86NowPlayingMenu: the R19AddToPlaylist sheet for the playing track (glyphs: rule final40).
+                        row("text.badge.plus", "Add to playlist") { close(); app.addToPlaylist = t }
+                        Theme.line.frame(height: 1)
+                        // R86NowPlayingMenu(Downloaded): this track only, as R62's track menu.
+                        if app.downloads.local(t.id) == nil {
+                            row(Image(systemName: "arrow.down.to.line"), "Download") {
+                                close()
+                                if app.explainOfflineDownload() { return }
+                                if let q = app.downloadQuality.query {
+                                    app.downloads.download(track: t, artwork: app.artwork(t.album.id), quality: q)
+                                } else { app.downloadTrack = t }
+                            }
+                            .opacity(app.offline ? 0.4 : 1)
+                            .accessibilityValue(app.offline ? "Unavailable offline" : "")
+                        } else {
+                            row(Image("download-slash"), "Remove download") { close(); app.downloads.removeTrack(t.id) }
+                        }
                         groupGap
                         row("smallcircle.filled.circle", "Go to album", detail: t.album.name) {
                             close(); app.nowPlayingOpen = false; app.path.append(Route.album(t.album.id))
@@ -742,9 +760,13 @@ private struct MoreOptionsMenu: View {
     private var groupGap: some View { Color.black.opacity(0.22).frame(height: 8) }
 
     private func row(_ symbol: String, _ label: String, detail: String? = nil, action: @escaping () -> Void) -> some View {
+        row(Image(systemName: symbol), label, detail: detail, action: action)
+    }
+
+    private func row(_ icon: Image, _ label: String, detail: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: symbol).font(.system(size: 17)).frame(width: 20)
+                icon.font(.system(size: 17)).frame(width: 20)
                 Text(label).font(.callout).lineLimit(1).layoutPriority(1)
                 Spacer(minLength: 8)
                 if let detail { Text(detail).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1).frame(maxWidth: 180, alignment: .trailing) }

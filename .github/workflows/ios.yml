@@ -69,8 +69,11 @@ jobs:
       - name: Generate the Xcode project
         working-directory: src/coral-ios
         run: |
-          command -v xcodegen || brew install xcodegen
-          xcodegen generate
+          # A pinned XcodeGen release, not Homebrew: brew install fails in some xcode-27 images' sandbox.
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip
+          echo "ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
 
       - name: Build the app and every UI test
         working-directory: src/coral-ios

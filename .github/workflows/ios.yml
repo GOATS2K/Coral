@@ -64,7 +64,11 @@ jobs:
           key: spm-${{ hashFiles('src/coral-ios/project.yml') }}
 
       - name: Create a simulator
-        run: echo "SIM=$(src/coral-ios/scripts/ci-simulator.sh)" >> "$GITHUB_ENV"
+        # Assign first: a failure inside $(...) in echo's arguments doesn't stop the step.
+        run: |
+          sim=$(src/coral-ios/scripts/ci-simulator.sh)
+          [ -n "$sim" ] || { echo "::error::no simulator created"; exit 1; }
+          echo "SIM=$sim" >> "$GITHUB_ENV"
 
       - name: Generate the Xcode project
         working-directory: src/coral-ios

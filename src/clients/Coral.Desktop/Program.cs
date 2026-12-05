@@ -8,6 +8,16 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // One Coral per user: a second launch brings the first one's window forward and exits (before opening the log,
+        // which the first one holds).
+        using var instance = SingleInstance.TryAcquire();
+        if (instance is null)
+        {
+            Console.Error.WriteLine("[Coral] Coral is already running: showing its window");
+            SingleInstance.SignalExisting();
+            return;
+        }
+        App.Instance = instance;
         // All of the app's diagnostics (stderr) also go to a file: on Windows there's no console to see them in.
         using var log = LogFile.Open();
         Console.SetError(log.Writer);

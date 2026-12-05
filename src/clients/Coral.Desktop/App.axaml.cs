@@ -1,6 +1,9 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Threading;
 using Avalonia.Markup.Xaml;
+using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
 using Coral.Desktop.Services;
 using Coral.Desktop.Theme;
@@ -12,6 +15,9 @@ namespace Coral.Desktop;
 public partial class App : Application
 {
     private IAudioEngine? _engine;
+
+    /// <summary>Set by Program when this process is the one Coral (<see cref="SingleInstance"/>); null in tests.</summary>
+    internal static SingleInstance? Instance { get; set; }
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -31,9 +37,17 @@ public partial class App : Application
             shell.ApplyAppearance(shell.Prefs.Appearance);
             var main = new MainWindow { DataContext = shell };
             desktop.MainWindow = main;
+            // Another launch asked for the window: bring this one forward instead of a second Coral.
+            Instance?.Listen(() => Dispatcher.UIThread.Post(() =>
+            {
+                if (main.WindowState == WindowState.Minimized) main.WindowState = WindowState.Normal;
+                main.Show();
+                main.Activate();
+            }));
             // The OS media controls (media keys, Windows' flyout, macOS Now Playing), once the window has a handle.
             MediaSessionBridge? media = null;
-            main.Opened += (_, _) => media ??= new MediaSessionBridge(player, MediaSessions.Create(main), t => shell.AlbumArt(t.Album.Id, "Medium"), ImageStore.Shared.Bytes);
+            main.Opened += (_, _) => media ??= new MediaSessionBridge(player, MediaSessions.Create(main), t => shell.AlbumArt(t.Album.Id, "Medium"), ImageStore.Shared.Bytes,
+                async album => shell.Api is { } api ? (await api.Album(album)).ArtistLine() : null);
             desktop.ShutdownRequested += (_, _) =>
             {
                 media?.Dispose();

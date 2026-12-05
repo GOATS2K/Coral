@@ -7,7 +7,7 @@ namespace Coral.Desktop.Tests;
 public class MediaSessionTests
 {
     private sealed record Shown(NowPlayingInfo? Track, byte[]? Art);
-    private sealed record State(bool Playing, double Position);
+    private sealed record State(bool Playing, double Position, bool CanNext);
 
     private sealed class FakeSession : IMediaSession
     {
@@ -16,7 +16,7 @@ public class MediaSessionTests
         public List<State> States { get; } = [];
         public void Press(MediaCommand c) => Command?.Invoke(c);
         public void SetTrack(NowPlayingInfo? track, byte[]? artwork) => Tracks.Add(new Shown(track, artwork));
-        public void SetState(bool playing, double position, double duration) => States.Add(new State(playing, position));
+        public void SetState(bool playing, double position, double duration, bool canNext) => States.Add(new State(playing, position, canNext));
         public void Dispose() { }
     }
 
@@ -24,11 +24,13 @@ public class MediaSessionTests
     private readonly Player _player;
     private readonly FakeSession _session = new();
     private readonly TaskCompletionSource<byte[]> _art = new();
+    private readonly TaskCompletionSource<string?> _albumArtist = new();
 
     public MediaSessionTests()
     {
         _player = new Player(_engine, () => Make.Api()) { Autoplay = false };
-        _ = new MediaSessionBridge(_player, _session, t => t.Title == "A" ? new Uri("http://127.0.0.1/art.jpg") : null, _ => _art.Task);
+        _ = new MediaSessionBridge(_player, _session, t => t.Title == "A" ? new Uri("http://127.0.0.1/art.jpg") : null, _ => _art.Task,
+            _ => _albumArtist.Task);
     }
 
     private void PlayTwo()
@@ -45,10 +47,13 @@ public class MediaSessionTests
     public void TheTrackIsShownThenItsArtworkWhenItArrives()
     {
         PlayTwo();
-        Assert.Equal(new NowPlayingInfo("A", "DJ Rashad", "Album", 200), _session.Tracks[^1].Track);
+        Assert.Equal(new NowPlayingInfo("A", "DJ Rashad", "Album", 200, TrackNumber: 1), _session.Tracks[^1].Track);
         Assert.Null(_session.Tracks[^1].Art);
         _art.SetResult([1, 2, 3]);
+        Assert.Null(_session.Tracks[^1].Art); // shown with the album artist, together
+        _albumArtist.SetResult("Various Artists");
         Assert.Equal([1, 2, 3], _session.Tracks[^1].Art);
+        Assert.Equal("Various Artists", _session.Tracks[^1].Track?.AlbumArtist);
         Assert.True(_session.States[^1].Playing);
     }
 
@@ -60,6 +65,17 @@ public class MediaSessionTests
         Assert.False(_session.States[^1].Playing);
         _player.Seek(42);
         Assert.Equal(42, _session.States[^1].Position);
+    }
+
+    [Fact]
+    public void NextIsOnlyEnabledWhenThereIsANextTrack()
+    {
+        PlayTwo();
+        Assert.True(_session.States[^1].CanNext);
+        _player.Next();
+        Assert.False(_session.States[^1].CanNext);
+        _player.CycleRepeat(); // All: Next wraps to the first track
+        Assert.True(_session.States[^1].CanNext);
     }
 
     [Fact]
@@ -92,9 +108,11 @@ public class MacMediaSessionTests
         session.Command += got.Add;
 
         session.SetTrack(new NowPlayingInfo("Feelin", "DJ Rashad", "Double Cup", 271), Png);
-        session.SetState(playing: true, position: 12, duration: 271);
-        Assert.Equal(new MacMediaSession.ShownInfo("Feelin", true, 1), session.Shown());
-        session.SetState(playing: false, position: 13, duration: 271);
+        session.SetTrack(new NowPlayingInfo("Feelin", "DJ Rashad", "Double Cup", 271, "DJ Rashad", 1), Png);
+        session.SetState(playing: true, position: 12, duration: 271, canNext: false);
+        Assert.Equal(new MacMediaSession.ShownInfo("Feelin", true, 1, "DJ Rashad", false), session.Shown());
+        session.SetState(playing: false, position: 13, duration: 271, canNext: true);
+        Assert.True(session.Shown().NextEnabled);
         Assert.Equal(2, session.Shown().State);
 
         Assert.Equal(0, session.Press(MediaCommandKind.Toggle));

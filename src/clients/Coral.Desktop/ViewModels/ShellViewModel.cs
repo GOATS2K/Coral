@@ -341,7 +341,7 @@ public sealed partial class ShellViewModel : ObservableObject
             Year = subtitle is null && a.ReleaseYear > 0 ? $" · {a.ReleaseYear}" : null,
         };
 
-    public static AlbumTarget AlbumTarget(SimpleAlbumDto a) => new(a.Id, a.Name, a.Artists, a.Artworks);
+    public static AlbumTarget AlbumTarget(SimpleAlbumDto a) => new(a.Id, a.Name, a.Artists, a.Artworks, Type: a.Type);
 
     public ArtistCellViewModel ArtistCell(ArtistListItemDto a) => new(a.Name, a.ReleaseCount, () => OpenArtist(a.Id, a.Name)) { Id = a.Id };
 

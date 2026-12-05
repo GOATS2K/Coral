@@ -90,6 +90,29 @@ public class MenuTests
     }
 
     [Fact]
+    public void ACompilationsAlbumMenuHasNoGoToArtist()
+    {
+        Assert.Equal(["Play next", "Add to queue", "Add to playlist", "Download", "Add to favourites"],
+            Labels(_shell.AlbumMenu(new AlbumTarget(Guid.NewGuid(), "Comp", [Plain("Zero T"), Plain("Whiney")], null, Type: AlbumType.Compilation))));
+        // More than 3 album artists counts as a compilation too (README 1e0920a).
+        Assert.DoesNotContain("Go to Artist", Labels(_shell.AlbumMenu(new AlbumTarget(Guid.NewGuid(), "Four", [Plain("A"), Plain("B"), Plain("C"), Plain("D")], null, Type: AlbumType.Album))));
+        var three = _shell.AlbumMenu(new AlbumTarget(Guid.NewGuid(), "Three", [Plain("A"), Plain("B"), Plain("C")], null, Type: AlbumType.Album));
+        Assert.Equal(["A", "B", "C"], three.Single(m => m.Label == "Go to Artist").Children!.Select(c => c.Label));
+    }
+
+    [Fact]
+    public void AnAlbumWithMoreThanThreeArtistsReadsVariousArtists()
+    {
+        SimpleAlbumDto Album(int n) => new()
+        {
+            Id = Guid.NewGuid(), Name = "X", ReleaseYear = 2020, Type = AlbumType.Album, CreatedAt = DateTimeOffset.UnixEpoch, Favorited = false,
+            Artists = Enumerable.Range(1, n).Select(i => Plain($"A{i}")).ToList(),
+        };
+        Assert.Equal("A1, A2 & A3", Album(3).ArtistLine());
+        Assert.Equal("Various Artists", Album(4).ArtistLine());
+    }
+
+    [Fact]
     public void FavouritedTrackOffersRemove()
     {
         var t = Make.Track("A") with { Favorited = true };

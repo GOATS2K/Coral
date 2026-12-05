@@ -12,7 +12,7 @@
     <StackPanel IsVisible="{Binding Status, Converter={x:Static ObjectConverters.IsNotNull}}">
       <Border Classes="setCard" Padding="16">
         <Panel>
-          <StackPanel IsVisible="{Binding Analysing}" Spacing="10">
+          <StackPanel IsVisible="{Binding Analysing}" Spacing="12">
             <DockPanel>
               <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding Progress}" />
               <TextBlock Text="Analysing new tracks" FontSize="17" FontWeight="SemiBold" />
@@ -20,7 +20,7 @@
             <ProgressBar Classes="analysis" Minimum="0" Maximum="1" Value="{Binding Fraction}" Height="4" CornerRadius="2"
                          Background="{DynamicResource SliderTrack}" Foreground="{DynamicResource BrandNav}" />
           </StackPanel>
-          <StackPanel IsVisible="{Binding !Analysing}" Spacing="6">
+          <StackPanel IsVisible="{Binding !Analysing}" Spacing="8">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <c:Icon Data="{x:Static t:Icons.Check}" Size="18" StrokeWidth="2.25" Foreground="{DynamicResource BrandNav}" />
               <TextBlock Text="Up to date" FontSize="17" FontWeight="SemiBold" />
@@ -30,9 +30,9 @@
         </Panel>
       </Border>
       <Border Classes="setCard" Margin="0,0,0,8">
-        <Border Classes="setRow" Padding="16,0,10,0">
+        <Border Classes="setRow" Padding="16,0,12,0">
           <DockPanel>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
               <TextBlock Text="{Binding AtOnce}" FontSize="15" VerticalAlignment="Center" Margin="0,0,8,0" />
               <Button Classes="plain closeCircle" ToolTip.Tip="Fewer at once" Command="{Binding LessCommand}">
                 <c:Icon Data="M6 12h12" Size="16" StrokeWidth="2" />

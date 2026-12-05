@@ -14,6 +14,8 @@
           <SolidColorBrush x:Key="Brand" Color="#FF6B5E" />
           <SolidColorBrush x:Key="BrandNav" Color="#FF8A7F" />
           <SolidColorBrush x:Key="Hairline" Color="#14FFFFFF" />
+          <!-- Refactoring UI: dark Settings groups keep their fill and drop the hairline; light keeps it. -->
+          <SolidColorBrush x:Key="SettingsGroupEdge" Color="Transparent" />
           <SolidColorBrush x:Key="Glass" Color="#B8161B22" />
           <SolidColorBrush x:Key="Pill" Color="#21FFFFFF" />
           <SolidColorBrush x:Key="PillSheen" Color="#2EFFFFFF" />
@@ -32,8 +34,11 @@
                little more opaque. -->
           <SolidColorBrush x:Key="MenuBg" Color="#1E232B" />
           <SolidColorBrush x:Key="MenuEdge" Color="#1FFFFFFF" />
-          <BoxShadows x:Key="MenuShadow">0 16 48 0 #80000000, 0 2 8 0 #4D000000</BoxShadows>
-          <BoxShadows x:Key="ToastShadow">0 12 36 0 #73000000</BoxShadows>
+          <!-- Refactoring UI elevation (README "Refactoring UI rules"): 1 raised, 2 menus and toasts, 3 panels, 4 dialogs. -->
+          <BoxShadows x:Key="RaisedShadow">0 1 2 0 #4D000000, 0 4 12 0 #38000000</BoxShadows>
+          <BoxShadows x:Key="MenuShadow">0 2 6 0 #47000000, 0 12 40 0 #73000000</BoxShadows>
+          <BoxShadows x:Key="ToastShadow">0 2 6 0 #47000000, 0 12 40 0 #73000000</BoxShadows>
+          <BoxShadows x:Key="PanelShadow">0 1 4 0 #33000000, 0 20 56 0 #80000000</BoxShadows>
           <!-- W4/W5 dialogs: #1B2027 over a .55 black scrim; the brand (hue 5) fills the primary button. -->
           <SolidColorBrush x:Key="DialogBg" Color="#1B2027" />
           <SolidColorBrush x:Key="Scrim" Color="#8C000000" />
@@ -69,6 +74,7 @@
           <SolidColorBrush x:Key="Brand" Color="#7C403C" />
           <SolidColorBrush x:Key="BrandNav" Color="#7C403C" />
           <SolidColorBrush x:Key="Hairline" Color="#1A111821" />
+          <SolidColorBrush x:Key="SettingsGroupEdge" Color="#1A111821" />
           <SolidColorBrush x:Key="Glass" Color="#CCECF1F6" />
           <SolidColorBrush x:Key="Pill" Color="#12111821" />
           <SolidColorBrush x:Key="PillSheen" Color="#00FFFFFF" />
@@ -83,11 +89,13 @@
           <SolidColorBrush x:Key="SegOn" Color="#12111821" />
           <SolidColorBrush x:Key="MenuBg" Color="#F6F8FA" />
           <SolidColorBrush x:Key="MenuEdge" Color="#1F111821" />
-          <BoxShadows x:Key="MenuShadow">0 12 40 0 #2E111821, 0 2 6 0 #14111821</BoxShadows>
-          <BoxShadows x:Key="ToastShadow">0 10 30 0 #29111821</BoxShadows>
+          <BoxShadows x:Key="RaisedShadow">0 1 2 0 #1A111821, 0 4 12 0 #1A111821</BoxShadows>
+          <BoxShadows x:Key="MenuShadow">0 2 6 0 #14111821, 0 12 40 0 #2E111821</BoxShadows>
+          <BoxShadows x:Key="ToastShadow">0 2 6 0 #14111821, 0 12 40 0 #2E111821</BoxShadows>
+          <BoxShadows x:Key="PanelShadow">0 1 4 0 #0F111821, 0 20 56 0 #38111821</BoxShadows>
           <SolidColorBrush x:Key="DialogBg" Color="#F1F4F7" />
           <SolidColorBrush x:Key="Scrim" Color="#47111821" />
-          <BoxShadows x:Key="DialogShadow">0 24 64 0 #38111821</BoxShadows>
+          <BoxShadows x:Key="DialogShadow">0 24 72 0 #47111821</BoxShadows>
           <SolidColorBrush x:Key="BrandFill" Color="#7C413C" />
           <SolidColorBrush x:Key="OnBrand" Color="#FFFFFF" />
           <SolidColorBrush x:Key="BrandRing" Color="#7C413C" />

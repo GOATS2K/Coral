@@ -84,6 +84,37 @@ public class RulingsTests
     }
 
     [Fact]
+    public async Task MoreByGetsTheRuleOnceSonicallySimilarIsAboveIt()
+    {
+        var id = Guid.NewGuid();
+        var artist = new SimpleArtistDto { Id = Guid.NewGuid(), Name = "X", Favorited = false };
+        SimpleAlbumDto Other(string name) => new()
+        {
+            Id = Guid.NewGuid(), Name = name, ReleaseYear = 2020, Type = AlbumType.Album, CreatedAt = DateTimeOffset.UnixEpoch, Favorited = false, Artists = [artist],
+        };
+        _api.Album(id, Arg.Any<CancellationToken>()).Returns(new AlbumDto
+        {
+            Id = id, Name = "A", ReleaseYear = 2024, CreatedAt = DateTimeOffset.Now, Favorited = false, Genres = [], Type = AlbumType.Album,
+            Artists = [artist], Tracks = [Make.Track("One", id) with { TrackNumber = 1 }],
+        });
+        _api.Artist(artist.Id, Arg.Any<CancellationToken>()).Returns(new ArtistDto
+        {
+            Id = artist.Id, Name = "X", Favorited = false, Releases = [Other("B")], FeaturedIn = [], RemixerIn = [], InCompilation = [],
+        });
+        var similar = new TaskCompletionSource<IReadOnlyList<AlbumRecommendationDto>>();
+        _api.RecommendationsForAlbum(id, Arg.Any<CancellationToken>()).Returns(similar.Task);
+        var page = new AlbumPageViewModel(_shell, id);
+        await page.EnsureLoaded();
+        await Task.Delay(50);
+        // More by alone: no rule above it.
+        Assert.False(Assert.Single(page.Sections).RuleAbove);
+
+        similar.SetResult([new AlbumRecommendationDto { Album = Other("C"), SimilarityPercentage = 90, SimilarityLabel = "Very similar" }]);
+        await page.Extras;
+        Assert.Equal([false, true], page.Sections.Select(s => s.RuleAbove));
+    }
+
+    [Fact]
     public void AlbumsPlayInDiscThenTrackOrderWithUntaggedTracksAtTheirIndex()
     {
         var id = Guid.NewGuid();

@@ -280,6 +280,20 @@ export function moveInQueue(from: number, to: number) {
   store.set(indexAtom, queue.indexOf(playing))
 }
 
+/**
+ * Puts tracks into the queue at a position (a More like this row dropped into Up next). Play on has no insert-at
+ * command, so a remote queue gets Play next for the first slot and Add to queue otherwise.
+ */
+export function insertInQueue(tracks: Track[], at: number) {
+  if (isRemote()) return void sendCommand({ kind: at <= store.get(indexAtom) + 1 ? 'PlayNext' : 'AddToQueue', trackIds: tracks.map((t) => t.id) })
+  const queue = store.get(queueAtom)
+  if (!queue.length) return playTracks(tracks)
+  const index = store.get(indexAtom)
+  const items = tracks.map(item)
+  store.set(queueAtom, [...queue.slice(0, at), ...items, ...queue.slice(at)])
+  if (at <= index) store.set(indexAtom, index + items.length)
+}
+
 /** Clear: everything but what's playing. */
 export function clearQueue() {
   if (isRemote()) {

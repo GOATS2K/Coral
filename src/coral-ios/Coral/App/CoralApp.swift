@@ -27,7 +27,12 @@ struct CoralApp: App {
                 .task(id: app.api.map(ObjectIdentifier.init)) {
                     if let api = app.api { remote.connect(api: api) } else { remote.disconnect() }
                 }
-                .onChange(of: scenePhase) { _, phase in if phase == .active { remote.foreground() } }
+                .onChange(of: scenePhase) { _, phase in
+                    guard phase == .active else { return }
+                    remote.foreground()
+                    // The library may have changed while the app was away (new albums, a rescan's regrouping).
+                    Task { await app.loadLibrary() }
+                }
         }
     }
 }

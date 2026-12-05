@@ -21,6 +21,17 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasMessage))] private string? _message;
     public bool HasMessage => !string.IsNullOrEmpty(Message);
 
+    /// <summary>
+    /// The server isn't set up (README ac51782): the address to finish it in a browser, as the user typed it with
+    /// http:// added if they left it out, and where the link goes. Null otherwise.
+    /// </summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsNotSetUp), nameof(ShowsMessage))] private string? _setupAddress;
+    public Uri? SetupUri { get; private set; }
+    public bool IsNotSetUp => SetupAddress is not null;
+    /// <summary>The plain message line (the not-set-up line has its own, with the link).</summary>
+    public bool ShowsMessage => HasMessage && !IsNotSetUp;
+    partial void OnMessageChanged(string? value) => OnPropertyChanged(nameof(ShowsMessage));
+
     public bool CanSubmit => Server.Trim().Length > 0 && Username.Trim().Length > 0 && Password.Length > 0;
 
     partial void OnServerChanged(string value) => ServerProblem = false;
@@ -33,6 +44,7 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
     {
         ServerProblem = PasswordProblem = false;
         Message = null;
+        SetupAddress = null;
         if (CoralApi.Normalize(Server) is not { } server)
         {
             ServerProblem = true;
@@ -57,7 +69,11 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
         }
         catch (CoralApiException e) when (e.NeedsSetup)
         {
-            Message = "This server hasn’t been set up yet. Use Coral’s web UI to complete setup.";
+            var typed = Server.Trim();
+            var address = typed.Contains("://", StringComparison.Ordinal) ? typed : $"http://{typed}";
+            SetupUri = server;
+            SetupAddress = address;
+            Message = $"This server isn’t set up yet. Finish setting it up in a browser at {address}.";
         }
         catch (CoralApiException e)
         {

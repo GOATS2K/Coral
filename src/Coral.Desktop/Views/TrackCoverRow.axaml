@@ -20,7 +20,7 @@
         <TextBlock Classes="t15 title" Classes.playing="{Binding IsPlaying}" Text="{Binding Title}" />
         <TextBlock Classes="t13 pageDim" Text="{Binding Subtitle}" IsVisible="{Binding HasSubtitle}" />
       </StackPanel>
-      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="10">
+      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="12">
         <c:DownloadMark TrackId="{Binding Track.Id}" Foreground="{DynamicResource Page.Secondary}" />
         <TextBlock Classes="num t13 pageDim" Text="{Binding Duration}" VerticalAlignment="Center" />
       </StackPanel>

@@ -16,12 +16,9 @@ struct AlbumCard: View {
                     .padding(.bottom, 8)
                 Text(album.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                 Group {
-                    if let subtitle { Text(subtitle).lineLimit(1) } else {
+                    if let subtitle { LeadYear(text: subtitle) } else {
                         // Bug 1: "Artist · Year"; a long artist truncates and the year stays whole (as R73).
-                        HStack(spacing: 0) {
-                            Text(album.artistLine).lineLimit(1)
-                            if album.releaseYear > 0 { Text(" · \(String(album.releaseYear))").lineLimit(1).fixedSize() }
-                        }
+                        LeadYear(text: [album.artistLine, album.releaseYear > 0 ? String(album.releaseYear) : ""].filter { !$0.isEmpty }.joined(separator: " · "))
                     }
                 }
                 .font(.footnote).foregroundStyle(tinted ? accent.secondary : Theme.dim)
@@ -31,6 +28,21 @@ struct AlbumCard: View {
         .buttonStyle(PressStyle())
         .accessibilityLabel("\(album.name) by \(album.artistLine)")
         .greyed(app.greyed(album: album.id))
+    }
+}
+
+/// "Lead · 2020" on one line: the lead truncates and " · 2020" stays whole (R88HomeCards, final41).
+struct LeadYear: View {
+    let text: String
+    var body: some View {
+        if let r = text.range(of: " · ", options: .backwards), text[r.upperBound...].allSatisfy(\.isNumber) {
+            HStack(spacing: 0) {
+                Text(text[..<r.lowerBound]).lineLimit(1)
+                Text(text[r.lowerBound...]).lineLimit(1).fixedSize()
+            }
+        } else {
+            Text(text).lineLimit(1)
+        }
     }
 }
 
@@ -394,7 +406,7 @@ struct PillButton: View {
         Button(action: action) {
             Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
                 .padding(.horizontal, 14).padding(.vertical, 4).frame(minHeight: 32)
-                .background(Capsule().fill(scheme == .light ? Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255).opacity(0.07) : Color.white.opacity(0.13)))
+                .background(Capsule().fill(PagePill.fill(scheme == .light)))
                 .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(scheme == .light ? 0.6 : 0.18), .clear], startPoint: .top, endPoint: .center), lineWidth: 1))
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())

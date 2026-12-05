@@ -282,7 +282,7 @@ public sealed partial class RecentlyPlayedPageViewModel(ShellViewModel shell) : 
     }
 
     private CardViewModel Card(RecentlyPlayedDto r) => r.Kind == RecentlyPlayedKind.Playlist
-        ? new CardViewModel(r.Name, "Playlist", null, Shell.Mosaic(r.Artworks), () => Shell.OpenPlaylist(r.Id, r.Name))
+        ? new CardViewModel(r.Name, "Playlist", null, Shell.Mosaic(r.Artworks), () => Shell.OpenPlaylist(r.Id, r.Name)) { Target = new PlaylistTarget(r.Id, r.Name) }
         : new CardViewModel(r.Name, r.Subtitle, Shell.Art(r.Artworks.FirstOrDefault()) ?? Shell.AlbumArt(r.Id, "Medium"), null, () => Shell.OpenAlbum(r.Id))
         {
             Target = new AlbumTarget(r.Id, r.Name, [], r.Artworks.FirstOrDefault()),

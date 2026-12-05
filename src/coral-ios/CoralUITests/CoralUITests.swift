@@ -264,6 +264,108 @@ final class CoralUITests: XCTestCase {
         shot("album-hero")
     }
 
+    /// R87Discography: every type by default in sections; a chip filters to one, ✕ returns to all.
+    func testDiscographyAllTypes() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+        let artist = env["CORAL_TEST_ARTIST"] ?? "Coral Test Artist"
+        app.terminate()
+        app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        tapButton("Search", timeout: 20)
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(artist)
+        // The artist can be the top result ("Top result: X, Artist") or a row ("X, Artist").
+        let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label == %@", "\(artist), Artist", "Top result: \(artist), Artist")).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 10), "no search result for \(artist)")
+        hit.tap()
+        XCTAssertTrue(app.buttons["More options"].firstMatch.waitForExistence(timeout: 10), "the artist page didn't open")
+        app.buttons["More options"].firstMatch.tap()
+        tapButton("Discography", timeout: 5)
+        let sections = ["EPs", "Singles", "Featured in", "Remixer in", "Appears in"]
+        XCTAssertTrue(app.staticTexts["Featured in"].waitForExistence(timeout: 10), "others aren't shown by default")
+        shot("r87-all")
+        for title in sections { XCTAssertTrue(app.buttons[title].exists, "no \(title) chip") }
+        XCTAssertFalse(app.buttons["All"].exists, "there's no All chip")
+        app.swipeUp()
+        shot("r87-scrolled")
+        app.swipeDown()
+        app.buttons["Featured in"].tap()
+        XCTAssertTrue(app.buttons["Show all releases"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Singles"].exists, "the filter left other sections")
+        // The back button still names the artist while a chip is picked (guardian/QA finding).
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Back to \(artist)")).firstMatch.exists, "the back title changed with the filter")
+        shot("r87-featured")
+        app.buttons["Show all releases"].tap()
+        XCTAssertTrue(app.buttons["Singles"].waitForExistence(timeout: 5))
+    }
+
+    /// A restored session fetches the server's album list at launch instead of keeping last launch's saved one
+    /// (stale ids broke covers after a rescan regrouped albums). Check the app log for two "library loaded" lines.
+    func testLibraryRefreshAtLaunch() throws {
+        if !app.buttons["Account"].firstMatch.waitForExistence(timeout: 10) { signIn() }
+        XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20), "not signed in")
+        app.terminate()
+        app.launchArguments = [] // no -uitest-reset: keep the session, as a normal launch does
+        app.launch()
+        XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20), "the session wasn't restored")
+        shot("refresh-relaunch")
+    }
+
+    /// final44: the Artists row counts the artist's own releases; compilation-only artists read "Appears on N releases".
+    func testArtistReleaseCount() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+        app.terminate()
+        app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        tapButton("Artists", timeout: 20)
+        let own = app.buttons["Coral Test Artist, 4 releases"]
+        XCTAssertTrue(own.waitForExistence(timeout: 10), "Coral Test Artist doesn't read 4 releases")
+        shot("final44-artists")
+        let guest = app.buttons["Aria Vale, Appears on 1 release"]
+        for _ in 0..<4 where !guest.exists { app.swipeUp() }
+        XCTAssertTrue(guest.waitForExistence(timeout: 5), "Aria Vale doesn't read Appears on 1 release")
+        shot("final44-appears")
+    }
+
+    /// final43: shots of the dark glass surfaces outside the Wash (segment, Playlists, Settings' Done, Downloads, Queue).
+    func testGuardianGlass() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {
+            throw XCTSkip("needs a debug session")
+        }
+        app.terminate()
+        app.launchArguments = ["-autoplay-album", album] + (env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? [])
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        let any = { (label: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch }
+        tapButton("Albums", timeout: 20)
+        XCTAssertTrue(app.buttons["Grid"].firstMatch.waitForExistence(timeout: 10))
+        shot("glass-albums")
+        tapButton("Playlists")
+        XCTAssertTrue(any("Favourites").waitForExistence(timeout: 10))
+        shot("glass-playlists")
+        tapButton("Account")
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 10))
+        shot("glass-settings")
+        any("Downloads").tap()
+        XCTAssertTrue(app.navigationBars["Downloads"].waitForExistence(timeout: 10))
+        shot("glass-downloads")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Done"].firstMatch.tap()
+        openNowPlaying()
+        app.swipeUp()
+        let seeAll = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "See all")).firstMatch
+        XCTAssertTrue(seeAll.waitForExistence(timeout: 10))
+        seeAll.tap()
+        XCTAssertTrue(any("Shuffle").waitForExistence(timeout: 10))
+        shot("glass-queue")
+    }
+
     /// R86NowPlayingMenu: Now playing's ··· has Add to playlist, which opens the sheet for the playing track.
     func testNowPlayingAddToPlaylist() throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {

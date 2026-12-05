@@ -10,7 +10,7 @@
        sections; All shows each type under its 22/700 heading, one type shows only its cards. -->
   <StackPanel Margin="32,0,32,24">
     <TextBlock Classes="h1" Text="Discography" Margin="0,0,0,16" />
-    <ItemsControl ItemsSource="{Binding Filters}" IsVisible="{Binding HasFilters}" Margin="0,0,0,28">
+    <ItemsControl ItemsSource="{Binding Filters}" IsVisible="{Binding HasFilters}" Margin="0,0,0,32">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate>
       </ItemsControl.ItemsPanel>
@@ -30,7 +30,7 @@
                 <DataTemplate DataType="vm:CardGridRow"><v:CardGridRowView /></DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <ItemsControl ItemsSource="{Binding ListRows}" Margin="-12,0,-12,28">
+            <ItemsControl ItemsSource="{Binding ListRows}" Margin="-12,0,-12,32">
               <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="vm:ListRowViewModel"><v:ListRowView /></DataTemplate>
               </ItemsControl.ItemTemplate>

@@ -65,7 +65,7 @@ export function Album() {
 
   return (
     <Page title={a.name} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(a.artworks, 'small')} style={style}>
-      <div className="hero">
+      <div className="hero top">
         <Cover artwork={a.artworks} alt={`Cover of ${a.name}`} className="art" />
         <div className="meta">
           <h1>{a.name}</h1>
@@ -96,11 +96,13 @@ export function Album() {
           <div className="cards one-row">{similar.data.map((s) => <AlbumCard key={s.id} album={s} />)}</div>
         </Section>
       )}
-      {!compilation && mainArtist && more.length > 0 && (
+      {!compilation && mainArtist && more.length > 0 && <>
+        {/* Round W17: a rule between Sonically similar and More by. */}
+        {!!similar.data?.length && <hr className="section-rule" aria-hidden="true" />}
         <Section title={`More by ${mainArtist.name}`} more={{ to: `/artists/${mainArtist.id}/discography`, label: 'See discography' }}>
           <div className="cards one-row">{more.map((s) => <AlbumCard key={s.id} album={s} subtitle="type" />)}</div>
         </Section>
-      )}
+      </>}
     </Page>
   )
 }

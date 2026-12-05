@@ -1,0 +1,104 @@
+diff --git a/src/coral-ios/Coral/App/AppModel.swift b/src/coral-ios/Coral/App/AppModel.swift
+index 0e854c9..545d23c 100644
+--- a/src/coral-ios/Coral/App/AppModel.swift
++++ b/src/coral-ios/Coral/App/AppModel.swift
+@@ -22,6 +22,11 @@ struct LibraryArtist: Identifiable, Hashable {
+     let id: String
+     let name: String
+     let albums: [Album]
++    /// R26 row, rule final44: the artist's own releases (albums, EPs, singles); compilations they appear on aren't counted.
++    var countText: String {
++        let own = albums.filter { $0.type != .compilation }.count
++        return own > 0 ? plural(own, "release") : "Appears on \(plural(albums.count, "release"))"
++    }
+ }
+ 
+ enum Route: Hashable {
+diff --git a/src/coral-ios/Coral/UI/CollectionPages.swift b/src/coral-ios/Coral/UI/CollectionPages.swift
+index dc20739..3c4b82d 100644
+--- a/src/coral-ios/Coral/UI/CollectionPages.swift
++++ b/src/coral-ios/Coral/UI/CollectionPages.swift
+@@ -200,20 +200,20 @@ struct FavouritesView: View {
+     }
+ }
+ 
+-/// R26Favourites' artist row: 48pt round picture, name, album count, chevron.
++/// R26Favourites' artist row: 48pt round picture, name, release count (final44), chevron.
+ private struct FavouriteArtistRow: View {
+     @Environment(AppModel.self) private var app
+     @Environment(Accent.self) private var accent
+     let id: String
+     let name: String
+     var body: some View {
+-        let count = app.artists.first { $0.id == id }?.albums.count
++        let count = app.artists.first { $0.id == id }?.countText
+         Button { app.path.append(Route.artist(id, name)) } label: {
+             HStack(spacing: 12) {
+                 Cover(url: app.api?.url(app.artistCover(id)?.small), circle: true).frame(width: 48, height: 48)
+                 VStack(alignment: .leading, spacing: 0) {
+                     Text(name).font(.body).lineLimit(1)
+-                    if let count { Text(plural(count, "album")).font(.subheadline).foregroundStyle(accent.secondary) }
++                    if let count { Text(count).font(.subheadline).foregroundStyle(accent.secondary) }
+                 }
+                 Spacer(minLength: 8)
+                 Chevron()
+@@ -222,7 +222,7 @@ private struct FavouriteArtistRow: View {
+             .overlay(alignment: .bottom) { Hairline() }
+         }
+         .buttonStyle(RowStyle())
+-        .accessibilityLabel([name, count.map { plural($0, "album") }].compactMap { $0 }.joined(separator: ", "))
++        .accessibilityLabel([name, count].compactMap { $0 }.joined(separator: ", "))
+     }
+ }
+ 
+diff --git a/src/coral-ios/Coral/UI/LibraryTabs.swift b/src/coral-ios/Coral/UI/LibraryTabs.swift
+index 09d4b39..a22e308 100644
+--- a/src/coral-ios/Coral/UI/LibraryTabs.swift
++++ b/src/coral-ios/Coral/UI/LibraryTabs.swift
+@@ -75,7 +75,7 @@ private struct ArtistListRow: View {
+                 Cover(url: app.api?.url(app.artistCover(artist.id)?.small), circle: true).frame(width: 48, height: 48)
+                 VStack(alignment: .leading, spacing: 0) {
+                     Text(artist.name).font(.body).lineLimit(1)
+-                    Text(plural(artist.albums.count, "album")).font(.subheadline).foregroundStyle(Theme.accessoryDim)
++                    Text(artist.countText).font(.subheadline).foregroundStyle(Theme.accessoryDim)
+                 }
+                 Spacer(minLength: 0)
+             }
+@@ -84,7 +84,7 @@ private struct ArtistListRow: View {
+             .overlay(alignment: .bottom) { Hairline() }
+         }
+         .buttonStyle(RowStyle())
+-        .accessibilityLabel("\(artist.name), \(plural(artist.albums.count, "album"))")
++        .accessibilityLabel("\(artist.name), \(artist.countText)")
+         .greyed(app.greyed(artist: artist.id))
+     }
+ }
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index 3afa63a..dc785ae 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -302,6 +302,24 @@ final class CoralUITests: XCTestCase {
+         XCTAssertTrue(app.buttons["Singles"].waitForExistence(timeout: 5))
+     }
+ 
++    /// final44: the Artists row counts the artist's own releases; compilation-only artists read "Appears on N releases".
++    func testArtistReleaseCount() throws {
++        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
++        app.terminate()
++        app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
++        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
++        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
++        app.launch()
++        tapButton("Artists", timeout: 20)
++        let own = app.buttons["Coral Test Artist, 4 releases"]
++        XCTAssertTrue(own.waitForExistence(timeout: 10), "Coral Test Artist doesn't read 4 releases")
++        shot("final44-artists")
++        let guest = app.buttons["Aria Vale, Appears on 1 release"]
++        for _ in 0..<4 where !guest.exists { app.swipeUp() }
++        XCTAssertTrue(guest.waitForExistence(timeout: 5), "Aria Vale doesn't read Appears on 1 release")
++        shot("final44-appears")
++    }
++
+     /// final43: shots of the dark glass surfaces outside the Wash (segment, Playlists, Settings' Done, Downloads, Queue).
+     func testGuardianGlass() throws {
+         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {

@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { api, APIError, get, type Schemas } from '../api/client'
 import { signedOutKey } from '../lib/device'
 import { plural } from '../lib/format'
+import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/folders'
 import { useLoad } from '../lib/hooks'
 import * as engine from '../player/engine'
 import { streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type StreamQuality } from '../state/atoms'
@@ -15,7 +16,6 @@ import { Page } from '../ui/Shell'
 /** Settings and its pages (Round W5): a 640px column of cards under the h1. */
 
 type Device = Schemas['DeviceDto']
-type Folder = Schemas['MusicFolderDto']
 
 function Card({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={`set-card${className ? ` ${className}` : ''}`}>{children}</div>
@@ -126,9 +126,7 @@ export function Settings() {
             </button>
           </Card>
         </Group>
-        <Card>
-          <button className="set-row centred brand" onClick={() => void signOut(setUser)}>Sign out</button>
-        </Card>
+        <button className="card-button" onClick={() => void signOut(setUser)}><span className="label">Sign out</span></button>
       </div>
     </Page>
   )
@@ -268,26 +266,11 @@ export function Sessions() {
   )
 }
 
-function folderStatus(f: Folder) {
-  if (!f.scan) return `${f.trackCount.toLocaleString('en-GB')} tracks`
-  const done = f.scan.tracksAdded + f.scan.tracksUpdated
-  return f.scan.expectedTracks ? `Scanning · ${done.toLocaleString('en-GB')} of ${f.scan.expectedTracks.toLocaleString('en-GB')}` : 'Scanning'
-}
-
 export function MusicFolders() {
-  const folders = useLoad(() => get(api.GET('/api/music-folders')), [])
+  const { folders, busy, watch } = useMusicFolders()
+  const placeholder = useFolderPlaceholder()
   const [path, setPath] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [scanning, setScanning] = useState(false)
-  const busy = scanning || (folders.data ?? []).some((f) => f.scan && !f.scan.completedAt)
-  const { reload } = folders
-
-  // While a scan runs, refresh the counts every two seconds.
-  useEffect(() => {
-    if (!busy) return
-    const t = setInterval(reload, 2000)
-    return () => clearInterval(t)
-  }, [busy, reload])
 
   const add = async (e: FormEvent) => {
     e.preventDefault()
@@ -299,17 +282,16 @@ export function MusicFolders() {
     }
     setPath('')
     setError(null)
-    reload()
+    watch()
   }
   const scan = async () => {
-    setScanning(true)
+    watch()
     try {
       await get(api.POST('/api/scan'))
     } catch (e) {
       console.warn('[settings] scan', e)
     }
-    reload()
-    setTimeout(() => setScanning(false), 4000)
+    watch()
   }
 
   return (
@@ -327,7 +309,7 @@ export function MusicFolders() {
             ))}
             <label className="set-row with-icon add">
               <span className="ico"><I.Plus size={22} /></span>
-              <input placeholder="/path/to/music" aria-label="Folder path" value={path} onChange={(e) => setPath(e.target.value)} />
+              <input placeholder={placeholder} aria-label="Folder path" value={path} onChange={(e) => setPath(e.target.value)} />
               <button className="pill text small" disabled={!path.trim()}>Add</button>
             </label>
           </form>

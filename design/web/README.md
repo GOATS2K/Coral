@@ -100,12 +100,13 @@ Canvas `1796386143-c6ce`; roll back to `1796384904-26e0`. Renders: `design/revie
 - **Account initial in dark mode:** `#10141A` text on the `#FF6B5E` circle (6.7:1). White on it only reached 2.8:1. Light mode keeps white on `#7C403C`.
 - **Sort menus:** the iOS R32 glass menu with a checkmark.
   - Albums: Recently added / Title / Artist / Year.
-  - Artists: Name / Most albums.
+  - Artists: Name / Most releases (the same count as the Artists cells).
   - Tracks: Title / Artist / Album.
   - Discography: Newest / Oldest / Title.
   - No option without data behind it.
 - **Recently played, beyond "Earlier this month":** one group per month, labelled with the month name ("November"), plus the year when it isn't the current year ("November 2025").
-- **Artists cells:** hide "N albums" when the artist has no albums of their own.
+- **Artists cells** (approved 2026-12-05, matching iOS final44; the user: "1. Yes."): the line under the name counts the artist's own releases (albums, EPs and singles): "N releases" or "1 release". Compilations, Featured in and Remixer in aren't counted. An artist with no releases of their own reads "Appears on N releases", counting those three groups together.
+  - Data, the same as iOS (AppModel LibraryArtist.countText): count from the album list, by the album's Main artists. Own releases are their albums whose type isn't Compilation; "Appears on" is all their albums, which means the compilations they're credited on. Featured and Remixer credits aren't in the list yet, so neither client counts them; when the artist list gains counts, both switch to them.
 
 ## Round W4: menus, the queue toast and the artist chooser (2026-12-04, delegated)
 
@@ -428,7 +429,7 @@ The user, about iOS (relayed by the Overseer): "The discography section of the a
 - **One type** shows only that type's cards, without a heading. Selecting the active pill again does nothing; All goes back.
 - Sort and the grid/list switch apply to what's shown. The filter resets to All each time the page opens. Back/forward restores it within the session.
 - **Types and order (matches iOS R87, approved: "Yes. This is needed."):** Albums, EPs, Singles, Featured in, Remixer in, Appears in. A type with no releases gets no pill and no section. There's no separate Compilations type: compilations the artist is on go under Appears in.
-- **Card subtitles:** the artist's own releases read "Album · 2019" (or EP, Single). Releases by other artists (Featured in, Remixer in) read "<main artist> · year", e.g. "Charli Brix · 2023". Compilations read "Compilation · year".
+- **Card subtitles:** the artist's own releases read "Album · 2019" (or EP, Single). Releases by other artists (Featured in, Remixer in) read "<main artist> · year", e.g. "Charli Brix · 2023". Compilations read "Compilation · year". Mini albums are listed under EPs and read "EP · year", like iOS's type label, so a card's word matches its pill. "<main artist>" is the release's full artist line ("A, B · 2019", trimmed with the year kept), like iOS's artistLine; a remixed compilation reads "Various Artists · year".
 - **Platform difference, intended:** web and desktop keep the All pill. iOS collapses the chip row to ✕ plus the chosen chip, where ✕ means All. The behaviour is the same.
 - **Fewer than 2 types:** no pill row, because All and the single type would show the same thing.
 - If iOS settles a detail differently, web and desktop follow it after a new approval.
@@ -439,7 +440,7 @@ The user: "Desktop - Queue: Up Next / Exit is too close to the app's min/max/clo
 
 - **The panel's header row lines up with the page's back/forward row.** Same top inset, with the row's centre on the same line, on Windows and macOS. On Windows that inset must also clear the caption strip: the header's top is at least 8 px below the caption buttons' bottom edge.
 - The header itself is unchanged: "Up next", See all, ×. The rows below move down by the same amount.
-- **On Windows the whole page's top bar moves below the caption strip** (ruling after ea6becb). The caption buttons are 46×32, so the 64 px top bar starts at y=32 and both the back/forward row and the panel header centre at y=60, with the header's top at 40 (8 px below the caption buttons). macOS keeps the top bar at 0, so both centre at y=32 and the header's top is 12. The strip above the bar on Windows stays draggable, with the page background.
+- **On Windows the whole page's top bar moves below the caption strip** (ruling after ea6becb). The caption buttons are 46×32, so on Windows the top bar is 92 px tall (28 px more than macOS's 64): the back/forward row and the panel header both centre at y=60, with the header's top at 40 (8 px below the caption buttons) and the back/forward buttons at 42–78. macOS keeps the top bar at 0, so both centre at y=32 and the header's top is 12. The strip above the bar on Windows stays draggable, with the page background.
 - Web is unchanged. A browser tab has no caption buttons.
 
 ## Round W16: no cover vs loading (2026-12-05, web and desktop; boards `WebNoCoverSheet`, `WebAlbumNoCover`)
@@ -449,7 +450,7 @@ The user (relayed by the Overseer): "Web / Desktop doesn't have a default placeh
 - **The tile:**
   - Fill: dark `rgba(30,36,44,.36)`, light `rgba(255,255,255,.34)`, with `backdrop-filter: blur(30px) saturate(1.4)` over the page's wash. Desktop uses the same fill over its blurred band.
   - Edge: a 1 px inner edge plus a 1 px top highlight, in white at .10 dark and .75 light.
-  - Corners: each place keeps its own radius: header and cards 8, player bar and panel rows 6, track rows 4, sidebar 6, mosaic quarters 0.
+  - Corners: each place keeps its own radius, following the Refactoring UI radii: header, cards and the 56 px player-bar art 8; panel rows, track rows, the sidebar and other small art 4; mosaic quarters 0. Covers are never round, the mini player included.
 - **No cover** is the tile with the iOS outline note (24-unit viewBox, stroke 1.5: `M9 18V6l10-2v12`, circles at 6.5,18 and 16.5,16, r 2.5), centred.
   - Size: min(30 px, 40% of the tile's width), drawn only on tiles at least 28 px wide.
   - Colour: #B8C1CC dark, #4F5A67 light.
@@ -470,3 +471,73 @@ The user (relayed by the Overseer): "Web / Desktop doesn't have a default placeh
 - **Playlist mosaics:** each missing quarter is the tile with square corners, and the note follows the 28 px rule. A playlist with no covers at all is a single no-cover tile.
 - **Wash:** a release without a cover uses the coral default hue, the same as when nothing is playing.
 - **Desktop system surfaces** (Windows SMTC thumbnail, macOS Now Playing artwork): the flat iOS image, a #2A3039 → #1A1F26 vertical gradient with the note at 36% of the width in #9AA3AE.
+
+## Round W15: album card hover, play and ··· (2026-12-05, web and desktop; user: "1. Approved."; boards `WebAlbumCardHoverDominant`, `WebAlbumCardMoreDominant`, `AvaAlbumCardMoreDominant`, `WebAlbumCardDominantSheet`)
+
+The user asked: "On web/desktop, show a play button + menu like the old React Native codebase used to when hovering over an album card." The first draft (a white button) was rejected ("The background is too bright and the play glyph is not centered"). Muted corals were tried, then: "Take the dominant color from the artwork instead." The final design was approved.
+
+Mouse layouts only (touch has no hover; cards there are unchanged). Applies to album cards and playlist cards.
+- **Hover** over the artwork: a black overlay at 30% on the artwork (radius as the art). Keyboard focus on the card shows the same state.
+- **Play** is a 48 px circle in the middle. Clicking it plays the release from the start without opening it. If that release is playing, it shows pause and stays visible without hover.
+  - **Colour:** the cover's dominant colour. Bin the cover's pixels (ignore L < 8% and L > 95%) into 18 hue bins plus grey (chroma < .08) and take the bin with the most area, counting half of each neighbour bin. Use grey only when coloured pixels are under 12% of the cover. Average the hue of that bin. Then cap saturation at 40% and clamp lightness to 32–72%. Playlist cards use their mosaic image. Reference: `dom.py` in the design scratchpad, copied below.
+  - **Triangle:** 22 px, dark #10141A or white, whichever has more contrast on the circle (the lowest across the test library is 4.6:1). The glyph's bounding box is centred in the circle: the path is nudged left (translate(-0.9 0) in a 24 box), since the play path's box sits right of centre.
+  - **Edge:** inset 0 0 0 .5px rgba(255,255,255,.14) and shadow 0 4px 14px rgba(0,0,0,.3).
+- **···** is a 32 px round button 8 px from the top-right corner, rgba(10,12,16,.55), white glyph; .75 while its menu is open. It opens the album menu below it, right-aligned: Play next, Add to queue, Add to playlist ›, Add to favourites, separator, Go to Artist (W4 menu, 248 px wide). Right-click on the card opens the same menu at the pointer.
+- Clicking anywhere else on the card opens the release, as today.
+
+```python
+# dominant colour (reference)
+for each pixel (48x48 thumbnail): h, l, s = HLS
+  skip if l < .08 or l > .95
+  key = "grey" if s * (1 - abs(2l - 1)) < .08 else int(h * 18) % 18
+pick the hue bin with max count + .5 * each neighbour, unless coloured pixels < 12% of counted pixels -> grey
+hue = circular mean of that bin; s = min(mean s, .40); l = clamp(mean l, .32, .72); grey: s = 0
+glyph = #10141A or #FFFFFF, whichever contrast is higher
+```
+
+## Refactoring UI rules (2026-12-05, web and desktop; audit `design/review/web-refactoring-ui-audit.md`; user approved by screen)
+
+The user read the before/after boards (Home, Up next, Settings, empty Playlists, album menu, delete dialog) and approved them, except where noted. These rules apply everywhere, not only on those screens.
+- **Corner radii:** 4 (small art in rows and the sidebar), 8 (cards, cover art, rows, fields, buttons with text in a rectangle), 12 (menus, panels, toasts, settings groups), 16 (dialogs), full (pills, round buttons). Pills use a full radius instead of half their height. 1–2 px stays only on hairline bars (progress, sliders).
+- **Spacing:** gaps and padding come from 4, 8, 12, 16, 24, 32, 48, 64. Values between two steps go to the larger one (10→12, 14→16, 20→24, 28→32). Fixed sizes (52 px rows, 36 px menu rows, 64 px top bar) are sizes, not spacing, and stay.
+- **Type sizes:** 12, 13, 15, 17, 22, 28, 34, 48 (plus 10 for tablet rail labels), matching iOS. 14 becomes 13 (sidebar playlist names, avatar initials), 20 becomes 22, 37 becomes 34.
+- **Shadows**, four levels; inner hairlines are separate and unchanged:
+  - 1, raised (buttons, art): dark `0 1px 2px rgba(0,0,0,.30), 0 4px 12px rgba(0,0,0,.22)`; light `0 1px 2px rgba(17,24,33,.10), 0 4px 12px rgba(17,24,33,.10)`.
+  - 2, menus and toasts: dark `0 2px 6px rgba(0,0,0,.28), 0 12px 40px rgba(0,0,0,.45)`; light `0 2px 6px rgba(17,24,33,.08), 0 12px 40px rgba(17,24,33,.18)`.
+  - 3, panels over content (tablet widths): dark `0 1px 4px rgba(0,0,0,.20), 0 20px 56px rgba(0,0,0,.50)`; light `0 1px 4px rgba(17,24,33,.06), 0 20px 56px rgba(17,24,33,.22)`.
+  - 4, dialogs: dark `0 24px 72px rgba(0,0,0,.60)`; light `0 24px 72px rgba(17,24,33,.28)`.
+  - Accent glows under coloured buttons are not elevation and stay as they are.
+- **See all** links are text colour, 600, everywhere (Up next's was accent).
+- **Settings groups** in dark keep their fill and lose the 1px border; light keeps the hairline.
+- **Empty Playlists:** with no playlists, the sort button and the top-right New playlist button are hidden. The New playlist row with its explainer is the only call to action.
+- **Not adopted:** the quiet Sign out (the user: "Settings, I prefer the old sign out button", so it keeps its full-width card with error-coloured text) and the 960 px track-list cap (the user: "Keep the tracklisting full width"). The delete dialog already used the error colour and is unchanged.
+- **Secondary text on cover-tinted surfaces** (album, playlist and artist pages, Home's wash, the Up next and Now playing panels, and the sign-in and setup screens, whose wash uses Coral's own hue) takes the cover's hue instead of the fixed grey: dark hsl(h 22% L), with L the lowest value at which it measures ≥4.6:1 on the wash's top band (lum .075, where the header's details line sits; corrected from .055 after the web build measured 4.18–4.37:1 on real covers); light hsl(h 25% L), with L the highest value at which it measures ≥4.6:1 on the wash top hsl(h 32% 84%). Check it on the pixels: the lowest measured on the boards is 4.9:1.
+
+## Round W17: album page header (2026-12-05, web and desktop; user: "Revised album page is approved."; boards `WebAlbumW17`, `WebAlbumW17Light`)
+
+From the user's review: "Move the album title / artist / metadata to the top of the artwork like the old Coral design and keep the buttons where they are." "Keep the tracklisting full width." "A separator of sorts between Sonically similar and More by Lenzman might be worth having."
+- **Header:** the 232 px cover, then a column the cover's height. The title (48/56, 700), the artist (17/24, 600) and the details line (13/18, secondary, gap 4) sit at the top of the column. The title's cap height lines up with the cover's top edge (margin-top −6 px). The buttons (Play/Pause, Shuffle, ♡, ···) sit at the bottom, level with the cover's bottom edge (justify-content: space-between). Titles wrap to at most two lines, then end in "…".
+- **Track list:** full width, unchanged. There's no width cap.
+- **Separator:** between Sonically similar and More by <artist>, a 1 px rule in the divider colour (dark rgba(255,255,255,.08), light rgba(17,24,33,.10)) across the content width, 32 px above the next heading. It's decorative (aria-hidden).
+- Playlist pages use the same header layout. The artist page header is unchanged.
+
+## Sign in and Sign out share one button (2026-12-05, web and desktop; the user, via the Overseer: "One thing I noticed was that the sign in / out buttons were inconsistent. Both should use the design of the sign out button in settings.")
+
+- **The button:** a full-width card, 52 px tall, radius 12, in the settings-group fill (dark rgba(255,255,255,.05) with no border; light rgba(255,255,255,.55) with an inset 1 px rgba(17,24,33,.10) hairline). The label is centred, 15/600, in Coral's text colour (dark #FF8A7F, light #7C403C), the same colour Sign out already uses. Neither is styled as destructive: signing out loses nothing.
+- **Pressed and hover:** the fill gets the row hover overlay. **Disabled** (Sign in before both fields are filled): the label at .4 opacity; the card stays. **Busy:** the label is replaced by a small spinner in the same colour; the button keeps its size. **Keyboard focus:** a 2 px focus ring, offset 2, radius 14.
+- **Where:**
+  - Sign in: the web sign-in page at every width (it replaces the 50 px coral pill), its error state, desktop's sign-in and server setup, and the sign-in page shown after a session expires.
+  - Sign out: Settings (web and desktop), unchanged apart from following these rules.
+- **Not changed:**
+  - Onboarding's "Continue" buttons (account and music steps). They're step buttons, not sign-in.
+  - Dialog buttons, such as "Sign out" for another device in Sessions. Those stay dialog button pairs.
+- Enter in the password field still submits.
+
+### Desktop rulings (2026-12-05)
+- **Toasts** use radius 12 (they're surfaces like menus and panels, not pills), at their 48 px height.
+- **Card keyboard focus** (W15): a 2 px focus ring around the artwork only, offset 2, radius 10 (the art's 8 plus the offset). It's the same whether the card is focused or its menu was opened from the keyboard. Never the generic square border around art and text, and never shown for the pointer.
+
+### Rulings from the desktop Windows QA run (2026-12-05, both clients)
+- **Up next panel rows reorder by dragging the whole row** with the pointer (no handle; the panel stays clean). It uses the Queue page's drop line and auto-scroll, and only within the Up next list (More like this can't be reordered; dragging a More like this row into Up next queues it there). On touch, press and hold opens the row menu as before, so drag starts only with a mouse or pen. The Queue page keeps its handles. Panel rows use the Queue row menu (W4): Remove from queue, Go to Album, and Play next moves the item.
+- **Server not set up (sign-in):** "This server isn't set up yet. Finish setting it up in a browser at <host:port>." The address is a link that opens the default browser, in Coral's text colour and underlined, using exactly what the user typed (with http:// added if they left it out).
+- **Music folder placeholder** (onboarding and Settings › Music folders) follows the server's OS from system-info: Windows "C:\Music", macOS "/Users/you/Music", Linux "/srv/music"; "/path/to/music" if the OS is unknown. Placeholder only: nothing is pre-filled.

@@ -307,7 +307,7 @@ This happens when the desktop app's audio engine (libmpv) doesn't load: the DLL 
 
 - **Hub:** register with `canPlay: false`. Other devices then leave this computer out of their Play on menus (remote-only devices aren't listed).
 - **Play here:** Play, Shuffle, a track double-click or Play next/Play later with nothing playing elsewhere start nothing. No queue loads and the player bar doesn't move. Instead the W8 banner shows:
-  - "This computer can’t play audio" / "Coral’s audio engine didn’t load. Reinstall Coral to fix it."
+  - "This computer can’t play audio" / "Coral can’t find libmpv. Reinstall Coral to fix it."
   - When another device is online, it has a 32px "Play on…" pill that opens the Play on menu. With no other device online, there's no pill.
   - It shows again on each attempt and disappears like the other W8 banners.
 - **Where "Play on…" opens:** from the banner itself. The W8 device menu (280px) anchors to the pill, right-aligned with it, with its bottom 8px above the banner. The banner stays while the menu is open. This works whether or not the player bar is showing; the player bar stays hidden until something plays.
@@ -328,16 +328,18 @@ The Overseer asked for this after a bug the user reported. Under `bun run dev` t
 - The wrong-password line ("Username or password is incorrect") is unchanged. "Couldn’t reach the server." no longer appears as an inline form error.
 - Contrast, measured on the renders: the secondary line is 5.1:1 dark and 5.2:1 light, and the dev card is 6.0:1 dark and 6.4:1 light.
 
-## Round W11: audio engine didn't load, startup dialog (2026-12-05, desktop; board `AvaAudioEngineDialog`)
+## Round W11: libmpv startup dialog (2026-12-05, desktop; boards `AvaAudioEngineDialog`, `AvaAudioEngineLoadFailed`, `AvaAudioEngineStartFailed`)
 
-The user, in the desktop worker's session: "Please present a message box in error state if libmpv can't be found instead of crashing silently." They chose a startup dialog in addition to W9.
+The user asked in the desktop worker's session: "Please present a message box in error state if libmpv can't be found instead of crashing silently." They chose a startup dialog in addition to W9.
 
-- **When:** on every launch where libmpv fails to load (missing, broken or the wrong architecture). It doesn't remember being dismissed: the problem persists until Coral is reinstalled, so it keeps saying so.
-- **Where:** after the main window appears, as the W5 dialog (440px, r16) on the scrim over Home. It isn't a native message box before the window, because the app works and the user should see that it does.
-- **Error treatment:** a 32px warning glyph in the error colour (#FF8A80 dark / #A3352E light) above the title. The title stays in the text colour.
-- **Copy:**
-  - Title: "Coral can’t play audio"
-  - Body (15/21 secondary): "The audio engine didn’t load, so music can’t play on this computer. You can still browse and play on your other devices."
-  - Second paragraph: "Reinstall Coral to fix it."
-- **Buttons:** "Show log" (glass) opens the log folder in Explorer or Finder with coral-desktop.log selected, and the dialog stays open. "Continue" (accent, coral since nothing is playing) closes it. Enter and Esc also close it, and focus starts on Continue.
-- **Afterwards:** W9 exactly as it is (canPlay false, the banner on Play, This computer greyed in Play on).
+On the first draft they said: "That warning isn't descriptive enough. We fail to start the audio engine because the player can't find libmpv." They approved the revision via the approval notifier: "1, Much better." (artifact LTZLGWEsG3v5FUC1XYy2zU).
+
+- **When and where:** every launch where libmpv fails. It's the W5 dialog (440px, r16) on the scrim over Home, after the main window appears.
+- **Error look:** a 32px warning glyph in the error colour above the title. The title is in the text colour.
+- **Body:** 15/21 secondary text, then a hairline detail box (13/18 secondary, first line 600 in the text colour, wrapping anywhere, no monospace), then "Reinstall Coral to fix it."
+- **Copy by the engine's `Kind`:**
+  - **NotFound:** title "Coral can’t find libmpv". Body: "libmpv is the library Coral plays audio with. Without it, music can’t play on this computer, but you can still browse and play on your other devices." Box: "Looked for libmpv-2.dll in" / "<Coral’s folder> and the system’s library path". The file name follows the platform.
+  - **LoadFailed:** title "Coral can’t load libmpv". Body: "libmpv is the library Coral plays audio with. It’s installed but didn’t load, so music can’t play on this computer. You can still browse and play on your other devices." Box: the path, then a plain reason ("It was built for a different processor." / "It’s missing a library it needs." / "The system blocked it."). The raw loader text goes to the log only.
+  - **StartFailed:** title "Coral can’t start libmpv". Body: "libmpv is the library Coral plays audio with. It loaded but didn’t start, so music can’t play on this computer. You can still browse and play on your other devices." Box: "libmpv said" / the mpv error string.
+- **Buttons:** "Show log" (glass) opens the log folder with coral-desktop.log selected, and the dialog stays open. "Continue" (accent) closes it. Enter and Esc close it, and focus starts on Continue.
+- **Afterwards:** W9, whose banner now reads "This computer can’t play audio" / "Coral can’t find libmpv. Reinstall Coral to fix it." (for LoadFailed: "Coral can’t load libmpv. …"; for StartFailed: "Coral can’t start libmpv. …").

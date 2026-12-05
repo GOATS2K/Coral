@@ -7,17 +7,22 @@ namespace Coral.Encoders;
 
 public static class CommonEncoderMethods
 {
+    /// <summary>
+    /// Whether the program is on PATH (or at the given path), found without starting it. Starting it threw a
+    /// Win32Exception for a missing qaac on Windows, a 500 for every AAC stream there.
+    /// </summary>
     public static bool CheckEncoderExists(string fileName)
     {
-        var startInfo = new ProcessStartInfo()
-        {
-            FileName = fileName,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        var process = Process.Start(startInfo);
-        return process != null;
+        if (Path.IsPathRooted(fileName))
+            return File.Exists(fileName);
+
+        var extensions = OperatingSystem.IsWindows()
+            ? (Environment.GetEnvironmentVariable("PATHEXT") ?? ".EXE;.CMD;.BAT").Split(';', StringSplitOptions.RemoveEmptyEntries).Prepend("")
+            : [""];
+        var directories = (Environment.GetEnvironmentVariable("PATH") ?? "")
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+        return directories.Any(directory => extensions.Any(extension =>
+            File.Exists(Path.Combine(directory.Trim('"'), fileName + extension))));
     }
 
     public static int RequireBitrate(TranscodingJobRequest request) =>

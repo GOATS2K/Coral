@@ -31,24 +31,33 @@ public class EncoderFactory : IEncoderFactory
         throw new PlatformNotSupportedException("Only Windows, Linux and macOS are currently supported platforms.");
     }
 
+    /// <summary>Whether the encoder's program is installed. Overridable so tests don't depend on the machine.</summary>
+    public virtual bool IsAvailable(IEncoder encoder) => encoder.EnsureEncoderExists();
+
+    /// <summary>
+    /// The format's encoder on this platform: the first installed one, preferred before fallbacks (qaac, then FFmpeg's
+    /// AAC on Windows). When none is installed, the preferred one, so the caller's check reports what's missing.
+    /// </summary>
     public IEncoder? GetEncoder(OutputFormat format)
     {
-        var assemblies = typeof(IEncoder).Assembly;
-        var encoders = assemblies
+        var platform = GetPlatform();
+        var candidates = typeof(IEncoder).Assembly
             .GetTypes()
             // concrete IEncoder classes (not shared base classes)
-            .Where(x => x is { IsClass: true, IsAbstract: false } && x.GetInterface(nameof(IEncoder)) != null);
-
-        foreach (var type in encoders)
-        {
-            var attribute = (EncoderFrontendAttribute)Attribute
-                .GetCustomAttribute(type, typeof(EncoderFrontendAttribute))!;
-            if (attribute.OutputFormat == format && attribute.SupportedPlatforms.Any(p => p == GetPlatform()))
+            .Where(x => x is { IsClass: true, IsAbstract: false } && x.GetInterface(nameof(IEncoder)) != null)
+            .Select(type => new
             {
-                return Activator.CreateInstance(type) as IEncoder;
-            }
-        }
+                Type = type,
+                Attribute = (EncoderFrontendAttribute?)Attribute.GetCustomAttribute(type, typeof(EncoderFrontendAttribute)),
+            })
+            .Where(x => x.Attribute != null
+                        && x.Attribute.OutputFormat == format
+                        && x.Attribute.SupportedPlatforms.Contains(platform))
+            .OrderBy(x => x.Attribute!.Fallback)
+            .ThenBy(x => x.Type.Name, StringComparer.Ordinal)
+            .Select(x => (IEncoder)Activator.CreateInstance(x.Type)!)
+            .ToList();
 
-        return null;
+        return candidates.FirstOrDefault(IsAvailable) ?? candidates.FirstOrDefault();
     }
 }

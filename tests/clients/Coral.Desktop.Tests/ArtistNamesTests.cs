@@ -157,6 +157,22 @@ public class ArtistNamesTests
     }
 
     [Fact]
+    public async Task TypingQuicklyShowsOnlyTheNewestQuerysResultsOnce()
+    {
+        var source = A("Kaytranada", 1);
+        var slow = new TaskCompletionSource<IReadOnlyList<NamedArtist>>();
+        var newest = A("KAYTRANADA", 8);
+        var picker = new MergePickerDialog(source, q => q == "k" ? slow.Task : Task.FromResult<IReadOnlyList<NamedArtist>>([newest, newest]), (_, _) => { });
+        picker.Query = "k";
+        await Task.Delay(200); // the first search is waiting on the server
+        picker.Query = "kay";
+        await picker.Searched();
+        slow.SetResult([A("Kano", 3)]); // the older answer arrives last
+        await Task.Delay(50);
+        Assert.Equal(["KAYTRANADA"], picker.Matches.Select(m => m.Name));
+    }
+
+    [Fact]
     public void MergeWithIsTheLastArtistMenuItemForAdminsOnly()
     {
         var target = new ArtistTarget(Guid.NewGuid(), "X");

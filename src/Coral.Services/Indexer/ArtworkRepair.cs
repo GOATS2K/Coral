@@ -17,7 +17,8 @@ public interface IArtworkRepair
 /// album in a mixed folder (Downloads) showed the same stray cover.jpg; and its original size pointed at that file in
 /// the music folder, a 500 once it moved. An album whose artwork comes from a folder holding other albums too is
 /// picked again: its tracks' own art, else no artwork. A folder holding only that album keeps its image (the user's
-/// choice: a folder image wins in an album folder). Once done, later runs find nothing to do.
+/// choice: a folder image wins in an album folder), but its original size is copied into the data directory, as new
+/// picks are, so it survives the music folder's file being renamed. Once done, later runs find nothing to do.
 /// </summary>
 public class ArtworkRepair : IArtworkRepair
 {
@@ -36,13 +37,21 @@ public class ArtworkRepair : IArtworkRepair
     {
         var dataDirectory = ApplicationConfiguration.AppData;
         var stale = new List<Artwork>();
+        var copied = 0;
         foreach (var artwork in (await _context.Artworks.AsNoTracking().ToListAsync(cancellationToken))
                  .Where(a => a.GetPath(ArtworkSize.Original) is { } original && !original.StartsWith(dataDirectory)))
         {
-            var folder = Path.GetDirectoryName(artwork.GetPath(ArtworkSize.Original)!)!;
-            if (!await FolderHoldsOnlyAlbum(folder, artwork.AlbumId, cancellationToken))
+            var original = artwork.GetPath(ArtworkSize.Original)!;
+            if (!await FolderHoldsOnlyAlbum(Path.GetDirectoryName(original)!, artwork.AlbumId, cancellationToken))
                 stale.Add(artwork);
+            else if (File.Exists(original))
+            {
+                await CopyOriginal(artwork.Id, original, cancellationToken);
+                copied++;
+            }
         }
+        if (copied > 0)
+            _logger.LogInformation("Copied the folder image of {Count} albums into the data directory", copied);
         if (stale.Count == 0)
             return 0;
 
@@ -97,6 +106,20 @@ public class ArtworkRepair : IArtworkRepair
         if (replacement == null)
             return;
         _context.Artworks.Add(replacement);
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>Points the artwork's original size at a copy of the image in the data directory; the same picture.</summary>
+    private async Task CopyOriginal(Guid artworkId, string image, CancellationToken cancellationToken)
+    {
+        var copy = await _artworkService.CopyFolderArtwork(image);
+        var artwork = await _context.Artworks.FirstAsync(a => a.Id == artworkId, cancellationToken);
+        // A new list, so the JSON column is written
+        artwork.Paths = artwork.Paths
+            .Select(p => p.Size == ArtworkSize.Original
+                ? new ArtworkPath { Size = p.Size, Width = p.Width, Height = p.Height, Path = copy }
+                : p)
+            .ToList();
         await _context.SaveChangesAsync(cancellationToken);
     }
 

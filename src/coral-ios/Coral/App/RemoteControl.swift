@@ -506,8 +506,10 @@ final class RemoteControl {
         asked = nil
         if connecting == deviceId { connecting = nil }
         let device = devices.first { $0.id == deviceId }
-        // Nothing playing anywhere: no "stayed on" line (1796428544-c5a9).
-        let nothingPlaying = player.current == nil || player.paused  // mirrors the remote player too
+        // Nothing loaded anywhere: no "stayed on" line (1796428544-c5a9 and its clarification). Loaded means another
+        // device is playing or paused, or this iPhone is the active player with a queue; a queue left here by a
+        // device that went offline (no active device) doesn't count.
+        let nothingPlaying = playingOn == nil && !(player.current != nil && state?.activeDeviceId == thisDevice)
         let detail: String? = switch reason {
         case .Timeout: "It didn’t respond. Check that Coral is open there."
         // A browser tab that hasn't been clicked yet can't start audio; other kinds don't need a click.

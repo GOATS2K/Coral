@@ -128,8 +128,11 @@ public sealed partial class ShellViewModel
         // Hidden on the album's own page, but a queue row (Queue page, Up next panel) always has it (README W4).
         if (inQueue || !(CurrentPage is AlbumPageViewModel page && page.Id == t.Album.Id))
             menu.Add(new("Go to Album", Icons.GoToAlbum, () => OpenAlbum(t.Album.Id)));
-        var main = t.Artists.Where(a => a.Role == ArtistRole.Main).ToList();
-        menu.Add(GoToArtist((main.Count > 0 ? main : t.Artists.Take(1)).Select(a => new ArtistTarget(a.Id, a.Name)).ToList()));
+        // The track's own artists (README cc765fb), never Various Artists (1b1a650).
+        var artists = t.Artists.Where(a => !a.IsVariousArtists()).ToList();
+        var main = artists.Where(a => a.Role == ArtistRole.Main).ToList();
+        if (artists.Count > 0) menu.Add(GoToArtist((main.Count > 0 ? main : artists.Take(1)).Select(a => new ArtistTarget(a.Id, a.Name)).ToList()));
+        if (menu[^1] == MenuEntry.Separator) menu.RemoveAt(menu.Count - 1); // neither Go to entry: no stray rule
         if (inQueue)
         {
             menu.Add(MenuEntry.Separator);
@@ -228,9 +231,11 @@ public sealed partial class ShellViewModel
             ..(HasDownloads ? [DownloadEntry(a)] : Array.Empty<MenuEntry>()),
             new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Album, a.Id, !fav)),
         ];
-        if (a.Artists.Count == 0) return menu;
+        // README 1b1a650: the album's artists minus Various Artists; with none left, no Go to Artist and no separator.
+        var artists = a.Artists.Where(x => !x.IsVariousArtists()).ToList();
+        if (artists.Count == 0) return menu;
         menu.Add(MenuEntry.Separator);
-        menu.Add(GoToArtist(a.Artists.Select(x => new ArtistTarget(x.Id, x.Name)).ToList()));
+        menu.Add(GoToArtist(artists.Select(x => new ArtistTarget(x.Id, x.Name)).ToList()));
         return menu;
     }
 

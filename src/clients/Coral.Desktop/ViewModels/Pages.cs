@@ -94,7 +94,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
     public string Title => Album?.Name ?? "";
     public string ArtistLine => Album?.ArtistLine() ?? "";
     /// <summary>README fbac92c: a compilation's "Various Artists" isn't an artist, so it's plain text (no hand, no underline).</summary>
-    public bool ArtistLinks => Album is { Type: not AlbumType.Compilation };
+    public bool ArtistLinks => Album is { Type: not AlbumType.Compilation } a && a.Artists.Any(x => !x.IsVariousArtists());
     private string _details = "";
     /// <summary>Offline (W7): "&lt;year&gt; · N of M tracks downloaded".</summary>
     public string Details => Download is { Offline: true } d && Album is { } a
@@ -265,7 +265,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
     [RelayCommand]
     private void OpenArtist()
     {
-        if (Album is { Type: not AlbumType.Compilation } a) Shell.ChooseArtist(a.Artists);
+        if (Album is { Type: not AlbumType.Compilation } a) Shell.ChooseArtist(a.Artists.Where(x => !x.IsVariousArtists()).ToList());
     }
 
     public override void PlayerChanged()

@@ -458,3 +458,10 @@ R87DiscographyScrolled
 R87DiscographyFeatured
 R87DiscographyLight
 R87DiscographyScrolledLight
+# Round 88, final42, delegated (relayed by the iOS design agent): canvas 1796443600-5339 (design dd09236): redraws the PENDING DESIGN boards to match the app: Home cards "Artist · Year" with the artist truncating and the year whole (AlbumCard default, already so); "Various Artists" title case (already so); built-in playlists stay offline under the Offline pill, greyed only when none of their tracks is on the phone (already so). Up next and Queue numbers are queue positions; no number tag shows no number.
+R88HomeCards
+R88AlbumVarious
+R88AlbumVariousLight
+R88PlaylistsOffline
+R88PlaylistsOfflineLight
+# Rule note final43, delegated (relayed by the iOS design agent), canvases 1796443747-13c6 and 1796444195-dd3a: (1) dark glass everywhere is white .13 over rgba(10,12,16,.20) = rgba(115,116,118,.304), overriding boards that draw white .13; light unchanged. (2) BottomScrim unchanged; lists under it get a 190pt bottom inset so the last row rests above it; rows in transit under it are not measured. (3) Covers icon-only glass and glass not over the Wash too. Also final41 note (canvas 1796443657-6952): R87 subtitles keep " · Year" whole and truncate the lead, as AlbumCard.

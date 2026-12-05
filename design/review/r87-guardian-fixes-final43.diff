@@ -1,0 +1,181 @@
+diff --git a/src/coral-ios/Coral/UI/Components.swift b/src/coral-ios/Coral/UI/Components.swift
+index 1b251ba..c21ae8f 100644
+--- a/src/coral-ios/Coral/UI/Components.swift
++++ b/src/coral-ios/Coral/UI/Components.swift
+@@ -16,12 +16,9 @@ struct AlbumCard: View {
+                     .padding(.bottom, 8)
+                 Text(album.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                 Group {
+-                    if let subtitle { Text(subtitle).lineLimit(1) } else {
++                    if let subtitle { LeadYear(text: subtitle) } else {
+                         // Bug 1: "Artist · Year"; a long artist truncates and the year stays whole (as R73).
+-                        HStack(spacing: 0) {
+-                            Text(album.artistLine).lineLimit(1)
+-                            if album.releaseYear > 0 { Text(" · \(String(album.releaseYear))").lineLimit(1).fixedSize() }
+-                        }
++                        LeadYear(text: [album.artistLine, album.releaseYear > 0 ? String(album.releaseYear) : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                     }
+                 }
+                 .font(.footnote).foregroundStyle(tinted ? accent.secondary : Theme.dim)
+@@ -34,6 +31,21 @@ struct AlbumCard: View {
+     }
+ }
+ 
++/// "Lead · 2020" on one line: the lead truncates and " · 2020" stays whole (R88HomeCards, final41).
++struct LeadYear: View {
++    let text: String
++    var body: some View {
++        if let r = text.range(of: " · ", options: .backwards), text[r.upperBound...].allSatisfy(\.isNumber) {
++            HStack(spacing: 0) {
++                Text(text[..<r.lowerBound]).lineLimit(1)
++                Text(text[r.lowerBound...]).lineLimit(1).fixedSize()
++            }
++        } else {
++            Text(text).lineLimit(1)
++        }
++    }
++}
++
+ /// Section header: title with a dim qualifier.
+ struct SectionTitle: View {
+     let title: String
+@@ -394,7 +406,7 @@ struct PillButton: View {
+         Button(action: action) {
+             Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
+                 .padding(.horizontal, 14).padding(.vertical, 4).frame(minHeight: 32)
+-                .background(Capsule().fill(scheme == .light ? Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255).opacity(0.07) : Color.white.opacity(0.13)))
++                .background(Capsule().fill(PagePill.fill(scheme == .light)))
+                 .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(scheme == .light ? 0.6 : 0.18), .clear], startPoint: .top, endPoint: .center), lineWidth: 1))
+                 .frame(minHeight: 44)
+                 .contentShape(Rectangle())
+diff --git a/src/coral-ios/Coral/UI/LibraryPages.swift b/src/coral-ios/Coral/UI/LibraryPages.swift
+index 6227e09..19b4bd2 100644
+--- a/src/coral-ios/Coral/UI/LibraryPages.swift
++++ b/src/coral-ios/Coral/UI/LibraryPages.swift
+@@ -441,7 +441,8 @@ struct ArtistView: View {
+                             Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30)
+                         }
+                     }
+-                    .padding(.horizontal, 16).padding(.top, 3).padding(.bottom, 32)
++                    // Rule final43: the last row rests above BottomScrim (190pt).
++                    .padding(.horizontal, 16).padding(.top, 3).padding(.bottom, 190)
+                 }
+                 .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 44 } action: { _, v in
+                     withAnimation(.easeOut(duration: 0.18)) { scrolled = v }
+@@ -622,6 +623,8 @@ struct DiscographyView: View {
+     let id: String
+     let name: String
+     @State var filter: String
++    /// The filter the page was opened with: its route in the path, for the back title (the chip changes `filter`).
++    private let opened: String
+     @State private var detail: ArtistDetail?
+     @State private var error: String?
+     @State private var oldestFirst = false
+@@ -631,7 +634,7 @@ struct DiscographyView: View {
+     @AppStorage("libraryLayout") private var layout = "list"
+ 
+     init(id: String, name: String, filter: String = "All") {
+-        self.id = id; self.name = name; _filter = State(initialValue: filter)
++        self.id = id; self.name = name; opened = filter; _filter = State(initialValue: filter)
+     }
+ 
+     var body: some View {
+@@ -688,13 +691,14 @@ struct DiscographyView: View {
+                         if let error, !offline { PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20) }
+                         if detail == nil, error == nil, !offline { Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30) }
+                     }
+-                    .padding(.horizontal, 16).padding(.top, 3).padding(.bottom, 32)
++                    // Rule final43: the last row rests above BottomScrim (190pt).
++                    .padding(.horizontal, 16).padding(.top, 3).padding(.bottom, 190)
+                 }
+                 .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 44 } action: { _, v in
+                     withAnimation(.easeOut(duration: 0.18)) { scrolled = v }
+                 }
+                 .safeAreaInset(edge: .top, spacing: 0) {
+-                    PageBar(back: app.backTitle(.discography(id, name, filter: filter)), title: scrolled ? "Discography" : nil, frosted: scrolled, trailing: { controls })
++                    PageBar(back: app.backTitle(.discography(id, name, filter: opened)), title: scrolled ? "Discography" : nil, frosted: scrolled, trailing: { controls })
+                 }
+             }
+         }
+@@ -791,7 +795,7 @@ private struct ReleaseRow: View {
+                 Cover(url: app.api?.url(album.artworks?.small), radius: 10, cardShadow: true).frame(width: art, height: art)
+                 VStack(alignment: .leading, spacing: 0) {
+                     Text(album.name).font(.body).lineLimit(1)
+-                    Text(subtitle).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
++                    LeadYear(text: subtitle).font(.subheadline).foregroundStyle(accent.secondary)
+                 }
+                 .frame(maxWidth: .infinity, alignment: .leading)
+             }
+@@ -1023,13 +1027,16 @@ struct PagePill: ViewModifier {
+         content.font(.headline)
+             .padding(.leading, 16).padding(.trailing, 20).padding(.vertical, 6).frame(minHeight: 44)
+     }
+-    /// R16/R17 glass pill: white .13 on dark, ink .07 on light.
++    /// Rule final43: on dark, white .13 over an rgba(10,12,16,.20) layer, so text passes over a bright Wash.
++    /// The two layers flattened into one: alpha 1 − .87 × .8 = .304, colour (.13 × 255 + .174 × ink) / .304.
++    static let darkGlass = Color(red: 114.8 / 255, green: 115.9 / 255, blue: 118.2 / 255).opacity(0.304)
++    /// R16/R17 glass pill: white .13 (over final43's dark layer) on dark, ink .07 on light.
+     static func fill(_ light: Bool) -> Color {
+-        light ? Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255).opacity(0.07) : Color.white.opacity(0.13)
++        light ? Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255).opacity(0.07) : darkGlass
+     }
+-    /// R20Settings' Done and R36QueueLight's Shuffle/Clear: white .13 on dark, ink .091 on light.
++    /// R20Settings' Done and R36QueueLight's Shuffle/Clear: white .13 (over final43's dark layer) on dark, ink .091 on light.
+     static func glass(_ light: Bool) -> Color {
+-        light ? Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255).opacity(0.091) : Color.white.opacity(0.13)
++        light ? Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255).opacity(0.091) : darkGlass
+     }
+     /// Their lit edge: white .18 on dark, white .8 on light.
+     static func glassEdge(_ light: Bool) -> LinearGradient {
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index cb906cf..3afa63a 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -295,11 +295,47 @@ final class CoralUITests: XCTestCase {
+         app.buttons["Featured in"].tap()
+         XCTAssertTrue(app.buttons["Show all releases"].waitForExistence(timeout: 5))
+         XCTAssertFalse(app.staticTexts["Singles"].exists, "the filter left other sections")
++        // The back button still names the artist while a chip is picked (guardian/QA finding).
++        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Back to \(artist)")).firstMatch.exists, "the back title changed with the filter")
+         shot("r87-featured")
+         app.buttons["Show all releases"].tap()
+         XCTAssertTrue(app.buttons["Singles"].waitForExistence(timeout: 5))
+     }
+ 
++    /// final43: shots of the dark glass surfaces outside the Wash (segment, Playlists, Settings' Done, Downloads, Queue).
++    func testGuardianGlass() throws {
++        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {
++            throw XCTSkip("needs a debug session")
++        }
++        app.terminate()
++        app.launchArguments = ["-autoplay-album", album] + (env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? [])
++        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
++        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
++        app.launch()
++        let any = { (label: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch }
++        tapButton("Albums", timeout: 20)
++        XCTAssertTrue(app.buttons["Grid"].firstMatch.waitForExistence(timeout: 10))
++        shot("glass-albums")
++        tapButton("Playlists")
++        XCTAssertTrue(any("Favourites").waitForExistence(timeout: 10))
++        shot("glass-playlists")
++        tapButton("Account")
++        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 10))
++        shot("glass-settings")
++        any("Downloads").tap()
++        XCTAssertTrue(app.navigationBars["Downloads"].waitForExistence(timeout: 10))
++        shot("glass-downloads")
++        app.navigationBars.buttons.firstMatch.tap()
++        app.buttons["Done"].firstMatch.tap()
++        openNowPlaying()
++        app.swipeUp()
++        let seeAll = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "See all")).firstMatch
++        XCTAssertTrue(seeAll.waitForExistence(timeout: 10))
++        seeAll.tap()
++        XCTAssertTrue(any("Shuffle").waitForExistence(timeout: 10))
++        shot("glass-queue")
++    }
++
+     /// R86NowPlayingMenu: Now playing's ··· has Add to playlist, which opens the sheet for the playing track.
+     func testNowPlayingAddToPlaylist() throws {
+         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {

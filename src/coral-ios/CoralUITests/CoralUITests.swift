@@ -295,9 +295,45 @@ final class CoralUITests: XCTestCase {
         app.buttons["Featured in"].tap()
         XCTAssertTrue(app.buttons["Show all releases"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Singles"].exists, "the filter left other sections")
+        // The back button still names the artist while a chip is picked (guardian/QA finding).
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Back to \(artist)")).firstMatch.exists, "the back title changed with the filter")
         shot("r87-featured")
         app.buttons["Show all releases"].tap()
         XCTAssertTrue(app.buttons["Singles"].waitForExistence(timeout: 5))
+    }
+
+    /// final43: shots of the dark glass surfaces outside the Wash (segment, Playlists, Settings' Done, Downloads, Queue).
+    func testGuardianGlass() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {
+            throw XCTSkip("needs a debug session")
+        }
+        app.terminate()
+        app.launchArguments = ["-autoplay-album", album] + (env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? [])
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        let any = { (label: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch }
+        tapButton("Albums", timeout: 20)
+        XCTAssertTrue(app.buttons["Grid"].firstMatch.waitForExistence(timeout: 10))
+        shot("glass-albums")
+        tapButton("Playlists")
+        XCTAssertTrue(any("Favourites").waitForExistence(timeout: 10))
+        shot("glass-playlists")
+        tapButton("Account")
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 10))
+        shot("glass-settings")
+        any("Downloads").tap()
+        XCTAssertTrue(app.navigationBars["Downloads"].waitForExistence(timeout: 10))
+        shot("glass-downloads")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Done"].firstMatch.tap()
+        openNowPlaying()
+        app.swipeUp()
+        let seeAll = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "See all")).firstMatch
+        XCTAssertTrue(seeAll.waitForExistence(timeout: 10))
+        seeAll.tap()
+        XCTAssertTrue(any("Shuffle").waitForExistence(timeout: 10))
+        shot("glass-queue")
     }
 
     /// R86NowPlayingMenu: Now playing's ··· has Add to playlist, which opens the sheet for the playing track.

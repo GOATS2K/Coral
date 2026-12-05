@@ -441,7 +441,8 @@ struct ArtistView: View {
                             Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30)
                         }
                     }
-                    .padding(.horizontal, 16).padding(.top, 3).padding(.bottom, 32)
+                    // Rule final43: the last row rests above BottomScrim (190pt).
+                    .padding(.horizontal, 16).padding(.top, 3).padding(.bottom, 190)
                 }
                 .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 44 } action: { _, v in
                     withAnimation(.easeOut(duration: 0.18)) { scrolled = v }
@@ -622,6 +623,8 @@ struct DiscographyView: View {
     let id: String
     let name: String
     @State var filter: String
+    /// The filter the page was opened with: its route in the path, for the back title (the chip changes `filter`).
+    private let opened: String
     @State private var detail: ArtistDetail?
     @State private var error: String?
     @State private var oldestFirst = false
@@ -631,7 +634,7 @@ struct DiscographyView: View {
     @AppStorage("libraryLayout") private var layout = "list"
 
     init(id: String, name: String, filter: String = "All") {
-        self.id = id; self.name = name; _filter = State(initialValue: filter)
+        self.id = id; self.name = name; opened = filter; _filter = State(initialValue: filter)
     }
 
     var body: some View {
@@ -688,13 +691,14 @@ struct DiscographyView: View {
                         if let error, !offline { PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20) }
                         if detail == nil, error == nil, !offline { Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30) }
                     }
-                    .padding(.horizontal, 16).padding(.top, 3).padding(.bottom, 32)
+                    // Rule final43: the last row rests above BottomScrim (190pt).
+                    .padding(.horizontal, 16).padding(.top, 3).padding(.bottom, 190)
                 }
                 .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 44 } action: { _, v in
                     withAnimation(.easeOut(duration: 0.18)) { scrolled = v }
                 }
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    PageBar(back: app.backTitle(.discography(id, name, filter: filter)), title: scrolled ? "Discography" : nil, frosted: scrolled, trailing: { controls })
+                    PageBar(back: app.backTitle(.discography(id, name, filter: opened)), title: scrolled ? "Discography" : nil, frosted: scrolled, trailing: { controls })
                 }
             }
         }
@@ -791,7 +795,7 @@ private struct ReleaseRow: View {
                 Cover(url: app.api?.url(album.artworks?.small), radius: 10, cardShadow: true).frame(width: art, height: art)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(album.name).font(.body).lineLimit(1)
-                    Text(subtitle).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
+                    LeadYear(text: subtitle).font(.subheadline).foregroundStyle(accent.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -1023,13 +1027,16 @@ struct PagePill: ViewModifier {
         content.font(.headline)
             .padding(.leading, 16).padding(.trailing, 20).padding(.vertical, 6).frame(minHeight: 44)
     }
-    /// R16/R17 glass pill: white .13 on dark, ink .07 on light.
+    /// Rule final43: on dark, white .13 over an rgba(10,12,16,.20) layer, so text passes over a bright Wash.
+    /// The two layers flattened into one: alpha 1 − .87 × .8 = .304, colour (.13 × 255 + .174 × ink) / .304.
+    static let darkGlass = Color(red: 114.8 / 255, green: 115.9 / 255, blue: 118.2 / 255).opacity(0.304)
+    /// R16/R17 glass pill: white .13 (over final43's dark layer) on dark, ink .07 on light.
     static func fill(_ light: Bool) -> Color {
-        light ? Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255).opacity(0.07) : Color.white.opacity(0.13)
+        light ? Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255).opacity(0.07) : darkGlass
     }
-    /// R20Settings' Done and R36QueueLight's Shuffle/Clear: white .13 on dark, ink .091 on light.
+    /// R20Settings' Done and R36QueueLight's Shuffle/Clear: white .13 (over final43's dark layer) on dark, ink .091 on light.
     static func glass(_ light: Bool) -> Color {
-        light ? Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255).opacity(0.091) : Color.white.opacity(0.13)
+        light ? Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255).opacity(0.091) : darkGlass
     }
     /// Their lit edge: white .18 on dark, white .8 on light.
     static func glassEdge(_ light: Bool) -> LinearGradient {

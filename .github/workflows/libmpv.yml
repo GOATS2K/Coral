@@ -1,0 +1,138 @@
+name: libmpv
+
+# Builds Coral's audio-only libmpv (src/libmpv-build) for Windows, Linux and macOS, then plays the test media through
+# each library on its own platform (verify.py: files, HTTP, HLS fMP4 and HTTPS).
+on:
+  push:
+    branches: [main]
+    paths: ['src/libmpv-build/**', '.github/workflows/libmpv.yml']
+  pull_request:
+    paths: ['src/libmpv-build/**', '.github/workflows/libmpv.yml']
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the toolchain image
+        run: docker build -f src/libmpv-build/Dockerfile.windows -t coral-libmpv src/libmpv-build
+      - name: Build libmpv-2.dll (win-x64)
+        run: docker run --rm -v "$PWD/src/libmpv-build:/build" coral-libmpv bash /build/build.sh win-x64
+      - name: Encode test media
+        run: docker run --rm -v "$PWD/src/libmpv-build:/build" coral-libmpv bash /build/make-test-media.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-win-x64
+          path: src/libmpv-build/output/win-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-media
+          path: src/libmpv-build/output/test-media
+
+  verify-windows:
+    needs: windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: libmpv-win-x64
+          path: src/libmpv-build/output/win-x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-media
+          path: src/libmpv-build/output/test-media
+      - name: Play every format through libmpv-2.dll
+        run: python src/libmpv-build/verify.py
+
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: linux-x64
+            runner: ubuntu-latest
+          - rid: linux-arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the toolchain image
+        run: docker build -f src/libmpv-build/Dockerfile.linux -t coral-libmpv-linux src/libmpv-build
+      - name: Build libmpv.so.2 (${{ matrix.rid }})
+        run: docker run --rm -v "$PWD/src/libmpv-build:/build" coral-libmpv-linux bash /build/build.sh ${{ matrix.rid }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-${{ matrix.rid }}
+          path: src/libmpv-build/output/${{ matrix.rid }}
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [osx-arm64, osx-x64]
+    # Apple Silicon: osx-arm64 builds natively, osx-x64 with clang -arch x86_64. Homebrew only provides the tools;
+    # nothing links its libraries.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the build tools
+        run: brew install meson ninja pkgconf nasm
+      - name: Build libmpv.2.dylib (${{ matrix.rid }})
+        run: src/libmpv-build/build.sh ${{ matrix.rid }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-${{ matrix.rid }}
+          path: src/libmpv-build/output/${{ matrix.rid }}
+
+  verify-linux:
+    needs: [windows, linux]  # the test media, and the library
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: linux-x64
+            runner: ubuntu-latest
+          - rid: linux-arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: libmpv-${{ matrix.rid }}
+          path: src/libmpv-build/output/${{ matrix.rid }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-media
+          path: src/libmpv-build/output/test-media
+      - name: Install ALSA and PulseAudio, the only libraries it needs
+        run: sudo apt-get update -q && sudo apt-get install -y -q libasound2t64 libpulse0
+      - name: Play every format through libmpv.so.2
+        run: python3 src/libmpv-build/verify.py src/libmpv-build/output/${{ matrix.rid }}/libmpv.so.2
+
+  verify-macos:
+    needs: [windows, macos]  # the test media, and the library
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: osx-arm64
+            python: python3
+          # Under Rosetta: /usr/bin/python3 is universal, so arch -x86_64 runs it as x86_64.
+          - rid: osx-x64
+            python: arch -x86_64 /usr/bin/python3
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: libmpv-${{ matrix.rid }}
+          path: src/libmpv-build/output/${{ matrix.rid }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-media
+          path: src/libmpv-build/output/test-media
+      - name: Play every format through libmpv.2.dylib
+        run: ${{ matrix.python }} src/libmpv-build/verify.py src/libmpv-build/output/${{ matrix.rid }}/libmpv.2.dylib

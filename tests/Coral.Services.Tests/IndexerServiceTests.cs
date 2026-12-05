@@ -1087,6 +1087,12 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         }
         await context.Albums.Where(a => a.Id == albumId)
             .ExecuteUpdateAsync(set => set.SetProperty(a => a.GroupKey, "artist:artist 0"));
+        // Each piece showed its file's embedded art (red), as 5a59f62 left them
+        var artworkService = new ArtworkService(context, Substitute.For<ILogger<ArtworkService>>());
+        await context.Artworks.Where(a => a.AlbumId == albumId).ExecuteDeleteAsync();
+        var embedded = await artworkService.ExtractEmbeddedArtwork(new ATL.Track(files[0]));
+        context.Artworks.AddRange(await artworkService.ProcessArtworksParallel(new() { [albumId] = embedded! }));
+        await context.SaveChangesAsync();
         context.ChangeTracker.Clear();
 
         Assert.True(await AlbumGroupingUpgrade.Run(context) >= files.Count);
@@ -1098,6 +1104,9 @@ public class IndexerServiceTests(DatabaseFixture fixture)
             Assert.Equal(regrouped, await AlbumIdOf(file));
         Assert.Equal(new AlbumCredit("Various Artists", ArtistRole.Main), (await AlbumCreditsOf(files[0]))[0]);
         await AssertNoOrphans();
+        // And the folder image again, not the embedded art a split piece had
+        cover = await ArtworkColour(library, "BOOTLEGGERS-DELIGHT-VOL-5");
+        Assert.True(cover is { G: > 200, R: < 50, B: < 50 }, $"cover after regrouping: {cover}");
     }
 
     [Fact]

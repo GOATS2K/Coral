@@ -144,7 +144,6 @@ public class IndexerService : IIndexerService
         // Get or create album with bulk caching. Its type is set after the scan (AlbumTypes).
         var firstTrack = tracks.First();
         var album = await GetAlbumBulk(albumArtists, firstTrack);
-        await PickArtwork(album, tracks, folderIsAlbum: true);
 
         // Index each track
         List<IndexEvent> events = [];
@@ -155,6 +154,8 @@ public class IndexerService : IIndexerService
             events.Add(await IndexTrackBulk(artistsForTracks[trackToIndex], album, trackGenres, trackToIndex, library));
         }
 
+        // After the tracks: whether any moved in from another album decides if its artwork is picked again
+        await PickArtwork(album, tracks, folderIsAlbum: true);
         return events;
     }
 
@@ -199,7 +200,7 @@ public class IndexerService : IIndexerService
     /// Queues the album's artwork (see AlbumArtworkSource). A folder that is one album: its image (the user's choice),
     /// kept once the album has artwork; with no image there, its tracks' art. Anywhere else (Downloads, loose files):
     /// the first of these tracks with embedded art, never the folder's image. On a rescan a track's own art replaces
-    /// what the album had.
+    /// what the album had, and an album that gained tracks from another (regrouped, tags fixed) is picked again.
     /// </summary>
     private async Task PickArtwork(Album album, List<ATL.Track> tracksInAlbumOrder, bool folderIsAlbum)
     {
@@ -210,7 +211,7 @@ public class IndexerService : IIndexerService
         var folderImage = folderIsAlbum ? AlbumFolderImage(tracksInAlbumOrder[0].Path) : null;
         if (folderImage != null)
         {
-            if (await _context.Artworks.AnyAsync(a => a.AlbumId == album.Id))
+            if (!ReceivedTracks(album.Id) && await _context.Artworks.AnyAsync(a => a.AlbumId == album.Id))
             {
                 _albumsPickedThisScan.Add(album.Id);
                 return;
@@ -227,6 +228,8 @@ public class IndexerService : IIndexerService
         _albumsPickedThisScan.Add(album.Id);
         _albumsForArtworkProcessing[album.Id] = artworkPath;
     }
+
+    private bool ReceivedTracks(Guid albumId) => _albumMoves.Values.Any(targets => targets.ContainsKey(albumId));
 
     /// <summary>The image in a track's folder, else in its album folder (the parent of CD1, Disc 2).</summary>
     private static string? AlbumFolderImage(string trackPath)

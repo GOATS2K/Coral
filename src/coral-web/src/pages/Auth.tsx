@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { device, savedDeviceId, saveDeviceId, signedOutKey } from '../lib/device'
 import { api, APIError, get, unreachableMessage } from '../api/client'
-import { useLoad } from '../lib/hooks'
+import { folderStatus, useMusicFolders } from '../lib/folders'
 import { reachable } from '../state/net'
 import { proxyLine } from '../ui/States'
 
@@ -185,8 +185,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
 }
 
 function AddMusic({ onDone }: { onDone: () => void }) {
-  const [tick, setTick] = useState(0)
-  const folders = useLoad(() => get(api.GET('/api/music-folders')), [tick])
+  const { folders, watch } = useMusicFolders()
   const [path, setPath] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [down, setDown] = useState(false)
@@ -197,13 +196,13 @@ function AddMusic({ onDone }: { onDone: () => void }) {
       await get(api.POST('/api/music-folders', { body: { path: path.trim() } }))
       setPath('')
       setError(null)
-      setTick((t) => t + 1)
+      watch()
     } catch (err) {
       if (isUnreachable(err)) { setDown(true); return }
       setError(err instanceof Error ? err.message : String(err))
     }
   }
-  if (down || folders.error === unreachableMessage) return <Column wide><CantReach onBack={() => { setDown(false); setTick((t) => t + 1) }} /></Column>
+  if (down || folders.error === unreachableMessage) return <Column wide><CantReach onBack={() => { setDown(false); folders.reload() }} /></Column>
   return (
     <Column wide>
       <Steps step={2} />
@@ -213,7 +212,7 @@ function AddMusic({ onDone }: { onDone: () => void }) {
           <div key={f.id} className="auth-row folder">
             <span className="ico"><FolderIcon /></span>
             <span className="ell" style={{ flex: 1 }}>{f.path}</span>
-            <span className="num count">{f.scan ? 'Scanning' : `${f.trackCount.toLocaleString('en-GB')} tracks`}</span>
+            <span className="num count">{folderStatus(f)}</span>
           </div>
         ))}
         <label className="auth-row folder" style={{ paddingRight: 8 }}>

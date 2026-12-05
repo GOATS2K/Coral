@@ -107,6 +107,9 @@ struct AlbumView: View {
                                 Text(album.artistLine).font(.callout).foregroundStyle(accent.secondary).multilineTextAlignment(.leading)
                             }
                             .buttonStyle(.plain)
+                        } else if album.type == .compilation {
+                            // final45: "Various Artists" is plain text, not a link (VA isn't an artist).
+                            Text(album.artistLine).font(.callout).foregroundStyle(accent.secondary).multilineTextAlignment(.leading)
                         }
                         // R73: the genre most tracks share goes first, and truncates before the rest of the line.
                         HStack(spacing: 0) {
@@ -222,7 +225,8 @@ struct AlbumView: View {
         }
     }
 
-    private func mainArtist(_ a: Album) -> ArtistRef? { a.artists.first }
+    /// The album artist the header and Go to link to; none on a compilation (final45: "Various Artists" isn't an artist).
+    private func mainArtist(_ a: Album) -> ArtistRef? { a.type == .compilation ? nil : a.artists.first }
 
     /// R21: ask for the quality (R21DownloadQuality) unless New downloads is set to one.
     private func download(_ album: Album) {
@@ -873,7 +877,8 @@ struct TrackMenuItems: View {
                 Label { Text("Go to Album") } icon: { Image("menu-albums") }
             }
         }
-        let artists = track.artists.filter(\.isMain).isEmpty ? track.artists : track.artists.filter(\.isMain)
+        let credited = track.artists.filter { $0.name != variousArtists } // final45
+        let artists = credited.filter(\.isMain).isEmpty ? credited : credited.filter(\.isMain)
         if artists.count == 1, let a = artists.first {
             Button { go(a.id, a.name) } label: { Label("Go to Artist", systemImage: "person") }
         } else if artists.count > 1 {

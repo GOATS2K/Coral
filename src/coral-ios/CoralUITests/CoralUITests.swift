@@ -334,6 +334,31 @@ final class CoralUITests: XCTestCase {
         shot("final44r-guest")
     }
 
+    /// final45: on a compilation, "Various Artists" is plain text and the album menu has no Go to for it.
+    func testVariousArtistsNotALink() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+        app.terminate()
+        app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        tapButton("Search", timeout: 20)
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText("Summer Sampler")
+        let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "Summer Sampler", "Top result: Summer Sampler")).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 10), "no search result for the compilation")
+        hit.tap()
+        let line = app.staticTexts["Various Artists"].firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 10), "the compilation's artist line is missing")
+        XCTAssertFalse(app.buttons["Various Artists"].exists, "Various Artists is a button")
+        shot("final45-album")
+        app.buttons["More options"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Add to playlist"].firstMatch.waitForExistence(timeout: 5) || app.buttons.matching(NSPredicate(format: "label CONTAINS 'ownload'")).firstMatch.waitForExistence(timeout: 5), "the album menu didn't open")
+        XCTAssertFalse(app.buttons["Go to Various Artists"].exists, "the album menu goes to Various Artists")
+        shot("final45-menu")
+    }
+
     /// final43: shots of the dark glass surfaces outside the Wash (segment, Playlists, Settings' Done, Downloads, Queue).
     func testGuardianGlass() throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {

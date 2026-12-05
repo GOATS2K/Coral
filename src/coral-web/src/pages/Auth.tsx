@@ -1,7 +1,9 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { device, savedDeviceId, saveDeviceId, signedOutKey } from '../lib/device'
-import { api, APIError, get } from '../api/client'
+import { api, APIError, get, unreachableMessage } from '../api/client'
 import { useLoad } from '../lib/hooks'
+import { reachable } from '../state/net'
+import { proxyLine } from '../ui/States'
 
 /** Round W2: a centred column on the coral Wash with one glass field group and a 50px button. */
 function Column({ wide, children }: { wide?: boolean; children: ReactNode }) {
@@ -15,6 +17,40 @@ function Column({ wide, children }: { wide?: boolean; children: ReactNode }) {
       </main>
     </div>
   )
+}
+
+/** 502/503/504 or a network error: the API client's status 0. */
+const isUnreachable = (err: unknown) => err instanceof APIError && err.status === 0
+
+/**
+ * Round W10: the server isn't answering before sign-in. Replaces the form; Try again, and every 10 s on its own.
+ * Development builds add where the dev proxy points.
+ */
+function CantReach({ onBack }: { onBack: () => void }) {
+  const [trying, setTrying] = useState(false)
+  const attempt = async () => {
+    setTrying(true)
+    const ok = await reachable()
+    setTrying(false)
+    if (ok) onBack()
+  }
+  useEffect(() => {
+    const t = setInterval(() => void reachable().then((ok) => { if (ok) onBack() }), 10_000)
+    return () => clearInterval(t)
+  }, [onBack])
+  return (
+    <div className="auth-cant" role="alert">
+      <h2>Can’t reach Coral</h2>
+      <p>The server isn’t answering. It may be starting up or offline.</p>
+      <button className="auth-button" disabled={trying} onClick={() => void attempt()}>{trying ? 'Trying…' : 'Try again'}</button>
+      {import.meta.env.DEV && <div className="auth-dev"><b>Development build</b>{proxyLine}</div>}
+    </div>
+  )
+}
+
+/** The first status check found no server: the W10 state on its own until it answers. */
+export function CantReachPage({ onBack }: { onBack: () => void }) {
+  return <Column><CantReach onBack={onBack} /></Column>
 }
 
 const UserIcon = () => (
@@ -67,6 +103,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [wrong, setWrong] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [down, setDown] = useState(false)
   const ready = username.trim() !== '' && password !== '' && !busy
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -77,6 +114,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
       localStorage.removeItem(signedOutKey)
       onSignedIn()
     } catch (err) {
+      if (isUnreachable(err)) { setDown(true); return }
       const unauthorised = err instanceof APIError && err.status === 401
       setWrong(unauthorised)
       setError(unauthorised ? 'Username or password is incorrect' : err instanceof Error ? err.message : String(err))
@@ -84,6 +122,8 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
       setBusy(false)
     }
   }
+  // Back from W10: the username stays, the password is cleared.
+  if (down) return <Column><CantReach onBack={() => { setDown(false); setPassword('') }} /></Column>
   return (
     <Column>
       <form onSubmit={(e) => void submit(e)}>
@@ -113,6 +153,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [down, setDown] = useState(false)
   const register = async (e: FormEvent) => {
     e.preventDefault()
     setBusy(true)
@@ -121,12 +162,14 @@ export function Setup({ onDone }: { onDone: () => void }) {
       setStep(2)
       setError(null)
     } catch (err) {
+      if (isUnreachable(err)) { setDown(true); return }
       setError(err instanceof Error ? err.message : String(err))
     } finally {
       setBusy(false)
     }
   }
   if (step === 2) return <AddMusic onDone={onDone} />
+  if (down) return <Column wide><CantReach onBack={() => { setDown(false); setPassword('') }} /></Column>
   return (
     <Column wide>
       <Steps step={1} />
@@ -146,18 +189,21 @@ function AddMusic({ onDone }: { onDone: () => void }) {
   const folders = useLoad(() => get(api.GET('/api/music-folders')), [tick])
   const [path, setPath] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [down, setDown] = useState(false)
   const add = async (e: FormEvent) => {
     e.preventDefault()
     if (!path.trim()) return
     try {
-      await api.POST('/api/music-folders', { body: { path: path.trim() } })
+      await get(api.POST('/api/music-folders', { body: { path: path.trim() } }))
       setPath('')
       setError(null)
       setTick((t) => t + 1)
     } catch (err) {
+      if (isUnreachable(err)) { setDown(true); return }
       setError(err instanceof Error ? err.message : String(err))
     }
   }
+  if (down || folders.error === unreachableMessage) return <Column wide><CantReach onBack={() => { setDown(false); setTick((t) => t + 1) }} /></Column>
   return (
     <Column wide>
       <Steps step={2} />

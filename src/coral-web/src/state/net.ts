@@ -23,6 +23,15 @@ function schedule(ms: number) {
   timer = setTimeout(() => void ping(), ms)
 }
 
+/** Whether the server answers at all (Round W10's Try again and its 10 s retry before sign-in). */
+export async function reachable() {
+  try {
+    return !unreachable((await fetch('/api/Auth/status', { credentials: 'include' })).status)
+  } catch {
+    return false
+  }
+}
+
 /** Reconnects on its own: asks the server every 5 seconds while it's away. Try again asks now. */
 export async function ping() {
   try {

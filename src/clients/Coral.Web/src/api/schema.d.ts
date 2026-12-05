@@ -100,6 +100,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/artists/name-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ArtistNameSuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/artists/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DuplicateArtists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/artists/co-credits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ArtistCoCredits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/artists/duplicates/keep-apart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["KeepArtistsApart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/artists/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MergeArtists"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/artists/no-split": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["NeverSplitArtist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/artists/merges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ArtistMerges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/artists/merges/{mergeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["UnmergeArtists"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/artists/no-split/{ruleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["SplitArtistAgain"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/artists": {
         parameters: {
             query?: never;
@@ -1342,6 +1486,14 @@ export interface components {
         ApiError: {
             error: string;
         };
+        ArtistCoCreditDto: {
+            id: string;
+            name: string;
+            /** Format: int32 */
+            sharedTrackCount: number;
+            artistIds: string[];
+            otherSpelling?: components["schemas"]["ArtistListItemDto"];
+        };
         ArtistDto: {
             /** Format: uuid */
             id: string;
@@ -1370,10 +1522,35 @@ export interface components {
             resultCount: number;
             data: components["schemas"]["ArtistListItemDto"][];
         };
+        ArtistNameRuleDto: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["ArtistNameRuleKind"];
+            /** Format: uuid */
+            artistId: string;
+            name: string;
+            mergedNames: string[];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @enum {string} */
+        ArtistNameRuleKind: "Merge" | "NoSplit";
+        ArtistNameSuggestionsDto: {
+            /** Format: int32 */
+            count: number;
+            spellings: components["schemas"]["ArtistSpellingGroupDto"][];
+            creditedTogether: components["schemas"]["ArtistCoCreditDto"][];
+        };
         /** @enum {string} */
         ArtistRole: "Main" | "Guest" | "Remixer";
         /** @enum {string} */
         ArtistSort: "Default" | "Name" | "Releases";
+        ArtistSpellingGroupDto: {
+            id: string;
+            artists: components["schemas"]["ArtistListItemDto"][];
+            /** Format: int32 */
+            releaseCount: number;
+        };
         ArtistWithRoleDto: {
             /** Format: uuid */
             id: string;
@@ -1530,6 +1707,9 @@ export interface components {
             /** Format: int32 */
             sessionExpirationDays: number;
         };
+        KeepApartRequest: {
+            id: string;
+        };
         LastFmConfigRequest: {
             apiKey: string;
             sharedSecret: string;
@@ -1566,6 +1746,16 @@ export interface components {
             user: components["schemas"]["UserDto"];
             refreshToken?: string | null;
         };
+        MergeArtistsRequest: {
+            /** Format: uuid */
+            keepId: string;
+            mergeIds: string[];
+        };
+        MergeArtistsResultDto: {
+            /** Format: uuid */
+            mergeId: string;
+            artist: components["schemas"]["ArtistListItemDto"];
+        };
         MusicFolderDto: {
             /** Format: uuid */
             id: string;
@@ -1595,6 +1785,15 @@ export interface components {
             libraryPath: string;
             /** Format: date-time */
             lastScan: string;
+        };
+        NeverSplitRequest: {
+            name: string;
+            mergeIds?: string[] | null;
+        };
+        NeverSplitResultDto: {
+            /** Format: uuid */
+            ruleId: string;
+            artist: components["schemas"]["ArtistListItemDto"];
         };
         /** @enum {string} */
         OperatingSystem: "Windows" | "MacOS" | "Linux" | "Android" | "iOS";
@@ -1835,6 +2034,8 @@ export interface components {
             /** Format: int32 */
             tracksDeleted: number;
             /** Format: int32 */
+            tracksSkipped: number;
+            /** Format: int32 */
             embeddingsCompleted: number;
             /** Format: date-time */
             startedAt: string;
@@ -1986,6 +2187,10 @@ export interface components {
             transcoded: boolean;
             /** Format: uuid */
             transcodeId?: string | null;
+        };
+        StringApiError: {
+            error: string;
+            data?: string | null;
         };
         SyncJobDto: {
             /** Format: uuid */
@@ -2253,12 +2458,266 @@ export interface operations {
             };
         };
     };
+    ArtistNameSuggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistNameSuggestionsDto"];
+                };
+            };
+        };
+    };
+    DuplicateArtists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistSpellingGroupDto"][];
+                };
+            };
+        };
+    };
+    ArtistCoCredits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistCoCreditDto"][];
+                };
+            };
+        };
+    };
+    KeepArtistsApart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeepApartRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    MergeArtists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeArtistsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeArtistsResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    NeverSplitArtist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NeverSplitRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NeverSplitResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StringApiError"];
+                };
+            };
+        };
+    };
+    ArtistMerges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistNameRuleDto"][];
+                };
+            };
+        };
+    };
+    UnmergeArtists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mergeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    SplitArtistAgain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     Artists: {
         parameters: {
             query?: {
                 limit?: number;
                 offset?: number;
                 sort?: components["schemas"]["ArtistSort"];
+                search?: string;
             };
             header?: never;
             path?: never;
@@ -3096,6 +3555,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     RemoveFavoriteTrack: {
@@ -3140,6 +3608,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     FavoriteAlbums: {
@@ -3179,6 +3656,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };
@@ -3239,6 +3725,24 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };
@@ -4575,6 +5079,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     GetFile: {
@@ -4630,6 +5143,15 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

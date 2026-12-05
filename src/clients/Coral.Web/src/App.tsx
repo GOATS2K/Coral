@@ -14,13 +14,14 @@ import { Albums, Artists, Discography, Favourites, Playlist, Recent, Tracks } fr
 import { Playlists } from './pages/Playlists'
 import { Queue } from './pages/Queue'
 import { Search } from './pages/Search'
-import { Account, Appearance, MusicFolders, Sessions, Settings, SoundAnalysis } from './pages/Settings'
+import { Account, Appearance, ArtistNames, MusicFolders, Sessions, Settings, SoundAnalysis } from './pages/Settings'
 import { currentAtom, isLightAtom, nowPlayingOpenAtom, playlistsAtom, systemDarkAtom, userAtom } from './state/atoms'
 import { NowPlayingPanel } from './ui/NowPlaying'
 import { PlayerBar } from './ui/Player'
 import { MenuHost } from './ui/MenuHost'
 import { ToastHost } from './ui/Toast'
 import { PlaylistDialogs } from './ui/PlaylistDialogs'
+import { ArtistMergeDialogs } from './ui/ArtistMerge'
 import { setNavigator } from './lib/nav'
 import { usePlayingStyle } from './lib/hooks'
 import { NarrowChrome, Page, Rail, Sidebar } from './ui/Shell'
@@ -81,6 +82,7 @@ function Shell() {
             <Route path="/settings/sessions" element={<Sessions />} />
             <Route path="/settings/folders" element={<MusicFolders />} />
             <Route path="/settings/sound-analysis" element={<SoundAnalysis />} />
+            <Route path="/settings/artist-names" element={<ArtistNames />} />
             <Route path="/now-playing" element={<NowPlayingPage />} />
             <Route path="*" element={<Pending title="Not found" />} />
           </Routes>
@@ -92,6 +94,7 @@ function Shell() {
       <ToastHost />
       <MenuHost />
       <PlaylistDialogs />
+      <ArtistMergeDialogs />
     </div>
   )
 }

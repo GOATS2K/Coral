@@ -149,7 +149,7 @@ final class RemoteControl {
             let data = try await hub.invoke("Register", true, false)
             let snapshot = try PlaybackHub.decoder.decode(HubSnapshot.self, from: data)
             connected = true
-            app?.reachable()
+            app?.hubConnected = true
             devices = snapshot.devices
             revision = -1
             let s = snapshot.state
@@ -165,6 +165,7 @@ final class RemoteControl {
 
     private func disconnected() {
         connected = false
+        app?.hubConnected = false
         connecting = nil
         // Can't reach the player any more: stop sending into the void and show it paused here.
         if player.isRemote {

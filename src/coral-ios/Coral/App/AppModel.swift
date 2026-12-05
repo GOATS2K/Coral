@@ -85,16 +85,13 @@ final class AppModel {
         #if DEBUG
         if CommandLine.arguments.contains("-uitest-offline") { offline = true; return }
         #endif
-        guard let base = api?.base else { return }
-        // The API's own 15 s: over Tailscale right after a handshake, or on mobile data, 5 s was too short and the
-        // app showed offline while requests still worked.
-        var r = URLRequest(url: base, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-        r.httpMethod = "HEAD"
+        guard let api else { return }
+        // Real traffic wins: while the playback hub is connected the server is reachable, whatever a side request says.
+        if hubConnected { return reachable() }
+        // The API's own client (session, 15 s timeout) on an /api path: a HEAD to the server root on its own session
+        // failed on the user's setup while the API and the hub worked.
         let started = Date()
-        do {
-            _ = try await URLSession.shared.data(for: r)
-            reachable()
-        } catch {
+        if let error = await api.probe() {
             let code = (error as? URLError)?.code
             let elapsed = String(format: "%.1f", Date().timeIntervalSince(started))
             console("server probe failed after \(elapsed) s: \(code.map { "URLError \($0.rawValue)" } ?? "\(error)")")
@@ -108,7 +105,15 @@ final class AppModel {
                 if !offline { PlayLog.add("offline: server probe failed twice, last URLError \(code.rawValue) after \(elapsed) s") }
                 offline = true
             }
+        } else {
+            reachable()
         }
+    }
+
+    /// The playback hub's WebSocket is up (set by RemoteControl). While it is, the app isn't offline.
+    var hubConnected = false {
+        // Dropped: check now rather than at the next 30 s probe.
+        didSet { if hubConnected { reachable() } else if oldValue { Task { await checkServer() } } }
     }
 
     /// Any successful request (or the playback hub connecting) shows the server is there.

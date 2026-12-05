@@ -82,6 +82,12 @@ final class CoralAPI: Sendable {
         return try await run(client) { try await $0.login(body: .json(body)).ok.body.json }
     }
 
+    /// For the offline check: asks /api/status with this client's own session and timeout (a real API path, not
+    /// the server root). nil when the server answered at all; the cause otherwise.
+    func probe() async -> (any Error)? {
+        do { _ = try await client.getStatus(); return nil } catch { return (error as? ClientError)?.underlyingError ?? error }
+    }
+
     /// Calls the generated client, e.g. `try await api.run { try await $0.allAlbums().ok.body.json }`.
     /// Every failure comes out as an `APIError`; a 401 has already signed the app out.
     func run<T>(_ call: (Client) async throws -> T) async throws -> T {

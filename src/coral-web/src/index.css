@@ -782,3 +782,5 @@ div.art-tile { container-type: inline-size; }
 @container (max-width: 27.99px) { .no-cover-note { display: none; } }
 .hero > .art.art-tile { box-shadow: 0 16px 40px rgba(0, 0, 0, .35), inset 0 0 0 1px var(--art-edge), inset 0 1px 0 var(--art-edge); }
 .mosaic .q.art-tile { border-radius: 0; }
+/* The tile draws its own edge; the covers' hairline outline would double it. :not(#_) outranks each place's outline rule. */
+.art-tile:not(#_) { outline: none; }

@@ -1,3 +1,4 @@
+import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr'
 import { useEffect, useState } from 'react'
 import { api, get, type Schemas } from '../api/client'
 import { useLoad } from './hooks'
@@ -28,6 +29,21 @@ export function useMusicFolders() {
     const t = setInterval(reload, 2000)
     return () => clearInterval(t)
   }, [busy, reload])
+
+  // Scans from anywhere (another client, the API, the file watcher) come in over /hubs/library (Overseer finding:
+  // the count stayed put through scans this page didn't start). Progress reloads at most once a second.
+  useEffect(() => {
+    let last = 0
+    const conn = new HubConnectionBuilder().withUrl('/hubs/library').withAutomaticReconnect().configureLogging(LogLevel.Warning).build()
+    conn.on('LibraryScanProgress', () => {
+      if (Date.now() - last < 1000) return
+      last = Date.now()
+      reload()
+    })
+    conn.on('LibraryScanComplete', () => reload())
+    conn.start().catch((e) => console.warn('[folders] library hub', e))
+    return () => { void conn.stop() }
+  }, [reload])
 
   const watch = (ms = 6000) => {
     reload()

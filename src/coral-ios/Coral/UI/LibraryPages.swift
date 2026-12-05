@@ -612,8 +612,9 @@ struct ReleaseGroup {
 
 // MARK: Discography
 
-/// R33Discography: a list by default; Albums, EPs and Singles sections, newest first. Picking a chip collapses
-/// the chips to ✕ and that chip, and shows its one section.
+/// R87Discography (final41): every type by default, in sections (Albums, EPs, Singles, Featured in, Remixer in,
+/// Appears in), newest first. Chips only filter: picking one collapses the row to ✕ and that chip. A chip shows
+/// only for a group with releases; with a single group there are no chips.
 struct DiscographyView: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
@@ -638,13 +639,14 @@ struct DiscographyView: View {
         let offline = app.offline
         let own = detail.map { ReleaseGroup.own($0.releases) } ?? ReleaseGroup.own(app.artists.first { $0.id == id }?.albums ?? [])
         let groups = own + (detail.map { ReleaseGroup.others($0) } ?? [])
-        let shown = (filter == "All" ? own : groups.filter { $0.title == filter })
+        let shown = (filter == "All" ? groups : groups.filter { $0.title == filter })
             .map { g in ReleaseGroup(title: g.title, albums: oldestFirst ? g.albums.reversed() : g.albums) }
         let isOwn = Set(own.flatMap(\.albums).map(\.id))
-        let subtitle: (Album) -> String = { a in
-            // The artist's own releases: kind · year (R33DiscographyGrid, R17DiscographyList: "Album · 2019").
-            // Others' releases keep "Artist · Year" (bug 1).
-            isOwn.contains(a.id) ? ReleaseGroup.kindYear(a) : [a.artistLine, yearText(a)].filter { !$0.isEmpty }.joined(separator: " · ")
+        // R87: own releases "EP · 2022"; Featured in and Remixer in "Main Artist · 2023"; Appears in "Compilation · 2022".
+        let subtitle: (String, Album) -> String = { group, a in
+            if isOwn.contains(a.id) { return ReleaseGroup.kindYear(a) }
+            let lead = group == "Appears in" ? "Compilation" : a.artistLine
+            return [lead, yearText(a)].filter { !$0.isEmpty }.joined(separator: " · ")
         }
         GeometryReader { geo in
             ZStack(alignment: .top) {
@@ -656,7 +658,8 @@ struct DiscographyView: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 if filter == "All" {
-                                    ForEach(groups, id: \.title) { g in chip(g.title) }
+                                    // R87: no chips when there's only one group, so a filter is never empty or pointless.
+                                    if groups.count > 1 { ForEach(groups, id: \.title) { g in chip(g.title) } }
                                 } else {
                                     clearChip
                                     chip(filter)
@@ -671,11 +674,11 @@ struct DiscographyView: View {
                                 PageSectionHeader(title: g.title)
                                 if layout == "grid" {
                                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 20) {
-                                        ForEach(g.albums) { a in AlbumCard(album: a, subtitle: subtitle(a), tinted: true) }
+                                        ForEach(g.albums) { a in AlbumCard(album: a, subtitle: subtitle(g.title, a), tinted: true) }
                                     }
                                 } else {
                                     LazyVStack(spacing: 0) {
-                                        ForEach(g.albums) { a in ReleaseRow(album: a, subtitle: subtitle(a), art: 72) }
+                                        ForEach(g.albums) { a in ReleaseRow(album: a, subtitle: subtitle(g.title, a), art: 72) }
                                     }
                                 }
                             }

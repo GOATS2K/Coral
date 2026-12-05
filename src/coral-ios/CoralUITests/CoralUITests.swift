@@ -264,6 +264,41 @@ final class CoralUITests: XCTestCase {
         shot("album-hero")
     }
 
+    /// R87Discography: every type by default in sections; a chip filters to one, ✕ returns to all.
+    func testDiscographyAllTypes() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+        let artist = env["CORAL_TEST_ARTIST"] ?? "Coral Test Artist"
+        app.terminate()
+        app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        tapButton("Search", timeout: 20)
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(artist)
+        let hit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", artist)).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 10))
+        hit.tap()
+        XCTAssertTrue(app.buttons["More options"].firstMatch.waitForExistence(timeout: 10))
+        app.buttons["More options"].firstMatch.tap()
+        tapButton("Discography", timeout: 5)
+        let sections = ["EPs", "Singles", "Featured in", "Remixer in", "Appears in"]
+        XCTAssertTrue(app.staticTexts["Featured in"].waitForExistence(timeout: 10), "others aren't shown by default")
+        shot("r87-all")
+        for title in sections { XCTAssertTrue(app.buttons[title].exists, "no \(title) chip") }
+        XCTAssertFalse(app.buttons["All"].exists, "there's no All chip")
+        app.swipeUp()
+        shot("r87-scrolled")
+        app.swipeDown()
+        app.buttons["Featured in"].tap()
+        XCTAssertTrue(app.buttons["Show all releases"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Singles"].exists, "the filter left other sections")
+        shot("r87-featured")
+        app.buttons["Show all releases"].tap()
+        XCTAssertTrue(app.buttons["Singles"].waitForExistence(timeout: 5))
+    }
+
     /// R86NowPlayingMenu: Now playing's ··· has Add to playlist, which opens the sheet for the playing track.
     func testNowPlayingAddToPlaylist() throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {

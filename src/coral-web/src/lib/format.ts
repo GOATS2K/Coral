@@ -6,10 +6,14 @@ export function duration(seconds: number) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`
 }
 
-/** "39 min", "1 h 12 min" */
+/** "24 sec", "39 min", "1 h 15 min", "2 h": rounded down, never "0 min" (README daaac21, iOS final46). */
 export function totalLength(seconds: number) {
-  const m = Math.round(seconds / 60)
-  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`
+  const s = Math.max(0, Math.floor(seconds))
+  if (s < 60) return `${s} sec`
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  if (!h) return `${m} min`
+  return m ? `${h} h ${m} min` : `${h} h`
 }
 
 export function plural(n: number, one: string, many = `${one}s`) {

@@ -14,9 +14,12 @@ public class FfmpegForMacOS : FfmpegEncoder
         ["-c:a", "aac_at", "-b:a", $"{CommonEncoderMethods.RequireBitrate(request)}k"];
 }
 
-/// <summary>AAC through FFmpeg's own encoder, on Linux where neither AudioToolbox nor qaac exists.</summary>
-[EncoderFrontend(nameof(FfmpegForLinux), OutputFormat.AAC, Platform.Linux)]
-public class FfmpegForLinux : FfmpegEncoder
+/// <summary>
+/// AAC through FFmpeg's own encoder: on Linux, where neither AudioToolbox nor qaac exists, and on Windows when qaac
+/// isn't installed.
+/// </summary>
+[EncoderFrontend(nameof(FfmpegAac), OutputFormat.AAC, Platform.Linux, Platform.Windows, Fallback = true)]
+public class FfmpegAac : FfmpegEncoder
 {
     public override string FileExtension(TranscodingJobRequest request) => "m4a";
 

@@ -143,9 +143,26 @@ public class TranscoderServiceTests : IDisposable
         factory.GetEncoder(OutputFormat.MP3).Returns((IEncoder?)null);
         var service = CreateService(factory);
 
-        await Assert.ThrowsAsync<ArgumentException>(() => service.StartJob(
+        var ex = await Assert.ThrowsAsync<EncoderUnavailableException>(() => service.StartJob(
             new TranscodingJobRequest(TrackFor(_flacSource), "flac", OutputFormat.MP3, TranscodeOutput.File, Bitrate: 320),
             TranscodePriority.Playback));
+        Assert.Equal(OutputFormat.MP3, ex.Format);
+    }
+
+    [Fact]
+    public async Task StartJob_EncoderNotInstalled_SaysWhichProgramIsMissing()
+    {
+        var encoder = Substitute.For<IEncoder>();
+        encoder.ExecutableName.Returns("qaac");
+        encoder.EnsureEncoderExists().Returns(false);
+        var factory = Substitute.For<IEncoderFactory>();
+        factory.GetEncoder(OutputFormat.AAC).Returns(encoder);
+        var service = CreateService(factory);
+
+        var ex = await Assert.ThrowsAsync<EncoderUnavailableException>(() => service.StartJob(
+            new TranscodingJobRequest(TrackFor(_flacSource), "flac", OutputFormat.AAC, TranscodeOutput.File, Bitrate: 256),
+            TranscodePriority.Playback));
+        Assert.Contains("qaac isn't installed", ex.Message);
     }
 
     [SkippableFact]

@@ -1,3 +1,4 @@
+using Coral.Encoders;
 using Coral.Configuration;
 using Coral.Database.Models;
 using Coral.Dto;
@@ -61,6 +62,7 @@ public class StreamController : ControllerBase
     [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ApiError>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<StreamDto>> GetStream(
         Guid trackId,
         [FromQuery] string? delivery,
@@ -83,6 +85,10 @@ public class StreamController : ControllerBase
         {
             return await _deliveryService.CreateStream(planned.Track!, planned.Plan!, parsed.Options, LinkContext());
         }
+        catch (EncoderUnavailableException ex)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new ApiError(ex.Message));
+        }
         catch (Exception ex) when (ex is ApplicationException or ArgumentException)
         {
             _logger.LogError(ex, "Couldn't start the stream for track {TrackId}", trackId);
@@ -103,6 +109,7 @@ public class StreamController : ControllerBase
     [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ApiError>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult> GetFile(
         Guid trackId,
         [FromQuery] string? codecs,
@@ -139,6 +146,10 @@ public class StreamController : ControllerBase
         try
         {
             file = await _deliveryService.GetFile(planned.Track!, planned.Plan!);
+        }
+        catch (EncoderUnavailableException ex)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new ApiError(ex.Message));
         }
         catch (Exception ex) when (ex is ApplicationException or ArgumentException)
         {

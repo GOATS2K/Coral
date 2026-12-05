@@ -130,6 +130,8 @@ export function coverVars(c: CoverColors, light: boolean): Record<string, string
     // iOS R77: the playing row's title and bars start at 36% and drop 0.25% until luminance is at most 0.11.
     let p = 0.36
     while (p > 0.1 && luminance(h, 0.35, p) > 0.11) p -= 0.0025
+    // Refactoring UI rules (aaed133): secondary text in the cover's hue, the lightest that keeps 4.6:1 on the wash top.
+    const secondary = hsl(h, 0.25, lightnessAtMost(h, 0.25, (top + 0.05) / 4.6 - 0.05))
     return {
       '--playing': hsl(h, 0.35, p),
       '--accent': accent,
@@ -138,7 +140,7 @@ export function coverVars(c: CoverColors, light: boolean): Record<string, string
       // On .82 glass over cover art: the dark scheme's accent text in both themes (README f6ca339).
       '--accent-text-art': hsl(h, 0.85, 0.85),
       '--accent-glow': `hsl(${h} 60% 50% / .18)`,
-      '--wash-secondary': '#4F5A67',
+      '--wash-secondary': secondary,
       '--wash-0': hsl(h, 0.32, 0.84),
       '--wash-1': hsl(h, 0.22, 0.88),
       '--wash-2': hsl(h, 0.22, 0.88),
@@ -157,7 +159,9 @@ export function coverVars(c: CoverColors, light: boolean): Record<string, string
     '--accent-text-art': hsl(h, 0.85, 0.85),
     '--playing': hsl(h, 0.85, 0.85),
     '--accent-glow': `hsl(${h} 60% 50% / .3)`,
-    '--wash-secondary': hsl(h, 0.16, 0.82),
+    // The darkest that keeps 4.6:1 on the wash's top band (luminance up to .075, its cap below): the header's details
+    // sit there, and the spec's middle band (.055) measured 4.2:1 on the pixels.
+    '--wash-secondary': hsl(h, 0.22, lightnessAtLeast(h, 0.22, 4.6 * 0.125 - 0.05)),
     '--wash-0': wash[0],
     '--wash-1': wash[1],
     '--wash-2': wash[2],

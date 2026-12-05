@@ -554,7 +554,7 @@ Album and playlist headers, and anywhere else a total length shows. The Overseer
 - An empty playlist leaves the length out: "Playlist · 0 tracks".
 - Track-row durations (3:41) don't change.
 
-## Round W18: disc headers on multi-disc albums (2026-12-05, web and desktop; matches iOS AlbumView; boards `WebAlbumDiscs`, `WebAlbumDiscsLight`, `WebAlbumDiscsNarrow`; awaiting the user's approval)
+## Round W18: disc headers on multi-disc albums (2026-12-05, web and desktop; matches iOS AlbumView; user, via the Overseer: "Disc headers are approved."; boards `WebAlbumDiscs`, `WebAlbumDiscsLight`, `WebAlbumDiscsNarrow`)
 The VM's QA run found a two-disc album listing tracks 1…14, 1…15 with nothing between the discs.
 - **When:** only when the album's tracks have more than one distinct `discNumber`. A one-disc album has no header (as now).
 - **Text:** "Disc 1", "Disc 2". The API has no disc titles, so there are none.

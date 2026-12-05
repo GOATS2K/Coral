@@ -9,13 +9,17 @@ type D = Pick<PlaybackDevice, 'name' | 'kind'> | undefined
 const icon = (d: D) => <DeviceGlyph kind={d?.kind ?? 'Desktop'} size={20} />
 const nameOf = (d: D) => d?.name ?? 'the other device'
 
-/** A failed transfer (README 6826c86). stayedOn: the third device the music stayed on, or none for this browser. */
-export function failureToast(d: D, reason: TransferFailure, stayedOn?: D | null) {
+/**
+ * A failed transfer (README 6826c86). stayedOn: the third device the music stayed on, null for this browser,
+ * or 'nothing' when nothing is loaded anywhere: then the title only (01ad32f).
+ */
+export function failureToast(d: D, reason: TransferFailure, stayedOn?: D | null | 'nothing') {
   // Click-in-the-tab is for browser targets only; the browser that refused names itself.
   if (reason === 'NeedsUserGesture' && (!d || d.kind === 'Web')) {
     return showToast({ icon: icon(d), text: `Couldn’t play on ${d?.name ?? thisBrowser.name}`, detail: 'Click in the Coral tab there, then try again.' })
   }
   if (reason === 'Timeout') return showToast({ icon: icon(d), text: `Couldn’t play on ${nameOf(d)}`, detail: 'It didn’t respond. Check that Coral is open there.' })
+  if (stayedOn === 'nothing') return showToast({ icon: icon(d), text: `Couldn’t play on ${nameOf(d)}` })
   showToast({ icon: icon(d), text: `Couldn’t play on ${nameOf(d)}`, detail: `The music stayed on ${stayedOn ? stayedOn.name : 'this browser'}.` })
 }
 

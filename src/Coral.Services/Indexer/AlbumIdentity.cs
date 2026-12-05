@@ -5,13 +5,13 @@ namespace Coral.Services.Indexer;
 
 /// <summary>
 /// What makes tracks one album: its name (with year and totals, as before) plus a group key, so two artists'
-/// "Greatest Hits" or two untagged files in Downloads stay apart. The key, in order of preference:
+/// "Greatest Hits" stay apart. The key, in order of preference:
 /// <list type="bullet">
 /// <item>the album artist tag ("aa:"), which is also who the album is by;</item>
 /// <item>a compilation without one: "Various Artists";</item>
-/// <item>an album tag but no album artist: the album's folder ("dir:"), so a folder's album stays whole even when its
-/// tracks are by different artists (disc folders like "CD1" count as their parent);</item>
-/// <item>no album tag either (a loose file, named after its folder): its own artist tag ("artist:").</item>
+/// <item>else the album's folder ("dir:"), so a folder's album stays whole even when its tracks are by different
+/// artists, tagged with an album name or not (named after the folder then: a folder of untagged bootlegs is one
+/// album). Disc folders like "CD1" count as their parent.</item>
 /// </list>
 /// </summary>
 public static partial class AlbumIdentity
@@ -45,20 +45,14 @@ public static partial class AlbumIdentity
     {
         if (AlbumArtistName(track) is { } albumArtist)
             return "aa:" + Normalize(albumArtist);
-        if (!string.IsNullOrWhiteSpace(track.Album))
-            return "dir:" + Normalize(AlbumDirectory(track.Path));
-        return "artist:" + Normalize(track.Artist);
+        return "dir:" + Normalize(AlbumDirectory(track.Path));
     }
 
     /// <summary>The same key for an album already in the database, from what it stored (see AlbumGroupingUpgrade).</summary>
-    public static string GroupKey(string? albumArtistTag, string albumName, string? firstTrackPath, string? firstTrackArtistTag)
+    public static string GroupKey(string? albumArtistTag, string? firstTrackPath)
     {
         if (!string.IsNullOrWhiteSpace(albumArtistTag))
             return "aa:" + Normalize(IsVariousArtists(albumArtistTag) ? VariousArtists : albumArtistTag.Trim());
-        var directory = firstTrackPath == null ? null : Path.GetDirectoryName(firstTrackPath);
-        // Named after its folder: most likely a loose file without an album tag
-        if (directory != null && string.Equals(Path.GetFileName(directory), albumName, StringComparison.Ordinal))
-            return "artist:" + Normalize(firstTrackArtistTag);
         return "dir:" + Normalize(firstTrackPath == null ? "" : AlbumDirectory(firstTrackPath));
     }
 

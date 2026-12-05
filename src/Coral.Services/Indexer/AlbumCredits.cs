@@ -9,7 +9,8 @@ namespace Coral.Services.Indexer;
 /// Sets each album's credits from its tags and all of its tracks:
 /// <list type="bullet">
 /// <item>Main: who the album is by. Its album artist tag ("Various Artists" for a compilation without one); with no
-/// album artist tag, its tracks' main artists.</item>
+/// album artist tag, its tracks' main artists, or "Various Artists" when there are more than
+/// <see cref="MaxMainArtists"/> of them (a folder of untagged bootlegs, say).</item>
 /// <item>Guest: everyone else credited on its tracks, main or featured, so a "feat." guest or a compilation's track
 /// artists are not album artists. Artist pages list a compilation under "Appears on" for each of them.</item>
 /// <item>Remixer: its tracks' remixers.</item>
@@ -20,6 +21,9 @@ namespace Coral.Services.Indexer;
 public static class AlbumCredits
 {
     private record Credit(Guid ArtistId, ArtistRole Role);
+
+    /// <summary>More main artists than this, and no album artist tag: the album is by Various Artists.</summary>
+    public const int MaxMainArtists = 4;
 
     /// <summary>Updates every album whose credits are out of date. Returns how many changed.</summary>
     public static async Task<int> Refresh(CoralDbContext context, CancellationToken cancellationToken = default)
@@ -72,7 +76,9 @@ public static class AlbumCredits
             }
             else
             {
-                main.AddRange(tracks.Where(c => c.Role == ArtistRole.Main).Select(c => c.ArtistId));
+                main.AddRange(tracks.Where(c => c.Role == ArtistRole.Main).Select(c => c.ArtistId).Distinct());
+                if (main.Count > MaxMainArtists)
+                    main = [ArtistId(context, artistsByName, AlbumIdentity.VariousArtists)];
             }
             main = main.Distinct().ToList();
 

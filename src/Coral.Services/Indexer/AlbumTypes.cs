@@ -8,7 +8,8 @@ namespace Coral.Services.Indexer;
 /// <summary>
 /// Sets each album's type (single, EP, mini album, album, compilation) from what the database holds for it: its
 /// track count and its main artists (see <see cref="AlbumCredits"/>, run first). A compilation by its tags is one;
-/// so is an album with more than 4 main artists (no album artist tag, many track artists).
+/// so is an album by Various Artists (AlbumCredits makes an album without an album artist tag and with more than 4
+/// track artists one), or with more than 4 main artists.
 ///
 /// Run after every scan rather than while indexing a folder: an album's tracks can come from several folders, or be
 /// indexed one by one when a folder's album tags differ (those albums used to get no type at all).
@@ -28,7 +29,8 @@ public static class AlbumTypes
                 a.Id,
                 a.Type,
                 TrackCount = a.Tracks.Count,
-                a.IsCompilation,
+                IsCompilation = a.IsCompilation || a.ArtistLinks.Any(l =>
+                    l.ArtistWithRole.Role == ArtistRole.Main && l.ArtistWithRole.Artist.Name == AlbumIdentity.VariousArtists),
                 MainArtistCount = a.ArtistLinks.Count(l => l.ArtistWithRole.Role == ArtistRole.Main),
             })
             .Where(a => a.TrackCount > 0)

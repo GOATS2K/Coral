@@ -53,7 +53,7 @@ function MergeDialog({ artists, onClose }: { artists: ArtistListItem[]; onClose:
           <label key={a.id} className={`dlg-choice${a.id === kept.id ? ' on' : ''}`}>
             <input type="radio" name="keep" checked={a.id === kept.id} onChange={() => setKeep(a.id)} />
             <span className="ell">{a.name}</span>
-            <span className="count num">{plural(a.releaseCount, 'release')}</span>
+            <span className="rel num">{plural(a.releaseCount, 'release')}</span>
           </label>
         ))}
       </div>
@@ -108,7 +108,7 @@ function PickDialog({ artist, onClose }: { artist: { id: string; name: string };
               onClick={() => setPicked(a)}>
               <span className="person" aria-hidden="true"><I.Person size={14} /></span>
               <span className="ell">{a.name}</span>
-              <span className="count num">{plural(a.releaseCount, 'release')}</span>
+              <span className="rel num">{plural(a.releaseCount, 'release')}</span>
             </button>
           ))}
         </div>

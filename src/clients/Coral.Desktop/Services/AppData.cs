@@ -14,6 +14,42 @@ public static class AppData
 
     public static string Root => RootFor(Override);
 
+    /// <summary>
+    /// The HTTP cache: the platform's cache folder (~/Library/Caches on macOS, $XDG_CACHE_HOME or ~/.cache on Linux,
+    /// local app data on Windows), or "cache" in the CORAL_DESKTOP_DATA folder.
+    /// </summary>
+    public static string Cache => CacheFor(Override, OperatingSystem.IsMacOS(), OperatingSystem.IsLinux(), Environment.GetEnvironmentVariable("XDG_CACHE_HOME"));
+
+    /// <summary>
+    /// Moves a cache from where earlier versions kept it (Root/cache) to <see cref="Cache"/>, once, so offline browsing
+    /// keeps what it had. A failed move leaves both alone; the cache refills online.
+    /// </summary>
+    public static void MoveOldCache() => MoveOldCache(Path.Combine(Root, "cache"), Cache);
+
+    internal static void MoveOldCache(string old, string cache)
+    {
+        if (old == cache || !Directory.Exists(old) || Directory.Exists(cache)) return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
+            Directory.Move(old, cache);
+            Console.Error.WriteLine($"[Coral] moved the cache to {cache}");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"[Coral] couldn't move the cache to {cache}: {e.Message}");
+        }
+    }
+
+    internal static string CacheFor(string? over, bool mac, bool linux, string? xdg)
+    {
+        if (over is not null) return Path.Combine(over, "cache");
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (mac) return Path.Combine(home, "Library", "Caches", "Coral Desktop");
+        if (linux) return Path.Combine(xdg is { Length: > 0 } x && Path.IsPathRooted(x) ? x : Path.Combine(home, ".cache"), "Coral Desktop");
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Coral Desktop", "cache");
+    }
+
     /// <summary>The single-instance name: its own per data folder when overridden.</summary>
     public static string InstanceName => InstanceNameFor(Override);
 

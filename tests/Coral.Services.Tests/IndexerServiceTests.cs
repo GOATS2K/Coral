@@ -1189,6 +1189,54 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         Assert.True(epsilon is { G: > 200, R: < 50, B: < 50 }, $"Epsilon: {epsilon}");
     }
 
+    private static async Task SetLabel(string file, string label)
+    {
+        var track = new ATL.Track(file);
+        track.AdditionalFields["LABEL"] = label;
+        await track.SaveAsync();
+    }
+
+    [Fact]
+    public async Task ScanLibrary_TracksWithALabel_MoveToNewAlbums_WithoutATrackingConflict()
+    {
+        // Saturn, ab00579: moving tracks whose albums share a record label threw "another instance of RecordLabel
+        // is already being tracked", which stopped the regrouping scan
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var downloads = Path.Combine(testFolder, "Downloads");
+        var files = new List<string>();
+        for (var i = 0; i < 4; i++)
+        {
+            var file = CopyTestFile(downloads, i, $"{i}.flac");
+            await Tag(file, $"Album {i % 2}", $"Artist {i % 2}", "", $"Song {i}");
+            await SetLabel(file, "Shared Label");
+            files.Add(file);
+        }
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+        await ScanLibrary(services, library);
+        var ours = TestDatabase.Context.Tracks.Where(t => files.Contains(t.AudioFile.FilePath));
+        var before = await ours.OrderBy(t => t.Title).Select(t => t.Id).ToListAsync();
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        for (var i = 0; i < files.Count; i++)
+        {
+            await Tag(files[i], $"Album {i % 2} (Remastered)", $"Artist {i % 2}", $"Artist {i % 2}", $"Song {i}");
+            await SetLabel(files[i], "Shared Label");
+        }
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        Assert.Equal(await AlbumIdOf(files[0]), await AlbumIdOf(files[2]));
+        Assert.Equal(await AlbumIdOf(files[1]), await AlbumIdOf(files[3]));
+        Assert.NotEqual(await AlbumIdOf(files[0]), await AlbumIdOf(files[1]));
+        var names = await ours.Select(t => t.Album.Name).Distinct().OrderBy(n => n).ToListAsync();
+        Assert.Equal(["Album 0 (Remastered)", "Album 1 (Remastered)"], names);
+        Assert.Equal(before, await ours.OrderBy(t => t.Title).Select(t => t.Id).ToListAsync());
+        Assert.All(await ours.Select(t => t.SearchText).ToListAsync(),
+            text => Assert.Contains("(remastered)", text));
+        await AssertNoOrphans();
+    }
+
     [Fact]
     public async Task ScanLibrary_RenamedAlbum_KeepsItsFavourite_AndLeavesNoOrphans()
     {

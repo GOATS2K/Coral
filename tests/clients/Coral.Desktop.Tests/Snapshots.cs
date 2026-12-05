@@ -438,23 +438,24 @@ public class Snapshots
     private async Task SnapArtistNames(MainWindow window, ShellViewModel shell, string t)
     {
         static NamedArtist A(string name, int releases) => new(Guid.NewGuid(), name, releases);
+        static SpellingSuggestion Spelling(IReadOnlyList<NamedArtist> artists) => new("spelling:" + Guid.NewGuid(), artists, artists.Sum(a => a.ReleaseCount));
         var date = new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
         var lside = new[] { A("L-Side", 3), A("L-Side", 1), A("L-side", 1) };
-        var duo = new TogetherSuggestion(Guid.NewGuid(), "Pola & Bryson", 84, [A("Pola", 6), A("Bryson", 4)], A("Pola and Bryson", 1));
+        var duo = new TogetherSuggestion("together:" + Guid.NewGuid(), "Pola & Bryson", 84, [A("Pola", 6), A("Bryson", 4)], A("Pola and Bryson", 1));
         var names = new ArtistNames(
             [
-                new SpellingSuggestion(Guid.NewGuid(), lside),
-                new SpellingSuggestion(Guid.NewGuid(), [A("KAYTRANADA", 8), A("Kaytranada", 1)]),
-                new SpellingSuggestion(Guid.NewGuid(), [A("Children of Zeus", 4), A("Children Of Zeus", 1)]),
-                new SpellingSuggestion(Guid.NewGuid(), [A("Jay-Z", 4), A("JAY-Z", 1)]),
-                new SpellingSuggestion(Guid.NewGuid(), [A("Ed:It", 1), A("Ed:it", 1), A("Ed: It", 1)]),
-                new SpellingSuggestion(Guid.NewGuid(), [A("EPROM", 2), A("Eprom", 1)]),
+                Spelling(lside),
+                Spelling([A("KAYTRANADA", 8), A("Kaytranada", 1)]),
+                Spelling([A("Children of Zeus", 4), A("Children Of Zeus", 1)]),
+                Spelling([A("Jay-Z", 4), A("JAY-Z", 1)]),
+                Spelling([A("Ed:It", 1), A("Ed:it", 1), A("Ed: It", 1)]),
+                Spelling([A("EPROM", 2), A("Eprom", 1)]),
             ],
             [
                 duo,
-                new TogetherSuggestion(Guid.NewGuid(), "Madlib & Freddie Gibbs", 32, [A("Madlib", 9), A("Freddie Gibbs", 3)], null),
-                new TogetherSuggestion(Guid.NewGuid(), "Bop & Subwave", 30, [A("Bop", 5), A("Subwave", 2)], null),
-                new TogetherSuggestion(Guid.NewGuid(), "Dogger & Mindstate", 20, [A("Dogger", 2), A("Mindstate", 1)], null),
+                new TogetherSuggestion("together:" + Guid.NewGuid(), "Madlib & Freddie Gibbs", 32, [A("Madlib", 9), A("Freddie Gibbs", 3)], null),
+                new TogetherSuggestion("together:" + Guid.NewGuid(), "Bop & Subwave", 30, [A("Bop", 5), A("Subwave", 2)], null),
+                new TogetherSuggestion("together:" + Guid.NewGuid(), "Dogger & Mindstate", 20, [A("Dogger", 2), A("Mindstate", 1)], null),
             ],
             [
                 new ArtistNameRule(Guid.NewGuid(), ArtistNameRuleKind.Merge, "DJ Marky", ["Dj Marky"], date),
@@ -502,6 +503,7 @@ public class Snapshots
         if (shell.Modal is MergePickerDialog picker)
         {
             picker.Query = target.Name.Length > 3 ? target.Name[..3] : target.Name;
+            await picker.Searched();
             await Pump(TimeSpan.FromSeconds(0.5));
         }
         Snap(window, $"{t}-58-merge-picker");

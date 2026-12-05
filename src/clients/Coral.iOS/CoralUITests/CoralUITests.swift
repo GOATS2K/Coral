@@ -334,6 +334,67 @@ final class CoralUITests: XCTestCase {
         shot("final44r-guest")
     }
 
+    /// Offline artist pages come from what's downloaded, like offline search: Juno Park is only credited on a track
+    /// of the Summer Sampler compilation, so the page lists it under "Appears in"; Charli Brix is Glass Hours' album
+    /// artist, so it's under Releases. Needs the scratch data (5042) and a debug session.
+    func testOfflineArtistFromDownloads() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+        func launch(offline: Bool) {
+            app.terminate()
+            app.launchArguments = offline ? ["-uitest-offline"] : []
+            app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+            app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+            app.launch()
+        }
+        let field = app.textFields["Artists, albums, tracks"]
+        func search(_ text: String, prefix: String) -> XCUIElement {
+            tapButton("Search", timeout: 20)
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.tap(); field.clearAndType(text)
+            let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", prefix, "Top result: " + text)).firstMatch
+            XCTAssertTrue(hit.waitForExistence(timeout: 10), "no search result for \(text)")
+            return hit
+        }
+        launch(offline: false)
+        for album in ["Summer Sampler", "Glass Hours"] {
+            search(album, prefix: album).tap()
+            let more = app.buttons["More options"].firstMatch
+            XCTAssertTrue(more.waitForExistence(timeout: 10))
+            more.tap()
+            let download = app.buttons["Download"].firstMatch
+            if download.waitForExistence(timeout: 3) {
+                download.tap()
+                if app.buttons["download-confirm"].waitForExistence(timeout: 3) { app.buttons["download-confirm"].tap() }
+                // Done when the album's menu offers Remove download.
+                var done = false
+                for _ in 0..<15 where !done {
+                    XCTAssertTrue(more.waitForExistence(timeout: 5))
+                    more.tap()
+                    done = app.buttons["Remove download"].waitForExistence(timeout: 2)
+                    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+                    if !done { _ = app.buttons["Remove download"].waitForExistence(timeout: 2) }
+                }
+                XCTAssertTrue(done, "\(album) didn't finish downloading")
+            } else {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()  // already downloaded
+            }
+        }
+
+        launch(offline: true)
+        XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 20), "not offline")
+        search("Juno Park", prefix: "Juno Park").tap()
+        XCTAssertTrue(app.staticTexts["Appears in"].waitForExistence(timeout: 10), "a track-only artist has no Appears in offline")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Summer Sampler'")).firstMatch.exists, "the compilation isn't listed")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This artist isn’t downloaded'")).firstMatch.exists, "the page says the artist isn't downloaded")
+        shot("offline-artist-appears-in")
+        XCTAssertTrue(app.buttons["Play Juno Park"].firstMatch.isEnabled, "Play is off for a track-only artist")
+
+        search("Charli Brix", prefix: "Charli Brix").tap()
+        XCTAssertTrue(app.staticTexts["Releases"].waitForExistence(timeout: 10), "the album artist has no Releases offline")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Glass Hours'")).firstMatch.exists, "Glass Hours isn't listed")
+        shot("offline-artist-releases")
+    }
+
     /// final47: an untagged disc (0) is disc 1, so an album on discs 0 and 1 has no disc headers. Needs a fixture where
     /// Glass Hours' "Glass 3" is on disc 1 and the rest are untagged.
     func testUntaggedDiscIsDiscOne() throws {

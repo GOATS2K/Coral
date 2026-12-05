@@ -387,8 +387,12 @@ struct ArtistView: View {
         // R82 (revised): offline everything stays, greyed where nothing is on the phone.
         let offline = app.offline
         let releases = detail?.releases ?? app.artists.first { $0.id == id }?.albums ?? []
+        // Offline: downloaded albums the artist is credited on without being the album artist, as the online page's
+        // "Appears in", so an artist search finds offline also has a page with their music.
+        let mine = Set(releases.map(\.id))
+        let appearsIn = offline && detail == nil ? ReleaseGroup.newest(app.offlineLibrary.albums(crediting: id).filter { !mine.contains($0.id) }) : []
         let mostPlayed = app.mostPlayed(artist: id)
-        let playable = !offline || releases.contains { app.downloads.hasAlbum($0.id) }
+        let playable = !offline || releases.contains { app.downloads.hasAlbum($0.id) } || !appearsIn.isEmpty
         GeometryReader { geo in
             ZStack(alignment: .top) {
                 Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom, glowY: -200, page: true)
@@ -413,7 +417,7 @@ struct ArtistView: View {
                             }
                         }
                         .padding(.top, 17)
-                        if offline, releases.isEmpty {
+                        if offline, releases.isEmpty, appearsIn.isEmpty {
                             NotDownloaded(noun: "artist") { reload += 1 }.padding(.top, 20)
                         }
                         if !releases.isEmpty {
@@ -433,6 +437,15 @@ struct ArtistView: View {
                                 GlassPill(title: "Show more") { withAnimation(.easeOut(duration: 0.2)) { mostPlayedShown += 5 } }
                                     .frame(maxWidth: .infinity).padding(.top, 12)
                             }
+                        }
+                        if !appearsIn.isEmpty {
+                            VStack(alignment: .leading, spacing: 0) {
+                                PageSectionHeader(title: "Appears in")
+                                AlbumRail(albums: appearsIn, small: true, margin: 16, tinted: true, subtitle: { a in
+                                    [a.artistLine, yearText(a)].filter { !$0.isEmpty }.joined(separator: " · ")
+                                })
+                            }
+                            .padding(.top, 32)
                         }
                         if let detail {
                             ForEach(ReleaseGroup.others(detail), id: \.title) { g in
@@ -496,11 +509,15 @@ struct ArtistView: View {
     }
 
     private func play(_ releases: [Album], shuffled: Bool, enqueue: Bool = false) async {
-        guard let api = app.api, !releases.isEmpty else { return }
+        guard let api = app.api, !releases.isEmpty || app.offline else { return }
         let ordered = ReleaseGroup.newest(releases)
         if app.offline {
             // R82: the downloaded tracks of each release, newest release first.
+            // Then the artist's own downloaded tracks on albums they only appear in.
+            let mine = Set(ordered.map(\.id))
+            let elsewhere = ReleaseGroup.newest(app.offlineLibrary.albums(crediting: id).filter { !mine.contains($0.id) })
             let tracks = ordered.flatMap { app.offlineLibrary.tracks(album: $0.id) }
+                + elsewhere.flatMap { a in app.offlineLibrary.tracks(album: a.id).filter { $0.artists.contains { $0.id == id } } }
             guard !tracks.isEmpty else { return }
             if enqueue { return tracks.forEach { player.enqueue($0) } }
             player.shuffle = shuffled

@@ -109,6 +109,7 @@ public partial class MainWindow : Window
             if (v is not Control c || !IsMenuSource(c)) continue;
             if (shell.MenuFor(c.Tag ?? c.DataContext) is { } menu)
             {
+                // Right-click opens at the pointer; the Menu key or Shift+F10 under the row. A row stays lit while open.
                 MenuHost.Show(c, menu, atPointer: e.TryGetPosition(c, out _));
                 e.Handled = true;
             }

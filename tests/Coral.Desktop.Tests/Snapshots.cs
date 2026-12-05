@@ -222,8 +222,7 @@ public class Snapshots
         firstAlbum.OpenCommand.Execute(null);
         await Settle(shell);
         var row = Buttons(window, "tr").Skip(2).First();
-        var more = row.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("more"));
-        more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, more));
+        OpenRowMenu(row); // rows have no ··· (README 1d0d0fc): Shift+F10, anchored under the row
         await Pump(TimeSpan.FromSeconds(0.6));
         Snap(window, $"{t}-20-track-menu");
         var addTo = window.GetVisualDescendants().OfType<MenuItem>().First(m => m.Header as string == "Add to playlist");
@@ -265,8 +264,7 @@ public class Snapshots
         await Settle(shell);
         if (Buttons(window, "tr").FirstOrDefault(b => b.DataContext is TrackRowViewModel { QueueId: not null }) is { } queueRow)
         {
-            var q = queueRow.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("more"));
-            q.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, q));
+            OpenRowMenu(queueRow);
             await Pump(TimeSpan.FromSeconds(0.6));
             Snap(window, $"{t}-26-queue-menu");
             CloseMenus(window);
@@ -675,6 +673,10 @@ public class Snapshots
         w.Show();
         return w;
     }
+
+    /// <summary>What the Menu key or Shift+F10 does on a focused row.</summary>
+    private static void OpenRowMenu(Button row) =>
+        row.RaiseEvent(new ContextRequestedEventArgs { RoutedEvent = Control.ContextRequestedEvent, Source = row });
 
     private static async Task Settle(ShellViewModel shell)
     {

@@ -610,16 +610,17 @@ struct ReleaseGroup {
                 ReleaseGroup(title: "Singles", albums: sorted.filter { kindOrder($0) == 2 })].filter { !$0.albums.isEmpty }
     }
 
-    /// Offline (final50): downloaded albums the artist is credited on but isn't the album artist of, grouped as the
-    /// server groups them, by the artist's role on the downloaded tracks (a compilation is always Appears in).
+    /// Offline (final50): downloaded albums the artist is credited on but isn't the album artist of, grouped by the
+    /// artist's role on the downloaded tracks as online: Guest is Featured in, Remixer is Remixer in, and only a Main
+    /// (track artist) credit is Appears in, so an album is never in different sections online and offline.
     @MainActor static func others(offline artist: String, own: [Album], library: OfflineLibrary) -> [ReleaseGroup] {
         var seen = Set(own.map(\.id))
         var featured: [Album] = [], remixer: [Album] = [], appears: [Album] = []
         for a in newest(library.albums(crediting: artist)) where seen.insert(a.id).inserted {
             let roles = Set(library.tracks(album: a.id).flatMap { $0.artists.filter { $0.id == artist }.map(\.role) })
-            if a.isCompilation || roles.contains(.main) { appears.append(a) }
-            else if roles.contains(.guest) { featured.append(a) }
-            else { remixer.append(a) }
+            if roles.contains(.guest) { featured.append(a) }
+            else if roles.contains(.remixer) { remixer.append(a) }
+            else { appears.append(a) }
         }
         return [ReleaseGroup(title: "Featured in", albums: featured), ReleaseGroup(title: "Remixer in", albums: remixer),
                 ReleaseGroup(title: "Appears in", albums: appears)].filter { !$0.albums.isEmpty }
@@ -1009,6 +1010,9 @@ struct PageSectionHeader: View {
                     .frame(minHeight: 44).padding(.leading, 12).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                // R33ArtistScrolled: the 44pt target overflows the 28pt header row, so the title sits where it would
+                // without the link (guardian on final50).
+                .padding(.vertical, -8)
                 .accessibilityLabel("See all \(title)")
             }
         }

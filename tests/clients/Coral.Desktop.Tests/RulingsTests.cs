@@ -80,6 +80,35 @@ public class RulingsTests
     }
 
     [Fact]
+    public async Task AMultiDiscAlbumHeadsEachDiscAndAOneDiscAlbumDoesnt()
+    {
+        var id = Guid.NewGuid();
+        SimpleTrackDto T(string name, int disc, int number) => Make.Track(name, id) with { DiscNumber = disc, TrackNumber = number };
+        _api.Album(id, Arg.Any<CancellationToken>()).Returns(new AlbumDto
+        {
+            Id = id, Name = "A", ReleaseYear = 2024, CreatedAt = DateTimeOffset.Now, Favorited = false, Genres = [],
+            Artists = [], Tracks = [T("2-1", 2, 1), T("1-2", 1, 2), T("1-1", 1, 1), T("2-2", 2, 2)],
+        });
+        var page = new AlbumPageViewModel(_shell, id);
+        await page.EnsureLoaded();
+        Assert.Equal(["1-1", "1-2", "2-1", "2-2"], page.Tracks.Select(r => r.Title));
+        Assert.Equal(["1", "2", "1", "2"], page.Tracks.Select(r => r.Number));
+        Assert.Equal(["Disc 1", null, "Disc 2", null], page.Tracks.Select(r => r.DiscHeader));
+        Assert.Equal(8, page.Tracks[0].DiscHeaderMargin.Top);
+        Assert.Equal(24, page.Tracks[2].DiscHeaderMargin.Top);
+
+        var one = Guid.NewGuid();
+        _api.Album(one, Arg.Any<CancellationToken>()).Returns(new AlbumDto
+        {
+            Id = one, Name = "B", ReleaseYear = 2024, CreatedAt = DateTimeOffset.Now, Favorited = false, Genres = [],
+            Artists = [], Tracks = [T("a", 0, 1), T("b", 1, 2)], // an untagged disc (0) is disc 1
+        });
+        var single = new AlbumPageViewModel(_shell, one);
+        await single.EnsureLoaded();
+        Assert.All(single.Tracks, r => Assert.False(r.HasDiscHeader));
+    }
+
+    [Fact]
     public async Task AnAlbumCountsAsLoadedBeforeItsSlowSectionsArrive()
     {
         var id = Guid.NewGuid();

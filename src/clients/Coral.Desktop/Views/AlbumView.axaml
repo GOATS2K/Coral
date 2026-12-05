@@ -66,6 +66,10 @@
       <ItemsControl ItemsSource="{Binding Tracks}" Margin="-12,0,-12,48">
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:TrackRowViewModel">
+            <StackPanel>
+            <!-- W18: "Disc N" on multi-disc albums, 32 tall, 13/18 SemiBold, aligned with the track numbers. -->
+            <TextBlock Classes="t13 b pageDim" Text="{Binding DiscHeader}" IsVisible="{Binding HasDiscHeader}"
+                       Height="32" Padding="0,7" Margin="{Binding DiscHeaderMargin}" AutomationProperties.HeadingLevel="3" />
             <Button Classes="plain tr" Command="{Binding PlayCommand}" c:Offline.Target="{Binding Target}">
               <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="16">
                 <Panel Grid.Column="0" HorizontalAlignment="Center">
@@ -85,6 +89,7 @@
                 </StackPanel>
               </Grid>
             </Button>
+            </StackPanel>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>

@@ -127,13 +127,19 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         }
         var tracks = album.Tracks.AlbumOrder();
         var compilation = album.IsCompilation();
+        // No disc tag (0) counts as disc 1, as on the server and in AlbumOrder.
+        static int Disc(SimpleTrackDto t) => Math.Max(t.DiscNumber, 1);
+        var discs = tracks.Select(Disc).Distinct().Count() > 1;
         for (var i = 0; i < tracks.Count; i++)
         {
             var index = i;
+            var newDisc = discs && (i == 0 || Disc(tracks[i]) != Disc(tracks[i - 1]));
             Tracks.Add(new TrackRowViewModel(tracks[i], i, compilation ? tracks[i].ArtistLine() : null, null, () => PlayAt(index))
             {
                 // An untagged track (0) shows no number (2026-12-04 ruling).
                 Number = tracks[i].TrackNumber > 0 ? tracks[i].TrackNumber.ToString() : "",
+                // W18: only when the tracks have more than one distinct disc number; play order is unchanged.
+                DiscHeader = newDisc ? $"Disc {Disc(tracks[i])}" : null,
             });
         }
         OnPropertyChanged(nameof(Title));

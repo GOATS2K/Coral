@@ -563,3 +563,14 @@ The VM's QA run found a two-disc album listing tracks 1…14, 1…15 with nothin
 - **Numbers** restart per disc, from each track's own track number, as now. Play order is unchanged (disc, then track, the server's `sortIndex`).
 - **Narrow (<768):** the same header, inside the list, scrolling with it (not sticky).
 - Playlists never show disc headers.
+
+## Round W19: artist merge, chosen by the user (2026-12-05, web and desktop, admin only; awaiting the user's approval; boards `WebSettingsDupEntry`, `WebDuplicateArtists`, `WebMergeDialog`, `WebArtistMenuMerge`, `WebMergePicker`, `WebMergedToast`)
+The user, on the backend's automatic merge of spelling variants: "3. No, tell the designers to design an explicit artist merging feature." Nothing merges unless an admin chooses it.
+- **Settings › Server › Duplicate artists** (admin only, after Sound analysis; the value is the number of suggestions; hidden at 0). The page:
+  - an intro: "Artists whose names differ only in capitals, spaces or punctuation. Merge the ones that are the same artist. Nothing is merged until you choose."
+  - **Suggested · N**: one row per group. The names, the one with the most releases first, joined with " · "; under them "3 names · 5 releases". On the right: **Keep apart** (quiet text button; the group stops being suggested) and **Merge…**.
+  - **Merged**: one row per merge. The kept name; under it "Also: <other names> · Merged 5 Dec"; an **Unmerge** button (puts the artists back as they were).
+- **Merge dialog** ("Merge 3 artists"): "Keep the name" radio rows, each with its release count, the one with the most releases selected first. Then "All 5 releases will be under L-Side. Your music files aren't changed, and you can unmerge in Settings." Cancel / Merge (accent).
+- **Merge with…** (admin only): the last item of an artist's ··· / right-click menu, after Discography. It opens "Merge <artist> with…": a search field and up to 8 matching artists with release counts; Next opens the merge dialog for the two.
+- **After merging:** a toast "Merged into L-Side" with Undo (same as Unmerge). Links to a merged-away artist open the kept one.
+- Desktop: the same screens in its Settings and menus. iOS: asked of the iOS Design Agent.

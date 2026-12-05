@@ -53,4 +53,32 @@ public class SingleInstanceTests
         Assert.NotNull(mine);
         Assert.NotEqual(AppData.InstanceNameFor(null), AppData.InstanceNameFor(over));
     }
+
+    [Fact]
+    public void TheCacheLivesInThePlatformsCacheFolder()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        Assert.Equal(Path.Combine(home, "Library", "Caches", "Coral Desktop"), AppData.CacheFor(null, mac: true, linux: false, xdg: null));
+        Assert.Equal(Path.Combine(home, ".cache", "Coral Desktop"), AppData.CacheFor(null, mac: false, linux: true, xdg: null));
+        Assert.Equal(Path.Combine("/x/cache", "Coral Desktop"), AppData.CacheFor(null, mac: false, linux: true, xdg: "/x/cache"));
+        Assert.Equal(Path.Combine(home, ".cache", "Coral Desktop"), AppData.CacheFor(null, mac: false, linux: true, xdg: "relative")); // XDG: relative paths are ignored
+        Assert.Equal(Path.Combine("/d", "cache"), AppData.CacheFor("/d", mac: true, linux: false, xdg: null));
+    }
+
+    [Fact]
+    public void AnOldCacheMovesOnceAndANewOneIsKept()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "coral-cache-move-" + Guid.NewGuid().ToString("N"));
+        var old = Path.Combine(root, "data", "cache");
+        var cache = Path.Combine(root, "caches", "Coral Desktop");
+        Directory.CreateDirectory(old);
+        File.WriteAllText(Path.Combine(old, "a.json"), "{}");
+        AppData.MoveOldCache(old, cache);
+        Assert.True(File.Exists(Path.Combine(cache, "a.json")));
+        Assert.False(Directory.Exists(old));
+        Directory.CreateDirectory(old);
+        AppData.MoveOldCache(old, cache); // the new cache wins; the old folder is left alone
+        Assert.True(Directory.Exists(old));
+        Directory.Delete(root, recursive: true);
+    }
 }

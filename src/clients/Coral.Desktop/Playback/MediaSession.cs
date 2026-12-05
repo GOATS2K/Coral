@@ -119,28 +119,19 @@ public sealed class MediaSessionBridge : IDisposable
 
     private async Task LoadArtwork(QueueItem item, NowPlayingInfo info)
     {
-        if (_art(item.Track) is not { } url) return;
-        byte[] image;
+        // Fire-and-forget: every failure is logged rather than lost; the controls keep the track without a cover.
         try
         {
-            image = await _bytes(url);
-        }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException)
-        {
-            return;
-        }
-        if (_shown != item.Id) return;
-        try
-        {
+            if (_art(item.Track) is not { } url) return;
+            var image = await _bytes(url);
+            if (_shown != item.Id) return;
             _session.SetTrack(info, image);
+            PushState(force: true);
         }
         catch (Exception e)
         {
-            // Fire-and-forget: log rather than lose it (the controls keep the track without a cover).
-            Console.Error.WriteLine($"[Coral] system media controls artwork: {e.Message}");
-            return;
+            Console.Error.WriteLine($"[Coral] system media controls artwork: {e.GetType().Name}: {e.Message}");
         }
-        PushState(force: true);
     }
 
     public void Dispose()

@@ -1,0 +1,133 @@
+diff --git a/src/coral-ios/Coral/UI/LibraryPages.swift b/src/coral-ios/Coral/UI/LibraryPages.swift
+index 146b4f7..9e4f42a 100644
+--- a/src/coral-ios/Coral/UI/LibraryPages.swift
++++ b/src/coral-ios/Coral/UI/LibraryPages.swift
+@@ -121,7 +121,7 @@ struct AlbumView: View {
+                         }
+                         .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 2)
+                         .accessibilityElement(children: .ignore)
+-                        .accessibilityLabel([genre, meta(album)].compactMap { $0 }.joined(separator: " · "))
++                        .accessibilityLabel([genre, meta(album, spoken: true)].compactMap { $0 }.joined(separator: " · "))
+                     }
+                     .frame(maxWidth: .infinity, alignment: .leading)
+                     FavouriteButton(on: app.favourites.isOn(.album, album.id, server: album.favorited), name: album.name) { app.favourites.set(.album, album.id, !$0) }
+@@ -263,7 +263,7 @@ struct AlbumView: View {
+         return top.key
+     }
+ 
+-    private func meta(_ a: Album) -> String {
++    private func meta(_ a: Album, spoken: Bool = false) -> String {
+         var parts: [String] = []
+         if a.releaseYear > 0 { parts.append(String(a.releaseYear)) }
+         if app.offline {
+@@ -278,7 +278,8 @@ struct AlbumView: View {
+             }
+         } else if let d = detail {
+             parts.append(plural(d.tracks.count, "track"))
+-            parts.append(longDuration(d.tracks.reduce(0) { $0 + Int($1.durationInSeconds) }))
++            let total = d.tracks.reduce(0) { $0 + Int($1.durationInSeconds) }
++            if total > 0 { parts.append(durationText(total, spoken: spoken)) }
+         }
+         return parts.joined(separator: " · ")
+     }
+diff --git a/src/coral-ios/Coral/UI/PlaylistViews.swift b/src/coral-ios/Coral/UI/PlaylistViews.swift
+index 39ae7b6..e6117a1 100644
+--- a/src/coral-ios/Coral/UI/PlaylistViews.swift
++++ b/src/coral-ios/Coral/UI/PlaylistViews.swift
+@@ -319,6 +319,7 @@ struct UserPlaylistView: View {
+                         .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                 }
+                 Text(meta(p)).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, editing ? 8 : 2)
++                    .accessibilityLabel(meta(p, spoken: true))
+                 if p.tracks.isEmpty || editing {
+                     Button { addMusic() } label: {
+                         HStack(spacing: 8) { Image(systemName: "plus").font(.system(size: 15, weight: .semibold)); Text("Add music") }
+@@ -344,8 +345,9 @@ struct UserPlaylistView: View {
+                 if !p.tracks.isEmpty {
+                     if editing { editList(p).padding(.top, 16) } else { trackList(p).padding(.top, 16) }
+                     if !editing {
+-                        Text("\(plural(p.tracks.count, "track")) · \(longDuration(Int(p.durationInSeconds)))")
++                        Text("\(plural(p.tracks.count, "track")) · \(durationText(Int(p.durationInSeconds)))")
+                             .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 12)
++                            .accessibilityLabel("\(plural(p.tracks.count, "track")), \(durationText(Int(p.durationInSeconds), spoken: true))")
+                         recsSection(p).padding(.top, 32)
+                     }
+                 }
+@@ -360,8 +362,8 @@ struct UserPlaylistView: View {
+         .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 32)
+     }
+ 
+-    private func meta(_ p: Playlist) -> String {
+-        p.tracks.isEmpty ? "Playlist · no tracks yet" : "Playlist · \(plural(p.tracks.count, "track")) · \(longDuration(Int(p.durationInSeconds)))"
++    private func meta(_ p: Playlist, spoken: Bool = false) -> String {
++        p.tracks.isEmpty ? "Playlist · no tracks yet" : "Playlist · \(plural(p.tracks.count, "track")) · \(durationText(Int(p.durationInSeconds), spoken: spoken))"
+     }
+ 
+     private func trackList(_ p: Playlist) -> some View {
+diff --git a/src/coral-ios/Coral/UI/QueueView.swift b/src/coral-ios/Coral/UI/QueueView.swift
+index a2f16b8..4ed93f3 100644
+--- a/src/coral-ios/Coral/UI/QueueView.swift
++++ b/src/coral-ios/Coral/UI/QueueView.swift
+@@ -175,8 +175,10 @@ struct QueueView: View {
+         let total = mine.reduce(0) { $0 + Int($1.element.track.durationInSeconds) }
+         return VStack(alignment: .leading, spacing: 0) {
+             Text("Queue").font(.title.weight(.bold)).tracking(-0.5)
+-            Text("\(plural(mine.count, "track")) · \(queueDuration(total))")
++            // final46 addendum: nothing to time shows no length, never "0 sec".
++            Text(total > 0 ? "\(plural(mine.count, "track")) · \(durationText(total))" : plural(mine.count, "track"))
+                 .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 4)
++                .accessibilityLabel(total > 0 ? "\(plural(mine.count, "track")), \(durationText(total, spoken: true))" : plural(mine.count, "track"))
+             HStack(spacing: 8) {
+                 // R68 (QA ruling): the queue is always the playing context, so the pill shows Pause while playing
+                 // and Play while paused, which resumes in place rather than restarting from the top.
+@@ -245,12 +247,6 @@ struct QueueView: View {
+     }
+ }
+ 
+-/// R36: "1 h 15 min".
+-func queueDuration(_ seconds: Int) -> String {
+-    let h = seconds / 3600, m = seconds % 3600 / 60
+-    return h > 0 ? "\(h) h \(m) min" : "\(m) min"
+-}
+-
+ /// Swipe a row left to show a red Remove block; a long swipe removes it straight away. R36UpNextSwipe: 96pt with
+ /// "Remove" in 15/600. R36QueueSwipe: 104pt, a trash icon over "Remove" in 13/600, running out to the screen edge.
+ /// The swipe is a UIKit pan that only starts on a sideways move, so vertical scrolling is untouched and the row's
+diff --git a/src/coral-ios/Coral/UI/SleeveViews.swift b/src/coral-ios/Coral/UI/SleeveViews.swift
+index caaada1..b504951 100644
+--- a/src/coral-ios/Coral/UI/SleeveViews.swift
++++ b/src/coral-ios/Coral/UI/SleeveViews.swift
+@@ -59,8 +59,16 @@ struct SleeveHead: View {
+     }
+ }
+ 
+-func longDuration(_ seconds: Int) -> String {
+-    let h = seconds / 3600, m = seconds % 3600 / 60
+-    return h > 0 ? "\(h) hr \(m) min" : "\(m) min"
++/// final46: one duration format for album, playlist and queue headers. "1 h 15 min", a whole hour "2 h", under an hour
++/// whole minutes floored ("59 min"), under a minute seconds ("24 sec", never "0 min"). Spoken, the words are in full
++/// ("1 hour 15 minutes", "24 seconds").
++func durationText(_ seconds: Int, spoken: Bool = false) -> String {
++    let s = max(seconds, 0), h = s / 3600, m = s % 3600 / 60
++    if spoken {
++        if h > 0 { return m > 0 ? "\(plural(h, "hour")) \(plural(m, "minute"))" : plural(h, "hour") }
++        return m > 0 ? plural(m, "minute") : plural(s, "second")
++    }
++    if h > 0 { return m > 0 ? "\(h) h \(m) min" : "\(h) h" }
++    return m > 0 ? "\(m) min" : "\(s) sec"
+ }
+ 
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index 28d478a..a97e35c 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -352,6 +352,9 @@ final class CoralUITests: XCTestCase {
+         let line = app.staticTexts["Various Artists"].firstMatch
+         XCTAssertTrue(line.waitForExistence(timeout: 10), "the compilation's artist line is missing")
+         XCTAssertFalse(app.buttons["Various Artists"].exists, "Various Artists is a button")
++        // final46: the 24-second album reads "24 sec", spoken "24 seconds", never "0 min".
++        XCTAssertTrue(app.staticTexts["2022 · 6 tracks · 24 sec"].waitForExistence(timeout: 5), "the header doesn't read 24 sec")
++        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '6 tracks · 24 seconds'")).firstMatch.exists, "VoiceOver doesn't read 24 seconds")
+         shot("final45-album")
+         app.buttons["More options"].firstMatch.tap()
+         XCTAssertTrue(app.buttons["Add to playlist"].firstMatch.waitForExistence(timeout: 5) || app.buttons.matching(NSPredicate(format: "label CONTAINS 'ownload'")).firstMatch.waitForExistence(timeout: 5), "the album menu didn't open")

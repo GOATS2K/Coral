@@ -410,15 +410,18 @@ public class IndexerService : IIndexerService
 
         // Another album (its name, year, totals or album artist changed, or the grouping did): move the track.
         // Its old album is deleted once empty, and a favourite on it follows the tracks (see MoveFavorites).
-        if (existingTrack.AlbumId != newAlbum.Id)
+        // By key only: attaching the bulk cache's album would attach its label too, which another album already
+        // tracked can hold as a different instance ("RecordLabel cannot be tracked"). The new album is saved above.
+        var moved = existingTrack.AlbumId != newAlbum.Id;
+        if (moved)
         {
             var oldAlbumId = existingTrack.AlbumId;
             if (!_albumMoves.TryGetValue(oldAlbumId, out var targets))
                 _albumMoves[oldAlbumId] = targets = new();
             targets[newAlbum.Id] = targets.GetValueOrDefault(newAlbum.Id) + 1;
 
-            existingTrack.Album = newAlbum;
             existingTrack.AlbumId = newAlbum.Id;
+            _context.ChangeTracker.DetectChanges();   // the stale Album reference follows the key now
             _logger.LogDebug("Track {TrackPath} moved to album {NewAlbum}", atlTrack.Path, newAlbum.Name);
         }
 
@@ -474,19 +477,20 @@ public class IndexerService : IIndexerService
             _logger.LogDebug("Track {TrackPath} artists changed", atlTrack.Path);
         }
 
-        // Update SearchText for the track
+        // Update SearchText for the track, from the album it is on now
+        var album = moved ? newAlbum : existingTrack.Album ?? newAlbum;
         existingTrack.SearchText = BuildTrackSearchText(
             existingTrack.Title,
             newArtists,
-            existingTrack.Album?.Name ?? newAlbum.Name,
-            existingTrack.Album?.ReleaseYear ?? newAlbum.ReleaseYear,
+            album.Name,
+            album.ReleaseYear,
             GenreSearchText(newGenres),
-            existingTrack.Album?.Label?.Name ?? newAlbum.Label?.Name,
-            existingTrack.Album?.CatalogNumber ?? newAlbum.CatalogNumber,
+            album.Label?.Name,
+            album.CatalogNumber,
             existingTrack.Isrc);
 
-        // Also update album SearchText if album metadata changed
-        if (existingTrack.Album != null)
+        // Also update album SearchText if album metadata changed (a new album's was written when it was created)
+        if (!moved && existingTrack.Album != null)
         {
             existingTrack.Album.SearchText = BuildAlbumSearchText(
                 existingTrack.Album.Name,

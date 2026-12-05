@@ -758,8 +758,16 @@ public class IndexerService : IIndexerService
             .ToHashSet(StringComparer.Ordinal);
         var indexedFiles = await _context.AudioFiles
             .Where(f => f.Library.Id == library.Id)
-            .Select(f => new { f.Id, f.FilePath })
+            .Select(f => new { f.Id, f.FilePath, f.UpdatedAt })
             .ToListAsync();
+
+        // A path indexed twice (saturn had 10, from some earlier scan): the scan only ever reads one of them again,
+        // so the other is a stale second copy of the track. Keep the newest; the rest go like missing files.
+        var secondCopies = indexedFiles
+            .GroupBy(f => f.FilePath, StringComparer.Ordinal)
+            .SelectMany(g => g.OrderByDescending(f => f.UpdatedAt).Skip(1))
+            .Select(f => f.Id)
+            .ToHashSet();
 
         // Renamed only in case: the row takes the new spelling, so its track keeps its id, favourites, playlist
         // places and embedding. Not when the new spelling has a row of its own (an earlier scan's duplicate): then the
@@ -782,7 +790,7 @@ public class IndexerService : IIndexerService
             _logger.LogInformation("Updated the path of {Count} files renamed only in case", renamed.Count);
 
         var missingFiles = indexedFiles
-            .Where(f => !onDisk.Contains(f.FilePath) && !renamed.Contains(f.Id))
+            .Where(f => (!onDisk.Contains(f.FilePath) && !renamed.Contains(f.Id)) || secondCopies.Contains(f.Id))
             .ToList();
         var missingFileIds =  missingFiles.Select(f => f.Id).ToList();
 

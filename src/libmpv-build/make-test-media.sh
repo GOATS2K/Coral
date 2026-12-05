@@ -40,5 +40,8 @@ openssl req -newkey rsa:2048 -nodes -subj "/CN=127.0.0.1" -keyout "$tls/server.k
 printf 'subjectAltName=IP:127.0.0.1\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n' >"$tls/server.ext"
 openssl x509 -req -in "$tls/server.csr" -CA "$tls/ca.pem" -CAkey "$tls/ca.key" -CAcreateserial -days 3650 \
     -extfile "$tls/server.ext" -out "$tls/server.pem" 2>/dev/null
+# openssl writes keys owner-only, and in a container the owner is root. These are throwaway test keys, so make
+# everything readable for whoever uploads or uses the folder next (the CI runner, verify.py).
+chmod -R a+rX "$media"
 
 ls -l "$media" "$media/hls" "$tls"

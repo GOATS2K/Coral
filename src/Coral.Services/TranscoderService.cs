@@ -344,8 +344,9 @@ public class TranscoderService : ITranscoderService, IDisposable
                 // FFmpeg's output is for the log; clients get the exit code only
                 _logger.LogError("Transcode {JobId} of {FilePath} exited with code {ExitCode}: {Output}",
                     job.Id, job.Request.SourceTrack.AudioFile.FilePath, result.ExitCode, errors.ToString().Trim());
+                // Controllers prefix it ("Couldn't start the stream: …")
                 throw new ApplicationException(
-                    $"Couldn't transcode this track (the transcoder exited with code {result.ExitCode}); the server log has details.");
+                    $"the transcoder exited with code {result.ExitCode}; the server log has details.");
             }
 
             if (job.Request.Output == TranscodeOutput.File)
@@ -429,7 +430,9 @@ public class TranscoderService : ITranscoderService, IDisposable
         {
             if (job.Status is TranscodeStatus.Failed or TranscodeStatus.Cancelled)
             {
-                throw new ApplicationException($"Transcode {job.Id} {job.Status.ToString().ToLowerInvariant()}: {job.Error}");
+                throw new ApplicationException(job.Status == TranscodeStatus.Failed
+                    ? job.Error ?? "the transcode failed."
+                    : $"the transcode was stopped ({job.Error ?? "no reason given"}).");
             }
 
             if (File.Exists(job.ResultPath))

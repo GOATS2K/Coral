@@ -1,6 +1,6 @@
 import { getDefaultStore, useAtom, useAtomValue, useSetAtom } from 'jotai'
-import { useEffect, useState } from 'react'
-import { BrowserRouter, Route, Routes, useNavigate } from 'react-router'
+import { useEffect, useState, type ReactNode } from 'react'
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router'
 import { api, APIError, get, setUnauthorizedHandler, type User } from './api/client'
 import { loadAlbums } from './lib/albums'
 import { startHub, stopHub } from './remote/hub'
@@ -80,9 +80,9 @@ function Shell() {
             <Route path="/settings/account" element={<Account />} />
             <Route path="/settings/appearance" element={<Appearance />} />
             <Route path="/settings/sessions" element={<Sessions />} />
-            <Route path="/settings/folders" element={<MusicFolders />} />
-            <Route path="/settings/sound-analysis" element={<SoundAnalysis />} />
-            <Route path="/settings/artist-names" element={<ArtistNames />} />
+            <Route path="/settings/folders" element={<AdminOnly><MusicFolders /></AdminOnly>} />
+            <Route path="/settings/sound-analysis" element={<AdminOnly><SoundAnalysis /></AdminOnly>} />
+            <Route path="/settings/artist-names" element={<AdminOnly><ArtistNames /></AdminOnly>} />
             <Route path="/now-playing" element={<NowPlayingPage />} />
             <Route path="*" element={<Pending title="Not found" />} />
           </Routes>
@@ -123,6 +123,12 @@ async function loadSession(): Promise<Session> {
 }
 
 // A 401 anywhere signs the app out.
+/** Server settings pages are admin only: anyone else opening one directly goes back to Settings (Overseer finding). */
+function AdminOnly({ children }: { children: ReactNode }) {
+  const user = useAtomValue(userAtom)
+  return user?.role === 'Admin' ? children : <Navigate to="/settings" replace />
+}
+
 setUnauthorizedHandler(() => getDefaultStore().set(userAtom, null))
 
 export default function App() {

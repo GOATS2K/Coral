@@ -162,12 +162,12 @@ struct AlbumView: View {
 
     private func tracks(_ d: AlbumDetail) -> some View {
         let tracks = sorted(d)
-        let discs = Set(tracks.map(\.discNumber)).count > 1
+        let discs = Set(tracks.map(\.disc)).count > 1
         // BUG 38: lazy, so a 70-track album builds only the rows on screen.
         return LazyVStack(spacing: 0) {
             ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
-                if discs, i == 0 || tracks[i - 1].discNumber != t.discNumber {
-                    Text("Disc \(t.discNumber)").font(.footnote.weight(.semibold)).foregroundStyle(accent.secondary)
+                if discs, i == 0 || tracks[i - 1].disc != t.disc {
+                    Text("Disc \(t.disc)").font(.footnote.weight(.semibold)).foregroundStyle(accent.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, i == 0 ? 8 : 22).padding(.bottom, 6)
                         .accessibilityAddTraits(.isHeader)
                 }

@@ -70,7 +70,7 @@ Memory:           200-300 MB (small cache overhead)
 ## Benchmark Command
 
 ```bash
-cd C:\Projects\Coral\src\Coral.Cli
+cd C:\Projects\Coral\src\tools\Coral.Cli
 dotnet run --configuration Release -- "C:\Benchmark Library"
 ```
 

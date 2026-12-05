@@ -1,0 +1,91 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+	<PropertyGroup>
+		<TargetFramework>net9.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<TypeScriptCompileBlocked>true</TypeScriptCompileBlocked>
+		<TypeScriptToolsVersion>Latest</TypeScriptToolsVersion>
+		<IsPackable>false</IsPackable>
+		<SpaRoot>..\..\clients\Coral.Web\</SpaRoot>
+		<DefaultItemExcludes>$(DefaultItemExcludes);$(SpaRoot)node_modules\**</DefaultItemExcludes>
+		<SpaProxyServerUrl>http://localhost:5173</SpaProxyServerUrl>
+		<SpaProxyLaunchCommand>bun run dev</SpaProxyLaunchCommand>
+		<RuntimeIdentifiers>win-x64;osx-arm64;linux-x64</RuntimeIdentifiers>
+		<SkipSwaggerGen>false</SkipSwaggerGen>
+		<SkipFrontendBuild>false</SkipFrontendBuild>
+		<SkipEssentiaBuild>false</SkipEssentiaBuild>
+		<PublishSingleFile>true</PublishSingleFile>
+		<DebugType>embedded</DebugType>
+		<Version>0.2.0</Version>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="9.0.8" />
+		<PackageReference Include="Microsoft.AspNetCore.SpaProxy" Version="9.0.8" />
+		<PackageReference Include="Microsoft.AspNetCore.TestHost" Version="9.0.8" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.8">
+		  <PrivateAssets>all</PrivateAssets>
+		  <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+		<PackageReference Include="Microsoft.Extensions.Identity.Core" Version="9.0.8" />
+		<PackageReference Include="Swashbuckle.AspNetCore" Version="9.0.4" />
+		<PackageReference Include="System.Runtime.Caching" Version="9.0.8" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\lib\Coral.Database.Models\Coral.Database.Models.csproj" />
+		<ProjectReference Include="..\..\lib\Coral.Database\Coral.Database.csproj" />
+		<ProjectReference Include="..\..\lib\Coral.Dto\Coral.Dto.csproj" />
+		<ProjectReference Include="..\..\lib\Coral.Encoders\Coral.Encoders.csproj" />
+		<ProjectReference Include="..\..\lib\Coral.Events\Coral.Events.csproj" />
+		<ProjectReference Include="..\..\plugins\Coral.PluginHost\Coral.PluginHost.csproj" />
+		<ProjectReference Include="..\..\lib\Coral.Services\Coral.Services.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+	  <Folder Include="Properties\PublishProfiles\" />
+	</ItemGroup>
+
+    <Target Name="CopyBindingLibraries" AfterTargets="AfterBuild" Condition="'$(SkipEssentiaBuild)' != 'true'">
+        <ItemGroup>
+            <BindingLibraries Include="..\..\inference\Coral.Essentia.Cli\build\Debug\**" />
+        </ItemGroup>
+        <Copy SourceFiles="@(BindingLibraries)" DestinationFolder="$(OutDir)\%(RecursiveDir)" SkipUnchangedFiles="false" />
+    </Target>
+
+    <Target Name="PublishEssentiaCli" AfterTargets="ComputeFilesToPublish" Condition="'$(SkipEssentiaBuild)' != 'true'">
+        <!-- Include Essentia CLI executable in publish output (Linux/macOS: no extension, Windows: .exe) -->
+        <ItemGroup>
+            <EssentiaCliFiles Include="..\..\inference\Coral.Essentia.Cli\build\Coral.Essentia.Cli*" />
+            <EssentiaCliFiles Include="..\..\inference\Coral.Essentia.Cli\build\Debug\Coral.Essentia.Cli*" />
+            <ResolvedFileToPublish Include="@(EssentiaCliFiles)" Exclude="@(ResolvedFileToPublish)">
+                <RelativePath>%(FileName)%(Extension)</RelativePath>
+                <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+                <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+            </ResolvedFileToPublish>
+        </ItemGroup>
+    </Target>
+	
+	<Target Name="PublishRunWebpack" AfterTargets="ComputeFilesToPublish" Condition="'$(SkipFrontendBuild)' != 'true'">
+		<!-- Build the coral-web frontend (Vite) -->
+		<Exec WorkingDirectory="$(SpaRoot)" Command="bun install" />
+		<Exec WorkingDirectory="$(SpaRoot)" Command="bun run build" />
+
+		<!-- Include the built files in publish output -->
+		<ItemGroup>
+			<DistFiles Include="$(SpaRoot)dist\**" />
+			<ResolvedFileToPublish Include="@(DistFiles->'%(FullPath)')" Exclude="@(ResolvedFileToPublish)">
+				<RelativePath>wwwroot\%(RecursiveDir)%(FileName)%(Extension)</RelativePath>
+				<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+				<ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+			</ResolvedFileToPublish>
+		</ItemGroup>
+	</Target>
+
+	<Target Name="SwaggerDocumentGeneration" AfterTargets="PostBuildEvent" Condition="'$(SkipSwaggerGen)' != 'true'">
+		<Exec Command="dotnet tool restore" WorkingDirectory="$(ProjectDir)" />
+		<Exec Command="dotnet tool run swagger tofile --output openapi.json $(OutputPath)\$(AssemblyName).dll v1" WorkingDirectory="$(ProjectDir)" />
+		<Exec Command="bun run generate-client" WorkingDirectory="..\..\clients\Coral.Web" />
+	</Target>
+</Project>

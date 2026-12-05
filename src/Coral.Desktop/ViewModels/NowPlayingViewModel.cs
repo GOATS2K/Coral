@@ -79,7 +79,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
     // MARK: W12 player bar links
 
     /// <summary>"Playing from Late night rollers"; null (no tooltip) when the title falls back to the album.</summary>
-    public string? PlayingFromTip => Track is not null && _shell.PlayingFromPlace() is { } p ? $"Playing from {p.Name}" : null;
+    public string? PlayingFromTip => Track is not null && _shell.PlayingFromPlace() is { Name: { } name } ? $"Playing from {name}" : null;
     public string MoreLabel => $"More options for {Title}";
     public string CoverLabel => Track is { } t ? $"Go to album {t.Album.Name}" : "";
 
@@ -161,7 +161,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
 
     // MARK: Up next and More like this (Now playing panel)
 
-    /// <summary>The next 4 queued tracks.</summary>
+    /// <summary>W13: the next six queued tracks (autoplay items hidden).</summary>
     public ObservableCollection<TrackRowViewModel> UpNext { get; } = [];
     public bool HasUpNext => UpNext.Count > 0;
 
@@ -170,7 +170,8 @@ public sealed partial class NowPlayingViewModel : ObservableObject
 
     /// <summary>W6: nothing queued after this track. With autoplay on, More like this carries on.</summary>
     public bool NoUpNext => HasTrack && !HasUpNext;
-    public string UpNextEmpty => Autoplay ? "Nothing up next. More like this keeps playing when this track ends." : "Nothing up next.";
+    /// <summary>W13: one line under the header; More like this follows.</summary>
+    public string UpNextEmpty => "Nothing up next.";
 
     /// <summary>W6: the recommendations came back empty: the track hasn't been analysed.</summary>
     public bool NoMoreLikeThis => HasTrack && !HasMoreLikeThis && Player.RecommendationsLoaded;
@@ -209,7 +210,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
         if (Player.Index is { } i)
         {
             var n = 0;
-            for (var k = i + 1; k < Player.Queue.Count && n < 4; k++)
+            for (var k = i + 1; k < Player.Queue.Count && n < 6; k++)
             {
                 var item = Player.Queue[k];
                 if (item.Auto) continue;

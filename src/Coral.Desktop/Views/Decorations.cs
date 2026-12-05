@@ -46,21 +46,30 @@ public sealed class CoverGlow : Panel
         ClipToBounds = true;
         RenderOptions.SetBitmapBlendingMode(_image, BitmapBlendingMode.Overlay);
         RenderOptions.SetBitmapInterpolationMode(_image, BitmapInterpolationMode.HighQuality);
-        OpacityMask = new LinearGradientBrush
-        {
-            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-            EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
-            GradientStops =
-            {
-                new GradientStop(Colors.Transparent, 0), new GradientStop(Colors.Black, 0.25),
-                new GradientStop(Colors.Black, 0.3), new GradientStop(Colors.Transparent, 1),
-            },
-        };
+        OpacityMask = Mask(light: false);
+        ActualThemeVariantChanged += (_, _) => OpacityMask = Mask(ActualThemeVariant == Avalonia.Styling.ThemeVariant.Light);
         Children.Add(_image);
         Children.Add(new Controls.Dither()); // the blurred glow bands too
     }
 
     public Uri? Source { get => GetValue(SourceProperty); set => SetValue(SourceProperty, value); }
+
+    /// <summary>
+    /// Dark: fades in over the first quarter, holds, and fades out to the band's end. Light (README e86bfb2): it fades
+    /// out by the bottom of the header (the Play / Shuffle row, 240px into the page, 144px into the band), so the track
+    /// list sits on the plain wash and its secondary text keeps 4.5:1 over any cover.
+    /// </summary>
+    private static LinearGradientBrush Mask(bool light) => new()
+    {
+        StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+        EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+        GradientStops = light
+            ? [new GradientStop(Colors.Transparent, 0), new GradientStop(Colors.Black, 0.15), new GradientStop(Colors.Transparent, HeaderEnd)]
+            : [new GradientStop(Colors.Transparent, 0), new GradientStop(Colors.Black, 0.25), new GradientStop(Colors.Black, 0.3), new GradientStop(Colors.Transparent, 1)],
+    };
+
+    /// <summary>The header's bottom within the band: (8 + 232 − 96) / 480.</summary>
+    private const double HeaderEnd = (8 + 232 - 96) / 480.0;
 
     protected override async void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {

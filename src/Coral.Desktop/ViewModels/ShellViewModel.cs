@@ -9,8 +9,10 @@ using Coral.Desktop.Theme;
 namespace Coral.Desktop.ViewModels;
 
 /// <summary>A playlist in the sidebar (44px row, 32px 2×2 mosaic).</summary>
-public sealed partial class SidebarPlaylist(PlaylistSummaryDto playlist, IReadOnlyList<Uri> mosaic)
+public sealed partial class SidebarPlaylist(PlaylistSummaryDto playlist, IReadOnlyList<Uri> mosaic) : ObservableObject
 {
+    /// <summary>Its page is open: the row is lit, as Favourites and Recently played are on theirs.</summary>
+    [ObservableProperty] private bool _isActive;
     public PlaylistSummaryDto Playlist { get; } = playlist;
     public string Name => Playlist.Name;
     public IReadOnlyList<Uri> Mosaic { get; } = mosaic;
@@ -220,6 +222,7 @@ public sealed partial class ShellViewModel : ObservableObject
             foreach (var p in lists)
                 Playlists.Add(new SidebarPlaylist(p, Mosaic(p.Artworks)));
             NowPlaying.RefreshPlayingFrom();
+            LightPlaylistRow();
         }
         catch (CoralApiException e)
         {
@@ -247,6 +250,14 @@ public sealed partial class ShellViewModel : ObservableObject
     // MARK: Navigation
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Section))] private PageViewModel? _currentPage;
+
+    partial void OnCurrentPageChanged(PageViewModel? value) => LightPlaylistRow();
+
+    private void LightPlaylistRow()
+    {
+        var open = (CurrentPage as PlaylistPageViewModel)?.Id;
+        foreach (var p in Playlists) p.IsActive = p.Playlist.Id == open;
+    }
     public NavSection Section => CurrentPage?.Section ?? NavSection.None;
 
     public bool CanGoBack => _at > 0;

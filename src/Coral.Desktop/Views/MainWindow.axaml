@@ -125,7 +125,7 @@
               <ItemsControl ItemsSource="{Binding Playlists}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate DataType="vm:SidebarPlaylist">
-                    <Button Classes="plain pl" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).OpenSidebarPlaylistCommand}" CommandParameter="{Binding}"
+                    <Button Classes="plain pl" Classes.active="{Binding IsActive}" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).OpenSidebarPlaylistCommand}" CommandParameter="{Binding}"
                             c:Offline.Target="{Binding Target}">
                       <StackPanel Orientation="Horizontal" Spacing="12">
                         <c:Cover Width="32" Height="32" Radius="6" Sources="{Binding Mosaic}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" />

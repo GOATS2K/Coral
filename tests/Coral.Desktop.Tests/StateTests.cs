@@ -107,10 +107,10 @@ public class StateTests
     }
 
     [Fact]
-    public void NowPlayingUpNextLineFollowsAutoplay()
+    public void UpNextLineIsTheSameWithAutoplayOnOrOff() // W13
     {
         _player.Autoplay = true;
-        Assert.Equal("Nothing up next. More like this keeps playing when this track ends.", _shell.NowPlaying.UpNextEmpty);
+        Assert.Equal("Nothing up next.", _shell.NowPlaying.UpNextEmpty);
         _player.Autoplay = false;
         Assert.Equal("Nothing up next.", _shell.NowPlaying.UpNextEmpty);
     }

@@ -39,7 +39,8 @@ public class PlayerBarTests
     [Fact]
     public void MenuHasTheW12Rows()
     {
-        var menu = _shell.PlayerBarMenu(Featuring());
+        var t = Featuring();
+        var menu = _shell.PlayerBarMenu(t with { Artists = [t.Artists[1], t.Artists[0]] }); // the API's order: Guest first
         Assert.Equal(
         [
             "Find similar tracks", "Add to queue", "Add to playlist", "Download", "—", "Go to album", "Add to favourites", "—",
@@ -98,6 +99,13 @@ public class PlayerBarTests
         _shell.Play([t], 0, new PlaybackContext(PlaybackContextKind.Artist, artist.Id, artist.Name));
         Assert.Equal("Playing from Lenzman", _shell.NowPlaying.PlayingFromTip);
 
+        // An artist the track doesn't credit: still opens, no tooltip.
+        var other = Guid.NewGuid();
+        _shell.Play([t], 0, new PlaybackContext(PlaybackContextKind.Artist, other, "DJ Marky"));
+        Assert.Null(_shell.NowPlaying.PlayingFromTip);
+        _shell.NowPlaying.OpenPlayingFromCommand.Execute(null);
+        Assert.Equal(other, Assert.IsType<ArtistPageViewModel>(_shell.CurrentPage).Id);
+
         _shell.Play([t], 0, new PlaybackContext(PlaybackContextKind.Search, Guid.Empty, "lenzman"));
         Assert.Equal("Playing from “lenzman”", _shell.NowPlaying.PlayingFromTip);
     }
@@ -133,6 +141,24 @@ public class PlayerBarTests
         Assert.Equal("DJ Marky, Pola & Bryson", string.Concat(links.Select(l => l.Before + l.Name)));
         links[1].OpenCommand.Execute(null);
         Assert.Equal("Pola", Assert.IsType<ArtistPageViewModel>(_shell.CurrentPage).Name);
+    }
+
+    [Fact]
+    public void OpenPlaylistLightsItsSidebarRow()
+    {
+        SidebarPlaylist Row(string name) => new(new PlaylistSummaryDto
+        {
+            Id = Guid.NewGuid(), Name = name, Description = "", TrackCount = 0, DurationInSeconds = 0, Artworks = [],
+            CreatedAt = DateTimeOffset.Now, UpdatedAt = DateTimeOffset.Now,
+        }, []);
+        var a = Row("A");
+        var b = Row("B");
+        _shell.Playlists.Add(a);
+        _shell.Playlists.Add(b);
+        _shell.OpenPlaylist(b.Playlist.Id, "B");
+        Assert.Equal([false, true], _shell.Playlists.Select(p => p.IsActive));
+        _shell.GoHomeCommand.Execute(null);
+        Assert.False(b.IsActive);
     }
 
     [Fact]

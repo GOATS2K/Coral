@@ -5,7 +5,8 @@
              xmlns:c="using:Coral.Desktop.Views.Controls"
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.CardRow"
-             x:DataType="vm:CardSection">
+             x:DataType="vm:CardSection"
+             ClipToBounds="False">
   <!-- Section header 22/700, then 6 cards per row (4 with Now playing open), gap 24 and row gap 24 (web .cards). The
        last row's 24 is taken back, so the gap to the next section stays 40. -->
   <StackPanel Margin="0,0,0,48">
@@ -30,7 +31,7 @@
     </DockPanel>
     <TextBlock Text="{Binding EmptyLine}" IsVisible="{Binding EmptyLine, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                FontSize="15" LineHeight="22" Foreground="{DynamicResource Page.Secondary}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
-    <ItemsControl ItemsSource="{Binding Cards}" Margin="0,0,-24,-24">
+    <ItemsControl ItemsSource="{Binding Cards}" Margin="0,0,-24,-24" ClipToBounds="False">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate>
           <UniformGrid Columns="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CardColumns}" />

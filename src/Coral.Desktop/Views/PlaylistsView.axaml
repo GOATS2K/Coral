@@ -53,7 +53,7 @@
       </Button>
       <TextBlock Text="Make a playlist here, or with Add to playlist in any track’s ··· menu." FontSize="15" Foreground="{DynamicResource Secondary}" Margin="0,24,0,0" />
     </StackPanel>
-    <ItemsControl ItemsSource="{Binding Playlists}" Margin="0,0,-24,0">
+    <ItemsControl ItemsSource="{Binding Playlists}" Margin="0,0,-24,0" ClipToBounds="False">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate>
           <UniformGrid Columns="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CardColumns}" />

@@ -1,18 +1,22 @@
 name: iOS
 
 # Builds the iOS app and all its UI tests, then runs a smoke subset against a throwaway Coral API
-# with a generated three-track library (src/coral-ios/scripts/ci-server.sh). The full suite runs locally.
+# with a generated three-track library (src/clients/Coral.iOS/scripts/ci-server.sh). The full suite runs locally.
 on:
   push:
     paths:
-      - "src/coral-ios/**"
-      - "src/Coral.*/**"
+      - "src/clients/Coral.iOS/**"
+      - "src/server/**"
+      - "src/lib/**"
+      - "src/plugins/**"
       - ".github/workflows/ios.yml"
   pull_request:
     branches: [ "main" ]
     paths:
-      - "src/coral-ios/**"
-      - "src/Coral.*/**"
+      - "src/clients/Coral.iOS/**"
+      - "src/server/**"
+      - "src/lib/**"
+      - "src/plugins/**"
       - ".github/workflows/ios.yml"
   workflow_dispatch:
 
@@ -49,29 +53,29 @@ jobs:
         run: command -v ffmpeg || brew install ffmpeg
 
       - name: Build the API
-        run: dotnet build src/Coral.Api -p:SkipSwaggerGen=true -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true
+        run: dotnet build src/server/Coral.Api -p:SkipSwaggerGen=true -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true
 
       - name: Start the test server
         run: |
           password=$(openssl rand -hex 16)
           echo "::add-mask::$password"
           echo "CORAL_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
-          src/coral-ios/scripts/ci-server.sh "$RUNNER_TEMP/coral" 5035 "$password"
+          src/clients/Coral.iOS/scripts/ci-server.sh "$RUNNER_TEMP/coral" 5035 "$password"
 
       - uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/spm
-          key: spm-${{ hashFiles('src/coral-ios/project.yml') }}
+          key: spm-${{ hashFiles('src/clients/Coral.iOS/project.yml') }}
 
       - name: Create a simulator
         # Assign first: a failure inside $(...) in echo's arguments doesn't stop the step.
         run: |
-          sim=$(src/coral-ios/scripts/ci-simulator.sh)
+          sim=$(src/clients/Coral.iOS/scripts/ci-simulator.sh)
           [ -n "$sim" ] || { echo "::error::no simulator created"; exit 1; }
           echo "SIM=$sim" >> "$GITHUB_ENV"
 
       - name: Generate the Xcode project
-        working-directory: src/coral-ios
+        working-directory: src/clients/Coral.iOS
         run: |
           # A pinned XcodeGen release, not Homebrew: brew install fails in some xcode-27 images' sandbox.
           curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip
@@ -80,7 +84,7 @@ jobs:
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
 
       - name: Build the app and every UI test
-        working-directory: src/coral-ios
+        working-directory: src/clients/Coral.iOS
         run: |
           xcodebuild -version
           echo "SIM=$SIM"
@@ -101,7 +105,7 @@ jobs:
           exit $status
 
       - name: Run the smoke tests
-        working-directory: src/coral-ios
+        working-directory: src/clients/Coral.iOS
         env:
           TEST_RUNNER_CORAL_TEST_SERVER: http://127.0.0.1:5035
           TEST_RUNNER_CORAL_TEST_ALBUM: CI Fixture Album
@@ -117,7 +121,7 @@ jobs:
 
       - name: Show the failed tests
         if: failure()
-        working-directory: src/coral-ios
+        working-directory: src/clients/Coral.iOS
         run: |
           [ -d "$RUNNER_TEMP/smoke.xcresult" ] || exit 0
           xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/smoke.xcresult" | python3 scripts/ci-test-failures.py

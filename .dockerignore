@@ -10,5 +10,5 @@
 *.md
 !CLAUDE.md
 # Exclude platform-specific Essentia builds (downloaded fresh in Docker)
-src/Coral.Essentia.Cli/lib
-src/Coral.Essentia.Cli/include
+src/inference/Coral.Essentia.Cli/lib
+src/inference/Coral.Essentia.Cli/include

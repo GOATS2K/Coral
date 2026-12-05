@@ -1,0 +1,21 @@
+import type { components } from '../api/schema'
+
+/** The /hubs/playback messages (docs/plans/remote-control-api.md, draft 4), from the generated schema (PlaybackHubTypesDto). */
+type S = components['schemas']
+export type DeviceKind = S['PlaybackDeviceKind']
+export type RepeatMode = S['RepeatMode']
+export type ContextKind = S['PlaybackContextKind']
+export type ProblemReason = S['PlaybackProblemReason']
+export type TransferFailure = S['TransferFailureReason']
+export type PlaybackDevice = S['PlaybackDeviceDto']
+export type PlaybackContextDto = S['PlaybackContextDto']
+export type QueueItemReport = S['QueueItemReportDto']
+export type QueueItemDto = S['QueueItemDto']
+export type PlaybackQueue = S['PlaybackQueueDto']
+export type PlaybackStateReport = S['PlaybackStateReportDto']
+export type PlaybackState = S['PlaybackStateDto']
+export type PlaybackSnapshot = S['PlaybackSnapshotDto']
+export type PlaybackCommand = S['PlaybackCommandDto']
+export type TakeOver = S['TakeOverDto']
+export type TransferFailed = S['TransferFailedDto']
+export type PlaybackProblem = S['PlaybackProblemDto']

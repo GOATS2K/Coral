@@ -1,0 +1,39 @@
+# Coral for iOS
+
+Native SwiftUI client for Coral, following the "Quiet Y2K" design in `docs/design/ios-prototype`
+(`index.html` for the main screens, `screens-native.html` for sign in, playlist and account).
+Audio plays through libmpv ([MPVKit](https://github.com/mpvkit/MPVKit)); lock screen and Control Center
+controls go through `MPNowPlayingInfoCenter` / `MPRemoteCommandCenter`.
+
+## Build
+
+```bash
+brew install xcodegen
+cd src/clients/Coral.iOS
+xcodegen generate          # Coral.xcodeproj is generated, not checked in
+open Coral.xcodeproj       # pick your iPhone and Run
+```
+
+Signing uses `DEVELOPMENT_TEAM` in `project.yml`; Xcode must be signed in to that team (Settings → Accounts).
+
+## Layout
+
+- `Coral/API`: REST client and DTOs. Signs in as a native device and keeps the bearer token in the keychain.
+- `Coral/Player`: `MPV.swift` wraps libmpv (audio only, exclusive session so iOS shows Now Playing).
+  `Player.swift` owns the queue and keeps mpv's playlist at [current, next] for gapless playback.
+- `Coral/UI`: screens and design tokens (`Theme.swift`).
+
+## UI tests
+
+Run against a Coral server with a test user. The simulator can't play sound when the Mac's output is unavailable
+(e.g. lid closed), so `CORAL_TEST_MPV_AO=null` swaps mpv's output for a silent real-time one.
+
+```bash
+TEST_RUNNER_CORAL_TEST_SERVER=http://localhost:5031 \
+TEST_RUNNER_CORAL_TEST_PASSWORD=... TEST_RUNNER_CORAL_TEST_TOKEN=... \
+TEST_RUNNER_CORAL_TEST_MPV_AO=null TEST_RUNNER_CORAL_TEST_SHOTS=/tmp/shots \
+xcodebuild -project Coral.xcodeproj -scheme Coral -destination 'platform=iOS Simulator,name=iPhone 18 Pro' test
+```
+
+To run a throwaway API for this without touching your real library, point its data directory elsewhere:
+`CORAL_Paths__Data=/some/scratch/dir dotnet run --project src/server/Coral.Api` (overriding `HOME` does not work on macOS).

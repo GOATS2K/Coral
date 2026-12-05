@@ -1,0 +1,1751 @@
+import XCTest
+
+/// Drives the real app against a running Coral server. Configure with environment variables:
+/// CORAL_TEST_SERVER, CORAL_TEST_USER, CORAL_TEST_PASSWORD, CORAL_TEST_SHOTS (folder for screenshots).
+private extension String { func repeated(_ n: Int) -> String { String(repeating: self, count: n) } }
+
+final class CoralUITests: XCTestCase {
+    /// Play no longer opens Now playing (R17AlbumPlaying); tap the mini player.
+    func openNowPlaying() {
+        let mini = app.buttons["Open now playing"].firstMatch
+        XCTAssertTrue(mini.waitForExistence(timeout: 10), "no mini player after Play")
+        mini.tap()
+        XCTAssertTrue(app.buttons["np-play"].waitForExistence(timeout: 10))
+    }
+
+    let env = ProcessInfo.processInfo.environment
+    var app: XCUIApplication!
+    var shots: URL?
+
+    override func setUp() {
+        continueAfterFailure = false
+        shots = env["CORAL_TEST_SHOTS"].map { URL(fileURLWithPath: $0) }
+        app = XCUIApplication()
+        // CORAL_TEST_NO_RESET keeps the signed-in session from the previous run (design review shots).
+        app.launchArguments = env["CORAL_TEST_NO_RESET"] == nil ? ["-uitest-reset"] : []
+        if let ao = env["CORAL_TEST_MPV_AO"] { app.launchEnvironment["MPV_AO"] = ao }
+        app.launch()
+    }
+
+    /// Experiment (test speed-up): end each test by terminating the app ourselves, so it doesn't get killed
+    /// from outside after the test, which XCTest may treat as a crash to wait for.
+    override func tearDown() {
+        app?.terminate()
+        super.tearDown()
+    }
+
+    /// Measures XCTest's own per-test overhead (launch and teardown) with nothing in between.
+    func testLaunchOnly() {
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+    }
+
+    func shot(_ name: String) {
+        guard let shots else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: shots.appending(path: "\(name).png"))
+    }
+
+    func signIn() {
+        let server = app.textFields["server"]
+        XCTAssertTrue(server.waitForExistence(timeout: 10))
+        server.tap(); server.typeText(env["CORAL_TEST_SERVER"] ?? "http://localhost:5032")
+        app.textFields["username"].tap(); app.textFields["username"].typeText(env["CORAL_TEST_USER"] ?? "tester")
+        // A secure field reads back empty, so a dropped keystroke only shows as the wrong-password error:
+        // on that error, type the password again (fresh simulators drop keys now and then).
+        let hub = app.buttons["Account"]
+        let wrong = app.staticTexts["Username or password is incorrect"]
+        var signedIn = false
+        for _ in 0..<3 where !signedIn {
+            typePassword(env["CORAL_TEST_PASSWORD"] ?? "")
+            app.buttons["Sign in"].tap()
+            signedIn = waitForEither(hub, wrong, timeout: 20) == hub
+        }
+        if !signedIn { shot("signin-failed") }
+        XCTAssertTrue(signedIn, "hub did not appear")
+        let notNow = app.buttons["Not Now"]
+        if notNow.waitForExistence(timeout: 3) { notNow.tap() }
+        let loaded = app.staticTexts["Recently added"].waitForExistence(timeout: 20)
+        if !loaded { shot("library-failed") }
+        XCTAssertTrue(loaded, "library did not load")
+    }
+
+    /// Taps the first button with this label that can be tapped. On a fresh simulator the first match is
+    /// sometimes a copy that isn't on screen (hit point {-1,-1}), so `firstMatch.tap()` silently does nothing.
+    func tapButton(_ label: String, timeout: TimeInterval = 10) {
+        let matches = app.buttons.matching(identifier: label)
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            // iOS's "Save Password?" prompt can come up seconds after sign-in and cover everything.
+            if app.buttons["Not Now"].exists { app.buttons["Not Now"].tap() }
+            if let b = matches.allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable }) { b.tap(); return }
+            _ = matches.firstMatch.waitForExistence(timeout: 0.25)
+        } while Date() < deadline
+        shot("no-tappable-" + label)
+        print(app.debugDescription)
+        XCTFail("no tappable \"\(label)\" button")
+    }
+
+    /// Waits until one of two elements exists; returns it, or nil on timeout.
+    func waitForEither(_ a: XCUIElement, _ b: XCUIElement, timeout: TimeInterval) -> XCUIElement? {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if a.exists { return a }
+            if b.exists { return b }
+            _ = a.waitForExistence(timeout: 0.25)
+        }
+        return nil
+    }
+
+    /// Clears the password field and types the password, once the keyboard is up (keys sent before it are dropped).
+    func typePassword(_ pw: String) {
+        let f = app.secureTextFields["password"]
+        f.tap()
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 5)
+        f.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: pw.count * 2 + 4))
+        f.typeText(pw)
+    }
+
+    /// R84 Play on against a pretend second device, "saturn" (a SignalR client the test steers through a command
+    /// file). Local only: needs CORAL_TEST_FAKE_DIR (the fake's work folder), CORAL_TEST_DEBUG_TOKEN (a native iOS
+    /// session on CORAL_TEST_SERVER) and CORAL_TEST_DEBUG_ALBUM. Ends with saturn quitting.
+    func testPlayOn() throws {
+        guard let dir = env["CORAL_TEST_FAKE_DIR"], let token = env["CORAL_TEST_DEBUG_TOKEN"], let album = env["CORAL_TEST_DEBUG_ALBUM"],
+              let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs the fake Play on device") }
+        let cmd = URL(fileURLWithPath: dir).appending(path: "cmd"), logFile = URL(fileURLWithPath: dir).appending(path: "log")
+        func fake(_ line: String) {
+            let h = try! FileHandle(forWritingTo: cmd); h.seekToEndOfFile(); h.write(Data((line + "\n").utf8)); try? h.close()
+        }
+        func log() -> [Substring] { ((try? String(contentsOf: logFile, encoding: .utf8)) ?? "").split(separator: "\n") }
+        /// Waits for the fake to log a line containing `text` after line `from`.
+        func saturnLogs(_ text: String, from: Int, timeout: TimeInterval = 10) -> Bool {
+            let deadline = Date().addingTimeInterval(timeout)
+            while Date() < deadline {
+                if log().dropFirst(from).contains(where: { $0.contains(text) }) { return true }
+                _ = app.wait(for: .runningForeground, timeout: 0.3)
+            }
+            return false
+        }
+        func banner(_ prefix: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+        }
+        app.terminate()
+        app.launchArguments = ["-autoplay-album", album] + (env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? [])
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        XCTAssertTrue(app.buttons["Open now playing"].waitForExistence(timeout: 20), "nothing played")
+        app.buttons["Open now playing"].tap()
+        XCTAssertTrue(app.buttons["np-play"].waitForExistence(timeout: 10))
+
+        // R84PlayOnMenu: this iPhone (ticked), then saturn.
+        app.buttons["Play on"].tap()
+        XCTAssertTrue(app.buttons["saturn"].waitForExistence(timeout: 5), "saturn isn't in Play on")
+        shot("r84-menu")
+        var mark = log().count
+        app.buttons["saturn"].tap()
+        let pill = app.buttons["Playing on saturn. Change where music plays"]
+        XCTAssertTrue(pill.waitForExistence(timeout: 10), "no saturn pill after Play on saturn")
+        XCTAssertTrue(saturnLogs("TakeOver play true", from: mark), "saturn wasn't asked to take over")
+        shot("r84-menu-elsewhere")
+        app.buttons["Close Play on"].tap()
+        shot("r84-playing-elsewhere")
+
+        // R84PlayingElsewhere: the controls drive saturn.
+        mark = log().count
+        app.buttons["np-play"].tap()
+        XCTAssertTrue(saturnLogs(#""kind":"Pause""#, from: mark), "Pause didn't reach saturn")
+        XCTAssertTrue(app.buttons["np-play"].wait(for: \.label, toEqual: "Play", timeout: 5), "the play button didn't follow saturn")
+        mark = log().count
+        app.buttons["np-play"].tap()
+        XCTAssertTrue(saturnLogs(#""kind":"Play""#, from: mark), "Play didn't reach saturn")
+        app.buttons["Close player"].tap()
+        let mini = app.buttons["Second Tone, playing on saturn"].exists ? app.buttons["Second Tone, playing on saturn"]
+            : app.buttons.matching(NSPredicate(format: "label ENDSWITH ', playing on saturn'")).firstMatch
+        XCTAssertTrue(mini.waitForExistence(timeout: 5), "the mini player doesn't say saturn")
+        shot("r84-mini-elsewhere")
+
+        // Back to this iPhone.
+        mini.tap()
+        XCTAssertTrue(pill.waitForExistence(timeout: 5))
+        pill.tap()
+        mark = log().count
+        tapButton("This iPhone")
+        XCTAssertTrue(saturnLogs("Stop", from: mark), "saturn wasn't stopped")
+        XCTAssertTrue(app.buttons["Play on"].waitForExistence(timeout: 10), "the pill stayed after This iPhone")
+        app.buttons["Close Play on"].tap()
+
+        // R84TransferFailed: saturn doesn't answer.
+        fake("deaf")
+        app.buttons["Play on"].tap()
+        app.buttons["saturn"].tap()
+        // R84PlayOnConnecting: the spinner on saturn's row while it doesn't answer.
+        XCTAssertTrue(app.descendants(matching: .any)["Connecting to saturn"].waitForExistence(timeout: 3), "no connecting spinner")
+        shot("r84-connecting")
+        XCTAssertTrue(banner("Couldn’t play on saturn").waitForExistence(timeout: 15), "no Couldn't play banner")
+        // R84TransferFailed: the menu closes so the banner isn't under its dimming.
+        XCTAssertTrue(app.buttons["Close Play on"].waitForNonExistence(timeout: 3), "Play on stayed open after the failure")
+        shot("r84-transfer-failed")
+        fake("deaf off")
+
+        // R84WentOffline: saturn plays, then quits; after the server's 20 s grace the phone offers Play here.
+        app.buttons["Play on"].tap()
+        app.buttons["saturn"].tap()
+        XCTAssertTrue(pill.waitForExistence(timeout: 10))
+        app.buttons["Close Play on"].tap()
+        // A whole-request problem for another reason than NotDownloaded: one line (bec42ee).
+        fake("problem none")
+        XCTAssertTrue(banner("Couldn’t play this on saturn").waitForExistence(timeout: 10), "no whole-request problem banner")
+        shot("r84-problem")
+        fake("quit")
+        XCTAssertTrue(banner("saturn went offline").waitForExistence(timeout: 40), "no went offline banner")
+        shot("r84-went-offline")
+        // It stays when its text is tapped (bec42ee).
+        banner("saturn went offline").tap()
+        XCTAssertTrue(app.buttons["Play here"].exists, "tapping went offline dismissed it")
+        app.buttons["Play here"].tap()
+        XCTAssertTrue(app.buttons["Play on"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["np-play"].wait(for: \.label, toEqual: "Pause", timeout: 10), "Play here didn't play")
+        shot("r84-played-here")
+
+        // R84PlayOnMenuAlone: nobody else online.
+        app.buttons["Play on"].tap()
+        XCTAssertTrue(app.staticTexts["Open Coral on another device to play there."].waitForExistence(timeout: 5), "no alone line")
+        shot("r84-alone")
+    }
+
+    /// R85RenameDevice: This iPhone's row in Sessions opens Rename; the new name shows in Sessions. Ends by
+    /// clearing the name, which goes back to the one it signed in with.
+    func testRenameDevice() {
+        if let theme = env["CORAL_TEST_THEME"] {
+            app.terminate(); app.launchArguments = ["-uitest-reset", "-theme", theme]; app.launch()
+        }
+        signIn()
+        tapButton("Account")
+        let any = { (p: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", p)).firstMatch }
+        XCTAssertTrue(any("Sessions").waitForExistence(timeout: 10))
+        any("Sessions").tap()
+        let mine = app.buttons.matching(NSPredicate(format: "label ENDSWITH ', iOS app, now. Rename'")).firstMatch
+        XCTAssertTrue(mine.waitForExistence(timeout: 10), "no This iPhone row to rename")
+        mine.tap()
+        let field = app.textFields["Name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        shot("r85-rename")
+        app.buttons["Clear"].tap()
+        field.typeText("Kitchen iPhone")
+        app.buttons["Save"].tap()
+        let renamed = app.buttons["Kitchen iPhone, iOS app, now. Rename"]
+        XCTAssertTrue(renamed.waitForExistence(timeout: 10), "Sessions doesn't show the new name")
+        shot("r85-sessions-renamed")
+        renamed.tap()
+        XCTAssertTrue(app.buttons["Clear"].waitForExistence(timeout: 5))
+        app.buttons["Clear"].tap()
+        app.buttons["Save"].tap()
+        XCTAssertTrue(mine.waitForExistence(timeout: 10))
+        XCTAssertFalse(renamed.exists, "clearing the name didn't restore it")
+    }
+
+    /// Design review: an album hero (OverArtIcon circles over the cover) in the session given by CORAL_TEST_DEBUG_TOKEN.
+    func testGuardianAlbumHero() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_ALBUM"] else {
+            throw XCTSkip("needs a debug session")
+        }
+        app.terminate()
+        app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        tapButton("Search", timeout: 20)
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(album)
+        let hit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", album + " by", "Top result: " + album)).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 10))
+        hit.tap()
+        XCTAssertTrue(app.buttons["More options"].firstMatch.waitForExistence(timeout: 10))
+        shot("album-hero")
+    }
+
+    /// R87Discography: every type by default in sections; a chip filters to one, ✕ returns to all.
+    func testDiscographyAllTypes() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+        let artist = env["CORAL_TEST_ARTIST"] ?? "Coral Test Artist"
+        app.terminate()
+        app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        tapButton("Search", timeout: 20)
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(artist)
+        // The artist can be the top result ("Top result: X, Artist") or a row ("X, Artist").
+        let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label == %@", "\(artist), Artist", "Top result: \(artist), Artist")).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 10), "no search result for \(artist)")
+        hit.tap()
+        XCTAssertTrue(app.buttons["More options"].firstMatch.waitForExistence(timeout: 10), "the artist page didn't open")
+        app.buttons["More options"].firstMatch.tap()
+        tapButton("Discography", timeout: 5)
+        let sections = ["EPs", "Singles", "Featured in", "Remixer in", "Appears in"]
+        XCTAssertTrue(app.staticTexts["Featured in"].waitForExistence(timeout: 10), "others aren't shown by default")
+        shot("r87-all")
+        for title in sections { XCTAssertTrue(app.buttons[title].exists, "no \(title) chip") }
+        XCTAssertFalse(app.buttons["All"].exists, "there's no All chip")
+        app.swipeUp()
+        shot("r87-scrolled")
+        app.swipeDown()
+        app.buttons["Featured in"].tap()
+        XCTAssertTrue(app.buttons["Show all releases"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Singles"].exists, "the filter left other sections")
+        // The back button still names the artist while a chip is picked (guardian/QA finding).
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Back to \(artist)")).firstMatch.exists, "the back title changed with the filter")
+        shot("r87-featured")
+        app.buttons["Show all releases"].tap()
+        XCTAssertTrue(app.buttons["Singles"].waitForExistence(timeout: 5))
+    }
+
+    /// A restored session fetches the server's album list at launch instead of keeping last launch's saved one
+    /// (stale ids broke covers after a rescan regrouped albums). Check the app log for two "library loaded" lines.
+    func testLibraryRefreshAtLaunch() throws {
+        if !app.buttons["Account"].firstMatch.waitForExistence(timeout: 10) { signIn() }
+        XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20), "not signed in")
+        app.terminate()
+        app.launchArguments = [] // no -uitest-reset: keep the session, as a normal launch does
+        app.launch()
+        XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20), "the session wasn't restored")
+        shot("refresh-relaunch")
+    }
+
+    /// final44 (revised): every artist the server lists, each with the server's release count (all roles, all types).
+    /// Needs a server with the artist list (5e43ad8 or later) and the scratch data.
+    func testArtistReleaseCount() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+        app.terminate()
+        app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        tapButton("Artists", timeout: 20)
+        XCTAssertTrue(app.buttons["Coral Test Artist, 8 releases"].waitForExistence(timeout: 10), "Coral Test Artist doesn't read 8 releases")
+        XCTAssertTrue(app.buttons["Akemi Fox, 1 release"].exists, "Akemi Fox doesn't read 1 release")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Appears on'")).firstMatch.exists, "an Appears on line is left")
+        shot("final44r-artists")
+        let guest = app.buttons["The Kinetic Harbour Orchestra, 1 release"]
+        for _ in 0..<4 where !guest.exists { app.swipeUp() }
+        XCTAssertTrue(guest.waitForExistence(timeout: 5), "a featured-only artist isn't listed")
+        shot("final44r-guest")
+    }
+
+    /// final47: an untagged disc (0) is disc 1, so an album on discs 0 and 1 has no disc headers. Needs a fixture where
+    /// Glass Hours' "Glass 3" is on disc 1 and the rest are untagged.
+    func testUntaggedDiscIsDiscOne() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+        app.terminate()
+        app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        tapButton("Search", timeout: 20)
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText("Glass Hours")
+        let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "Glass Hours", "Top result: Glass Hours")).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 10), "no search result for Glass Hours")
+        hit.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Glass 3'")).firstMatch.waitForExistence(timeout: 10), "the album's tracks didn't load")
+        XCTAssertFalse(app.staticTexts["Disc 0"].exists, "an untagged disc shows a Disc 0 header")
+        XCTAssertFalse(app.staticTexts["Disc 1"].exists, "discs 0 and 1 are split into two")
+        shot("final47-album")
+    }
+
+    /// final45: on a compilation, "Various Artists" is plain text and the album menu has no Go to for it.
+    func testVariousArtistsNotALink() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+        app.terminate()
+        app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        tapButton("Search", timeout: 20)
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText("Summer Sampler")
+        let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "Summer Sampler", "Top result: Summer Sampler")).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 10), "no search result for the compilation")
+        hit.tap()
+        let line = app.staticTexts["Various Artists"].firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 10), "the compilation's artist line is missing")
+        XCTAssertFalse(app.buttons["Various Artists"].exists, "Various Artists is a button")
+        // final46: the 24-second album reads "24 sec", spoken "24 seconds", never "0 min".
+        XCTAssertTrue(app.staticTexts["2022 · 6 tracks · 24 sec"].waitForExistence(timeout: 5), "the header doesn't read 24 sec")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '6 tracks · 24 seconds'")).firstMatch.exists, "VoiceOver doesn't read 24 seconds")
+        shot("final45-album")
+        app.buttons["More options"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Add to playlist"].firstMatch.waitForExistence(timeout: 5) || app.buttons.matching(NSPredicate(format: "label CONTAINS 'ownload'")).firstMatch.waitForExistence(timeout: 5), "the album menu didn't open")
+        XCTAssertFalse(app.buttons["Go to Various Artists"].exists, "the album menu goes to Various Artists")
+        shot("final45-menu")
+    }
+
+    /// final43: shots of the dark glass surfaces outside the Wash (segment, Playlists, Settings' Done, Downloads, Queue).
+    func testGuardianGlass() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {
+            throw XCTSkip("needs a debug session")
+        }
+        app.terminate()
+        app.launchArguments = ["-autoplay-album", album] + (env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? [])
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        let any = { (label: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch }
+        tapButton("Albums", timeout: 20)
+        XCTAssertTrue(app.buttons["Grid"].firstMatch.waitForExistence(timeout: 10))
+        shot("glass-albums")
+        tapButton("Playlists")
+        XCTAssertTrue(any("Favourites").waitForExistence(timeout: 10))
+        shot("glass-playlists")
+        tapButton("Account")
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 10))
+        shot("glass-settings")
+        any("Downloads").tap()
+        XCTAssertTrue(app.navigationBars["Downloads"].waitForExistence(timeout: 10))
+        shot("glass-downloads")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Done"].firstMatch.tap()
+        openNowPlaying()
+        app.swipeUp()
+        let seeAll = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "See all")).firstMatch
+        XCTAssertTrue(seeAll.waitForExistence(timeout: 10))
+        seeAll.tap()
+        XCTAssertTrue(any("Shuffle").waitForExistence(timeout: 10))
+        shot("glass-queue")
+    }
+
+    /// R86NowPlayingMenu: Now playing's ··· has Add to playlist, which opens the sheet for the playing track.
+    func testNowPlayingAddToPlaylist() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {
+            throw XCTSkip("needs a debug session")
+        }
+        app.terminate()
+        app.launchArguments = ["-autoplay-album", album] + (env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? [])
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        openNowPlaying()
+        app.buttons["More options"].firstMatch.tap()
+        let add = app.buttons["Add to playlist"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "no Add to playlist in More options")
+        XCTAssertFalse(app.buttons["Play next"].exists, "Play next shouldn't be in Now playing's menu")
+        shot("r86-menu")
+        add.tap()
+        XCTAssertTrue(app.staticTexts["New playlist"].waitForExistence(timeout: 5), "the Add to playlist sheet didn't open")
+        shot("r86-sheet")
+        app.swipeDown(velocity: .fast)
+        // The fixture's tracks are 20 s: pause so the menu stays on the same track while it downloads.
+        if app.buttons["np-play"].label == "Pause" { app.buttons["np-play"].tap() }
+        // R86 Download: the playing track only; then Remove download (R86NowPlayingMenuDownloaded).
+        XCTAssertTrue(app.buttons["More options"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["More options"].firstMatch.tap()
+        let menuButton = { (label: String) in self.app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch }
+        if menuButton("Remove download").waitForExistence(timeout: 3) {
+            menuButton("Remove download").tap()
+            app.buttons["More options"].firstMatch.tap()
+        }
+        XCTAssertTrue(menuButton("Download").waitForExistence(timeout: 5), "no Download in More options")
+        menuButton("Download").tap()
+        if app.buttons["download-confirm"].waitForExistence(timeout: 3) { app.buttons["download-confirm"].tap() }
+        // Wait until the track is on the phone: the menu then offers Remove download.
+        let deadline = Date().addingTimeInterval(60)
+        var downloaded = false
+        while !downloaded, Date() < deadline {
+            app.buttons["More options"].firstMatch.tap()
+            downloaded = menuButton("Remove download").waitForExistence(timeout: 2)
+            if !downloaded { app.buttons["Close options"].firstMatch.tap(); _ = menuButton("Download").waitForNonExistence(timeout: 2) }
+        }
+        XCTAssertTrue(downloaded, "the track didn't download")
+        shot("r86-menu-downloaded")
+        menuButton("Remove download").tap()
+    }
+
+    /// A lapsed access token is renewed with the refresh token, without signing out.
+    func testStaleTokenRefreshes() {
+        signIn()
+        app.terminate()
+        app.launchArguments = ["-uitest-stale-token"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 20), "signed out instead of refreshing")
+        XCTAssertFalse(app.textFields["server"].exists)
+        shot("refresh-hub")
+    }
+
+    /// The bugs from the user's screenshots (2026-12-04): an artist opened from search stays open; picking another
+    /// track while one plays keeps the playing state; More like this has no tracks from the playing album and
+    /// every row has a ··· menu.
+    func testScreenshotBugs() {
+        signIn()
+        let artist = env["CORAL_TEST_ARTIST"] ?? "Technimatic"
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        // Search from the Artists tab, open the artist from Top result.
+        tapButton("Artists"); sleep(2)
+        tapButton("Search")
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(artist)
+        let top = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Top result: " + artist)).firstMatch
+        XCTAssertTrue(top.waitForExistence(timeout: 10))
+        top.tap()
+        XCTAssertTrue(app.buttons["Play \(artist)"].firstMatch.waitForExistence(timeout: 10), "the artist page didn't open")
+        sleep(3); shot("bug-artist")
+        XCTAssertTrue(app.buttons["Play \(artist)"].firstMatch.exists, "the artist page closed again")
+
+        // Play the album, then pick another track while it plays.
+        tapButton("Search")
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(XCUIKeyboardKey.delete.rawValue.repeated(artist.count + 2) + albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        app.buttons["Play \(albumName)"].firstMatch.tap()
+        // R17AlbumPlaying: Play keeps the album page; the mini player opens Now playing.
+        openNowPlaying()
+        sleep(4)
+        let third = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "3, ")).firstMatch
+        XCTAssertTrue(third.waitForExistence(timeout: 5))
+        third.tap(); sleep(5)
+        shot("bug-switched")
+        XCTAssertEqual(app.buttons["np-play"].label, "Pause", "playing, but the play button says Play")
+
+        // More like this: nothing from this album, and a ··· on each row.
+        app.swipeUp(); sleep(2); shot("bug-similar")
+        let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
+        XCTAssertGreaterThan(menus.count, 5, "More like this rows have no menu")
+        let sameAlbum = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "· " + albumName))
+        XCTAssertEqual(sameAlbum.count, 0, "More like this lists tracks from the playing album")
+    }
+
+    /// R56: the last track of an album hands over to More like this; the playing recommendation is highlighted.
+    /// R26: Favourites (three segments), Recently played, Tracks, and Home's Recently added.
+    func testCollectionPages() {
+        signIn()
+        func open(_ prefix: String) {
+            let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+            XCTAssertTrue(b.waitForExistence(timeout: 8), "no \(prefix)")
+            b.tap(); sleep(3)
+        }
+        func back() { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back to'")).firstMatch.tap(); sleep(2) }
+        tapButton("Playlists"); sleep(3)
+        shot("c-tab")
+        open("Favourites")
+        XCTAssertTrue(app.staticTexts["Favourites"].firstMatch.exists)
+        shot("c-fav-tracks")
+        app.buttons["segment-Albums"].tap(); sleep(2); shot("c-fav-albums")
+        app.buttons["segment-Artists"].tap(); sleep(2); shot("c-fav-artists")
+        back()
+        open("Recently played"); shot("c-recent")
+        back()
+        open("Tracks")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' tracks'")).firstMatch.waitForExistence(timeout: 20))
+        shot("c-tracks")
+        let field = app.textFields.firstMatch
+        field.tap(); field.typeText("a"); sleep(1); shot("c-tracks-find")
+        back()
+        tapButton("Home"); sleep(2)
+        let added = app.buttons["home-recently-added"]
+        XCTAssertTrue(added.waitForExistence(timeout: 8)); added.tap(); sleep(3)
+        XCTAssertTrue(app.staticTexts["Recently added"].firstMatch.exists)
+        shot("c-added")
+    }
+
+    /// R23PlayingNextAdded: Play next confirms with a pill, and Undo takes the track back out.
+    func testPlayNextUndo() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        tapButton("Search")
+        let search = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap(); search.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        app.buttons["Play \(albumName)"].firstMatch.tap(); sleep(3)
+        // The album's last track (not a Sonically similar row, whose menu has no Play next).
+        let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
+        menus.element(boundBy: 2).tap()
+        app.buttons["Play next"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Playing next"].waitForExistence(timeout: 3), "no Playing next pill")
+        shot("pn-pill")
+        app.buttons["Undo"].firstMatch.tap(); sleep(1)
+        XCTAssertFalse(app.staticTexts["Playing next"].exists)
+        openNowPlaying()
+        // Undo left Up next as the album: track 2 still follows track 1.
+        let upNext = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '2, '")).firstMatch
+        XCTAssertTrue(upNext.waitForExistence(timeout: 5))
+        shot("pn-undone")
+    }
+
+    /// Round 68: the album the queue was started from shows Pause; it pauses and resumes in place, and Play next
+    /// doesn't change the context.
+    func testRound68() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        tapButton("Search")
+        let search = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap(); search.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        shot("r68-album-idle")
+        app.buttons["Play \(albumName)"].firstMatch.tap()
+        let pause = app.buttons["Pause \(albumName)"].firstMatch
+        XCTAssertTrue(pause.waitForExistence(timeout: 10), "Play didn't become Pause")
+        sleep(2); shot("r68-album-playing")
+        pause.tap()
+        let resume = app.buttons["Play \(albumName)"].firstMatch
+        XCTAssertTrue(resume.waitForExistence(timeout: 5), "Pause didn't go back to Play")
+        sleep(1); shot("r68-album-paused")
+        resume.tap()
+        XCTAssertTrue(pause.waitForExistence(timeout: 5), "Play didn't resume")
+        let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
+        menus.element(boundBy: 2).tap()
+        app.buttons["Play next"].firstMatch.tap(); sleep(1)
+        XCTAssertTrue(pause.exists, "Play next changed the context")
+    }
+
+    /// Round 69: a tapped More like this track plays now, highlighted in place, and Up next is left as it was.
+    func testRound69() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        for _ in 0..<3 where !app.textFields["Artists, albums, tracks"].exists { tapButton("Search"); sleep(2) }
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        app.buttons["Play \(albumName)"].firstMatch.tap()
+        openNowPlaying(); sleep(3)
+        let upNext = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '2, '")).firstMatch
+        XCTAssertTrue(upNext.waitForExistence(timeout: 5), "no Up next before")
+        let rows = app.buttons.matching(identifier: "similar-row")
+        for _ in 0..<3 where !(rows.element(boundBy: 1).exists && rows.element(boundBy: 1).isHittable) { app.swipeUp(); sleep(1) }
+        let rec = rows.element(boundBy: Int(env["CORAL_TEST_REC_INDEX"] ?? "1") ?? 1)
+        XCTAssertTrue(rec.waitForExistence(timeout: 10), "no More like this rows")
+        let label = rec.label
+        let probes = ["np-title", "np-play"].map { app.descendants(matching: .any)[$0].firstMatch }
+        let upHead = app.staticTexts["Up next"].firstMatch, simHead = app.staticTexts["More like this"].firstMatch
+        let y0 = (rec.frame.minY, upHead.frame.minY, simHead.frame.minY, probes.map(\.frame.height))
+        shot("r69-before")
+        rec.tap()
+        sleep(2)
+        let after = app.buttons.matching(identifier: "similar-row").matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+        print("R69-PROBE before \(y0) after \((after.frame.minY, upHead.frame.minY, simHead.frame.minY, probes.map(\.frame.height)))")
+        usleep(200_000); shot("r69-mid")
+        sleep(3); shot("r69-after")
+        let same = app.buttons.matching(identifier: "similar-row").matching(NSPredicate(format: "label == %@", label + ", Playing")).firstMatch
+        XCTAssertTrue(same.exists && same.isSelected, "the tapped row isn't the one playing, in place")
+        XCTAssertEqual(same.frame.minY, y0.0, accuracy: 0.5, "the tapped row moved")
+        app.buttons["Back to the top"].firstMatch.tap(); sleep(2)
+        XCTAssertTrue(upNext.waitForExistence(timeout: 5), "Up next changed")
+        shot("r69-top")
+    }
+
+    /// Round 78: Next on an unscrolled Now playing changes the track in place (recorded for the timing).
+    func testRound78() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        for _ in 0..<3 where !app.textFields["Artists, albums, tracks"].exists { tapButton("Search"); sleep(2) }
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        app.buttons["Play \(albumName)"].firstMatch.tap()
+        openNowPlaying(); sleep(4)
+        let title = app.staticTexts["np-title"].firstMatch
+        let before = title.label
+        shot("r78-before")
+        app.buttons["np-next"].tap()
+        usleep(100_000); shot("r78-100ms")
+        sleep(3); shot("r78-after")
+        XCTAssertNotEqual(title.label, before, "the track didn't change")
+        let playing = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '2, ' OR label BEGINSWITH %@", title.label)).firstMatch
+        XCTAssertTrue(playing.exists, "Up next lost its rows")
+    }
+
+    /// Finding 43: Go to Album from a search track menu leaves search and opens the album.
+    func testFinding43() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        let field = app.textFields["Artists, albums, tracks"]
+        for _ in 0..<3 where !field.exists { tapButton("Search"); sleep(2) }
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(albumName); sleep(3)
+        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '")).firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 10), "no track with a menu in the results")
+        more.tap()
+        let go = app.buttons["Go to Album"].firstMatch
+        XCTAssertTrue(go.waitForExistence(timeout: 3), "no Go to Album")
+        go.tap(); sleep(3)
+        shot("f43-after")
+        XCTAssertFalse(field.exists && field.isHittable, "search stayed open")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.waitForExistence(timeout: 10), "the album page didn't open")
+    }
+
+    /// Finding 42: Previous on the first autoplayed track goes back to the last queued one.
+    func testFinding42() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        for _ in 0..<3 where !app.textFields["Artists, albums, tracks"].exists { tapButton("Search"); sleep(2) }
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        let info = app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' tracks'")).firstMatch.label
+        let count = Int(info.components(separatedBy: " tracks").first?.split(separator: " ").last ?? "") ?? 0
+        XCTAssertGreaterThan(count, 0, "no track count in \(info)")
+        app.buttons["Play \(albumName)"].firstMatch.tap()
+        openNowPlaying(); sleep(3)
+        let auto = app.buttons["Autoplay"].firstMatch
+        for _ in 0..<4 where !auto.isHittable { app.swipeUp(); sleep(1) }
+        if auto.value as? String != "On" { auto.tap(); sleep(1) }
+        for _ in 0..<4 where !app.buttons["np-next"].isHittable { app.swipeDown(); sleep(1) }
+        let title = app.staticTexts["np-title"].firstMatch
+        for _ in 0..<(count - 1) { app.buttons["np-next"].tap(); sleep(2) }
+        let last = title.label
+        sleep(4) // let autoplay line up its track
+        app.buttons["np-next"].tap(); sleep(1)
+        let autoTitle = title.label
+        XCTAssertNotEqual(autoTitle, last, "Next didn't move to the autoplayed track")
+        app.buttons["Previous track"].firstMatch.tap(); sleep(3)
+        shot("f42-after-previous")
+        XCTAssertEqual(title.label, last, "Previous stayed on \(autoTitle)")
+    }
+
+    /// Round 70: More like this shows 10, and Show more adds the next 10.
+    func testRound70() throws {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        tapButton("Search")
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        app.buttons["Play \(albumName)"].firstMatch.tap()
+        openNowPlaying(); sleep(4)
+        let more = app.buttons["Show more tracks like this"].firstMatch
+        for _ in 0..<6 where !(more.exists && more.isHittable) { app.swipeUp(); sleep(1) }
+        let rows = app.buttons.matching(identifier: "similar-row").count
+        if rows < 10 {
+            // A small library: 10 or fewer recommendations, so there's nothing to show more of.
+            XCTAssertFalse(more.exists, "Show more with only \(rows) recommendations")
+            shot("r70-few")
+            throw XCTSkip("only \(rows) recommendations in this library")
+        }
+        XCTAssertTrue(more.waitForExistence(timeout: 5), "no Show more")
+        XCTAssertEqual(app.buttons.matching(identifier: "similar-row").count, 10)
+        shot("r70-ten")
+        more.tap(); sleep(1)
+        // The next 10, or what's left; with nothing left the pill goes.
+        let shown = app.buttons.matching(identifier: "similar-row").count
+        XCTAssertGreaterThan(shown, 10)
+        if shown < 20 { XCTAssertFalse(more.exists, "Show more with nothing left") }
+        shot("r70-twenty")
+        app.swipeUp(); sleep(1); shot("r70-pill")
+    }
+
+    /// Round 72: the search field sits 8pt under the safe area.
+    func testRound72() {
+        signIn()
+        let field = app.textFields["Artists, albums, tracks"]
+        for _ in 0..<3 where !field.exists { tapButton("Search"); _ = field.waitForExistence(timeout: 3) }
+        if !field.waitForExistence(timeout: 5) { shot("r72-nofield"); XCTFail("no search field") }
+        sleep(1)
+        print("R72-PROBE field \(field.frame) cancel \(app.buttons["Cancel"].firstMatch.frame) window \(app.windows.firstMatch.frame)")
+        shot("r72-search")
+    }
+
+    /// Round 73: the genre most tracks share leads the album's details line.
+    func testRound73() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        let field = app.textFields["Artists, albums, tracks"]
+        for _ in 0..<3 where !field.exists { tapButton("Search"); _ = field.waitForExistence(timeout: 3) }
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        let meta = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' tracks · '")).firstMatch
+        XCTAssertTrue(meta.waitForExistence(timeout: 5), "no details line")
+        print("R73-PROBE \(meta.label)")
+        shot("r73-album")
+    }
+
+    /// Round 74: Go to <album> in a More like this track's menu closes the player and opens the album.
+    func testRound74() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        let field = app.textFields["Artists, albums, tracks"]
+        for _ in 0..<3 where !field.exists { tapButton("Search"); _ = field.waitForExistence(timeout: 3) }
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        // Not on the album's own page.
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '")).element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["Play next"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Go to Album"].exists, "Go to Album on the album's own page")
+        shot("r74-own-menu")
+        app.buttons["Play next"].firstMatch.tap(); sleep(1)
+        app.buttons["Play \(albumName)"].firstMatch.tap()
+        openNowPlaying(); sleep(3)
+        let rows = app.buttons.matching(identifier: "similar-row")
+        for _ in 0..<3 where !(rows.element(boundBy: 0).exists && rows.element(boundBy: 0).isHittable) { app.swipeUp(); sleep(1) }
+        let title = rows.element(boundBy: 0).label.components(separatedBy: ", ").first ?? ""
+        app.buttons["More options for \(title)"].firstMatch.tap()
+        // R74 update: plain "Go to Album" / "Go to Artist" here.
+        let go = app.buttons["Go to Album"].firstMatch
+        XCTAssertTrue(go.waitForExistence(timeout: 3), "no Go to Album in the menu")
+        XCTAssertTrue(app.buttons["Go to Artist"].exists, "no Go to Artist in the menu")
+        shot("r74-menu")
+        go.tap(); sleep(3)
+        XCTAssertFalse(app.buttons["np-play"].exists, "the player didn't close")
+        let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch
+        XCTAssertTrue(play.waitForExistence(timeout: 10), "the album page didn't open")
+        shot("r74-album")
+    }
+
+    /// Round 64: no Edit on the Playlists tab; swipe a playlist left for Delete (asks first). The queue scrolled
+    /// shows the compact bar with an inline "Queue".
+    func testRound64() {
+        signIn()
+        let name = "UI swipe \(Int(Date().timeIntervalSince1970) % 100000)"
+        tapButton("Playlists"); sleep(2)
+        XCTAssertFalse(app.buttons["Edit playlists"].exists, "Edit mode is gone in Round 64")
+        app.buttons["New playlist"].firstMatch.tap()
+        let field = app.textFields["Playlist name"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        shot("r64-new-empty")
+        field.typeText(name)
+        app.buttons["Create"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Add music"].firstMatch.waitForExistence(timeout: 10))
+        // Back to the tab's root.
+        tapButton("Playlists"); sleep(2)
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.swipeLeft(); sleep(1)
+        shot("r64-swipe")
+        // The red block is hidden from accessibility (VoiceOver gets a Delete action), so tap where it is.
+        let y = row.frame.midY, w = app.frame.width
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: w - 40, dy: y)).tap(); sleep(1)
+        XCTAssertTrue(app.buttons["Delete playlist"].firstMatch.waitForExistence(timeout: 3), "Delete didn't ask first")
+        app.buttons["Delete playlist"].firstMatch.tap(); sleep(3)
+        XCTAssertFalse(row.exists, "the playlist is still listed")
+
+        // The queue, scrolled.
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        tapButton("Search")
+        let search = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap(); search.clearAndType(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        app.buttons["Play \(albumName)"].firstMatch.tap(); sleep(3)
+        openNowPlaying()
+        app.buttons["See all of the queue"].firstMatch.tap(); sleep(2)
+        app.swipeUp(); app.swipeUp(); sleep(1)
+        shot("r64-queue-scrolled")
+        XCTAssertTrue(app.staticTexts["Queue"].exists)
+        XCTAssertTrue(app.buttons["Back to now playing"].isHittable)
+        app.buttons["Back to now playing"].tap()
+    }
+
+    /// R62TrackMenuDownloaded (BUG 31): after Download from a track's ···, the menu offers Remove download,
+    /// also after leaving and re-entering the album; Remove download brings Download back.
+    func testRemoveDownload() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        func openAlbum() {
+            tapButton("Search")
+            let search = app.textFields["Artists, albums, tracks"]
+            XCTAssertTrue(search.waitForExistence(timeout: 5))
+            search.tap(); search.clearAndType(albumName)
+            let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+            XCTAssertTrue(album.waitForExistence(timeout: 10))
+            album.tap(); sleep(3)
+        }
+        let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
+        openAlbum()
+        menus.element(boundBy: 1).tap()
+        if app.buttons["Remove download"].exists { app.buttons["Remove download"].tap(); sleep(1); menus.element(boundBy: 1).tap() }
+        app.buttons["Download"].firstMatch.tap()
+        // New downloads = Ask: the quality sheet.
+        if app.buttons["download-confirm"].waitForExistence(timeout: 3) { app.buttons["download-confirm"].tap() }
+        sleep(15)
+        menus.element(boundBy: 1).tap()
+        shot("rd-menu-after")
+        XCTAssertTrue(app.buttons["Remove download"].waitForExistence(timeout: 3), "no Remove download on the same page")
+        app.buttons["Remove download"].tap(); sleep(1)
+        menus.element(boundBy: 1).tap()
+        XCTAssertTrue(app.buttons["Download"].waitForExistence(timeout: 3), "Download didn't come back")
+        app.buttons["Download"].firstMatch.tap()
+        if app.buttons["download-confirm"].waitForExistence(timeout: 3) { app.buttons["download-confirm"].tap() }
+        sleep(15)
+        // Come back to it fresh: relaunch (the download is on disk and in the index).
+        app.terminate(); app.launchArguments = []; app.launch()
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 20), "library did not load after relaunch")
+        openAlbum()
+        menus.element(boundBy: 1).tap()
+        XCTAssertTrue(app.buttons["Remove download"].waitForExistence(timeout: 3), "no Remove download after re-entering")
+        app.buttons["Remove download"].tap()
+    }
+
+    /// R82 (revised): offline (forced with -uitest-offline) lists the whole collection and greys what has no files on
+    /// the phone. One track of the test album is downloaded, then: the tabs, search (the Offline pill under the
+    /// filters), and the album page (every track, "1 of N tracks downloaded").
+    func testRound82() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
+        func openAlbum(shotFirst: String? = nil) {
+            let field = app.textFields["Artists, albums, tracks"]
+            for _ in 0..<3 where !field.exists { tapButton("Search"); sleep(2) }
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.tap(); field.clearAndType(albumName)
+            let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+            XCTAssertTrue(album.waitForExistence(timeout: 10))
+            if let shotFirst { shot(shotFirst) }
+            album.tap(); sleep(3)
+        }
+        openAlbum()
+        XCTAssertTrue(menus.element(boundBy: 1).waitForExistence(timeout: 10))
+        menus.element(boundBy: 1).tap()
+        if app.buttons["Download"].waitForExistence(timeout: 3) {
+            app.buttons["Download"].firstMatch.tap()
+            if app.buttons["download-confirm"].waitForExistence(timeout: 3) { app.buttons["download-confirm"].tap() }
+            sleep(20)
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()  // already downloaded: close the menu
+        }
+
+        app.terminate()
+        app.launchArguments = ["-uitest-offline"]
+        app.launch()
+        let greyed = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Not downloaded'"))
+        XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 20), "no Offline pill")
+        shot("r82-home")
+        tapButton("Albums"); sleep(2)
+        shot("r82-albums")
+        XCTAssertGreaterThan(greyed.count, 0, "nothing greyed on the Albums tab")
+        tapButton("Artists"); sleep(2)
+        shot("r82-artists")
+        tapButton("Playlists"); sleep(2)
+        shot("r82-playlists")
+        XCTAssertTrue(app.staticTexts["Your playlists"].exists, "offline Playlists hides the library rows")
+        XCTAssertTrue(app.buttons["New playlist"].firstMatch.exists, "New playlist is gone offline")
+
+        openAlbum(shotFirst: "r82-search")
+        shot("r82-album")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'downloaded'")).firstMatch.exists, "no '… of N tracks downloaded' line")
+        XCTAssertGreaterThan(menus.count, 1, "offline album hides tracks that aren't downloaded")
+        XCTAssertGreaterThan(greyed.count, 0, "no greyed tracks on the album page")
+        XCTAssertFalse(app.staticTexts["Sonically similar"].exists, "Sonically similar shows offline")
+
+        // R24AlbumOfflineTap: a greyed track says why it doesn't play; so does Download offline.
+        greyed.firstMatch.tap()
+        let notDownloaded = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'n’t downloaded'")).firstMatch
+        XCTAssertTrue(notDownloaded.waitForExistence(timeout: 5), "no banner for a greyed track")
+        shot("r82-banner-track")
+        _ = notDownloaded.waitForNonExistence(timeout: 6)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Download'")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["You’re offline"].waitForExistence(timeout: 5), "no banner for Download offline")
+        shot("r82-banner-download")
+    }
+
+    /// R83: "Downloaded only" on Albums, Artists, Playlists and Search. Waits for each state; no sleeps.
+    func testRound83() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        let field = app.textFields["Artists, albums, tracks"]
+        tapButton("Search")
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap(); field.clearAndType(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap()
+        // One track on the phone, so every filter has something to keep.
+        let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
+        XCTAssertTrue(menus.element(boundBy: 1).waitForExistence(timeout: 10))
+        menus.element(boundBy: 1).tap()
+        if app.buttons["Download"].waitForExistence(timeout: 3) {
+            app.buttons["Download"].firstMatch.tap()
+            if app.buttons["download-confirm"].waitForExistence(timeout: 3) { app.buttons["download-confirm"].tap() }
+            // Done when the track's menu offers Remove download.
+            var done = false
+            for _ in 0..<10 where !done {
+                XCTAssertTrue(menus.element(boundBy: 1).waitForExistence(timeout: 5))
+                menus.element(boundBy: 1).tap()
+                done = app.buttons["Remove download"].waitForExistence(timeout: 3)
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+                if !done { _ = app.buttons["Remove download"].waitForExistence(timeout: 3) }
+            }
+            XCTAssertTrue(done, "the track didn't finish downloading")
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        }
+
+        // Relaunch signed in (setUp's -uitest-reset would sign out), so the library tabs read the new download.
+        app.terminate(); app.launchArguments = []; app.launch()
+        XCTAssertTrue(app.buttons["Albums"].firstMatch.waitForExistence(timeout: 20), "no tab bar after relaunch")
+        func sortButton(_ tab: String) -> XCUIElement { app.buttons["sort-" + tab.lowercased()].firstMatch }
+        func filterOn(_ tab: String, shotName: String) {
+            tapButton(tab)
+            let sort = sortButton(tab)
+            XCTAssertTrue(sort.waitForExistence(timeout: 10), "\(tab) didn't open")
+            XCTAssertFalse(sort.label.hasSuffix("Showing downloaded only"), "\(tab) starts filtered")
+            sort.tap()
+            XCTAssertTrue(app.buttons["Downloaded only"].waitForExistence(timeout: 5), "no Downloaded only in \(tab)'s menu")
+            shot(shotName + "-menu")
+            app.buttons["Downloaded only"].tap()
+            let on = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label ENDSWITH 'Showing downloaded only'"), object: sort)
+            XCTAssertEqual(XCTWaiter().wait(for: [on], timeout: 5), .completed, "\(tab)'s sort button doesn't say it's filtered")
+            shot(shotName)
+        }
+        filterOn("Albums", shotName: "r83-albums")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", albumName + ",")).firstMatch.waitForExistence(timeout: 5), "the downloaded album isn't kept")
+        filterOn("Artists", shotName: "r83-artists")
+        filterOn("Playlists", shotName: "r83-playlists")
+        XCTAssertFalse(app.staticTexts["Your playlists"].exists, "Downloaded only still shows the library rows")
+        XCTAssertTrue(app.buttons["New playlist"].firstMatch.exists, "New playlist is gone")
+
+        tapButton("Search")
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap(); field.clearAndType(albumName)
+        let toggle = app.buttons["Downloaded only"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10), "no Downloaded only toggle in search")
+        toggle.tap()
+        XCTAssertTrue(toggle.isSelected, "the search toggle doesn't read as on")
+        shot("r83-search")
+
+        // Every test's launch (-uitest-reset) clears the filters, so nothing to undo here.
+    }
+
+    /// R19/R26: make a playlist, add a track from an album's track menu, open it, remove the track, delete it.
+    func testPlaylistFlow() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        let name = "UI test \(Int(Date().timeIntervalSince1970) % 100000)"
+        tapButton("Playlists"); sleep(2)
+        shot("pl-tab")
+        app.buttons["New playlist"].firstMatch.tap()
+        let field = app.textFields["Playlist name"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText(name)
+        shot("pl-new")
+        app.buttons["Create"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Add music"].firstMatch.waitForExistence(timeout: 10), "the new playlist didn't open")
+        shot("pl-empty")
+
+        // Add a track from an album's track menu.
+        tapButton("Search")
+        let search = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap(); search.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '")).firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        let trackTitle = String(more.label.dropFirst("More options for ".count))
+        more.tap()
+        app.buttons["Add to playlist"].firstMatch.tap()
+        let target = app.buttons["Add to \(name)"].firstMatch
+        XCTAssertTrue(target.waitForExistence(timeout: 10), "the new playlist isn't in Add to playlist")
+        shot("pl-addto")
+        target.tap(); sleep(2)
+
+        // It's in the playlist.
+        tapButton("Playlists"); sleep(1)
+        tapButton("Playlists"); sleep(2)
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ", ")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertTrue(row.label.contains("1 track"), "the playlist row says \(row.label)")
+        row.tap(); sleep(3)
+        shot("pl-page")
+        let entry = app.buttons["More options for \(trackTitle)"].firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 10), "the track isn't on the playlist page")
+        entry.tap()
+        app.buttons["Remove from playlist"].firstMatch.tap(); sleep(2)
+        XCTAssertTrue(app.buttons["Add music"].firstMatch.waitForExistence(timeout: 10), "removing the only track didn't empty the playlist")
+        shot("pl-removed")
+
+        // R59AddMusic: search in the sheet, +, Done.
+        app.buttons["Add music"].firstMatch.tap(); sleep(1)
+        let find = app.textFields.firstMatch
+        XCTAssertTrue(find.waitForExistence(timeout: 5))
+        find.typeText(albumName); sleep(3)
+        let plus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add '")).firstMatch
+        XCTAssertTrue(plus.waitForExistence(timeout: 10), "no results in Add music")
+        plus.tap(); sleep(1)
+        shot("pl-addmusic")
+        app.buttons["Done"].firstMatch.tap(); sleep(3)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '")).firstMatch.waitForExistence(timeout: 10), "Add music didn't add the track")
+        shot("pl-added")
+
+        // Delete it.
+        app.buttons["More options"].firstMatch.tap()
+        app.buttons["Delete playlist"].firstMatch.tap(); sleep(1)
+        shot("pl-delete-sheet")
+        app.buttons["Delete playlist"].firstMatch.tap(); sleep(3)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ", ")).firstMatch.exists, "the playlist is still listed")
+        shot("pl-deleted")
+    }
+
+    /// QA batch 3, BUG 9: a favourite set on Now playing shows in the album page's track menu at once.
+    func testFavouriteIsShared() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        tapButton("Search")
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        app.buttons["Play \(albumName)"].firstMatch.tap()
+        openNowPlaying()
+        let title = app.staticTexts["np-title"].firstMatch.label
+        let heart = app.buttons.matching(NSPredicate(format: "label == 'Add to favourites' OR label == 'Remove from favourites'")).firstMatch
+        XCTAssertTrue(heart.waitForExistence(timeout: 5))
+        let wasOn = heart.label == "Remove from favourites"
+        heart.tap(); sleep(2)
+        app.buttons["Close player"].firstMatch.tap(); sleep(2)
+        app.buttons["More options for \(title)"].firstMatch.tap(); sleep(1)
+        shot("fav-menu")
+        let expected = wasOn ? "Add to favourites" : "Remove from favourites"
+        XCTAssertTrue(app.buttons[expected].firstMatch.waitForExistence(timeout: 3), "the album's track menu didn't pick up the change")
+        // Play next and the other R34 items are there.
+        XCTAssertTrue(app.buttons["Play next"].firstMatch.exists, "no Play next in the track menu")
+        // Put it back.
+        app.buttons[expected].firstMatch.tap(); sleep(2)
+    }
+
+    /// QA batch 2: Shuffle plays every track once in one random order, then autoplay carries on (R56).
+    func testShuffleThenAutoplay() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        tapButton("Search")
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        app.buttons["Shuffle \(albumName)"].firstMatch.tap()
+        openNowPlaying()
+        sleep(3)
+        var heard: [String] = []
+        for step in 0..<5 {
+            let title = app.staticTexts["np-title"].firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 5))
+            heard.append(title.label)
+            shot("sh-\(step)")
+            app.buttons["np-next"].tap(); sleep(4)
+        }
+        print("SHUFFLE-ORDER \(heard)")
+        XCTAssertEqual(Set(heard).count, 5, "shuffle repeated a track: \(heard)")
+        app.swipeUp(); sleep(1); shot("sh-after")
+        let rec = app.buttons.matching(NSPredicate(format: "selected == true AND NOT (label MATCHES %@)", "^[0-9]+, .*")).firstMatch
+        XCTAssertTrue(rec.waitForExistence(timeout: 5), "autoplay didn't continue after the shuffled queue")
+    }
+
+    func testAutoplay() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
+        let last = env["CORAL_TEST_LAST"] ?? "For Your Sampling Pleasure"
+        let firstRec = env["CORAL_TEST_REC"] ?? "Youths of Today"
+        tapButton("Search")
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap(); sleep(3)
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", last)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        openNowPlaying()
+        XCTAssertTrue(app.buttons["Autoplay"].firstMatch.waitForExistence(timeout: 10))
+        sleep(4); shot("ap-last")
+        app.buttons["np-next"].tap(); sleep(5)
+        app.swipeUp(); sleep(1)
+        // The first recommendation plays and is highlighted in More like this.
+        let rec = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", firstRec)).firstMatch
+        if !rec.waitForExistence(timeout: 5) { print("TREE-START"); print(app.debugDescription); print("TREE-END") }
+        shot("ap-playing")
+        XCTAssertTrue(rec.isSelected, "the first recommendation isn't the one playing")
+    }
+
+    /// R21: download an album from its page (asking for the quality), then see it in Settings → Downloads.
+    func testDownloadAlbum() {
+        signIn()
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "A Little While Longer"
+        tapButton("Search")
+        let field = app.textFields["Artists, albums, tracks"]
+        if !field.waitForExistence(timeout: 5) { shot("dl-nosearch"); print(app.debugDescription) }
+        XCTAssertTrue(field.exists)
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        if !album.waitForExistence(timeout: 10) { print("TREE-START"); print(app.debugDescription); print("TREE-END") }
+        XCTAssertTrue(album.exists)
+        album.tap()
+        let circle = app.buttons["Download \(albumName)"].firstMatch
+        if !circle.waitForExistence(timeout: 10) { print("TREE-START"); print(app.debugDescription); print("TREE-END") }
+        XCTAssertTrue(circle.exists)
+        sleep(2); shot("dl-album")
+        circle.tap(); sleep(2); shot("dl-sheet")
+        app.buttons["download-confirm"].tap()
+        sleep(1); shot("dl-downloading")
+        let done = app.buttons["Downloaded. Remove \(albumName) from this iPhone"]
+        XCTAssertTrue(done.waitForExistence(timeout: 120), "album did not finish downloading")
+        shot("dl-done")
+        app.buttons["Back"].firstMatch.tap(); sleep(1)
+        app.buttons["Account"].firstMatch.tap(); sleep(2)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Downloads")).firstMatch.tap(); sleep(2)
+        shot("dl-page")
+    }
+
+    func testWrongPasswordShowsError() {
+        let server = app.textFields["server"]
+        XCTAssertTrue(server.waitForExistence(timeout: 10))
+        server.tap(); server.typeText(env["CORAL_TEST_SERVER"] ?? "http://localhost:5032")
+        app.textFields["username"].tap(); app.textFields["username"].typeText("tester")
+        typePassword("nope")
+        app.buttons["Sign in"].tap()
+        XCTAssertTrue(app.staticTexts["Username or password is incorrect"].waitForExistence(timeout: 10))
+        shot("00-signin-error")
+    }
+
+    func testBrowsePlayAndControl() throws {
+        signIn()
+        shot("01-home")
+
+        // Swipe through the hub sections.
+        let pages = app.scrollViews.firstMatch
+        pages.swipeLeft(); sleep(1); shot("02-artists")
+        pages.swipeLeft(); sleep(2); shot("03-albums")
+        pages.swipeLeft(); sleep(1); shot("04-playlists")
+        tapButton("Home"); sleep(1)
+
+        // Pull down to search.
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)))
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "pull to search did not open search")
+        field.typeText("Midnight Marauders")
+        let album = app.buttons["Midnight Marauders by A Tribe Called Quest"]
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        sleep(1); shot("05-search")
+        album.tap()
+
+        // Album sleeve.
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.waitForExistence(timeout: 10))
+        sleep(2); shot("06-album")
+        app.swipeUp(); sleep(1); shot("07-album-scrolled")
+        app.swipeDown(); sleep(1)
+
+        // Play: the now playing sheet opens and time advances.
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.tap()
+        let seek = app.otherElements["Seek"]
+        XCTAssertTrue(seek.waitForExistence(timeout: 10))
+        sleep(6)
+        let v1 = seek.value as? String ?? ""
+        shot("08-now-playing")
+        sleep(3)
+        let v2 = seek.value as? String ?? ""
+        XCTAssertNotEqual(v1, v2, "playback position did not advance (\(v1))")
+        XCTAssertFalse(v1.hasPrefix("0:00 of"), "nothing played: \(v1)")
+
+        // Next track changes the title.
+        app.buttons["np-next"].tap(); sleep(4)
+        shot("09-next-track")
+
+        // More options opens the track menu; tapping outside closes it.
+        app.buttons["More options"].tap(); sleep(1)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Go to album")).firstMatch.waitForExistence(timeout: 3), "More options menu did not open")
+        shot("09b-more-options")
+        app.buttons["Close options"].firstMatch.tap(); sleep(1)
+
+        // Scroll the sheet: compact header and the up next list, then all the way to the end.
+        app.swipeUp(); sleep(1); shot("10-now-playing-scrolled")
+        for _ in 0..<6 { app.swipeUp(velocity: .fast) }
+        sleep(2); shot("10b-now-playing-end")
+        // Pull past the end: the glass must stay stuck to the bottom.
+        let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+        low.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)), withVelocity: .slow, thenHoldForDuration: 0.6)
+        shot("10c-now-playing-overscroll-end")
+        // Back to the top from the compact header (swiping down past the top would close the player).
+        app.buttons["Back to the top"].tap()
+        sleep(2)
+
+        // Pause.
+        let play = app.buttons["np-play"]
+        XCTAssertEqual(play.label, "Pause")
+        play.tap(); sleep(1)
+        XCTAssertEqual(play.label, "Play", "pause did not pause")
+        shot("11-paused")
+        play.tap(); sleep(1)
+
+        // Pull down on the art: the player closes.
+        let art = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.22))
+        art.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
+        XCTAssertTrue(app.buttons["Open now playing"].waitForExistence(timeout: 5), "pulling down on the art did not close the player")
+        sleep(1); shot("12-mini-player")
+        XCTAssertFalse(app.buttons["Close player"].exists, "now playing is still on screen after closing")
+
+        // The close button works too.
+        app.buttons["Open now playing"].tap(); sleep(2)
+        app.buttons["Close player"].tap(); sleep(2)
+        XCTAssertTrue(app.buttons["Open now playing"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Close player"].exists, "now playing is still on screen after closing")
+        shot("12b-after-close")
+
+        // Artist page from the album.
+        app.buttons["A Tribe Called Quest"].firstMatch.tap(); sleep(3)
+        shot("13-artist")
+        app.buttons["Back"].firstMatch.tap(); sleep(1)
+        app.buttons["Back"].firstMatch.tap(); sleep(2)
+        shot("14-home-after-play")
+
+        // Account sheet.
+        app.buttons["Account"].firstMatch.tap(); sleep(1)
+        shot("15-account")
+        app.buttons["Dark"].tap(); sleep(1)
+        shot("16-account-dark")
+        app.swipeDown(velocity: .fast); sleep(1)
+        shot("17-home-dark")
+
+        // Lock the device: the lock screen should show Coral's now playing controls.
+        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+        sleep(3)
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        shot("18-lock-screen")
+        unlock()
+    }
+}
+
+extension CoralUITests {
+    /// Lock screen / Control Center: Coral's Now Playing controls drive the player.
+    func testLockScreenControls() throws {
+        // Sign-in through the UI is covered by the other tests; start signed in.
+        app.terminate()
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = env["CORAL_TEST_SERVER"] ?? "http://localhost:5032"
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = env["CORAL_TEST_TOKEN"] ?? ""
+        app.launch()
+        XCTAssertTrue(app.buttons["Search"].firstMatch.waitForExistence(timeout: 15))
+        tapButton("Search")
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("Midnight Marauders")
+        let album = app.buttons["Midnight Marauders by A Tribe Called Quest"]
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        sleep(3); album.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.waitForExistence(timeout: 10))
+        sleep(1)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.tap()
+        sleep(4)
+
+        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+        sleep(2)
+        XCUIDevice.shared.press(.home) // wakes to the lock screen
+        sleep(2)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        shot("19-lock")
+        print("LOCK SCREEN TREE: \(springboard.debugDescription)")
+        let labels = "see tree above"
+        XCTAssertTrue(springboard.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Tour Guide'")).firstMatch.waitForExistence(timeout: 10)
+                      || springboard.otherElements.containing(NSPredicate(format: "label CONTAINS 'Tour Guide'")).firstMatch.exists, "lock screen shows no now playing")
+        shot("20-lock-before")
+
+        let pause = springboard.buttons["Pause"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 5), "no Pause button on lock screen: \(labels)")
+        pause.tap(); sleep(2)
+        XCTAssertTrue(springboard.buttons["Play"].waitForExistence(timeout: 5), "lock screen pause did not pause")
+        shot("21-lock-paused")
+        springboard.buttons["Play"].tap(); sleep(2)
+
+        let next = springboard.buttons["Next Track"].exists ? springboard.buttons["Next Track"] : springboard.buttons["Next"]
+        XCTAssertTrue(next.exists, "no next button: \(labels)")
+        next.tap()
+        XCTAssertTrue(springboard.staticTexts["Steve Biko (Stir It Up)"].waitForExistence(timeout: 10), "lock screen next did not advance")
+        shot("22-lock-next")
+        unlock()
+    }
+
+    /// Back from the lock screen so later tests start on an unlocked device.
+    func unlock() {
+        XCUIDevice.shared.press(.home)
+        let sb = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        sb.swipeUp(velocity: .fast)
+        sleep(1)
+    }
+}
+
+extension CoralUITests {
+    /// Design review shots: Now playing for one album in one appearance (CORAL_TEST_ALBUM, CORAL_TEST_SCHEME, CORAL_TEST_TAG).
+    func testGuardianNowPlaying() throws {
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Midnight Marauders"
+        let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
+        let tag = env["CORAL_TEST_TAG"] ?? "g"
+        if env["CORAL_TEST_NO_RESET"] == nil { signIn() } else { XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20)); sleep(3) }
+        app.buttons["Account"].firstMatch.tap(); sleep(2)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
+        app.buttons[scheme].firstMatch.tap(); sleep(1)
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["Done"].firstMatch.tap(); sleep(1)
+        shot("\(tag)-home")
+        tapButton("Search")
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        sleep(3); album.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.waitForExistence(timeout: 10))
+        sleep(1)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.tap()
+        XCTAssertTrue(app.otherElements["Seek"].waitForExistence(timeout: 10))
+        sleep(5); shot("\(tag)-np")
+        if env["CORAL_TEST_PLAYON"] != nil {
+            app.buttons["Play on"].firstMatch.tap(); sleep(1); shot("\(tag)-playon")
+            app.buttons["Close Play on"].firstMatch.tap(); sleep(1)
+        }
+        (app.buttons.matching(identifier: "More options").allElementsBoundByIndex.last { $0.isHittable } ?? app.buttons["More options"].firstMatch).tap(); sleep(1); shot("\(tag)-menu")
+        if env["CORAL_TEST_EQ"] != nil {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Equalizer")).allElementsBoundByIndex.last { $0.isHittable }?.tap()
+            sleep(2)
+            // Existing installs keep stored curves: make sure this device's curve is on (R17Equalizer).
+            let devSwitch = app.switches["Equalizer on for this device"].firstMatch
+            if devSwitch.exists, (devSwitch.value as? String) == "0" { devSwitch.tap(); sleep(1) }
+            let auto = app.switches["Automatic preamp"].firstMatch
+            if auto.exists, (auto.value as? String) == "0" { auto.tap(); sleep(1) }
+            shot("\(tag)-eq")
+            // R17EqDrag: hold the 125 Hz point at +6 dB for 8 s; the host takes simctl screenshots meanwhile.
+            let b31 = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "31 Hz")).firstMatch
+            if b31.exists {
+                let o = b31.frame.origin
+                let origin = app.coordinate(withNormalizedOffset: .zero)
+                let start = origin.withOffset(CGVector(dx: o.x + 86, dy: o.y + 96))
+                let end = origin.withOffset(CGVector(dx: o.x + 86, dy: o.y + 59))
+                start.press(forDuration: 0.5, thenDragTo: end, withVelocity: 40, thenHoldForDuration: 10)
+            }
+            sleep(1); shot("\(tag)-eq-after-drag")
+            // R17EqPreampManual: automatic preamp off.
+            if auto.exists { auto.tap(); sleep(1); shot("\(tag)-eq-manual"); auto.tap(); sleep(1) }
+            app.swipeUp(); sleep(1); shot("\(tag)-eq-scrolled")
+            // Another device's page: back link reads "Equalizer".
+            let other = app.buttons.matching(NSPredicate(format: "label CONTAINS ','")).allElementsBoundByIndex.last { $0.isHittable && $0.frame.minY > 300 }
+            if let other { other.tap(); sleep(2); shot("\(tag)-eq-other"); app.navigationBars.buttons.firstMatch.tap(); sleep(1) }
+            return
+        }
+        app.buttons["Close options"].firstMatch.tap(); sleep(1)
+        app.swipeUp(); sleep(1); shot("\(tag)-scrolled")
+        if env["CORAL_TEST_DRAGPROBE"] != nil {
+            // Which part of the panel scrolls: a slow drag from the title area, then one from the Up next rows.
+            let w = app.windows.firstMatch
+            w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).press(forDuration: 0.05, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+            sleep(2); shot("\(tag)-probe-title")
+            w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88)).press(forDuration: 0.05, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
+            sleep(2); shot("\(tag)-probe-rows")
+        }
+        if env["CORAL_TEST_QUEUE"] != nil {
+            let row = { (t: String) in self.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", t)).allElementsBoundByIndex.first { $0.isHittable } }
+            // R36: the full queue. Remove a song that isn't playing, move one, then clear.
+            app.buttons["See all of the queue"].firstMatch.tap(); sleep(2); shot("\(tag)-queue")
+            if let r = row("8 Million Stories") { r.swipeLeft(); sleep(1); shot("\(tag)-queue-swipe")
+                // The Remove block bleeds past the screen edge, so tap its visible part.
+                app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0)).withOffset(CGVector(dx: 0, dy: r.frame.midY)).tap()
+                sleep(2); shot("\(tag)-queue-removed") }
+            if let a = row("Sucka Nigga"), let b = row("Award Tour") {
+                a.press(forDuration: 1.2, thenDragTo: b); sleep(2); shot("\(tag)-queue-moved")
+            }
+            app.buttons["Back to now playing"].firstMatch.tap(); sleep(2); shot("\(tag)-after-edit")
+            // R36UpNextSwipe: slide an Up next song left to show Remove.
+            if let r = row("Steve Biko") {
+                r.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).press(forDuration: 0.05, thenDragTo: r.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5)))
+                sleep(1); shot("\(tag)-upnext-swipe")
+            }
+            app.buttons["See all of the queue"].firstMatch.tap(); sleep(2)
+            app.buttons["Clear the queue"].firstMatch.tap(); sleep(2); shot("\(tag)-queue-cleared")
+            app.buttons["Back to now playing"].firstMatch.tap(); sleep(2); shot("\(tag)-after-clear")
+            return
+        }
+        for _ in 0..<6 { app.swipeUp(velocity: .fast) }
+        sleep(2); shot("\(tag)-end")
+        app.buttons["Back to the top"].tap(); sleep(2)
+        app.buttons["np-play"].tap(); sleep(1); shot("\(tag)-paused")
+        app.buttons["np-play"].tap(); sleep(1)
+        app.buttons["Close player"].tap(); sleep(2); shot("\(tag)-mini")
+    }
+
+    /// Design review: Home scrolled (inline bar, R15HomeSections) with the mini player, in the current session.
+    /// Run with CORAL_TEST_NO_RESET=1 after a run that signed in. CORAL_TEST_ALBUM picks what plays.
+    func testGuardianHomeScrolled() throws {
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Midnight Marauders"
+        let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
+        let tag = env["CORAL_TEST_TAG"] ?? "h"
+        XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20))
+        sleep(3)
+        app.buttons["Account"].firstMatch.tap(); sleep(2)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
+        app.buttons[scheme].firstMatch.tap(); sleep(1)
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["Done"].firstMatch.tap(); sleep(1)
+        tapButton("Search")
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        sleep(3); album.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.waitForExistence(timeout: 10))
+        sleep(1)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.tap()
+        XCTAssertTrue(app.otherElements["Seek"].waitForExistence(timeout: 10))
+        sleep(4); shot("\(tag)-np")
+        app.buttons["More options"].firstMatch.tap(); sleep(1); shot("\(tag)-menu")
+        app.buttons["Close options"].firstMatch.tap(); sleep(1)
+        app.buttons["Close player"].tap(); sleep(2)
+        app.tabBars.buttons["Home"].firstMatch.tap(); sleep(2)
+        shot("\(tag)-home")
+        let w = app.windows.firstMatch
+        w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(forDuration: 0.05, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+        sleep(2); shot("\(tag)-home-scrolled")
+        w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(forDuration: 0.05, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
+        sleep(2); shot("\(tag)-home-scrolled2")
+    }
+    /// Design review (R16): pull to search held mid-pull and armed, for host-side screenshots (simctl) during the holds.
+    /// Run with CORAL_TEST_NO_RESET=1 after a run that signed in.
+    func testGuardianPull() throws {
+        let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
+        XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20))
+        sleep(3)
+        app.buttons["Account"].firstMatch.tap(); sleep(2)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
+        app.buttons[scheme].firstMatch.tap(); sleep(1)
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["Done"].firstMatch.tap(); sleep(2)
+        let w = app.windows.firstMatch
+        let top = w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        top.press(forDuration: 0.1, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)), withVelocity: 300, thenHoldForDuration: 5)
+        sleep(3)
+        top.press(forDuration: 0.1, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)), withVelocity: 300, thenHoldForDuration: 5)
+        sleep(3)
+        shot("pull-after-\(scheme)")
+    }
+
+    /// Design review (R16CantPlay): play a track whose file is missing (CORAL_TEST_TRACK on CORAL_TEST_ALBUM).
+    func testGuardianCantPlay() throws {
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Midnight Marauders"
+        let trackName = env["CORAL_TEST_TRACK"] ?? "Steve Biko"
+        let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
+        let tag = env["CORAL_TEST_TAG"] ?? "cp"
+        XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20))
+        sleep(3)
+        app.buttons["Account"].firstMatch.tap(); sleep(2)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
+        app.buttons[scheme].firstMatch.tap(); sleep(1)
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["Done"].firstMatch.tap(); sleep(1)
+        tapButton("Search")
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        sleep(3); album.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.waitForExistence(timeout: 10))
+        sleep(1)
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", trackName)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        sleep(6); shot("\(tag)-np")
+        if app.buttons["Skip"].exists { shot("\(tag)-skip-found") }
+    }
+}
+
+extension CoralUITests {
+    /// Design review (R17): album, artist and discography pages. Run with CORAL_TEST_NO_RESET=1 after a run that
+    /// signed in. CORAL_TEST_ALBUM picks the album, CORAL_TEST_SCHEME the appearance, CORAL_TEST_TAG the shot prefix.
+    func testGuardianLibraryPages() throws {
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "A Little While Longer"
+        let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
+        let tag = env["CORAL_TEST_TAG"] ?? "lib"
+        if app.textFields["server"].waitForExistence(timeout: 3) {
+            app.textFields["server"].tap(); app.textFields["server"].typeText(env["CORAL_TEST_SERVER"] ?? "http://localhost:5032")
+            app.textFields["username"].tap(); app.textFields["username"].typeText(env["CORAL_TEST_USER"] ?? "tester")
+            app.secureTextFields["password"].tap(); sleep(1); app.secureTextFields["password"].typeText(env["CORAL_TEST_PASSWORD"] ?? "")
+            app.buttons["Sign in"].tap()
+            if app.buttons["Not Now"].waitForExistence(timeout: 8) { app.buttons["Not Now"].tap() }
+            sleep(4)
+        }
+        XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20))
+        sleep(3)
+        app.buttons["Account"].firstMatch.tap(); sleep(2)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
+        app.buttons[scheme].firstMatch.tap(); sleep(1)
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["Done"].firstMatch.tap(); sleep(1)
+        tapButton("Search")
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(albumName)
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
+        sleep(3); shot("\(tag)-search")
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        sleep(3); album.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.waitForExistence(timeout: 10))
+        sleep(4); shot("\(tag)-album")
+        app.buttons["More options"].firstMatch.tap(); sleep(1); shot("\(tag)-album-menu")
+        app.tap(); sleep(1)
+        // CORAL_TEST_PLAY: play the album once so the artist page has "Your most played" and the album shows its playing track.
+        if env["CORAL_TEST_PLAY"] != nil {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.tap()
+            if app.buttons["Close player"].waitForExistence(timeout: 10) { sleep(3); app.buttons["Close player"].tap() }
+            sleep(3); shot("\(tag)-album-playing")
+        }
+        let w = app.windows.firstMatch
+        w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).press(forDuration: 0.05, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)))
+        sleep(2); shot("\(tag)-album-scrolled1")
+        for _ in 0..<4 { app.swipeUp(velocity: .fast) }
+        sleep(3); shot("\(tag)-album-similar")
+        for _ in 0..<6 { app.swipeDown(velocity: .fast) }
+        sleep(2)
+        let artist = env["CORAL_TEST_ARTIST"] ?? "Lenzman"
+        app.buttons[artist].firstMatch.tap()
+        sleep(4); shot("\(tag)-artist")
+        if env["CORAL_TEST_PLAY"] != nil {
+            w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).press(forDuration: 0.05, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
+            sleep(2); shot("\(tag)-artist-mostplayed")
+        }
+        w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).press(forDuration: 0.05, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+        sleep(2); shot("\(tag)-artist-scrolled1")
+        app.swipeUp(velocity: .fast); sleep(2); shot("\(tag)-artist-scrolled2")
+        for _ in 0..<4 { app.swipeDown(velocity: .fast) }
+        sleep(2)
+        app.buttons["See discography"].firstMatch.tap()
+        sleep(4); shot("\(tag)-disco")
+        app.swipeUp(); sleep(2); shot("\(tag)-disco-scrolled")
+        for _ in 0..<3 { app.swipeDown(velocity: .fast) }
+        sleep(1)
+        app.buttons["EPs"].firstMatch.tap(); sleep(2); shot("\(tag)-disco-eps")
+        app.buttons["Show all releases"].firstMatch.tap(); sleep(1)
+        app.buttons["Grid"].firstMatch.tap(); sleep(2); shot("\(tag)-disco-grid")
+        app.buttons["List"].firstMatch.tap(); sleep(1)
+    }
+}
+
+extension CoralUITests {
+    /// Design review (R32): the Artists and Albums tabs in the current session (CORAL_TEST_NO_RESET=1).
+    func testGuardianLibraryTabs() throws {
+        let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
+        let tag = env["CORAL_TEST_TAG"] ?? "tabs"
+        XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20)); sleep(3)
+        app.buttons["Account"].firstMatch.tap(); sleep(2)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
+        app.buttons[scheme].firstMatch.tap(); sleep(1)
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["Done"].firstMatch.tap(); sleep(1)
+        tapButton("Artists"); sleep(3); shot("\(tag)-artists")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sort:'")).firstMatch.tap(); sleep(1); shot("\(tag)-artists-sort")
+        app.tap(); sleep(1)
+        tapButton("Albums"); sleep(3)
+        app.buttons["Grid"].firstMatch.tap(); sleep(2); shot("\(tag)-albums-grid")
+        app.buttons["List"].firstMatch.tap(); sleep(2); shot("\(tag)-albums-list")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sort:'")).firstMatch.tap(); sleep(1); shot("\(tag)-albums-sort")
+    }
+}
+
+extension CoralUITests {
+    /// Design review (R20/R27/R29): the Settings sheet in the current session (CORAL_TEST_NO_RESET=1).
+    func testGuardianSettings() throws {
+        let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
+        let tag = env["CORAL_TEST_TAG"] ?? "set"
+        XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20)); sleep(3)
+        app.buttons["Account"].firstMatch.tap(); sleep(2); shot("\(tag)-settings0")
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
+        app.buttons[scheme].firstMatch.tap(); sleep(2); shot("\(tag)-appearance")
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1); shot("\(tag)-settings")
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Playback")).firstMatch.tap(); sleep(1); shot("\(tag)-playback")
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Mobile data")).firstMatch.tap(); sleep(1); shot("\(tag)-mobile")
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1)
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1)
+        let link = { (t: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", t)).firstMatch }
+        // R20Sessions: open, slide another session left (never tap Sign out), then the sign-out-all dialog (Cancel).
+        link("Sessions").tap(); sleep(3); shot("\(tag)-sessions")
+        let others = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' ago'")).allElementsBoundByIndex.filter { $0.isHittable }
+        if let r = others.first {
+            r.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).press(forDuration: 0.05, thenDragTo: r.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5)))
+            sleep(1); shot("\(tag)-sessions-swipe")
+            r.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).press(forDuration: 0.05, thenDragTo: r.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+            sleep(1)
+        }
+        let all = app.buttons["Sign out all other sessions"].firstMatch
+        if all.exists { all.tap(); sleep(1); shot("\(tag)-sessions-all")
+            if app.buttons["Cancel"].exists { app.buttons["Cancel"].firstMatch.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap() }
+            sleep(1) }
+        if !link("Music folders").exists { app.navigationBars.buttons.firstMatch.tap(); sleep(1) }
+        if !link("Music folders").exists { app.navigationBars.buttons.firstMatch.tap(); sleep(1) }
+        // Admin: Music folders (no scan) and Sound analysis.
+        if link("Music folders").exists {
+            link("Music folders").tap(); sleep(3); shot("\(tag)-folders")
+            app.navigationBars.buttons.firstMatch.tap(); sleep(1)
+            link("Sound analysis").tap(); sleep(3); shot("\(tag)-analysis")
+            app.navigationBars.buttons.firstMatch.tap(); sleep(1)
+        }
+        link("Equalizer").tap(); sleep(2); shot("\(tag)-settings-eq")
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1)
+        // R21Downloads / R29DownloadsLight, and R21RemoveAll's dialog (Cancel).
+        link("Downloads").tap(); sleep(2); shot("\(tag)-downloads")
+        app.swipeUp(); sleep(1); shot("\(tag)-downloads-bottom")
+        let removeAll = app.buttons["Remove all downloads"].firstMatch
+        if removeAll.exists { removeAll.tap(); sleep(1); shot("\(tag)-downloads-removeall")
+            if app.buttons["Cancel"].exists { app.buttons["Cancel"].firstMatch.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap() }
+            sleep(1) }
+        app.swipeDown(); sleep(1)
+        if !link("Equalizer").exists { app.navigationBars.buttons.firstMatch.tap(); sleep(1) }
+        app.swipeUp(); sleep(1); shot("\(tag)-settings-bottom")
+        app.swipeDown(); sleep(1)
+        app.buttons.matching(NSPredicate(format: "label ENDSWITH 'Account' AND label != 'Account'")).firstMatch.tap(); sleep(1); shot("\(tag)-account")
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Change password")).firstMatch.tap(); sleep(1); shot("\(tag)-password")
+    }
+}
+
+extension CoralUITests {
+    /// Design review (R28/R42): Search recent, results and nothing found, in the current session (CORAL_TEST_NO_RESET=1).
+    func testGuardianSearch() throws {
+        let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
+        let tag = env["CORAL_TEST_TAG"] ?? "search"
+        XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20)); sleep(3)
+        app.buttons["Account"].firstMatch.tap(); sleep(2)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
+        app.buttons[scheme].firstMatch.tap(); sleep(1)
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["Done"].firstMatch.tap(); sleep(1)
+        tapButton("Search")
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        sleep(2); shot("\(tag)-recent")
+        field.tap(); field.typeText("Tribe"); sleep(3); shot("\(tag)-results")
+        app.swipeUp(); sleep(1); shot("\(tag)-results-scrolled")
+        app.buttons["Clear search"].firstMatch.tap(); sleep(1)
+        field.tap(); field.typeText("zzqxv"); sleep(3); shot("\(tag)-nothing")
+    }
+}
+
+extension XCUIElement {
+    /// Replaces the field's text (the search field keeps the last query).
+    func clearAndType(_ text: String) {
+        if let v = value as? String, !v.isEmpty, v != placeholderValue {
+            typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: v.count))
+        }
+        typeText(text)
+    }
+}

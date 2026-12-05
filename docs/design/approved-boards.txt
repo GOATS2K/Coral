@@ -1,0 +1,472 @@
+# Canvas boards the user has approved for implementation.
+# Canvas: https://claude.ai/artifact/EvGjhxJFf6WxGgWeg8sE98 ("Coral — Metro-inspired iOS player concept")
+# Format: <board path>  <date>  <what was approved>. Only add a line after the user approves the board in conversation.
+R12HubTabBar.dc.html  2026-12-03  approved with "keep swiping": sideways swipe between sections stays on top of the native tab bar
+R13NowPlayingLight.dc.html  2026-12-03  approved
+R13MoreOptions.dc.html  2026-12-03  approved
+R13ScrolledMoreLikeThis.dc.html  2026-12-03  approved
+R13QueueLoadingError.dc.html  2026-12-03  approved with a change (more margin around the disconnection notice: 24pt above, 28pt below), revised board confirmed
+R15NowPlayingPaused.dc.html  2026-12-03  approved
+R15MoreLikeThisEmpty.dc.html  2026-12-03  approved with a change: no "by sound" subtext on section headers (board updated)
+R15HomeSections.dc.html  2026-12-03  approved with a change: no "most played"/"by sound" header subtext (board updated)
+R15HomeFirstRun.dc.html  2026-12-03  approved with a change: no header subtext (board updated)
+R15HubLight.dc.html  2026-12-03  approved with a change: no "from your library" header subtext (board updated)
+# 2026-12-03: the user asked to drop the grey section-header subtext everywhere ("by sound", "from your library"); R12HubTabBar and R13ScrolledMoreLikeThis were edited to match, their approvals stand with that change.
+R16PullSearchPulling.dc.html  2026-12-03  approved
+R16PullSearchArmed.dc.html  2026-12-03  approved
+R16PullSearchArmedLight.dc.html  2026-12-03  approved
+R16CantPlay.dc.html  2026-12-03  approved
+R16CantPlayLight.dc.html  2026-12-03  approved
+R16NoCover.dc.html  2026-12-03  approved
+R16NoCoverLight.dc.html  2026-12-03  approved
+R16NewToYouNone.dc.html  2026-12-03  approved
+R16HomeLoading.dc.html  2026-12-03  approved
+R16HomeLoadError.dc.html  2026-12-03  approved
+# 2026-12-03: sign in. The user said "Build the other session's sign in page and use the new logo." (R18Login boards), then, asked whether to
+# publish and approve the round 20 sign-in states together with R18Login and to raise the disabled Sign in text to 58%, answered "Yes to both."
+R18Login.dc.html  2026-12-03  approved with a change: disabled "Sign in" text at 58% opacity (was 50%, 4.3:1), board updated
+R18LoginTyping.dc.html  2026-12-03  approved
+R18LoginSigningIn.dc.html  2026-12-03  approved
+R18LoginError.dc.html  2026-12-03  approved
+R20LoginWrongPassword.dc.html  2026-12-03  approved, copy chosen by the user: "Username or password is incorrect"
+R20LoginBadAddress.dc.html  2026-12-03  approved, copy chosen by the user: "Please enter a valid server address"
+R20LoginNeedsSetup.dc.html  2026-12-03  approved, copy from the user's wording: "This server hasn’t been set up yet. Use Coral’s web UI to complete setup."
+R20LoginOtherError.dc.html  2026-12-03  approved, copy from the user's wording: "Something went wrong signing you in. Check your server logs for details."
+R20LoginPasswordShown.dc.html  2026-12-03  approved
+# 2026-12-03: round 17. Asked "Round Play button or the pills? … Do you approve the rest of round 17?", the user answered "Yes, pills and the rest of round 17 looks great." R17AlbumRoundPlay (round 56pt Play) was the rejected option; the artist page keeps its pills too.
+R17Album.dc.html  2026-12-03  approved (track titles exactly as tagged, no "with" line, at the user's request)
+R17AlbumSimilar.dc.html  2026-12-03  approved
+R17AlbumSimilarNone.dc.html  2026-12-03  approved
+R17AlbumLight.dc.html  2026-12-03  approved
+R17AlbumSimilarLight.dc.html  2026-12-03  approved
+R17AlbumPlaying.dc.html  2026-12-03  approved (track titles exactly as tagged, no "with" line, at the user's request)
+R17AlbumMenu.dc.html  2026-12-03  approved
+R17PageLoading.dc.html  2026-12-03  approved
+R17PageError.dc.html  2026-12-03  approved
+R17Artist.dc.html  2026-12-03  approved
+R17ArtistScrolled.dc.html  2026-12-03  approved
+R17ArtistLight.dc.html  2026-12-03  approved
+R17Discography.dc.html  2026-12-03  approved
+R17DiscographyScrolled.dc.html  2026-12-03  approved
+R17DiscographyList.dc.html  2026-12-03  approved
+R17DiscographyLight.dc.html  2026-12-03  approved
+
+# 2026-12-04: the user said "All final items have been approved in the design session so you may work on all of them. Approval is only needed when you're designing ad-hoc."
+# Every board on the canvas's Final page (version 1796340598-4aa6) is approved. The R17 artist and discography boards above are superseded by R33 (now on Explorations).
+R27HomeEmpty.dc.html  2026-12-04  approved (Final page)
+R27HomeScanning.dc.html  2026-12-04  approved (Final page)
+R27HomeEmptyUser.dc.html  2026-12-04  approved (Final page)
+R31MiniPlaying.dc.html  2026-12-04  approved (Final page)
+R31MiniPaused.dc.html  2026-12-04  approved (Final page)
+R31MiniLoading.dc.html  2026-12-04  approved (Final page)
+R31MiniCantPlay.dc.html  2026-12-04  approved (Final page)
+R31MiniPlayingLight.dc.html  2026-12-04  approved (Final page)
+R31MiniPausedLight.dc.html  2026-12-04  approved (Final page)
+R32Artists.dc.html  2026-12-04  approved (Final page)
+R32Albums.dc.html  2026-12-04  approved (Final page)
+R32AlbumsList.dc.html  2026-12-04  approved (Final page)
+R32AlbumsSort.dc.html  2026-12-04  approved (Final page)
+R32ArtistsLight.dc.html  2026-12-04  approved (Final page)
+R32AlbumsLight.dc.html  2026-12-04  approved (Final page)
+R32AlbumsListLight.dc.html  2026-12-04  approved (Final page)
+R33Artist.dc.html  2026-12-04  approved (Final page)
+R33ArtistScrolled.dc.html  2026-12-04  approved (Final page)
+R33ArtistLight.dc.html  2026-12-04  approved (Final page)
+R33Discography.dc.html  2026-12-04  approved (Final page)
+R33DiscographyEPs.dc.html  2026-12-04  approved (Final page)
+R33DiscographyGrid.dc.html  2026-12-04  approved (Final page)
+R33DiscographyLight.dc.html  2026-12-04  approved (Final page)
+R23AlbumMenuPlayNext.dc.html  2026-12-04  approved (Final page)
+R23NowPlayingModes.dc.html  2026-12-04  approved (Final page)
+R23Queue.dc.html  2026-12-04  approved (Final page)
+R23QueueSwipe.dc.html  2026-12-04  approved (Final page)
+R23PlayingNextAdded.dc.html  2026-12-04  approved (Final page)
+R26Playlists.dc.html  2026-12-04  approved (Final page)
+R19PlaylistsEdit.dc.html  2026-12-04  approved (Final page)
+R19Playlist.dc.html  2026-12-04  approved (Final page)
+R19PlaylistSwipe.dc.html  2026-12-04  approved (Final page)
+R19PlaylistEdit.dc.html  2026-12-04  approved (Final page)
+R19PlaylistRecs.dc.html  2026-12-04  approved (Final page)
+R19AddToPlaylist.dc.html  2026-12-04  approved (Final page)
+R19NewPlaylist.dc.html  2026-12-04  approved (Final page)
+R29PlaylistsLight.dc.html  2026-12-04  approved (Final page)
+R29PlaylistLight.dc.html  2026-12-04  approved (Final page)
+R26Favourites.dc.html  2026-12-04  approved (Final page)
+R26RecentlyPlayed.dc.html  2026-12-04  approved (Final page)
+R26RecentlyAdded.dc.html  2026-12-04  approved (Final page)
+R26Songs.dc.html  2026-12-04  approved (Final page)
+R28SearchRecent.dc.html  2026-12-04  approved (Final page)
+R28SearchResults.dc.html  2026-12-04  approved (Final page)
+R28SearchNothing.dc.html  2026-12-04  approved (Final page)
+R20Settings.dc.html  2026-12-04  approved (Final page)
+R20SettingsListener.dc.html  2026-12-04  approved (Final page)
+R27Account.dc.html  2026-12-04  approved (Final page)
+R27ChangePassword.dc.html  2026-12-04  approved (Final page)
+R20Sessions.dc.html  2026-12-04  approved (Final page)
+R20SessionsSignOutAll.dc.html  2026-12-04  approved (Final page)
+R27LastFm.dc.html  2026-12-04  approved (Final page)
+R27LastFmConnected.dc.html  2026-12-04  approved (Final page)
+R20Users.dc.html  2026-12-04  approved (Final page)
+R20AddUser.dc.html  2026-12-04  approved (Final page)
+R20MusicFolders.dc.html  2026-12-04  approved (Final page)
+R20SoundAnalysis.dc.html  2026-12-04  approved (Final page)
+R20Appearance.dc.html  2026-12-04  approved (Final page)
+R29SettingsLight.dc.html  2026-12-04  approved (Final page)
+R20Playback.dc.html  2026-12-04  approved (Final page)
+R20QualityMobile.dc.html  2026-12-04  approved (Final page)
+R17EqEntry.dc.html  2026-12-04  approved (Final page)
+R17Equalizer.dc.html  2026-12-04  approved (Final page)
+R17EqDrag.dc.html  2026-12-04  approved (Final page)
+R17EqSwitched.dc.html  2026-12-04  approved (Final page)
+R17EqPreampManual.dc.html  2026-12-04  approved (Final page)
+R22AbxIntro.dc.html  2026-12-04  approved (Final page)
+R22AbxPassage.dc.html  2026-12-04  approved (Final page)
+R22AbxTrial.dc.html  2026-12-04  approved (Final page)
+R22AbxRound.dc.html  2026-12-04  approved (Final page)
+R22AbxResult.dc.html  2026-12-04  approved (Final page)
+R29PlaybackLight.dc.html  2026-12-04  approved (Final page)
+R29EqualizerLight.dc.html  2026-12-04  approved (Final page)
+R29AbxTrialLight.dc.html  2026-12-04  approved (Final page)
+R29AbxResultLight.dc.html  2026-12-04  approved (Final page)
+R21AlbumMenuDownload.dc.html  2026-12-04  approved (Final page)
+R21DownloadQuality.dc.html  2026-12-04  approved (Final page)
+R21AlbumDownloading.dc.html  2026-12-04  approved (Final page)
+R21PlaylistDownloaded.dc.html  2026-12-04  approved (Final page)
+R21Downloads.dc.html  2026-12-04  approved (Final page)
+R21DownloadsScrolled.dc.html  2026-12-04  approved (Final page)
+R21RemoveAll.dc.html  2026-12-04  approved (Final page)
+R22LiveInApp.dc.html  2026-12-04  approved (Final page)
+R22LiveIsland.dc.html  2026-12-04  approved (Final page)
+R22LiveIslandExpanded.dc.html  2026-12-04  approved (Final page)
+R22LiveLockScreen.dc.html  2026-12-04  approved (Final page)
+R29DownloadsLight.dc.html  2026-12-04  approved (Final page)
+R24HubOffline.dc.html  2026-12-04  approved (Final page)
+R24OfflineInfo.dc.html  2026-12-04  approved (Final page)
+R24AlbumOffline.dc.html  2026-12-04  approved (Final page)
+R24AlbumOfflineTap.dc.html  2026-12-04  approved (Final page)
+R24BackOnline.dc.html  2026-12-04  approved (Final page)
+R28SleepMenu.dc.html  2026-12-04  approved (Final page)
+R28SleepTimer.dc.html  2026-12-04  approved (Final page)
+R28SleepRunning.dc.html  2026-12-04  approved (Final page)
+R25LockScreen.dc.html  2026-12-04  approved (Final page)
+R25NowPlayingOutput.dc.html  2026-12-04  approved (Final page)
+R25OutputPicker.dc.html  2026-12-04  approved (Final page)
+R25HeadphonesOut.dc.html  2026-12-04  approved (Final page)
+R25CarPlaylists.dc.html  2026-12-04  approved (Final page)
+R25CarNowPlaying.dc.html  2026-12-04  approved (Final page)
+# 2026-12-04: canvas version 1796340872-2ce0 added R34TrackMenu to the Final page (covered by the user's Final-page statement above). R17AlbumMenu moved to Explorations and is superseded by R34TrackMenu.
+R34TrackMenu.dc.html  2026-12-04  approved (Final page)
+# 2026-12-04: canvas 1796341442-4d9c. R35 Play on boards on Final, covered by the user's Final-page statement above (the design session also relayed the user's reply "Now we're talking, much nicer."). Now playing boards changed to add the Play on button. Sleep timer (R28Sleep*), R25NowPlayingOutput and R25OutputPicker moved to Explorations: superseded.
+R35NowPlaying.dc.html  2026-12-04  approved (Final page)
+R35PlayOnMenu.dc.html  2026-12-04  approved (Final page)
+R35AirPlayPicker.dc.html  2026-12-04  approved (Final page)
+R35PlayingElsewhere.dc.html  2026-12-04  approved (Final page)
+R35PlayOnMenuElsewhere.dc.html  2026-12-04  approved (Final page)
+R15NowPlayingPaused.dc.html  2026-12-04  approved again with the Play on button (Final page)
+R23NowPlayingModes.dc.html  2026-12-04  approved again with the Play on button (Final page)
+R13MoreOptions.dc.html  2026-12-04  approved again with the Play on button (Final page)
+R16CantPlay.dc.html  2026-12-04  approved again with the Play on button (Final page)
+R13QueueLoadingError.dc.html  2026-12-04  approved again with the Play on button (Final page)
+R13NowPlayingLight.dc.html  2026-12-04  approved again with the Play on button (Final page)
+R16CantPlayLight.dc.html  2026-12-04  approved again with the Play on button (Final page)
+# 2026-12-04: canvas 1796342250-22b0. R36 full-screen queue on Final, covered by the user's Final-page statement (design session relayed: "Full screen queue looks great"). Now playing boards gained "See all" on Up next; R23PlayingNextAdded rebuilt on the album page; R19PlaylistEdit/R19PlaylistsEdit lost the remove circles (swipe to remove). R23Queue, R23QueueSwipe and R36QueueEdit are superseded.
+R36Queue.dc.html  2026-12-04  approved (Final page)
+R36QueueSwipe.dc.html  2026-12-04  approved (Final page)
+R36QueueLight.dc.html  2026-12-04  approved (Final page)
+R36UpNextSwipe.dc.html  2026-12-04  approved (Final page)
+R35NowPlaying.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+R35PlayingElsewhere.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+R15NowPlayingPaused.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+R23NowPlayingModes.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+R16CantPlay.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+R13QueueLoadingError.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+R13NowPlayingLight.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+R16CantPlayLight.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+R23PlayingNextAdded.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+R19PlaylistEdit.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+R19PlaylistsEdit.dc.html  2026-12-04  approved again as changed in 1796342250-22b0 (Final page)
+# 2026-12-04: canvas 1796342774-e1d7. Playlists row on Final, covered by the user's Final-page statement (design session relayed: "LGTM, we can iterate after I test the app."). Includes the pencil Edit button.
+R26Playlists.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R19PlaylistsEdit.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R19Playlist.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R19PlaylistSwipe.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R19PlaylistEdit.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R19PlaylistRecs.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R19AddToPlaylist.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R19NewPlaylist.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R29PlaylistsLight.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R29PlaylistLight.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R38PlaylistsEmpty.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+R38PlaylistEmpty.dc.html  2026-12-04  approved as of 1796342774-e1d7 (Final page)
+# 2026-12-04: canvas 1796343978-2806. Light accent at a flat 35% saturation (design session relayed the user's "Yes, looks good!").
+R13NowPlayingLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R15HubLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R16CantPlayLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R16NoCoverLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R16PullSearchArmedLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R17AlbumLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R17AlbumSimilarLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R29AbxResultLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R29AbxTrialLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R29DownloadsLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R29EqualizerLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R29PlaybackLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R29PlaylistLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R29PlaylistsLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R29SettingsLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R31MiniPausedLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R31MiniPlayingLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R32AlbumsLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R32AlbumsListLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R32ArtistsLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R33ArtistLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R33DiscographyLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R36QueueLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R39FavouritesLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R39RecentlyAddedLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R39RecentlyPlayedLight.dc.html  2026-12-04  approved as of 1796343978-2806
+R39SongsLight.dc.html  2026-12-04  approved as of 1796343978-2806
+# 2026-12-04: canvas 1796344993-70e3. Search (stop 11); design session relayed the user's "LGTM!".
+R28SearchResults.dc.html  2026-12-04  approved as of 1796344993-70e3
+R28SearchNothing.dc.html  2026-12-04  approved as of 1796344993-70e3
+R42SearchResultsLight.dc.html  2026-12-04  approved as of 1796344993-70e3
+R42SearchNothingLight.dc.html  2026-12-04  approved as of 1796344993-70e3
+# Settings (stop 12), canvas 1796345721-ce1f, relayed by the design session quoting the user: "Yep, looks good!"
+R20Settings
+R20SettingsListener
+R27Account
+R27ChangePassword
+R20Sessions
+R20SessionsSignOutAll
+R20MusicFolders
+R20SoundAnalysis
+R43SoundAnalysisIdle
+R20Appearance
+R29SettingsLight
+R43AccountLight
+R43SessionsLight
+# Playback row (stop 13), R35 raised accent, loading/can't-play boards; canvas 1796346523-0ae8, relayed by the design session quoting the user: "LGTM!"
+R20Playback
+R20QualityMobile
+R17EqEntry
+R17Equalizer
+R17EqDrag
+R17EqSwitched
+R17EqPreampManual
+R29PlaybackLight
+R46QualityMobileLight
+R29EqualizerLight
+R35PlayingElsewhere
+R35PlayOnMenuElsewhere
+R39NowPlayingBuffering
+R16CantPlay
+R31MiniCantPlay
+R31MiniLoading
+R13QueueLoadingError
+# Downloads row, canvas 1796347243-6b20, relayed by the design session quoting the user: "Good! LGTM"
+R21AlbumMenuDownload
+R21DownloadQuality
+R21AlbumDownloading
+R21PlaylistDownloaded
+R21Downloads
+R21DownloadsScrolled
+R21RemoveAll
+R22LiveInApp
+R22LiveIsland
+R22LiveIslandExpanded
+R22LiveLockScreen
+R29DownloadsLight
+# Offline row, canvas 1796347549-13fe, relayed by the design session quoting the user: "LGTM otherwise."
+R24HubOffline
+R24OfflineInfo
+R24AlbumOffline
+R24AlbumOfflineTap
+R24BackOnline
+R53AlbumMenuOffline
+R53AlbumOfflineLight
+# Outside the app, canvas 1796348267-76d3, relayed by the design session quoting the user: "OK" (headphones out just pauses, no message; CarPlay on hold)
+R25LockScreen
+R25HeadphonesOut
+R25CarPlaylists
+R25CarNowPlaying
+# Autoplay from More like this, canvas 1796350110-117e, relayed by the design session quoting the user: "Yep, looks good."
+R56AutoplayLastTrack
+R56Autoplaying
+R56QueueAutoplay
+R56AutoplayRepeat
+# Round 59, canvas 1796358235-7b25, relayed by the design session quoting the user: "Approved." (also: plain sort/Edit icons on the Playlists tab)
+R59RemoveAllLight
+R59SessionsSignOutAllLight
+R59DeletePlaylistLight
+R59NewPlaylistLight
+R59AddedToQueue
+R59AddedToPlaylist
+R59AlbumLightOverArt
+R59PlaylistLightOverArt
+R59AddMusic
+R59AddMusicLight
+R59PlayOnMenu
+R59FavouritesFew
+# Rounds 57/58, canvas 1796358385-7c78, delegated: relayed by the design session quoting the user: "We've designed enough of this application together, you know what you have to do."
+R57SimilarMenu
+R57QueueSimilarMenu
+R57AddFolder
+R58DownloadQualityLight
+R58AddToPlaylistLight
+R58NewPlaylistBlank
+R58TrackMenuArtists
+R58PlaylistMenu
+R58PlaylistTrackMenu
+R58PlaylistDelete
+# Round 62, canvas 1796362200-4a58 (rollback 1796358385-7c78), delegated: relayed by the design session quoting the user: "We've designed enough of this application together, you know what you have to do."
+R62PlaylistsSort
+R62PlaylistsSortLight
+R62AddFolderLight
+R62AddFolderError
+R62AddFolderErrorLight
+R62TrackMenuDownloaded
+R62TrackMenuDownloadedLight
+R62PlaylistPlaying
+R62PlaylistPlayingLight
+R62DownloadLossy
+R62DownloadLossyLight
+R13ScrolledMoreLikeThis
+R56Autoplaying
+R57SimilarMenu
+# Round 63, canvas 1796362732-521c (rollback 1796362200-4a58), delegated: same relay and quote.
+R63HomeOffline
+R63HomeOfflineLight
+R63HomeOfflineEmpty
+R63HomeOfflineEmptyLight
+R63NewPlaylistEmpty
+R63NewPlaylistEmptyLight
+# Round 64, canvas 1796363002-c620 (rollback 1796362732-521c), delegated: same relay and quote. R19PlaylistsEdit parked.
+R64PlaylistsSwipe
+R64PlaylistsSwipeLight
+R64QueueScrolled
+R64QueueScrolledLight
+R26Playlists
+R29PlaylistsLight
+# Round 65, canvas 1796365696-1c49 (rollback 1796363002-c620), delegated: same relay and quote. Dark accent text hsl(h 85% 85%); boards updated in place:
+R36Queue
+R36QueueSwipe
+R56QueueAutoplay
+R57QueueSimilarMenu
+# Round 66, canvas 1796365798-439c (rollback 1796365696-1c49), delegated: same relay and quote. ∞ circle on the 16pt margin; boards updated in place:
+R56AutoplayLastTrack
+# Round 67, canvas 1796366137-a55a (rollback 1796365798-439c), delegated: same relay and quote.
+R67AddFolderEmpty
+R67AddFolderEmptyLight
+# Changed in place by Round 65 (dark accent text 85%): R62PlaylistPlaying, R64QueueScrolled, R56Autoplaying (listed above), and by Round 66 (∞ on the margin): R13ScrolledMoreLikeThis, R56Autoplaying, R57SimilarMenu, R56QueueAutoplay, R57QueueSimilarMenu (listed above). Same relay and quote.
+# Round 68, canvas 1796379652-8914 (rollback 1796366137-a55a), delegated: relayed by the iOS design agent quoting "We've designed enough of this application together, you know what you have to do." From the user's request "When I start an album from the album page, update the Play button to Pause". Playback context; R62PlaylistPlaying / R62PlaylistPlayingLight updated in place to show Pause.
+R68AlbumPlaying
+R68AlbumPlayingLight
+R68AlbumPaused
+# Round 69, canvas 1796380138-44a1 (rollback 1796379652-8914), approved by the user ("Yes, I approve."), relayed by the iOS design agent. A tapped More like this track plays now without joining the queue; motion in docs/design/motion/r69-more-like-this-tap/.
+R69MoreLikeThisTap
+# Round 70, canvas 1796380336-8f18 (rollback 1796380138-44a1), delegated: relayed by the iOS design agent quoting "We've designed enough of this application together, you know what you have to do." From the user's request for a button to fetch more recommendations.
+R70MoreLikeThisShowMore
+R70MoreLikeThisShowMoreLight
+R70MoreLikeThisLoadingMore
+# Round 72, canvas 1796380841-9f00 (rollback 1796380608-8eac), delegated: relayed by the iOS design agent quoting "We've designed enough of this application together, you know what you have to do." From "Search needs an inset margin." Search field top = safe area + 8; boards updated in place:
+R28SearchRecent
+R28SearchResults
+R28SearchNothing
+R42SearchResultsLight
+R42SearchNothingLight
+# Round 73, canvas 1796380980-8a59 (rollback 1796380841-9f00), delegated: relayed by the iOS design agent quoting "We've designed enough of this application together, you know what you have to do." From "The album page should also show the albums genrr if applicable." Majority genre first on the details line; boards updated in place:
+R17Album
+R17AlbumLight
+R68AlbumPlaying
+R68AlbumPlayingLight
+R68AlbumPaused
+# Round 74, canvas 1796381408-4933 then 1796384759-8d38 (rollback 1796380980-8a59), delegated: relayed by the iOS design agent quoting "We've designed enough of this application together, you know what you have to do." From "I want to be able to an album from a More like this recommendation in the now playing list." and "Update the now playing recommendation menu items to just say "Go to Artist" and "Go to Album"".
+R74SimilarMenuAlbum
+R74SimilarMenuAlbumLight
+# Round 77, canvas 1796384391-625f (rollback 1796382298-f1ea), delegated: relayed by the iOS design agent quoting "We've designed enough of this application together, you know what you have to do." From the guardian's round 23 contrast finding (4.41:1 on Youths of Today).
+R77LightPlayingText
+# Round 78, canvas 1796385419-134f (rollback 1796384759-8d38): the user approved it ("Yes." to drawing and sending it), relayed by the iOS design agent. Same timing for R69's compact bar text, and every part starts at the tap (delegated ruling).
+R78TrackChange
+R78TrackChangeLight
+# Round 79, canvas 1796386153-a990 (rollback 1796385419-134f), delegated: relayed by the iOS design agent quoting "We've designed enough of this application together, you know what you have to do." and extending "Update the now playing recommendation menu items to just say "Go to Artist" and "Go to Album"" to every track menu. Also: the Queue's Show more gets 16pt below; the R70 light pill fill is rgba(17,24,33,.084). R68 QA ruling (same delegation): the Queue page's Play pill follows R68.
+R79SearchTrackMenu
+R79SearchTrackMenuLight
+# Round 82 (revised) offline, canvas 1796398142-3836 and later (R82PlaylistsOffline redraw keeps Favourites, Recently played and Tracks; .4 for everything disabled): the user approved them directly ("offline boards approved", 2026-12-04, after seeing the 14 renders). Also covers R24AlbumOfflineTap's long-title ruling (full title on up to two lines; only the title shortens, " isn't downloaded" stays).
+R82HomeOffline
+R82HomeOfflineLight
+R82AlbumsOffline
+R82AlbumsOfflineLight
+R82ArtistsOffline
+R82ArtistsOfflineLight
+R82PlaylistsOffline
+R82PlaylistsOfflineLight
+R82AlbumOffline
+R82AlbumOfflineLight
+R82SearchOffline
+R82SearchOfflineLight
+R82NotDownloaded
+R82NotDownloadedLight
+# Rounds 83-85, canvas 1796403268-cd01 (rollback 1796402722-a8ef): the user approved them, relayed by the iOS design agent quoting its question "Do you approve the "Downloaded only" filter, remote control and rename screens for the approval list?" and the user's answer "Yes." The user confirmed relays count ("If the design agent relays approval, they're approved.", 2026-12-04). Canvas captions carry the shared copy agreed after the renders (e.g. R84TransferFailed's Timeout and NeedsUserGesture text).
+R83AlbumsFilterMenu
+R83AlbumsFilterMenuLight
+R83AlbumsDownloadedOnly
+R83AlbumsDownloadedOnlyLight
+R83ArtistsDownloadedOnly
+R83ArtistsDownloadedOnlyLight
+R83PlaylistsDownloadedOnly
+R83PlaylistsDownloadedOnlyLight
+R83SearchFilter
+R83SearchFilterLight
+R83SearchDownloadedOnly
+R83SearchDownloadedOnlyLight
+R84PlayOnMenu
+R84PlayOnMenuLight
+R84PlayOnConnecting
+R84PlayOnConnectingLight
+R84PlayOnMenuElsewhere
+R84PlayOnMenuElsewhereLight
+R84PlayingElsewhere
+R84PlayingElsewhereLight
+R84MiniPlayerElsewhere
+R84MiniPlayerElsewhereLight
+R84TransferFailed
+R84TransferFailedLight
+R84WentOffline
+R84WentOfflineLight
+R85Sessions
+R85SessionsLight
+R85RenameDevice
+R85RenameDeviceLight
+R83SearchNoneDownloaded
+R83SearchNoneDownloadedLight
+R83AlbumsNoneDownloaded
+R83AlbumsNoneDownloadedLight
+# R84 rulings, delegated (relayed by the iOS design agent): Play on lists online devices only, quoting the user "The "Play on" screen should not display offline clients." (canvas 1796424062-259c); the alone line (canvas 1796424373-95b2, design 84f121f); then canvas 1796426001-c77f (design eaa4825): device pill fill rgba(10,12,16,.82) in every state for contrast over bright covers, Play here and Save pills in the cover accent, rename failure "Couldn’t rename this iPhone. Try again." in the footnote.
+R84PlayOnMenuAlone
+R84PlayOnMenuAloneLight
+# Over-art circles, delegated (relayed by the iOS design agent): canvas 1796426823-e416 (design df82ba1): the round buttons on cover art (OverArtIcon: Now playing close, Play on, more; and, confirmed in a follow-up relay, the album, queue and playlist hero circles) use rgba(10,12,16,.55) in both modes and every state, replacing R13/R35's .28 (1.77:1 over white). Device pill stays .82. Rule note final38 on the Final page (canvas 1796427185-e6de) supersedes the .28 drawn on earlier boards (R13, R17, R35 and others).
+# R84 QA rulings, delegated (relayed by the iOS design agent): canvas 1796428003-91a0 (design bec42ee): whole-request problem copy by reason (NotDownloaded "Nothing here is downloaded on <device>" / "Download it there, then try again."; other reasons one line "Couldn’t play this on <device>"); the click-the-tab line only for browsers; the Play on menu closes when a transfer fails; tapping the went-offline banner doesn't dismiss it (Play here, a swipe, or the device coming back do). Canvas 1796428448-466a (R84TransferFailed caption) confirms the rest: other transfer failures "Couldn’t play on <device>" / "The music stayed on this iPhone."; a non-browser whole-request NeedsUserGesture is the one-line problem; an untitled track "A track couldn’t play on <device>" / "Skipped to the next track." Canvas 1796428483-d880: that line names the device that was playing ("The music stayed on iPad."), "this iPhone" when it was this one. Canvas 1796428544-c5a9: with nothing playing anywhere, the title alone. Clarified: "nothing playing" means nothing loaded anywhere (a paused queue here still says "this iPhone"; a queue left by a device that went offline doesn't count).
+# Round 86, delegated (relayed by the iOS design agent): canvas 1796437498-0876 (design 42e0867): Now playing's More options gains "Add to playlist" after Add to queue (hairline, same group), opening R19AddToPlaylist for the playing track; no Play next. The user asked, relayed by the approval notifier: "Add to Playlist is relevant. Why does iOS not have that?" and "Play next is irrelevant as it's currently playing."
+R86NowPlayingMenu
+# Round 86 Download, delegated (relayed by the iOS design agent): canvas 1796437708-ff77 (design 491c3b4): after Add to playlist, a hairline and Download (this track only, R62), or Remove download with R62's slashed glyph when it's on the phone; greyed (.4) offline. The user, relayed by the approval notifier: "1. Yes. Users should be able to download single tracks if they like them."
+R86NowPlayingMenuDownloaded
+# Rule note final40, delegated (relayed by the iOS design agent), canvas 1796438531-ce05: every track, album and artist menu and Now playing use Apple Music's SF Symbols: Play next text.line.first.and.arrowtriangle.forward, Add to queue text.line.last.and.arrowtriangle.forward, Add to playlist text.badge.plus, Download arrow.down.to.line, Remove download the slashed variant. Overrides the hand-drawn glyphs on R23/R34/R62/R86.
+# final40 addendum (relayed by the iOS design agent): "Stop download" (cancel in progress) keeps xmark.circle; only Remove download uses the slashed glyph.
+# Round 87 Discography, final41, delegated (relayed by the iOS design agent): canvas version 1796441734-4cc1 (design e28bd07): every type by default in sections (Albums, EPs, Singles, Featured in, Remixer in, Appears in), chips only filter (✕ + chosen chip, no All), chips only for groups with releases and hidden with one group; subtitles own "EP · 2022", Featured/Remixer "Main Artist · 2023", Appears in "Compilation · 2022". The user (via the Overseer): "The discography section of the artist page is designed poorly, show all types by default and only use the pills to filter."
+R87Discography
+R87DiscographyScrolled
+R87DiscographyFeatured
+R87DiscographyLight
+R87DiscographyScrolledLight
+# Round 88, final42, delegated (relayed by the iOS design agent): canvas 1796443600-5339 (design dd09236): redraws the PENDING DESIGN boards to match the app: Home cards "Artist · Year" with the artist truncating and the year whole (AlbumCard default, already so); "Various Artists" title case (already so); built-in playlists stay offline under the Offline pill, greyed only when none of their tracks is on the phone (already so). Up next and Queue numbers are queue positions; no number tag shows no number.
+R88HomeCards
+R88AlbumVarious
+R88AlbumVariousLight
+R88PlaylistsOffline
+R88PlaylistsOfflineLight
+# Rule note final43, delegated (relayed by the iOS design agent), canvases 1796443747-13c6 and 1796444195-dd3a: (1) dark glass everywhere is white .13 over rgba(10,12,16,.20) = rgba(115,116,118,.304), overriding boards that draw white .13; light unchanged. (2) BottomScrim unchanged; lists under it get a 190pt bottom inset so the last row rests above it; rows in transit under it are not measured. (3) Covers icon-only glass and glass not over the Wash too. Also final41 note (canvas 1796443657-6952): R87 subtitles keep " · Year" whole and truncate the lead, as AlbumCard.
+# Rule note final44, delegated (relayed by the iOS design agent), canvas 1796473699-f98a: Artists rows (and Favourites artist rows) count the artist's own releases (Albums + EPs + Singles) as "N releases"; compilations, Featured in and Remixer in aren't counted; an artist with none of their own reads "Appears on N releases", counting the compilations they're credited on (amended, canvas 1796473888-b6ee: Featured in and Remixer in aren't counted in the Artists list; no backend change); VoiceOver reads the same; 15pt subheadline, no layout change. Addendum (canvas 1796473915-1c98): an artist with no own releases and no compilations (guest-only, e.g. a favourited featured artist) shows the name alone, centred in the 64pt row, VoiceOver the name only; never "Appears on 0 releases".
+# Rule note final44 REVISED, user-approved ("A. Approved." / "B. Yes, iOS as well.", relayed by the iOS design agent), canvas 1796483358-4b25: replaces final44 above. Artists rows (R26) and Favourites artist rows read "N releases" / "1 release" from the server's per-artist releaseCount (every album the artist is credited on, any role, any type); no "Appears on" and no 0 case; the Artists list is every artist GET /api/artists lists (backend 5e43ad8); the round picture is the server's artist artwork (newest credited album with art), plain tile only when none; offline (R82) every saved artist is listed, greyed when nothing is downloaded. VoiceOver reads the same; layout unchanged.
+# Rule note final45, user-approved ("1. Yes. VA is not a valid artist.", relayed by the iOS design agent), canvas 1796484209-031a, addendum 1796484256-998e: Various Artists is not an artist. The server drops it from GET /api/artists; on a compilation "Various Artists" is plain text (no link, chevron, pressed state or button trait); album menus on a compilation (type Compilation, or more than 3 album artists; revised, canvas 1796484390-4bef, replacing addendum 1796484256-998e) have no Go to artist and the header artist line is plain text; track menus and Now Playing's Artists list never offer VA; ruling 1796484884-fecd: an album with more than 3 Main album artists reads "Various Artists" in artistLine everywhere (cards, rows, search, Now Playing), plain text, no Go to; only Main counts; compilations stay under Albums and Appears in.
+# Rule note final46, delegated (relayed by the iOS design agent), canvas 1796490488-db43, addendum 1796490527-1f14: one duration helper for album, playlist and Queue headers in the boards' format: "1 h 15 min", a whole hour "2 h", under an hour whole minutes floored ("59 min"), under a minute seconds ("24 sec", never "0 min"); VoiceOver reads the words in full ("1 hour 15 minutes", "24 seconds"). Addendum: no length when there is nothing to time (empty playlist, or a total of 0): the line keeps only the track count or its empty state, never "0 sec".
+# Rule note final47, delegated (relayed by the iOS design agent), canvas 1796509010-98f2, matching web spec c3b9549: an untagged disc (discNumber 0) counts as disc 1 for the disc-header test, the header text and play order; an album on only discs 0 and 1 has no disc headers.

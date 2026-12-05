@@ -1,0 +1,87 @@
+diff --git a/src/coral-ios/Coral/API/Models.swift b/src/coral-ios/Coral/API/Models.swift
+index 265c1e7..ccb30a2 100644
+--- a/src/coral-ios/Coral/API/Models.swift
++++ b/src/coral-ios/Coral/API/Models.swift
+@@ -126,12 +126,15 @@ extension Track {
+     /// stable, so untagged tracks (number 0) came out shuffled; and a track without a disc tag (0) counts as disc 1
+     /// instead of sorting ahead of the whole album.
+     /// A server with sortIndex (local main b3c97a9 on) gives the album's order itself.
++    /// final47: an untagged disc (0) is disc 1, for headers and play order alike.
++    var disc: Int { max(1, Int(discNumber)) }
++
+     static func albumOrder(_ tracks: [Track]) -> [Track] {
+         if tracks.allSatisfy({ $0.sortIndex != nil }) {
+             return tracks.sorted { ($0.sortIndex ?? 0) < ($1.sortIndex ?? 0) }
+         }
+         return tracks.enumerated().sorted { a, b in
+-            let da = max(1, a.element.discNumber), db = max(1, b.element.discNumber)
++            let da = a.element.disc, db = b.element.disc
+             if da != db { return da < db }
+             if a.element.trackNumber != b.element.trackNumber { return a.element.trackNumber < b.element.trackNumber }
+             return a.offset < b.offset
+diff --git a/src/coral-ios/Coral/App/CoralApp.swift b/src/coral-ios/Coral/App/CoralApp.swift
+index f90b246..39eb39d 100644
+--- a/src/coral-ios/Coral/App/CoralApp.swift
++++ b/src/coral-ios/Coral/App/CoralApp.swift
+@@ -153,7 +153,7 @@ struct RootView: View {
+         let args = CommandLine.arguments
+         guard let i = args.firstIndex(of: "-autoplay-album"), i + 1 < args.count, let api = app.api,
+               let d = try? await api.run({ try await $0.album(path: .init(albumId: args[i + 1])).ok.body.json }) else { return }
+-        player.play(tracks: d.tracks.sorted { ($0.discNumber, $0.trackNumber) < ($1.discNumber, $1.trackNumber) }, from: d.name)
++        player.play(tracks: Track.albumOrder(d.tracks), from: d.name)
+     }
+     #endif
+ 
+diff --git a/src/coral-ios/Coral/UI/LibraryPages.swift b/src/coral-ios/Coral/UI/LibraryPages.swift
+index 9e4f42a..6427587 100644
+--- a/src/coral-ios/Coral/UI/LibraryPages.swift
++++ b/src/coral-ios/Coral/UI/LibraryPages.swift
+@@ -162,12 +162,12 @@ struct AlbumView: View {
+ 
+     private func tracks(_ d: AlbumDetail) -> some View {
+         let tracks = sorted(d)
+-        let discs = Set(tracks.map(\.discNumber)).count > 1
++        let discs = Set(tracks.map(\.disc)).count > 1
+         // BUG 38: lazy, so a 70-track album builds only the rows on screen.
+         return LazyVStack(spacing: 0) {
+             ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
+-                if discs, i == 0 || tracks[i - 1].discNumber != t.discNumber {
+-                    Text("Disc \(t.discNumber)").font(.footnote.weight(.semibold)).foregroundStyle(accent.secondary)
++                if discs, i == 0 || tracks[i - 1].disc != t.disc {
++                    Text("Disc \(t.disc)").font(.footnote.weight(.semibold)).foregroundStyle(accent.secondary)
+                         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, i == 0 ? 8 : 22).padding(.bottom, 6)
+                         .accessibilityAddTraits(.isHeader)
+                 }
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index a97e35c..edafd0c 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -335,6 +335,28 @@ final class CoralUITests: XCTestCase {
+     }
+ 
+     /// final45: on a compilation, "Various Artists" is plain text and the album menu has no Go to for it.
++    /// final47: an untagged disc (0) is disc 1, so an album on discs 0 and 1 has no disc headers. Needs a fixture where
++    /// Glass Hours' "Glass 3" is on disc 1 and the rest are untagged.
++    func testUntaggedDiscIsDiscOne() throws {
++        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
++        app.terminate()
++        app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
++        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
++        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
++        app.launch()
++        tapButton("Search", timeout: 20)
++        let field = app.textFields["Artists, albums, tracks"]
++        XCTAssertTrue(field.waitForExistence(timeout: 5))
++        field.tap(); field.typeText("Glass Hours")
++        let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "Glass Hours", "Top result: Glass Hours")).firstMatch
++        XCTAssertTrue(hit.waitForExistence(timeout: 10), "no search result for Glass Hours")
++        hit.tap()
++        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Glass 3'")).firstMatch.waitForExistence(timeout: 10), "the album's tracks didn't load")
++        XCTAssertFalse(app.staticTexts["Disc 0"].exists, "an untagged disc shows a Disc 0 header")
++        XCTAssertFalse(app.staticTexts["Disc 1"].exists, "discs 0 and 1 are split into two")
++        shot("final47-album")
++    }
++
+     func testVariousArtistsNotALink() throws {
+         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+         app.terminate()

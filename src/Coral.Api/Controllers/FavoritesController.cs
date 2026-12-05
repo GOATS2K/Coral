@@ -45,48 +45,27 @@ public class FavoritesController : ControllerBase
 
     [HttpPost]
     [Route("tracks/{trackId}")]
-    public async Task<ActionResult> FavoriteTrack(Guid trackId)
-    {
-        try
-        {
-            await _favoritesService.AddTrack(trackId);
-            return Ok();
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(500, new ApiError(ex.Message));
-        }
-    }
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> FavoriteTrack(Guid trackId) =>
+        ToResponse(await _favoritesService.AddTrack(trackId), "No track has that id.");
 
     [HttpDelete]
     [Route("tracks/{trackId}")]
     public async Task<ActionResult> RemoveFavoriteTrack(Guid trackId)
     {
-        try
-        {
-            await _favoritesService.RemoveTrack(trackId);
-            return Ok();
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(500, new ApiError(ex.Message));
-        }
+        await _favoritesService.RemoveTrack(trackId);
+        return Ok();
     }
 
     [HttpPut]
     [Route("tracks/{playlistTrackId}/reorder")]
-    public async Task<ActionResult> ReorderFavoriteTrack(Guid playlistTrackId, [FromBody] int newPosition)
-    {
-        try
-        {
-            await _playlistService.ReorderTrack(playlistTrackId, newPosition);
-            return Ok();
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(500, new ApiError(ex.Message));
-        }
-    }
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> ReorderFavoriteTrack(Guid playlistTrackId, [FromBody] int newPosition) =>
+        await _playlistService.ReorderTrack(playlistTrackId, newPosition)
+            ? Ok()
+            : NotFound(new ApiError("No liked-songs entry has that id."));
 
     // Album favorites
 
@@ -100,32 +79,17 @@ public class FavoritesController : ControllerBase
 
     [HttpPost]
     [Route("albums/{albumId}")]
-    public async Task<ActionResult> FavoriteAlbum(Guid albumId)
-    {
-        try
-        {
-            await _favoritesService.AddAlbum(albumId);
-            return Ok();
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(500, new ApiError(ex.Message));
-        }
-    }
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> FavoriteAlbum(Guid albumId) =>
+        ToResponse(await _favoritesService.AddAlbum(albumId), "No album has that id.");
 
     [HttpDelete]
     [Route("albums/{albumId}")]
     public async Task<ActionResult> RemoveFavoriteAlbum(Guid albumId)
     {
-        try
-        {
-            await _favoritesService.RemoveAlbum(albumId);
-            return Ok();
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(500, new ApiError(ex.Message));
-        }
+        await _favoritesService.RemoveAlbum(albumId);
+        return Ok();
     }
 
     // Artist favorites
@@ -140,32 +104,25 @@ public class FavoritesController : ControllerBase
 
     [HttpPost]
     [Route("artists/{artistId}")]
-    public async Task<ActionResult> FavoriteArtist(Guid artistId)
-    {
-        try
-        {
-            return await _favoritesService.AddArtist(artistId)
-                ? Ok()
-                : BadRequest(new ApiError("Various Artists can't be a favourite artist."));
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(500, new ApiError(ex.Message));
-        }
-    }
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> FavoriteArtist(Guid artistId) =>
+        ToResponse(await _favoritesService.AddArtist(artistId), "No artist has that id.",
+            "Various Artists can't be a favourite artist.");
 
     [HttpDelete]
     [Route("artists/{artistId}")]
     public async Task<ActionResult> RemoveFavoriteArtist(Guid artistId)
     {
-        try
-        {
-            await _favoritesService.RemoveArtist(artistId);
-            return Ok();
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(500, new ApiError(ex.Message));
-        }
+        await _favoritesService.RemoveArtist(artistId);
+        return Ok();
     }
+
+    private ActionResult ToResponse(FavoriteResult result, string notFound, string? notAllowed = null) => result switch
+    {
+        FavoriteResult.Added => Ok(),
+        FavoriteResult.NotFound => NotFound(new ApiError(notFound)),
+        _ => BadRequest(new ApiError(notAllowed ?? "Can't be a favourite.")),
+    };
 }

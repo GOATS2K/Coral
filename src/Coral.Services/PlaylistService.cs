@@ -11,9 +11,11 @@ public interface IPlaylistService
 {
     Task<PlaylistDto> GetLikedSongsPlaylist();
     Task<PlaylistDto?> GetPlaylist(Guid playlistId);
-    Task AddTrackToLikedSongs(Guid trackId);
+    /// <summary>False when no track has the id.</summary>
+    Task<bool> AddTrackToLikedSongs(Guid trackId);
     Task RemoveTrackFromLikedSongs(Guid trackId);
-    Task ReorderTrack(Guid playlistTrackId, int newPosition);
+    /// <summary>False when no playlist entry has the id.</summary>
+    Task<bool> ReorderTrack(Guid playlistTrackId, int newPosition);
     Task<HashSet<Guid>> GetLikedTrackIds();
 }
 
@@ -86,12 +88,15 @@ public class PlaylistService : IPlaylistService
             .FirstOrDefaultAsync();
     }
 
-    public async Task AddTrackToLikedSongs(Guid trackId)
+    public async Task<bool> AddTrackToLikedSongs(Guid trackId)
     {
+        if (!await _context.Tracks.AnyAsync(t => t.Id == trackId))
+            return false;
+
         var playlist = await GetOrCreateLikedSongsPlaylist();
 
         if (await _context.PlaylistTracks.AnyAsync(pt => pt.PlaylistId == playlist.Id && pt.TrackId == trackId))
-            return;
+            return true;
 
         var maxPosition = await _context.PlaylistTracks
             .Where(pt => pt.PlaylistId == playlist.Id)
@@ -104,6 +109,7 @@ public class PlaylistService : IPlaylistService
             Position = maxPosition + 1
         });
         await _context.SaveChangesAsync();
+        return true;
     }
 
     public async Task RemoveTrackFromLikedSongs(Guid trackId)
@@ -130,17 +136,17 @@ public class PlaylistService : IPlaylistService
         await _context.SaveChangesAsync();
     }
 
-    public async Task ReorderTrack(Guid playlistTrackId, int newPosition)
+    public async Task<bool> ReorderTrack(Guid playlistTrackId, int newPosition)
     {
         var playlistTrack = await _context.PlaylistTracks
             .FirstOrDefaultAsync(pt => pt.Id == playlistTrackId);
 
         if (playlistTrack == null)
-            return;
+            return false;
 
         var oldPosition = playlistTrack.Position;
         if (oldPosition == newPosition)
-            return;
+            return true;
 
         var playlistId = playlistTrack.PlaylistId;
 
@@ -159,6 +165,7 @@ public class PlaylistService : IPlaylistService
 
         playlistTrack.Position = newPosition;
         await _context.SaveChangesAsync();
+        return true;
     }
 
     public async Task<HashSet<Guid>> GetLikedTrackIds()

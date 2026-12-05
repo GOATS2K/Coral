@@ -14,6 +14,10 @@ internal sealed class FakeEngine : IAudioEngine
 
     public ChannelReader<EngineEvent> Events => _events.Reader;
 
+    /// <summary>Entries a later Replace took the place of (<see cref="IAudioEngine.IsReplaced"/>).</summary>
+    public HashSet<long> Replaced { get; } = [];
+    public bool IsReplaced(long entry) => Replaced.Contains(entry);
+
     /// <summary>Report loaded files and pause changes, like mpv does (read by <see cref="Player.Run"/>).</summary>
     public bool LoadsFiles { get; init; }
 

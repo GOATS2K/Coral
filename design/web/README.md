@@ -343,3 +343,14 @@ On the first draft they said: "That warning isn't descriptive enough. We fail to
   - **StartFailed:** title "Coral can’t start libmpv". Body: "libmpv is the library Coral plays audio with. It loaded but didn’t start, so music can’t play on this computer. You can still browse and play on your other devices." Box: "libmpv said" / the mpv error string. With no error string, the box is the single line "It couldn’t create a player."
 - **Buttons:** "Show log" (glass) opens the log folder with coral-desktop.log selected, and the dialog stays open. "Continue" (accent) closes it. Enter and Esc close it, and focus starts on Continue.
 - **Afterwards:** W9, whose banner now reads "This computer can’t play audio" / "Coral can’t find libmpv. Reinstall Coral to fix it." (for LoadFailed: "Coral can’t load libmpv. …"; for StartFailed: "Coral can’t start libmpv. …").
+
+## Track rows lose the ··· button (2026-12-05, web and desktop)
+
+The user, via the approval notifier: "1. All rows should lose the menu, it's not idiomatic on the web and users expect to be able to right click on most items. Let me know if you disagree."
+
+- **Mouse layouts (web ≥768px, all desktop):** no hover ··· on any track row. That covers album, playlist, artist, search, favourites, recently played, Queue, the playing row, and Up next in the Now playing panel. Right-click opens the same W4 menu, anchored at the pointer. Rows don't reserve the button's space, so the duration sits at the row's right edge.
+- **Keyboard:** on a focused row, the Menu key or Shift+F10 opens the same menu, anchored at the row. The row's accessible description mentions it ("Actions: Shift+F10").
+- **Kept:**
+  - The narrow (<768) web layouts follow iOS and keep the ··· on rows, because touch has no right-click. A long press also opens the bottom sheet there.
+  - Page headers (album, playlist, artist) keep their round ··· button. It's a button, not a row, and the only visible way into page-level actions.
+- The boards still show the hover ···. This section wins over them.

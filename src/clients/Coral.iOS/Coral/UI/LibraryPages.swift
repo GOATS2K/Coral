@@ -31,8 +31,8 @@ struct AlbumView: View {
                 // The glow sits under the art (330) and rides up with the panel (R17AlbumSimilar: -120).
                 OffsetReader(scroll: pageScroll) { y in Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + top + geo.safeAreaInsets.bottom, glowY: max(-120, 330 - y), page: true) }
                     .ignoresSafeArea()
-                // Finding 56: offline, the medium cover, which cards have cached (or the download kept).
-                Cover(url: app.api?.url(app.offline ? album?.artworks?.medium : album?.artworks?.original), radius: 0)
+                // Offline, the original when the download kept it, else the medium cover cards have cached (finding 56).
+                Cover(url: ImageStore.fullSize(album?.artworks, api: app.api, offline: app.offline), radius: 0)
                     .frame(width: w, height: w)
                     .clipped()
                     .overlay(alignment: .top) { ArtScrim() }

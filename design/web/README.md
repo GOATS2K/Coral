@@ -106,6 +106,7 @@ Canvas `1796386143-c6ce`; roll back to `1796384904-26e0`. Renders: `design/revie
   - No option without data behind it.
 - **Recently played, beyond "Earlier this month":** one group per month, labelled with the month name ("November"), plus the year when it isn't the current year ("November 2025").
 - **Artists cells** (approved 2026-12-05, matching iOS final44; the user: "1. Yes."): the line under the name counts the artist's own releases (albums, EPs and singles): "N releases" or "1 release". Compilations, Featured in and Remixer in aren't counted. An artist with no releases of their own reads "Appears on N releases", counting those three groups together.
+  - Data, the same as iOS (AppModel LibraryArtist.countText): count from the album list, by the album's Main artists. Own releases are their albums whose type isn't Compilation; "Appears on" is all their albums, which means the compilations they're credited on. Featured and Remixer credits aren't in the list yet, so neither client counts them; when the artist list gains counts, both switch to them.
 
 ## Round W4: menus, the queue toast and the artist chooser (2026-12-04, delegated)
 

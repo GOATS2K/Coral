@@ -60,7 +60,7 @@ export function Playlist() {
   if (!tracks.length) return <EmptyPlaylist p={p} />
   return (
     <Page title={p.name} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(p.artworks.find((a) => a.small), 'small')} style={style}>
-      <div className="hero">
+      <div className="hero top">
         <div className="art mosaic-art"><Mosaic artworks={p.artworks} /></div>
         <div className="meta">
           <h1>{p.name}</h1>
@@ -88,7 +88,7 @@ function EmptyPlaylist({ p }: { p: Playlist }) {
   const style = useCoverStyle(undefined)
   return (
     <Page title={p.name} narrowTitle="" wash="plain" washHeight={640} style={style}>
-      <div className="hero">
+      <div className="hero top">
         <div className="art note-art" aria-hidden="true"><I.Note size={72} /></div>
         <div className="meta">
           <h1>{p.name}</h1>
@@ -329,7 +329,7 @@ export function Discography() {
   return (
     <Page title="Discography" wash="cover" washHeight={600} coverUrl={art(latest?.artworks, 'small')} style={style}
       actions={<><SortMenu options={discographySorts} value={sort} onChange={setSort} /><ViewSwitch value={view} onChange={setView} /></>}>
-      <h1 className="page-title" style={{ marginBottom: 20 }}>Discography</h1>
+      <h1 className="page-title" style={{ marginBottom: 24 }}>Discography</h1>
       {artist.error && <LoadError message={artist.error} retrying={artist.loading} onRetry={artist.reload} />}
       {sections.length > 1 && (
         <div className="chips" role="group" aria-label="Show">

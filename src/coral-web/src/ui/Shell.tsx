@@ -36,7 +36,7 @@ export function Sidebar() {
       <label className="search-field">
         <I.Search />
         <input type="search" placeholder="Search" value={query} aria-label="Search"
-          onChange={(e) => search(e.target.value)} onFocus={() => location.pathname !== '/search' && search(query)} />
+          onChange={(e) => search(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && location.pathname !== '/search' && search(query)} />
         {query && <button className="clear" aria-label="Clear search" onClick={() => search('')}><I.Close size={12} /></button>}
       </label>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>

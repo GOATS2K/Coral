@@ -1,9 +1,10 @@
 import { useAtomValue, useSetAtom } from 'jotai'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
 import { trackArtists } from '../lib/albums'
 import { queueMenu, trackMenu } from '../lib/menus'
 import * as engine from '../player/engine'
+import type { Track } from '../api/client'
 import { autoplayAtom, currentAtom, indexAtom, moreLikeThisAtom, moreLikeThisForAtom, nowPlayingOpenAtom, queueAtom } from '../state/atoms'
 import * as I from './icons'
 import { TrackRow } from './TrackRow'
@@ -14,6 +15,18 @@ import { EmptyLine } from './States'
  * with See all (→ Queue) and ×, the next six tracks, then More like this with ∞. More like this shows 10 rows, then
  * Show more (+10, up to 90).
  */
+/** Docked panel with a mouse or pen: rows drag to reorder (README ac51782). Touch keeps press and hold for the menu. */
+const dockedQuery = '(min-width: 1100px) and (pointer: fine)'
+function useDockedDrag() {
+  return useSyncExternalStore((on) => {
+    const mq = window.matchMedia(dockedQuery)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, () => window.matchMedia(dockedQuery).matches)
+}
+
+type PanelDrag = { from: number | null; rec: Track | null; over: number; after: boolean }
+
 export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
   const current = useAtomValue(currentAtom)
   const queue = useAtomValue(queueAtom)
@@ -27,6 +40,29 @@ export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
   const n = shown.id === track?.id ? shown.n : 10
   // After an interlude the queue carries on from the entry after the current index.
   const upNext = queue.slice(index + 1, index + 7)
+  // Drag: Up next rows reorder within Up next; a More like this row dropped there is queued at the drop point.
+  const draggable = useDockedDrag()
+  const [drag, setDrag] = useState<PanelDrag | null>(null)
+  const drop = () => {
+    if (!drag) return
+    const to = index + 1 + drag.over + (drag.after ? 1 : 0)
+    if (drag.rec) engine.insertInQueue([drag.rec], to)
+    else if (drag.from !== null) {
+      const from = index + 1 + drag.from
+      const at = from < to ? to - 1 : to
+      if (at !== from) engine.moveInQueue(from, at)
+    }
+    setDrag(null)
+  }
+  const over = (i: number) => (e: React.DragEvent<HTMLDivElement>) => {
+    if (!drag) return
+    e.preventDefault()
+    e.stopPropagation()
+    const r = e.currentTarget.getBoundingClientRect()
+    const after = e.clientY > r.top + r.height / 2
+    if (drag.over !== i || drag.after !== after) setDrag({ ...drag, over: i, after })
+  }
+  const dragClass = (i: number) => drag?.from === i && !drag.rec ? 'dragging' : drag?.over === i && upNext.length ? (drag.after ? 'drop-after' : 'drop-before') : ''
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
     window.addEventListener('keydown', onKey)
@@ -44,10 +80,18 @@ export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
         </div>
         {track ? (
           <>
-            {!upNext.length && <EmptyLine>Nothing up next.</EmptyLine>}
-            <div role="list">
+            <div role="list" className={drag?.rec && !upNext.length ? 'drop-empty' : undefined}
+              onDragOver={(e) => { if (drag) { e.preventDefault(); if (!upNext.length && drag.over !== 0) setDrag({ ...drag, over: 0, after: false }) } }} onDrop={drop}>
+              {!upNext.length && <EmptyLine>Nothing up next.</EmptyLine>}
               {upNext.map((q, i) => (
-                <TrackRow key={q.key} track={q.track} playing={false} subtitle={trackArtists(q.track)} onPlay={() => engine.playIndex(index + 1 + i)} menu={() => queueMenu(q)} />
+                <TrackRow key={q.key} track={q.track} playing={false} subtitle={trackArtists(q.track)} onPlay={() => engine.playIndex(index + 1 + i)} menu={() => queueMenu(q)}
+                  className={dragClass(i)}
+                  rowProps={draggable ? {
+                    draggable: true,
+                    onDragStart: (e) => { e.dataTransfer.effectAllowed = 'move'; setDrag({ from: i, rec: null, over: i, after: false }) },
+                    onDragOver: over(i),
+                    onDragEnd: () => setDrag(null),
+                  } : undefined} />
               ))}
             </div>
             <div className="h2" id="more-like-this" style={{ alignItems: 'center', marginTop: 16 }}>
@@ -57,7 +101,12 @@ export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
             {!recs.length && recsFor === track.id && <EmptyLine>Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has.</EmptyLine>}
             <div role="list">
               {recs.slice(0, n).map((t) => (
-                <TrackRow key={t.id} track={t} playing={false} subtitle={trackArtists(t)} onPlay={() => engine.playInterlude(t)} menu={() => trackMenu(t)} />
+                <TrackRow key={t.id} track={t} playing={false} subtitle={trackArtists(t)} onPlay={() => engine.playInterlude(t)} menu={() => trackMenu(t)}
+                  rowProps={draggable ? {
+                    draggable: true,
+                    onDragStart: (e) => { e.dataTransfer.effectAllowed = 'copy'; setDrag({ from: null, rec: t, over: upNext.length ? upNext.length - 1 : 0, after: true }) },
+                    onDragEnd: () => setDrag(null),
+                  } : undefined} />
               ))}
             </div>
             {recs.length > n && n < 90 && (

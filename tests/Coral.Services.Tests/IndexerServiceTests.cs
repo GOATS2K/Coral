@@ -1189,6 +1189,58 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         Assert.True(epsilon is { G: > 200, R: < 50, B: < 50 }, $"Epsilon: {epsilon}");
     }
 
+    private async Task<SixLabors.ImageSharp.PixelFormats.Rgba32?> ArtworkColourOf(Guid albumId)
+    {
+        var artwork = await TestDatabase.Context.Artworks.AsNoTracking().FirstOrDefaultAsync(a => a.AlbumId == albumId);
+        if (artwork == null)
+            return null;
+        using var image = await SixLabors.ImageSharp.Image.LoadAsync<SixLabors.ImageSharp.PixelFormats.Rgba32>(
+            artwork.GetPath(ArtworkSize.Original)!);
+        return image[image.Width / 2, image.Height / 2];
+    }
+
+    [Fact]
+    public async Task ScanLibrary_OneReleaseSplitByAlbumArtist_EveryPieceGetsTheFolderImage()
+    {
+        // Overseer QA on saturn: "Integral / KoolFM Guest Mix" split 18 + 3 by album artist, and the 3-track piece,
+        // without embedded art, lost the folder's cover
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var folder = Path.Combine(testFolder, "Integral");
+        var one = CopyTestFile(folder, 0, "1.flac");
+        var two = CopyTestFile(folder, 1, "2.flac");
+        var three = CopyTestFile(folder, 0, "3.flac");
+        await Tag(one, "Integral / Guest Mix", "A", "A", "One");
+        await Tag(two, "Integral / Guest Mix", "A", "A", "Two");
+        await Tag(three, "Integral / Guest Mix", "B", "B", "Three");
+        await File.WriteAllBytesAsync(Path.Combine(folder, "folder.jpg"), SolidPng(SixLabors.ImageSharp.Color.Lime));
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        var a = await AlbumIdOf(one);
+        var b = await AlbumIdOf(three);
+        Assert.NotEqual(a, b);
+        foreach (var album in new[] { a, b })
+        {
+            var colour = await ArtworkColourOf(album);
+            Assert.True(colour is { G: > 200, R: < 50, B: < 50 }, $"{album}: {colour}");
+        }
+
+        // What the first regrouping left: the split-off piece without artwork. The repair gives it the folder's image.
+        var context = TestDatabase.Context;
+        await context.Artworks.Where(w => w.AlbumId == b).ExecuteDeleteAsync();
+        context.ChangeTracker.Clear();
+        var repair = new ArtworkRepair(context, new ArtworkService(context, Substitute.For<ILogger<ArtworkService>>()),
+            Substitute.For<ILogger<ArtworkRepair>>());
+        Assert.True(await repair.Run(CancellationToken.None) >= 1);
+        context.ChangeTracker.Clear();
+        var repaired = await ArtworkColourOf(b);
+        Assert.True(repaired is { G: > 200, R: < 50, B: < 50 }, $"repaired: {repaired}");
+        Assert.NotNull(await ArtworkColourOf(a));   // the piece that kept its cover still has it
+    }
+
     private static async Task SetLabel(string file, string label)
     {
         var track = new ATL.Track(file);

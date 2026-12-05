@@ -1,0 +1,14 @@
+diff --git a/design/web/README.md b/design/web/README.md
+index 6b65504..fc1caf8 100644
+--- a/design/web/README.md
++++ b/design/web/README.md
+@@ -339,7 +339,7 @@ On the first draft they said: "That warning isn't descriptive enough. We fail to
+ - **Body:** 15/21 secondary text, then a hairline detail box (13/18 secondary, first line 600 in the text colour, wrapping anywhere, no monospace), then "Reinstall Coral to fix it."
+ - **Copy by the engine's `Kind`:**
+   - **NotFound:** title "Coral can’t find libmpv". Body: "libmpv is the library Coral plays audio with. Without it, music can’t play on this computer, but you can still browse and play on your other devices." Box: "Looked for libmpv-2.dll in" / "<Coral’s folder> and the system’s library path". The file name follows the platform.
+-  - **LoadFailed:** title "Coral can’t load libmpv". Body: "libmpv is the library Coral plays audio with. It’s installed but didn’t load, so music can’t play on this computer. You can still browse and play on your other devices." Box: the path, then a plain reason ("It was built for a different processor." / "It’s missing a library it needs." / "The system blocked it."). The raw loader text goes to the log only.
+-  - **StartFailed:** title "Coral can’t start libmpv". Body: "libmpv is the library Coral plays audio with. It loaded but didn’t start, so music can’t play on this computer. You can still browse and play on your other devices." Box: "libmpv said" / the mpv error string.
++  - **LoadFailed:** title "Coral can’t load libmpv". Body: "libmpv is the library Coral plays audio with. It’s installed but didn’t load, so music can’t play on this computer. You can still browse and play on your other devices." Box: the path, then a plain reason ("It was built for a different processor." / "It’s missing a library it needs." / "The system blocked it."). The raw loader text goes to the log only. An unrecognised error shows the path alone. A missing symbol (an older libmpv) gives the reason "It’s an older version Coral can’t use."
++  - **StartFailed:** title "Coral can’t start libmpv". Body: "libmpv is the library Coral plays audio with. It loaded but didn’t start, so music can’t play on this computer. You can still browse and play on your other devices." Box: "libmpv said" / the mpv error string. With no error string, the box is the single line "It couldn’t create a player."
+ - **Buttons:** "Show log" (glass) opens the log folder with coral-desktop.log selected, and the dialog stays open. "Continue" (accent) closes it. Enter and Esc close it, and focus starts on Continue.
+ - **Afterwards:** W9, whose banner now reads "This computer can’t play audio" / "Coral can’t find libmpv. Reinstall Coral to fix it." (for LoadFailed: "Coral can’t load libmpv. …"; for StartFailed: "Coral can’t start libmpv. …").

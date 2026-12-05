@@ -57,7 +57,6 @@ export function OfflineCard() {
 /** Album, artist and playlist pages while loading: the header and 8 row bars, no shimmer. */
 export function PageSkeleton({ active, label }: { active: boolean; label: string }) {
   if (!useDelayed(active)) return null
-  const widths = [200, 150, 260, 180, 230, 140, 250, 190]
   return (
     <div className="skeleton" role="progressbar" aria-busy="true" aria-label={label}>
       <div className="sk-hero">
@@ -69,13 +68,26 @@ export function PageSkeleton({ active, label }: { active: boolean; label: string
           <div className="sk-pills"><span className="sk" style={{ width: 104 }} /><span className="sk" style={{ width: 118 }} /></div>
         </div>
       </div>
-      <div className="sk-rows">
-        {widths.map((w, i) => (
-          <div key={i} className="sk-row"><span className="sk" style={{ width: 24 }} /><span className="sk" style={{ width: w }} /><span className="sk" style={{ width: 36, marginLeft: 'auto' }} /></div>
-        ))}
-      </div>
+      <SkeletonRows />
     </div>
   )
+}
+
+const rowWidths = [200, 150, 260, 180, 230, 140, 250, 190]
+function SkeletonRows() {
+  return (
+    <div className="sk-rows">
+      {rowWidths.map((w, i) => (
+        <div key={i} className="sk-row"><span className="sk" style={{ width: 24 }} /><span className="sk" style={{ width: w }} /><span className="sk" style={{ width: 36, marginLeft: 'auto' }} /></div>
+      ))}
+    </div>
+  )
+}
+
+/** A list page (Tracks) while its rows load: W6's 8 row bars without the header, after 300ms. */
+export function RowsSkeleton({ active, label }: { active: boolean; label: string }) {
+  if (!useDelayed(active)) return null
+  return <div className="skeleton" role="progressbar" aria-busy="true" aria-label={label}><SkeletonRows /></div>
 }
 
 /** One secondary line standing in for content that isn't there yet. */

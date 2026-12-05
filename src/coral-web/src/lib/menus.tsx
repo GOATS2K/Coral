@@ -1,7 +1,7 @@
 import { getDefaultStore } from 'jotai'
 import { api, get, type Artwork, type PlaylistSummary, type SimpleAlbum, type Track } from '../api/client'
 import * as engine from '../player/engine'
-import { albumsAtom, indexAtom, playlistsAtom, queueAtom, type QueueItem } from '../state/atoms'
+import { albumsAtom, indexAtom, nowPlayingOpenAtom, playlistsAtom, queueAtom, type QueueItem } from '../state/atoms'
 import type { MenuItem, MenuSpec } from '../state/menu'
 import { openDialog } from '../state/dialog'
 import { showToast } from '../state/toast'
@@ -111,6 +111,49 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
     }])
   }
   return { label: `Options for ${t.title}`, groups }
+}
+
+/** Main artists first, then guests, then remixers (iOS R9TrackMenu); guests read "Featured" (W12 board). */
+const roleRank = { Main: 0, Guest: 1, Remixer: 2 } as const
+const roleLabel = { Main: 'Main', Guest: 'Featured', Remixer: 'Remixer' } as const
+
+/** Opens the Up next panel at More like this (iOS scrolls its Now playing to the similar tracks). */
+function findSimilar() {
+  store.set(nowPlayingOpenAtom, true)
+  let tries = 0
+  const scroll = () => {
+    const el = document.getElementById('more-like-this')
+    if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    else if (++tries < 30) requestAnimationFrame(scroll)
+  }
+  requestAnimationFrame(scroll)
+}
+
+/**
+ * The player bar's ··· (Round W12): the iOS Now playing items, less Play next (it's playing), Download (not on web)
+ * and Equalizer; then the album and every artist with their role.
+ */
+export function playerMenu(t: Track): MenuSpec {
+  return {
+    label: `Options for ${t.title}`,
+    width: 300,
+    groups: [
+      [
+        { label: 'Find similar tracks', icon: <I.Sparkle />, onSelect: findSimilar },
+        { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue([t], false, artworkOf(t)) },
+        playlistItems([t]),
+      ],
+      [
+        { label: 'Go to album', icon: <I.Albums />, detail: t.album.name, onSelect: () => go(`/albums/${t.album.id}`) },
+        favouriteItem('track', t.id, t.favorited),
+      ],
+      t.artists.length ? [
+        { label: 'Artists', header: true },
+        ...[...t.artists].sort((a, b) => roleRank[a.role] - roleRank[b.role])
+          .map((a) => ({ label: a.name, icon: <I.Person />, detail: roleLabel[a.role], onSelect: () => go(`/artists/${a.id}`) })),
+      ] : [],
+    ],
+  }
 }
 
 /** A queue row: Play next moves it after the playing track. */

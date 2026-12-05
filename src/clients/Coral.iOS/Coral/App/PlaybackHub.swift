@@ -191,6 +191,12 @@ final class PlaybackHub {
         dropped()
     }
 
+    /// The network went away: the socket's interface is gone, so drop it now and keep retrying.
+    func restart() {
+        stop()
+        start()
+    }
+
     /// The app came back to the foreground: a suspended socket is gone, so try again now rather than after the backoff.
     func nudge() {
         guard running != nil, !connected else { return }

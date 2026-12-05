@@ -22,7 +22,7 @@ struct CoralApp: App {
                 .environment(player)
                 .environment(accent)
                 .environment(remote)
-                .onAppear { player.app = app; remote.app = app }
+                .onAppear { player.app = app; remote.app = app; app.remote = remote }
                 // R84 Play on: on the playback hub while signed in.
                 .task(id: app.api.map(ObjectIdentifier.init)) {
                     if let api = app.api { remote.connect(api: api) } else { remote.disconnect() }

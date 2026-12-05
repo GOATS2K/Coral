@@ -79,7 +79,8 @@ public sealed partial class DownloadStore : ObservableObject
 
     public IReadOnlyList<DownloadItem> Items => _items;
 
-    public static string DefaultLocation =>
+    /// <summary>~/Music/Coral, or "Music" in the CORAL_DESKTOP_DATA folder when that's set.</summary>
+    public static string DefaultLocation => AppData.Override is { } d ? Path.Combine(d, "Music") :
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic) is { Length: > 0 } music
             ? music : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Music"), "Coral");
 
@@ -87,8 +88,7 @@ public sealed partial class DownloadStore : ObservableObject
     {
         _api = api;
         Location = location ?? DefaultLocation;
-        _index = Path.Combine(directory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Coral Desktop"),
-            "downloads.json");
+        _index = Path.Combine(directory ?? AppData.Root, "downloads.json");
         _http = new HttpClient(handler ?? new SocketsHttpHandler(), disposeHandler: handler is null) { Timeout = Timeout.InfiniteTimeSpan };
         Load();
         _ = Work();

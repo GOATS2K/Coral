@@ -18,7 +18,7 @@ public sealed record Preferences(string? Server = null, Appearance Appearance = 
 public sealed class PreferencesStore(string? directory = null)
 {
     private readonly string _path = Path.Combine(
-        directory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Coral Desktop"),
+        directory ?? AppData.Root,
         "prefs.json");
 
     public Preferences Load()

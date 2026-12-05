@@ -195,13 +195,19 @@ public class ArtistNamesService : IArtistNamesService
                 otherIds[candidate.Name] = id;
         }
 
-        var others = (await _artistList.GetArtistsByIds(otherIds.Values.Distinct().ToList())).ToDictionary(a => a.Id);
+        var splitIds = candidates.ToDictionary(
+            c => c.Name, c => c.Names.Where(idByName.ContainsKey).Select(n => idByName[n]).ToList());
+        // One lookup for every artist the suggestions show
+        var items = (await _artistList.GetArtistsByIds(
+                otherIds.Values.Concat(splitIds.Values.SelectMany(ids => ids)).Distinct().ToList()))
+            .ToDictionary(a => a.Id);
         return candidates.Select(c => new ArtistCoCreditDto(
                 TogetherPrefix + c.Name.ToLowerInvariant(),
                 c.Name,
                 c.Tracks,
-                c.Names.Where(idByName.ContainsKey).Select(n => idByName[n]).ToList(),
-                otherIds.TryGetValue(c.Name, out var otherId) ? others.GetValueOrDefault(otherId) : null))
+                splitIds[c.Name],
+                splitIds[c.Name].Where(items.ContainsKey).Select(id => items[id]).ToList(),
+                otherIds.TryGetValue(c.Name, out var otherId) ? items.GetValueOrDefault(otherId) : null))
             .ToList();
     }
 

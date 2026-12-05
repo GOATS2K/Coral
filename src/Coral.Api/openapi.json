@@ -4059,6 +4059,7 @@
       "ArtistCoCreditDto": {
         "required": [
           "artistIds",
+          "artists",
           "id",
           "name",
           "sharedTrackCount"
@@ -4080,6 +4081,12 @@
             "items": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistListItemDto"
             }
           },
           "otherSpelling": {

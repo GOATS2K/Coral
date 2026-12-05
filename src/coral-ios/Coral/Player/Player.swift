@@ -38,6 +38,9 @@ final class Player {
     /// R68: set by Play, Shuffle or a track tap on an album or playlist page; anything else that replaces the queue
     /// clears it. Play next and Add to queue leave it alone.
     private(set) var context: PlaybackContext? { didSet { if !mirroring, context != oldValue { changed?(false) } } }
+    /// When someone last started or resumed playback on this iPhone (not mpv events, not a mirror). On joining the
+    /// playback hub, local playback only takes over from another device if it started after that device's last report.
+    private(set) var playedAt: Date?
     private(set) var paused = true { didSet { if !mirroring, paused != oldValue { changed?(false) } } }
     private(set) var buffering = false
     private(set) var position: Double = 0
@@ -265,6 +268,7 @@ final class Player {
         guard !items.isEmpty else { return }
         if send(HubCommand(kind: .PlayTracks, trackIds: items.map(\.track.id), startIndex: start,
                            context: Self.hubContext(context, source: source, playlist: items.first?.playlist))) { return }
+        playedAt = Date()
         queue = items
         self.source = source
         self.context = context
@@ -300,6 +304,7 @@ final class Player {
     /// already counted as played.
     func playRecommendation(_ track: Track) {
         if send(HubCommand(kind: .PlayInterlude, trackIds: [track.id])) { return }
+        playedAt = Date()
         let item = QueueItem(track: track, artwork: app?.artwork(track.album.id), auto: true)
         guard let i = index else { return play([QueueItem(track: track, artwork: item.artwork)], from: "Recommendations") }
         // Anything autoplay had lined up after the current track gives way to it.
@@ -311,6 +316,7 @@ final class Player {
     func jump(to i: Int) {
         guard queue.indices.contains(i) else { return }
         if send(HubCommand(kind: .JumpTo, itemId: queue[i].id.hub)) { return }
+        playedAt = Date()
         load(i)
     }
 
@@ -419,6 +425,7 @@ final class Player {
     func toggle() {
         guard current != nil else { return }
         if send(HubCommand(kind: paused ? .Play : .Pause)) { return }
+        if paused { playedAt = Date() }
         if idle, let i = index { return load(i) }
         mpv.setPause(!paused)
     }
@@ -426,6 +433,7 @@ final class Player {
     func setPaused(_ p: Bool) {
         guard current != nil else { return }
         if send(HubCommand(kind: p ? .Pause : .Play)) { return }
+        if !p { playedAt = Date() }
         if !p, idle, let i = index { return load(i) }
         mpv.setPause(p)
     }

@@ -65,6 +65,7 @@ final class AppModel {
     /// R24OfflineInfo is open.
     var offlineInfo = false
     @ObservationIgnored private var probing: Task<Void, Never>?
+    @ObservationIgnored private var probeFailures = 0
 
     /// Asks the server every 30 seconds while online, every 8 while not, and whenever the network changes.
     func watchServer() {
@@ -73,7 +74,8 @@ final class AppModel {
             while !Task.isCancelled {
                 guard let self else { return }
                 await self.checkServer()
-                try? await Task.sleep(for: .seconds(self.offline ? 8 : 30))
+                // A first failure is checked again soon rather than shown.
+                try? await Task.sleep(for: .seconds(self.probeFailures == 1 ? 2 : self.offline ? 8 : 30))
             }
         }
     }
@@ -84,10 +86,35 @@ final class AppModel {
         if CommandLine.arguments.contains("-uitest-offline") { offline = true; return }
         #endif
         guard let base = api?.base else { return }
-        var r = URLRequest(url: base, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
+        // The API's own 15 s: over Tailscale right after a handshake, or on mobile data, 5 s was too short and the
+        // app showed offline while requests still worked.
+        var r = URLRequest(url: base, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         r.httpMethod = "HEAD"
-        let reached = (try? await URLSession.shared.data(for: r)) != nil
-        if offline == reached { offline = !reached }
+        let started = Date()
+        do {
+            _ = try await URLSession.shared.data(for: r)
+            reachable()
+        } catch {
+            let code = (error as? URLError)?.code
+            let elapsed = String(format: "%.1f", Date().timeIntervalSince(started))
+            console("server probe failed after \(elapsed) s: \(code.map { "URLError \($0.rawValue)" } ?? "\(error)")")
+            // Only a network failure counts; a cancelled probe (the app went to the background) says nothing.
+            let network: Set<URLError.Code> = [.notConnectedToInternet, .cannotConnectToHost, .cannotFindHost, .timedOut,
+                                                .networkConnectionLost, .dnsLookupFailed, .internationalRoamingOff, .dataNotAllowed]
+            guard let code, network.contains(code) else { return }
+            probeFailures += 1
+            // Two in a row (the next probe comes 2 s later while unsure): one dropped probe isn't offline.
+            if probeFailures >= 2 {
+                if !offline { PlayLog.add("offline: server probe failed twice, last URLError \(code.rawValue) after \(elapsed) s") }
+                offline = true
+            }
+        }
+    }
+
+    /// Any successful request (or the playback hub connecting) shows the server is there.
+    func reachable() {
+        probeFailures = 0
+        if offline { offline = false }
     }
 
     /// The server's host name, for "Can't reach coral.home".
@@ -239,7 +266,8 @@ final class AppModel {
     private func makeAPI(_ url: URL, _ token: String) -> CoralAPI {
         CoralAPI(base: url, token: token, refreshToken: Keychain.get("refreshToken"),
                  onTokens: { access, refresh in Keychain.set(access, for: "token"); Keychain.set(refresh, for: "refreshToken") },
-                 onUnauthorized: { [weak self] in Task { @MainActor in self?.signOut() } })
+                 onUnauthorized: { [weak self] in Task { @MainActor in self?.signOut() } },
+                 onReachable: { [weak self] in Task { @MainActor in self?.reachable() } })
     }
 
     func signIn(server: String, username: String, password: String) async throws {

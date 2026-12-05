@@ -94,7 +94,7 @@ public class StateTests
         Assert.Null(page.Error);
         Assert.True(page.ShowContent);
         Assert.True(_shell.Offline);
-        Assert.Equal("Can’t reach 127.0.0.1:5036.", _shell.OfflineTitle);
+        Assert.Equal("Can’t reach 203.0.113.5:5036.", _shell.OfflineTitle);
     }
 
     [Fact]

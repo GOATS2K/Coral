@@ -8,34 +8,57 @@
              x:Class="Coral.Desktop.Views.PlayerBar"
              x:DataType="vm:ShellViewModel">
   <!-- 88px, glass with a top hairline. Left 300 / centre 520 / right 300. -->
-  <Border Background="{DynamicResource Glass}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0" Padding="16,0">
+  <Border Name="Bar" Background="{DynamicResource Glass}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0" Padding="16,0">
     <Grid ColumnDefinitions="300,*,520,*,300" DataContext="{Binding NowPlaying}" x:DataType="vm:NowPlayingViewModel">
-      <!-- Track: 56px art r6, title 15/600, artist 13 link, heart. -->
-      <DockPanel Grid.Column="0" IsVisible="{Binding HasTrack}" VerticalAlignment="Center" Classes="menuSource" Background="Transparent">
-        <c:Cover DockPanel.Dock="Left" Width="56" Height="56" Radius="6" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" />
-        <Button DockPanel.Dock="Right" Classes="plain ib dim" Classes.on="{Binding Favorited}" Command="{Binding ToggleFavoriteCommand}"
-                ToolTip.Tip="Add to favourites">
+      <!-- W12 track: artwork → album, title → where playback started, each artist → that artist, then ···. 56px art r6,
+           12 to the text (title 15/600, artist line 13 secondary), 12 to the ···. -->
+      <Grid Grid.Column="0" ColumnDefinitions="Auto,*" IsVisible="{Binding HasTrack}" VerticalAlignment="Center" Classes="menuSource" Background="Transparent">
+        <Button Name="CoverButton" Classes="plain coverLink" CornerRadius="6" Command="{Binding OpenAlbumCommand}"
+                AutomationProperties.Name="{Binding CoverLabel}">
           <Panel>
-            <c:Icon Data="{x:Static t:Icons.Heart}" Size="18" IsVisible="{Binding !Favorited}" />
-            <c:Icon Data="{x:Static t:Icons.Heart}" Filled="True" Size="18" IsVisible="{Binding Favorited}" />
+            <c:Cover Width="56" Height="56" Radius="6" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" />
+            <Border Classes="coverShade" CornerRadius="6" />
           </Panel>
         </Button>
-        <StackPanel Margin="12,0,4,0" VerticalAlignment="Center">
-          <TextBlock Classes="t15 b" Text="{Binding Title}" />
-          <Panel IsVisible="{Binding !HasError}">
-            <TextBlock Classes="t13 dim link" Text="{Binding Artist}" Name="ArtistLink"
-                       IsVisible="{Binding !$parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn.IsElsewhere}" />
-            <!-- W8: while another device plays, its glyph and name in accent, 13/600. -->
-            <StackPanel Orientation="Horizontal" Spacing="6" DataContext="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn}"
-                        x:DataType="pb:RemoteControl" IsVisible="{Binding IsElsewhere}">
-              <c:Icon Data="{Binding PlayingGlyph}" Size="14" StrokeWidth="2" Foreground="{DynamicResource Now.AccentText}" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding PlayingOn.Name, FallbackValue=''}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Now.AccentText}"
-                         TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-            </StackPanel>
-          </Panel>
-          <TextBlock Classes="t13" Text="{Binding Error}" Foreground="{DynamicResource Error}" IsVisible="{Binding HasError}" TextTrimming="CharacterEllipsis" />
-        </StackPanel>
-      </DockPanel>
+        <DockPanel Grid.Column="1" HorizontalAlignment="Left" Margin="12,0,0,0">
+          <Button Name="MoreButton" DockPanel.Dock="Right" Classes="plain ib dim" Margin="12,0,0,0" ToolTip.Tip="More"
+                  AutomationProperties.Name="{Binding MoreLabel}">
+            <c:Icon Data="{x:Static t:Icons.More}" Size="18" />
+          </Button>
+          <StackPanel VerticalAlignment="Center">
+            <Button Name="TitleButton" Classes="plain textLink" HorizontalAlignment="Left" Command="{Binding OpenPlayingFromCommand}"
+                    ToolTip.Tip="{Binding PlayingFromTip}">
+              <TextBlock Classes="t15 b" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+            </Button>
+            <Panel IsVisible="{Binding !HasError}">
+              <ItemsControl Name="ArtistLinks" ItemsSource="{Binding ArtistLinks}"
+                            IsVisible="{Binding !$parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn.IsElsewhere}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><c:TrimRow /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="vm:ArtistLink">
+                    <DockPanel>
+                      <TextBlock DockPanel.Dock="Left" Classes="t13 dim" Text="{Binding Before}" IsVisible="{Binding HasBefore}" xml:space="preserve" />
+                      <Button Classes="plain textLink" Command="{Binding OpenCommand}" HorizontalAlignment="Left">
+                        <TextBlock Classes="t13 dim" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                      </Button>
+                    </DockPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <!-- W8: while another device plays, its glyph and name in accent, 13/600. -->
+              <StackPanel Orientation="Horizontal" Spacing="6" DataContext="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn}"
+                          x:DataType="pb:RemoteControl" IsVisible="{Binding IsElsewhere}">
+                <c:Icon Data="{Binding PlayingGlyph}" Size="14" StrokeWidth="2" Foreground="{DynamicResource Now.AccentText}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding PlayingOn.Name, FallbackValue=''}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Now.AccentText}"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              </StackPanel>
+            </Panel>
+            <TextBlock Classes="t13" Text="{Binding Error}" Foreground="{DynamicResource Error}" IsVisible="{Binding HasError}" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </DockPanel>
+      </Grid>
 
       <!-- Controls and seek bar. -->
       <StackPanel Grid.Column="2" Spacing="6" VerticalAlignment="Center" IsEnabled="{Binding HasTrack}">

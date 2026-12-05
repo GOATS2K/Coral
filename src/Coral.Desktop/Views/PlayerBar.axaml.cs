@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 using Coral.Desktop.ViewModels;
@@ -24,7 +25,13 @@ public partial class PlayerBar : UserControl
         }
         this.FindControl<Button>("UpNextButton")!.Click += (_, _) => shell()?.ToggleNowPlayingCommand.Execute(null);
         this.FindControl<Button>("MiniButton")!.Click += (_, _) => (TopLevel.GetTopLevel(this) as MainWindow)?.OpenMiniPlayer();
-        this.FindControl<TextBlock>("ArtistLink")!.PointerPressed += (_, _) => shell()?.OpenPlayingArtistCommand.Execute(null);
+        // W12: ··· opens the player bar menu above the bar, left edges at the bar's padding, 8px clear of it.
+        this.FindControl<Button>("MoreButton")!.Click += (_, _) =>
+        {
+            if (shell() is not { } s || s.MenuFor(s.NowPlaying) is not { } menu) return;
+            var bar = this.FindControl<Border>("Bar")!;
+            MenuHost.Show(bar, menu, atPointer: false, width: 300, owner: this.FindControl<Button>("MoreButton"), above: new Vector(bar.Padding.Left, 8));
+        };
         this.FindControl<Button>("MuteButton")!.Click += (_, _) =>
         {
             if (shell()?.Player is not { } p) return;

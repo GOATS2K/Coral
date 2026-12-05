@@ -8,6 +8,9 @@ using Coral.Desktop.Views.Controls;
 
 namespace Coral.Desktop.Views;
 
+/// <summary>W12 section label in a menu. A Separator, so the menu doesn't wrap it in a MenuItem or focus it.</summary>
+public sealed class MenuHeader : Separator;
+
 /// <summary>
 /// W4 menus, drawn by the app (a styled ContextMenu, not the native one) so they look the same on macOS and Windows:
 /// 248px, r12, padding 6; 36px items with an 18px icon and 15px text; submenus beside their item. ··· anchors under
@@ -23,10 +26,12 @@ public static class MenuHost
     public static readonly Thickness ShadowRoom = new(24, 8, 24, 40);
 
     /// <param name="owner">The control that shows "menuOpen" while the menu is open (default: the anchor).</param>
+    /// <param name="above">Open above the anchor instead: X is the panel's inset from the anchor's left edge, Y the gap
+    /// between the panel and the anchor's top (W12's player bar menu).</param>
     /// <param name="underStart">Hang from the anchor's bottom-left (a row opened by the Menu key or Shift+F10) instead
     /// of its bottom-right (a ··· button).</param>
     public static ContextMenu Show(Control anchor, IReadOnlyList<MenuEntry> entries, bool atPointer, double width = 248, Control? owner = null,
-        bool underStart = false)
+        bool underStart = false, Vector? above = null)
     {
         owner ??= anchor;
         // A row's ··· only shows on hover; opened any other way, the menu hangs from the row instead.
@@ -41,6 +46,12 @@ public static class MenuHost
             VerticalOffset = atPointer ? -ShadowRoom.Top : 6 - ShadowRoom.Top,
             ItemsSource = entries.Select(Item).ToList(),
         };
+        if (above is { } a)
+        {
+            menu.Placement = PlacementMode.TopEdgeAlignedLeft;
+            menu.HorizontalOffset = a.X - ShadowRoom.Left;
+            menu.VerticalOffset = ShadowRoom.Bottom - a.Y;
+        }
         menu.Classes.Add("coral");
         _owner?.Classes.Remove("menuOpen");
         _owner = owner;
@@ -57,9 +68,10 @@ public static class MenuHost
     private static Control Item(MenuEntry e)
     {
         if (e.IsSeparator) return new Separator();
+        if (e.IsHeader) return new MenuHeader { Tag = e.Label };
         var item = new MenuItem
         {
-            Header = e.Label,
+            Header = e.Detail is { } detail ? WithDetail(e.Label, detail) : e.Label,
             Icon = e switch
             {
                 { Mosaic: { } mosaic } => new Cover { Sources = mosaic, Width = 24, Height = 24, Radius = 4 },
@@ -75,5 +87,20 @@ public static class MenuHost
         if (e.Children is { } children) item.ItemsSource = children.Select(Item).ToList();
         else if (e.Pick is { } pick) item.Click += (_, _) => pick();
         return item;
+    }
+
+    /// <summary>The label keeps its width; the detail takes what's left, right-aligned, and trims.</summary>
+    private static Control WithDetail(string label, string detail)
+    {
+        var row = new DockPanel();
+        var text = new TextBlock { Text = label };
+        DockPanel.SetDock(text, Dock.Left);
+        row.Children.Add(text);
+        row.Children.Add(new TextBlock
+        {
+            Text = detail, Classes = { "menuDetail" }, Margin = new Thickness(12, 0, 0, 0),
+            TextAlignment = TextAlignment.Right, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
+        });
+        return row;
     }
 }

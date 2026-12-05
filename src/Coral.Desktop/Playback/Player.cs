@@ -20,10 +20,14 @@ public sealed record PlayerState(
     IReadOnlyList<QueueItem> Queue, int? Index, bool Playing, double Position, bool Shuffle, IReadOnlyList<Guid>? Unshuffled,
     RepeatMode Repeat, bool Autoplay, double? Volume, PlaybackContext? Context);
 
-public enum PlaybackContextKind { Album, Playlist, Queue }
+public enum PlaybackContextKind { Album, Playlist, Queue, Artist, Favourites, Tracks, Search }
 
-/// <summary>The album or playlist page the queue was started from; that page shows Pause on its accent pill.</summary>
-public sealed record PlaybackContext(PlaybackContextKind Kind, Guid Id);
+/// <summary>
+/// Where the queue was started from. An album or playlist page shows Pause on its accent pill while it plays; the
+/// player bar's title opens it (W12).
+/// </summary>
+/// <param name="Name">Artist: the artist's name. Search: the query. Unused (null) for the rest.</param>
+public sealed record PlaybackContext(PlaybackContextKind Kind, Guid Id, string? Name = null);
 
 public enum RepeatMode { Off, All, One }
 
@@ -827,6 +831,10 @@ public sealed partial class Player : ObservableObject
         PlaybackContextKind.Album => new(Coral.Desktop.Api.HubContextKind.Album, context.Id),
         PlaybackContextKind.Playlist => new(Coral.Desktop.Api.HubContextKind.Playlist, context.Id),
         PlaybackContextKind.Queue => new(Coral.Desktop.Api.HubContextKind.Other, context.Id),
+        PlaybackContextKind.Artist => new(Coral.Desktop.Api.HubContextKind.Artist, context.Id, context.Name),
+        PlaybackContextKind.Favourites => new(Coral.Desktop.Api.HubContextKind.Favorites, null),
+        PlaybackContextKind.Tracks => new(Coral.Desktop.Api.HubContextKind.Tracks, null),
+        PlaybackContextKind.Search => new(Coral.Desktop.Api.HubContextKind.Search, null, context.Name),
         _ => null,
     };
 
@@ -834,6 +842,10 @@ public sealed partial class Player : ObservableObject
     {
         { Kind: Coral.Desktop.Api.HubContextKind.Album, Id: { } id } => new(PlaybackContextKind.Album, id),
         { Kind: Coral.Desktop.Api.HubContextKind.Playlist, Id: { } id } => new(PlaybackContextKind.Playlist, id),
+        { Kind: Coral.Desktop.Api.HubContextKind.Artist, Id: { } id, Name: var name } => new(PlaybackContextKind.Artist, id, name),
+        { Kind: Coral.Desktop.Api.HubContextKind.Favorites } => new(PlaybackContextKind.Favourites, Guid.Empty),
+        { Kind: Coral.Desktop.Api.HubContextKind.Tracks } => new(PlaybackContextKind.Tracks, Guid.Empty),
+        { Kind: Coral.Desktop.Api.HubContextKind.Search, Name: { Length: > 0 } query } => new(PlaybackContextKind.Search, Guid.Empty, query),
         _ => null,
     };
 

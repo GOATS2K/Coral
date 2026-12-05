@@ -4,6 +4,7 @@ using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using Coral.Desktop.Theme;
 using Coral.Desktop.ViewModels;
 
@@ -29,6 +30,10 @@ public partial class NowPlayingPanel : UserControl
         _trackText = this.FindControl<StackPanel>("TrackText")!;
         _title = this.FindControl<TextBlock>("TitleText")!;
         _artist = this.FindControl<TextBlock>("ArtistText")!;
+        // W12 Find similar tracks: bring More like this to the top of the panel once it has laid out.
+        Action scroll = () => Dispatcher.UIThread.Post(ScrollToSimilar, DispatcherPriority.Background);
+        AttachedToVisualTree += (_, _) => { if (shell() is { } s) s.SimilarRequested += scroll; };
+        DetachedFromVisualTree += (_, _) => { if (shell() is { } s) s.SimilarRequested -= scroll; };
         DataContextChanged += (_, _) =>
         {
             if (_vm is not null) _vm.PropertyChanged -= OnVmChanged;
@@ -37,6 +42,13 @@ public partial class NowPlayingPanel : UserControl
             _shown = null;
             ShowText(animate: false);
         };
+    }
+
+    private void ScrollToSimilar()
+    {
+        var scroller = this.FindControl<ScrollViewer>("Scroller")!;
+        if (scroller.Content is not Visual content || this.FindControl<DockPanel>("MoreLikeThisHead")!.TranslatePoint(new Point(0, 0), content) is not { } at) return;
+        scroller.Offset = new Vector(0, Math.Max(0, at.Y - 16));
     }
 
     private void OnVmChanged(object? sender, PropertyChangedEventArgs e)

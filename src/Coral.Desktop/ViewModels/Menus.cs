@@ -18,9 +18,17 @@ public sealed record MenuEntry(string Label, string? Icon = null, Action? Pick =
     public IReadOnlyList<Uri>? Mosaic { get; init; }
     /// <summary>Sort menus: a checkmark column, ticked on the current order.</summary>
     public bool? Checked { get; init; }
+    /// <summary>W12: 13px secondary text at the item's right edge (Go to album's album, an artist's role).</summary>
+    public string? Detail { get; init; }
+    /// <summary>W12: a section label (13/18 secondary, not an item), e.g. "Artists".</summary>
+    public bool IsHeader { get; init; }
 
     public static MenuEntry Separator { get; } = new("") { IsSeparator = true };
+    public static MenuEntry Header(string label) => new(label) { IsHeader = true };
 }
+
+/// <summary>W12: where playback started, by name, and how to get back there.</summary>
+public sealed record PlayingFrom(string Name, Action Open);
 
 /// <summary>What a ··· or a right-click is about.</summary>
 public abstract record MenuTarget;
@@ -94,7 +102,7 @@ public sealed partial class ShellViewModel
         ArtistPageViewModel p => ArtistMenu(new ArtistTarget(p.Id, p.Name, p.Favorited)),
         PlaylistPageViewModel p => PlaylistMenu(new PlaylistTarget(p.Id, p.Title)),
         Player { Current: { } q } => TrackMenu(new TrackTarget(q.Track)),
-        NowPlayingViewModel when Player.Current is { } q => TrackMenu(new TrackTarget(q.Track)),
+        NowPlayingViewModel when Player.Current is { } q => PlayerBarMenu(q.Track),
         _ => null,
     };
 
@@ -131,6 +139,75 @@ public sealed partial class ShellViewModel
             menu.Add(new("Remove from playlist", Icons.Trash, () => _ = RemoveFromPlaylist(pid, ptid)) { Destructive = true });
         }
         return menu;
+    }
+
+    /// <summary>
+    /// W12 player bar ···: Find similar tracks, Add to queue, Add to playlist ›, Download (another server only), then
+    /// Go to album (its name as detail) and favourite, then an Artists header with each artist and their role. No Play
+    /// next: the track is already playing.
+    /// </summary>
+    public IReadOnlyList<MenuEntry> PlayerBarMenu(SimpleTrackDto t)
+    {
+        var fav = Player.Current?.Track.Id == t.Id ? NowPlaying.Favorited : IsFavourite(t.Id, t.Favorited);
+        List<MenuEntry> menu =
+        [
+            new("Find similar tracks", Icons.Sparkle, FindSimilar),
+            new("Add to queue", Icons.AddToQueue, () => QueueTracks([t], next: false, AlbumArt(t.Album.Id))),
+            AddToPlaylistEntry([t]),
+        ];
+        if (HasDownloads) menu.Add(DownloadEntry(new TrackTarget(t)));
+        menu.Add(MenuEntry.Separator);
+        menu.Add(new("Go to album", Icons.GoToAlbum, () => OpenAlbum(t.Album.Id)) { Detail = t.Album.Name });
+        menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Track, t.Id, !fav)));
+        if (t.Artists.Count == 0) return menu;
+        menu.Add(MenuEntry.Separator);
+        menu.Add(MenuEntry.Header("Artists"));
+        menu.AddRange(t.Artists.Select(a => new MenuEntry(a.Name, Icons.Person, () => OpenArtist(a.Id, a.Name)) { Detail = RoleName(a.Role) }));
+        return menu;
+    }
+
+    public static string RoleName(ArtistRole role) => role switch
+    {
+        ArtistRole.Main => "Main",
+        ArtistRole.Guest => "Featured",
+        ArtistRole.Remixer => "Remixer",
+        _ => "",
+    };
+
+    /// <summary>Raised by Find similar tracks once the Now playing panel is open: it scrolls to More like this.</summary>
+    public event Action? SimilarRequested;
+
+    /// <summary>W12 Find similar tracks (as on iOS): Now playing's More like this.</summary>
+    private void FindSimilar()
+    {
+        if (Player.Current is null) return;
+        NowPlayingOpen = true;
+        SimilarRequested?.Invoke();
+    }
+
+    /// <summary>
+    /// W12: the page the player bar's title opens, and its name for the "Playing from …" tooltip. Null when playback
+    /// started somewhere with no page (recommendations, the queue) or the place is gone (a deleted playlist); the title
+    /// then opens the album and has no tooltip.
+    /// </summary>
+    public PlayingFrom? PlayingFromPlace() => Player.Context switch
+    {
+        { Kind: PlaybackContextKind.Album, Id: var id } when Player.Current?.Track.Album is { } a && a.Id == id =>
+            new(a.Name, () => OpenAlbum(id)),
+        { Kind: PlaybackContextKind.Playlist, Id: var id } when Playlists.FirstOrDefault(p => p.Playlist.Id == id) is { } p =>
+            new(p.Name, () => OpenPlaylist(id, p.Name)),
+        { Kind: PlaybackContextKind.Artist, Id: var id, Name: { Length: > 0 } name } => new(name, () => OpenArtist(id, name)),
+        { Kind: PlaybackContextKind.Favourites } => new("Favourites", () => GoFavouritesCommand.Execute(null)),
+        { Kind: PlaybackContextKind.Tracks } => new("Tracks", () => GoTracksCommand.Execute(null)),
+        { Kind: PlaybackContextKind.Search, Name: { Length: > 0 } query } => new($"“{query}”", () => SearchText = query),
+        _ => null,
+    };
+
+    /// <summary>The title's click: where playback started, else the playing track's album.</summary>
+    public void OpenPlayingFrom()
+    {
+        if (PlayingFromPlace() is { } place) place.Open();
+        else if (Player.Current?.Track.Album.Id is { } album) OpenAlbum(album);
     }
 
     /// <summary>Album: Play next, Add to queue, Add to playlist ›, favourite, then Go to Artist (a submenu with 2+).</summary>

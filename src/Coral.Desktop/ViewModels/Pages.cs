@@ -269,6 +269,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     public Guid Id { get; } = id;
     [ObservableProperty] private string _name = name;
     [ObservableProperty] private bool _favorited;
+    private PlaybackContext Ctx => new(PlaybackContextKind.Artist, Id, Name);
     public ObservableCollection<CardSection> Releases { get; } = [];
     public ObservableCollection<CardSection> AppearsOn { get; } = [];
     public ObservableCollection<TrackRowViewModel> MostPlayedLeft { get; } = [];
@@ -296,7 +297,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
             {
                 var index = i;
                 var t = _mostPlayed[i];
-                var row = new TrackRowViewModel(t, i, t.Album.Name, Shell.AlbumArt(t.Album.Id), () => Shell.Play(_mostPlayed, index, null));
+                var row = new TrackRowViewModel(t, i, t.Album.Name, Shell.AlbumArt(t.Album.Id), () => Shell.Play(_mostPlayed, index, Ctx));
                 (i < 5 ? MostPlayedLeft : MostPlayedRight).Add(row);
             }
             OnPropertyChanged(nameof(HasMostPlayed));
@@ -320,11 +321,11 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     private async Task Play()
     {
         Shell.Player.Shuffle = false;
-        Shell.Play(await AllTracks(), 0, null);
+        Shell.Play(await AllTracks(), 0, Ctx);
     }
 
     [RelayCommand]
-    private async Task ShufflePlay() => Shell.Player.ShufflePlay((await AllTracks()).Select(t => new QueueItem(t, null)).ToList());
+    private async Task ShufflePlay() => Shell.Player.ShufflePlay((await AllTracks()).Select(t => new QueueItem(t, null)).ToList(), Ctx);
 
     [RelayCommand]
     private async Task ToggleFavorite()
@@ -547,7 +548,7 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
             {
                 var index = i;
                 var t = found[i];
-                Tracks.Add(new TrackRowViewModel(_tracks[i], i, $"{t.ArtistLine()} · {t.Album.Name}", Shell.AlbumArt(t.Album.Id), () => Shell.Play(_tracks, index, null)));
+                Tracks.Add(new TrackRowViewModel(_tracks[i], i, $"{t.ArtistLine()} · {t.Album.Name}", Shell.AlbumArt(t.Album.Id), () => Shell.Play(_tracks, index, new PlaybackContext(PlaybackContextKind.Search, Guid.Empty, Query))));
             }
             foreach (var a in r.Albums.Where(a => Shows(ShellViewModel.AlbumTarget(a)))) Albums.Add(Shell.AlbumCard(a));
             foreach (var a in r.Artists.Where(a => Shows(new ArtistTarget(a.Id, a.Name))))

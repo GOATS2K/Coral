@@ -81,10 +81,30 @@ public sealed partial class ShellViewModel : ObservableObject
     public DownloadStore Downloads { get; }
 
     /// <summary>
-    /// W7: Downloads exist only when the server runs in another process. The app doesn't host one yet (embedded mode),
-    /// so for now this is always true.
+    /// W7: Downloads exist only for a server on another computer; a server on this one already has the music on this
+    /// disk. Downloads made while the server counted as remote stay on disk, hidden.
     /// </summary>
-    public bool HasDownloads => true;
+    public bool HasDownloads => Api is not null && !_serverIsLocal;
+    private bool _serverIsLocal;
+
+    partial void OnApiChanged(ICoralApi? value)
+    {
+        _serverIsLocal = value is not null && Services.LocalServer.IsLocal(value.Base);
+        OnPropertyChanged(nameof(HasDownloads));
+        if (value is null || _serverIsLocal) return;
+        // A host name (a LAN or MagicDNS name) may still point back at this computer.
+        _ = Task.Run(async () =>
+        {
+            if (!await Services.LocalServer.IsLocalAsync(value.Base)) return;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (Api != value) return;
+                _serverIsLocal = true;
+                OnPropertyChanged(nameof(HasDownloads));
+                CurrentPage?.Resort();
+            });
+        });
+    }
     public NowPlayingViewModel NowPlaying { get; }
     public SignInViewModel SignIn { get; }
 
@@ -199,6 +219,7 @@ public sealed partial class ShellViewModel : ObservableObject
             Playlists.Clear();
             foreach (var p in lists)
                 Playlists.Add(new SidebarPlaylist(p, Mosaic(p.Artworks)));
+            NowPlaying.RefreshPlayingFrom();
         }
         catch (CoralApiException e)
         {

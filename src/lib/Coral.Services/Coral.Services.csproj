@@ -17,7 +17,7 @@
 		<PackageReference Include="Microsoft.IdentityModel.Tokens" Version="8.15.0" />
 		<PackageReference Include="NumSharp" Version="0.30.0" />
 		<PackageReference Include="RestSharp" Version="113.1.0" />
-		<PackageReference Include="SixLabors.ImageSharp" Version="3.1.11" />
+		<PackageReference Include="SixLabors.ImageSharp" Version="3.2.1" />
 		<PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.15.0" />
 		<PackageReference Include="z440.atl.core" Version="7.22.0" />
 	</ItemGroup>

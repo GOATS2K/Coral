@@ -1,0 +1,41 @@
+diff --git a/src/clients/Coral.iOS/Coral/UI/LibraryPages.swift b/src/clients/Coral.iOS/Coral/UI/LibraryPages.swift
+index f6c6d7f..b738a6d 100644
+--- a/src/clients/Coral.iOS/Coral/UI/LibraryPages.swift
++++ b/src/clients/Coral.iOS/Coral/UI/LibraryPages.swift
+@@ -374,9 +374,16 @@ struct ArtistView: View {
+     @Environment(AppModel.self) private var app
+     @Environment(Player.self) private var player
+     @Environment(Accent.self) private var accent
+-    let id: String
+-    let name: String
++    /// The id and name the page was opened with (a saved or queued id may name an artist since merged away).
++    let requestedId: String
++    let requestedName: String
+     @State private var detail: ArtistDetail?
++    /// final48: the server answers a merged-away id with the kept artist; once it has, the page is that artist
++    /// (title, favourite, download, Discography), corrected without animation.
++    private var id: String { detail.map { $0.id.caseInsensitiveCompare(requestedId) == .orderedSame ? requestedId : $0.id } ?? requestedId }
++    private var name: String { detail?.name ?? requestedName }
++
++    init(id: String, name: String) { requestedId = id; requestedName = name }
+     @State private var error: String?
+     @State private var scrolled = false
+     @State private var reload = 0
+@@ -460,7 +467,7 @@ struct ArtistView: View {
+                     withAnimation(.easeOut(duration: 0.18)) { scrolled = v }
+                 }
+                 .safeAreaInset(edge: .top, spacing: 0) {
+-                    PageBar(back: app.backTitle(.artist(id, name)), title: scrolled ? name : nil, frosted: scrolled, menu: { menu(releases) })
++                    PageBar(back: app.backTitle(.artist(requestedId, requestedName)), title: scrolled ? name : nil, frosted: scrolled, menu: { menu(releases) })
+                 }
+             }
+         }
+@@ -472,7 +479,7 @@ struct ArtistView: View {
+         .onAppear { accent.lightPage(app.api?.url(Self.cover(releases)?.medium)) }
+         .task(id: "\(reload) \(app.offline)") {
+             guard !app.offline else { return }
+-            do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: id)).ok.body.json }; error = nil } catch { self.error = error.localizedDescription }
++            do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: requestedId)).ok.body.json }; error = nil } catch { self.error = error.localizedDescription }
+             if let d = detail { accent.lightPage(app.api?.url(Self.cover(d.releases)?.medium)) }
+         }
+     }

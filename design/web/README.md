@@ -545,3 +545,11 @@ From the user's review: "Move the album title / artist / metadata to the top of 
 - **Up next panel rows reorder by dragging the whole row** with the pointer (no handle; the panel stays clean). It uses the Queue page's drop line and auto-scroll, and only within the Up next list (More like this can't be reordered; dragging a More like this row into Up next queues it there). On touch, press and hold opens the row menu as before, so drag starts only with a mouse or pen. The Queue page keeps its handles. Panel rows use the Queue row menu (W4): Remove from queue, Go to Album, and Play next moves the item.
 - **Server not set up (sign-in):** "This server isn't set up yet. Finish setting it up in a browser at <host:port>." The address is a link that opens the default browser, in Coral's text colour and underlined, using exactly what the user typed (with http:// added if they left it out).
 - **Music folder placeholder** (onboarding and Settings › Music folders) follows the server's OS from system-info: Windows "C:\Music", macOS "/Users/you/Music", Linux "/srv/music"; "/path/to/music" if the OS is unknown. Placeholder only: nothing is pre-filled.
+
+### Total lengths (2026-12-05, both clients; matches iOS final46)
+Album and playlist headers, and anywhere else a total length shows. The Overseer's QA found a 24-second album reading "0 min".
+- **Under a minute:** seconds, "24 sec".
+- **Under an hour:** whole minutes, rounded down: "39 min".
+- **An hour or more:** "1 h 15 min", with minutes rounded down; a whole hour is "2 h", never "2 h 0 min". Never "hr".
+- An empty playlist leaves the length out: "Playlist · 0 tracks".
+- Track-row durations (3:41) don't change.

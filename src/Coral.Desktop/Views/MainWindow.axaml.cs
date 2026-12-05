@@ -171,7 +171,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            SidebarPanel.Margin = new Thickness(12, 20, 12, 16);
+            SidebarPanel.Margin = new Thickness(12, 24, 12, 16);
         }
         Background = Avalonia.Media.Brushes.Transparent;
         ActualThemeVariantChanged += (_, _) => UpdateSidebar();

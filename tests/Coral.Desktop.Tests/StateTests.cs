@@ -222,4 +222,17 @@ public class StateTests
         Assert.Equal(["Recently changed", "Recently added", "Name"], page.SortOrders);
         Assert.True(page.HasNewPlaylist);
     }
+
+    [Fact]
+    public void EmptyPlaylistsHideTheSortAndTheNewPlaylistPill()
+    {
+        var page = new PlaylistsPageViewModel(_shell);
+        var changed = new List<string?>();
+        page.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        page.NoPlaylists = true;
+        Assert.False(page.HasSort);
+        Assert.False(page.HasNewPlaylist);
+        Assert.Contains(nameof(page.HasSort), changed);
+        Assert.Contains(nameof(page.HasNewPlaylist), changed);
+    }
 }

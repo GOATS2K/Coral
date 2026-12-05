@@ -89,7 +89,7 @@
   <Style Selector="Button.pill">
     <Setter Property="Height" Value="40" />
     <Setter Property="CornerRadius" Value="20" />
-    <Setter Property="Padding" Value="14,0,18,0" />
+    <Setter Property="Padding" Value="16,0,24,0" />
     <Setter Property="FontSize" Value="15" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Background" Value="{DynamicResource Pill}" />
@@ -103,13 +103,13 @@
     <Setter Property="BoxShadow" Value="0 6 18 0 #33000000" />
   </Style>
   <Style Selector="Button.pill.text">
-    <Setter Property="Padding" Value="18,0" />
+    <Setter Property="Padding" Value="24,0" />
   </Style>
 
   <!-- Sidebar nav rows: 40px, r10, 22px icon + 15/600. -->
   <Style Selector="Button.nav">
     <Setter Property="Height" Value="40" />
-    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Padding" Value="12,0" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -123,9 +123,9 @@
   </Style>
   <Style Selector="Button.pl">
     <Setter Property="Height" Value="44" />
-    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Padding" Value="12,0" />
-    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontSize" Value="13" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
   </Style>
   <!-- The open page's own row (web: .pl[aria-current=page], the tile fill). -->
@@ -166,6 +166,8 @@
   <Style Selector="Button.card">
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="VerticalContentAlignment" Value="Top" />
+    <!-- Keyboard focus is the ring around the art (Border.ring), not Avalonia's adorner around the whole card. -->
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
   </Style>
   <Style Selector="Button.card:pressed">
     <Setter Property="RenderTransform" Value="scale(0.98)" />
@@ -306,9 +308,9 @@
   <Style Selector="Button.filter">
     <Setter Property="Height" Value="32" />
     <Setter Property="CornerRadius" Value="16" />
-    <Setter Property="Padding" Value="14,0" />
+    <Setter Property="Padding" Value="16,0" />
     <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontSize" Value="13" />
     <Setter Property="Background" Value="{DynamicResource Pill}" />
   </Style>
   <Style Selector="Button.filter.selected">
@@ -334,7 +336,7 @@
   <Style Selector="ContextMenu.coral">
     <Setter Property="Background" Value="{DynamicResource MenuBg}" />
     <Setter Property="MaxWidth" Value="448" />
-    <Setter Property="Padding" Value="6" />
+    <Setter Property="Padding" Value="8" />
     <Setter Property="Template">
       <ControlTemplate>
         <Border Classes="menuPanel" Margin="24,8,24,40" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
@@ -355,7 +357,7 @@
     <Setter Property="Template">
       <ControlTemplate>
         <Panel>
-          <Border Name="PART_LayoutRoot" Height="36" CornerRadius="8" Padding="10,0" Background="{TemplateBinding Background}">
+          <Border Name="PART_LayoutRoot" Height="36" CornerRadius="8" Padding="12,0" Background="{TemplateBinding Background}">
             <DockPanel>
               <ContentPresenter Name="PART_IconPresenter" DockPanel.Dock="Left" Content="{TemplateBinding Icon}" Width="18" Height="18"
                                 Margin="0,0,12,0" VerticalAlignment="Center" Foreground="{DynamicResource Secondary}" />
@@ -370,7 +372,7 @@
           </Border>
           <Popup Name="PART_Popup" Placement="RightEdgeAlignedTop" HorizontalOffset="-18" VerticalOffset="-14" WindowManagerAddShadowHint="False"
                  IsLightDismissEnabled="False" IsOpen="{TemplateBinding IsSubMenuOpen, Mode=TwoWay}">
-            <Border Classes="menuPanel" Margin="24,8,24,40" Width="232" Padding="6" Background="{DynamicResource MenuBg}">
+            <Border Classes="menuPanel" Margin="24,8,24,40" Width="232" Padding="8" Background="{DynamicResource MenuBg}">
               <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
             </Border>
           </Popup>
@@ -405,14 +407,14 @@
   <Style Selector="v|MenuHeader">
     <Setter Property="Template">
       <ControlTemplate>
-        <TextBlock Margin="10,6,10,2" FontSize="13" LineHeight="18" Foreground="{DynamicResource Secondary}" Text="{TemplateBinding Tag}" />
+        <TextBlock Margin="12,8,12,2" FontSize="13" LineHeight="18" Foreground="{DynamicResource Secondary}" Text="{TemplateBinding Tag}" />
       </ControlTemplate>
     </Setter>
   </Style>
   <Style Selector="ContextMenu.coral Separator">
     <Setter Property="Template">
       <ControlTemplate>
-        <Border Height="1" Margin="10,5" Background="{DynamicResource Hairline}" />
+        <Border Height="1" Margin="12,8" Background="{DynamicResource Hairline}" />
       </ControlTemplate>
     </Setter>
   </Style>
@@ -452,7 +454,7 @@
   <Style Selector="Button.chooserRow">
     <Setter Property="Height" Value="60" />
     <Setter Property="Padding" Value="12,0" />
-    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="CornerRadius" Value="8" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
   </Style>
   <Style Selector="Button.chooserRow:pointerover">
@@ -473,7 +475,7 @@
   <Style Selector="Button.dlgButton">
     <Setter Property="Height" Value="40" />
     <Setter Property="CornerRadius" Value="20" />
-    <Setter Property="Padding" Value="20,0" />
+    <Setter Property="Padding" Value="24,0" />
     <Setter Property="FontSize" Value="15" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Background" Value="{DynamicResource Pill}" />
@@ -496,9 +498,9 @@
   <Style Selector="TextBox.field">
     <Setter Property="Height" Value="44" />
     <Setter Property="FontSize" Value="17" />
-    <Setter Property="Padding" Value="14,0" />
+    <Setter Property="Padding" Value="16,0" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
-    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Background" Value="{DynamicResource FieldBg}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
     <Setter Property="BorderThickness" Value="1" />
@@ -524,8 +526,8 @@
   <Style Selector="Border.toast">
     <Setter Property="MinHeight" Value="48" />
     <Setter Property="MaxWidth" Value="480" />
-    <Setter Property="CornerRadius" Value="24" />
-    <Setter Property="Padding" Value="10,6,8,6" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="12,8,8,8" />
     <Setter Property="Background" Value="{DynamicResource MenuBg}" />
     <Setter Property="BorderBrush" Value="{DynamicResource MenuEdge}" />
     <Setter Property="BorderThickness" Value="0.5" />
@@ -537,7 +539,7 @@
   </Style>
   <Style Selector="Button.undo">
     <Setter Property="Height" Value="34" />
-    <Setter Property="Padding" Value="14,0" />
+    <Setter Property="Padding" Value="16,0" />
     <Setter Property="CornerRadius" Value="17" />
     <Setter Property="FontSize" Value="15" />
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -561,12 +563,17 @@
   <Style Selector="Button.cell.menuOpen, Button.lr.menuOpen">
     <Setter Property="Background" Value="{DynamicResource RowHover}" />
   </Style>
-  <!-- A card gets a 2px ring in the text colour while its menu is open. -->
+  <!-- A card's keyboard focus (Web design ruling, 2026-12-05): a 2px ring in the text colour around the art only, 2px
+       out (radius 10 inside), not the generic border around art and text; it stays while a menu opened from the
+       keyboard is up. The pointer never shows it. -->
   <Style Selector="Border.ring">
     <Setter Property="IsVisible" Value="False" />
   </Style>
-  <Style Selector="Button.card.menuOpen Border.ring">
+  <Style Selector="Button.card:focus-visible Border.ring, Button.card.kbdRing Border.ring">
     <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="Button.card:focus-visible /template/ Border#PART_Border">
+    <Setter Property="BorderThickness" Value="0" />
   </Style>
 
   <Style Selector="ScrollViewer">
@@ -581,11 +588,11 @@
   </Style>
   <Style Selector="Border.setCard">
     <Setter Property="Background" Value="{DynamicResource FieldGroup}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SettingsGroupEdge}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="12" />
     <Setter Property="ClipToBounds" Value="True" />
-    <Setter Property="Margin" Value="0,0,0,28" />
+    <Setter Property="Margin" Value="0,0,0,32" />
   </Style>
   <Style Selector="Border.setRule">
     <Setter Property="Height" Value="1" />
@@ -597,7 +604,7 @@
   <Style Selector="TextBlock.setHeader">
     <Setter Property="FontSize" Value="17" />
     <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Margin" Value="0,0,0,10" />
+    <Setter Property="Margin" Value="0,0,0,12" />
   </Style>
   <Style Selector="Border.setRow">
     <Setter Property="Height" Value="52" />
@@ -626,7 +633,7 @@
   <Style Selector=":is(Control).setRow c|Icon.lead">
     <Setter Property="Size" Value="22" />
     <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
-    <Setter Property="Margin" Value="0,0,14,0" />
+    <Setter Property="Margin" Value="0,0,16,0" />
   </Style>
   <Style Selector="TextBlock.setValue">
     <Setter Property="FontSize" Value="15" />
@@ -638,7 +645,7 @@
     <Setter Property="Height" Value="30" />
     <Setter Property="Padding" Value="12,0" />
     <Setter Property="CornerRadius" Value="15" />
-    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontSize" Value="13" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="Button.appearance.on">
@@ -648,9 +655,9 @@
   <!-- Sessions' Sign out and Folders' Add: small glass pills. -->
   <Style Selector="Button.smallPill">
     <Setter Property="Height" Value="34" />
-    <Setter Property="Padding" Value="14,0" />
+    <Setter Property="Padding" Value="16,0" />
     <Setter Property="CornerRadius" Value="17" />
-    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontSize" Value="13" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Background" Value="{DynamicResource Pill}" />
     <Setter Property="VerticalAlignment" Value="Center" />
@@ -698,12 +705,12 @@
     <Setter Property="Height" Value="32" />
     <Setter Property="Padding" Value="12,0" />
     <Setter Property="CornerRadius" Value="16" />
-    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontSize" Value="13" />
   </Style>
   <!-- W8 Play on: the device pill (32px) the control becomes while another device plays. -->
   <Style Selector="Button.playOnPill">
     <Setter Property="Height" Value="32" />
-    <Setter Property="Padding" Value="10,0,12,0" />
+    <Setter Property="Padding" Value="12,0,12,0" />
     <Setter Property="CornerRadius" Value="16" />
     <Setter Property="FontSize" Value="13" />
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -714,7 +721,7 @@
   <!-- W8 device menu rows: 44px, r8, 22px glyph in the secondary colour, 15px name; the active one in accent text. -->
   <Style Selector="Button.deviceRow">
     <Setter Property="Height" Value="44" />
-    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="Padding" Value="12,0" />
     <Setter Property="CornerRadius" Value="8" />
     <!-- Full menu width, so the check or spinner sits at the right edge. -->
     <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -739,9 +746,9 @@
   <!-- W8 banner pill ("Play here"): 32px, accent fill. -->
   <Style Selector="Button.bannerPill">
     <Setter Property="Height" Value="32" />
-    <Setter Property="Padding" Value="14,0" />
+    <Setter Property="Padding" Value="16,0" />
     <Setter Property="CornerRadius" Value="16" />
-    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontSize" Value="13" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Background" Value="{DynamicResource Now.AccentFill}" />
     <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />

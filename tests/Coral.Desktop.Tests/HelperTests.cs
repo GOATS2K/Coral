@@ -1,4 +1,5 @@
 using System.Net;
+using Avalonia.Headless.XUnit;
 using Avalonia.Media;
 using Coral.Desktop.Api;
 using Coral.Desktop.Theme;
@@ -19,7 +20,7 @@ public class CoverColorsTests
         Assert.True(CoverColors.Contrast(c.AccentFill(light: true), Colors.White) >= 4.5);
     }
 
-    [Theory, MemberData(nameof(Hues))]
+    [AvaloniaTheory, MemberData(nameof(Hues))]
     public void AccentText_ReadsOnTheTopOfTheWash(double hue)
     {
         var c = new CoverColors(hue, 1);
@@ -29,6 +30,18 @@ public class CoverColorsTests
     }
 
     [Theory, MemberData(nameof(Hues))]
+    public void SecondaryOnWash_Reaches46OnTheWashTop(double hue)
+    {
+        var c = new CoverColors(hue, 1);
+        // Dark: against the top band's luminance cap, .075 (README fe4f7c1); light: against hsl(h 32% 84%).
+        var dark = CoverColors.Luminance(c.SecondaryOnWash(light: false));
+        Assert.True((dark + 0.05) / (0.075 + 0.05) >= 4.6, $"dark {dark}");
+        Assert.True(CoverColors.Contrast(c.SecondaryOnWash(light: true), CoverColors.Hsl(hue, 0.32, 0.84)) >= 4.6);
+        // The lowest (dark) / highest (light) lightness that does: one 8-bit step further fails.
+        Assert.InRange((dark + 0.05) / 0.125, 4.6, 4.9);
+    }
+
+    [AvaloniaTheory, MemberData(nameof(Hues))]
     public void DarkWash_StaysUnderItsLuminanceCaps(double hue)
     {
         var stops = new CoverColors(hue, 1).Wash(light: false);

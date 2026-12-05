@@ -8,13 +8,22 @@
              x:DataType="vm:CardSection">
   <!-- Section header 22/700, then 6 cards per row (4 with Now playing open), gap 24 and row gap 24 (web .cards). The
        last row's 24 is taken back, so the gap to the next section stays 40. -->
-  <StackPanel Margin="0,0,0,40">
+  <StackPanel Margin="0,0,0,48">
     <StackPanel.IsVisible>
       <MultiBinding Converter="{x:Static BoolConverters.Or}">
         <Binding Path="!ServerOnly" />
         <Binding Path="!$parent[Window].((vm:ShellViewModel)DataContext).Offline" FallbackValue="True" />
       </MultiBinding>
     </StackPanel.IsVisible>
+    <!-- W17: the rule between Sonically similar and More by (divider colour), 32px above the heading. -->
+    <Border Height="1" Background="{DynamicResource Hairline}" Margin="0,0,0,32">
+      <Border.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.And}">
+          <Binding Path="RuleAbove" />
+          <Binding Path="!$parent[Window].((vm:ShellViewModel)DataContext).Offline" FallbackValue="True" />
+        </MultiBinding>
+      </Border.IsVisible>
+    </Border>
     <DockPanel Margin="0,0,0,16">
       <Button DockPanel.Dock="Right" Classes="plain seeAll" Content="{Binding SeeAll}" Command="{Binding OpenAllCommand}" IsVisible="{Binding HasSeeAll}" />
       <TextBlock Classes="h2" Text="{Binding Title}" />

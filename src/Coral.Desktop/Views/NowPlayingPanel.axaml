@@ -18,7 +18,7 @@
                   ToolTip.Tip="Close Up next" AutomationProperties.Name="Close Up next">
             <c:Icon Data="{x:Static t:Icons.CloseLarge}" Size="18" />
           </Button>
-          <Button Name="SeeAllButton" DockPanel.Dock="Right" Classes="plain" Margin="8,0,4,0" Foreground="{DynamicResource Now.AccentText}"
+          <Button Name="SeeAllButton" DockPanel.Dock="Right" Classes="plain" Margin="8,0,4,0"
                   FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="{Binding HasTrack}">See all</Button>
           <TextBlock Text="Up next" FontSize="22" LineHeight="28" FontWeight="Bold" VerticalAlignment="Center" />
         </DockPanel>
@@ -43,7 +43,7 @@
         </ItemsControl>
 
           <!-- More like this, with the ∞ autoplay toggle. -->
-          <DockPanel Name="MoreLikeThisHead" Margin="12,20,12,4" IsVisible="{Binding HasTrack}">
+          <DockPanel Name="MoreLikeThisHead" Margin="12,24,12,4" IsVisible="{Binding HasTrack}">
             <!-- Off: the text colour on the pill; on: the accent fill with its ink (Styles.axaml, Button.autoplay). -->
             <Button DockPanel.Dock="Right" Classes="plain autoplay" Width="32" Height="32" CornerRadius="16" HorizontalContentAlignment="Center"
                     Command="{Binding ToggleAutoplayCommand}" ToolTip.Tip="Autoplay"

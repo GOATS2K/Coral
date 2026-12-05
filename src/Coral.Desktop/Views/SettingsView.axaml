@@ -14,7 +14,7 @@
       <StackPanel>
         <Button Classes="plain setRow" Height="76" Command="{Binding OpenAccountCommand}">
           <DockPanel>
-            <Border DockPanel.Dock="Left" Width="52" Height="52" CornerRadius="26" Background="{DynamicResource AvatarFill}" Margin="0,0,14,0">
+            <Border DockPanel.Dock="Left" Width="52" Height="52" CornerRadius="26" Background="{DynamicResource AvatarFill}" Margin="0,0,16,0">
               <TextBlock Text="{Binding Initial}" Foreground="{DynamicResource AvatarText}" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
             <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="18" Foreground="{DynamicResource Secondary}" />
@@ -66,7 +66,7 @@
       <StackPanel>
         <Border Classes="setRow">
           <DockPanel>
-            <Panel DockPanel.Dock="Left" Margin="0,0,14,0">
+            <Panel DockPanel.Dock="Left" Margin="0,0,16,0">
               <c:Icon Data="{x:Static t:Icons.Appearance}" Size="22" Foreground="{DynamicResource Secondary}" />
               <c:Icon Data="{x:Static t:Icons.AppearanceHalf}" Size="22" Filled="True" Foreground="{DynamicResource Secondary}" />
             </Panel>
@@ -87,7 +87,7 @@
         <Button Name="QualityButton" Classes="plain setRow" Click="OnQuality">
           <DockPanel>
             <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Note}" />
-            <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.ChevronDown}" Size="14" StrokeWidth="2" Foreground="{DynamicResource Secondary}" Margin="6,0,0,0" />
+            <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.ChevronDown}" Size="14" StrokeWidth="2" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
             <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding Quality}" />
             <TextBlock Text="Streaming quality" VerticalAlignment="Center" />
           </DockPanel>

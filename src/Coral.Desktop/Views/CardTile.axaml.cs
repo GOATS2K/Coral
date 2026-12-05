@@ -28,6 +28,14 @@ public partial class CardTile : UserControl
         _circle = this.FindControl<Border>("PlayCircle")!;
         _circle.Tag = Brushes.White;
         this.FindControl<Button>("PlayButton")!.Click += Play;
+        // Web design ruling (2026-12-05): the art's focus ring shows for keyboard focus, and stays while a menu opened
+        // from the keyboard is up; a menu opened with the pointer never shows it.
+        _card.Classes.CollectionChanged += (_, _) =>
+        {
+            var open = _card.Classes.Contains("menuOpen");
+            if (open && _card.Classes.Contains(":focus-visible") && !_card.Classes.Contains("kbdRing")) _card.Classes.Add("kbdRing");
+            else if (!open && _card.Classes.Contains("kbdRing")) _card.Classes.Remove("kbdRing");
+        };
     }
 
     private ShellViewModel? Shell => TopLevel.GetTopLevel(this)?.DataContext as ShellViewModel;

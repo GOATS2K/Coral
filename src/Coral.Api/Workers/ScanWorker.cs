@@ -26,6 +26,11 @@ public class ScanWorker : BackgroundService
     {
         _logger.LogInformation("ScanWorker started!");
 
+        // Before the first scan, never beside one: both write albums' artwork, and a cover the scan created between
+        // the repair's read and its write failed the repair (2f5bb03 QA: UNIQUE constraint failed: Artworks.AlbumId),
+        // as one the repair created could fail the scan. Scans queued meanwhile wait in the channel.
+        await RepairArtwork(stoppingToken);
+
         await foreach (var job in _scanChannel.GetReader().ReadAllAsync(stoppingToken))
         {
             IScanReporter? reporter = null;
@@ -54,6 +59,24 @@ public class ScanWorker : BackgroundService
         }
 
         _logger.LogWarning("ScanWorker stopped!");
+    }
+
+    private async Task RepairArtwork(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await using var scope = _scopeFactory.CreateAsyncScope();
+            var repaired = await scope.ServiceProvider.GetRequiredService<IArtworkRepair>().Run(stoppingToken);
+            if (repaired > 0)
+                _logger.LogInformation("Picked the artwork of {Count} albums again", repaired);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Artwork repair failed");
+        }
     }
 
     private async Task ProcessScan(ScanJob job, CancellationToken cancellationToken)

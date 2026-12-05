@@ -105,4 +105,18 @@ public class RenameDeviceTests
         Assert.Null(dialog.Error);
         Assert.Equal(["Studio"], saved);
     }
+
+    [Fact]
+    public void PlayingBarsMoveLikeTheWebs()
+    {
+        // At 0s the third bar is at its floor; the others are a third and two thirds of the way up (−0.3s, −0.6s).
+        Assert.Equal(0.35, Coral.Desktop.Views.PlayingBars.Scale(2, 0), 3);
+        Assert.InRange(Coral.Desktop.Views.PlayingBars.Scale(0, 0), 0.4, 0.75);
+        Assert.InRange(Coral.Desktop.Views.PlayingBars.Scale(1, 0), 0.6, 1);
+        // 0.9s later the third bar is at the top, and it comes back down (alternate).
+        Assert.Equal(1, Coral.Desktop.Views.PlayingBars.Scale(2, 0.9), 3);
+        Assert.Equal(0.35, Coral.Desktop.Views.PlayingBars.Scale(2, 1.8), 3);
+        Assert.Equal(0.5, Coral.Desktop.Views.PlayingBars.EaseInOut(0.5), 3);
+        Assert.InRange(Coral.Desktop.Views.PlayingBars.EaseInOut(0.25), 0.12, 0.14); // cubic-bezier(.42,0,.58,1) at .25 ≈ .129
+    }
 }

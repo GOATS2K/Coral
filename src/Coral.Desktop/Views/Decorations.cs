@@ -3,13 +3,16 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.VisualTree;
 using Coral.Desktop.Services;
 
 namespace Coral.Desktop.Views;
 
 /// <summary>
 /// The page header's light source: the cover upside down, blurred 60px and saturated, blended as an overlay at .5
-/// and fading out downwards (the boards' 480px band starting 96px into the page).
+/// and fading out downwards (the boards' 480px band starting 96px into the page). The image overhangs the band by
+/// twice the blur radius and the band clips it, so the blur's see-through rim stays outside (no box edges); the band
+/// also fades in at the top, so it has no hard line against the wash above.
 /// </summary>
 public sealed class CoverGlow : Panel
 {
@@ -21,7 +24,10 @@ public sealed class CoverGlow : Panel
         RenderTransform = new RotateTransform(180),
         Effect = new BlurEffect { Radius = 60 },
         Opacity = 0.5,
+        Margin = new Thickness(-Overhang),
     };
+
+    private const double Overhang = 120;
 
     public CoverGlow()
     {
@@ -29,14 +35,18 @@ public sealed class CoverGlow : Panel
         VerticalAlignment = VerticalAlignment.Top;
         Height = 480;
         Margin = new Thickness(0, 96, 0, 0);
-        ClipToBounds = false;
+        ClipToBounds = true;
         RenderOptions.SetBitmapBlendingMode(_image, BitmapBlendingMode.Overlay);
         RenderOptions.SetBitmapInterpolationMode(_image, BitmapInterpolationMode.HighQuality);
         OpacityMask = new LinearGradientBrush
         {
             StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
             EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
-            GradientStops = { new GradientStop(Colors.Black, 0.3), new GradientStop(Colors.Transparent, 1) },
+            GradientStops =
+            {
+                new GradientStop(Colors.Transparent, 0), new GradientStop(Colors.Black, 0.25),
+                new GradientStop(Colors.Black, 0.3), new GradientStop(Colors.Transparent, 1),
+            },
         };
         Children.Add(_image);
     }
@@ -56,10 +66,20 @@ public sealed class CoverGlow : Panel
     }
 }
 
-/// <summary>The playing row's three bars (55%, 100%, 70% of 14px), in the accent text colour.</summary>
+/// <summary>
+/// The playing row's three bars in the accent text colour, as on the web and iOS: each scales 0.35→1 from the bottom,
+/// 0.9s ease-in-out, alternating, offset by −0.3s, −0.6s and 0. They hold still while paused, with reduced motion, and
+/// while hidden or detached (no timer runs then).
+/// </summary>
 public sealed class PlayingBars : Control
 {
     public static readonly StyledProperty<IBrush?> ForegroundProperty = AvaloniaProperty.Register<PlayingBars, IBrush?>(nameof(Foreground));
+    public static readonly StyledProperty<bool> PausedProperty = AvaloniaProperty.Register<PlayingBars, bool>(nameof(Paused));
+
+    private const double Period = 0.9;
+    private static readonly double[] Delays = [-0.3, -0.6, 0];
+    private readonly System.Diagnostics.Stopwatch _clock = new();
+    private readonly Avalonia.Threading.DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
 
     static PlayingBars() => AffectsRender<PlayingBars>(ForegroundProperty);
 
@@ -69,17 +89,78 @@ public sealed class PlayingBars : Control
         Height = 14;
         VerticalAlignment = VerticalAlignment.Center;
         this[!ForegroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Page.PlayingText");
+        _timer.Tick += (_, _) => InvalidateVisual();
     }
 
     public IBrush? Foreground { get => GetValue(ForegroundProperty); set => SetValue(ForegroundProperty, value); }
+    public bool Paused { get => GetValue(PausedProperty); set => SetValue(PausedProperty, value); }
+
+    /// <summary>For tests: whether the bars are moving.</summary>
+    internal bool IsAnimating => _timer.IsEnabled;
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        Update();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        Update();
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == PausedProperty || change.Property == IsVisibleProperty) Update();
+    }
+
+    private void Update()
+    {
+        var run = this.IsAttachedToVisualTree() && IsVisible && !Paused && !Coral.Desktop.Theme.Motion.Reduced;
+        if (run == _timer.IsEnabled) return;
+        if (run)
+        {
+            _clock.Start();
+            _timer.Start();
+        }
+        else
+        {
+            _clock.Stop(); // paused: they hold where they are
+            _timer.Stop();
+        }
+        InvalidateVisual();
+    }
+
+    /// <summary>A bar's height (0.35–1) at <paramref name="seconds"/> into the animation.</summary>
+    internal static double Scale(int bar, double seconds)
+    {
+        var t = (seconds - Delays[bar]) / Period % 2;
+        var x = t < 1 ? t : 2 - t; // alternate
+        return 0.35 + 0.65 * EaseInOut(x);
+    }
+
+    /// <summary>CSS ease-in-out, cubic-bezier(.42, 0, .58, 1): find the curve's t for x, return its y.</summary>
+    internal static double EaseInOut(double x)
+    {
+        static double Bezier(double t, double p1, double p2) => 3 * (1 - t) * (1 - t) * t * p1 + 3 * (1 - t) * t * t * p2 + t * t * t;
+        double lo = 0, hi = 1;
+        for (var i = 0; i < 24; i++)
+        {
+            var mid = (lo + hi) / 2;
+            if (Bezier(mid, 0.42, 0.58) < x) lo = mid; else hi = mid;
+        }
+        return Bezier((lo + hi) / 2, 0, 1);
+    }
 
     public override void Render(DrawingContext context)
     {
         if (Foreground is not { } brush) return;
-        double[] heights = [0.55, 1, 0.7];
+        var now = _clock.Elapsed.TotalSeconds;
         for (var i = 0; i < 3; i++)
         {
-            var h = 14 * heights[i];
+            var h = 14 * Scale(i, now);
             context.DrawRectangle(brush, null, new RoundedRect(new Rect(1 + i * 5, 14 - h, 3, h), 1));
         }
     }

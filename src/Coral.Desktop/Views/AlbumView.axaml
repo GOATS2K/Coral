@@ -67,7 +67,7 @@
                 <Panel Grid.Column="0" HorizontalAlignment="Center">
                   <Panel Classes="restOnly">
                     <TextBlock Classes="num pageDim" Text="{Binding Number}" IsVisible="{Binding !IsPlaying}" VerticalAlignment="Center" HorizontalAlignment="Center" />
-                    <v:PlayingBars IsVisible="{Binding IsPlaying}" />
+                    <v:PlayingBars IsVisible="{Binding IsPlaying}" Paused="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Player.Paused, FallbackValue=False}" />
                   </Panel>
                   <c:Icon Classes="hoverOnly" Data="{x:Static t:Icons.Play}" Size="14" />
                 </Panel>
@@ -79,7 +79,7 @@
                   <c:DownloadMark TrackId="{Binding Track.Id}" Foreground="{DynamicResource Page.Secondary}" />
                   <TextBlock Classes="num t13 pageDim" Text="{Binding Duration}" VerticalAlignment="Center" />
                 </StackPanel>
-                <Button Classes="plain more hoverOnly" ToolTip.Tip="More"><c:Icon Data="{x:Static t:Icons.More}" Size="18" /></Button>
+                <Button Grid.Column="3" Classes="plain more hoverOnly" ToolTip.Tip="More"><c:Icon Data="{x:Static t:Icons.More}" Size="18" /></Button>
               </Grid>
             </Button>
           </DataTemplate>

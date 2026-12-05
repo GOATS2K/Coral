@@ -148,6 +148,9 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     /// <summary>Album, artist and playlist load behind a skeleton of their header and rows.</summary>
     public virtual bool HasSkeleton => false;
 
+    /// <summary>Sections a page fetches after it counts as loaded (the album's Sonically similar and More by).</summary>
+    public Task Extras { get; protected set; } = Task.CompletedTask;
+
     /// <summary>The line beside the spinner (Home: "Loading your library…"); null shows no spinner.</summary>
     public virtual string? LoadingText => null;
 

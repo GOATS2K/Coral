@@ -29,6 +29,22 @@ public class PlayerTests
     }
 
     [Fact]
+    public void AFailedStreamRequestLeavesThePlayerPausedAndStopped()
+    {
+        _player.Play(_tracks, _ => null);
+        Assert.False(_player.Paused);
+        _api.Stream(_tracks[1].Id, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<StreamDto>(new CoralApiException(new ApiError { Error = "Transcoding failed" }, System.Net.HttpStatusCode.InternalServerError)));
+        _engine.Calls.Clear();
+
+        _player.Next();
+
+        Assert.Equal("Transcoding failed", _player.Error);
+        Assert.True(_player.Paused);
+        Assert.Contains("stop", _engine.Calls);
+    }
+
+    [Fact]
     public void Play_RebasesStreamLinksOntoTheConfiguredServer()
     {
         _player.Play(_tracks, _ => null);

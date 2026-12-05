@@ -611,6 +611,57 @@
     <Setter Property="Padding" Value="16,0" />
     <Setter Property="TextElement.FontSize" Value="15" />
   </Style>
+  <!-- Sign in and Sign out share one button (README 756c9de): a full-width 52px card, r12, in the settings-group fill
+       and edge; the label 15/600 in Coral's text colour, centred. Hover: the row hover overlay. Disabled: the label at
+       .4. Keyboard focus: a 2px ring, 2px out (radius 14 inside). -->
+  <Style Selector="Button.authButton">
+    <Setter Property="Height" Value="52" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="16,0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource BrandNav}" />
+    <Setter Property="Background" Value="{DynamicResource FieldGroup}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SettingsGroupEdge}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="ClipToBounds" Value="False" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel>
+          <Border Name="PART_Ring" Margin="-4" CornerRadius="16" BorderThickness="2" BorderBrush="{DynamicResource Text}" IsVisible="False" />
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+            <Panel>
+              <Border Name="PART_Hover" CornerRadius="{TemplateBinding CornerRadius}" />
+              <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                Padding="{TemplateBinding Padding}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                Foreground="{TemplateBinding Foreground}" />
+            </Panel>
+          </Border>
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.authButton:pointerover /template/ Border#PART_Hover, Button.authButton:pressed /template/ Border#PART_Hover">
+    <Setter Property="Background" Value="{DynamicResource RowHover}" />
+  </Style>
+  <Style Selector="Button.authButton:disabled /template/ Border#PART_Hover">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.authButton:disabled TextBlock">
+    <Setter Property="Opacity" Value="0.4" />
+  </Style>
+  <Style Selector="Button.authButton:focus-visible /template/ Border#PART_Ring">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+
   <Style Selector="Button.setRow">
     <Setter Property="Height" Value="52" />
     <Setter Property="Padding" Value="16,0" />

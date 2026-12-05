@@ -116,4 +116,17 @@ public class MenuTests
         Assert.Null(_shell.Toast);
         Assert.Equal(["B"], _player.UpNext.Select(q => q.Track.Title));
     }
+
+    [Fact]
+    public void UpNextPanelRowsHaveTheQueueMenuAndPlayNextMovesThem()
+    {
+        _player.Play([new QueueItem(Make.Track("A"), null), new QueueItem(Make.Track("B"), null), new QueueItem(Make.Track("C"), null)]);
+        _shell.NowPlaying.Refresh();
+        var c = _shell.NowPlaying.UpNext.Single(r => r.Title == "C");
+        var menu = _shell.TrackMenu(c.Target);
+        Assert.Contains("Remove from queue", Labels(menu));
+        Assert.Contains("Go to Album", Labels(menu));
+        menu[0].Pick!(); // Play next
+        Assert.Equal(["C", "B"], _player.UpNext.Select(q => q.Track.Title));
+    }
 }

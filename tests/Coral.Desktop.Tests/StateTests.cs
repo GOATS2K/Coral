@@ -224,6 +224,16 @@ public class StateTests
     }
 
     [Fact]
+    public void ASortPickedOnAPageIsRememberedForTheNextVisit()
+    {
+        var first = new PlaylistsPageViewModel(_shell);
+        first.SortChoices.Single(c => c.Label == "Name").PickCommand.Execute(null);
+        var again = new PlaylistsPageViewModel(_shell);
+        Assert.Equal("Name", again.CurrentSort);
+        Assert.Equal("Name", _shell.Prefs.Sorts!["PlaylistsPageViewModel"]);
+    }
+
+    [Fact]
     public void EmptyPlaylistsHideTheSortAndTheNewPlaylistPill()
     {
         var page = new PlaylistsPageViewModel(_shell);

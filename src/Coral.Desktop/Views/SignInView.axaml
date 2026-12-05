@@ -75,17 +75,14 @@
 
         <TextBlock Text="{Binding Message}" IsVisible="{Binding HasMessage}" Margin="4,12,4,0" FontSize="15" TextWrapping="Wrap"
                    Foreground="{DynamicResource Error}" />
-        <Button Classes="plain" Margin="0,24,0,0" Height="50" CornerRadius="25" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                FontSize="17" FontWeight="SemiBold" Command="{Binding SubmitCommand}" IsDefault="True">
-          <Button.Styles>
-            <!-- Styles, not local values, so the disabled look can win. -->
-            <Style Selector="Button">
-              <Setter Property="Background" Value="{DynamicResource SignIn.AccentFill}" />
-              <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
-            </Style>
-            <!-- Disabled: the one .4 opacity (shared offline rulings), from Button.plain:disabled. -->
-          </Button.Styles>
-          Sign in
+        <!-- Sign in shares Settings' Sign out button (README 756c9de); busy: a spinner in the label's place. -->
+        <Button Classes="authButton" Margin="0,24,0,0" Command="{Binding SubmitCommand}" IsDefault="True">
+          <Panel>
+            <TextBlock Text="Sign in" IsVisible="{Binding !SubmitCommand.IsRunning}" />
+            <Path Classes="spinner" Width="18" Height="18" Stretch="Uniform" Data="M11,1.25 A9.75,9.75 0 0 1 20.75,11"
+                  Stroke="{DynamicResource BrandNav}" StrokeThickness="2" StrokeLineCap="Round" IsVisible="{Binding SubmitCommand.IsRunning}"
+                  AutomationProperties.Name="Signing in" />
+          </Panel>
         </Button>
       </StackPanel>
     </ScrollViewer>

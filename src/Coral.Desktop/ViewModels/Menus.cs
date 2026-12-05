@@ -125,7 +125,8 @@ public sealed partial class ShellViewModel
         if (HasDownloads) menu.Add(DownloadEntry(target));
         menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Track, t.Id, !fav)));
         menu.Add(MenuEntry.Separator);
-        if (!(CurrentPage is AlbumPageViewModel page && page.Id == t.Album.Id))
+        // Hidden on the album's own page, but a queue row (Queue page, Up next panel) always has it (README W4).
+        if (inQueue || !(CurrentPage is AlbumPageViewModel page && page.Id == t.Album.Id))
             menu.Add(new("Go to Album", Icons.GoToAlbum, () => OpenAlbum(t.Album.Id)));
         var main = t.Artists.Where(a => a.Role == ArtistRole.Main).ToList();
         menu.Add(GoToArtist((main.Count > 0 ? main : t.Artists.Take(1)).Select(a => new ArtistTarget(a.Id, a.Name)).ToList()));

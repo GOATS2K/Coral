@@ -75,3 +75,54 @@ export function menuProps(menu: () => MenuSpec) {
     },
   }
 }
+
+/** Below 768px a held finger opens the menu (README aecfeea); iOS Safari never fires contextmenu. */
+let press: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | null = null
+/** The row a long press opened the menu for, until the next touch: Android's contextmenu that follows doesn't open it again. */
+let pressed: HTMLElement | null = null
+
+/** The tap that ends a long press lands wherever the finger is, a menu item included: it does nothing. */
+function swallowNextClick() {
+  const swallow = (e: MouseEvent) => { e.preventDefault(); e.stopPropagation() }
+  window.addEventListener('click', swallow, { capture: true, once: true })
+  window.addEventListener('pointerdown', () => window.removeEventListener('click', swallow, true), { capture: true, once: true })
+}
+
+function cancelPress() {
+  if (press) clearTimeout(press.timer)
+  press = null
+}
+
+/** Right-click on a row, plus long-press for touch below 768px: 500 ms, cancelled by moving more than 10px or lifting. */
+export function rowMenuProps(menu: () => MenuSpec) {
+  return {
+    onContextMenu: (e: React.MouseEvent<HTMLElement>) => {
+      cancelPress()
+      // Android also fires contextmenu on a long press: the menu is already open.
+      if (pressed === e.currentTarget) return e.preventDefault()
+      openMenuAtPointer(menu(), e, e.currentTarget)
+    },
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      cancelPress()
+      pressed = null
+      if (e.pointerType !== 'touch' || window.innerWidth >= 768) return
+      const owner = e.currentTarget
+      const x = e.clientX
+      const y = e.clientY
+      press = {
+        x, y,
+        timer: setTimeout(() => {
+          press = null
+          pressed = owner
+          swallowNextClick()
+          store.set(menuAtom, { spec: menu(), point: { x, y }, returnFocus: owner, owner })
+        }, 500),
+      }
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+      if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) cancelPress()
+    },
+    onPointerUp: cancelPress,
+    onPointerCancel: cancelPress,
+  }
+}

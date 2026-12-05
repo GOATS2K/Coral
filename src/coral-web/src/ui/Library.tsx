@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import type { SimpleAlbum, Track } from '../api/client'
-import { albumType, artistLine, plural } from '../lib/format'
+import { artistLine, kindLabel, plural } from '../lib/format'
 import * as engine from '../player/engine'
 import type { PlaybackContext, View } from '../state/atoms'
 import { artistMenu } from '../lib/menus'
@@ -50,7 +50,7 @@ export function ArtistCell({ id, name, albums, favorited = false }: { id: string
 /** List-view album row (iOS R32AlbumsList): 64px, 48px art, title, then "Artist · 2023" or "Album · 2019". */
 export function AlbumRow({ album, subtitle = 'artist' }: { album: SimpleAlbum; subtitle?: 'artist' | 'type' | 'compilation' }) {
   const sub = subtitle !== 'artist'
-    ? [subtitle === 'type' ? albumType(album.type) : 'Compilation', album.releaseYear || null].filter(Boolean).join(' · ')
+    ? [subtitle === 'type' ? kindLabel(album.type) : 'Compilation', album.releaseYear || null].filter(Boolean).join(' · ')
     : <ArtistYear artist={artistLine(album.artists, album.type)} year={album.releaseYear} />
   return (
     <Link to={`/albums/${album.id}`} className="album-row">

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import type { PlaylistSummary, SimpleAlbum } from '../api/client'
 import { fitYear } from '../lib/fitYears'
-import { albumType, artistLine, plural } from '../lib/format'
+import { artistLine, kindLabel, plural } from '../lib/format'
 import { albumMenu, playlistMenu } from '../lib/menus'
 import { menuProps } from '../state/menu'
 import { Cover, Mosaic } from './Cover'
@@ -21,7 +21,7 @@ export function ArtistYear({ artist, year }: { artist: string; year?: number | n
 
 export function AlbumCard({ album, subtitle = 'artist', subtitleText }: { album: SimpleAlbum; subtitle?: 'artist' | 'type' | 'compilation'; subtitleText?: string }) {
   const sub = subtitleText ?? (subtitle !== 'artist'
-    ? [subtitle === 'type' ? albumType(album.type) : 'Compilation', album.releaseYear || null].filter(Boolean).join(' · ')
+    ? [subtitle === 'type' ? kindLabel(album.type) : 'Compilation', album.releaseYear || null].filter(Boolean).join(' · ')
     : <ArtistYear artist={artistLine(album.artists, album.type)} year={album.releaseYear} />)
   return (
     <Link to={`/albums/${album.id}`} className="card" {...menuProps(() => albumMenu(album))}>

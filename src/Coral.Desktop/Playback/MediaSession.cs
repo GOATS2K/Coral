@@ -42,12 +42,13 @@ public sealed class MediaSessionBridge : IDisposable
 {
     private readonly Player _player;
     private readonly IMediaSession _session;
-    private readonly Func<ArtworkDto?, Uri?> _art;
+    private readonly Func<SimpleTrackDto, Uri?> _art;
     private readonly Func<Uri, Task<byte[]>> _bytes;
     private Guid? _shown;
     private bool? _playing;
 
-    public MediaSessionBridge(Player player, IMediaSession session, Func<ArtworkDto?, Uri?> art, Func<Uri, Task<byte[]>> bytes)
+    /// <param name="art">The cover for a track, as the player bar shows it (queue entries mostly carry no artwork).</param>
+    public MediaSessionBridge(Player player, IMediaSession session, Func<SimpleTrackDto, Uri?> art, Func<Uri, Task<byte[]>> bytes)
     {
         _player = player;
         _session = session;
@@ -118,7 +119,7 @@ public sealed class MediaSessionBridge : IDisposable
 
     private async Task LoadArtwork(QueueItem item, NowPlayingInfo info)
     {
-        if (_art(item.Artwork) is not { } url) return;
+        if (_art(item.Track) is not { } url) return;
         byte[] image;
         try
         {
@@ -129,7 +130,16 @@ public sealed class MediaSessionBridge : IDisposable
             return;
         }
         if (_shown != item.Id) return;
-        _session.SetTrack(info, image);
+        try
+        {
+            _session.SetTrack(info, image);
+        }
+        catch (Exception e)
+        {
+            // Fire-and-forget: log rather than lose it (the controls keep the track without a cover).
+            Console.Error.WriteLine($"[Coral] system media controls artwork: {e.Message}");
+            return;
+        }
         PushState(force: true);
     }
 

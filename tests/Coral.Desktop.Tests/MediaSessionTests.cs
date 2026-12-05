@@ -28,14 +28,13 @@ public class MediaSessionTests
     public MediaSessionTests()
     {
         _player = new Player(_engine, () => Make.Api()) { Autoplay = false };
-        _ = new MediaSessionBridge(_player, _session, a => a is null ? null : new Uri("http://127.0.0.1/art.jpg"), _ => _art.Task);
+        _ = new MediaSessionBridge(_player, _session, t => t.Title == "A" ? new Uri("http://127.0.0.1/art.jpg") : null, _ => _art.Task);
     }
-
-    private static ArtworkDto Art() => new() { Small = "s", Medium = "m", Original = "o", Colors = [] };
 
     private void PlayTwo()
     {
-        _player.Play([new QueueItem(Make.Track("A", artist: "DJ Rashad"), Art()), new QueueItem(Make.Track("B"), null)]);
+        // Queue entries carry no artwork (as from shuffle, Play next, Play on): the cover comes from the track's album.
+        _player.Play([new QueueItem(Make.Track("A", artist: "DJ Rashad"), null), new QueueItem(Make.Track("B"), null)]);
         _player.Handle(new EngineEvent.FileLoaded());
         _player.Handle(new EngineEvent.Idle(false));
         _player.Handle(new EngineEvent.Pause(false));

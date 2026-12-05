@@ -38,4 +38,19 @@ public class SingleInstanceTests
         Assert.Equal(2, lines.Length);
         Assert.EndsWith(" second", lines[1]);
     }
+
+    [Fact]
+    public void ADataFolderOverrideGetsItsOwnFolderAndItsOwnInstance()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "coral-data-" + Guid.NewGuid().ToString("N"));
+        var over = AppData.Parse(dir);
+        Assert.Equal(dir, AppData.RootFor(over));
+        Assert.Null(AppData.Parse(""));
+        Assert.EndsWith("Coral Desktop", AppData.RootFor(null));
+        Assert.Equal(SingleInstance.DefaultName, AppData.InstanceNameFor(null));
+        // A test copy holds its own lock while the user's Coral holds the default one.
+        using var mine = SingleInstance.TryAcquire(AppData.InstanceNameFor(over) + Guid.NewGuid());
+        Assert.NotNull(mine);
+        Assert.NotEqual(AppData.InstanceNameFor(null), AppData.InstanceNameFor(over));
+    }
 }

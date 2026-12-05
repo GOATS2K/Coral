@@ -10,7 +10,7 @@ public sealed record StoredSession(string Server, string Username, Guid DeviceId
 public sealed class SessionStore(string? directory = null)
 {
     private readonly string _path = Path.Combine(
-        directory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Coral Desktop"),
+        directory ?? AppData.Root,
         "session.json");
 
     public StoredSession? Load()

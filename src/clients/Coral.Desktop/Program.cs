@@ -10,11 +10,11 @@ internal static class Program
     {
         // One Coral per user: a second launch brings the first one's window forward and exits (before opening the log,
         // which the first one holds).
-        using var instance = SingleInstance.TryAcquire();
+        using var instance = SingleInstance.TryAcquire(AppData.InstanceName);
         if (instance is null)
         {
             Console.Error.WriteLine("[Coral] Coral is already running: showing its window");
-            var shown = SingleInstance.SignalExisting();
+            var shown = SingleInstance.SignalExisting(AppData.InstanceName);
             // Otherwise this exit leaves no trace: the running Coral owns coral-desktop.log.
             LogFile.Launch(shown
                 ? $"[Coral] pid {Environment.ProcessId}: Coral is already running; it answered and shows its window. Exiting."

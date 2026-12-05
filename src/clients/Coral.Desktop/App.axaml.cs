@@ -34,7 +34,7 @@ public partial class App : Application
             var preferences = new PreferencesStore();
             var downloads = new DownloadStore(() => shell?.Api, preferences.Load().DownloadLocation);
             DownloadStore.Current = downloads;
-            var cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Coral Desktop", "cache");
+            var cache = Path.Combine(Services.AppData.Root, "cache");
             shell = new ShellViewModel(player, new SessionStore(), lighting, preferences, downloads, cache);
             shell.ApplyAppearance(shell.Prefs.Appearance);
             var main = new MainWindow { DataContext = shell };

@@ -13,8 +13,7 @@ public sealed class LogFile : IDisposable
 {
     public const long DefaultMaxBytes = 5 * 1024 * 1024;
 
-    public static string DefaultDirectory => System.IO.Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Coral Desktop", "logs");
+    public static string DefaultDirectory => System.IO.Path.Combine(AppData.Root, "logs");
 
     private readonly Channel<string> _queue = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true });
     private readonly Task _writer;

@@ -43,7 +43,7 @@ function Panel({ label, groups, place, width, onKey, onItemEnter, openIndex, sub
               <button key={i} role={item.checked !== undefined ? 'menuitemradio' : 'menuitem'} aria-checked={item.checked} tabIndex={-1} className={item.destructive ? 'destructive' : undefined}
                 aria-disabled={item.disabled || undefined} aria-haspopup={item.submenu ? 'menu' : undefined}
                 aria-expanded={item.submenu ? openIndex === i : undefined}
-                onMouseEnter={(e) => onItemEnter(item, i, e.currentTarget)}
+                onPointerEnter={(e) => e.pointerType === 'mouse' && onItemEnter(item, i, e.currentTarget)}
                 onClick={(e) => onPick(item, i, e.currentTarget)}>
                 {item.icon && <span className="icon">{item.icon}</span>}
                 <span className="label">{item.label}</span>

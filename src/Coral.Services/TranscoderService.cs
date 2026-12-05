@@ -86,7 +86,7 @@ public class TranscoderService : ITranscoderService, IDisposable
         var encoder = _encoderFactory.GetEncoder(request.Format);
         if (encoder == null || !encoder.EnsureEncoderExists())
         {
-            throw new ArgumentException($"No {request.Format} encoder on this platform.");
+            throw new EncoderUnavailableException(request.Format, encoder?.ExecutableName);
         }
 
         var key = new JobKey(

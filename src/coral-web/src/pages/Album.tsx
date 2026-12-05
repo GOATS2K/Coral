@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, art, get, type Album as AlbumDto } from '../api/client'
 import { remember, rememberAlbums } from '../lib/albums'
-import { plural, totalLength } from '../lib/format'
+import { isCompilation, plural, totalLength } from '../lib/format'
 import { albumOrder } from '../lib/tracks'
 import { useCoverStyle, useLoad } from '../lib/hooks'
 import { albumMenu, trackMenu } from '../lib/menus'
@@ -57,7 +57,7 @@ export function Album() {
   if (!a) return <Page title="Album" wash="plain"><PageState load={album} title="Album" label="Loading album" /></Page>
 
   const tracks = albumOrder(a.tracks)
-  const compilation = a.type === 'Compilation' || a.artists.length > 3
+  const compilation = isCompilation(a)
   const playingHere = context?.kind === 'album' && context.id === a.id
   // "More by <artist>" (iOS R71): at most 4 other releases.
   const more = (artist.data?.releases ?? []).filter((r) => r.id !== a.id).slice(0, 4)

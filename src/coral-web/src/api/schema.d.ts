@@ -1352,8 +1352,28 @@ export interface components {
             remixerIn: components["schemas"]["SimpleAlbumDto"][];
             inCompilation: components["schemas"]["SimpleAlbumDto"][];
         };
+        ArtistListItemDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            favorited: boolean;
+            /** Format: int32 */
+            releaseCount: number;
+            artwork?: components["schemas"]["ArtworkDto"];
+        };
+        ArtistListItemDtoPaginatedQuery: {
+            /** Format: int32 */
+            availableRecords: number;
+            /** Format: int32 */
+            totalRecords: number;
+            /** Format: int32 */
+            resultCount: number;
+            data: components["schemas"]["ArtistListItemDto"][];
+        };
         /** @enum {string} */
         ArtistRole: "Main" | "Guest" | "Remixer";
+        /** @enum {string} */
+        ArtistSort: "Default" | "Name" | "Releases";
         ArtistWithRoleDto: {
             /** Format: uuid */
             id: string;
@@ -1916,15 +1936,6 @@ export interface components {
             name: string;
             favorited: boolean;
         };
-        SimpleArtistDtoPaginatedQuery: {
-            /** Format: int32 */
-            availableRecords: number;
-            /** Format: int32 */
-            totalRecords: number;
-            /** Format: int32 */
-            resultCount: number;
-            data: components["schemas"]["SimpleArtistDto"][];
-        };
         SimpleTrackAlbumDto: {
             /** Format: uuid */
             id: string;
@@ -1999,6 +2010,7 @@ export interface components {
             cpuCores: number;
             /** Format: int32 */
             maxConcurrentInstances: number;
+            os: components["schemas"]["OperatingSystem"];
         };
         TakeOverDto: {
             state: components["schemas"]["PlaybackStateDto"];
@@ -2246,6 +2258,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
+                sort?: components["schemas"]["ArtistSort"];
             };
             header?: never;
             path?: never;
@@ -2259,7 +2272,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimpleArtistDtoPaginatedQuery"];
+                    "application/json": components["schemas"]["ArtistListItemDtoPaginatedQuery"];
                 };
             };
         };
@@ -3204,7 +3217,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimpleArtistDto"][];
+                    "application/json": components["schemas"]["ArtistListItemDto"][];
                 };
             };
         };

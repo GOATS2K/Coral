@@ -18,11 +18,12 @@ cross=$work/cross-$rid.txt
 jobs=$(getconf _NPROCESSORS_ONLN)
 macos_min=${MACOS_MIN:-13.0}
 
-# What Coral plays: the formats the server indexes (src/Coral.Services/Indexer/DirectoryScanner.cs) streamed as
-# originals over HTTP(S) or played from downloads, and AAC over HLS fMP4 for the lower streaming qualities.
-decoders=aac,alac,flac,mp1float,mp2float,mp3float,opus,vorbis,pcm_s8,pcm_u8,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_s32be,pcm_f32le,pcm_f32be,pcm_f64le,pcm_f64be,pcm_alaw,pcm_mulaw
-demuxers=aac,aiff,flac,hls,mov,mp3,ogg,wav
-parsers=aac,flac,mpegaudio,opus,vorbis
+# Every audio codec FFmpeg can decode on its own (audio-decoders.txt, from list-audio-decoders.sh), and every
+# container and parser so those codecs can be read from whatever they come in. No video decoders: mpv only plays
+# the audio track. The network streaming demuxers (RTSP, RTP, SDP, SAP) are left out; they'd pull in protocols
+# Coral never uses.
+decoders=$(grep -v '^#' "$here/audio-decoders.txt" | tr '\n' ',' | sed 's/,$//')
+streaming_demuxers=rtsp,rtp,sdp,sap
 # udp: FFmpeg's TLS code calls its helpers for DTLS even when only TLS is built.
 protocols=file,http,https,tcp,tls,udp
 filters=aformat,anull,aresample
@@ -164,25 +165,32 @@ meson_dep() {
 }
 
 build_ffmpeg() {
-    [ -f "$prefix/lib/pkgconfig/libavcodec.pc" ] && return 0
+    local args=(
+        --prefix="$prefix" --arch="$arch" --enable-cross-compile --cc="$cc" --cxx="$cxx"
+        --pkg-config=pkg-config --pkg-config-flags=--static
+        "${ffmpeg_platform[@]}"
+        --enable-static --disable-shared --disable-programs --disable-doc --disable-debug --enable-small
+        --disable-autodetect --disable-everything --disable-avdevice
+        --enable-decoder="$decoders" --enable-demuxers --disable-demuxer="$streaming_demuxers" --enable-parsers
+        --enable-protocol="$protocols" --enable-filter="$filters"
+        --extra-cflags="$platform_flags -ffunction-sections -fdata-sections"
+    )
+    # Rebuilt whenever its configuration changes (a decoder added, a version bumped), otherwise kept.
+    local stamp=$prefix/ffmpeg-configure.txt
+    local config
+    config=$(printf '%s\n' "$FFMPEG_TAG" "${args[@]}")
+    [ -f "$prefix/lib/pkgconfig/libavcodec.pc" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$config" ] && return 0
     echo "::group::ffmpeg"
     local build=$src/ffmpeg/build-$rid
     rm -rf "$build"
     mkdir -p "$build"
-    (cd "$build" && "$src/ffmpeg/configure" \
-        --prefix="$prefix" --arch="$arch" --enable-cross-compile --cc="$cc" --cxx="$cxx" \
-        --pkg-config=pkg-config --pkg-config-flags=--static \
-        "${ffmpeg_platform[@]}" \
-        --enable-static --disable-shared --disable-programs --disable-doc --disable-debug --enable-small \
-        --disable-autodetect --disable-everything --disable-avdevice \
-        --enable-decoder="$decoders" --enable-demuxer="$demuxers" --enable-parser="$parsers" \
-        --enable-protocol="$protocols" --enable-filter="$filters" \
-        --extra-cflags="$platform_flags -ffunction-sections -fdata-sections" | tee configure.out)
+    (cd "$build" && "$src/ffmpeg/configure" "${args[@]}" | tee configure.out)
     if grep -q "did not match anything" "$build/configure.out"; then
-        echo "FFmpeg doesn't know one of the components listed in build.sh." >&2
+        echo "FFmpeg doesn't know one of the components listed in build.sh or audio-decoders.txt." >&2
         exit 1
     fi
     make -C "$build" -j"$jobs" install
+    printf '%s\n' "$config" >"$stamp"
     echo "::endgroup::"
 }
 
@@ -330,9 +338,9 @@ package() {
             [ "$dir" = mbedtls ] && [ "$cross_system" != linux ] && continue
             printf '%-11s %s %s\n' "$dir" "$(git -C "$src/$dir" describe --tags --always)" "$(git -C "$src/$dir" rev-parse HEAD)"
         done
-        echo "decoders:  $decoders"
-        echo "demuxers:  $demuxers"
-        echo "parsers:   $parsers"
+        echo "decoders:  $(tr ',' '\n' <<<"$decoders" | wc -l | tr -d ' ') audio decoders, see audio-decoders.txt"
+        echo "demuxers:  all but $streaming_demuxers"
+        echo "parsers:   all"
         echo "protocols: $protocols"
         echo "filters:   $filters"
     } >"$out/BUILDINFO.txt"

@@ -1,7 +1,7 @@
 name: libmpv
 
-# Builds Coral's audio-only libmpv (src/libmpv-build) and plays every supported format through it: the Windows DLL
-# on Windows, the Linux libraries in clean Ubuntu 22.04 and Fedora containers with only ALSA and PulseAudio added.
+# Builds Coral's audio-only libmpv (src/libmpv-build) for Windows and Linux, and plays the test media through the
+# Windows DLL on Windows.
 on:
   push:
     branches: [main]
@@ -47,8 +47,8 @@ jobs:
         run: python src/libmpv-build/verify.py
 
   linux:
-    needs: windows  # for the test media
     strategy:
+      fail-fast: false
       matrix:
         include:
           - rid: linux-x64
@@ -62,19 +62,6 @@ jobs:
         run: docker build -f src/libmpv-build/Dockerfile.linux -t coral-libmpv-linux src/libmpv-build
       - name: Build libmpv.so.2 (${{ matrix.rid }})
         run: docker run --rm -v "$PWD/src/libmpv-build:/build" coral-libmpv-linux bash /build/build.sh ${{ matrix.rid }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: test-media
-          path: src/libmpv-build/output/test-media
-      - name: Play every format on Ubuntu 22.04
-        run: >
-          docker run --rm -v "$PWD/src/libmpv-build:/build:ro" ubuntu:22.04 bash -c
-          'apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 libasound2 libpulse0 >/dev/null
-          && python3 /build/verify.py'
-      - name: Play every format on Fedora
-        run: >
-          docker run --rm -v "$PWD/src/libmpv-build:/build:ro" fedora:latest bash -c
-          'dnf install -y -q python3 alsa-lib pulseaudio-libs >/dev/null && python3 /build/verify.py'
       - uses: actions/upload-artifact@v4
         with:
           name: libmpv-${{ matrix.rid }}

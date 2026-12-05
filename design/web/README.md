@@ -535,3 +535,7 @@ From the user's review: "Move the album title / artist / metadata to the top of 
 ### Desktop rulings (2026-12-05)
 - **Toasts** use radius 12 (they're surfaces like menus and panels, not pills), at their 48 px height.
 - **Card keyboard focus** (W15): a 2 px focus ring around the artwork only, offset 2, radius 10 (the art's 8 plus the offset). It's the same whether the card is focused or its menu was opened from the keyboard. Never the generic square border around art and text, and never shown for the pointer.
+
+### Rulings from the desktop Windows QA run (2026-12-05, both clients)
+- **Up next panel rows reorder by dragging the whole row** with the pointer (no handle; the panel stays clean). It uses the Queue page's drop line and auto-scroll, and only within the Up next list (More like this can't be reordered; dragging a More like this row into Up next queues it there). On touch, press and hold opens the row menu as before, so drag starts only with a mouse or pen. The Queue page keeps its handles. Panel rows use the Queue row menu (W4): Remove from queue, Go to Album, and Play next moves the item.
+- **Server not set up (sign-in):** "This server isn't set up yet. Finish setting it up in a browser at <host:port>." The address is a link that opens the default browser, in Coral's text colour and underlined, using exactly what the user typed (with http:// added if they left it out).

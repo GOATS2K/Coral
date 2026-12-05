@@ -671,6 +671,12 @@ public class Snapshots
         await Pump(TimeSpan.FromSeconds(1.5));
         Snap(window, $"{t}-96-find-similar");
         Assert.NotNull(similar);
+        // The ∞ toggle off (text colour on the pill), then back on.
+        var autoplay = shell.Player.Autoplay;
+        shell.Player.Autoplay = false;
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-97-autoplay-off");
+        shell.Player.Autoplay = autoplay;
         shell.NowPlayingOpen = false;
         await Pump(TimeSpan.FromSeconds(0.3));
     }

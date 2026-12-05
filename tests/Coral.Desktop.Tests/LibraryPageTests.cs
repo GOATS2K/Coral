@@ -132,7 +132,9 @@ public class LibraryPageTests
     {
         Assert.Equal("Album · 2019", DiscographyPageViewModel.Subtitle("Albums", Album("A", 2019)));
         Assert.Equal("EP · 2020", DiscographyPageViewModel.Subtitle("EPs", Album("A", 2020, AlbumType.EP)));
-        Assert.Equal("Charli Brix · 2023", DiscographyPageViewModel.Subtitle("Featured in", Album("A", 2023, artists: [Artist("Charli Brix"), Artist("X")])));
+        Assert.Equal("Charli Brix · 2023", DiscographyPageViewModel.Subtitle("Featured in", Album("A", 2023, artists: [Artist("Charli Brix")])));
+        Assert.Equal("Charli Brix & X · 2023", DiscographyPageViewModel.Subtitle("Featured in", Album("A", 2023, artists: [Artist("Charli Brix"), Artist("X")])));
+        Assert.Equal("EP · 2017", DiscographyPageViewModel.Subtitle("EPs", Album("A", 2017, AlbumType.MiniAlbum)));
         Assert.Equal("Compilation · 2017", DiscographyPageViewModel.Subtitle("Appears in", Album("A", 2017, AlbumType.Compilation)));
         Assert.Equal("Someone · 2016", DiscographyPageViewModel.Subtitle("Appears in", Album("A", 2016)));
     }

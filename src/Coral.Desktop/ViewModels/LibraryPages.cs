@@ -530,12 +530,19 @@ public sealed partial class DiscographyPageViewModel(ShellViewModel shell, Guid 
         Resort();
     }
 
-    /// <summary>W14 card subtitles: own releases "Album · 2019"; other artists' "Charli Brix · 2023"; compilations "Compilation · 2019".</summary>
+    /// <summary>A card: other artists' releases are "artist line" + " · year", where only the artists trim.</summary>
+    private CardViewModel Card(string group, SimpleAlbumDto a) =>
+        OwnOrCompilation(group, a) ? Shell.AlbumCard(a, a.TypeAndYear()) : Shell.AlbumCard(a);
+
+    private static bool OwnOrCompilation(string group, SimpleAlbumDto a) =>
+        group is "Albums" or "EPs" or "Singles" || a.Type == AlbumType.Compilation;
+
+    /// <summary>W14 card subtitles: own releases "Album · 2019"; other artists' releases their artist line, "Charli Brix · 2023"; compilations "Compilation · 2019".</summary>
     internal static string Subtitle(string group, SimpleAlbumDto a)
     {
-        if (group is "Albums" or "EPs" or "Singles" || a.Type == AlbumType.Compilation) return a.TypeAndYear();
-        var main = a.Artists.FirstOrDefault()?.Name ?? "Unknown Artist";
-        return a.ReleaseYear > 0 ? $"{main} · {a.ReleaseYear}" : main;
+        if (OwnOrCompilation(group, a)) return a.TypeAndYear();
+        var artists = a.ArtistLine(); // the release's full artist line; the card trims it, the year stays
+        return a.ReleaseYear > 0 ? $"{artists} · {a.ReleaseYear}" : artists;
     }
 
     private static int Kind(SimpleAlbumDto a) => a.Type switch { AlbumType.EP or AlbumType.MiniAlbum => 1, AlbumType.Single => 2, _ => 0 };
@@ -575,7 +582,7 @@ public sealed partial class DiscographyPageViewModel(ShellViewModel shell, Guid 
         foreach (var group in Groups(_artist).Where(g => Filter is null || g.Title == Filter))
         {
             var sorted = Ordered(group.Albums).ToList();
-            IReadOnlyList<CardGridRow> grid = ListView ? [] : Grid.Rows(sorted.Select(a => Shell.AlbumCard(a, Subtitle(group.Title, a))), Shell.CardColumns);
+            IReadOnlyList<CardGridRow> grid = ListView ? [] : Grid.Rows(sorted.Select(a => Card(group.Title, a)), Shell.CardColumns);
             IReadOnlyList<ListRowViewModel> list = ListView
                 ? sorted.Select(a => new ListRowViewModel(a.Name, Subtitle(group.Title, a), Shell.Art(a.Artworks), () => Shell.OpenAlbum(a.Id)) { Target = ShellViewModel.AlbumTarget(a) }).ToList()
                 : [];

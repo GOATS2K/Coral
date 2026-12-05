@@ -437,3 +437,32 @@ The user: "Desktop - Queue: Up Next / Exit is too close to the app's min/max/clo
 - **The panel's header row lines up with the page's back/forward row.** Same top inset, with the row's centre on the same line, on Windows and macOS. On Windows that inset must also clear the caption strip: the header's top is at least 8 px below the caption buttons' bottom edge.
 - The header itself is unchanged: "Up next", See all, ×. The rows below move down by the same amount.
 - Web is unchanged. A browser tab has no caption buttons.
+
+## Round W16: no cover vs loading (2026-12-05, web and desktop; boards `WebNoCoverSheet`, `WebAlbumNoCover`)
+
+The user (relayed by the Overseer): "Web / Desktop doesn't have a default placeholder artwork for releases with no artwork like the iOS app does." They approved this via the approval notifier: "Yes, covers are approved." (artifact YGrPNkvVLZgnxzMhxf9w6R). It ports iOS R16NoCover (`NoCover`, Images.swift).
+
+- **The tile:**
+  - Fill: dark `rgba(30,36,44,.36)`, light `rgba(255,255,255,.34)`, with `backdrop-filter: blur(30px) saturate(1.4)` over the page's wash. Desktop uses the same fill over its blurred band.
+  - Edge: a 1 px inner edge plus a 1 px top highlight, in white at .10 dark and .75 light.
+  - Corners: each place keeps its own radius: header and cards 8, player bar and panel rows 6, track rows 4, sidebar 6, mosaic quarters 0.
+- **No cover** is the tile with the iOS outline note (24-unit viewBox, stroke 1.5: `M9 18V6l10-2v12`, circles at 6.5,18 and 16.5,16, r 2.5), centred.
+  - Size: min(30 px, 40% of the tile's width), drawn only on tiles at least 28 px wide.
+  - Colour: #B8C1CC dark, #4F5A67 light.
+  - Accessibility: `role="img"`, `aria-label="No cover"`.
+- **Loading** is the same tile without the note, with `aria-hidden`.
+  - A release with no artwork URL is "No cover" at once.
+  - A cover that fails to load (error or 404) switches to "No cover". This replaces f9be1d5's empty tile.
+- **Everywhere covers appear:**
+  - album header (232);
+  - cards (169 at 1440);
+  - Up next rows and the player bar (56);
+  - track rows with art (40);
+  - sidebar (32);
+  - the desktop mini player;
+  - phone-width Now playing (full width);
+  - search results;
+  - the menus' and dialogs' small art.
+- **Playlist mosaics:** each missing quarter is the tile with square corners, and the note follows the 28 px rule. A playlist with no covers at all is a single no-cover tile.
+- **Wash:** a release without a cover uses the coral default hue, the same as when nothing is playing.
+- **Desktop system surfaces** (Windows SMTC thumbnail, macOS Now Playing artwork): the flat iOS image, a #2A3039 → #1A1F26 vertical gradient with the note at 36% of the width in #9AA3AE.

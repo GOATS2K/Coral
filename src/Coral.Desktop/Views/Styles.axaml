@@ -572,6 +572,9 @@
   <Style Selector="Button.card:focus-visible Border.ring, Button.card.kbdRing Border.ring">
     <Setter Property="IsVisible" Value="True" />
   </Style>
+  <Style Selector="Button.card.menuOpen:not(.kbdRing) Border.ring">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
   <Style Selector="Button.card:focus-visible /template/ Border#PART_Border">
     <Setter Property="BorderThickness" Value="0" />
   </Style>

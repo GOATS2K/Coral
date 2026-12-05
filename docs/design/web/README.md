@@ -312,7 +312,7 @@ This happens when the desktop app's audio engine (libmpv) doesn't load: the DLL 
 
 - **Hub:** register with `canPlay: false`. Other devices then leave this computer out of their Play on menus (remote-only devices aren't listed).
 - **Play here:** Play, Shuffle, a track double-click or Play next/Play later with nothing playing elsewhere start nothing. No queue loads and the player bar doesn't move. Instead the W8 banner shows:
-  - "This computer can’t play audio" / "Coral can’t find libmpv. Reinstall Coral to fix it."
+  - "This computer can’t play audio" / "Coral can’t find libmpv. Reinstall Coral to fix it." On Linux: "Coral can’t find libmpv. Install it with your package manager."
   - When another device is online, it has a 32px "Play on…" pill that opens the Play on menu. With no other device online, there's no pill.
   - It shows again on each attempt and disappears like the other W8 banners.
 - **Where "Play on…" opens:** from the banner itself. The W8 device menu (280px) anchors to the pill, right-aligned with it, with its bottom 8px above the banner. The banner stays while the menu is open. This works whether or not the player bar is showing; the player bar stays hidden until something plays.
@@ -341,7 +341,7 @@ On the first draft they said: "That warning isn't descriptive enough. We fail to
 
 - **When and where:** every launch where libmpv fails. It's the W5 dialog (440px, r16) on the scrim over Home, after the main window appears.
 - **Error look:** a 32px warning glyph in the error colour above the title. The title is in the text colour.
-- **Body:** 15/21 secondary text, then a hairline detail box (13/18 secondary, first line 600 in the text colour, wrapping anywhere, no monospace), then "Reinstall Coral to fix it."
+- **Body:** 15/21 secondary text, then a hairline detail box (13/18 secondary, first line 600 in the text colour, wrapping anywhere, no monospace), then "Reinstall Coral to fix it." On Linux, where libmpv comes from the distribution, the last line is "Install libmpv with your package manager, then reopen Coral." (NotFound and LoadFailed) or "Update libmpv with your package manager, then reopen Coral." (the older-version reason). No distro-specific command: package names differ (libmpv2, mpv-libs, mpv). StartFailed keeps "Reinstall Coral to fix it." everywhere.
 - **Copy by the engine's `Kind`:**
   - **NotFound:** title "Coral can’t find libmpv". Body: "libmpv is the library Coral plays audio with. Without it, music can’t play on this computer, but you can still browse and play on your other devices." Box: "Looked for libmpv-2.dll in" / "<Coral’s folder> and the system’s library path". The file name follows the platform.
   - **LoadFailed:** title "Coral can’t load libmpv". Body: "libmpv is the library Coral plays audio with. It’s installed but didn’t load, so music can’t play on this computer. You can still browse and play on your other devices." Box: the path, then a plain reason ("It was built for a different processor." / "It’s missing a library it needs." / "The system blocked it."). The raw loader text goes to the log only. An unrecognised error shows the path alone. A missing symbol (an older libmpv) gives the reason "It’s an older version Coral can’t use."

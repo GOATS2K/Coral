@@ -31,7 +31,14 @@ public partial class App : Application
             shell.ApplyAppearance(shell.Prefs.Appearance);
             var main = new MainWindow { DataContext = shell };
             desktop.MainWindow = main;
-            desktop.ShutdownRequested += (_, _) => _engine?.Dispose();
+            // The OS media controls (media keys, Windows' flyout, macOS Now Playing), once the window has a handle.
+            MediaSessionBridge? media = null;
+            main.Opened += (_, _) => media ??= new MediaSessionBridge(player, MediaSessions.Create(main), a => shell.Art(a, large: true), ImageStore.Shared.Bytes);
+            desktop.ShutdownRequested += (_, _) =>
+            {
+                media?.Dispose();
+                _engine?.Dispose();
+            };
             _ = player.Run();
             _ = shell.Start();
         }

@@ -1,0 +1,277 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Platform;
+using Avalonia.VisualTree;
+using Coral.Desktop.ViewModels;
+
+namespace Coral.Desktop.Views;
+
+/// <summary>
+/// The main window's chrome (docs/design/web/README.md "Avalonia desktop"): the client area extends under the title bar.
+/// macOS keeps the traffic lights (52px of the sidebar) with native AcrylicBlur behind the sidebar; Windows 11 gets
+/// Mica behind the sidebar and our own 46×32 caption buttons; Linux, or no blur, gets a solid sidebar.
+/// </summary>
+public partial class MainWindow : Window
+{
+    private MiniPlayerWindow? _mini;
+    private bool _spaceTaken;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        ConfigureChrome();
+        FitToScreen();
+        SortButton.Click += (_, _) => ShowSortMenu();
+        // W4: right-click on rows, cards, artist cells and the player bar's track, and every ··· button.
+        AddHandler(ContextRequestedEvent, OnContextRequested);
+        AddHandler(Button.ClickEvent, OnMoreClicked);
+        // Touch: press-and-hold raises ContextRequested at the finger (Avalonia's Control.OnHoldEvent). The row is a
+        // Button that still holds the pointer, so lifting the finger would also click it (play); letting go of the
+        // capture once the menu is up un-presses it (Button.OnPointerCaptureLost).
+        AddHandler(PointerPressedEvent, (_, e) => _pressing = e.Pointer, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(Gestures.HoldingEvent, (_, e) =>
+        {
+            if (e is { HoldingState: HoldingState.Started, Handled: true }) _pressing?.Capture(null);
+        }, handledEventsToo: true);
+        // W8: Esc takes a banner that stays (went offline) away; a dialog's Esc is handled first.
+        KeyDown += (_, e) =>
+        {
+            if (e.Handled || e.Key != Key.Escape || Shell is not { Toast.Sticky: true } shell) return;
+            shell.Toast = null;
+            e.Handled = true;
+        };
+        // Space and the media keys (ShellViewModel.HandleKey), ahead of the focused control. A Button clicks on Space's
+        // key-up (Avalonia Button.OnKeyUp), so the key-up of a Space we took is swallowed too.
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Handled || Shell is not { } shell) return;
+            var typing = FocusManager?.GetFocusedElement() is TextBox;
+            if (!shell.HandleKey(e.Key, e.KeyModifiers, typing)) return;
+            e.Handled = true;
+            _spaceTaken = e.Key == Key.Space;
+        }, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, e) =>
+        {
+            if (e.Key != Key.Space || !_spaceTaken) return;
+            _spaceTaken = false;
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+        ToastPill.PointerEntered += (_, _) => Shell?.HoverToast(true);
+        ToastPill.PointerExited += (_, _) => Shell?.HoverToast(false);
+        Scroller.ScrollChanged += (_, _) => UpdateTopBar();
+        DragArea.PointerPressed += BeginDrag;
+        TopBar.PointerPressed += BeginDrag;
+        Brand.PointerPressed += BeginDrag;
+        MinimizeButton.Click += (_, _) => WindowState = WindowState.Minimized;
+        MaximizeButton.Click += (_, _) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        CloseButton.Click += (_, _) => Close();
+        DataContextChanged += (_, _) =>
+        {
+            if (DataContext is not ShellViewModel shell) return;
+            shell.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(ShellViewModel.CurrentPage)) Scroller.Offset = default;
+                // W9: the banner's menu goes with the banner.
+                if (e.PropertyName == nameof(ShellViewModel.Toast) && shell.Toast is not { OpensMenu: true }) _bannerMenu?.Hide();
+            };
+            shell.PlayOn.MenuRequested += ShowBannerMenu;
+            shell.PlayOn.MenuClosing += () => _bannerMenu?.Hide();
+        };
+    }
+
+    private ShellViewModel? Shell => DataContext as ShellViewModel;
+
+    private Flyout? _bannerMenu;
+
+    /// <summary>
+    /// W9: the "can't play audio" banner's Play on… pill opens the device menu right-aligned with the pill, its bottom 8px
+    /// above the banner. The banner stays while it's open; picking a device closes both.
+    /// </summary>
+    private void ShowBannerMenu()
+    {
+        if (Shell is not { } shell) return;
+        if (_bannerMenu is null)
+        {
+            var menu = new PlayOnMenu { DataContext = shell.PlayOn };
+            _bannerMenu = new Flyout { Placement = PlacementMode.TopEdgeAlignedRight, Content = menu };
+            _bannerMenu.FlyoutPresenterClasses.Add("coral");
+            menu.AddHandler(Button.ClickEvent, (_, _) =>
+            {
+                _bannerMenu.Hide();
+                shell.Toast = null;
+            });
+            _bannerMenu.Closed += (_, _) => shell.HoverToast(ToastPill.IsPointerOver);
+        }
+        // The pill sits inside the banner: lift the menu by the gap between the banner's top and the pill's.
+        var lift = BannerPill.TranslatePoint(default, ToastPill) is { } p ? p.Y : 0;
+        ((Control)_bannerMenu.Content!).Margin = new Thickness(24, 40, 0, 8 + lift);
+        shell.HoverToast(true);
+        _bannerMenu.ShowAt(BannerPill);
+    }
+
+    /// <summary>The top bar's sort menu: the W4 menu at 220px with a checkmark column, right edges aligned.</summary>
+    public void ShowSortMenu()
+    {
+        if (Shell?.CurrentPage is not { HasSort: true } page) return;
+        var entries = page.SortChoices.Select(c => new MenuEntry(c.Label, null, () => c.PickCommand.Execute(null)) { Checked = c.IsSelected }).ToList();
+        // W7 (iOS R83): a separator, then the Downloaded only checkbox row.
+        if (page.HasDownloadedOnly)
+        {
+            entries.Add(MenuEntry.Separator);
+            entries.Add(new MenuEntry("Downloaded only", null, () => page.DownloadedOnly = !page.DownloadedOnly) { Checked = page.DownloadedOnly });
+        }
+        MenuHost.Show(SortButton, entries, atPointer: false, width: 220);
+    }
+
+    /// <summary>Right-click (or Shift+F10 / the Menu key): the nearest row, card, cell or menu source decides the menu.</summary>
+    /// <summary>The pointer of the last press (see the Holding handler).</summary>
+    private IPointer? _pressing;
+
+    private void OnContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (e.Handled || Shell is not { } shell) return;
+        for (var v = e.Source as Visual; v is not null; v = v.GetVisualParent())
+        {
+            if (v is not Control c || !IsMenuSource(c)) continue;
+            if (shell.MenuFor(c.Tag ?? c.DataContext) is { } menu)
+            {
+                // Right-click opens at the pointer; the Menu key or Shift+F10 under the row. A row stays lit while open.
+                var atPointer = e.TryGetPosition(c, out _);
+                MenuHost.Show(c, menu, atPointer, underStart: !atPointer);
+                e.Handled = true;
+            }
+            return;
+        }
+    }
+
+    private static bool IsMenuSource(Control c) =>
+        c.Classes.Contains("menuSource") || c is Button && (c.Classes.Contains("tr") || c.Classes.Contains("card") || c.Classes.Contains("cell") || c.Classes.Contains("lr"));
+
+    /// <summary>Every ··· button (class "more") opens its menu under itself, right edges aligned.</summary>
+    private void OnMoreClicked(object? sender, RoutedEventArgs e)
+    {
+        if (e.Source is not Button { Classes: var classes } button || !classes.Contains("more") || Shell is not { } shell) return;
+        if (shell.MenuFor(button.Tag ?? button.DataContext) is { } menu)
+        {
+            // A row stays lit (and keeps its ···) while its menu is open.
+            var row = button.FindAncestorOfType<Button>() is { } r && IsMenuSource(r) ? r : null;
+            MenuHost.Show(button, menu, atPointer: false, owner: row);
+        }
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// QA (Windows, 1366×768): the 1440×900 default was larger than the work area, so the caption buttons were off
+    /// screen. Shrink to the work area of the screen the window opens on (never under the minimum), and centre it there.
+    /// </summary>
+    private void FitToScreen()
+    {
+        if ((Screens.ScreenFromWindow(this) ?? Screens.Primary) is not { } screen) return;
+        var area = screen.WorkingArea;
+        var scale = screen.Scaling;
+        var width = Math.Max(MinWidth, Math.Min(Width, area.Width / scale));
+        var height = Math.Max(MinHeight, Math.Min(Height, area.Height / scale));
+        if (width == Width && height == Height) return;
+        Width = width;
+        Height = height;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Position = new PixelPoint(area.X + Math.Max(0, (area.Width - (int)Math.Round(width * scale)) / 2),
+            area.Y + Math.Max(0, (area.Height - (int)Math.Round(height * scale)) / 2));
+    }
+
+    private void ConfigureChrome()
+    {
+        if (OperatingSystem.IsMacOS() && !Chrome.ForceWindows)
+        {
+            ExtendClientAreaToDecorationsHint = true;
+            ExtendClientAreaChromeHints = ExtendClientAreaChromeHints.PreferSystemChrome;
+            ExtendClientAreaTitleBarHeightHint = 52;
+            TransparencyLevelHint = [WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.None];
+            SidebarPanel.Margin = new Thickness(12, 52, 12, 16);
+        }
+        else if (Chrome.Windows)
+        {
+            ExtendClientAreaToDecorationsHint = true;
+            ExtendClientAreaChromeHints = ExtendClientAreaChromeHints.NoChrome;
+            ExtendClientAreaTitleBarHeightHint = -1;
+            TransparencyLevelHint = [WindowTransparencyLevel.Mica, WindowTransparencyLevel.None];
+            SidebarPanel.Margin = new Thickness(12, 44, 12, 16);
+            CaptionButtons.IsVisible = true;
+            // README afd496c: the top bar moves below the 32px caption strip, its back/forward row centred at y=60
+            // (with the Up next header). The strip above is part of the bar: page background, draggable.
+            TopBar.Height = 92;
+            TopBar.Padding = new Thickness(24, 28, 32, 0);
+            PageColumn.Margin = new Thickness(0, 92, 0, 0);
+        }
+        else
+        {
+            SidebarPanel.Margin = new Thickness(12, 24, 12, 16);
+        }
+        Background = Avalonia.Media.Brushes.Transparent;
+        ActualThemeVariantChanged += (_, _) => UpdateSidebar();
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == ActualTransparencyLevelProperty) UpdateSidebar();
+        };
+        UpdateSidebar();
+    }
+
+    /// <summary>The sidebar's tint over the native blur, or the solid sidebar when there is no blur.</summary>
+    private void UpdateSidebar()
+    {
+        var level = ActualTransparencyLevel;
+        var key = level == WindowTransparencyLevel.AcrylicBlur ? "SidebarMac"
+            : level == WindowTransparencyLevel.Mica ? "SidebarWindows"
+            : "SidebarSolid";
+        Sidebar[!Border.BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension(key);
+        // No blur: the window itself must be opaque.
+        if (key == "SidebarSolid") this[!BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Ground");
+    }
+
+    /// <summary>The top bar is transparent at rest and frosted with a hairline once content scrolls under it.</summary>
+    private void UpdateTopBar()
+    {
+        var scrolled = Scroller.Offset.Y > 2;
+        if (scrolled) TopBar[!Border.BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Glass");
+        else TopBar.Background = Avalonia.Media.Brushes.Transparent;
+        TopBar.BorderThickness = new Thickness(0, 0, 0, scrolled ? 1 : 0);
+    }
+
+    private void BeginDrag(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.Source is not (Panel or Border or StackPanel or TextBlock or Image)) return;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if (e.ClickCount == 2 && OperatingSystem.IsWindows())
+        {
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            return;
+        }
+        BeginMoveDrag(e);
+    }
+
+    /// <summary>The player bar's "Open mini player": hides this window and shows the 320×440 mini player.</summary>
+    public void OpenMiniPlayer()
+    {
+        if (DataContext is not ShellViewModel shell || shell.Player.Current is null) return;
+        _mini ??= new MiniPlayerWindow(this) { DataContext = shell.NowPlaying };
+        _mini.Show();
+        Hide();
+    }
+
+    /// <summary>The mini player's expand circle: back to the full window.</summary>
+    public void CloseMiniPlayer()
+    {
+        _mini?.Hide();
+        Show();
+        Activate();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _mini?.Close();
+        base.OnClosed(e);
+    }
+}

@@ -10,7 +10,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 STAMP="$ROOT/.claude/state/design-review.sha"
 SESSIONS="$ROOT/.claude/state/design-gate-sessions"
-WATCH=(src/coral-ios/Coral/UI src/coral-ios/Coral/App src/coral-ios/Coral/Resources)
+WATCH=(src/clients/Coral.iOS/Coral/UI src/clients/Coral.iOS/Coral/App src/clients/Coral.iOS/Coral/Resources)
 
 fingerprint() {
   cd "$ROOT"

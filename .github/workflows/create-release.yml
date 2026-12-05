@@ -70,18 +70,18 @@ jobs:
             core.setOutput('no-v', no_v)
             core.setOutput('no-dash', no_dash)
       - name: Publish
-        working-directory: src/Coral.Api
+        working-directory: src/server/Coral.Api
         # ideally the version should change when release-please makes its PR
         run: |
           dotnet publish -c Release -r ${{ matrix.platform }} --self-contained -o ${{ matrix.folder_name }} -p:SkipSwaggerGen=true -p:EnableCompressionInSingleFile=true -p:FileVersion=${{ steps.set_version.outputs.no-v }} -p:Version=${{ steps.set_version.outputs.no-v }} -p:AssemblyFileVersion=${{ steps.set_version.outputs.no-v }}
       - name: Compress binary
         uses: vimtor/action-zip@v1
         with:
-          files: src/Coral.Api/${{ matrix.folder_name }}
-          dest: src/Coral.Api/${{ matrix.folder_name }}.zip
+          files: src/server/Coral.Api/${{ matrix.folder_name }}
+          dest: src/server/Coral.Api/${{ matrix.folder_name }}.zip
       - name: Upload binary to release
         uses: svenstaro/upload-release-action@v2
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: src/Coral.Api/${{ matrix.folder_name }}.zip
+          file: src/server/Coral.Api/${{ matrix.folder_name }}.zip
           tag: ${{ github.ref }}

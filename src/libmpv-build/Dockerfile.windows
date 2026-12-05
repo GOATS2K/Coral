@@ -1,0 +1,13 @@
+# Toolchain for `build.sh win-x64`: Ubuntu's own MinGW-w64 cross compiler, as mpv's CI uses, so no third-party
+# binaries. The native gcc builds the helper tools FFmpeg runs during its build. ffmpeg and openssl are only for
+# make-test-media.sh, which encodes the samples and the test certificates verify.py uses.
+FROM ubuntu:24.04
+
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ca-certificates git make nasm meson ninja-build pkgconf python3 gcc libc6-dev \
+        gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64 \
+        ffmpeg openssl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build

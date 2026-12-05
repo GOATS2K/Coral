@@ -22,12 +22,20 @@ public sealed class CoverGlow : Panel
     {
         Stretch = Stretch.UniformToFill,
         RenderTransform = new RotateTransform(180),
-        Effect = new BlurEffect { Radius = 60 },
+        Effect = new BlurEffect { Radius = BlurRadius },
         Opacity = 0.5,
         Margin = new Thickness(-Overhang),
     };
 
-    private const double Overhang = 120;
+    /// <summary>
+    /// CSS blur(60px) is a Gaussian with σ = 60px; Avalonia's Skia backend turns a radius into σ = 0.288675·r + 0.5
+    /// (DrawingContextImpl.SkBlurRadiusToSigma), so the web's 60px blur is a radius of about 206 here.
+    /// </summary>
+    private const double Sigma = 60;
+    private const double BlurRadius = (Sigma - 0.5) / 0.288675;
+
+    /// <summary>Three σ past the band on every side, so the blur's see-through rim never shows.</summary>
+    private const double Overhang = 3 * Sigma;
 
     public CoverGlow()
     {

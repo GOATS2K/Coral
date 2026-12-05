@@ -116,11 +116,15 @@
     <Setter Property="FontSize" Value="14" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
   </Style>
+  <!-- The open page's own row (web: .pl[aria-current=page], the tile fill). -->
+  <Style Selector="Button.pl.active">
+    <Setter Property="Background" Value="{DynamicResource Tile}" />
+  </Style>
   <Style Selector="Button.pl:pointerover">
     <Setter Property="Background" Value="{DynamicResource RowHover}" />
   </Style>
 
-  <!-- 52px track rows; hover shows ▶ in the number column and the ··· button. -->
+  <!-- 52px track rows; hover shows ▶ in the number column. -->
   <Style Selector="Button.tr">
     <Setter Property="Height" Value="52" />
     <Setter Property="CornerRadius" Value="8" />

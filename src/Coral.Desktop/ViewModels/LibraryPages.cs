@@ -164,7 +164,7 @@ public enum FavouritesTab { Tracks, Albums, Artists }
 public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override string Heading => "Favourites";
-    public override NavSection Section => NavSection.Playlists;
+    public override NavSection Section => NavSection.Favourites;
     public override bool HasWash => false;
 
     [ObservableProperty] private FavouritesTab _tab = FavouritesTab.Tracks;
@@ -268,7 +268,7 @@ public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : Page
 public sealed partial class RecentlyPlayedPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override string Heading => "Recently played";
-    public override NavSection Section => NavSection.Playlists;
+    public override NavSection Section => NavSection.RecentlyPlayed;
     public override bool HasWash => false;
     public ObservableCollection<CardSection> Groups { get; } = [];
 
@@ -308,7 +308,8 @@ public sealed partial class RecentlyPlayedPageViewModel(ShellViewModel shell) : 
 public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override string Heading => "Tracks";
-    public override NavSection Section => NavSection.Playlists;
+    // Tracks has no sidebar row (as on the web): nothing is highlighted.
+    public override NavSection Section => NavSection.None;
     public override bool HasWash => false;
     public override IReadOnlyList<string> SortOrders => ["Title", "Artist", "Album"];
 

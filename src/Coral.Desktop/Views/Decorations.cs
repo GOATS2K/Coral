@@ -55,8 +55,9 @@ public sealed class CoverGlow : Panel
     public Uri? Source { get => GetValue(SourceProperty); set => SetValue(SourceProperty, value); }
 
     /// <summary>
-    /// Dark: fades in over the first quarter, holds, and fades out to the band's end. Light (README e86bfb2): it fades
-    /// out by the bottom of the header (the Play / Shuffle row, 240px into the page, 144px into the band), so the track
+    /// Dark: fades in over the first quarter, holds, and fades out to 0 at the band's end (no step where it stops; the
+    /// mask is on the band, not the rotated image). Light (README e86bfb2, deb1e9a): 0 at the top, full 60% down the
+    /// header, and 0 by the bottom of the header (the Play / Shuffle row, 240px into the page, 144px into the band), so the track
     /// list sits on the plain wash and its secondary text keeps 4.5:1 over any cover.
     /// </summary>
     private static LinearGradientBrush Mask(bool light) => new()
@@ -64,12 +65,15 @@ public sealed class CoverGlow : Panel
         StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
         EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
         GradientStops = light
-            ? [new GradientStop(Colors.Transparent, 0), new GradientStop(Colors.Black, 0.15), new GradientStop(Colors.Transparent, HeaderEnd)]
+            ? [new GradientStop(Colors.Transparent, 0), new GradientStop(Colors.Black, HeaderFull), new GradientStop(Colors.Transparent, HeaderEnd)]
             : [new GradientStop(Colors.Transparent, 0), new GradientStop(Colors.Black, 0.25), new GradientStop(Colors.Black, 0.3), new GradientStop(Colors.Transparent, 1)],
     };
 
     /// <summary>The header's bottom within the band: (8 + 232 − 96) / 480.</summary>
     private const double HeaderEnd = (8 + 232 - 96) / 480.0;
+
+    /// <summary>Light reaches full strength 60% down the header (README deb1e9a): (8 + .6 × 232 − 96) / 480.</summary>
+    private const double HeaderFull = (8 + 0.6 * 232 - 96) / 480.0;
 
     protected override async void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {

@@ -36,35 +36,48 @@ public sealed class SingleInstance : IDisposable
         return null;
     }
 
-    /// <summary>Asks the running Coral to show its window. False when it couldn't be reached.</summary>
+    /// <summary>
+    /// Asks the running Coral to show its window, and waits for it to answer. False when it couldn't be reached. On macOS
+    /// and Linux a connection can land in the backlog of a listener that is just closing, and its byte is lost: no
+    /// answer means try again.
+    /// </summary>
     public static bool SignalExisting(string name = DefaultName, int timeoutMs = 2000)
     {
-        try
+        for (var attempt = 0; attempt < 3; attempt++)
         {
-            using var client = new NamedPipeClientStream(".", Scoped(name), PipeDirection.Out);
-            client.Connect(timeoutMs);
-            client.WriteByte(1);
-            client.Flush();
-            return true;
+            try
+            {
+                using var client = new NamedPipeClientStream(".", Scoped(name), PipeDirection.InOut);
+                client.Connect(timeoutMs);
+                client.WriteByte(1);
+                client.Flush();
+                using var answered = new CancellationTokenSource(timeoutMs);
+                var buffer = new byte[1];
+                if (client.ReadAsync(buffer, answered.Token).AsTask().GetAwaiter().GetResult() == 1) return true;
+            }
+            catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException or OperationCanceledException)
+            {
+                Console.Error.WriteLine($"[Coral] couldn't reach the running Coral: {e.Message}");
+                if (e is TimeoutException) return false; // nobody is listening
+            }
         }
-        catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException)
-        {
-            Console.Error.WriteLine($"[Coral] couldn't reach the running Coral: {e.Message}");
-            return false;
-        }
+        return false;
     }
 
-    /// <summary>Calls <paramref name="activate"/> (on the pipe's thread) whenever another launch asks.</summary>
+    /// <summary>Calls <paramref name="activate"/> (on the pipe's thread) whenever another launch asks, and answers it.</summary>
     public void Listen(Action activate) => _ = Task.Run(async () =>
     {
         while (!_stop.IsCancellationRequested)
         {
             try
             {
-                await using var server = new NamedPipeServerStream(_pipe, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                await using var server = new NamedPipeServerStream(_pipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
                 await server.WaitForConnectionAsync(_stop.Token);
                 var buffer = new byte[1];
-                if (await server.ReadAsync(buffer, _stop.Token) > 0) activate();
+                if (await server.ReadAsync(buffer, _stop.Token) == 0) continue;
+                activate();
+                await server.WriteAsync(buffer, _stop.Token);
+                await server.FlushAsync(_stop.Token);
             }
             catch (OperationCanceledException)
             {

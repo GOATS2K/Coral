@@ -53,10 +53,7 @@
                       <TextBlock Classes="t15" Text="{Binding Title}" />
                       <TextBlock Classes="t13" Text="{Binding Subtitle}" Foreground="{DynamicResource Now.Secondary}" />
                     </StackPanel>
-                    <Panel Grid.Column="2" VerticalAlignment="Center">
-                      <TextBlock Classes="num t13 restOnly" Text="{Binding Duration}" Foreground="{DynamicResource Now.Secondary}" VerticalAlignment="Center" />
-                      <Button Classes="plain more hoverOnly" ToolTip.Tip="More" Margin="0,0,-6,0"><c:Icon Data="{x:Static t:Icons.More}" Size="18" /></Button>
-                    </Panel>
+                    <TextBlock Grid.Column="2" Classes="num t13" Text="{Binding Duration}" Foreground="{DynamicResource Now.Secondary}" VerticalAlignment="Center" />
                   </Grid>
                 </Button>
               </DataTemplate>
@@ -94,10 +91,7 @@
                       </TextBlock>
                       <TextBlock Classes="t13" Text="{Binding Subtitle}" Foreground="{DynamicResource Now.Secondary}" />
                     </StackPanel>
-                    <Panel Grid.Column="2" VerticalAlignment="Center">
-                      <TextBlock Classes="num t13 restOnly" Text="{Binding Duration}" Foreground="{DynamicResource Now.Secondary}" VerticalAlignment="Center" />
-                      <Button Classes="plain more hoverOnly" ToolTip.Tip="More" Margin="0,0,-6,0"><c:Icon Data="{x:Static t:Icons.More}" Size="18" /></Button>
-                    </Panel>
+                    <TextBlock Grid.Column="2" Classes="num t13" Text="{Binding Duration}" Foreground="{DynamicResource Now.Secondary}" VerticalAlignment="Center" />
                   </Grid>
                 </Button>
               </DataTemplate>

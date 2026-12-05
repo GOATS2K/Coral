@@ -63,7 +63,7 @@
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:TrackRowViewModel">
             <Button Classes="plain tr" Command="{Binding PlayCommand}" c:Offline.Target="{Binding Target}">
-              <Grid ColumnDefinitions="24,*,Auto,32" ColumnSpacing="16">
+              <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="16">
                 <Panel Grid.Column="0" HorizontalAlignment="Center">
                   <Panel Classes="restOnly">
                     <TextBlock Classes="num pageDim" Text="{Binding Number}" IsVisible="{Binding !IsPlaying}" VerticalAlignment="Center" HorizontalAlignment="Center" />
@@ -79,7 +79,6 @@
                   <c:DownloadMark TrackId="{Binding Track.Id}" Foreground="{DynamicResource Page.Secondary}" />
                   <TextBlock Classes="num t13 pageDim" Text="{Binding Duration}" VerticalAlignment="Center" />
                 </StackPanel>
-                <Button Grid.Column="3" Classes="plain more hoverOnly" ToolTip.Tip="More"><c:Icon Data="{x:Static t:Icons.More}" Size="18" /></Button>
               </Grid>
             </Button>
           </DataTemplate>

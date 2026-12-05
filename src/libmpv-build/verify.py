@@ -140,7 +140,8 @@ def play(mpv, ctx, url):
                 return True, codec
             reason = END_FILE_REASONS.get(end.reason, str(end.reason))
             detail = mpv.mpv_error_string(end.error).decode() if end.reason == 4 else "no audio track"
-            return False, f"{reason}: {detail} " + " | ".join(errors[-3:])
+            log = "".join(f"\n      {line}" for line in errors[-15:])
+            return False, f"{reason}: {detail}{log}"
 
 
 def main():
@@ -159,7 +160,8 @@ def main():
                         ("audio-display", "no"), ("idle", "yes"), ("config", "no"), ("load-scripts", "no"),
                         ("ytdl", "no"), ("terminal", "no"), ("input-default-bindings", "no")]:
         mpv.mpv_set_option_string(ctx, name.encode(), value.encode())
-    mpv.mpv_request_log_messages(ctx, b"warn")
+    # Verbose, but only the last lines of a failing case are printed.
+    mpv.mpv_request_log_messages(ctx, b"v")
     if (status := mpv.mpv_initialize(ctx)) < 0:
         print(f"mpv_initialize failed: {mpv.mpv_error_string(status).decode()}")
         return 1

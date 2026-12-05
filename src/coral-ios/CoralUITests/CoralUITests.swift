@@ -104,6 +104,166 @@ final class CoralUITests: XCTestCase {
         f.typeText(pw)
     }
 
+    /// R84 Play on against a pretend second device, "saturn" (a SignalR client the test steers through a command
+    /// file). Local only: needs CORAL_TEST_FAKE_DIR (the fake's work folder), CORAL_TEST_DEBUG_TOKEN (a native iOS
+    /// session on CORAL_TEST_SERVER) and CORAL_TEST_DEBUG_ALBUM. Ends with saturn quitting.
+    func testPlayOn() throws {
+        guard let dir = env["CORAL_TEST_FAKE_DIR"], let token = env["CORAL_TEST_DEBUG_TOKEN"], let album = env["CORAL_TEST_DEBUG_ALBUM"],
+              let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs the fake Play on device") }
+        let cmd = URL(fileURLWithPath: dir).appending(path: "cmd"), logFile = URL(fileURLWithPath: dir).appending(path: "log")
+        func fake(_ line: String) {
+            let h = try! FileHandle(forWritingTo: cmd); h.seekToEndOfFile(); h.write(Data((line + "\n").utf8)); try? h.close()
+        }
+        func log() -> [Substring] { ((try? String(contentsOf: logFile, encoding: .utf8)) ?? "").split(separator: "\n") }
+        /// Waits for the fake to log a line containing `text` after line `from`.
+        func saturnLogs(_ text: String, from: Int, timeout: TimeInterval = 10) -> Bool {
+            let deadline = Date().addingTimeInterval(timeout)
+            while Date() < deadline {
+                if log().dropFirst(from).contains(where: { $0.contains(text) }) { return true }
+                _ = app.wait(for: .runningForeground, timeout: 0.3)
+            }
+            return false
+        }
+        func banner(_ prefix: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+        }
+        app.terminate()
+        app.launchArguments = ["-autoplay-album", album] + (env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? [])
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        XCTAssertTrue(app.buttons["Open now playing"].waitForExistence(timeout: 20), "nothing played")
+        app.buttons["Open now playing"].tap()
+        XCTAssertTrue(app.buttons["np-play"].waitForExistence(timeout: 10))
+
+        // R84PlayOnMenu: this iPhone (ticked), then saturn.
+        app.buttons["Play on"].tap()
+        XCTAssertTrue(app.buttons["saturn"].waitForExistence(timeout: 5), "saturn isn't in Play on")
+        shot("r84-menu")
+        var mark = log().count
+        app.buttons["saturn"].tap()
+        let pill = app.buttons["Playing on saturn. Change where music plays"]
+        XCTAssertTrue(pill.waitForExistence(timeout: 10), "no saturn pill after Play on saturn")
+        XCTAssertTrue(saturnLogs("TakeOver play true", from: mark), "saturn wasn't asked to take over")
+        shot("r84-menu-elsewhere")
+        app.buttons["Close Play on"].tap()
+        shot("r84-playing-elsewhere")
+
+        // R84PlayingElsewhere: the controls drive saturn.
+        mark = log().count
+        app.buttons["np-play"].tap()
+        XCTAssertTrue(saturnLogs(#""kind":"Pause""#, from: mark), "Pause didn't reach saturn")
+        XCTAssertTrue(app.buttons["np-play"].wait(for: \.label, toEqual: "Play", timeout: 5), "the play button didn't follow saturn")
+        mark = log().count
+        app.buttons["np-play"].tap()
+        XCTAssertTrue(saturnLogs(#""kind":"Play""#, from: mark), "Play didn't reach saturn")
+        app.buttons["Close player"].tap()
+        let mini = app.buttons["Second Tone, playing on saturn"].exists ? app.buttons["Second Tone, playing on saturn"]
+            : app.buttons.matching(NSPredicate(format: "label ENDSWITH ', playing on saturn'")).firstMatch
+        XCTAssertTrue(mini.waitForExistence(timeout: 5), "the mini player doesn't say saturn")
+        shot("r84-mini-elsewhere")
+
+        // Back to this iPhone.
+        mini.tap()
+        XCTAssertTrue(pill.waitForExistence(timeout: 5))
+        pill.tap()
+        mark = log().count
+        tapButton("This iPhone")
+        XCTAssertTrue(saturnLogs("Stop", from: mark), "saturn wasn't stopped")
+        XCTAssertTrue(app.buttons["Play on"].waitForExistence(timeout: 10), "the pill stayed after This iPhone")
+        app.buttons["Close Play on"].tap()
+
+        // R84TransferFailed: saturn doesn't answer.
+        fake("deaf")
+        app.buttons["Play on"].tap()
+        app.buttons["saturn"].tap()
+        // R84PlayOnConnecting: the spinner on saturn's row while it doesn't answer.
+        XCTAssertTrue(app.descendants(matching: .any)["Connecting to saturn"].waitForExistence(timeout: 3), "no connecting spinner")
+        shot("r84-connecting")
+        XCTAssertTrue(banner("Couldn’t play on saturn").waitForExistence(timeout: 15), "no Couldn't play banner")
+        // R84TransferFailed: the menu closes so the banner isn't under its dimming.
+        XCTAssertTrue(app.buttons["Close Play on"].waitForNonExistence(timeout: 3), "Play on stayed open after the failure")
+        shot("r84-transfer-failed")
+        fake("deaf off")
+
+        // R84WentOffline: saturn plays, then quits; after the server's 20 s grace the phone offers Play here.
+        app.buttons["Play on"].tap()
+        app.buttons["saturn"].tap()
+        XCTAssertTrue(pill.waitForExistence(timeout: 10))
+        app.buttons["Close Play on"].tap()
+        // A whole-request problem for another reason than NotDownloaded: one line (bec42ee).
+        fake("problem none")
+        XCTAssertTrue(banner("Couldn’t play this on saturn").waitForExistence(timeout: 10), "no whole-request problem banner")
+        shot("r84-problem")
+        fake("quit")
+        XCTAssertTrue(banner("saturn went offline").waitForExistence(timeout: 40), "no went offline banner")
+        shot("r84-went-offline")
+        // It stays when its text is tapped (bec42ee).
+        banner("saturn went offline").tap()
+        XCTAssertTrue(app.buttons["Play here"].exists, "tapping went offline dismissed it")
+        app.buttons["Play here"].tap()
+        XCTAssertTrue(app.buttons["Play on"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["np-play"].wait(for: \.label, toEqual: "Pause", timeout: 10), "Play here didn't play")
+        shot("r84-played-here")
+
+        // R84PlayOnMenuAlone: nobody else online.
+        app.buttons["Play on"].tap()
+        XCTAssertTrue(app.staticTexts["Open Coral on another device to play there."].waitForExistence(timeout: 5), "no alone line")
+        shot("r84-alone")
+    }
+
+    /// R85RenameDevice: This iPhone's row in Sessions opens Rename; the new name shows in Sessions. Ends by
+    /// clearing the name, which goes back to the one it signed in with.
+    func testRenameDevice() {
+        if let theme = env["CORAL_TEST_THEME"] {
+            app.terminate(); app.launchArguments = ["-uitest-reset", "-theme", theme]; app.launch()
+        }
+        signIn()
+        tapButton("Account")
+        let any = { (p: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", p)).firstMatch }
+        XCTAssertTrue(any("Sessions").waitForExistence(timeout: 10))
+        any("Sessions").tap()
+        let mine = app.buttons.matching(NSPredicate(format: "label ENDSWITH ', iOS app, now. Rename'")).firstMatch
+        XCTAssertTrue(mine.waitForExistence(timeout: 10), "no This iPhone row to rename")
+        mine.tap()
+        let field = app.textFields["Name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        shot("r85-rename")
+        app.buttons["Clear"].tap()
+        field.typeText("Kitchen iPhone")
+        app.buttons["Save"].tap()
+        let renamed = app.buttons["Kitchen iPhone, iOS app, now. Rename"]
+        XCTAssertTrue(renamed.waitForExistence(timeout: 10), "Sessions doesn't show the new name")
+        shot("r85-sessions-renamed")
+        renamed.tap()
+        XCTAssertTrue(app.buttons["Clear"].waitForExistence(timeout: 5))
+        app.buttons["Clear"].tap()
+        app.buttons["Save"].tap()
+        XCTAssertTrue(mine.waitForExistence(timeout: 10))
+        XCTAssertFalse(renamed.exists, "clearing the name didn't restore it")
+    }
+
+    /// Design review: an album hero (OverArtIcon circles over the cover) in the session given by CORAL_TEST_DEBUG_TOKEN.
+    func testGuardianAlbumHero() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_ALBUM"] else {
+            throw XCTSkip("needs a debug session")
+        }
+        app.terminate()
+        app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        tapButton("Search", timeout: 20)
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(album)
+        let hit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", album + " by", "Top result: " + album)).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 10))
+        hit.tap()
+        XCTAssertTrue(app.buttons["More options"].firstMatch.waitForExistence(timeout: 10))
+        shot("album-hero")
+    }
+
     /// A lapsed access token is renewed with the refresh token, without signing out.
     func testStaleTokenRefreshes() {
         signIn()

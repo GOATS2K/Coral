@@ -11,7 +11,7 @@ namespace Coral.Api.RemoteControl;
 /// <summary>
 /// Remote control ("Play on"), at /hubs/playback: see plans/remote-control-api.md. Every connection belongs to a
 /// signed-in device; a user only sees and controls their own devices. Refusals come back as hub errors whose message
-/// is a code: NoActivePlayer, DeviceOffline, CannotPlay, NothingToPlay, NotRegistered.
+/// is a code: NoActivePlayer, DeviceOffline, CannotPlay, NotRegistered.
 /// </summary>
 [Authorize]
 public class PlaybackHub : Hub

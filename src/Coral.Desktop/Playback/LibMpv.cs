@@ -73,6 +73,9 @@ internal static unsafe partial class LibMpv
     [LibraryImport(Lib, EntryPoint = "mpv_set_property", StringMarshalling = StringMarshalling.Utf8)]
     public static partial int SetProperty(IntPtr ctx, string name, int format, void* data);
 
+    [LibraryImport(Lib, EntryPoint = "mpv_get_property", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int GetProperty(IntPtr ctx, string name, int format, void* data);
+
     [LibraryImport(Lib, EntryPoint = "mpv_observe_property", StringMarshalling = StringMarshalling.Utf8)]
     public static partial int ObserveProperty(IntPtr ctx, ulong replyUserdata, string name, int format);
 

@@ -24,7 +24,7 @@ export function Dialog({ title, children, onCancel, onConfirm, confirm, confirmD
         {children}
         <div className="dlg-buttons">
           <button type="button" className="pill text dlg-cancel" onClick={onCancel}>Cancel</button>
-          <button type="submit" className={`pill text ${destructive ? 'danger' : 'primary'}`} disabled={confirmDisabled || busy}>{confirm}</button>
+          <button type="submit" className={`pill text ${destructive ? 'danger' : 'accent'}`} disabled={confirmDisabled || busy}>{confirm}</button>
         </div>
       </form>
     </dialog>

@@ -43,6 +43,13 @@ public class Snapshots
 {
     private static readonly string? Server = Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_SERVER");
     private static readonly string Out = Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_OUT") ?? "";
+    /// <summary>CORAL_SNAPSHOT_THEME=dark|light: one theme only (signed-in frames), when the host can't get through both.</summary>
+    private static ThemeVariant[] Themes => Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_THEME") switch
+    {
+        "dark" => [ThemeVariant.Dark],
+        "light" => [ThemeVariant.Light],
+        _ => [ThemeVariant.Dark, ThemeVariant.Light],
+    };
     private readonly List<string> _report = [];
 
     [AvaloniaFact]
@@ -84,7 +91,7 @@ public class Snapshots
         var home = Assert.IsType<HomePageViewModel>(shell.CurrentPage);
         var firstAlbum = home.Sections.SelectMany(s => s.Cards).First(c => !c.IsPerson);
 
-        foreach (var theme in new[] { ThemeVariant.Dark, ThemeVariant.Light })
+        foreach (var theme in Themes)
         {
             app.RequestedThemeVariant = theme;
             var t = Name(theme);
@@ -104,6 +111,12 @@ public class Snapshots
             }
             await Pump(TimeSpan.FromSeconds(1.5));
             Snap(window, $"{t}-02-album-playing");
+            // CORAL_SNAPSHOT_ONLY=play-on: only the Play on frames (80–91), for a quick re-render.
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "play-on")
+            {
+                await SnapPlayOn(window, shell, player, firstAlbum, t);
+                continue;
+            }
 
             shell.ToggleNowPlayingCommand.Execute(null);
             await Pump(TimeSpan.FromSeconds(1.5));
@@ -566,7 +579,30 @@ public class Snapshots
         ((SessionsPageViewModel)shell.CurrentPage!).RenameCommand.Execute(null);
         await Pump(TimeSpan.FromSeconds(0.6));
         Snap(window, $"{t}-89-rename-this-computer");
+        // README f6ca339: a failed rename keeps the dialog; the footnote becomes the error.
+        ((RenameDeviceDialog)shell.Modal!).Error = RenameDeviceDialog.Failed;
+        await Pump(TimeSpan.FromSeconds(0.3));
+        Snap(window, $"{t}-89b-rename-failed");
         shell.CloseModalCommand.Execute(null);
+
+        // W9: the audio engine didn't load. Play here starts nothing; the banner offers Play on…
+        player.SetPaused(true);
+        player.CanPlayHere = false;
+        hub.Events!.DevicesChanged(Devices(Guid.Empty));
+        await Pump(TimeSpan.FromSeconds(0.3));
+        firstAlbum.OpenCommand.Execute(null);
+        await Settle(shell);
+        var cantPlay = Assert.IsType<AlbumPageViewModel>(shell.CurrentPage);
+        cantPlay.PlayOrPauseCommand.Execute(null);
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Assert.Equal("This computer can’t play audio", shell.Toast?.Text);
+        Snap(window, $"{t}-90-cant-play-audio");
+        shell.ToastPillCommand.Execute(null);
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-91-cant-play-menu");
+        shell.Toast = null; // the banner's menu goes with it
+        await Pump(TimeSpan.FromSeconds(0.3));
+        player.CanPlayHere = true;
         await shell.PlayOn.Disconnect();
     }
 

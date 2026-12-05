@@ -54,6 +54,7 @@ filter:
     - FavoritesSummary
     - Refresh
     - SignOutOtherDevices
+    - RenameDevice
     - GetStream
     - SyncTrack
     - SyncAlbum

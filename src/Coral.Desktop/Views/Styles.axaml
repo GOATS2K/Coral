@@ -398,9 +398,10 @@
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Background" Value="{DynamicResource Pill}" />
   </Style>
+  <!-- README 4f1682a: the playing cover's accent (coral, hue 5, when nothing plays); destructive keeps the error fill. -->
   <Style Selector="Button.dlgButton.primary">
-    <Setter Property="Background" Value="{DynamicResource BrandFill}" />
-    <Setter Property="Foreground" Value="{DynamicResource OnBrand}" />
+    <Setter Property="Background" Value="{DynamicResource Now.AccentFill}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
   </Style>
   <Style Selector="Button.dlgButton.destructive">
     <Setter Property="Background" Value="{DynamicResource Error}" />
@@ -449,6 +450,10 @@
     <Setter Property="BorderBrush" Value="{DynamicResource MenuEdge}" />
     <Setter Property="BorderThickness" Value="0.5" />
     <Setter Property="BoxShadow" Value="{DynamicResource ToastShadow}" />
+  </Style>
+  <!-- W9: the "can't play audio" banner keeps its second line on one line (board AvaCantPlay). -->
+  <Style Selector="Border.toast.wide">
+    <Setter Property="MaxWidth" Value="560" />
   </Style>
   <Style Selector="Button.undo">
     <Setter Property="Height" Value="34" />
@@ -640,7 +645,7 @@
     <Setter Property="Height" Value="44" />
     <Setter Property="Padding" Value="10,0" />
     <Setter Property="CornerRadius" Value="8" />
-    <!-- Full menu width, so the check, spinner or "Offline" sits at the right edge. -->
+    <!-- Full menu width, so the check or spinner sits at the right edge. -->
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
   </Style>
@@ -670,6 +675,11 @@
     <Setter Property="Background" Value="{DynamicResource Now.AccentFill}" />
     <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
     <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- W9 "Play on…": the quiet pill (board AvaCantPlay); after .bannerPill so it wins. -->
+  <Style Selector="Button.bannerPill.quiet">
+    <Setter Property="Background" Value="{DynamicResource Pill}" />
+    <Setter Property="Foreground" Value="{DynamicResource Text}" />
   </Style>
   <Style Selector="FlyoutPresenter.coral">
     <Setter Property="Background" Value="Transparent" />

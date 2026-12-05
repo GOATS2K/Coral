@@ -25,6 +25,9 @@ jobs:
     - name: Install frontend dependencies
       working-directory: src/coral-web
       run: bun install
+    - name: Install ffmpeg
+      # AtlCodecTests make real files with ffmpeg and read them with ffprobe; ubuntu-latest doesn't ship either
+      run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
     - name: Restore dependencies
       run: dotnet restore
     - name: Build

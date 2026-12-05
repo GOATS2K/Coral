@@ -22,7 +22,8 @@ concurrency:
 
 jobs:
   ui-smoke:
-    runs-on: macos-26
+    # The app builds against the iOS 27 SDK; only the xcode-27 image has Xcode 27 (macos-26 tops out at 26.6).
+    runs-on: xcode-27
     timeout-minutes: 60
     env:
       SMOKE_TESTS: >-
@@ -63,21 +64,41 @@ jobs:
           key: spm-${{ hashFiles('src/coral-ios/project.yml') }}
 
       - name: Create a simulator
-        run: echo "SIM=$(src/coral-ios/scripts/ci-simulator.sh)" >> "$GITHUB_ENV"
+        # Assign first: a failure inside $(...) in echo's arguments doesn't stop the step.
+        run: |
+          sim=$(src/coral-ios/scripts/ci-simulator.sh)
+          [ -n "$sim" ] || { echo "::error::no simulator created"; exit 1; }
+          echo "SIM=$sim" >> "$GITHUB_ENV"
 
       - name: Generate the Xcode project
         working-directory: src/coral-ios
         run: |
-          command -v xcodegen || brew install xcodegen
-          xcodegen generate
+          # A pinned XcodeGen release, not Homebrew: brew install fails in some xcode-27 images' sandbox.
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip
+          echo "ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
 
       - name: Build the app and every UI test
         working-directory: src/coral-ios
         run: |
+          xcodebuild -version
+          echo "SIM=$SIM"
+          xcodebuild -list -project Coral.xcodeproj
+          set +e
           xcodebuild build-for-testing -project Coral.xcodeproj -scheme Coral \
             -destination "id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" \
-            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= -quiet
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= -quiet \
+            > "$RUNNER_TEMP/build.log" 2>&1
+          status=$?
+          cat "$RUNNER_TEMP/build.log"
+          if [ $status -ne 0 ]; then
+            # Annotations are readable without signing in to GitHub; the job log isn't.
+            grep -E "error|xcodebuild:" "$RUNNER_TEMP/build.log" | tail -20 | while IFS= read -r line; do echo "::error::$line"; done
+            tail -5 "$RUNNER_TEMP/build.log" | while IFS= read -r line; do echo "::error::$line"; done
+          fi
+          exit $status
 
       - name: Run the smoke tests
         working-directory: src/coral-ios

@@ -523,7 +523,14 @@ private struct SessionsPage: View {
         SettingsPage {
             if let current {
                 SettingsSection("This \(UIDevice.current.model)") {
-                    SettingsCard { DeviceRow(device: current, last: true) }
+                    // R85Sessions: this device's row opens Rename this iPhone.
+                    SettingsCard {
+                        NavigationLink { RenameDevicePage(device: current) { await load() } } label: {
+                            DeviceRow(device: current, last: true, chevron: true)
+                        }
+                        .buttonStyle(RowStyle())
+                        .accessibilityLabel("\(current.name), iOS app, now. Rename")
+                    }
                 }
             }
             if !others.isEmpty {
@@ -583,6 +590,7 @@ private struct SessionsPage: View {
 private struct DeviceRow: View {
     let device: Device
     var last = false
+    var chevron = false
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
@@ -594,9 +602,10 @@ private struct DeviceRow: View {
                         .foregroundStyle(Theme.accessoryDim).lineLimit(1)
                 }
                 Spacer(minLength: 0)
+                if chevron { Chevron() }
             }
-            .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 64)
-            .background(SettingsColor.cardOpaque)
+            .padding(.leading, 16).padding(.trailing, chevron ? 14 : 16).padding(.vertical, 6).frame(minHeight: 64)
+            .background(chevron ? Color.clear : SettingsColor.cardOpaque)
             .accessibilityElement(children: .combine)
             if !last { SettingsSeparator(inset: 68) }
         }
@@ -624,6 +633,81 @@ private struct DeviceRow: View {
         case .android: "smartphone"
         case .macOS: "laptopcomputer"
         case .windows, .linux: "desktopcomputer"
+        }
+    }
+}
+
+/// R85RenameDevice: the name this iPhone has in Sessions and in other devices' Play on. An empty name goes back to
+/// the one it signs in with.
+private struct RenameDevicePage: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    @Environment(\.dismiss) private var dismiss
+    let device: Device
+    let saved: () async -> Void
+    @State private var name: String
+    @State private var busy = false
+    @State private var error: String?
+    @FocusState private var focused: Bool
+
+    init(device: Device, saved: @escaping () async -> Void) {
+        self.device = device
+        self.saved = saved
+        _name = State(initialValue: device.name)
+    }
+
+    var body: some View {
+        SettingsPage {
+            SettingsCard {
+                HStack(spacing: 12) {
+                    TextField("Name", text: $name)
+                        .font(.body)
+                        .focused($focused)
+                        .submitLabel(.done)
+                        .onSubmit { Task { await save() } }
+                        .onChange(of: name) { _, _ in error = nil }
+                        .accessibilityLabel("Name")
+                    if !name.isEmpty {
+                        Button { name = "" } label: {
+                            Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(Color(UIColor(hex: 0x9AA4B0)))
+                                .frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Clear")
+                    }
+                }
+                .padding(.leading, 16).frame(height: 52)
+            } footer: { error ?? "Your other devices show this name in Play on." }
+            Button { Task { await save() } } label: {
+                ZStack {
+                    if busy { ProgressView().tint(Theme.onCoral) } else { Text("Save") }
+                }
+                .font(.headline).foregroundStyle(Theme.onCoral)
+                .frame(maxWidth: .infinity).frame(height: 50)
+                .background(Capsule().fill(accent.coral))
+            }
+            .buttonStyle(PressStyle())
+            .disabled(busy)
+        }
+        .navigationTitle("Rename this \(UIDevice.current.model)")
+        .plainBack("Sessions")
+        .onAppear { focused = true }
+    }
+
+    private func save() async {
+        guard let api = app.api, !busy else { return }
+        busy = true
+        defer { busy = false }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            _ = try await api.run {
+                try await $0.renameDevice(path: .init(id: device.id), body: .json(.init(name: trimmed.isEmpty ? nil : trimmed))).ok
+            }
+            await saved()
+            dismiss()
+        } catch {
+            console("rename device: \(error)")
+            self.error = "Couldn’t rename this \(UIDevice.current.model). Try again."
         }
     }
 }

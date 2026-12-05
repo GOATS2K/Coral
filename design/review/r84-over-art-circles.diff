@@ -1,0 +1,39 @@
+diff --git a/design/approved-boards.txt b/design/approved-boards.txt
+index a11fc55..6b8faaa 100644
+--- a/design/approved-boards.txt
++++ b/design/approved-boards.txt
+@@ -444,3 +444,4 @@ R83AlbumsNoneDownloadedLight
+ # R84 rulings, delegated (relayed by the iOS design agent): Play on lists online devices only, quoting the user "The "Play on" screen should not display offline clients." (canvas 1796424062-259c); the alone line (canvas 1796424373-95b2, design 84f121f); then canvas 1796426001-c77f (design eaa4825): device pill fill rgba(10,12,16,.82) in every state for contrast over bright covers, Play here and Save pills in the cover accent, rename failure "Couldn’t rename this iPhone. Try again." in the footnote.
+ R84PlayOnMenuAlone
+ R84PlayOnMenuAloneLight
++# Over-art circles, delegated (relayed by the iOS design agent): canvas 1796426823-e416 (design df82ba1): the round buttons on cover art (OverArtIcon: Now playing close, Play on, more; and, confirmed in a follow-up relay, the album, queue and playlist hero circles) use rgba(10,12,16,.55) in both modes and every state, replacing R13/R35's .28 (1.77:1 over white). Device pill stays .82. Rule note final38 on the Final page (canvas 1796427185-e6de) supersedes the .28 drawn on earlier boards (R13, R17, R35 and others).
+diff --git a/src/coral-ios/Coral/UI/NowPlayingView.swift b/src/coral-ios/Coral/UI/NowPlayingView.swift
+index 0200ac7..c3bf1aa 100644
+--- a/src/coral-ios/Coral/UI/NowPlayingView.swift
++++ b/src/coral-ios/Coral/UI/NowPlayingView.swift
+@@ -404,14 +404,14 @@ struct NowPlayingView: View {
+ 
+ }
+ 
+-/// The 44pt control in a dark frosted circle, readable over any cover (R8 `.tb`).
++/// The 44pt control in a dark frosted circle, readable over any cover (R8 `.tb`; .55 fill for 3:1 over white, df82ba1).
+ struct OverArtIcon: View {
+     let symbol: String
+     var body: some View {
+         Image(systemName: symbol).font(.system(size: 19, weight: .medium))
+             .foregroundStyle(Theme.onArt)
+             .frame(width: 44, height: 44)
+-            .background(Circle().fill(.ultraThinMaterial).overlay(Circle().fill(Color(red: 10 / 255, green: 12 / 255, blue: 16 / 255).opacity(0.28))))
++            .background(Circle().fill(.ultraThinMaterial).overlay(Circle().fill(Color(red: 10 / 255, green: 12 / 255, blue: 16 / 255).opacity(0.55))))
+             .environment(\.colorScheme, .dark)
+     }
+ }
+@@ -1004,7 +1004,7 @@ struct PlayOnButton: View {
+                 } else {
+                     DevicesGlyph().frame(width: 22, height: 22).foregroundStyle(Theme.onArt)
+                         .frame(width: 44, height: 44)
+-                        .background(Circle().fill(.ultraThinMaterial).overlay(Circle().fill(dark.opacity(expanded ? 0.55 : 0.28))))
++                        .background(Circle().fill(.ultraThinMaterial).overlay(Circle().fill(dark.opacity(0.55))))
+                 }
+             }
+             .environment(\.colorScheme, .dark)

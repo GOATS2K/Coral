@@ -7,8 +7,17 @@ read -r runtime device < <(xcrun simctl list -j runtimes devicetypes | python3 -
 import json, sys
 d = json.load(sys.stdin)
 rt = max((r for r in d["runtimes"] if r["platform"] == "iOS" and r["isAvailable"]), key=lambda r: [int(x) for x in r["version"].split(".")])
-ids = [t for t in rt.get("supportedDeviceTypes", d["devicetypes"]) if t["name"].startswith("iPhone") and t["name"].endswith(" Pro")]
-print(rt["identifier"], ids[-1]["identifier"])')
+types = rt.get("supportedDeviceTypes") or d["devicetypes"]
+import re
+gen = lambda t: [int(n) for n in re.findall(r"\d+", t["name"])] or [0]
+# Newest last: the list is not in model order (iPhone 11 Pro can come after iPhone 17 Pro).
+phones = sorted((t for t in types if t["name"].startswith("iPhone")), key=gen)
+# An iPhone Pro if the runtime has one, else the newest iPhone it has.
+ids = [t for t in phones if t["name"].endswith(" Pro")] or phones
+if not ids:
+    sys.exit("no iPhone device type for %s; it has: %s" % (rt["identifier"], ", ".join(t["name"] for t in types)))
+print(rt["identifier"], ids[-1]["identifier"])
+print("simulator: %s on %s" % (ids[-1]["name"], rt["name"]), file=sys.stderr)')
 udid=$(xcrun simctl create "$name" "$device" "$runtime")
 xcrun simctl boot "$udid"
 xcrun simctl bootstatus "$udid" > /dev/null

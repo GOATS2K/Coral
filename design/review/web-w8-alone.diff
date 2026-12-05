@@ -1,0 +1,13 @@
+diff --git a/design/web/README.md b/design/web/README.md
+index dc33d41..aa6dbc8 100644
+--- a/design/web/README.md
++++ b/design/web/README.md
+@@ -272,7 +272,7 @@ The user: "You may re-introduce the concept of remote control again." The contra
+   - **Order:** see "Device order in the menu" below. Web and desktop have no platform output picker, so nothing follows.
+   - **Active device:** accent text with a ✓. If it supports volume, a 32px volume slider sits under its row; it's the active device's volume (SetVolume). The iPhone has none.
+   - **Offline devices:** not listed (the user, via iOS R84 commit 6c9bac3: "The "Play on" screen should not display offline clients."). There are no greyed or "Offline" rows. A device that goes offline drops out of the open menu.
+-  - **No other devices at all:** a 13px secondary line under "This browser" reads "Open Coral on another device to play there." It shows whenever no other device is online.
++  - **No other devices online:** after "This browser" / "This computer" (checked, with its volume row) comes the W4 menu separator hairline, then "Open Coral on another device to play there." It is 13/18 secondary text, not interactive, inset to line up with the device names, with 8px above and 10px below. This matches iOS R84PlayOnMenuAlone (84f121f) at desktop scale.
+   - **Connecting:** clicking a row transfers playback (`Transfer(id, play: isPlaying)`). A ring replaces the ✓ position on the target row for up to 10 s.
+ - **While another device plays:**
+   - The player bar's second line (the artist line) shows the device glyph and name in accent, 13/600, instead of the artist.

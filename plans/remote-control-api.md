@@ -156,7 +156,11 @@ Group playback (several devices at once), guests or other users' devices, and ca
   `PlaybackSessions` (Coral.Services/RemoteControl) one call at a time from a Channel and sends each call's
   messages before the next. State is in memory: a server restart forgets the queue (players re-report).
 - Server -> client method names: `PlaybackHubMethods`. Refusals are hub errors whose message ends in a code:
-  `NoActivePlayer`, `DeviceOffline`, `CannotPlay`, `NothingToPlay`, `NotRegistered`.
+  `NoActivePlayer`, `DeviceOffline`, `CannotPlay`, `NotRegistered`.
+- Transfer with an empty queue (2026-12-05, for desktop W9): allowed. The target gets TakeOver with an empty queue and
+  play false, and becomes the active player, idle, on its first ReportState. Commands sent while nothing is active
+  but a transfer is pending go to the transfer target (after its TakeOver), so "Play on" from a device that can't
+  play is: Transfer(target, false), then PlayTracks, with no wait in between.
 - Commands that carry trackIds reach the player with `tracks` (SimpleTrackDto[], trackIds order, unknown ids left out).
 - Devices: signed-in sessions only, most recently active first, with `lastActiveAt` (the device's last use of the
   server). `Tablet` isn't produced yet: sign-in doesn't say whether an iOS device is a phone or a tablet.

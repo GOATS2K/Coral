@@ -7,7 +7,7 @@ import {
   autoplayAtom, contextAtom, currentAtom, durationAtom, indexAtom, interludeAtom, pausedAtom, positionAtom, queueAtom,
   repeatAtom, shuffleAtom, volumeAtom, type QueueItem,
 } from '../state/atoms'
-import { devicesAtom, meAtom, playingOnAtom, remoteAtom, setCommandSender, transferringAtom, wentOfflineAtom } from '../state/remote'
+import { devicesAtom, meAtom, playingOnAtom, remoteAtom, setCommandSender, transferFailedAtom, transferringAtom, wentOfflineAtom } from '../state/remote'
 import { contextDto, fromContextDto } from './context'
 import { dismissWentOffline, failureToast, problemToast, wentOfflineBanner } from './toasts'
 import type {
@@ -73,7 +73,13 @@ engine.setClaimListener(() => {
 })
 
 engine.setPlayRejectedListener(() => {
-  if (!pendingTakeOver) return
+  if (!pendingTakeOver) {
+    // A remote's Play or PlayTracks blocked by the autoplay policy: stay idle, and tell the sender
+    // (the contract's one problem when nothing in a request can play), so it can ask for a click here.
+    const me = store.get(meAtom)
+    if (engine.isLocalPlayer() && me) void invoke('ReportProblem', { deviceId: me, trackId: null, reason: 'NeedsUserGesture', message: null })
+    return
+  }
   pendingTakeOver = false
   log('take over refused: no click on this page yet')
   engine.release()
@@ -189,7 +195,7 @@ export function transfer(deviceId: string) {
     store.set(transferringAtom, null)
     const device = store.get(devicesAtom).find((d) => d.id === deviceId)
     const code = e instanceof Error ? e.message : ''
-    failureToast(device, code.includes('DeviceOffline') ? 'DeviceOffline' : 'Timeout')
+    failureToast(device, code.includes('DeviceOffline') ? 'DeviceOffline' : 'Timeout', stayedOn(deviceId))
   })
 }
 
@@ -202,6 +208,9 @@ export function playHere() {
 
 function setDevices(d: PlaybackDevice[]) {
   store.set(devicesAtom, d)
+  // The device that went offline is back: its banner goes (README acaf816).
+  const off = store.get(wentOfflineAtom)
+  if (off && d.some((x) => x.id === off.id && x.isOnline)) { setWentOffline(null); mirror() }
   updatePlayingOn()
 }
 
@@ -236,7 +245,17 @@ function setWentOffline(d: PlaybackDevice | null) {
 
 function onTransferFailed(f: TransferFailed) {
   if (store.get(transferringAtom) === f.deviceId) store.set(transferringAtom, null)
-  failureToast(store.get(devicesAtom).find((d) => d.id === f.deviceId), f.reason)
+  store.set(transferFailedAtom, (n) => n + 1)
+  failureToast(store.get(devicesAtom).find((d) => d.id === f.deviceId), f.reason, stayedOn(f.deviceId))
+}
+
+/** After a failed transfer: the third device still playing, null when the music stayed on this browser, or 'nothing' when nothing is loaded anywhere. */
+function stayedOn(target: string) {
+  const active = state?.activeDeviceId
+  if (active === store.get(meAtom)) return null
+  // No player anywhere: the music "stayed" here only if this tab has its own queue loaded (paused), not a mirror.
+  if (!active || active === target) return engine.isLocalPlayer() && store.get(queueAtom).length ? null : 'nothing'
+  return store.get(devicesAtom).find((d) => d.id === active) ?? null
 }
 
 function onProblem(p: PlaybackProblem) {
@@ -323,6 +342,8 @@ function takeOver(t: TakeOver) {
   const elapsed = s.isPlaying ? Date.now() + clockOffset - Date.parse(s.updatedAt) : 0
   engine.takeOver(items, items.findIndex((i) => i.key === s.currentItemId), s.interlude ? toItem(s.interlude) : null,
     (s.positionMs + Math.max(0, elapsed)) / 1000, t.play, s.unshuffledOrder)
+  // Picked up paused, or with nothing queued (1779eef): active and idle, reported now; no audio will start.
+  if (!t.play) reportSoon()
 }
 
 const toReport = (i: QueueItem): QueueItemReport => ({ itemId: i.key, trackId: i.track.id, auto: !!i.auto, playlistId: i.playlistId ?? null })

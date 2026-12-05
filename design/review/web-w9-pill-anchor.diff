@@ -1,0 +1,13 @@
+diff --git a/design/web/README.md b/design/web/README.md
+index 72242bd..786509c 100644
+--- a/design/web/README.md
++++ b/design/web/README.md
+@@ -304,6 +304,8 @@ This happens when the desktop app's audio engine (libmpv) doesn't load: the DLL
+   - "This computer can’t play audio" / "Coral’s audio engine didn’t load. Reinstall Coral to fix it."
+   - When another device is online, it has a 32px "Play on…" pill that opens the Play on menu. With no other device online, there's no pill.
+   - It shows again on each attempt and disappears like the other W8 banners.
++- **Where "Play on…" opens:** from the banner itself. The W8 device menu (280px) anchors to the pill, right-aligned with it, with its bottom 8px above the banner. The banner stays while the menu is open. This works whether or not the player bar is showing; the player bar stays hidden until something plays.
++- **Picking a device there** plays what the user just tried to play (the album, playlist or tracks, from the track they picked) on that device. The menu and banner then close, and the player bar appears in remote mode.
+ - **While another device plays,** the controls drive that device as usual (W8 remote mode), so nothing changes there.
+ - **Play on menu:** "This computer" stays first but is disabled at .4 with "Can’t play" trailing, so the user can see why it isn't picked. The other online devices work as usual. Picking one plays there (`Transfer` with `play: true`).
+ - **No sticky banner and no Settings line.** It only shows when the user tries to play here.

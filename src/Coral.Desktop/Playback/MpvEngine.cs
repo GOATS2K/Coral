@@ -15,6 +15,10 @@ public sealed unsafe class MpvEngine : IAudioEngine
     private readonly Channel<EngineEvent> _events = Channel.CreateUnbounded<EngineEvent>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
     private readonly Thread _thread;
     private volatile bool _disposed;
+    /// <summary>The entry the last Replace loaded (mpv's playlist entry ids only grow).</summary>
+    private long _replacedId;
+
+    public bool IsReplaced(long entry) => entry > 0 && entry < Interlocked.Read(ref _replacedId);
 
     public ChannelReader<EngineEvent> Events => _events.Reader;
 
@@ -42,12 +46,16 @@ public sealed unsafe class MpvEngine : IAudioEngine
         // No user config and no scripts: an audio engine needs none of mpv's Lua/JS extras, and loading LuaJIT
         // inside the .NET process can crash mpv_initialize (seen in the test host).
         Option("config", "no");
-        Option("load-scripts", "no");
-        Option("ytdl", "no");
-        Option("osc", "no");
+        // These exist only in mpv builds with Lua/JS scripting (Homebrew's); Coral's own audio-only build has none.
+        ScriptingOption("load-scripts", "no");
+        ScriptingOption("ytdl", "no");
+        ScriptingOption("osc", "no");
         Option("input-terminal", "no");
         foreach (var builtin in new[] { "auto-profiles", "console", "stats-overlay", "select", "commands", "positioning" })
-            Option($"load-{builtin}", "no");
+            ScriptingOption($"load-{builtin}", "no");
+        // Linux: Coral's own libmpv does TLS with a bundled mbedTLS that doesn't read the system store, and tls-verify
+        // defaults to yes, so without a CA file every https stream is refused. Windows and macOS use the OS store.
+        if (OperatingSystem.IsLinux() && CaFile() is { } ca) Option("tls-ca-file", ca);
         if (Environment.GetEnvironmentVariable("CORAL_MPV_AO") is { Length: > 0 } ao) Option("ao", ao);
         Check(LibMpv.RequestLogMessages(_ctx, Environment.GetEnvironmentVariable("CORAL_MPV_LOG") ?? "warn"), "log");
         Check(LibMpv.Initialize(_ctx), "initialize");
@@ -63,7 +71,25 @@ public sealed unsafe class MpvEngine : IAudioEngine
         _thread.Start();
     }
 
+    /// <summary>The distribution's CA bundle: Debian/Ubuntu/Arch/Gentoo, Fedora/RHEL, openSUSE, Alpine and others.</summary>
+    internal static string? CaFile() => new[]
+    {
+        "/etc/ssl/certs/ca-certificates.crt",
+        "/etc/pki/tls/certs/ca-bundle.crt",
+        "/etc/ssl/ca-bundle.pem",
+        "/etc/ssl/cert.pem",
+    }.FirstOrDefault(File.Exists);
+
     private void Option(string name, string value) => Check(LibMpv.SetOptionString(_ctx, name, value), $"option {name}");
+
+    /// <summary>MPV_ERROR_OPTION_NOT_FOUND: the build doesn't have the feature, so there's nothing to turn off.</summary>
+    private const int OptionNotFound = -5;
+
+    private void ScriptingOption(string name, string value)
+    {
+        var status = LibMpv.SetOptionString(_ctx, name, value);
+        if (status != OptionNotFound) Check(status, $"option {name}");
+    }
 
     private static void Check(int status, string what)
     {
@@ -76,7 +102,13 @@ public sealed unsafe class MpvEngine : IAudioEngine
         Check(LibMpv.Command(_ctx, args), $"command {args[0]}");
     }
 
-    public void Replace(Uri url) => Command("loadfile", url.AbsoluteUri, "replace");
+    public void Replace(Uri url)
+    {
+        Command("loadfile", url.AbsoluteUri, "replace");
+        if (_disposed) return;
+        long id = 0;
+        if (LibMpv.GetProperty(_ctx, "playlist/0/id", LibMpv.FormatInt64, &id) >= 0) Interlocked.Exchange(ref _replacedId, id);
+    }
     public void Append(Uri url) => Command("loadfile", url.AbsoluteUri, "append");
     public void ClearUpcoming() => Command("playlist-clear");
     public void RemoveEntry(int index) => Command("playlist-remove", index.ToString(CultureInfo.InvariantCulture));
@@ -119,7 +151,7 @@ public sealed unsafe class MpvEngine : IAudioEngine
                     break;
                 case LibMpv.IdEndFile:
                     var end = (LibMpv.EventEndFile*)ev->Data;
-                    w.TryWrite(new EngineEvent.EndFile(end->Reason == LibMpv.EndFileReasonError ? LibMpv.Error(end->Error) : null));
+                    w.TryWrite(new EngineEvent.EndFile(end->Reason == LibMpv.EndFileReasonError ? LibMpv.Error(end->Error) : null, end->PlaylistEntryId));
                     break;
                 case LibMpv.EventPropertyChange:
                     var p = (LibMpv.EventProperty*)ev->Data;

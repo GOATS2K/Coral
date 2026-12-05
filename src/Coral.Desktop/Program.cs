@@ -1,12 +1,25 @@
 using Avalonia;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop;
 
 internal static class Program
 {
     [STAThread]
-    public static void Main(string[] args) =>
+    public static void Main(string[] args)
+    {
+        // All of the app's diagnostics (stderr) also go to a file: on Windows there's no console to see them in.
+        using var log = LogFile.Open();
+        Console.SetError(log.Writer);
+        Console.Error.WriteLine($"[Coral] Coral Desktop starting ({Environment.OSVersion}, {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture})");
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            Console.Error.WriteLine($"[Coral] unhandled: {e.ExceptionObject}");
+            log.Flush(TimeSpan.FromSeconds(2)); // the process is about to end
+        };
+        TaskScheduler.UnobservedTaskException += (_, e) => Console.Error.WriteLine($"[Coral] unobserved task: {e.Exception}");
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
 
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<App>()

@@ -230,7 +230,14 @@ i.split .yr { flex: none; white-space: pre; }
   background: var(--glass); backdrop-filter: var(--glass-filter); -webkit-backdrop-filter: var(--glass-filter); box-shadow: inset 0 1px 0 var(--hairline); }
 .player .now { display: flex; align-items: center; gap: 12px; width: 300px; min-width: 0; }
 .player .now img { width: 56px; height: 56px; border-radius: 6px; object-fit: cover; outline: .5px solid var(--edge); outline-offset: -.5px; flex: none; }
-.player .now b { display: block; font-size: 15px; line-height: 20px; font-weight: 600; }
+.player .now b, .player .now .title { display: block; font-size: 15px; line-height: 20px; font-weight: 600; }
+.player .now .art { display: block; flex: none; border-radius: 6px; }
+.player .now .art > * { transition: filter .15s; }
+.player .now .art:hover > * { filter: brightness(.85); }
+.player .now .art > div { width: 56px; height: 56px; border-radius: 6px; }
+.tip { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 20; padding: 6px 10px; border-radius: 8px; font-size: 13px; line-height: 18px;
+  white-space: nowrap; pointer-events: none; color: var(--text); background: var(--menu-bg); box-shadow: var(--menu-shadow);
+  backdrop-filter: blur(30px) saturate(1.6); -webkit-backdrop-filter: blur(30px) saturate(1.6); }
 .player .now a.artist { display: block; font-size: 13px; line-height: 18px; color: var(--secondary); }
 .player .centre { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 520px; flex: 0 1 520px; min-width: 0; }
 .player .controls { display: flex; align-items: center; gap: 20px; }
@@ -387,6 +394,9 @@ i.split .yr { flex: none; white-space: pre; }
 .ctx-menu > button[aria-disabled='true']:focus { background: none; }
 .ctx-menu .icon { color: var(--secondary); display: flex; flex: none; }
 .ctx-menu .label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctx-menu .label.fit { flex: none; max-width: 100%; }
+.ctx-menu .detail { margin-left: auto; padding-left: 12px; min-width: 0; font-size: 13px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctx-menu .hdr { padding: 6px 10px 2px; font-size: 13px; line-height: 18px; color: var(--secondary); }
 .ctx-menu .chev { color: var(--secondary); display: flex; margin-left: auto; }
 .ctx-menu .destructive, .ctx-menu .destructive .icon { color: var(--error); }
 .ctx-menu .sep { height: 1px; background: var(--hairline); margin: 5px 10px; }

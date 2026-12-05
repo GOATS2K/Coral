@@ -66,7 +66,7 @@ export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
                 <TrackRow key={q.key} track={q.track} playing={false} subtitle={trackArtists(q.track)} onPlay={() => engine.playIndex(index + 1 + i)} menu={() => queueMenu(q)} />
               ))}
             </div>
-            <div className="h2" style={{ alignItems: 'center', marginTop: 16 }}>
+            <div className="h2" id="more-like-this" style={{ alignItems: 'center', marginTop: 16 }}>
               <h2>More like this</h2>
               <button className="ib autoplay" aria-label="Autoplay" aria-pressed={autoplay} onClick={() => engine.setAutoplay(!autoplay)}><I.Autoplay size={18} /></button>
             </div>

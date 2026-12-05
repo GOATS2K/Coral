@@ -1,6 +1,6 @@
 name: libmpv
 
-# Builds Coral's audio-only libmpv (src/libmpv-build) for Windows and Linux, and plays the test media through the
+# Builds Coral's audio-only libmpv (src/libmpv-build) for Windows, Linux and macOS, and plays the test media through the
 # Windows DLL on Windows.
 on:
   push:
@@ -62,6 +62,25 @@ jobs:
         run: docker build -f src/libmpv-build/Dockerfile.linux -t coral-libmpv-linux src/libmpv-build
       - name: Build libmpv.so.2 (${{ matrix.rid }})
         run: docker run --rm -v "$PWD/src/libmpv-build:/build" coral-libmpv-linux bash /build/build.sh ${{ matrix.rid }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-${{ matrix.rid }}
+          path: src/libmpv-build/output/${{ matrix.rid }}
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [osx-arm64, osx-x64]
+    # Apple Silicon: osx-arm64 builds natively, osx-x64 with clang -arch x86_64. Homebrew only provides the tools;
+    # nothing links its libraries.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the build tools
+        run: brew install meson ninja pkgconf nasm
+      - name: Build libmpv.2.dylib (${{ matrix.rid }})
+        run: src/libmpv-build/build.sh ${{ matrix.rid }}
       - uses: actions/upload-artifact@v4
         with:
           name: libmpv-${{ matrix.rid }}

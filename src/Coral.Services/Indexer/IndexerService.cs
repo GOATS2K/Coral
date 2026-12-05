@@ -408,9 +408,12 @@ public class IndexerService : IIndexerService
         // Update existing audio file through EF Core (scalar properties only)
         var audioFile = existingTrack.AudioFile!;
         var currentFileInfo = new FileInfo(atlTrack.Path);
+        // When ATL can't tell, a file of the same size (re-read for a regroup, which resets UpdatedAt) keeps the codec
+        // ffprobe found. One of another size may hold other audio: null, probed again on its next delivery or at startup.
+        var sameSize = audioFile.FileSizeInBytes == currentFileInfo.Length;
+        audioFile.Codec = AtlCodec.From(atlTrack) ?? (sameSize ? audioFile.Codec : null);
         audioFile.UpdatedAt = currentFileInfo.LastWriteTimeUtc;
         audioFile.FileSizeInBytes = currentFileInfo.Length;
-        audioFile.Codec = AtlCodec.From(atlTrack); // null when ATL can't tell: probed on next delivery
 
         // Update existing track scalar properties
         existingTrack.Title = TextSanitizer.SanitizeForUtf8(!string.IsNullOrEmpty(atlTrack.Title)

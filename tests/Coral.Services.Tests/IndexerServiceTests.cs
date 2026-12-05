@@ -299,6 +299,62 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task ScanLibrary_Mp3GetsItsCodec_AndARescanKeepsKnownCodecsOfUnchangedFiles()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var album = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "Codec Album"));
+        var source = Directory.GetFiles(TestDataRepository.MarsWhoDiscoveredMe.LibraryPath, "*.flac").Order().First();
+        async Task Make(string name, string seconds, params string[] args) => await CliWrap.Cli.Wrap("ffmpeg")
+            .WithArguments(["-hide_banner", "-loglevel", "error", "-i", source, "-map", "0:a:0", "-map_metadata", "-1",
+                "-t", seconds, "-metadata", "album=Codec Album", "-metadata", "artist=Codec Artist", .. args, "-y",
+                Path.Combine(album.FullName, name)])
+            .ExecuteAsync();
+        await Make("01 mp3.mp3", "3", "-c:a", "libmp3lame", "-b:a", "128k");
+        await Make("02 wav.wav", "3", "-c:a", "pcm_s24le");   // WAVE_FORMAT_EXTENSIBLE: ATL can't tell, ffprobe can
+
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            LastScan = DateTime.UtcNow,
+            AudioFiles = new List<AudioFile>()
+        };
+        var context = services.TestDatabase.Context;
+        context.MusicLibraries.Add(library);
+        await context.SaveChangesAsync();
+        await ScanLibrary(services, library);
+
+        AudioFile FileNamed(string end) => context.AudioFiles.AsNoTracking()
+            .Single(af => af.Library.Id == library.Id && af.FilePath.EndsWith(end));
+        Assert.Equal("mp3", FileNamed(".mp3").Codec);
+        Assert.Null(FileNamed(".wav").Codec);
+        // As if ffprobe had answered on the WAV's first delivery
+        var wavId = FileNamed(".wav").Id;
+        await context.AudioFiles.Where(af => af.Id == wavId).ExecuteUpdateAsync(s => s.SetProperty(af => af.Codec, "pcm"));
+
+        // A tag edit re-indexes the MP3; the WAV is re-read unchanged, as a regroup does
+        var mp3 = new ATL.Track(FileNamed(".mp3").FilePath) { Title = "Retagged" };
+        await mp3.SaveAsync();
+        await context.AudioFiles.Where(af => af.Id == wavId)
+            .ExecuteUpdateAsync(s => s.SetProperty(af => af.UpdatedAt, DateTime.MinValue));
+        context.ChangeTracker.Clear();
+        await ScanLibrary(services, library);
+
+        Assert.Equal("mp3", FileNamed(".mp3").Codec);
+        var mp3Id = FileNamed(".mp3").Id;
+        Assert.Equal("Retagged", context.Tracks.AsNoTracking().Single(t => t.AudioFileId == mp3Id).Title);
+        Assert.Equal("pcm", FileNamed(".wav").Codec);
+
+        // The WAV replaced by other audio (another size): its codec is probed again
+        await Make("02 wav.wav", "3", "-c:a", "pcm_s24le", "-ar", "22050");
+        File.SetLastWriteTimeUtc(FileNamed(".wav").FilePath, DateTime.UtcNow.AddMinutes(1));
+        context.ChangeTracker.Clear();
+        await ScanLibrary(services, library);
+
+        Assert.Null(FileNamed(".wav").Codec);
+    }
+
+    [Fact]
     public async Task AudioFormatBackfill_FillsCodecAndFormat_ForFilesIndexedWithoutThem()
     {
         var services = CreateServices();

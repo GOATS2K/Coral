@@ -470,3 +470,44 @@ The user (relayed by the Overseer): "Web / Desktop doesn't have a default placeh
 - **Playlist mosaics:** each missing quarter is the tile with square corners, and the note follows the 28 px rule. A playlist with no covers at all is a single no-cover tile.
 - **Wash:** a release without a cover uses the coral default hue, the same as when nothing is playing.
 - **Desktop system surfaces** (Windows SMTC thumbnail, macOS Now Playing artwork): the flat iOS image, a #2A3039 → #1A1F26 vertical gradient with the note at 36% of the width in #9AA3AE.
+
+## Round W15: album card hover, play and ··· (2026-12-05, web and desktop; user: "1. Approved."; boards `WebAlbumCardHoverDominant`, `WebAlbumCardMoreDominant`, `AvaAlbumCardMoreDominant`, `WebAlbumCardDominantSheet`)
+
+The user asked: "On web/desktop, show a play button + menu like the old React Native codebase used to when hovering over an album card." The first draft (a white button) was rejected ("The background is too bright and the play glyph is not centered"). Muted corals were tried, then: "Take the dominant color from the artwork instead." The final design was approved.
+
+Mouse layouts only (touch has no hover; cards there are unchanged). Applies to album cards and playlist cards.
+- **Hover** over the artwork: a black overlay at 30% on the artwork (radius as the art). Keyboard focus on the card shows the same state.
+- **Play** is a 48 px circle in the middle. Clicking it plays the release from the start without opening it. If that release is playing, it shows pause and stays visible without hover.
+  - **Colour:** the cover's dominant colour. Bin the cover's pixels (ignore L < 8% and L > 95%) into 18 hue bins plus grey (chroma < .08) and take the bin with the most area, counting half of each neighbour bin. Use grey only when coloured pixels are under 12% of the cover. Average the hue of that bin. Then cap saturation at 40% and clamp lightness to 32–72%. Playlist cards use their mosaic image. Reference: `dom.py` in the design scratchpad, copied below.
+  - **Triangle:** 22 px, dark #10141A or white, whichever has more contrast on the circle (the lowest across the test library is 4.6:1). The glyph's bounding box is centred in the circle: the path is nudged left (translate(-0.9 0) in a 24 box), since the play path's box sits right of centre.
+  - **Edge:** inset 0 0 0 .5px rgba(255,255,255,.14) and shadow 0 4px 14px rgba(0,0,0,.3).
+- **···** is a 32 px round button 8 px from the top-right corner, rgba(10,12,16,.55), white glyph; .75 while its menu is open. It opens the album menu below it, right-aligned: Play next, Add to queue, Add to playlist ›, Add to favourites, separator, Go to Artist (W4 menu, 248 px wide). Right-click on the card opens the same menu at the pointer.
+- Clicking anywhere else on the card opens the release, as today.
+
+```python
+# dominant colour (reference)
+for each pixel (48x48 thumbnail): h, l, s = HLS
+  skip if l < .08 or l > .95
+  key = "grey" if s * (1 - abs(2l - 1)) < .08 else int(h * 18) % 18
+pick the hue bin with max count + .5 * each neighbour, unless coloured pixels < 12% of counted pixels -> grey
+hue = circular mean of that bin; s = min(mean s, .40); l = clamp(mean l, .32, .72); grey: s = 0
+glyph = #10141A or #FFFFFF, whichever contrast is higher
+```
+
+## Refactoring UI rules (2026-12-05, web and desktop; audit `design/review/web-refactoring-ui-audit.md`; user approved by screen)
+
+The user read the before/after boards (Home, Up next, Settings, empty Playlists, album menu, delete dialog) and approved them, except where noted. These rules apply everywhere, not only on those screens.
+- **Corner radii:** 4 (small art in rows and the sidebar), 8 (cards, cover art, rows, fields, buttons with text in a rectangle), 12 (menus, panels, toasts, settings groups), 16 (dialogs), full (pills, round buttons). Pills use a full radius instead of half their height. 1–2 px stays only on hairline bars (progress, sliders).
+- **Spacing:** gaps and padding come from 4, 8, 12, 16, 24, 32, 48, 64. Values between two steps go to the larger one (10→12, 14→16, 20→24, 28→32). Fixed sizes (52 px rows, 36 px menu rows, 64 px top bar) are sizes, not spacing, and stay.
+- **Type sizes:** 12, 13, 15, 17, 22, 28, 34, 48 (plus 10 for tablet rail labels), matching iOS. 14 becomes 13 (sidebar playlist names, avatar initials), 20 becomes 22, 37 becomes 34.
+- **Shadows**, four levels; inner hairlines are separate and unchanged:
+  - 1, raised (buttons, art): dark `0 1px 2px rgba(0,0,0,.30), 0 4px 12px rgba(0,0,0,.22)`; light `0 1px 2px rgba(17,24,33,.10), 0 4px 12px rgba(17,24,33,.10)`.
+  - 2, menus and toasts: dark `0 2px 6px rgba(0,0,0,.28), 0 12px 40px rgba(0,0,0,.45)`; light `0 2px 6px rgba(17,24,33,.08), 0 12px 40px rgba(17,24,33,.18)`.
+  - 3, panels over content (tablet widths): dark `0 1px 4px rgba(0,0,0,.20), 0 20px 56px rgba(0,0,0,.50)`; light `0 1px 4px rgba(17,24,33,.06), 0 20px 56px rgba(17,24,33,.22)`.
+  - 4, dialogs: dark `0 24px 72px rgba(0,0,0,.60)`; light `0 24px 72px rgba(17,24,33,.28)`.
+  - Accent glows under coloured buttons are not elevation and stay as they are.
+- **See all** links are text colour, 600, everywhere (Up next's was accent).
+- **Settings groups** in dark keep their fill and lose the 1px border; light keeps the hairline.
+- **Empty Playlists:** with no playlists, the sort button and the top-right New playlist button are hidden. The New playlist row with its explainer is the only call to action.
+- **Not adopted:** the quiet Sign out (the user: "Settings, I prefer the old sign out button", so it keeps its full-width card with error-coloured text) and the 960 px track-list cap (the user: "Keep the tracklisting full width"). The delete dialog already used the error colour and is unchanged.
+- **Pending:** the album page redesign (title block at the top of the artwork, a separator between sections, cover-hue secondary text). It's in review.

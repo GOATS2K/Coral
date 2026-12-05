@@ -30,6 +30,11 @@ public class CoralDbContext : DbContext
     // Playback history
     public DbSet<TrackPlay> TrackPlays { get; set; } = null!;
 
+    // Artist names chosen by an admin (W19): merges, never-split names, suggestions kept apart
+    public DbSet<ArtistNameRule> ArtistNameRules { get; set; } = null!;
+    public DbSet<ArtistNameRuleEntry> ArtistNameRuleEntries { get; set; } = null!;
+    public DbSet<ArtistSuggestionDismissal> ArtistSuggestionDismissals { get; set; } = null!;
+
     public CoralDbContext(DbContextOptions<CoralDbContext> options)
         : base(options)
     {
@@ -48,6 +53,10 @@ public class CoralDbContext : DbContext
     
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<ArtistNameRuleEntry>()
+            .HasOne(e => e.Rule).WithMany(r => r.Entries).HasForeignKey(e => e.RuleId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<ArtistSuggestionDismissal>().HasIndex(d => d.Key).IsUnique();
+
         // Configure CURRENT_TIMESTAMP defaults for all BaseTable entities
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {

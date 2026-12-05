@@ -9,7 +9,7 @@ namespace Coral.Services.Indexer;
 /// </summary>
 public static class AlbumArtworkSource
 {
-    public static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".png"];
+    public static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".png", ".webp"];
 
     // Tried in this order, then any other image by name, so the choice doesn't depend on directory listing order
     private static readonly string[] PreferredNames = ["cover", "folder", "front", "album"];

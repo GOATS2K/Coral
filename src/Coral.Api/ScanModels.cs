@@ -9,7 +9,16 @@ public class ScanJobProgress
     public int TracksAdded { get; set; }
     public int TracksUpdated { get; set; }
     public int TracksDeleted { get; set; }
+    /// <summary>Files in the scan without audio, not indexed (and no longer in ExpectedTracks).</summary>
+    public int TracksSkipped { get; set; }
     public int EmbeddingsCompleted { get; set; }
+    /// <summary>Embeddings this scan queued; it completes when indexing is done and all of them are.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int EmbeddingsQueued { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IndexingDone { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Completing { get; set; }
     public required DateTime StartedAt { get; init; }
     public DateTime? CompletedAt { get; set; }
     public bool IsFailed { get; set; }

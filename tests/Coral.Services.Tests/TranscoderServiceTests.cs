@@ -157,12 +157,13 @@ public class TranscoderServiceTests : IDisposable
         encoder.EnsureEncoderExists().Returns(false);
         var factory = Substitute.For<IEncoderFactory>();
         factory.GetEncoder(OutputFormat.AAC).Returns(encoder);
+        factory.GetPrograms(OutputFormat.AAC).Returns(["qaac", "ffmpeg"]);
         var service = CreateService(factory);
 
         var ex = await Assert.ThrowsAsync<EncoderUnavailableException>(() => service.StartJob(
             new TranscodingJobRequest(TrackFor(_flacSource), "flac", OutputFormat.AAC, TranscodeOutput.File, Bitrate: 256),
             TranscodePriority.Playback));
-        Assert.Contains("qaac isn't installed", ex.Message);
+        Assert.Equal("This server can't encode AAC: neither qaac nor ffmpeg is installed.", ex.Message);
     }
 
     [SkippableFact]

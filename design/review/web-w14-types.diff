@@ -1,0 +1,23 @@
+diff --git a/design/web/README.md b/design/web/README.md
+index 40b2e4f..3c62271 100644
+--- a/design/web/README.md
++++ b/design/web/README.md
+@@ -93,7 +93,7 @@ Canvas `1796386143-c6ce`; roll back to `1796384904-26e0`. Renders: `design/revie
+ - **Tracks:** the h1, then the count line 13px ("7,661 tracks"). A "Find in tracks" field (320px) sits left of Play and Shuffle. Sort is in the top bar. There's no letter index.
+ - **Artists:** a 4-column grid of 64px cells: 48px person tile, name 17/400, "N albums". Sort is in the top bar.
+ - **Albums:** the 6-column card grid, row gap 28. The top bar has sort plus the grid/list switch; the list view uses the iOS R32AlbumsList rows.
+-- **Discography:** reached from See discography. The h1, then **filter pills** All / Albums / EPs / Singles / Featured in (W14 below), then sections with 22/700 headers and cards subtitled "Album · 2019". The wash is the newest release's hue. The top bar has sort plus the grid/list switch.
++- **Discography:** reached from See discography. The h1, then **filter pills** All / Albums / EPs / Singles / Featured in / Remixer in / Appears in (W14 below), then sections with 22/700 headers and cards subtitled "Album · 2019". The wash is the newest release's hue. The top bar has sort plus the grid/list switch.
+ 
+ ### Rulings after W3 (2026-12-04, delegated)
+ 
+@@ -427,6 +427,9 @@ The user, about iOS (relayed by the Overseer): "The discography section of the a
+ - **All**, the default, lists every type under its 22/700 heading, in that order.
+ - **One type** shows only that type's cards, without a heading. Selecting the active pill again does nothing; All goes back.
+ - Sort and the grid/list switch apply to what's shown. The filter resets to All each time the page opens. Back/forward restores it within the session.
++- **Types and order (matches iOS R87, approved: "Yes. This is needed."):** Albums, EPs, Singles, Featured in, Remixer in, Appears in. A type with no releases gets no pill and no section. There's no separate Compilations type: compilations the artist is on go under Appears in.
++- **Card subtitles:** the artist's own releases read "Album · 2019" (or EP, Single). Releases by other artists (Featured in, Remixer in) read "<main artist> · year", e.g. "Charli Brix · 2023". Compilations read "Compilation · year".
++- **Platform difference, intended:** web and desktop keep the All pill. iOS collapses the chip row to ✕ plus the chosen chip, where ✕ means All. The behaviour is the same.
+ - **Fewer than 2 types:** no pill row, because All and the single type would show the same thing.
+ - If iOS settles a detail differently, web and desktop follow it after a new approval.
+ 

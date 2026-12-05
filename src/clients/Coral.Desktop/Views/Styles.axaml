@@ -721,6 +721,61 @@
     <Setter Property="Background" Value="{DynamicResource Pill}" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
+  <!-- W19 Artist names: 64px rows (min; a long detail wraps) with a hairline between them. -->
+  <Style Selector="Border.nameRow">
+    <Setter Property="MinHeight" Value="64" />
+    <Setter Property="Padding" Value="16,10,8,10" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+  <Style Selector="ContentPresenter:nth-last-child(1) > Border.nameRow">
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <!-- W19 dialog choice rows (Keep the name, Merge with… results): 44px (52 for the picker), r8; the chosen one on a tile. -->
+  <Style Selector="Button.choiceRow">
+    <Setter Property="Height" Value="44" />
+    <Setter Property="Padding" Value="12,0" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Button.choiceRow.picker">
+    <Setter Property="Height" Value="52" />
+  </Style>
+  <Style Selector="Button.choiceRow:pointerover">
+    <Setter Property="Background" Value="{DynamicResource RowHover}" />
+  </Style>
+  <Style Selector="Button.choiceRow.selected, Button.choiceRow.selected:pointerover">
+    <Setter Property="Background" Value="{DynamicResource Pill}" />
+  </Style>
+  <Style Selector="c|Radio">
+    <Setter Property="Accent" Value="{DynamicResource Now.AccentFill}" />
+    <Setter Property="Ring" Value="{DynamicResource Secondary}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="c|Check">
+    <Setter Property="Accent" Value="{DynamicResource Now.AccentFill}" />
+    <Setter Property="Tick" Value="{DynamicResource OnAccent}" />
+    <Setter Property="Ring" Value="{DynamicResource Secondary}" />
+  </Style>
+  <Style Selector="Button.checkRow">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <!-- W19 Keep apart: a quiet text button, 13/600 secondary. -->
+  <Style Selector="Button.quietText">
+    <Setter Property="Height" Value="34" />
+    <Setter Property="Padding" Value="12,0" />
+    <Setter Property="CornerRadius" Value="17" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="0,0,8,0" />
+  </Style>
   <!-- A borderless field inside a card row (the folders' add row). -->
   <Style Selector="TextBox.bare">
     <Setter Property="Background" Value="Transparent" />

@@ -165,6 +165,104 @@
             </StackPanel>
           </Border>
         </DataTemplate>
+        <!-- W19 Merge: 440px; "Keep the name" 13/600, 44px r8 radio rows (the chosen one on a tile), the body, Cancel / Merge. -->
+        <DataTemplate DataType="vm:MergeArtistsDialog">
+          <Border Classes="dialog" Width="440" Margin="0,240,0,0" Padding="24">
+            <StackPanel>
+              <TextBlock Classes="h2" Text="{Binding Title}" Margin="0,0,0,16" TextWrapping="Wrap" />
+              <TextBlock Text="Keep the name" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8" />
+              <ItemsControl ItemsSource="{Binding Options}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><StackPanel Spacing="4" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="vm:KeepNameOption">
+                    <Button Classes="plain choiceRow" Classes.selected="{Binding Selected}"
+                            Command="{Binding $parent[ItemsControl].((vm:MergeArtistsDialog)DataContext).ChooseCommand}" CommandParameter="{Binding}">
+                      <DockPanel>
+                        <c:Radio DockPanel.Dock="Left" On="{Binding Selected}" Margin="0,0,12,0" />
+                        <TextBlock DockPanel.Dock="Right" Classes="num t13 dim" Text="{Binding Releases}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        <TextBlock Text="{Binding Name}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      </DockPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="{Binding Body}" FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,16,0,0" />
+              <TextBlock Classes="t13" Foreground="{DynamicResource Error}" Text="{Binding Error}" Margin="0,12,0,0" TextWrapping="Wrap"
+                         IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" Margin="0,24,0,0">
+                <Button Classes="plain dlgButton cancel" Content="Cancel"
+                        Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+                <Button Classes="plain dlgButton primary" Content="Merge" Command="{Binding ConfirmCommand}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+
+        <!-- W19 Make one artist: 480px; "Name" 13/600 over the 44px field; the Also merge box; the body; Cancel / Make one artist. -->
+        <DataTemplate DataType="vm:MakeOneArtistDialog">
+          <Border Classes="dialog" Width="480" Margin="0,240,0,0" Padding="24">
+            <StackPanel>
+              <TextBlock Classes="h2" Text="{Binding Title}" Margin="0,0,0,16" TextWrapping="Wrap" />
+              <TextBlock Text="Name" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8" />
+              <TextBox Classes="field" Text="{Binding Name}" AutomationProperties.Name="Name" />
+              <Button Classes="plain checkRow" Margin="0,16,0,0" IsVisible="{Binding HasOtherSpelling}"
+                      Command="{Binding ToggleAlsoMergeCommand}" AutomationProperties.Name="{Binding AlsoMergeLabel}">
+                <DockPanel>
+                  <c:Check DockPanel.Dock="Left" On="{Binding AlsoMerge}" Margin="0,0,12,0" VerticalAlignment="Top" />
+                  <StackPanel>
+                    <TextBlock Text="{Binding AlsoMergeLabel}" FontSize="15" LineHeight="20" TextWrapping="Wrap" />
+                    <TextBlock Classes="t13 dim" Text="{Binding AlsoMergeDetail}" />
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <TextBlock Text="{Binding Body}" FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,16,0,0" />
+              <TextBlock Classes="t13" Foreground="{DynamicResource Error}" Text="{Binding Error}" Margin="0,12,0,0" TextWrapping="Wrap"
+                         IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" Margin="0,24,0,0">
+                <Button Classes="plain dlgButton cancel" Content="Cancel"
+                        Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+                <Button Classes="plain dlgButton primary" Content="Make one artist" Command="{Binding ConfirmCommand}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+
+        <!-- W19 Merge with…: 440px; the lead, a focused search field, up to 8 52px rows (32px person tile, name, releases), Cancel / Next. -->
+        <DataTemplate DataType="vm:MergePickerDialog">
+          <Border Classes="dialog" Width="440" Margin="0,200,0,0" Padding="24">
+            <StackPanel>
+              <TextBlock Classes="h2" Text="{Binding Title}" Margin="0,0,0,8" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Lead}" FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,0,0,16" />
+              <TextBox Name="MergeSearch" Classes="field" Text="{Binding Query}" Watermark="Search artists" AutomationProperties.Name="Search artists" />
+              <ItemsControl ItemsSource="{Binding Matches}" Margin="0,8,0,0">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><StackPanel Spacing="4" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="vm:PickerArtist">
+                    <Button Classes="plain choiceRow picker" Classes.selected="{Binding Selected}"
+                            Command="{Binding $parent[ItemsControl].((vm:MergePickerDialog)DataContext).ChooseCommand}" CommandParameter="{Binding}">
+                      <DockPanel>
+                        <Border DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="16" Background="{DynamicResource DialogTile}" Margin="0,0,12,0">
+                          <c:Icon Data="{x:Static t:Icons.Person}" Size="14" StrokeWidth="1.5" Foreground="{DynamicResource Secondary}" />
+                        </Border>
+                        <TextBlock DockPanel.Dock="Right" Classes="num t13 dim" Text="{Binding Releases}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        <TextBlock Text="{Binding Name}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      </DockPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" Margin="0,24,0,0">
+                <Button Classes="plain dlgButton cancel" Content="Cancel"
+                        Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+                <Button Classes="plain dlgButton primary" Content="Next" Command="{Binding NextCommand}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
       </ContentControl.DataTemplates>
     </ContentControl>
   </Panel>

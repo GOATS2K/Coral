@@ -1,0 +1,84 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             x:Class="Coral.Desktop.Views.ArtistNamesView"
+             x:DataType="vm:ArtistNamesPageViewModel">
+  <!-- W19 Artist names: the lead line, then Same name, different spelling; Often credited together (+ Add a name…); Done.
+       64px rows: name 15 over a 13 secondary line; Keep apart (quiet) and a small glass pill on the right. -->
+  <StackPanel Classes="settings">
+    <TextBlock Classes="h1" Text="Artist names" Margin="0,0,0,8" />
+    <TextBlock Text="Coral suggests artists that may be one artist. Nothing changes until you choose." FontSize="15"
+               Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,0,0,24" />
+
+    <StackPanel IsVisible="{Binding HasSpellings}">
+      <TextBlock Classes="setHeader" Text="{Binding SpellingsHeader}" Margin="0,0,0,4" AutomationProperties.HeadingLevel="2" />
+      <TextBlock Classes="t13 dim" Text="Merge the spellings that are the same artist." Margin="0,0,0,12" />
+      <Border Classes="setCard">
+        <ItemsControl ItemsSource="{Binding Spellings}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:SpellingRow">
+              <Border Classes="nameRow">
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Classes="plain smallPill" Content="Merge…" Command="{Binding MergeCommand}" />
+                  <Button DockPanel.Dock="Right" Classes="plain quietText" Content="Keep apart" Command="{Binding KeepApartCommand}" />
+                  <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="{Binding Names}" FontSize="15" LineHeight="20" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="t13 dim" Text="{Binding Detail}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+    </StackPanel>
+
+    <StackPanel>
+      <StackPanel IsVisible="{Binding HasTogether}">
+        <TextBlock Classes="setHeader" Text="{Binding TogetherHeader}" Margin="0,0,0,4" AutomationProperties.HeadingLevel="2" />
+        <TextBlock Classes="t13 dim" Text="Make a duo or group one artist. Tags with that name are never split into separate artists again."
+                   TextWrapping="Wrap" Margin="0,0,0,12" />
+        <Border Classes="setCard" Margin="0,0,0,12">
+          <ItemsControl ItemsSource="{Binding Together}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:TogetherRow">
+                <Border Classes="nameRow">
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Classes="plain smallPill" Content="Make one artist…" Command="{Binding MakeOneCommand}" />
+                    <Button DockPanel.Dock="Right" Classes="plain quietText" Content="Keep apart" Command="{Binding KeepApartCommand}" />
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                      <TextBlock Text="{Binding Name}" FontSize="15" LineHeight="20" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="t13 dim" Text="{Binding Detail}" TextWrapping="Wrap" TextTrimming="None" />
+                    </StackPanel>
+                  </DockPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+      </StackPanel>
+      <Button Classes="plain smallPill" Content="Add a name…" HorizontalAlignment="Right" Command="{Binding AddNameCommand}" Margin="0,0,0,32" />
+    </StackPanel>
+
+    <StackPanel IsVisible="{Binding HasDone}">
+      <TextBlock Classes="setHeader" Text="Done" AutomationProperties.HeadingLevel="2" />
+      <Border Classes="setCard">
+        <ItemsControl ItemsSource="{Binding Done}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:DoneRow">
+              <Border Classes="nameRow">
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Classes="plain smallPill" Content="{Binding Action}" Command="{Binding RemoveCommand}" />
+                  <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="{Binding Name}" FontSize="15" LineHeight="20" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="t13 dim" Text="{Binding Detail}" />
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

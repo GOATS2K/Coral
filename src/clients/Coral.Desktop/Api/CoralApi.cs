@@ -75,6 +75,17 @@ public interface ICoralApi
     Task AddMusicFolder(string path, CancellationToken ct = default);
     Task ScanAll(CancellationToken ct = default);
     Task<SoundAnalysisStatusDto> SoundAnalysis(CancellationToken ct = default);
+
+    // W19 Artist names (admin). PROVISIONAL routes until the backend's endpoints land.
+    Task<ArtistNames> ArtistNames(CancellationToken ct = default);
+    /// <summary>Keep apart: the suggestion (either kind) stops being suggested.</summary>
+    Task KeepApart(Guid suggestion, CancellationToken ct = default);
+    /// <summary>Merges <paramref name="others"/> into <paramref name="keep"/>; the rule's id, for Undo and Unmerge.</summary>
+    Task<Guid> MergeArtists(Guid keep, IReadOnlyList<Guid> others, CancellationToken ct = default);
+    /// <summary>Make one artist: tags reading <paramref name="name"/> are never split; the rule's id.</summary>
+    Task<Guid> MakeOneArtist(string name, IReadOnlyList<Guid> alsoMerge, Guid? suggestion, CancellationToken ct = default);
+    /// <summary>Unmerge / Split again / Undo.</summary>
+    Task RemoveArtistNameRule(Guid rule, CancellationToken ct = default);
     /// <summary>Changes the server's config.json: only from the user's own action in Settings.</summary>
     Task SetSoundAnalysisConcurrency(int instances, CancellationToken ct = default);
 
@@ -361,6 +372,21 @@ public sealed class CoralApi : ICoralApi
 
     public Task SetSoundAnalysisConcurrency(int instances, CancellationToken ct = default) =>
         Send(() => Request(HttpMethod.Put, "api/sound-analysis/concurrency", new SetSoundAnalysisConcurrencyRequest { MaxConcurrentInstances = instances }), ct);
+
+    // W19 Artist names. PROVISIONAL: the routes and DTOs are placeholders until the backend sends its endpoints.
+    public Task<ArtistNames> ArtistNames(CancellationToken ct = default) => Get<ArtistNames>("api/artist-names", ct);
+
+    public Task KeepApart(Guid suggestion, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Post, $"api/artist-names/suggestions/{suggestion}/keep-apart"), ct);
+
+    public Task<Guid> MergeArtists(Guid keep, IReadOnlyList<Guid> others, CancellationToken ct = default) =>
+        Call<Guid>(HttpMethod.Post, "api/artist-names/merges", new { keep, others }, ct);
+
+    public Task<Guid> MakeOneArtist(string name, IReadOnlyList<Guid> alsoMerge, Guid? suggestion, CancellationToken ct = default) =>
+        Call<Guid>(HttpMethod.Post, "api/artist-names/never-split", new { name, alsoMerge, suggestion }, ct);
+
+    public Task RemoveArtistNameRule(Guid rule, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Delete, $"api/artist-names/rules/{rule}"), ct);
 
     // MARK: Plumbing
 

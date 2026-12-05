@@ -24,6 +24,9 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
     [ObservableProperty] private string _sessions = "";
     [ObservableProperty] private string _folders = "";
     [ObservableProperty] private string _analysis = "";
+    /// <summary>W19: the number of suggestions; the row hides when there are none and nothing is done (or the server has no merges).</summary>
+    [ObservableProperty] private string _artistNames = "";
+    [ObservableProperty] private bool _hasArtistNames;
 
     public string Initial => Username.Length > 0 ? Username[..1].ToUpperInvariant() : "";
     public string Quality => Shell.Prefs.Bitrate is { } br ? $"{br} kbps" : "Original";
@@ -53,6 +56,17 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
             var analysis = Api.SoundAnalysis();
             Folders = (await folders).Count.ToString("N0");
             Analysis = $"{(await analysis).MaxConcurrentInstances} at once";
+            try
+            {
+                var names = await Api.ArtistNames();
+                ArtistNames = names.Suggestions.ToString("N0");
+                HasArtistNames = names.Suggestions > 0 || names.Done.Count > 0;
+            }
+            catch (CoralApiException e) when (!e.Unreachable)
+            {
+                Console.Error.WriteLine($"[Coral] artist names: {e.Message}");
+                HasArtistNames = false;
+            }
         }
         Sessions = (await devices).Count(d => d.HasActiveSession).ToString("N0");
     }
@@ -69,6 +83,7 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
     [RelayCommand] private void OpenSessions() => Shell.Navigate(new SessionsPageViewModel(Shell));
     [RelayCommand] private void OpenFolders() => Shell.Navigate(new MusicFoldersPageViewModel(Shell));
     [RelayCommand] private void OpenAnalysis() => Shell.Navigate(new SoundAnalysisPageViewModel(Shell));
+    [RelayCommand] private void OpenArtistNames() => Shell.Navigate(new ArtistNamesPageViewModel(Shell));
 
     partial void OnUsernameChanged(string value) => OnPropertyChanged(nameof(Initial));
 }

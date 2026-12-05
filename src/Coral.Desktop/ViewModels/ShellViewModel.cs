@@ -147,7 +147,18 @@ public sealed partial class ShellViewModel : ObservableObject
         _at = -1;
         GoHome();
         _ = LoadSidebar();
+        WarnIfNoAudio();
     }
+
+    /// <summary>W11: when the audio engine didn't load, the dialog over Home, once per launch.</summary>
+    internal void WarnIfNoAudio()
+    {
+        if (Player.CanPlayHere || _warnedNoAudio) return;
+        _warnedNoAudio = true;
+        Modal = new AudioEngineDialog(Player.EngineFailure ?? new AudioEngineFailure(AudioEngineProblem.NotFound, LibMpv.FileName, []),
+            () => FileReveal.Show(LogFile.CurrentPath));
+    }
+    private bool _warnedNoAudio;
 
     /// <summary>W5 Sign out: ends this device's session on the server, then shows the sign-in screen and stays there.</summary>
     [RelayCommand]

@@ -20,6 +20,9 @@ public sealed class LogFile : IDisposable
     private readonly Task _writer;
     private long _pending;
 
+    /// <summary>The file the running app logs to (the default one until <see cref="Open"/> is called).</summary>
+    public static string CurrentPath { get; private set; } = System.IO.Path.Combine(DefaultDirectory, "coral-desktop.log");
+
     public string Path { get; }
     public long MaxBytes { get; }
 
@@ -30,6 +33,7 @@ public sealed class LogFile : IDisposable
     {
         Directory.CreateDirectory(directory);
         Path = System.IO.Path.Combine(directory, "coral-desktop.log");
+        CurrentPath = Path;
         MaxBytes = maxBytes;
         Writer = TextWriter.Synchronized(new Tee(echo, this));
         _writer = Task.Run(Write);

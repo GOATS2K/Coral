@@ -47,6 +47,7 @@
           <SolidColorBrush x:Key="AvatarText" Color="#10141A" />
           <SolidColorBrush x:Key="Error" Color="#FF8A80" />
           <SolidColorBrush x:Key="FieldGroup" Color="#0DFFFFFF" />
+          <SolidColorBrush x:Key="DetailEdge" Color="#14FFFFFF" />
           <SolidColorBrush x:Key="SidebarSolid" Color="#14181D" />
           <SolidColorBrush x:Key="SidebarMac" Color="#A8161A20" />
           <SolidColorBrush x:Key="SidebarWindows" Color="#CC0F1318" />
@@ -96,6 +97,7 @@
           <SolidColorBrush x:Key="AvatarText" Color="#FFFFFF" />
           <SolidColorBrush x:Key="Error" Color="#A3352E" />
           <SolidColorBrush x:Key="FieldGroup" Color="#8CFFFFFF" />
+          <SolidColorBrush x:Key="DetailEdge" Color="#1A111821" />
           <SolidColorBrush x:Key="SidebarSolid" Color="#EAEFF4" />
           <SolidColorBrush x:Key="SidebarMac" Color="#99ECF0F4" />
           <SolidColorBrush x:Key="SidebarWindows" Color="#CCE3E9EF" />

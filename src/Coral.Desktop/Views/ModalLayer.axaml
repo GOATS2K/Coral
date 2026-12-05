@@ -105,6 +105,32 @@
             </StackPanel>
           </Border>
         </DataTemplate>
+        <!-- W11 libmpv (4e7e4b2): the W5 dialog at 440px; a 32px warning glyph in the error colour, the title in the
+             text colour, 15/21 secondary body, a hairline detail box (13/18, first line 600 in the text colour, wrapping
+             anywhere), "Reinstall Coral to fix it.", Show log (glass) and Continue (accent). -->
+        <DataTemplate DataType="vm:AudioEngineDialog">
+          <Border Classes="dialog" Width="440" Margin="0,240,0,0" Padding="24">
+            <StackPanel>
+              <c:Icon Data="{x:Static t:Icons.Warning}" Size="32" Foreground="{DynamicResource Error}" HorizontalAlignment="Left" Margin="0,0,0,12" />
+              <TextBlock Classes="h2" Text="{Binding Title}" Margin="0,0,0,16" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Body}" FontSize="15" LineHeight="21" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" />
+              <Border Margin="0,12,0,0" Padding="12,10" CornerRadius="10" Background="{DynamicResource FieldGroup}"
+                      BorderBrush="{DynamicResource DetailEdge}" BorderThickness="1">
+                <StackPanel>
+                  <TextBlock Text="{Binding DetailHead}" FontSize="13" LineHeight="18" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="{Binding HasDetailHead}" />
+                  <TextBlock Text="{Binding DetailBody}" FontSize="13" LineHeight="18" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap"
+                             IsVisible="{Binding HasDetailBody}" />
+                </StackPanel>
+              </Border>
+              <TextBlock Text="Reinstall Coral to fix it." FontSize="15" LineHeight="21" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,12,0,0" />
+              <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" Margin="0,24,0,0">
+                <Button Classes="plain dlgButton" Content="Show log" Command="{Binding ShowLogCommand}" />
+                <Button Classes="plain dlgButton primary continue" Content="Continue"
+                        Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
         <!-- W7 quality: the W5 dialog at 440px; 68px r12 options, the chosen one with a 2px accent ring. -->
         <DataTemplate DataType="vm:DownloadQualityDialog">
           <Border Classes="dialog" Width="440" Margin="0,240,0,0" Padding="24">

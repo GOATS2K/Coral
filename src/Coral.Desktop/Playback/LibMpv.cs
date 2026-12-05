@@ -150,13 +150,63 @@ internal static unsafe partial class LibMpv
         }
     }
 
-    private static IntPtr Resolve(string name, Assembly assembly, DllImportSearchPath? path)
+    /// <summary>libmpv's file name on this platform.</summary>
+    public static string FileName =>
+        OperatingSystem.IsWindows() ? "libmpv-2.dll" : OperatingSystem.IsMacOS() ? "libmpv.2.dylib" : "libmpv.so.2";
+
+    private static IntPtr Resolve(string name, Assembly assembly, DllImportSearchPath? path) =>
+        name != Lib ? IntPtr.Zero : Find(Candidates(), NativeLibrary.Load, File.Exists, FileName);
+
+    /// <summary>
+    /// The first candidate that loads. A full path is tried only if the file is there; a bare name goes to the
+    /// system's search. When none loads: LoadFailed for the first file that was there but didn't load (the loader's
+    /// text goes to the log), else NotFound with the places looked in.
+    /// </summary>
+    internal static IntPtr Find(IEnumerable<string> candidates, Func<string, IntPtr> load, Func<string, bool> exists, string fileName)
     {
-        if (name != Lib) return IntPtr.Zero;
-        foreach (var candidate in Candidates())
-            if (NativeLibrary.TryLoad(candidate, out var handle))
-                return handle;
-        throw new DllNotFoundException(
-            "libmpv wasn’t found. Install mpv (macOS: brew install mpv; Linux: your distro's libmpv2; Windows: put libmpv-2.dll next to Coral.Desktop.exe).");
+        var searched = new List<string>();
+        AudioEngineFailure? failed = null;
+        foreach (var candidate in candidates)
+        {
+            var rooted = System.IO.Path.IsPathRooted(candidate);
+            var place = rooted ? System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(candidate))!.TrimEnd('/', '\\') : AudioEngineFailure.SystemPath;
+            if (!searched.Contains(place)) searched.Add(place);
+            if (rooted && !exists(candidate)) continue;
+            try
+            {
+                return load(candidate);
+            }
+            catch (Exception e) when (e is DllNotFoundException or BadImageFormatException)
+            {
+                // A bare name that isn't anywhere fails the same way as one that is but didn't load; only a wrong
+                // architecture says it was found.
+                if (!rooted && e is not BadImageFormatException) continue;
+                Console.Error.WriteLine($"[Coral] libmpv at {candidate} didn’t load: {e.Message}");
+                failed ??= new AudioEngineFailure(AudioEngineProblem.LoadFailed, fileName, searched, candidate, Classify(e));
+            }
+        }
+        var failure = failed is not null ? failed with { Searched = searched } : new AudioEngineFailure(AudioEngineProblem.NotFound, fileName, searched);
+        throw new AudioEngineException(failure, failure.Kind == AudioEngineProblem.NotFound
+            ? $"{fileName} wasn’t found in {string.Join(", ", searched.Select(p => p.Length == 0 ? "the system’s library path" : p))}."
+            : $"{failure.Path} didn’t load ({failure.Reason}).");
+    }
+
+    /// <summary>The loader's message in plain words; Windows, macOS (dlopen) and Linux (ld.so) phrasings.</summary>
+    internal static LoadFailureReason Classify(Exception e)
+    {
+        var m = e.Message;
+        bool Has(string s) => m.Contains(s, StringComparison.OrdinalIgnoreCase);
+        if (e is BadImageFormatException || Has("incompatible architecture") || Has("wrong ELF class") || Has("not a valid Win32 application")
+            || Has("0x800700C1") || Has("wrong architecture"))
+            return LoadFailureReason.WrongProcessor;
+        if (Has("code signature") || Has("not valid for use in process") || Has("Access is denied") || Has("0x80070005")
+            || Has("blocked") || Has("digital signature") || Has("Operation not permitted") || Has("Permission denied"))
+            return LoadFailureReason.Blocked;
+        if (Has("Symbol not found") || Has("undefined symbol") || Has("specified procedure could not be found") || Has("0x8007007F"))
+            return LoadFailureReason.OlderVersion;
+        if (Has("Library not loaded") || Has("specified module could not be found") || Has("0x8007007E")
+            || Has("cannot open shared object file"))
+            return LoadFailureReason.MissingDependency;
+        return LoadFailureReason.Unknown;
     }
 }

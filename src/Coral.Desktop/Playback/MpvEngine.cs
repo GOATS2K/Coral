@@ -25,8 +25,18 @@ public sealed unsafe class MpvEngine : IAudioEngine
     public MpvEngine()
     {
         LibMpv.UseResolver();
-        _ctx = LibMpv.Create();
-        if (_ctx == IntPtr.Zero) throw new InvalidOperationException("mpv_create failed");
+        try
+        {
+            _ctx = LibMpv.Create();
+        }
+        catch (EntryPointNotFoundException e)
+        {
+            // Found and loaded, but without a function Coral calls: an older libmpv.
+            Console.Error.WriteLine($"[Coral] libmpv is missing a function: {e.Message}");
+            throw new AudioEngineException(new AudioEngineFailure(AudioEngineProblem.LoadFailed, LibMpv.FileName, [],
+                Reason: LoadFailureReason.OlderVersion), e.Message, e);
+        }
+        if (_ctx == IntPtr.Zero) throw StartFailed(null);
 
         Option("vo", "null");
         Option("vid", "no");
@@ -58,7 +68,12 @@ public sealed unsafe class MpvEngine : IAudioEngine
         if (OperatingSystem.IsLinux() && CaFile() is { } ca) Option("tls-ca-file", ca);
         if (Environment.GetEnvironmentVariable("CORAL_MPV_AO") is { Length: > 0 } ao) Option("ao", ao);
         Check(LibMpv.RequestLogMessages(_ctx, Environment.GetEnvironmentVariable("CORAL_MPV_LOG") ?? "warn"), "log");
-        Check(LibMpv.Initialize(_ctx), "initialize");
+        if (LibMpv.Initialize(_ctx) is var status and < 0)
+        {
+            var error = LibMpv.Error(status);
+            LibMpv.TerminateDestroy(_ctx);
+            throw StartFailed(error);
+        }
 
         LibMpv.ObserveProperty(_ctx, 1, "pause", LibMpv.FormatFlag);
         LibMpv.ObserveProperty(_ctx, 2, "time-pos", LibMpv.FormatDouble);
@@ -90,6 +105,11 @@ public sealed unsafe class MpvEngine : IAudioEngine
         var status = LibMpv.SetOptionString(_ctx, name, value);
         if (status != OptionNotFound) Check(status, $"option {name}");
     }
+
+    /// <summary>W11: libmpv loaded but didn't start; <paramref name="error"/> is mpv's own error string, if it gave one.</summary>
+    private static AudioEngineException StartFailed(string? error) =>
+        new(new AudioEngineFailure(AudioEngineProblem.StartFailed, LibMpv.FileName, [], Detail: error),
+            $"libmpv didn’t start: {error ?? "mpv_create returned nothing"}");
 
     private static void Check(int status, string what)
     {

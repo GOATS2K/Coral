@@ -22,6 +22,9 @@ export class APIError extends Error {
   }
 }
 
+/** The message of a request that never reached the server (status 0). */
+export const unreachableMessage = 'Couldn’t reach the server.'
+
 let onUnauthorized: (() => void) | null = null
 export function setUnauthorizedHandler(fn: () => void) {
   onUnauthorized = fn
@@ -31,7 +34,7 @@ export function setUnauthorizedHandler(fn: () => void) {
 const errors: Middleware = {
   async onResponse({ response, schemaPath }) {
     setOffline(unreachable(response.status))
-    if (unreachable(response.status)) throw new APIError(0, 'Couldn’t reach the server.')
+    if (unreachable(response.status)) throw new APIError(0, unreachableMessage)
     if (response.ok) return undefined
     if (response.status === 401 && !schemaPath.startsWith('/api/Auth/')) onUnauthorized?.()
     let message = `The server answered with an error (${response.status}).`
@@ -52,7 +55,7 @@ async function coralFetch(input: Request) {
   } catch (e) {
     if (input.signal.aborted) throw e
     setOffline(true)
-    throw new APIError(0, 'Couldn’t reach the server.')
+    throw new APIError(0, unreachableMessage)
   }
 }
 

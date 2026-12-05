@@ -30,12 +30,12 @@
             <Style Selector="Border.field.problem">
               <Setter Property="BorderBrush" Value="{DynamicResource Error}" />
             </Style>
-            <!-- Field icons and placeholders use the plain secondary colour, not the wash-tinted one (Web design review, 2026-12-05). -->
+            <!-- Field icons and placeholders: the cover-hue secondary (README fe4f7c1) with the sign-in wash's hue (README ae0f9da). -->
             <Style Selector="Border.field c|Icon.lead">
-              <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+              <Setter Property="Foreground" Value="{DynamicResource SignIn.Secondary}" />
             </Style>
             <Style Selector="TextBox.bare /template/ TextBlock#PART_Watermark">
-              <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+              <Setter Property="Foreground" Value="{DynamicResource SignIn.Secondary}" />
             </Style>
             <Style Selector="Border.field.problem c|Icon.lead">
               <Setter Property="Foreground" Value="{DynamicResource Error}" />

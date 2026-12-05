@@ -96,7 +96,8 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
     {
         var p = await Api.Playlist(Id);
         Title = p.Name;
-        _details = $"Playlist · {ModelExtensions.Count(p.TrackCount, "track")} · {ModelExtensions.Length(p.DurationInSeconds)}";
+        // An empty playlist shows no length.
+        _details = $"Playlist · {ModelExtensions.Count(p.TrackCount, "track")}" + (p.TrackCount > 0 ? $" · {ModelExtensions.Length(p.DurationInSeconds)}" : "");
         if (Shell.HasDownloads && Download is null)
         {
             Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Playlist, Id, () => _ = DownloadThis(), () => _tracks)

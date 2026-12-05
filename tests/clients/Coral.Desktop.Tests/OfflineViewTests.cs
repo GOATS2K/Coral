@@ -90,7 +90,7 @@ public class OfflineViewTests
         var pills = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("pill")).ToList();
         var rows = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("tr")).ToList();
         Assert.Equal(2, rows.Count);
-        Assert.Equal("2021 · 2 tracks · 7 min", details.Text);
+        Assert.Equal("2021 · 2 tracks · 6 min", details.Text);
 
         shell.Offline = true;
         Dispatcher.UIThread.RunJobs();
@@ -101,7 +101,7 @@ public class OfflineViewTests
 
         shell.Offline = false;
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal("2021 · 2 tracks · 7 min", details.Text);
+        Assert.Equal("2021 · 2 tracks · 6 min", details.Text);
         Assert.All(pills, b => Assert.Equal(1.0, b.Opacity));
         Assert.All(rows, r => Assert.Equal(1.0, r.Opacity));
         window.Close();

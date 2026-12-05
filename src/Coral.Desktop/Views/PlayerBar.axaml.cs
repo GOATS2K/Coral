@@ -24,13 +24,24 @@ public partial class PlayerBar : UserControl
             };
         }
         this.FindControl<Button>("UpNextButton")!.Click += (_, _) => shell()?.ToggleNowPlayingCommand.Execute(null);
+        // The title's tooltip shows at once on keyboard focus and goes on blur or click.
+        var title = this.FindControl<Button>("TitleButton")!;
+        title.GotFocus += (_, e) =>
+        {
+            if (e.NavigationMethod == Avalonia.Input.NavigationMethod.Tab && ToolTip.GetTip(title) is not null) ToolTip.SetIsOpen(title, true);
+        };
+        title.LostFocus += (_, _) => ToolTip.SetIsOpen(title, false);
+        title.Click += (_, _) => ToolTip.SetIsOpen(title, false);
         this.FindControl<Button>("MiniButton")!.Click += (_, _) => (TopLevel.GetTopLevel(this) as MainWindow)?.OpenMiniPlayer();
         // W12: ··· opens the player bar menu above the bar, left edges at the bar's padding, 8px clear of it.
         this.FindControl<Button>("MoreButton")!.Click += (_, _) =>
         {
             if (shell() is not { } s || s.MenuFor(s.NowPlaying) is not { } menu) return;
+            // Rulings (835357b): right-aligned to the ···, kept 8px from the window edge; 8px above the bar.
             var bar = this.FindControl<Border>("Bar")!;
-            MenuHost.Show(bar, menu, atPointer: false, width: 300, owner: this.FindControl<Button>("MoreButton"), above: new Vector(bar.Padding.Left, 8));
+            var more = this.FindControl<Button>("MoreButton")!;
+            var right = more.TranslatePoint(new Point(more.Bounds.Width, 0), bar)?.X ?? bar.Padding.Left + 300;
+            MenuHost.Show(bar, menu, atPointer: false, width: 300, owner: more, above: new Vector(Math.Max(8, right - 300), 8));
         };
         this.FindControl<Button>("MuteButton")!.Click += (_, _) =>
         {

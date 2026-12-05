@@ -28,7 +28,8 @@ public sealed record MenuEntry(string Label, string? Icon = null, Action? Pick =
 }
 
 /// <summary>W12: where playback started, by name, and how to get back there.</summary>
-public sealed record PlayingFrom(string Name, Action Open);
+/// <param name="Name">For the "Playing from …" tooltip; null shows none.</param>
+public sealed record PlayingFrom(string? Name, Action Open);
 
 /// <summary>What a ··· or a right-click is about.</summary>
 public abstract record MenuTarget;
@@ -162,7 +163,8 @@ public sealed partial class ShellViewModel
         if (t.Artists.Count == 0) return menu;
         menu.Add(MenuEntry.Separator);
         menu.Add(MenuEntry.Header("Artists"));
-        menu.AddRange(t.Artists.Select(a => new MenuEntry(a.Name, Icons.Person, () => OpenArtist(a.Id, a.Name)) { Detail = RoleName(a.Role) }));
+        // Rulings (README 835357b): Main, then Featured (Guest), then Remixer.
+        menu.AddRange(t.Artists.OrderBy(a => a.Role switch { ArtistRole.Main => 0, ArtistRole.Guest => 1, _ => 2 }).Select(a => new MenuEntry(a.Name, Icons.Person, () => OpenArtist(a.Id, a.Name)) { Detail = RoleName(a.Role) }));
         return menu;
     }
 
@@ -196,7 +198,9 @@ public sealed partial class ShellViewModel
             new(a.Name, () => OpenAlbum(id)),
         { Kind: PlaybackContextKind.Playlist, Id: var id } when Playlists.FirstOrDefault(p => p.Playlist.Id == id) is { } p =>
             new(p.Name, () => OpenPlaylist(id, p.Name)),
-        { Kind: PlaybackContextKind.Artist, Id: var id, Name: { Length: > 0 } name } => new(name, () => OpenArtist(id, name)),
+        // An artist context that isn't one of the track's artists still opens, without a tooltip (rulings, 835357b).
+        { Kind: PlaybackContextKind.Artist, Id: var id, Name: { Length: > 0 } name } =>
+            new(Player.Current?.Track.Artists.Any(a => a.Id == id) == true ? name : null, () => OpenArtist(id, name)),
         { Kind: PlaybackContextKind.Favourites } => new("Favourites", () => GoFavouritesCommand.Execute(null)),
         { Kind: PlaybackContextKind.Tracks } => new("Tracks", () => GoTracksCommand.Execute(null)),
         { Kind: PlaybackContextKind.Search, Name: { Length: > 0 } query } => new($"“{query}”", () => SearchText = query),

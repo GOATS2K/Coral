@@ -26,8 +26,10 @@
             <c:Icon Data="{x:Static t:Icons.More}" Size="18" />
           </Button>
           <StackPanel VerticalAlignment="Center">
+            <!-- Rulings (835357b): the tooltip after 500 ms of hover, at once on keyboard focus (code-behind); hidden on
+                 leave, blur or click. Screen readers get it as the description. -->
             <Button Name="TitleButton" Classes="plain textLink" HorizontalAlignment="Left" Command="{Binding OpenPlayingFromCommand}"
-                    ToolTip.Tip="{Binding PlayingFromTip}">
+                    ToolTip.Tip="{Binding PlayingFromTip}" ToolTip.ShowDelay="500" AutomationProperties.HelpText="{Binding PlayingFromTip}">
               <TextBlock Classes="t15 b" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
             </Button>
             <Panel IsVisible="{Binding !HasError}">

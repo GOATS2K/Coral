@@ -35,13 +35,22 @@ export function ViewSwitch({ value, onChange }: { value: View; onChange: (v: Vie
 }
 
 /** Artists-page cell: 48px person tile, name 17/400, "N albums". */
-export function ArtistCell({ id, name, albums, favorited = false }: { id: string; name: string; albums?: number; favorited?: boolean }) {
+export type ReleaseCount = { own: number; all: number }
+
+/** "N releases" for the artist's own releases, else "Appears on N releases" (README c4638c3); nothing with none. */
+function releaseText(c: ReleaseCount | undefined) {
+  if (!c?.all) return null
+  return c.own > 0 ? plural(c.own, 'release') : `Appears on ${plural(c.all, 'release')}`
+}
+
+export function ArtistCell({ id, name, releases, favorited = false }: { id: string; name: string; releases?: ReleaseCount; favorited?: boolean }) {
+  const line = releaseText(releases)
   return (
     <Link to={`/artists/${id}`} className="artist-cell" {...menuProps(() => artistMenu({ id, name, favorited }))}>
       <div className="person" aria-hidden="true"><I.Person size={20} /></div>
       <span>
         <b className="ell">{name}</b>
-        {!!albums && <i className="ell">{plural(albums, 'album')}</i>}
+        {line && <i className="ell">{line}</i>}
       </span>
     </Link>
   )

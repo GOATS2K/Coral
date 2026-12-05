@@ -337,27 +337,31 @@ final class CoralUITests: XCTestCase {
     /// Offline artist pages come from what's downloaded, like offline search: Juno Park is only credited on a track
     /// of the Summer Sampler compilation, so the page lists it under "Appears in"; Charli Brix is Glass Hours' album
     /// artist, so it's under Releases. Needs the scratch data (5042) and a debug session.
-    func testOfflineArtistFromDownloads() throws {
+    /// A debug session (CORAL_DEBUG_TOKEN), online or forced offline, in CORAL_TEST_THEME.
+    private func debugLaunch(offline: Bool) throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
-        func launch(offline: Bool) {
-            app.terminate()
-            app.launchArguments = (offline ? ["-uitest-offline"] : []) + (env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? [])
-            app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
-            app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
-            app.launch()
-        }
+        app.terminate()
+        app.launchArguments = (offline ? ["-uitest-offline"] : []) + (env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? [])
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+    }
+
+    private func searchHit(_ text: String, prefix: String) -> XCUIElement {
         let field = app.textFields["Artists, albums, tracks"]
-        func search(_ text: String, prefix: String) -> XCUIElement {
-            tapButton("Search", timeout: 20)
-            XCTAssertTrue(field.waitForExistence(timeout: 5))
-            field.tap(); field.clearAndType(text)
-            let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", prefix, "Top result: " + text)).firstMatch
-            XCTAssertTrue(hit.waitForExistence(timeout: 10), "no search result for \(text)")
-            return hit
-        }
-        launch(offline: false)
-        for album in ["Summer Sampler", "Glass Hours"] {
-            search(album, prefix: album).tap()
+        tapButton("Search", timeout: 20)
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.clearAndType(text)
+        let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", prefix, "Top result: " + text)).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 10), "no search result for \(text)")
+        return hit
+    }
+
+    /// Online: downloads whole albums (Summer Sampler and Glass Hours on the scratch data), waiting for each.
+    private func downloadAlbums(_ albums: [String]) throws {
+        try debugLaunch(offline: false)
+        for album in albums {
+            searchHit(album, prefix: album).tap()
             let more = app.buttons["More options"].firstMatch
             XCTAssertTrue(more.waitForExistence(timeout: 10))
             more.tap()
@@ -379,8 +383,52 @@ final class CoralUITests: XCTestCase {
                 app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()  // already downloaded
             }
         }
+    }
 
-        launch(offline: true)
+    /// final49: offline, "Downloaded only" is on by default (its own setting), Home keeps only downloaded items, and
+    /// turning the filter off offline is remembered offline without touching the online setting.
+    func testOfflineDownloadedOnlyByDefault() throws {
+        try downloadAlbums(["Summer Sampler", "Glass Hours"])
+        let greyed = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Not downloaded'"))
+        let sort = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sort:'")).firstMatch
+        func albumsTab() {
+            tapButton("Albums", timeout: 20)
+            XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Summer Sampler'")).firstMatch.waitForExistence(timeout: 10), "Summer Sampler isn't on the Albums tab")
+        }
+        func toggleDownloadedOnly() {
+            XCTAssertTrue(sort.waitForExistence(timeout: 5)); sort.tap()
+            let item = app.buttons["Downloaded only"].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5)); item.tap()
+            _ = item.waitForNonExistence(timeout: 3)
+        }
+
+        try debugLaunch(offline: true)
+        XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 20), "not offline")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Summer Sampler'")).firstMatch.waitForExistence(timeout: 10), "Home offline lost the downloaded album")
+        XCTAssertEqual(greyed.count, 0, "Home offline shows albums that aren't downloaded")
+        shot("final49-home")
+        albumsTab()
+        XCTAssertEqual(greyed.count, 0, "offline Albums isn't downloaded-only by default")
+        shot("final49-albums")
+        toggleDownloadedOnly()
+        XCTAssertTrue(greyed.firstMatch.waitForExistence(timeout: 5), "turning Downloaded only off offline doesn't show everything greyed")
+
+        try debugLaunch(offline: false)
+        albumsTab()
+        XCTAssertEqual(greyed.count, 0, "online, the Albums tab greys albums")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Long Night'")).firstMatch.exists, "online Albums picked up the offline filter")
+
+        try debugLaunch(offline: true)
+        albumsTab()
+        XCTAssertTrue(greyed.firstMatch.waitForExistence(timeout: 5), "the offline choice wasn't remembered")
+        toggleDownloadedOnly()  // back to the default
+        XCTAssertTrue(greyed.firstMatch.waitForNonExistence(timeout: 5), "Downloaded only didn't turn back on")
+    }
+
+    func testOfflineArtistFromDownloads() throws {
+        try downloadAlbums(["Summer Sampler", "Glass Hours"])
+        try debugLaunch(offline: true)
+        func search(_ text: String, prefix: String) -> XCUIElement { searchHit(text, prefix: prefix) }
         XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 20), "not offline")
         search("Juno Park", prefix: "Juno Park").tap()
         XCTAssertTrue(app.staticTexts["Appears in"].waitForExistence(timeout: 10), "a track-only artist has no Appears in offline")

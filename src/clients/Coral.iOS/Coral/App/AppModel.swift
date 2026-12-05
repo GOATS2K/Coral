@@ -270,9 +270,10 @@ final class AppModel {
             UserDefaults.standard.removeObject(forKey: "history")
             UserDefaults.standard.removeObject(forKey: "server")
             UserDefaults.standard.removeObject(forKey: "username")
-            // R83: every test starts with Downloaded only off.
+            // R83: every test starts with Downloaded only off online, and (final49) on offline.
             for k in ["albumsDownloadedOnly", "artistsDownloadedOnly", "playlistsDownloadedOnly", "searchDownloadedOnly"] {
                 UserDefaults.standard.removeObject(forKey: k)
+                UserDefaults.standard.removeObject(forKey: k + "Offline")
             }
             server = ""; username = ""
             history = History()

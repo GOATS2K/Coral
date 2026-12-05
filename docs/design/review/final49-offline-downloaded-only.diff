@@ -1,0 +1,283 @@
+diff --git a/src/coral-ios/Coral/App/AppModel.swift b/src/coral-ios/Coral/App/AppModel.swift
+index 88e5174..38c338c 100644
+--- a/src/coral-ios/Coral/App/AppModel.swift
++++ b/src/coral-ios/Coral/App/AppModel.swift
+@@ -270,9 +270,10 @@ final class AppModel {
+             UserDefaults.standard.removeObject(forKey: "history")
+             UserDefaults.standard.removeObject(forKey: "server")
+             UserDefaults.standard.removeObject(forKey: "username")
+-            // R83: every test starts with Downloaded only off.
++            // R83: every test starts with Downloaded only off online, and (final49) on offline.
+             for k in ["albumsDownloadedOnly", "artistsDownloadedOnly", "playlistsDownloadedOnly", "searchDownloadedOnly"] {
+                 UserDefaults.standard.removeObject(forKey: k)
++                UserDefaults.standard.removeObject(forKey: k + "Offline")
+             }
+             server = ""; username = ""
+             history = History()
+diff --git a/src/coral-ios/Coral/UI/HubView.swift b/src/coral-ios/Coral/UI/HubView.swift
+index fae9413..8c4cbde 100644
+--- a/src/coral-ios/Coral/UI/HubView.swift
++++ b/src/coral-ios/Coral/UI/HubView.swift
+@@ -206,10 +206,16 @@ struct HomePage: View {
+     @Environment(\.colorScheme) private var scheme
+ 
+     var body: some View {
++        // final49: offline, every section keeps only what's downloaded, and empty sections drop out.
++        let offline = app.offline
++        let albums = offline ? app.albums.filter { app.hasFiles(album: $0.id) } : app.albums
+         LazyVStack(alignment: .leading, spacing: 28) {
+-            // R82HomeOffline: offline, Home is as online, with albums that have no files on the phone greyed.
+             if app.albums.isEmpty {
+-                if app.offline { OfflineEmpty() } else { LibraryStatus() }
++                if offline { OfflineEmpty() } else { LibraryStatus() }
++            } else if albums.isEmpty {
++                DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Downloads") {
++                    app.settingsOpensDownloads = true; app.accountOpen = true
++                }
+             } else {
+                 VStack(alignment: .leading, spacing: 0) {
+                     // R12HubTabBar: the accent "See all", on the title's baseline.
+@@ -222,15 +228,18 @@ struct HomePage: View {
+                             .accessibilityIdentifier("home-recently-added")
+                     }
+                     .padding(.bottom, 12)
+-                    AlbumRail(albums: Array(app.albums.prefix(24)), margin: 16)
++                    AlbumRail(albums: Array(albums.prefix(24)), margin: 16)
+                 }
++                let sample = offline ? sample.filter { app.hasFiles(album: $0.id) } : sample
+                 if !sample.isEmpty {
+                     VStack(alignment: .leading, spacing: 0) {
+                         SectionTitle(title: "Not played yet", hig: true)
+                         AlbumRail(albums: sample, small: true, margin: 16)
+                     }
+                 }
+-                favourites(app.artists)
++                favourites(offline ? app.artists.filter { app.hasFiles(artist: $0.id) } : app.artists, hideEmpty: offline)
++                let discover = offline ? discover.filter { app.hasFiles(album: $0.album.id) } : discover
++                if !(offline && discover.isEmpty) {
+                 VStack(alignment: .leading, spacing: 0) {
+                     SectionTitle(title: "New to you", hig: true)
+                     if discover.isEmpty {
+@@ -242,6 +251,7 @@ struct HomePage: View {
+                         AlbumRail(albums: discover.map(\.album), small: true, margin: 16)
+                     }
+                 }
++                }
+             }
+         }
+         .task(id: app.albums.count) { pickSample() }
+diff --git a/src/coral-ios/Coral/UI/LibraryTabs.swift b/src/coral-ios/Coral/UI/LibraryTabs.swift
+index a22e308..e2f2e8b 100644
+--- a/src/coral-ios/Coral/UI/LibraryTabs.swift
++++ b/src/coral-ios/Coral/UI/LibraryTabs.swift
+@@ -12,7 +12,7 @@ struct LetterJump: Equatable {
+ struct ArtistsPage: View {
+     @Environment(AppModel.self) private var app
+     @AppStorage("artistsZToA") private var zToA = false
+-    @AppStorage("artistsDownloadedOnly") private var downloadedOnly = false
++    @DownloadedOnly("artistsDownloadedOnly") private var downloadedOnly
+     let jump: LetterJump?
+ 
+     var body: some View {
+@@ -133,7 +133,7 @@ struct LetterIndex: View {
+ 
+ struct ArtistsSortButton: View {
+     @AppStorage("artistsZToA") private var zToA = false
+-    @AppStorage("artistsDownloadedOnly") private var downloadedOnly = false
++    @DownloadedOnly("artistsDownloadedOnly") private var downloadedOnly
+     @State private var open = false
+     var body: some View {
+         SortButton(label: zToA ? "Sort: name, Z to A" : "Sort: name, A to Z", filtered: downloadedOnly) { open = true }
+@@ -163,7 +163,7 @@ struct AlbumsPage: View {
+     @Environment(AppModel.self) private var app
+     @AppStorage("libraryLayout") private var layout = "list"
+     @AppStorage("albumsSort") private var sort = AlbumSort.added
+-    @AppStorage("albumsDownloadedOnly") private var downloadedOnly = false
++    @DownloadedOnly("albumsDownloadedOnly") private var downloadedOnly
+ 
+     var body: some View {
+         // R83AlbumsDownloadedOnly: only albums with something on the phone.
+@@ -237,7 +237,7 @@ struct AlbumsControls: View {
+     @State private var sortOpen = false
+     @AppStorage("libraryLayout") private var layout = "list"
+     @AppStorage("albumsSort") private var sort = AlbumSort.added
+-    @AppStorage("albumsDownloadedOnly") private var downloadedOnly = false
++    @DownloadedOnly("albumsDownloadedOnly") private var downloadedOnly
+ 
+     var body: some View {
+         HStack(spacing: 8) {
+diff --git a/src/coral-ios/Coral/UI/OfflineViews.swift b/src/coral-ios/Coral/UI/OfflineViews.swift
+index 6838e5f..cb723e0 100644
+--- a/src/coral-ios/Coral/UI/OfflineViews.swift
++++ b/src/coral-ios/Coral/UI/OfflineViews.swift
+@@ -257,6 +257,26 @@ struct FittedTitle: View {
+     }
+ }
+ 
++/// final49: "Downloaded only" keeps two settings per tab, one for online (default off) and one for offline (default
++/// on, key + "Offline"). The toggle reads and writes whichever is in effect, so neither changes the other.
++@MainActor @propertyWrapper struct DownloadedOnly: DynamicProperty {
++    @Environment(AppModel.self) private var app
++    @AppStorage private var online: Bool
++    @AppStorage private var offline: Bool
++
++    init(_ key: String) {
++        _online = AppStorage(wrappedValue: false, key)
++        _offline = AppStorage(wrappedValue: true, key + "Offline")
++    }
++
++    var wrappedValue: Bool {
++        get { app.offline ? offline : online }
++        nonmutating set { if app.offline { offline = newValue } else { online = newValue } }
++    }
++
++    var projectedValue: Binding<Bool> { Binding(get: { wrappedValue }, set: { wrappedValue = $0 }) }
++}
++
+ /// R83SearchNoneDownloaded / R83AlbumsNoneDownloaded: "Downloaded only" left nothing. R28SearchNothing's centred block
+ /// with a 44pt download glyph, a 22/28 title and, 20pt under it, a pill (R63's Try again) that turns the filter off.
+ /// No body text (the user: "Remove the subtitle copy. The button is enough.").
+diff --git a/src/coral-ios/Coral/UI/PlaylistViews.swift b/src/coral-ios/Coral/UI/PlaylistViews.swift
+index 83416d5..777e364 100644
+--- a/src/coral-ios/Coral/UI/PlaylistViews.swift
++++ b/src/coral-ios/Coral/UI/PlaylistViews.swift
+@@ -17,7 +17,7 @@ struct PlaylistsPage: View {
+     @Environment(Accent.self) private var accent
+     @Environment(\.colorScheme) private var scheme
+     @State private var deleting: PlaylistSummary?
+-    @AppStorage("playlistsDownloadedOnly") private var downloadedOnly = false
++    @DownloadedOnly("playlistsDownloadedOnly") private var downloadedOnly
+ 
+     var body: some View {
+         let store = app.playlists
+@@ -157,7 +157,7 @@ struct PlaylistsControls: View {
+     @Environment(Accent.self) private var accent
+     @Environment(\.colorScheme) private var scheme
+     @State private var sorting = false
+-    @AppStorage("playlistsDownloadedOnly") private var downloadedOnly = false
++    @DownloadedOnly("playlistsDownloadedOnly") private var downloadedOnly
+ 
+     var body: some View {
+         @Bindable var app = app
+diff --git a/src/coral-ios/Coral/UI/SearchView.swift b/src/coral-ios/Coral/UI/SearchView.swift
+index 81703ba..fe4c654 100644
+--- a/src/coral-ios/Coral/UI/SearchView.swift
++++ b/src/coral-ios/Coral/UI/SearchView.swift
+@@ -14,7 +14,7 @@ struct SearchView: View {
+     @State private var filter = Filter.all
+     @State private var page = SearchPage()
+     /// R83SearchFilter: remembered on its own, like each library tab's.
+-    @AppStorage("searchDownloadedOnly") private var downloadedOnly = false
++    @DownloadedOnly("searchDownloadedOnly") private var downloadedOnly
+     @State private var recent = RecentSearches.load()
+     @FocusState private var focused: Bool
+ 
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index 38933ab..8f67bca 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -337,27 +337,31 @@ final class CoralUITests: XCTestCase {
+     /// Offline artist pages come from what's downloaded, like offline search: Juno Park is only credited on a track
+     /// of the Summer Sampler compilation, so the page lists it under "Appears in"; Charli Brix is Glass Hours' album
+     /// artist, so it's under Releases. Needs the scratch data (5042) and a debug session.
+-    func testOfflineArtistFromDownloads() throws {
++    /// A debug session (CORAL_DEBUG_TOKEN), online or forced offline, in CORAL_TEST_THEME.
++    private func debugLaunch(offline: Bool) throws {
+         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+-        func launch(offline: Bool) {
+-            app.terminate()
+-            app.launchArguments = (offline ? ["-uitest-offline"] : []) + (env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? [])
+-            app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+-            app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+-            app.launch()
+-        }
++        app.terminate()
++        app.launchArguments = (offline ? ["-uitest-offline"] : []) + (env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? [])
++        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
++        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
++        app.launch()
++    }
++
++    private func searchHit(_ text: String, prefix: String) -> XCUIElement {
+         let field = app.textFields["Artists, albums, tracks"]
+-        func search(_ text: String, prefix: String) -> XCUIElement {
+-            tapButton("Search", timeout: 20)
+-            XCTAssertTrue(field.waitForExistence(timeout: 5))
+-            field.tap(); field.clearAndType(text)
+-            let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", prefix, "Top result: " + text)).firstMatch
+-            XCTAssertTrue(hit.waitForExistence(timeout: 10), "no search result for \(text)")
+-            return hit
+-        }
+-        launch(offline: false)
+-        for album in ["Summer Sampler", "Glass Hours"] {
+-            search(album, prefix: album).tap()
++        tapButton("Search", timeout: 20)
++        XCTAssertTrue(field.waitForExistence(timeout: 5))
++        field.tap(); field.clearAndType(text)
++        let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", prefix, "Top result: " + text)).firstMatch
++        XCTAssertTrue(hit.waitForExistence(timeout: 10), "no search result for \(text)")
++        return hit
++    }
++
++    /// Online: downloads whole albums (Summer Sampler and Glass Hours on the scratch data), waiting for each.
++    private func downloadAlbums(_ albums: [String]) throws {
++        try debugLaunch(offline: false)
++        for album in albums {
++            searchHit(album, prefix: album).tap()
+             let more = app.buttons["More options"].firstMatch
+             XCTAssertTrue(more.waitForExistence(timeout: 10))
+             more.tap()
+@@ -379,8 +383,52 @@ final class CoralUITests: XCTestCase {
+                 app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()  // already downloaded
+             }
+         }
++    }
+ 
+-        launch(offline: true)
++    /// final49: offline, "Downloaded only" is on by default (its own setting), Home keeps only downloaded items, and
++    /// turning the filter off offline is remembered offline without touching the online setting.
++    func testOfflineDownloadedOnlyByDefault() throws {
++        try downloadAlbums(["Summer Sampler", "Glass Hours"])
++        let greyed = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Not downloaded'"))
++        let sort = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sort:'")).firstMatch
++        func albumsTab() {
++            tapButton("Albums", timeout: 20)
++            XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Summer Sampler'")).firstMatch.waitForExistence(timeout: 10), "Summer Sampler isn't on the Albums tab")
++        }
++        func toggleDownloadedOnly() {
++            XCTAssertTrue(sort.waitForExistence(timeout: 5)); sort.tap()
++            let item = app.buttons["Downloaded only"].firstMatch
++            XCTAssertTrue(item.waitForExistence(timeout: 5)); item.tap()
++            _ = item.waitForNonExistence(timeout: 3)
++        }
++
++        try debugLaunch(offline: true)
++        XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 20), "not offline")
++        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Summer Sampler'")).firstMatch.waitForExistence(timeout: 10), "Home offline lost the downloaded album")
++        XCTAssertEqual(greyed.count, 0, "Home offline shows albums that aren't downloaded")
++        shot("final49-home")
++        albumsTab()
++        XCTAssertEqual(greyed.count, 0, "offline Albums isn't downloaded-only by default")
++        shot("final49-albums")
++        toggleDownloadedOnly()
++        XCTAssertTrue(greyed.firstMatch.waitForExistence(timeout: 5), "turning Downloaded only off offline doesn't show everything greyed")
++
++        try debugLaunch(offline: false)
++        albumsTab()
++        XCTAssertEqual(greyed.count, 0, "online, the Albums tab greys albums")
++        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Long Night'")).firstMatch.exists, "online Albums picked up the offline filter")
++
++        try debugLaunch(offline: true)
++        albumsTab()
++        XCTAssertTrue(greyed.firstMatch.waitForExistence(timeout: 5), "the offline choice wasn't remembered")
++        toggleDownloadedOnly()  // back to the default
++        XCTAssertTrue(greyed.firstMatch.waitForNonExistence(timeout: 5), "Downloaded only didn't turn back on")
++    }
++
++    func testOfflineArtistFromDownloads() throws {
++        try downloadAlbums(["Summer Sampler", "Glass Hours"])
++        try debugLaunch(offline: true)
++        func search(_ text: String, prefix: String) -> XCUIElement { searchHit(text, prefix: prefix) }
+         XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 20), "not offline")
+         search("Juno Park", prefix: "Juno Park").tap()
+         XCTAssertTrue(app.staticTexts["Appears in"].waitForExistence(timeout: 10), "a track-only artist has no Appears in offline")

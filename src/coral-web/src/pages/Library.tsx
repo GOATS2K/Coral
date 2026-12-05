@@ -301,12 +301,17 @@ export function Discography() {
   const style = useCoverStyle(art(latest?.artworks, 'small'))
   const order = (list: SimpleAlbum[]) => sort === 'title' ? [...list].sort((x, y) => byName(x.name, y.name)) : sort === 'oldest' ? [...list].sort(newest).reverse() : [...list].sort(newest)
   const releases = a?.releases ?? []
-  const featured = a ? [...a.featuredIn, ...a.remixerIn, ...a.inCompilation].filter((x, i, l) => l.findIndex((y) => y.id === x.id) === i) : []
+  // Round W14 (README 91fca83, iOS R87): own releases by type, then other artists' releases, each listed once.
+  const seen = new Set(releases.map((r) => r.id))
+  const fresh = (list: SimpleAlbum[]) => list.filter((r) => !seen.has(r.id) && seen.add(r.id))
+  const eps = ['EP', 'MiniAlbum']
   const sections = [
-    { id: 'albums', title: 'Albums', list: releases.filter((r) => !['EP', 'Single'].includes(r.type ?? '')), sub: 'type' as const },
-    { id: 'eps', title: 'EPs', list: releases.filter((r) => r.type === 'EP'), sub: 'type' as const },
+    { id: 'albums', title: 'Albums', list: releases.filter((r) => !eps.includes(r.type ?? '') && r.type !== 'Single'), sub: 'type' as const },
+    { id: 'eps', title: 'EPs', list: releases.filter((r) => eps.includes(r.type ?? '')), sub: 'type' as const },
     { id: 'singles', title: 'Singles', list: releases.filter((r) => r.type === 'Single'), sub: 'type' as const },
-    { id: 'featured', title: 'Featured in', list: featured, sub: 'artist' as const },
+    { id: 'featured', title: 'Featured in', list: fresh(a?.featuredIn ?? []), sub: 'artist' as const },
+    { id: 'remixer', title: 'Remixer in', list: fresh(a?.remixerIn ?? []), sub: 'artist' as const },
+    { id: 'appears', title: 'Appears in', list: fresh(a?.inCompilation ?? []), sub: 'compilation' as const },
   ].filter((s) => s.list.length)
   // Round W14: the pills filter. All (the default) shows every type under its heading; one type shows only its cards.
   // The choice lives in this history entry, so opening the page starts at All and back/forward restores it.
@@ -318,7 +323,7 @@ export function Discography() {
     if (f !== filter) void navigate(location, { replace: true, state: { ...(location.state as object | null), discoFilter: f } })
   }
   const cards = (s: (typeof sections)[number]) => view === 'grid'
-    ? <div className="cards wrap">{order(s.list).map((r) => <AlbumCard key={r.id} album={r} subtitle={s.sub === 'type' ? 'type' : 'artist'} />)}</div>
+    ? <div className="cards wrap">{order(s.list).map((r) => <AlbumCard key={r.id} album={r} subtitle={s.sub} />)}</div>
     : <div className="album-rows">{order(s.list).map((r) => <AlbumRow key={r.id} album={r} subtitle={s.sub} />)}</div>
   const one = sections.find((s) => s.id === filter)
   return (

@@ -1,6 +1,7 @@
 import { useAtomValue } from 'jotai'
 import { useState } from 'react'
 import { art } from '../api/client'
+import { MosaicOf } from '../ui/Cover'
 import { trackArtists, trackArtwork } from '../lib/albums'
 import { plural, totalLength } from '../lib/format'
 import { queueMenu } from '../lib/menus'
@@ -42,9 +43,7 @@ export function Queue() {
   return (
     <Page title="Queue" wash="cover" washHeight={600} coverUrl={playingCover}>
       <div className="hero">
-        <div className="art mosaic" aria-hidden="true" style={covers.length < 4 ? { display: 'block' } : undefined}>
-          {(covers.length < 4 ? covers.slice(0, 1) : covers).map((u) => <img key={u} src={u} alt="" style={covers.length < 4 ? { width: '100%', height: '100%' } : undefined} />)}
-        </div>
+        <MosaicOf className="art mosaic" srcs={covers} />
         <div className="meta">
           <h1>Queue</h1>
           <span className="details num">{[plural(queue.length, 'track'), totalLength(length)].join(' · ')}</span>

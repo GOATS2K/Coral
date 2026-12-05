@@ -240,7 +240,7 @@ public sealed partial class ShellViewModel
         return menu;
     }
 
-    /// <summary>Artist: Play next, Add to queue, favourite, then Discography.</summary>
+    /// <summary>Artist: Play next, Add to queue, favourite, then Discography, and for admins Merge with… (W19).</summary>
     public IReadOnlyList<MenuEntry> ArtistMenu(ArtistTarget a)
     {
         var fav = IsFavourite(a.Id, a.Favorited);
@@ -252,6 +252,7 @@ public sealed partial class ShellViewModel
             new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Artist, a.Id, !fav)),
             MenuEntry.Separator,
             new("Discography", Icons.GridView, () => OpenDiscography(a.Id, a.Name)),
+            ..(IsAdmin && !Offline ? [MergeWithEntry(a)] : Array.Empty<MenuEntry>()),
         ];
     }
 

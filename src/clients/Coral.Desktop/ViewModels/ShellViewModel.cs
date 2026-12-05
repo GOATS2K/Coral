@@ -228,6 +228,14 @@ public sealed partial class ShellViewModel : ObservableObject
         {
             Console.Error.WriteLine($"[Coral] playlists: {e.Message}");
         }
+        try
+        {
+            IsAdmin = (await api.Me()).Role == UserRole.Admin;
+        }
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] role: {e.Message}");
+        }
     }
 
     public IReadOnlyList<Uri> Mosaic(IReadOnlyList<ArtworkDto> artworks) =>

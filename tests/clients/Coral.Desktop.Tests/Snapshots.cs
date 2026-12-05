@@ -427,6 +427,95 @@ public class Snapshots
         shell.Navigate(new SoundAnalysisPageViewModel(shell));
         await Settle(shell);
         Snap(window, $"{t}-46-sound-analysis");
+        await SnapArtistNames(window, shell, t);
+    }
+
+    /// <summary>
+    /// W19 Artist names, with the board's suggestions put in place (the test server has no merge API yet): the Settings
+    /// row (47), the page (48), Merge (49), Make one artist (56), an artist's Merge with… (57), the picker over the real
+    /// artists (58) and the merged toast (59).
+    /// </summary>
+    private async Task SnapArtistNames(MainWindow window, ShellViewModel shell, string t)
+    {
+        static NamedArtist A(string name, int releases) => new(Guid.NewGuid(), name, releases);
+        var date = new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
+        var lside = new[] { A("L-Side", 3), A("L-Side", 1), A("L-side", 1) };
+        var duo = new TogetherSuggestion(Guid.NewGuid(), "Pola & Bryson", 84, [A("Pola", 6), A("Bryson", 4)], A("Pola and Bryson", 1));
+        var names = new ArtistNames(
+            [
+                new SpellingSuggestion(Guid.NewGuid(), lside),
+                new SpellingSuggestion(Guid.NewGuid(), [A("KAYTRANADA", 8), A("Kaytranada", 1)]),
+                new SpellingSuggestion(Guid.NewGuid(), [A("Children of Zeus", 4), A("Children Of Zeus", 1)]),
+                new SpellingSuggestion(Guid.NewGuid(), [A("Jay-Z", 4), A("JAY-Z", 1)]),
+                new SpellingSuggestion(Guid.NewGuid(), [A("Ed:It", 1), A("Ed:it", 1), A("Ed: It", 1)]),
+                new SpellingSuggestion(Guid.NewGuid(), [A("EPROM", 2), A("Eprom", 1)]),
+            ],
+            [
+                duo,
+                new TogetherSuggestion(Guid.NewGuid(), "Madlib & Freddie Gibbs", 32, [A("Madlib", 9), A("Freddie Gibbs", 3)], null),
+                new TogetherSuggestion(Guid.NewGuid(), "Bop & Subwave", 30, [A("Bop", 5), A("Subwave", 2)], null),
+                new TogetherSuggestion(Guid.NewGuid(), "Dogger & Mindstate", 20, [A("Dogger", 2), A("Mindstate", 1)], null),
+            ],
+            [
+                new ArtistNameRule(Guid.NewGuid(), ArtistNameRuleKind.Merge, "DJ Marky", ["Dj Marky"], date),
+                new ArtistNameRule(Guid.NewGuid(), ArtistNameRuleKind.NeverSplit, "Chase & Status", [], date.AddMinutes(-1)),
+            ]);
+
+        shell.GoSettingsCommand.Execute(null);
+        await Settle(shell);
+        var settings = (SettingsPageViewModel)shell.CurrentPage!;
+        settings.ArtistNames = names.Suggestions.ToString();
+        settings.HasArtistNames = true;
+        await Pump(TimeSpan.FromSeconds(0.3));
+        Snap(window, $"{t}-47-settings-artist-names");
+
+        var page = new ArtistNamesPageViewModel(shell);
+        shell.Navigate(page);
+        await Settle(shell);
+        page.Show(names);
+        page.Error = null; // the test server has no merge API: its 404 is not what the board shows
+        await Pump(TimeSpan.FromSeconds(0.4));
+        Snap(window, $"{t}-48-artist-names");
+
+        shell.OpenMergeDialog(lside);
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-49-merge-dialog");
+        shell.Modal = null;
+        page.MakeOne(duo);
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-56-make-one-artist");
+        shell.Modal = null;
+
+        var wasAdmin = shell.IsAdmin;
+        shell.IsAdmin = true;
+        shell.GoArtistsCommand.Execute(null);
+        await Settle(shell);
+        var cell = window.GetVisualDescendants().OfType<Button>().First(b => b.DataContext is ArtistCellViewModel && b.IsEffectivelyVisible);
+        MenuHost.Show(cell, shell.MenuFor(cell.DataContext)!, atPointer: false);
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-57-artist-menu-merge");
+        CloseMenus(window);
+
+        var target = (ArtistCellViewModel)cell.DataContext!;
+        await shell.MergeWith(new ArtistTarget(target.Id!.Value, target.Name));
+        await Pump(TimeSpan.FromSeconds(0.4));
+        if (shell.Modal is MergePickerDialog picker)
+        {
+            picker.Query = target.Name.Length > 3 ? target.Name[..3] : target.Name;
+            await Pump(TimeSpan.FromSeconds(0.5));
+        }
+        Snap(window, $"{t}-58-merge-picker");
+        shell.Modal = null;
+        shell.IsAdmin = wasAdmin;
+
+        shell.Navigate(page);
+        await Settle(shell);
+        page.Show(names with { Spellings = names.Spellings.Skip(1).ToList() });
+        page.Error = null;
+        shell.ShowToast(new ToastViewModel(null, "Merged into L-Side", () => Task.CompletedTask));
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-59-merged-toast");
+        shell.Toast = null;
     }
 
     /// <summary>W6 states, forced on real pages (the server itself stays healthy).</summary>

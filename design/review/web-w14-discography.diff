@@ -1,0 +1,27 @@
+diff --git a/design/web/README.md b/design/web/README.md
+index be2a152..7e0a134 100644
+--- a/design/web/README.md
++++ b/design/web/README.md
+@@ -93,7 +93,7 @@ Canvas `1796386143-c6ce`; roll back to `1796384904-26e0`. Renders: `design/revie
+ - **Tracks:** the h1, then the count line 13px ("7,661 tracks"). A "Find in tracks" field (320px) sits left of Play and Shuffle. Sort is in the top bar. There's no letter index.
+ - **Artists:** a 4-column grid of 64px cells: 48px person tile, name 17/400, "N albums". Sort is in the top bar.
+ - **Albums:** the 6-column card grid, row gap 28. The top bar has sort plus the grid/list switch; the list view uses the iOS R32AlbumsList rows.
+-- **Discography:** reached from See discography. The h1, then jump pills Albums / EPs / Singles / Featured in (only the ones that have releases; none is selected, they scroll to their section), then sections with 22/700 headers and cards subtitled "Album · 2019". The wash is the newest release's hue. The top bar has sort plus the grid/list switch.
++- **Discography:** reached from See discography. The h1, then **filter pills** All / Albums / EPs / Singles / Featured in (W14 below), then sections with 22/700 headers and cards subtitled "Album · 2019". The wash is the newest release's hue. The top bar has sort plus the grid/list switch.
+ 
+ ### Rulings after W3 (2026-12-04, delegated)
+ 
+@@ -418,3 +418,13 @@ The Desktop implementation session found this during the Overseer's QA. In light
+ 
+ - **One sidebar row lights at a time: the most specific one.** On a playlist page, the playlist's own pinned row lights, not Playlists (as Favourites and Recently played already do). Playlists lights only on the Playlists list. An album or artist page reached from a playlist lights Albums or Artists.
+ - **∞ (autoplay) in Up next and Now playing:** on is the accent fill with the on-accent glyph. Off is the pill fill with the text-colour glyph (≥3:1). It is never white on a pale fill. A track not yet analysed doesn't disable it: the autoplay setting is shown as it is.
++
++## Round W14: Discography pills filter (2026-12-05, web and desktop; boards `WebDiscographyAll`, `WebDiscographyEPs`)
++
++The user, about iOS (relayed by the Overseer): "The discography section of the artist page is designed poorly, show all types by default and only use the pills to filter." They approved this version for web and desktop via the approval notifier: "Discography pill filters are approved." (artifact P73QS8FHoVTJRMGHBfyFgV).
++
++- **Pills:** All, then Albums / EPs / Singles / Featured in. A type only gets a pill if the artist has releases of it. They use the W3 segment style: the selected pill has the text colour fill, the others the pill fill. They're single-select, with `aria-pressed`.
++- **All**, the default, lists every type under its 22/700 heading, in that order.
++- **One type** shows only that type's cards, without a heading. Selecting the active pill again does nothing; All goes back.
++- Sort and the grid/list switch apply to what's shown. The filter resets to All each time the page opens. Back/forward restores it within the session.
++- If iOS settles a detail differently, web and desktop follow it after a new approval.

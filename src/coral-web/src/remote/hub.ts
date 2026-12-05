@@ -249,10 +249,12 @@ function onTransferFailed(f: TransferFailed) {
   failureToast(store.get(devicesAtom).find((d) => d.id === f.deviceId), f.reason, stayedOn(f.deviceId))
 }
 
-/** After a failed transfer: the third device still playing, or null when the music stayed on this browser. */
+/** After a failed transfer: the third device still playing, null when the music stayed on this browser, or 'nothing' when nothing is loaded anywhere. */
 function stayedOn(target: string) {
   const active = state?.activeDeviceId
-  if (!active || active === store.get(meAtom) || active === target) return null
+  if (active === store.get(meAtom)) return null
+  // No player anywhere: the music "stayed" here only if this tab has its own queue loaded (paused), not a mirror.
+  if (!active || active === target) return engine.isLocalPlayer() && store.get(queueAtom).length ? null : 'nothing'
   return store.get(devicesAtom).find((d) => d.id === active) ?? null
 }
 

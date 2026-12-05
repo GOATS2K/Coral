@@ -147,7 +147,7 @@ public partial class MainWindow : Window
 
     private void ConfigureChrome()
     {
-        if (OperatingSystem.IsMacOS())
+        if (OperatingSystem.IsMacOS() && !Chrome.ForceWindows)
         {
             ExtendClientAreaToDecorationsHint = true;
             ExtendClientAreaChromeHints = ExtendClientAreaChromeHints.PreferSystemChrome;
@@ -155,7 +155,7 @@ public partial class MainWindow : Window
             TransparencyLevelHint = [WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.None];
             SidebarPanel.Margin = new Thickness(12, 52, 12, 16);
         }
-        else if (OperatingSystem.IsWindows())
+        else if (Chrome.Windows)
         {
             ExtendClientAreaToDecorationsHint = true;
             ExtendClientAreaChromeHints = ExtendClientAreaChromeHints.NoChrome;
@@ -163,6 +163,11 @@ public partial class MainWindow : Window
             TransparencyLevelHint = [WindowTransparencyLevel.Mica, WindowTransparencyLevel.None];
             SidebarPanel.Margin = new Thickness(12, 44, 12, 16);
             CaptionButtons.IsVisible = true;
+            // README afd496c: the top bar moves below the 32px caption strip, its back/forward row centred at y=60
+            // (with the Up next header). The strip above is part of the bar: page background, draggable.
+            TopBar.Height = 92;
+            TopBar.Padding = new Thickness(24, 28, 32, 0);
+            PageColumn.Margin = new Thickness(0, 92, 0, 0);
         }
         else
         {

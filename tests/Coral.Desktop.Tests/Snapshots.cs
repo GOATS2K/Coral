@@ -80,6 +80,7 @@ public class Snapshots
         using var engine = new MpvEngine();
         var (shell, player, _) = NewShell(engine);
         _ = player.Run();
+        Coral.Desktop.Views.Chrome.ForceWindows = Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_WINDOWS") == "1"; // before the window is made
         var window = Window(shell);
         // The boards draw a server on another computer (W7: Download shows only then).
         Coral.Desktop.Services.LocalServer.AssumeRemote = true;
@@ -129,6 +130,15 @@ public class Snapshots
                 continue;
             }
 
+            // CORAL_SNAPSHOT_ONLY=inset: Up next open beside the caption buttons (CORAL_SNAPSHOT_WINDOWS=1 for Windows chrome).
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "inset")
+            {
+                shell.ToggleNowPlayingCommand.Execute(null);
+                await Pump(TimeSpan.FromSeconds(1.5));
+                Snap(window, $"{t}-98-up-next-inset{(Coral.Desktop.Views.Chrome.Windows ? "-windows" : "")}");
+                shell.ToggleNowPlayingCommand.Execute(null);
+                continue;
+            }
             // CORAL_SNAPSHOT_ONLY=w14: the artist page (card row gaps) and Discography, All then one type.
             // CORAL_SNAPSHOT_ARTIST picks an artist with several kinds of release.
             if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w14")

@@ -1,10 +1,10 @@
 import { useAtomValue } from 'jotai'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, art, get, type Album as AlbumDto } from '../api/client'
 import { remember, rememberAlbums } from '../lib/albums'
 import { isCompilation, plural, totalLength } from '../lib/format'
-import { albumOrder } from '../lib/tracks'
+import { albumOrder, byDisc } from '../lib/tracks'
 import { useCoverStyle, useLoad } from '../lib/hooks'
 import { albumMenu, trackMenu } from '../lib/menus'
 import * as engine from '../player/engine'
@@ -57,6 +57,7 @@ export function Album() {
   if (!a) return <Page title="Album" wash="plain"><PageState load={album} title="Album" label="Loading album" /></Page>
 
   const tracks = albumOrder(a.tracks)
+  const discs = byDisc(tracks)
   const compilation = isCompilation(a)
   const playingHere = context?.kind === 'album' && context.id === a.id
   // "More by <artist>" (iOS R71): at most 4 other releases.
@@ -84,11 +85,22 @@ export function Album() {
           />
         </div>
       </div>
-      <div role="list" className="tracks">
-        {tracks.map((t, i) => (
-          <TrackRow key={t.id} track={t} number={t.trackNumber ?? 0} playing={isPlaying(t.id)} menu={() => trackMenu(t, { albumId: a.id })}
-            subtitle={compilation || t.artists.some((x) => x.role === 'Main' && !a.artists.some((y) => y.id === x.id)) ? <TrackSubtitle track={t} /> : undefined}
-            onPlay={() => engine.playTracks(tracks, i, { kind: 'album', id: a.id })} />
+      <div className="tracks">
+        {discs.map((d) => (
+          <Fragment key={d.disc}>
+            {/* Round W18: "Disc N" only when the album has more than one disc. */}
+            {discs.length > 1 && <h3 className="disc">Disc {d.disc}</h3>}
+            <div role="list">
+              {d.tracks.map((t) => {
+                const i = tracks.indexOf(t)
+                return (
+                  <TrackRow key={t.id} track={t} number={t.trackNumber ?? 0} playing={isPlaying(t.id)} menu={() => trackMenu(t, { albumId: a.id })}
+                    subtitle={compilation || t.artists.some((x) => x.role === 'Main' && !a.artists.some((y) => y.id === x.id)) ? <TrackSubtitle track={t} /> : undefined}
+                    onPlay={() => engine.playTracks(tracks, i, { kind: 'album', id: a.id })} />
+                )
+              })}
+            </div>
+          </Fragment>
         ))}
       </div>
       {!!similar.data?.length && (

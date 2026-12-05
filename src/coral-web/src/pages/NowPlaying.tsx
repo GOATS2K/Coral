@@ -2,6 +2,7 @@ import { useAtomValue } from 'jotai'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { art } from '../api/client'
+import { CoverImage } from '../ui/Cover'
 import { trackArtists, trackArtwork } from '../lib/albums'
 import { useFavourite } from '../lib/favourite'
 import { duration } from '../lib/format'
@@ -80,7 +81,7 @@ export function NowPlayingPage() {
       {compact && (
         <div className="npp-compact">
           <button className="ib" aria-label="Close Now playing" onClick={close}><I.Down size={22} /></button>
-          {cover ? <img src={art(trackArtwork(track, albums), 'small')} alt="" /> : <div className="tile" />}
+          <CoverImage src={cover && art(trackArtwork(track, albums), 'small')} alt="" />
           <div className="t"><b className="ell">{track.title}</b><i className="ell">{trackArtists(track)}</i></div>
           {pp(44)}
           <div className="line" aria-hidden="true"><div style={{ width: `${length ? (position / length) * 100 : 0}%` }} /></div>

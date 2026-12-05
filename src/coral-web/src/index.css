@@ -173,12 +173,12 @@ i.split .yr { flex: none; white-space: pre; }
 .card { min-width: 0; display: block; }
 .card:hover { text-decoration: none; }
 .card:hover b { text-decoration: underline; }
-.cover { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; outline: .5px solid var(--edge); outline-offset: -.5px; background: var(--tile); }
+.cover { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; outline: .5px solid var(--edge); outline-offset: -.5px; }
 .card b { display: block; margin-top: 10px; font-size: 15px; line-height: 20px; font-weight: 600; }
 .card i { display: block; font-style: normal; font-size: 13px; line-height: 18px; color: var(--secondary); }
-.mosaic { display: grid; grid-template-columns: 1fr 1fr; aspect-ratio: 1; border-radius: 8px; overflow: hidden; outline: .5px solid var(--edge); outline-offset: -.5px; background: var(--tile); }
+.mosaic { display: grid; grid-template-columns: 1fr 1fr; aspect-ratio: 1; border-radius: 8px; overflow: hidden; outline: .5px solid var(--edge); outline-offset: -.5px; }
 .mosaic img { display: block; width: 100%; height: 100%; object-fit: cover; aspect-ratio: 1; }
-.mosaic .q { display: block; aspect-ratio: 1; background: var(--tile); }
+.mosaic .q { aspect-ratio: 1; }
 .mosaic.small { width: 32px; height: 32px; border-radius: 6px; flex: none; }
 .person { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; border-radius: 8px; background: var(--tile); color: var(--secondary); }
 
@@ -201,7 +201,7 @@ i.split .yr { flex: none; white-space: pre; }
 /* Right-click replaces the hover ··· on wide screens; rows keep no space for it (README 1d0d0fc). Touch keeps it. */
 @media (min-width: 768px) { .tr .more { display: none; } }
 .tr .thumb { width: 40px; height: 40px; border-radius: 4px; flex: none; position: relative; }
-.tr .thumb > div { width: 40px; height: 40px; border-radius: 4px; background: var(--tile); }
+.tr .thumb > div { width: 40px; height: 40px; border-radius: 4px; }
 .tr .thumb img { width: 40px; height: 40px; border-radius: 4px; display: block; object-fit: cover; outline: .5px solid var(--edge); outline-offset: -.5px; }
 .tr .thumb .bars { position: absolute; inset: 0; margin: auto; }
 .tr.playing .thumb img { filter: brightness(.55); }
@@ -337,7 +337,7 @@ i.split .yr { flex: none; white-space: pre; }
 .album-row { display: flex; align-items: center; gap: 16px; height: 64px; box-shadow: inset 0 -1px 0 var(--hairline); }
 .album-row:hover { text-decoration: none; }
 .album-row:hover b { text-decoration: underline; }
-.album-row img, .album-row > div { width: 48px; height: 48px; border-radius: 4px; object-fit: cover; flex: none; background: var(--tile); outline: .5px solid var(--edge); outline-offset: -.5px; }
+.album-row img, .album-row > div { width: 48px; height: 48px; border-radius: 4px; object-fit: cover; flex: none; outline: .5px solid var(--edge); outline-offset: -.5px; }
 .cards.tall { row-gap: 28px; }
 .hero > .art.mosaic-art { overflow: hidden; }
 .mosaic-art .mosaic { width: 100%; height: 100%; border-radius: 0; outline: none; }
@@ -348,7 +348,7 @@ i.split .yr { flex: none; white-space: pre; }
 .npp { position: relative; min-height: 100%; padding-bottom: 48px; }
 .npp-wash { position: absolute; inset: 0; background: linear-gradient(180deg, var(--wash-0) 0, var(--wash-1) 35%, var(--wash-2) 65%, var(--ground) 100%); }
 .npp-art { position: relative; aspect-ratio: 1; max-width: 640px; margin: 0 auto; }
-.npp-art img, .npp-art .tile { display: block; width: 100%; height: 100%; object-fit: cover; background: var(--tile); }
+.npp-art img, .npp-art .tile { width: 100%; height: 100%; object-fit: cover; }
 .npp-buttons { position: absolute; left: 16px; right: 16px; top: 16px; display: flex; justify-content: space-between; }
 .npp-buttons .group { display: flex; gap: 8px; align-items: center; }
 /* iOS R84: on the cover, the pill is 44px glass like the round buttons, the name in accent. */
@@ -375,7 +375,7 @@ i.split .yr { flex: none; white-space: pre; }
 .npp .showmore { margin: 0 0 16px; }
 .npp-compact { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; height: 76px; padding: 0 16px 6px 8px;
   background: var(--glass); backdrop-filter: var(--glass-filter); -webkit-backdrop-filter: var(--glass-filter); box-shadow: inset 0 -1px 0 var(--hairline); margin-bottom: -76px; }
-.npp-compact img, .npp-compact .tile { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; flex: none; background: var(--tile); }
+.npp-compact img, .npp-compact .art-tile { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; flex: none; }
 .npp-compact .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .npp-compact .t b { font-size: 15px; line-height: 20px; font-weight: 600; }
 .npp-compact .t i { font-style: normal; font-size: 13px; color: var(--secondary); }
@@ -413,7 +413,7 @@ i.split .yr { flex: none; white-space: pre; }
 .toast-lane { position: fixed; left: var(--side); right: 0; bottom: calc(var(--player-h) + 20px); z-index: 30; display: flex; justify-content: center; pointer-events: none; }
 .toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 20px 0 9px; border-radius: 24px;
   background: var(--float-glass); backdrop-filter: blur(14px) saturate(1.8); -webkit-backdrop-filter: blur(14px) saturate(1.8); box-shadow: var(--float-edge); }
-.toast .toast-art { width: 30px; height: 30px; border-radius: 6px; object-fit: cover; flex: none; background: var(--tile); }
+.toast .toast-art { width: 30px; height: 30px; border-radius: 6px; object-fit: cover; flex: none; }
 .toast b { font-size: 15px; font-weight: 600; white-space: nowrap; }
 .toast .undo { font-size: 15px; font-weight: 600; color: var(--accent-text); padding: 4px 0 4px 8px; }
 dialog.chooser { margin: auto; width: 400px; max-width: calc(100vw - 32px); padding: 0; border: 0; border-radius: 16px; color: var(--text);
@@ -475,7 +475,7 @@ dialog.chooser::backdrop { background: var(--scrim); }
     background: var(--float-glass); backdrop-filter: blur(14px) saturate(1.8); -webkit-backdrop-filter: blur(14px) saturate(1.8); box-shadow: var(--float-edge); }
   .mini .progress { position: absolute; left: 0; top: 0; height: 2px; background: var(--accent); }
   /* An img, or the empty tile when the track has no cover. */
-  .mini .mini-art { width: 40px; height: 40px; border-radius: 20px; object-fit: cover; flex: none; background: var(--tile); outline: .5px solid var(--edge); outline-offset: -.5px; }
+  .mini .mini-art { width: 40px; height: 40px; border-radius: 20px; object-fit: cover; flex: none; outline: .5px solid var(--edge); outline-offset: -.5px; }
   .mini .t { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; }
   .mini .t b { font-size: 15px; font-weight: 600; }
   .mini .t i { font-style: normal; font-size: 13px; color: var(--secondary); }
@@ -717,7 +717,8 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 @property --accent-text { syntax: '<color>'; inherits: true; initial-value: transparent; }
 @property --wash-secondary { syntax: '<color>'; inherits: true; initial-value: transparent; }
 .np, .npp { transition: --wash-0 .4s ease-in-out, --wash-1 .4s ease-in-out, --wash-2 .4s ease-in-out, --accent .4s ease-in-out, --accent-text .4s ease-in-out, --wash-secondary .4s ease-in-out; }
-.xfade > img, .xfade > .tile { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; background: var(--tile); }
+.xfade > img, .xfade > .tile { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.xfade > img:not(.art-tile) { display: block; }
 .xfade > .in { animation: xfade-in 240ms ease-out; }
 .npp-art .xfade, .npp-cover { position: relative; width: 100%; height: 100%; }
 @keyframes xfade-in { from { opacity: 0; } }
@@ -766,3 +767,18 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .dlg-note.error { color: var(--error); }
 /* Primary buttons take the playing cover's accent, coral when nothing plays (README 4f1682a). */
 .dlg-buttons .pill.accent, .set-actions .pill.accent { box-shadow: none; padding: 0 20px; }
+
+/* Round W16: the frosted cover tile. Loading is the tile alone; no cover adds the note. Each place keeps its radius. */
+.art-tile {
+  --art-edge: rgba(255, 255, 255, .10);
+  display: grid; place-items: center; grid-template-columns: 100%;
+  background: rgba(30, 36, 44, .36); -webkit-backdrop-filter: blur(30px) saturate(1.4); backdrop-filter: blur(30px) saturate(1.4);
+  box-shadow: inset 0 0 0 1px var(--art-edge), inset 0 1px 0 var(--art-edge);
+  color: #B8C1CC;
+}
+:root[data-theme='light'] .art-tile { --art-edge: rgba(255, 255, 255, .75); background: rgba(255, 255, 255, .34); color: #4F5A67; }
+div.art-tile { container-type: inline-size; }
+.no-cover-note { display: block; width: min(30px, 40cqw); height: min(30px, 40cqw); }
+@container (max-width: 27.99px) { .no-cover-note { display: none; } }
+.hero > .art.art-tile { box-shadow: 0 16px 40px rgba(0, 0, 0, .35), inset 0 0 0 1px var(--art-edge), inset 0 1px 0 var(--art-edge); }
+.mosaic .q.art-tile { border-radius: 0; }

@@ -132,6 +132,19 @@ public sealed partial class Player : ObservableObject
     [ObservableProperty] private PlaybackContext? _context;
     [ObservableProperty] private bool _paused = true;
     [ObservableProperty] private bool _buffering;
+
+    /// <summary>
+    /// W8 Play on: a track was loaded or a seek made, and the playhead hasn't moved yet (libmpv is still opening or
+    /// buffering the stream, 0.3–1 s). Reports say paused until it moves, so other devices don't run ahead.
+    /// </summary>
+    [ObservableProperty] private bool _starting;
+    private double _startingFrom;
+
+    private void StartAudio(double from)
+    {
+        _startingFrom = from;
+        Starting = true;
+    }
     [ObservableProperty] private double _position;
     [ObservableProperty] private double _duration;
     [ObservableProperty] private string? _error;
@@ -421,6 +434,7 @@ public sealed partial class Player : ObservableObject
         Position = seconds;
         if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.Seek, PositionMs: (int)(seconds * 1000)))) return;
         _engine.Seek(seconds);
+        StartAudio(seconds);
         Seeked?.Invoke(this, EventArgs.Empty);
     }
 
@@ -485,6 +499,7 @@ public sealed partial class Player : ObservableObject
         Duration = _queue[i].Track.DurationInSeconds;
         Error = null;
         Buffering = true;
+        StartAudio(startAt);
         _loaded = [];
         var item = _queue[i];
         Changed();
@@ -640,6 +655,13 @@ public sealed partial class Player : ObservableObject
                 break;
             case EngineEvent.TimePos t:
                 if (_awaitingFile) break;
+                if (Starting && Math.Abs(t.Seconds - _startingFrom) > 0.05)
+                {
+                    // Audio is flowing: the report that follows carries this exact position.
+                    Position = t.Seconds;
+                    Starting = false;
+                    break;
+                }
                 // Plenty for the seek bar, and keeps bindings quiet.
                 if (Math.Abs(t.Seconds - Position) >= 0.25 || t.Seconds < Position) Position = t.Seconds;
                 break;
@@ -736,6 +758,7 @@ public sealed partial class Player : ObservableObject
             Position = state.Position;
             Paused = !state.Playing;
             Buffering = false;
+            Starting = false;
             Error = null;
             Shuffle = state.Shuffle;
             Repeat = state.Repeat;
@@ -791,6 +814,7 @@ public sealed partial class Player : ObservableObject
         _engine.Stop();
         Paused = true;
         Buffering = false;
+        Starting = false;
     }
 
     /// <summary>W8 commands for the play queue as items (Move by item id): applied here as the active player.</summary>

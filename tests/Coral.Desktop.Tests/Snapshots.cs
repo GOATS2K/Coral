@@ -122,6 +122,12 @@ public class Snapshots
                 await SnapPlayOn(window, shell, player, firstAlbum, t);
                 continue;
             }
+            // CORAL_SNAPSHOT_ONLY=w12: only the player bar frames (95–96).
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w12")
+            {
+                await SnapPlayerBar(window, shell, t);
+                continue;
+            }
 
             shell.ToggleNowPlayingCommand.Execute(null);
             await Pump(TimeSpan.FromSeconds(1.5));
@@ -152,6 +158,7 @@ public class Snapshots
             await SnapStates(window, shell, firstAlbum, t);
             await SnapDownloads(window, shell, firstAlbum, home.Sections.SelectMany(c => c.Cards).Where(c => !c.IsPerson).Skip(1).First(), t);
             await SnapPlayOn(window, shell, player, firstAlbum, t);
+            await SnapPlayerBar(window, shell, t);
 
             window.OpenMiniPlayer();
             await Pump(TimeSpan.FromSeconds(1.5));
@@ -637,6 +644,35 @@ public class Snapshots
         }
         player.CanPlayHere = true;
         await shell.PlayOn.Disconnect();
+    }
+
+    /// <summary>
+    /// W12: the player bar's ··· menu, opened above the bar (95), and Find similar tracks opening Now playing at More
+    /// like this (96). Plays from CORAL_SNAPSHOT_ALBUM when set (the board's album), else from the open album.
+    /// </summary>
+    private async Task SnapPlayerBar(MainWindow window, ShellViewModel shell, string t)
+    {
+        if (Guid.TryParse(Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ALBUM"), out var id))
+        {
+            shell.OpenAlbum(id);
+            await Settle(shell);
+        }
+        var album = Assert.IsType<AlbumPageViewModel>(shell.CurrentPage);
+        (album.Tracks.FirstOrDefault(r => r.Track.Artists.Count > 1) ?? album.Tracks[0]).PlayCommand.Execute(null);
+        await Pump(TimeSpan.FromSeconds(2));
+        Assert.Equal($"Playing from {album.Title}", shell.NowPlaying.PlayingFromTip);
+        var more = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "MoreButton");
+        more.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-95-player-bar-menu");
+        var similar = window.GetVisualDescendants().OfType<MenuItem>().First(m => m.Header as string == "Find similar tracks");
+        CloseMenus(window);
+        shell.PlayerBarMenu(shell.Player.Current!.Track)[0].Pick!();
+        await Pump(TimeSpan.FromSeconds(1.5));
+        Snap(window, $"{t}-96-find-similar");
+        Assert.NotNull(similar);
+        shell.NowPlayingOpen = false;
+        await Pump(TimeSpan.FromSeconds(0.3));
     }
 
     /// <summary>The test server is reachable, so the 5s watch reconnects: each offline frame starts a fresh spell.</summary>

@@ -48,7 +48,8 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         _player.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(Player.Index) or nameof(Player.Paused) or nameof(Player.Shuffle) or nameof(Player.Repeat)
-                or nameof(Player.Autoplay) or nameof(Player.Volume) or nameof(Player.Context))
+                or nameof(Player.Autoplay) or nameof(Player.Volume) or nameof(Player.Context)
+                or nameof(Player.Starting))
                 LocalChanged();
             if (e.PropertyName is nameof(Player.Current) or nameof(Player.CanPlayHere)) OnPropertyChanged(nameof(Rows));
         };
@@ -511,11 +512,12 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             await Send(() => _hub.ReportQueue(items));
         }
         var p = _player;
-        Log($"report playing={!p.Paused} item={p.Current?.Id.ToString()[..4]}");
-        var report = new PlaybackStateReportDto(p.Current?.Id, null, !p.Paused, (int)(p.Position * 1000), p.Shuffle,
+        Log($"report playing={!p.Paused} starting={p.Starting} item={p.Current?.Id.ToString()[..4]}");
+        // Until libmpv actually plays (Starting), say paused: mirrors extrapolate from this report's time.
+        var report = new PlaybackStateReportDto(p.Current?.Id, null, !p.Paused && !p.Starting, (int)(p.Position * 1000), p.Shuffle,
             p.UnshuffledOrder, Player.Hub(p.Repeat), p.Autoplay, p.Volume / 100, Player.Hub(p.Context));
         await Send(() => _hub.ReportState(report));
-        if (!p.Paused && !_heartbeat) _ = Beat();
+        if (!p.Paused && !p.Starting && !_heartbeat) _ = Beat();
     }
 
     /// <summary>Every ~10 s while playing here, so remotes' seek bars stay in step.</summary>

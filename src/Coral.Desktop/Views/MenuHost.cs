@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Primitives.PopupPositioning;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Coral.Desktop.ViewModels;
@@ -51,6 +52,9 @@ public static class MenuHost
             menu.Placement = PlacementMode.TopEdgeAlignedLeft;
             menu.HorizontalOffset = a.X - ShadowRoom.Left;
             menu.VerticalOffset = ShadowRoom.Bottom - a.Y;
+            // The shadow room pokes past the window's left edge; flipping or sliding would move the panel off its spot.
+            menu.PlacementConstraintAdjustment = PopupPositionerConstraintAdjustment.FlipY | PopupPositionerConstraintAdjustment.SlideY
+                | PopupPositionerConstraintAdjustment.ResizeY;
         }
         menu.Classes.Add("coral");
         _owner?.Classes.Remove("menuOpen");

@@ -554,4 +554,28 @@ public class RemoteControlTests
         Assert.Equal(player.Queue.Select(q => q.Id), hub.Queues[^1].Select(q => q.ItemId));
         Assert.Equal(player.Current!.Id, hub.States[^1].CurrentItemId);
     }
+
+    /// <summary>
+    /// Mirrors extrapolate from a report's time, so a report must not say playing while libmpv still opens the stream
+    /// (they ran ~0.5 s ahead after a switch): it says paused, then playing at the real position once audio flows.
+    /// </summary>
+    [AvaloniaFact]
+    public void ReportsPlayingOnlyOnceAudioFlows()
+    {
+        var player = new Player(new FakeEngine(), Make.Api) { Autoplay = false };
+        var remote = new RemoteControl(player);
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(), null) };
+        Run(remote.Connect(hub, Me));
+        player.Play([new QueueItem(Make.Track("One"), null)]);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (hub.States.Count == 0 && clock.Elapsed < TimeSpan.FromSeconds(5)) Dispatcher.UIThread.RunJobs();
+        Assert.False(hub.States[^1].IsPlaying);
+
+        player.Handle(new EngineEvent.FileLoaded());
+        player.Handle(new EngineEvent.TimePos(0.4));
+        var before = hub.States.Count;
+        while (hub.States.Count == before && clock.Elapsed < TimeSpan.FromSeconds(5)) Dispatcher.UIThread.RunJobs();
+        Assert.True(hub.States[^1].IsPlaying);
+        Assert.Equal(400, hub.States[^1].PositionMs);
+    }
 }

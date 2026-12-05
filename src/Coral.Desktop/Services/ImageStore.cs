@@ -56,7 +56,8 @@ public sealed class ImageStore
 
     private readonly Dictionary<Uri, Task<byte[]>> _bytes = [];
 
-    private Task<byte[]> Bytes(Uri url)
+    /// <summary>The encoded image at <paramref name="url"/> (cached briefly), e.g. for the OS media controls.</summary>
+    public Task<byte[]> Bytes(Uri url)
     {
         if (_bytes.TryGetValue(url, out var t) && !t.IsFaulted) return t;
         t = _http.GetByteArrayAsync(url);

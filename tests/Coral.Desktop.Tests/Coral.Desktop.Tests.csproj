@@ -5,6 +5,11 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<EnableWindowsTargeting>true</EnableWindowsTargeting>
+	</PropertyGroup>
+	<!-- Coral.Desktop targets Windows 10 when built on Windows (SystemMediaTransportControls); match it there. -->
+	<PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+		<TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
 	</PropertyGroup>
 
 	<ItemGroup>

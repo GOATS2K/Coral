@@ -1,0 +1,109 @@
+using Coral.Desktop.Api;
+using Coral.Desktop.Playback;
+
+namespace Coral.Desktop.Tests;
+
+/// <summary>The OS media controls (SMTC, macOS Now Playing) show the Player's track and drive the Player.</summary>
+public class MediaSessionTests
+{
+    private sealed record Shown(NowPlayingInfo? Track, byte[]? Art);
+    private sealed record State(bool Playing, double Position);
+
+    private sealed class FakeSession : IMediaSession
+    {
+        public event Action<MediaCommand>? Command;
+        public List<Shown> Tracks { get; } = [];
+        public List<State> States { get; } = [];
+        public void Press(MediaCommand c) => Command?.Invoke(c);
+        public void SetTrack(NowPlayingInfo? track, byte[]? artwork) => Tracks.Add(new Shown(track, artwork));
+        public void SetState(bool playing, double position, double duration) => States.Add(new State(playing, position));
+        public void Dispose() { }
+    }
+
+    private readonly FakeEngine _engine = new();
+    private readonly Player _player;
+    private readonly FakeSession _session = new();
+    private readonly TaskCompletionSource<byte[]> _art = new();
+
+    public MediaSessionTests()
+    {
+        _player = new Player(_engine, () => Make.Api()) { Autoplay = false };
+        _ = new MediaSessionBridge(_player, _session, a => a is null ? null : new Uri("http://127.0.0.1/art.jpg"), _ => _art.Task);
+    }
+
+    private static ArtworkDto Art() => new() { Small = "s", Medium = "m", Original = "o", Colors = [] };
+
+    private void PlayTwo()
+    {
+        _player.Play([new QueueItem(Make.Track("A", artist: "DJ Rashad"), Art()), new QueueItem(Make.Track("B"), null)]);
+        _player.Handle(new EngineEvent.FileLoaded());
+        _player.Handle(new EngineEvent.Idle(false));
+        _player.Handle(new EngineEvent.Pause(false));
+        _player.Handle(new EngineEvent.TimePos(1));
+    }
+
+    [Fact]
+    public void TheTrackIsShownThenItsArtworkWhenItArrives()
+    {
+        PlayTwo();
+        Assert.Equal(new NowPlayingInfo("A", "DJ Rashad", "Album", 200), _session.Tracks[^1].Track);
+        Assert.Null(_session.Tracks[^1].Art);
+        _art.SetResult([1, 2, 3]);
+        Assert.Equal([1, 2, 3], _session.Tracks[^1].Art);
+        Assert.True(_session.States[^1].Playing);
+    }
+
+    [Fact]
+    public void PausingAndSeekingUpdateTheState()
+    {
+        PlayTwo();
+        _player.Handle(new EngineEvent.Pause(true));
+        Assert.False(_session.States[^1].Playing);
+        _player.Seek(42);
+        Assert.Equal(42, _session.States[^1].Position);
+    }
+
+    [Fact]
+    public void ButtonsDriveThePlayer()
+    {
+        PlayTwo();
+        _engine.Calls.Clear();
+        _session.Press(new MediaCommand(MediaCommandKind.Pause));
+        Assert.Equal(["pause"], _engine.Calls);
+        _session.Press(new MediaCommand(MediaCommandKind.Next));
+        Assert.Equal("B", _player.Current?.Track.Title);
+        Assert.Equal("B", _session.Tracks[^1].Track?.Title);
+        _session.Press(new MediaCommand(MediaCommandKind.Previous));
+        Assert.Equal("A", _player.Current?.Track.Title);
+    }
+}
+
+/// <summary>macOS only: the real MPNowPlayingInfoCenter and MPRemoteCommandCenter, through MacMediaSession's interop.</summary>
+[Collection(nameof(Snapshots))]
+public class MacMediaSessionTests
+{
+    private static readonly byte[] Png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGM8EWDDgA0wYRUdtBIADpsBZHzd7RcAAAAASUVORK5CYII=");
+
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public void NowPlayingHoldsTheTrackAndCommandsComeBack()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        using var session = new MacMediaSession();
+        var got = new List<MediaCommand>();
+        session.Command += got.Add;
+
+        session.SetTrack(new NowPlayingInfo("Feelin", "DJ Rashad", "Double Cup", 271), Png);
+        session.SetState(playing: true, position: 12, duration: 271);
+        Assert.Equal(new MacMediaSession.ShownInfo("Feelin", true, 1), session.Shown());
+        session.SetState(playing: false, position: 13, duration: 271);
+        Assert.Equal(2, session.Shown().State);
+
+        Assert.Equal(0, session.Press(MediaCommandKind.Toggle));
+        Assert.Equal(0, session.Press(MediaCommandKind.Next));
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal([MediaCommandKind.Toggle, MediaCommandKind.Next], got.Select(c => c.Kind));
+
+        session.SetTrack(null, null);
+        Assert.Null(session.Shown().Title);
+    }
+}

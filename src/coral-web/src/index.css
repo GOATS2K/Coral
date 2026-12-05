@@ -532,9 +532,9 @@ dialog.chooser::backdrop { background: var(--scrim); }
 .auth-group { border-radius: 12px; background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
 :root[data-theme='light'] .auth-group { background: rgba(255, 255, 255, .55); box-shadow: inset 0 0 0 1px rgba(17, 24, 33, .10); }
 .auth-row { display: flex; align-items: center; gap: 16px; height: 52px; padding: 0 12px 0 16px; font-size: 17px; }
-.auth-row .ico { color: var(--secondary); display: flex; }
+.auth-row .ico { color: var(--wash-secondary); display: flex; }
 .auth-row input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; color: var(--text); padding: 0; }
-.auth-row input::placeholder { color: var(--secondary); }
+.auth-row input::placeholder { color: var(--wash-secondary); }
 .auth-row.bad { box-shadow: 0 0 0 1.5px var(--error); border-radius: 12px; }
 .auth-row.bad .ico, .auth-row .warn { color: var(--error); display: flex; }
 .auth-row.folder { height: 56px; padding: 0 16px; box-shadow: inset 0 -1px 0 var(--hairline); }

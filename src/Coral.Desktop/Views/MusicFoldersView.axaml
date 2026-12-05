@@ -29,7 +29,7 @@
         <Border Classes="setRow" Height="56" Padding="16,0,8,0">
           <DockPanel>
             <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Plus}" Size="20" />
-            <Button DockPanel.Dock="Right" Classes="plain smallPill" Height="40" CornerRadius="20" Padding="18,0" Content="Add" Command="{Binding AddCommand}" />
+            <Button DockPanel.Dock="Right" Classes="plain smallPill" Height="40" CornerRadius="20" Padding="24,0" Content="Add" Command="{Binding AddCommand}" />
             <TextBox Classes="bare" Watermark="/path/to/music" Text="{Binding NewPath}" />
           </DockPanel>
         </Border>

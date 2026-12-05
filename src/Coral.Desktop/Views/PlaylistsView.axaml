@@ -9,7 +9,7 @@
   <StackPanel Margin="32,0,32,24">
     <TextBlock Classes="h1" Text="Playlists" Margin="0,0,0,24" />
     <!-- Favourites / Recently played / Tracks: 80px tiles. -->
-    <ItemsControl ItemsSource="{Binding Library}" Margin="0,0,-16,40">
+    <ItemsControl ItemsSource="{Binding Library}" Margin="0,0,-16,48">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
       </ItemsControl.ItemsPanel>
@@ -19,7 +19,7 @@
                   Opacity="{Binding Dimmed, Converter={x:Static c:Converters.DimWhen}}">
           <Border Height="80" CornerRadius="12" Background="{DynamicResource Tile}" BorderBrush="{DynamicResource Hairline}" BorderThickness="1" Padding="16,0">
             <DockPanel>
-              <Border DockPanel.Dock="Left" Width="48" Height="48" CornerRadius="10" Classes.accent="{Binding Accent}">
+              <Border DockPanel.Dock="Left" Width="48" Height="48" CornerRadius="8" Classes.accent="{Binding Accent}">
                 <!-- Both backgrounds as styles: a local Background would beat the accent one. -->
                 <Border.Styles>
                   <Style Selector="Border"><Setter Property="Background" Value="{DynamicResource Pill}" /></Style>
@@ -42,7 +42,7 @@
     <TextBlock Classes="h2" Text="Your playlists" Margin="0,0,0,16" />
     <!-- W6: none yet. -->
     <StackPanel IsVisible="{Binding NoPlaylists}">
-      <Button Classes="plain" Padding="4" CornerRadius="10" HorizontalAlignment="Left" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).NewPlaylistCommand}"
+      <Button Classes="plain" Padding="4" CornerRadius="8" HorizontalAlignment="Left" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).NewPlaylistCommand}"
               Opacity="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Offline, Converter={x:Static c:Converters.DimWhen}, FallbackValue=1}">
         <StackPanel Orientation="Horizontal" Spacing="16">
           <Border Width="56" Height="56" CornerRadius="8" Background="{DynamicResource Tile}">
@@ -51,7 +51,7 @@
           <TextBlock Text="New playlist" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
         </StackPanel>
       </Button>
-      <TextBlock Text="Make a playlist here, or with Add to playlist in any track’s ··· menu." FontSize="15" Foreground="{DynamicResource Secondary}" Margin="0,22,0,0" />
+      <TextBlock Text="Make a playlist here, or with Add to playlist in any track’s ··· menu." FontSize="15" Foreground="{DynamicResource Secondary}" Margin="0,24,0,0" />
     </StackPanel>
     <ItemsControl ItemsSource="{Binding Playlists}" Margin="0,0,-24,0">
       <ItemsControl.ItemsPanel>

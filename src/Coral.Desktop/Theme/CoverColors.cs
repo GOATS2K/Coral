@@ -47,8 +47,20 @@ public readonly record struct CoverColors(double Hue, double Saturation)
         return Hsl(Hue, 0.35, Math.Min(l, LightAccentLightness()));
     }
 
-    /// <summary>Secondary text on washes: hsl(h 16% 82%) dark; light mode uses the plain secondary.</summary>
-    public Color SecondaryOnWash(bool light) => light ? Color.Parse("#4F5A67") : Hsl(Hue, 0.16, 0.82);
+    /// <summary>
+    /// Secondary text on cover-tinted surfaces (README "Refactoring UI rules", fe4f7c1): dark hsl(h 22% L), L the
+    /// lowest that reaches 4.6:1 on the wash's top band (luminance .075); light hsl(h 25% L), L the highest that
+    /// reaches 4.6:1 on the light wash top hsl(h 32% 84%).
+    /// </summary>
+    public Color SecondaryOnWash(bool light)
+    {
+        if (!light) return Hsl(Hue, 0.22, LightnessAtLeast(Hue, 0.22, SecondaryContrast * (DarkWashTop + 0.05) - 0.05));
+        var top = Luminance(Hsl(Hue, 0.32, 0.84));
+        return Hsl(Hue, 0.25, LightnessAtMost(Hue, 0.25, (top + 0.05) / SecondaryContrast - 0.05));
+    }
+
+    private const double SecondaryContrast = 4.6;
+    private const double DarkWashTop = 0.075;
 
     /// <summary>
     /// The Wash behind page headers. Dark: hsl(h 40% L) at 0 / 45% / 70%, L capped so luminance stays ≤ .075 /

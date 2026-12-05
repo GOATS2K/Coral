@@ -13,11 +13,11 @@
       <!-- W12 track: artwork → album, title → where playback started, each artist → that artist, then ···. 56px art r6,
            12 to the text (title 15/600, artist line 13 secondary), 12 to the ···. -->
       <Grid Grid.Column="0" ColumnDefinitions="Auto,*" IsVisible="{Binding HasTrack}" VerticalAlignment="Center" Classes="menuSource" Background="Transparent">
-        <Button Name="CoverButton" Classes="plain coverLink" CornerRadius="6" Command="{Binding OpenAlbumCommand}"
+        <Button Name="CoverButton" Classes="plain coverLink" CornerRadius="8" Command="{Binding OpenAlbumCommand}"
                 AutomationProperties.Name="{Binding CoverLabel}">
           <Panel>
-            <c:Cover Width="56" Height="56" Radius="6" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" EmptyIsNoCover="{Binding HasTrack}" />
-            <Border Classes="coverShade" CornerRadius="6" />
+            <c:Cover Width="56" Height="56" Radius="8" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" EmptyIsNoCover="{Binding HasTrack}" />
+            <Border Classes="coverShade" CornerRadius="8" />
           </Panel>
         </Button>
         <DockPanel Grid.Column="1" HorizontalAlignment="Left" Margin="12,0,0,0">
@@ -50,7 +50,7 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
               <!-- W8: while another device plays, its glyph and name in accent, 13/600. -->
-              <StackPanel Orientation="Horizontal" Spacing="6" DataContext="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn}"
+              <StackPanel Orientation="Horizontal" Spacing="8" DataContext="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn}"
                           x:DataType="pb:RemoteControl" IsVisible="{Binding IsElsewhere}">
                 <c:Icon Data="{Binding PlayingGlyph}" Size="14" StrokeWidth="2" Foreground="{DynamicResource Now.AccentText}" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding PlayingOn.Name, FallbackValue=''}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Now.AccentText}"
@@ -63,8 +63,8 @@
       </Grid>
 
       <!-- Controls and seek bar. -->
-      <StackPanel Grid.Column="2" Spacing="6" VerticalAlignment="Center" IsEnabled="{Binding HasTrack}">
-        <StackPanel Orientation="Horizontal" Spacing="20" HorizontalAlignment="Center">
+      <StackPanel Grid.Column="2" Spacing="8" VerticalAlignment="Center" IsEnabled="{Binding HasTrack}">
+        <StackPanel Orientation="Horizontal" Spacing="24" HorizontalAlignment="Center">
           <Button Classes="plain ib dim" Classes.on="{Binding Shuffle}" Command="{Binding ToggleShuffleCommand}" ToolTip.Tip="Shuffle">
             <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="20" />
           </Button>
@@ -89,7 +89,7 @@
             </Panel>
           </Button>
         </StackPanel>
-        <Grid ColumnDefinitions="36,*,36" ColumnSpacing="10">
+        <Grid ColumnDefinitions="36,*,36" ColumnSpacing="12">
           <TextBlock Grid.Column="0" Classes="num dim" FontSize="12" Text="{Binding Elapsed}" TextAlignment="Right" />
           <c:Bar Grid.Column="1" Height="12" Value="{Binding Progress}" Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Now.AccentFill}" />
           <TextBlock Grid.Column="2" Classes="num dim" FontSize="12" Text="{Binding Remaining}" />
@@ -105,7 +105,7 @@
                   Classes.playOnPill="{Binding IsElsewhere}" ToolTip.Tip="Play on" AutomationProperties.Name="{Binding Label}">
             <Panel>
               <c:Icon Data="{x:Static t:Icons.PlayOn}" Size="20" IsVisible="{Binding !IsElsewhere}" />
-              <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsElsewhere}">
+              <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsElsewhere}">
                 <c:Icon Data="{Binding PlayingGlyph}" Size="16" StrokeWidth="2" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding PlayingOn.Name, FallbackValue=''}" VerticalAlignment="Center" />
               </StackPanel>
@@ -114,7 +114,7 @@
               <Flyout Placement="TopEdgeAlignedRight" FlyoutPresenterClasses="coral">
                 <!-- Right edges aligned, 8px above the player bar (the button sits 26px below the bar's top edge;
                      the left and top margins are shadow room). -->
-                <v:PlayOnMenu Name="PlayOnMenu" Margin="24,40,0,34" />
+                <v:PlayOnMenu Name="PlayOnMenu" Margin="24,48,0,34" />
               </Flyout>
             </Button.Flyout>
           </Button>

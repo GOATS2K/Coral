@@ -44,7 +44,7 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
 
     /// <summary>The page's sort orders, first is the default; empty hides the sort button.</summary>
     public virtual IReadOnlyList<string> SortOrders => [];
-    public bool HasSort => SortOrders.Count > 0;
+    public virtual bool HasSort => SortOrders.Count > 0;
 
     /// <summary>Whether the top bar shows the grid/list switch.</summary>
     public virtual bool HasViewSwitch => false;

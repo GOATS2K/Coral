@@ -9,8 +9,8 @@
   <!-- W3 Tracks: h1, count line 13, "Find in tracks" (320px) left of Play and Shuffle, then every track. -->
   <StackPanel Margin="32,0,32,24">
     <TextBlock Classes="h1" Text="Tracks" Margin="0,0,0,4" />
-    <TextBlock Classes="num t13 pageDim" Text="{Binding CountLine}" Margin="0,0,0,20" />
-    <DockPanel Margin="0,0,0,20">
+    <TextBlock Classes="num t13 pageDim" Text="{Binding CountLine}" Margin="0,0,0,24" />
+    <DockPanel Margin="0,0,0,24">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="12">
           <Button Classes="plain pill accent" Command="{Binding PlayCommand}">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -25,7 +25,7 @@
             </StackPanel>
           </Button>
         </StackPanel>
-      <Border Width="320" Height="36" CornerRadius="10" Background="{DynamicResource SearchField}" Padding="10,0" HorizontalAlignment="Left">
+      <Border Width="320" Height="36" CornerRadius="8" Background="{DynamicResource SearchField}" Padding="12,0" HorizontalAlignment="Left">
         <DockPanel>
           <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Search}" Size="18" Foreground="{DynamicResource Secondary}" Margin="0,0,8,0" />
           <TextBox Classes="bare" Watermark="Find in tracks" Text="{Binding Find}" FontSize="15" />

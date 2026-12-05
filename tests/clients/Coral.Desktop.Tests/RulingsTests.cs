@@ -62,6 +62,24 @@ public class RulingsTests
     }
 
     [Fact]
+    public async Task ACompilationsVariousArtistsIsPlainTextNotALink()
+    {
+        var id = Guid.NewGuid();
+        var artist = new SimpleArtistDto { Id = Guid.NewGuid(), Name = "X", Favorited = false };
+        _api.Album(id, Arg.Any<CancellationToken>()).Returns(new AlbumDto
+        {
+            Id = id, Name = "A", ReleaseYear = 2024, CreatedAt = DateTimeOffset.Now, Favorited = false, Genres = [], Type = AlbumType.Compilation,
+            Artists = [artist], Tracks = [Make.Track("One", id) with { TrackNumber = 1 }],
+        });
+        var page = new AlbumPageViewModel(_shell, id);
+        await page.EnsureLoaded();
+        Assert.Equal("Various Artists", page.ArtistLine);
+        Assert.False(page.ArtistLinks);
+        page.OpenArtistCommand.Execute(null);
+        Assert.Null(_shell.Modal);
+    }
+
+    [Fact]
     public async Task AnAlbumCountsAsLoadedBeforeItsSlowSectionsArrive()
     {
         var id = Guid.NewGuid();

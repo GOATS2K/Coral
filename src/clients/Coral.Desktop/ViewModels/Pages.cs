@@ -93,6 +93,8 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
     public Uri? Cover => Shell.AlbumArt(Id, "Original");
     public string Title => Album?.Name ?? "";
     public string ArtistLine => Album?.ArtistLine() ?? "";
+    /// <summary>README fbac92c: a compilation's "Various Artists" isn't an artist, so it's plain text (no hand, no underline).</summary>
+    public bool ArtistLinks => Album is { Type: not AlbumType.Compilation };
     private string _details = "";
     /// <summary>Offline (W7): "&lt;year&gt; · N of M tracks downloaded".</summary>
     public string Details => Download is { Offline: true } d && Album is { } a
@@ -136,6 +138,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         }
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(ArtistLine));
+        OnPropertyChanged(nameof(ArtistLinks));
         // The tracks are in: Play/Shuffle and the offline details line count what's on this computer.
         Download?.Refresh();
         OnPropertyChanged(nameof(Details));

@@ -302,6 +302,18 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Singles"].waitForExistence(timeout: 5))
     }
 
+    /// A restored session fetches the server's album list at launch instead of keeping last launch's saved one
+    /// (stale ids broke covers after a rescan regrouped albums). Check the app log for two "library loaded" lines.
+    func testLibraryRefreshAtLaunch() throws {
+        if !app.buttons["Account"].firstMatch.waitForExistence(timeout: 10) { signIn() }
+        XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20), "not signed in")
+        app.terminate()
+        app.launchArguments = [] // no -uitest-reset: keep the session, as a normal launch does
+        app.launch()
+        XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20), "the session wasn't restored")
+        shot("refresh-relaunch")
+    }
+
     /// final44: the Artists row counts the artist's own releases; compilation-only artists read "Appears on N releases".
     func testArtistReleaseCount() throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }

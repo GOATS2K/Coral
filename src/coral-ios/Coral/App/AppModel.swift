@@ -270,6 +270,9 @@ final class AppModel {
             api = makeAPI(url, token)
             AuthLog.add("restored session")
             downloads.resume()
+            // The saved list is only a stand-in: fetch the server's now, or albums the server has since regrouped or
+            // removed keep stale ids and their covers break (the saved list stays if the server can't be reached).
+            Task { await loadLibrary() }
         }
     }
 
@@ -321,6 +324,7 @@ final class AppModel {
             if role == nil { role = try? await api.run { try await $0.getCurrentUser().ok.body.json.role } }
             let all = try await api.run { try await $0.allAlbums().ok.body.json }
             setAlbums(all)
+            console("library loaded, \(all.count) albums")
             OfflineLibrary.save(albums: all)
             libraryError = nil
             Task { await offlineLibrary.sync() }

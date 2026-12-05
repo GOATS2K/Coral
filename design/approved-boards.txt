@@ -452,3 +452,9 @@ R86NowPlayingMenu
 R86NowPlayingMenuDownloaded
 # Rule note final40, delegated (relayed by the iOS design agent), canvas 1796438531-ce05: every track, album and artist menu and Now playing use Apple Music's SF Symbols: Play next text.line.first.and.arrowtriangle.forward, Add to queue text.line.last.and.arrowtriangle.forward, Add to playlist text.badge.plus, Download arrow.down.to.line, Remove download the slashed variant. Overrides the hand-drawn glyphs on R23/R34/R62/R86.
 # final40 addendum (relayed by the iOS design agent): "Stop download" (cancel in progress) keeps xmark.circle; only Remove download uses the slashed glyph.
+# Round 87 Discography, final41, delegated (relayed by the iOS design agent): canvas version 1796441734-4cc1 (design e28bd07): every type by default in sections (Albums, EPs, Singles, Featured in, Remixer in, Appears in), chips only filter (✕ + chosen chip, no All), chips only for groups with releases and hidden with one group; subtitles own "EP · 2022", Featured/Remixer "Main Artist · 2023", Appears in "Compilation · 2022". The user (via the Overseer): "The discography section of the artist page is designed poorly, show all types by default and only use the pills to filter."
+R87Discography
+R87DiscographyScrolled
+R87DiscographyFeatured
+R87DiscographyLight
+R87DiscographyScrolledLight

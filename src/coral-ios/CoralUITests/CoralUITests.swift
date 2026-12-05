@@ -277,10 +277,11 @@ final class CoralUITests: XCTestCase {
         let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(artist)
-        let hit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", artist)).firstMatch
-        XCTAssertTrue(hit.waitForExistence(timeout: 10))
+        // The artist can be the top result ("Top result: X, Artist") or a row ("X, Artist").
+        let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label == %@", "\(artist), Artist", "Top result: \(artist), Artist")).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 10), "no search result for \(artist)")
         hit.tap()
-        XCTAssertTrue(app.buttons["More options"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["More options"].firstMatch.waitForExistence(timeout: 10), "the artist page didn't open")
         app.buttons["More options"].firstMatch.tap()
         tapButton("Discography", timeout: 5)
         let sections = ["EPs", "Singles", "Featured in", "Remixer in", "Appears in"]

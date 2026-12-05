@@ -351,7 +351,7 @@ The user, via the approval notifier: "1. All rows should lose the menu, it's not
 - **Mouse layouts (web ≥768px, all desktop):** no hover ··· on any track row. That covers album, playlist, artist, search, favourites, recently played, Queue, the playing row, and Up next in the Now playing panel. Right-click opens the same W4 menu, anchored at the pointer. Rows don't reserve the button's space, so the duration sits at the row's right edge.
 - **Keyboard:** on a focused row, the Menu key or Shift+F10 opens the same menu, anchored at the row. The row's accessible description mentions it ("Actions: Shift+F10").
 - **Kept:**
-  - The narrow (<768) web layouts keep the ··· on rows, because touch has no right-click. A long press also opens the bottom sheet there, and right-click works too (the user: "Web on phone sized screens is fine, but allow for right click functionality too."). With a mouse, right-click opens the anchored W4 menu; on touch it opens the bottom sheet.
+  - The narrow (<768) web layouts keep the ··· on rows, because touch has no right-click. A long press also opens the menu there, and right-click works too (the user: "Web on phone sized screens is fine, but allow for right click functionality too."). Every way in (···, long-press, right-click) opens the same narrow R34-style menu, anchored at the ··· or at the finger or pointer. It isn't a docked sheet.
   - Page headers (album, playlist, artist) and the Now playing panel's header keep their round ··· button. The user: "Yes, they should."
 - **Touch screens on desktop (Windows):** press-and-hold, Windows' own right-click gesture, opens the same anchored W4 menu at the finger, like right-click.
 - The boards still show the hover ···. This section wins over them.

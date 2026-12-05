@@ -575,6 +575,11 @@
   <Style Selector="Button.card:focus-visible /template/ Border#PART_Border">
     <Setter Property="BorderThickness" Value="0" />
   </Style>
+  <!-- The ring sits 4px outside the card, so the lists that hold cards must not clip it (an ItemsControl is a
+       TemplatedControl, which clips by default). ListBox and other scrolling lists still clip at their viewport. -->
+  <Style Selector="ItemsControl">
+    <Setter Property="ClipToBounds" Value="False" />
+  </Style>
 
   <Style Selector="ScrollViewer">
     <Setter Property="AllowAutoHide" Value="True" />

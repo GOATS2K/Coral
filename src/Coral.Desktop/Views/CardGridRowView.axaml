@@ -5,9 +5,10 @@
              xmlns:c="using:Coral.Desktop.Views.Controls"
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.CardGridRowView"
-             x:DataType="vm:CardGridRow">
+             x:DataType="vm:CardGridRow"
+             ClipToBounds="False">
   <!-- One row of a card grid: 6 columns (4 with Now playing open), gap 24, row gap 28. -->
-  <ItemsControl ItemsSource="{Binding Cards}" Margin="0,0,-24,32">
+  <ItemsControl ItemsSource="{Binding Cards}" Margin="0,0,-24,32" ClipToBounds="False">
     <ItemsControl.ItemsPanel>
       <ItemsPanelTemplate>
         <UniformGrid Rows="1" Columns="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CardColumns}" />

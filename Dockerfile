@@ -1,9 +1,9 @@
 # Stage 1: Frontend Build (coral-web: React + Vite, built with Bun)
 FROM oven/bun:1 AS frontend-build
 WORKDIR /app/coral-web
-COPY src/coral-web/package.json src/coral-web/bun.lock* ./
+COPY src/clients/Coral.Web/package.json src/clients/Coral.Web/bun.lock* ./
 RUN bun install --frozen-lockfile
-COPY src/coral-web/ ./
+COPY src/clients/Coral.Web/ ./
 RUN bun run build
 
 # Stage 2: Essentia CLI Build
@@ -24,7 +24,7 @@ RUN wget -q --no-check-certificate https://storage.googleapis.com/tensorflow/ver
 
 WORKDIR /app
 # Copy entire Essentia CLI directory
-COPY src/Coral.Essentia.Cli/ ./
+COPY src/inference/Coral.Essentia.Cli/ ./
 # Download Essentia release (Makefile uses sudo which isn't available in Docker)
 RUN wget -q --no-check-certificate https://github.com/GOATS2K/essentia-builds/releases/latest/download/essentia-ubuntu-amd64.zip -O /tmp/essentia.zip && \
     mkdir -p lib include && \
@@ -48,9 +48,9 @@ RUN dotnet restore
 # Run tests to ensure build quality
 RUN dotnet test --no-restore --verbosity normal
 # Copy frontend build to wwwroot
-COPY --from=frontend-build /app/coral-web/dist/ src/Coral.Api/wwwroot/
+COPY --from=frontend-build /app/coral-web/dist/ src/server/Coral.Api/wwwroot/
 # Publish with skip flags (frontend/essentia built in dedicated Docker stages)
-RUN dotnet publish src/Coral.Api/Coral.Api.csproj -c Release -o /app/publish \
+RUN dotnet publish src/server/Coral.Api/Coral.Api.csproj -c Release -o /app/publish \
     -p:SkipFrontendBuild=true -p:SkipEssentiaBuild=true -p:SkipSwaggerGen=true --no-restore
 
 # Stage 4: Runtime Image

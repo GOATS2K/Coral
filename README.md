@@ -20,7 +20,7 @@ A brand new take on a self-hosted music streaming platform.
 Install frontend dependencies.
 
 ```bash
-$ cd src/coral-web
+$ cd src/clients/Coral.Web
 $ bun install
 ```
 
@@ -34,7 +34,7 @@ On Linux, you should be fine with the `build-essential` package.
  On macOS, you'll need `brew` installed.
 
 ```bash
-$ cd src/Coral.Essentia.Cli
+$ cd src/inference/Coral.Essentia.Cli
 $ make install-deps 
 $ make configure
 $ make build
@@ -45,12 +45,12 @@ $ dotnet run --
 ### Web
 
 ```bash
-$ cd src/coral-web
+$ cd src/clients/Coral.Web
 $ bun dev
 ```
 
-Vite proxies `/api` and `/hubs` to the server in `CORAL_API` (default `http://127.0.0.1:5037`). After API changes, run `bun generate-client` to regenerate the typed client from `src/Coral.Api/openapi.json`.
+Vite proxies `/api` and `/hubs` to the server in `CORAL_API` (default `http://127.0.0.1:5037`). After API changes, run `bun generate-client` to regenerate the typed client from `src/server/Coral.Api/openapi.json`.
 
 ### iOS
 
-The native iOS app lives in `src/coral-ios`; see its README.
+The native iOS app lives in `src/clients/Coral.iOS`; see its README.

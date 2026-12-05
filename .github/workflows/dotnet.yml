@@ -23,7 +23,7 @@ jobs:
     - name: Setup Bun
       uses: oven-sh/setup-bun@v2
     - name: Install frontend dependencies
-      working-directory: src/coral-web
+      working-directory: src/clients/Coral.Web
       run: bun install
     - name: Install ffmpeg
       # AtlCodecTests make real files with ffmpeg and read them with ffprobe; ubuntu-latest doesn't ship either

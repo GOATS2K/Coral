@@ -5,12 +5,24 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Project Overview
 
 Coral is a self-hosted music streaming platform with:
-- **coral-web**: React + Vite web client
-- **coral-ios**: native SwiftUI iOS app (see `src/coral-ios`)
+- **Coral.Web**: React + Vite web client (see `src/clients/Coral.Web`)
+- **Coral.iOS**: native SwiftUI iOS app (see `src/clients/Coral.iOS`)
 - **Coral.Api**: C# ASP.NET Core backend API
-- **Coral.Essentia.Cli**: C++ CLI for audio feature extraction (replacing Python prototype)
+- **Coral.Desktop**: Avalonia desktop app that embeds the server (see `src/clients/Coral.Desktop`)
+- **Coral.Essentia.Cli**: C++ CLI for audio feature extraction
+- **Coral.Essentia.API**: Python FastAPI inference service, kept as the only GPU inference path
 
-The backend uses SQLite for transactional data and DuckDB for vector embeddings and recommendations. Audio feature extraction for ML-based recommendations uses the Essentia C++ library via Coral.Essentia.Cli (cross-platform). A Python FastAPI prototype (Coral.Essentia.API) exists but is being phased out.
+### Repository layout
+- `src/server`: Coral.Api
+- `src/lib`: Coral.Dto, Coral.Services, Coral.Database, Coral.Database.Models, Coral.Configuration, Coral.Encoders, Coral.Events, Coral.BulkExtensions
+- `src/inference`: Coral.Essentia.Cli, Coral.Essentia.API
+- `src/plugins`: Coral.PluginBase, Coral.PluginHost, Coral.Plugin.LastFM
+- `src/clients`: Coral.Web, Coral.iOS, Coral.Desktop
+- `src/tools`: Coral.Cli, libmpv-build
+- `tests`: mirrors `src` (`tests/lib`, `tests/clients`); `tests/Content` holds the shared test media
+- `docs`: `design` and `plans`
+
+The backend uses SQLite for transactional data and DuckDB for vector embeddings and recommendations. Audio feature extraction for ML-based recommendations uses the Essentia C++ library via Coral.Essentia.Cli (cross-platform). The Python FastAPI service (Coral.Essentia.API) is kept: it is the only GPU inference path.
 
 ## Build & Development
 
@@ -23,14 +35,14 @@ dotnet restore
 dotnet build
 
 # Run the API server (starts on configured port, typically https://localhost:7214)
-dotnet run --project src/Coral.Api
+dotnet run --project src/server/Coral.Api
 
 # The API automatically runs database migrations on startup
 ```
 
-### Web client (coral-web)
+### Web client (Coral.Web)
 ```bash
-cd src/coral-web
+cd src/clients/Coral.Web
 
 # Install dependencies
 bun install
@@ -56,9 +68,9 @@ dotnet test
 dotnet test --verbosity normal
 
 # Run specific test project
-dotnet test tests/Coral.Services.Tests
-dotnet test tests/Coral.Encoders.Tests
-dotnet test tests/Coral.Dto.Tests
+dotnet test tests/lib/Coral.Services.Tests
+dotnet test tests/lib/Coral.Encoders.Tests
+dotnet test tests/lib/Coral.Dto.Tests
 ```
 
 Tests use xUnit with NSubstitute for mocking. The test projects include a Coral.TestProviders project for shared test utilities. Tests use in-memory SQLite for fast integration testing.
@@ -77,11 +89,11 @@ Tests use xUnit with NSubstitute for mocking. The test projects include a Coral.
 - `Coral.Configuration`: Application configuration and directory management
 
 **Key Services**:
-- **IndexerService** (src/Coral.Services/IndexerService.cs): Scans music libraries, indexes audio files, extracts metadata, manages track embeddings
-- **TranscoderService** (src/Coral.Services/TranscoderService.cs): Handles HLS transcoding for audio streaming
-- **InferenceService** (src/Coral.Services/InferenceService.cs): Extracts audio embeddings via Coral.Essentia.Cli (C++) for recommendations
-- **PlaybackService** (src/Coral.Services/PlaybackService.cs): Manages playback sessions and HLS playlist generation
-- **EncoderFactory** (src/Coral.Encoders/EncoderFactory.cs): Platform-aware encoder instantiation for audio conversion
+- **IndexerService** (src/lib/Coral.Services/IndexerService.cs): Scans music libraries, indexes audio files, extracts metadata, manages track embeddings
+- **TranscoderService** (src/lib/Coral.Services/TranscoderService.cs): Handles HLS transcoding for audio streaming
+- **InferenceService** (src/lib/Coral.Services/InferenceService.cs): Extracts audio embeddings via Coral.Essentia.Cli (C++) for recommendations
+- **PlaybackService** (src/lib/Coral.Services/PlaybackService.cs): Manages playback sessions and HLS playlist generation
+- **EncoderFactory** (src/lib/Coral.Encoders/EncoderFactory.cs): Platform-aware encoder instantiation for audio conversion
 
 **Plugin System**:
 - `Coral.PluginBase`: Plugin interfaces (IPlugin, IPluginService, IHostServiceProxy)
@@ -97,9 +109,9 @@ Tests use xUnit with NSubstitute for mocking. The test projects include a Coral.
 
 Dual-database architecture for optimal performance:
 - **SQLite** (coral.db): Transactional data (tracks, albums, artists, playlists)
-  - Connection configured in CoralDbContext (src/Coral.Database/CoralDbContext.cs)
+  - Connection configured in CoralDbContext (src/lib/Coral.Database/CoralDbContext.cs)
   - Default path: `~/AppData/Local/Coral/coral.db`
-  - Migrations run automatically on application startup (src/Coral.Api/Program.cs:108)
+  - Migrations run automatically on application startup (src/server/Coral.Api/Program.cs:108)
 - **DuckDB** (embeddings.db): Vector embeddings for recommendations (planned)
   - Default path: `~/AppData/Local/Coral/embeddings.db`
   - Will use VSS extension with HNSW indexing for cosine similarity search
@@ -111,11 +123,11 @@ Coral.Essentia.Cli (C++) handles audio feature extraction using the Essentia lib
 - Extracts 256-dimensional embeddings for track recommendations
 - InferenceService invokes this CLI tool as a subprocess
 - Embeddings will be stored in DuckDB for cosine similarity search (migration in progress)
-- Legacy Python prototype (Coral.Essentia.API) exists but is being replaced
+- The Python service (Coral.Essentia.API) is kept as the only GPU inference path
 
 ### Frontend Architecture
 
-**Web client (coral-web)**:
+**Web client (Coral.Web)**:
 - React + TypeScript, built with Vite and Bun
 - React Router for navigation
 - Plain CSS (`src/index.css`)
@@ -135,25 +147,25 @@ Coral.Essentia.Cli (C++) handles audio feature extraction using the Essentia lib
 HLS (HTTP Live Streaming) pipeline:
 - Audio files transcoded to HLS segments on-demand
 - Segments stored in ApplicationConfiguration.HLSDirectory
-- Static file serving at /hls endpoint (src/Coral.Api/Program.cs:78-90)
+- Static file serving at /hls endpoint (src/server/Coral.Api/Program.cs:78-90)
 - Custom content-type provider for .m3u8 and .m4s files
 - No caching on HLS chunks for proper streaming behavior
 
 ## OpenAPI Integration
 
-coral-web generates TypeScript types from the backend OpenAPI spec:
+Coral.Web generates TypeScript types from the backend OpenAPI spec:
 
 1. Backend exposes OpenAPI at `/swagger` in development
-2. OpenAPI JSON written to `src/Coral.Api/openapi.json`
-3. coral-web's `generate-client` script reads this file and writes `src/api/schema.d.ts`
-4. Run `bun generate-client` in coral-web after API changes
+2. OpenAPI JSON written to `src/server/Coral.Api/openapi.json`
+3. Coral.Web's `generate-client` script reads this file and writes `src/api/schema.d.ts`
+4. Run `bun generate-client` in src/clients/Coral.Web after API changes
 
 The backend uses custom operation IDs based on controller method names for cleaner client code.
 
 ## Development Workflow
 
-1. **Backend Changes**: After modifying controllers or DTOs, rebuild to regenerate OpenAPI spec, then run `bun generate-client` in coral-web
-2. **Database Changes**: Create migrations with `dotnet ef migrations add <name> --project src/Coral.Database`, they apply automatically on next API startup
+1. **Backend Changes**: After modifying controllers or DTOs, rebuild to regenerate OpenAPI spec, then run `bun generate-client` in src/clients/Coral.Web
+2. **Database Changes**: Create migrations with `dotnet ef migrations add <name> --project src/lib/Coral.Database`, they apply automatically on next API startup
 3. **New Audio Encoders**: Implement IEncoder with EncoderFrontendAttribute, factory will auto-discover based on platform
 4. **New Plugins**: Implement IPlugin interface, place in plugin directory, PluginInitializer worker loads on startup
 5. **Audio Feature Extraction**: Coral.Essentia.Cli handles all audio analysis, invoked by InferenceService as a subprocess
@@ -163,8 +175,8 @@ The backend uses custom operation IDs based on controller method names for clean
 - **Coral.Essentia.Cli**: C++ CLI tool for audio feature extraction, targeting cross-platform support (currently in development)
 - **macOS/Linux/Windows**: Encoder availability varies by platform (see EncoderFactory)
 - **.NET 9.0** required for backend
-- **Bun** recommended for coral-web development
-- **Legacy Python ML API**: Coral.Essentia.API prototype exists but will be fully replaced by Coral.Essentia.Cli
+- **Bun** recommended for Coral.Web development
+- **Python inference API**: Coral.Essentia.API is kept as the only GPU inference path
 
 ## Notes to Claude
 - When you are repeatedly struggling with fixing the same bug, take a step back, evaluate your implementation from top to bottom and focus on any architectural issues that may be the cause - rather than applying quick band-aid fixes.

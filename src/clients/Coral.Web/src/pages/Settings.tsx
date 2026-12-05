@@ -2,11 +2,13 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { api, APIError, get, type Schemas } from '../api/client'
+import { splitAgain, unmerge } from '../lib/artistNames'
 import { signedOutKey } from '../lib/device'
 import { plural } from '../lib/format'
 import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/folders'
 import { useLoad } from '../lib/hooks'
 import * as engine from '../player/engine'
+import { artistNamesVersionAtom, openMerge, type ArtistListItem } from '../state/artistNames'
 import { streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type StreamQuality } from '../state/atoms'
 import { openMenuAt } from '../state/menu'
 import { Dialog } from '../ui/Dialog'
@@ -77,6 +79,7 @@ export function Settings() {
   const devices = useLoad(() => get(api.GET('/api/Devices')), [])
   const folders = useLoad(() => admin ? get(api.GET('/api/music-folders')) : Promise.resolve(null), [admin])
   const analysis = useLoad(() => admin ? get(api.GET('/api/sound-analysis')) : Promise.resolve(null), [admin])
+  const names = useArtistNames(admin)
 
   const openQuality = (e: React.MouseEvent<HTMLButtonElement>) => openMenuAt({
     label: 'Streaming quality', width: 220,
@@ -104,6 +107,10 @@ export function Settings() {
               <Row to="/settings/folders" icon={<I.Folder size={22} />} title="Music folders" value={folders.data?.length} />
               <Row to="/settings/sound-analysis" icon={<I.Waveform size={22} />} title="Sound analysis"
                 value={analysis.data ? `${analysis.data.maxConcurrentInstances} at once` : undefined} />
+              {/* Round W19: hidden when there's nothing to suggest and nothing done. */}
+              {names.data && (names.data.suggestions.count > 0 || names.data.done.length > 0) && (
+                <Row to="/settings/artist-names" icon={<I.Person size={22} />} title="Artist names" value={names.data.suggestions.count} />
+              )}
             </Card>
           </Group>
         )}
@@ -318,6 +325,109 @@ export function MusicFolders() {
         <Card>
           <button className="set-row centred brand" disabled={busy} onClick={() => void scan()}>{busy ? 'Scanning…' : 'Scan all folders now'}</button>
         </Card>
+      </div>
+    </Page>
+  )
+}
+
+/** Suggestions and what's done (Round W19), reloaded after any merge, rule, keep apart or undo. */
+function useArtistNames(admin = true) {
+  const version = useAtomValue(artistNamesVersionAtom)
+  return useLoad(async () => {
+    if (!admin) return null
+    const [suggestions, done] = await Promise.all([get(api.GET('/api/artists/name-suggestions')), get(api.GET('/api/artists/merges'))])
+    return { suggestions, done }
+  }, [admin, version])
+}
+
+/** "5 Dec", plus the year when it isn't this year. */
+function shortDate(iso: string) {
+  const d = new Date(iso)
+  const year = d.getFullYear() !== new Date().getFullYear()
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) })
+}
+
+/** Settings › Server › Artist names (Round W19, admin only). Nothing changes until the admin chooses. */
+export function ArtistNames() {
+  const names = useArtistNames()
+  const [busy, setBusy] = useState<string | null>(null)
+  const act = async (id: string, work: () => Promise<unknown>) => {
+    setBusy(id)
+    try {
+      await work()
+    } catch (e) {
+      console.warn('[artist names]', e)
+    }
+    setBusy(null)
+  }
+  const keepApart = (id: string) => act(id, async () => {
+    await get(api.POST('/api/artists/duplicates/keep-apart', { body: { id } }))
+    names.reload()
+  })
+  const spellings = names.data?.suggestions.spellings ?? []
+  const together = names.data?.suggestions.creditedTogether ?? []
+  const done = names.data?.done ?? []
+  const releases = (artists: ArtistListItem[]) => artists.reduce((s, a) => s + a.releaseCount, 0)
+
+  return (
+    <Page title="Artist names">
+      <div className="set-col names">
+        <h1 className="page-title">Artist names</h1>
+        <p className="set-lede">Coral suggests artists that may be one artist. Nothing changes until you choose.</p>
+        {names.error && <p className="set-footer" role="alert">Couldn’t load artist names.</p>}
+        {spellings.length > 0 && (
+          <section className="set-group">
+            <h2>Same name, different spelling · {spellings.length}</h2>
+            <p className="set-sub">Merge the spellings that are the same artist.</p>
+            <Card>
+              {spellings.map((g) => (
+                <div key={g.id} className="set-row suggest">
+                  <span className="title"><span className="name">{g.artists.map((a) => a.name).join(' · ')}</span>
+                    <span>{plural(g.artists.length, 'name')} · {plural(g.releaseCount || releases(g.artists), 'release')}</span></span>
+                  <button className="quiet" disabled={busy === g.id} onClick={() => void keepApart(g.id)}>Keep apart</button>
+                  <button className="pill small" aria-haspopup="dialog" onClick={() => openMerge({ kind: 'merge', artists: g.artists })}>Merge…</button>
+                </div>
+              ))}
+            </Card>
+          </section>
+        )}
+        {names.data && (
+          <section className="set-group">
+            <h2>Often credited together{together.length > 0 && ` · ${together.length}`}</h2>
+            <p className="set-sub">Make a duo or group one artist. Tags with that name are never split into separate artists again.</p>
+            {together.length > 0 && (
+              <Card>
+                {together.map((c) => (
+                  <div key={c.id} className="set-row suggest">
+                    <span className="title"><span className="name">{c.name}</span>
+                      <span>Credited together on {plural(c.sharedTrackCount, 'track')}{c.otherSpelling && ` · Also tagged ${c.otherSpelling.name}`}</span></span>
+                    <button className="quiet" disabled={busy === c.id} onClick={() => void keepApart(c.id)}>Keep apart</button>
+                    <button className="pill small" aria-haspopup="dialog" onClick={() => openMerge({ kind: 'join', suggestion: c })}>Make one artist…</button>
+                  </div>
+                ))}
+              </Card>
+            )}
+            <div className="set-actions names-add">
+              <button className="pill small" aria-haspopup="dialog" onClick={() => openMerge({ kind: 'join' })}>Add a name…</button>
+            </div>
+          </section>
+        )}
+        {done.length > 0 && (
+          <section className="set-group">
+            <h2>Done</h2>
+            <Card>
+              {done.map((d) => (
+                <div key={d.id} className="set-row suggest">
+                  <span className="title"><span className="name">{d.name}</span>
+                    <span>{d.kind === 'Merge' ? `Merged · Also: ${d.mergedNames.join(', ')}` : 'One artist, never split'} · {shortDate(d.createdAt)}</span></span>
+                  <button className="pill small" disabled={busy === d.id}
+                    onClick={() => void act(d.id, () => d.kind === 'Merge' ? unmerge(d.id) : splitAgain(d.id))}>
+                    {d.kind === 'Merge' ? 'Unmerge' : 'Split again'}</button>
+                </div>
+              ))}
+            </Card>
+          </section>
+        )}
       </div>
     </Page>
   )

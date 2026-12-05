@@ -64,6 +64,7 @@ export const Autoplay = (p: P) => (
 )
 export const Grid = (p: P) => <Stroke {...p}><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></Stroke>
 export const List = (p: P) => <Stroke {...p}><path d="M4 6h12M4 11h12M4 16h7" /><path d="M15 14.5v5l4-2.5z" /></Stroke>
+export const Merge = (p: P) => <Stroke {...p}><path d="M7 4v6a4 4 0 0 0 4 4h6" /><path d="M7 20v-6" /><path d="M14 11l3 3-3 3" /></Stroke>
 export const Check = (p: P) => <Stroke {...p}><path d="M5 12.5l4.5 4.5L19 7" /></Stroke>
 export const PlayNext = (p: P) => <Stroke {...p}><path d="M4 6h10M4 11h10" /><path d="M4 16h6" /><path d="M15 13.5v6l5-3z" /></Stroke>
 export const AddToQueue = (p: P) => <Stroke {...p}><path d="M4 6h12M4 11h12M4 16h7" /><path d="M17 14v6M14 17h6" /></Stroke>

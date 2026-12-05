@@ -75,6 +75,8 @@ public class Snapshots
         }
 
         app.RequestedThemeVariant = ThemeVariant.Dark;
+        // No sound card in a headless run: mpv's null output still plays (and advances the position) without one.
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CORAL_MPV_AO"))) Environment.SetEnvironmentVariable("CORAL_MPV_AO", "null");
         using var engine = new MpvEngine();
         var (shell, player, _) = NewShell(engine);
         _ = player.Run();
@@ -104,7 +106,8 @@ public class Snapshots
             var album = Assert.IsType<AlbumPageViewModel>(shell.CurrentPage);
             if (player.Current is null)
             {
-                album.Tracks[0].PlayCommand.Execute(null);
+                // A track longer than the wait, so a server whose first album opens with a 2-second track still passes.
+                (album.Tracks.FirstOrDefault(r => r.Track.DurationInSeconds > 20) ?? album.Tracks[0]).PlayCommand.Execute(null);
                 await Pump(TimeSpan.FromSeconds(10), () => player.Position > 2);
                 Assert.True(player.Position > 2, $"libmpv didn't play: {player.Error}");
                 _report.Add($"playback: {player.Current!.Track.Title} at {player.Position:0.0}s of {player.Duration:0}s, paused={player.Paused}");

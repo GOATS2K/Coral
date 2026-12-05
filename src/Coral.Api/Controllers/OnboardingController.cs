@@ -10,7 +10,8 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Coral.Api.Controllers
 {
-    public record SystemInfoDto(int CpuCores, int MaxConcurrentInstances);
+    /// <summary>Os: the server's operating system (Windows, MacOS or Linux), e.g. for path placeholders.</summary>
+    public record SystemInfoDto(int CpuCores, int MaxConcurrentInstances, Database.Models.OperatingSystem Os);
     public record InferenceConfigRequest(int MaxConcurrentInstances);
 
     [Route("api/[controller]")]
@@ -35,7 +36,10 @@ namespace Coral.Api.Controllers
         [HttpGet("system-info")]
         public ActionResult<SystemInfoDto> GetSystemInfo()
         {
-            return Ok(new SystemInfoDto(Environment.ProcessorCount, _embeddingWorker.MaxConcurrentInstances));
+            var os = System.OperatingSystem.IsWindows() ? Database.Models.OperatingSystem.Windows
+                : System.OperatingSystem.IsMacOS() ? Database.Models.OperatingSystem.MacOS
+                : Database.Models.OperatingSystem.Linux;
+            return Ok(new SystemInfoDto(Environment.ProcessorCount, _embeddingWorker.MaxConcurrentInstances, os));
         }
 
         [HttpPost("configure-inference")]

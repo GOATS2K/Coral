@@ -66,6 +66,7 @@ public static class CoralServer
         builder.Services.AddHostedService<FileSystemWatcherWorker>();
         builder.Services.AddHostedService<ScheduledTasksWorker>();
         builder.Services.AddHostedService<AudioFormatBackfillWorker>();
+        builder.Services.AddHostedService<ArtworkRepairWorker>();
         builder.Services.AddHostedService<ArtistOrderBackfillWorker>();
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddAutoMapper(opt =>
@@ -178,6 +179,16 @@ public static class CoralServer
 
         var app = builder.Build();
 
+        // Any exception no controller handled: logged, and answered with an ApiError (500), never a stack trace
+        app.UseExceptionHandler(handler => handler.Run(async context =>
+        {
+            var exception = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
+            context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Coral.Api.UnhandledException")
+                .LogError(exception, "Unhandled exception on {Method} {Path}", context.Request.Method, context.Request.Path);
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            await context.Response.WriteAsJsonAsync(new Coral.Dto.ApiError("Something went wrong on the server; see its log."));
+        }));
+
         // Configure the HTTP request pipeline.
         if (app.Environment.IsDevelopment() && !options.Embedded)
         {
@@ -224,6 +235,11 @@ public static class CoralServer
             using var scope = app.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
             await db.Database.MigrateAsync();
+
+            // Before any scan: albums from before album artists grouped them are read again by the next one
+            var regrouped = await Coral.Services.Indexer.AlbumGroupingUpgrade.Run(db);
+            if (regrouped > 0)
+                app.Logger.LogInformation("{Count} albums will be regrouped by album artist on the next scan", regrouped);
 
             // Initialize DuckDB embeddings database
             var embeddingService = scope.ServiceProvider.GetRequiredService<Coral.Services.IEmbeddingService>();

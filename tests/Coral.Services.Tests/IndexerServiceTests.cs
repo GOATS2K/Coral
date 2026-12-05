@@ -162,9 +162,9 @@ public class IndexerServiceTests(DatabaseFixture fixture)
             .Include(a => a.Artists)
             .Where(a => a.Name == directoryName).ToListAsync();
 
+        // No album tag: one album named after the folder, whatever its tracks' artists
         Assert.Single(albumList);
-        var album = albumList.Single();
-        Assert.Equal(2, album.Tracks.Count());
+        Assert.Equal(2, albumList.Single().Tracks.Count);
 
         Assert.NotNull(albumList);
         Assert.NotNull(marsArtist);
@@ -604,6 +604,7 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         {
             var atlTrack = new ATL.Track(track.AudioFile.FilePath);
             atlTrack.Artist = "Modified Artist Name";
+            atlTrack.AlbumArtist = "Modified Artist Name"; // else the album is still by the old artist
             await atlTrack.SaveAsync();
         }
 
@@ -759,12 +760,9 @@ public class IndexerServiceTests(DatabaseFixture fixture)
             Assert.Contains("Saturn", artistNames);
         });
 
-        // The original album should still exist but with updated metadata
-        // (not deleted and recreated, which preserves artwork)
-        var updatedAlbum = await services.TestDatabase.Context.Albums
-            .FirstOrDefaultAsync(a => a.Id == originalAlbumId);
-        Assert.NotNull(updatedAlbum);
-        Assert.Equal("Modified Album Name", updatedAlbum.Name);
+        // The tracks moved to the renamed album together; the old one, left empty, is gone
+        Assert.Single(updatedTracks.Select(t => t.AlbumId).Distinct());
+        Assert.False(await services.TestDatabase.Context.Albums.AnyAsync(a => a.Id == originalAlbumId));
     }
 
     static void CopyDirectory(string sourceDir, string destinationDir, bool recursive = false)
@@ -834,6 +832,456 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         Assert.Equal([files[1], files[0]], tracks.Select(t => t.FilePath));
         Assert.Equal([0, 1], tracks.Select(t => t.SortIndex));
         Assert.Equal(0, tracks[0].TrackNumber);   // the API still serves 0
+    }
+
+    /// <summary>A solid-colour PNG, to tell pictures apart by colour.</summary>
+    private static byte[] SolidPng(SixLabors.ImageSharp.Color colour)
+    {
+        using var image = new SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgba32>(40, 40, colour);
+        using var stream = new MemoryStream();
+        SixLabors.ImageSharp.ImageExtensions.SaveAsPng(image, stream);
+        return stream.ToArray();
+    }
+
+    private static async Task Tag(string file, string album, string artist, byte[]? picture)
+    {
+        var track = new ATL.Track(file) { Album = album, Artist = artist, AlbumArtist = "", TrackTotal = 0, DiscTotal = 0 };
+        track.EmbeddedPictures.Clear();
+        if (picture != null)
+            track.EmbeddedPictures.Add(ATL.PictureInfo.fromBinaryData(picture, ATL.PictureInfo.PIC_TYPE.Front));
+        await track.SaveAsync();
+    }
+
+    /// <summary>The colour in the middle of the album's original-size artwork, or null when it has none.</summary>
+    private async Task<SixLabors.ImageSharp.PixelFormats.Rgba32?> ArtworkColour(MusicLibrary library, string albumName)
+    {
+        var albumId = await TestDatabase.Context.Tracks
+            .Where(t => t.AudioFile.FilePath.StartsWith(library.LibraryPath) && t.Album.Name == albumName)
+            .Select(t => t.AlbumId)
+            .FirstAsync();
+        var artwork = await TestDatabase.Context.Artworks.AsNoTracking().FirstOrDefaultAsync(a => a.AlbumId == albumId);
+        if (artwork == null)
+            return null;
+        var original = artwork.GetPath(ArtworkSize.Original)!;
+        Assert.StartsWith(Coral.Configuration.ApplicationConfiguration.AppData, original);   // a copy, not the music folder's file
+        using var image = await SixLabors.ImageSharp.Image.LoadAsync<SixLabors.ImageSharp.PixelFormats.Rgba32>(original);
+        return image[image.Width / 2, image.Height / 2];
+    }
+
+    [Fact]
+    public async Task ScanLibrary_MixedFolder_EachAlbumKeepsItsOwnEmbeddedArt_NotTheStrayFolderImage()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var downloads = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "Downloads")).FullName;
+        var source = Directory.GetFiles(TestDataRepository.NeptuneDiscovery.LibraryPath, "*.flac").Order().ToList();
+        string Copy(int i, string name)
+        {
+            var copy = Path.Combine(downloads, name);
+            File.Copy(source[i % source.Count], copy);
+            return copy;
+        }
+        await Tag(Copy(0, "a1.flac"), "Alpha EP", "A", SolidPng(SixLabors.ImageSharp.Color.Red));
+        await Tag(Copy(1, "a2.flac"), "Alpha EP", "A", null);
+        await Tag(Copy(0, "b.flac"), "Beta Single", "B", SolidPng(SixLabors.ImageSharp.Color.Blue));
+        await Tag(Copy(1, "c.flac"), "Gamma", "C", null);
+        await File.WriteAllBytesAsync(Path.Combine(downloads, "cover.jpg"), SolidPng(SixLabors.ImageSharp.Color.Yellow));
+        var library = new MusicLibrary { LibraryPath = testFolder.FullName, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+
+        var alpha = await ArtworkColour(library, "Alpha EP");
+        Assert.True(alpha is { R: > 200, G: < 50, B: < 50 }, $"Alpha EP: {alpha}");
+        var beta = await ArtworkColour(library, "Beta Single");
+        Assert.True(beta is { B: > 200, R: < 50, G: < 50 }, $"Beta Single: {beta}");
+        Assert.Null(await ArtworkColour(library, "Gamma"));   // no art of its own, and the folder isn't its album
+    }
+
+    [Fact]
+    public async Task ArtworkRepair_GivesBackTheTracksOwnArt_WhereTheOldPickUsedTheStrayFolderImage()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var downloads = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "Downloads")).FullName;
+        var source = Directory.GetFiles(TestDataRepository.NeptuneDiscovery.LibraryPath, "*.flac").Order().ToList();
+        var red = Path.Combine(downloads, "a.flac");
+        var plain = Path.Combine(downloads, "c.flac");
+        File.Copy(source[0], red);
+        File.Copy(source[1], plain);
+        await Tag(red, "Alpha EP", "A", SolidPng(SixLabors.ImageSharp.Color.Red));
+        await Tag(plain, "Gamma", "C", null);
+        var cover = Path.Combine(downloads, "cover.jpg");
+        await File.WriteAllBytesAsync(cover, SolidPng(SixLabors.ImageSharp.Color.Yellow));
+        // And a proper album folder, whose folder image stays (the user's choice)
+        var deltaFolder = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "Delta")).FullName;
+        var deltaTrack = Path.Combine(deltaFolder, "d.flac");
+        File.Copy(source[0], deltaTrack);
+        await Tag(deltaTrack, "Delta", "D", SolidPng(SixLabors.ImageSharp.Color.Red));
+        var deltaCover = Path.Combine(deltaFolder, "folder.jpg");
+        await File.WriteAllBytesAsync(deltaCover, SolidPng(SixLabors.ImageSharp.Color.Lime));
+        var library = new MusicLibrary { LibraryPath = testFolder.FullName, AudioFiles = new List<AudioFile>() };
+        await ScanLibrary(services, library);
+
+        // What the old indexer stored: both albums on the folder's cover.jpg, original size pointing at it
+        var context = TestDatabase.Context;
+        var artworkService = new ArtworkService(context, Substitute.For<ILogger<ArtworkService>>());
+        var albumIds = await context.Tracks.Where(t => t.AudioFile.FilePath.StartsWith(downloads))
+            .Select(t => t.AlbumId).Distinct().ToListAsync();
+        await context.Artworks.Where(a => albumIds.Contains(a.AlbumId)).ExecuteDeleteAsync();
+        context.Artworks.AddRange(await artworkService.ProcessArtworksParallel(albumIds.ToDictionary(id => id, _ => cover)));
+        var deltaId = await context.Tracks.Where(t => t.AudioFile.FilePath == deltaTrack).Select(t => t.AlbumId).SingleAsync();
+        await context.Artworks.Where(a => a.AlbumId == deltaId).ExecuteDeleteAsync();
+        context.Artworks.AddRange(await artworkService.ProcessArtworksParallel(new() { [deltaId] = deltaCover }));
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        var repair = new ArtworkRepair(context, artworkService, Substitute.For<ILogger<ArtworkRepair>>());
+        Assert.Equal(2, await repair.Run(CancellationToken.None));
+
+        var alpha = await ArtworkColour(library, "Alpha EP");
+        Assert.True(alpha is { R: > 200, G: < 50, B: < 50 }, $"Alpha EP: {alpha}");
+        Assert.Null(await ArtworkColour(library, "Gamma"));
+        Assert.Equal(0, await repair.Run(CancellationToken.None));   // nothing left to repair
+        // Delta (2 of the 3 albums were repaired, not it) still shows its folder image
+        var deltaArtwork = await context.Artworks.AsNoTracking().SingleAsync(a => a.AlbumId == deltaId);
+        Assert.Equal(deltaCover, deltaArtwork.GetPath(ArtworkSize.Original));
+    }
+
+    private static async Task Tag(string file, string album, string artist, string albumArtist, string title,
+        byte[]? picture = null, bool compilation = false)
+    {
+        var track = new ATL.Track(file)
+        {
+            Album = album, Artist = artist, AlbumArtist = albumArtist, Title = title, TrackTotal = 0, DiscTotal = 0,
+        };
+        track.EmbeddedPictures.Clear();
+        if (picture != null)
+            track.EmbeddedPictures.Add(ATL.PictureInfo.fromBinaryData(picture, ATL.PictureInfo.PIC_TYPE.Front));
+        if (compilation)
+            track.AdditionalFields["COMPILATION"] = "1";
+        await track.SaveAsync();
+    }
+
+    private string CopyTestFile(string folder, int index, string name)
+    {
+        var source = Directory.GetFiles(TestDataRepository.NeptuneDiscovery.LibraryPath, "*.flac").Order().ToList();
+        Directory.CreateDirectory(folder);
+        var copy = Path.Combine(folder, name);
+        File.Copy(source[index % source.Count], copy);
+        return copy;
+    }
+
+    private record AlbumCredit(string Name, ArtistRole Role);
+
+    /// <summary>The album's credits in order, by the name of its first track.</summary>
+    private async Task<List<AlbumCredit>> AlbumCreditsOf(string trackPath)
+    {
+        var albumId = await TestDatabase.Context.Tracks.Where(t => t.AudioFile.FilePath == trackPath).Select(t => t.AlbumId).SingleAsync();
+        return await TestDatabase.Context.Set<AlbumArtist>()
+            .Where(l => l.AlbumsId == albumId)
+            .OrderBy(l => l.AppearanceOrder)
+            .Select(l => new AlbumCredit(l.ArtistWithRole.Artist.Name, l.ArtistWithRole.Role))
+            .ToListAsync();
+    }
+
+    private async Task<Guid> AlbumIdOf(string trackPath) =>
+        await TestDatabase.Context.Tracks.Where(t => t.AudioFile.FilePath == trackPath).Select(t => t.AlbumId).SingleAsync();
+
+    /// <summary>No album without tracks, no artist without a credit.</summary>
+    private async Task AssertNoOrphans()
+    {
+        Assert.False(await TestDatabase.Context.Albums.AnyAsync(a => !a.Tracks.Any()));
+        Assert.False(await TestDatabase.Context.ArtistsWithRoles.AnyAsync(r => !r.Tracks.Any() && !r.Albums.Any()));
+        Assert.False(await TestDatabase.Context.Artists.AnyAsync(a => !TestDatabase.Context.ArtistsWithRoles.Any(r => r.ArtistId == a.Id)));
+    }
+
+    [Fact]
+    public async Task ScanLibrary_SameAlbumName_DifferentAlbumArtists_AreTwoAlbums()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var downloads = Path.Combine(testFolder, "Downloads");
+        var x = CopyTestFile(downloads, 0, "x.flac");
+        var y = CopyTestFile(downloads, 1, "y.flac");
+        await Tag(x, "Greatest Hits", "X", "X", "Song X");
+        await Tag(y, "Greatest Hits", "Y", "Y", "Song Y");
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+
+        Assert.NotEqual(await AlbumIdOf(x), await AlbumIdOf(y));
+        Assert.Equal([new AlbumCredit("X", ArtistRole.Main)], await AlbumCreditsOf(x));
+        Assert.Equal([new AlbumCredit("Y", ArtistRole.Main)], await AlbumCreditsOf(y));
+    }
+
+    [Fact]
+    public async Task ScanLibrary_OneFolder_AlbumTagsWithoutAlbumArtists_IsOneAlbumPerAlbumName()
+    {
+        // Downloads: album tags but no album artist tags. The album name stays part of the key.
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var downloads = Path.Combine(testFolder, "Downloads");
+        var alpha1 = CopyTestFile(downloads, 0, "alpha1.flac");
+        var alpha2 = CopyTestFile(downloads, 1, "alpha2.flac");
+        var beta = CopyTestFile(downloads, 0, "beta.flac");
+        var gamma = CopyTestFile(downloads, 1, "gamma.flac");
+        await Tag(alpha1, "Alpha EP", "A", "", "Alpha One");
+        await Tag(alpha2, "Alpha EP", "A", "", "Alpha Two");
+        await Tag(beta, "Beta Single", "B", "", "Beta");
+        await Tag(gamma, "Gamma", "C", "", "Gamma");
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+
+        var albums = new[] { await AlbumIdOf(alpha1), await AlbumIdOf(alpha2), await AlbumIdOf(beta), await AlbumIdOf(gamma) };
+        Assert.Equal(albums[0], albums[1]);
+        Assert.Equal(3, albums.Distinct().Count());
+        Assert.Equal([new AlbumCredit("A", ArtistRole.Main)], await AlbumCreditsOf(alpha1));
+    }
+
+    [Fact]
+    public async Task ScanLibrary_FolderOfUntaggedFiles_ByManyArtists_IsOneVariousArtistsCompilation_WithTheFolderImage()
+    {
+        // Like BOOTLEGGERS-DELIGHT-VOL-5: no album or album artist tag, a remix by a different artist in each file
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var folder = Path.Combine(testFolder, "BOOTLEGGERS-DELIGHT-VOL-5");
+        var files = new List<string>();
+        for (var i = 0; i < 5; i++)
+        {
+            var file = CopyTestFile(folder, i, $"{i}.flac");
+            await Tag(file, "", $"Artist {i}", "", $"Bootleg {i}", SolidPng(SixLabors.ImageSharp.Color.Red));
+            files.Add(file);
+        }
+        await File.WriteAllBytesAsync(Path.Combine(folder, "BOOTLEGGERS DELIGHT VOL 5.jpg"), SolidPng(SixLabors.ImageSharp.Color.Lime));
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+
+        var albumId = await AlbumIdOf(files[0]);
+        foreach (var file in files)
+            Assert.Equal(albumId, await AlbumIdOf(file));
+        var credits = await AlbumCreditsOf(files[0]);
+        Assert.Equal(new AlbumCredit("Various Artists", ArtistRole.Main), credits[0]);
+        Assert.Equal(5, credits.Count(c => c.Role == ArtistRole.Guest));
+        var album = await TestDatabase.Context.Albums.AsNoTracking().SingleAsync(a => a.Id == albumId);
+        Assert.Equal(AlbumType.Compilation, album.Type);
+        var cover = await ArtworkColour(library, "BOOTLEGGERS-DELIGHT-VOL-5");
+        Assert.True(cover is { G: > 200, R: < 50, B: < 50 }, $"cover: {cover}");
+
+        // As 5a59f62 left it: one album per artist, keyed "artist:". The upgrade and a rescan put it back together.
+        var context = TestDatabase.Context;
+        var splitIds = new List<Guid>();
+        for (var i = 1; i < files.Count; i++)
+        {
+            var split = new Album
+            {
+                Name = "BOOTLEGGERS-DELIGHT-VOL-5", GroupKey = $"artist:artist {i}", Artists = [], SearchText = "",
+                CreatedAt = DateTime.UtcNow,
+            };
+            context.Albums.Add(split);
+            await context.SaveChangesAsync();
+            await context.Tracks.Where(t => t.AudioFile.FilePath == files[i])
+                .ExecuteUpdateAsync(set => set.SetProperty(t => t.AlbumId, split.Id));
+            splitIds.Add(split.Id);
+        }
+        await context.Albums.Where(a => a.Id == albumId)
+            .ExecuteUpdateAsync(set => set.SetProperty(a => a.GroupKey, "artist:artist 0"));
+        // Each piece showed its file's embedded art (red), as 5a59f62 left them
+        var artworkService = new ArtworkService(context, Substitute.For<ILogger<ArtworkService>>());
+        await context.Artworks.Where(a => a.AlbumId == albumId).ExecuteDeleteAsync();
+        var embedded = await artworkService.ExtractEmbeddedArtwork(new ATL.Track(files[0]));
+        context.Artworks.AddRange(await artworkService.ProcessArtworksParallel(new() { [albumId] = embedded! }));
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        Assert.True(await AlbumGroupingUpgrade.Run(context) >= files.Count);
+        await ScanLibrary(services, library);
+        context.ChangeTracker.Clear();
+
+        var regrouped = await AlbumIdOf(files[0]);
+        foreach (var file in files)
+            Assert.Equal(regrouped, await AlbumIdOf(file));
+        Assert.Equal(new AlbumCredit("Various Artists", ArtistRole.Main), (await AlbumCreditsOf(files[0]))[0]);
+        await AssertNoOrphans();
+        // And the folder image again, not the embedded art a split piece had
+        cover = await ArtworkColour(library, "BOOTLEGGERS-DELIGHT-VOL-5");
+        Assert.True(cover is { G: > 200, R: < 50, B: < 50 }, $"cover after regrouping: {cover}");
+    }
+
+    [Fact]
+    public async Task ScanLibrary_AlbumArtistTag_MakesTheAlbumArtist_AndAFeaturedGuestIsNotOne()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var folder = Path.Combine(testFolder, "Solo");
+        var first = CopyTestFile(folder, 0, "1.flac");
+        var second = CopyTestFile(folder, 1, "2.flac");
+        await Tag(first, "Solo", "S", "S", "Intro");
+        await Tag(second, "Solo", "S", "S", "Song (feat. G)");
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+
+        Assert.Equal([new AlbumCredit("S", ArtistRole.Main), new AlbumCredit("G", ArtistRole.Guest)], await AlbumCreditsOf(first));
+    }
+
+    [Fact]
+    public async Task ScanLibrary_Compilation_IsOneAlbumByVariousArtists_AndAppearsOnForEachTrackArtist()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var folder = Path.Combine(testFolder, "Now 1");
+        var a = CopyTestFile(folder, 0, "1.flac");
+        var b = CopyTestFile(folder, 1, "2.flac");
+        var flagged = Path.Combine(testFolder, "Flagged");
+        var c = CopyTestFile(flagged, 0, "1.flac");
+        var d = CopyTestFile(flagged, 1, "2.flac");
+        await Tag(a, "Now 1", "A", "Various Artists", "Song A");
+        await Tag(b, "Now 1", "B", "Various Artists", "Song B");
+        // No album artist, just the compilation flag
+        await Tag(c, "Flagged Hits", "C", "", "Song C", compilation: true);
+        await Tag(d, "Flagged Hits", "D", "", "Song D", compilation: true);
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+
+        Assert.Equal(await AlbumIdOf(a), await AlbumIdOf(b));
+        Assert.Equal([
+            new AlbumCredit("Various Artists", ArtistRole.Main),
+            new AlbumCredit("A", ArtistRole.Guest),
+            new AlbumCredit("B", ArtistRole.Guest),
+        ], await AlbumCreditsOf(a));
+        Assert.Equal(await AlbumIdOf(c), await AlbumIdOf(d));
+        Assert.Equal(new AlbumCredit("Various Artists", ArtistRole.Main), (await AlbumCreditsOf(c))[0]);
+
+        var album = await TestDatabase.Context.Albums.SingleAsync(x => x.Id == TestDatabase.Context.Tracks
+            .Where(t => t.AudioFile.FilePath == a).Select(t => t.AlbumId).Single());
+        Assert.True(album.IsCompilation);
+        Assert.Equal(AlbumType.Compilation, album.Type);
+
+        // A's page: the compilation under "Appears on", not among A's releases
+        var libraryService = new LibraryService(TestDatabase.Context, TestDatabase.Mapper, Substitute.For<IScanChannel>(),
+            Substitute.For<ILogger<LibraryService>>(), Substitute.For<IEmbeddingService>(),
+            Substitute.For<IArtworkMappingHelper>(), Substitute.For<IFavoritedMappingHelper>());
+        var artistA = await TestDatabase.Context.Artists.SingleAsync(x => x.Name == "A");
+        var page = (await libraryService.GetArtist(artistA.Id))!;
+        Assert.Empty(page.Releases);
+        Assert.Empty(page.FeaturedIn);
+        Assert.Equal(["Now 1"], page.InCompilation.Select(x => x.Name));
+    }
+
+    [Fact]
+    public async Task ScanLibrary_AlbumFolder_FolderImageWinsOverEmbeddedArt()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var folder = Path.Combine(testFolder, "Epsilon");
+        await Tag(CopyTestFile(folder, 0, "1.flac"), "Epsilon", "E", "E", "One", SolidPng(SixLabors.ImageSharp.Color.Red));
+        await Tag(CopyTestFile(folder, 1, "2.flac"), "Epsilon", "E", "E", "Two", SolidPng(SixLabors.ImageSharp.Color.Red));
+        await File.WriteAllBytesAsync(Path.Combine(folder, "folder.jpg"), SolidPng(SixLabors.ImageSharp.Color.Lime));
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+
+        var epsilon = await ArtworkColour(library, "Epsilon");
+        Assert.True(epsilon is { G: > 200, R: < 50, B: < 50 }, $"Epsilon: {epsilon}");
+    }
+
+    [Fact]
+    public async Task ScanLibrary_RenamedAlbum_KeepsItsFavourite_AndLeavesNoOrphans()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var folder = Path.Combine(testFolder, "Zeta");
+        var one = CopyTestFile(folder, 0, "1.flac");
+        var two = CopyTestFile(folder, 1, "2.flac");
+        await Tag(one, "Zeta", "Z", "Z", "One");
+        await Tag(two, "Zeta", "Z", "Z", "Two");
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+        await ScanLibrary(services, library);
+        var oldAlbum = await AlbumIdOf(one);
+        var trackIds = await TestDatabase.Context.Tracks.OrderBy(t => t.Title).Select(t => t.Id).ToListAsync();
+        TestDatabase.Context.FavoriteAlbums.Add(new FavoriteAlbum { AlbumId = oldAlbum, CreatedAt = DateTime.UtcNow });
+        await TestDatabase.Context.SaveChangesAsync();
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        await Tag(one, "Zeta (Deluxe)", "Z", "Z", "One");
+        await Tag(two, "Zeta (Deluxe)", "Z", "Z", "Two");
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        var newAlbum = await AlbumIdOf(one);
+        Assert.NotEqual(oldAlbum, newAlbum);
+        Assert.Equal(newAlbum, await AlbumIdOf(two));
+        Assert.Equal([newAlbum], await TestDatabase.Context.FavoriteAlbums.Select(f => f.AlbumId).ToListAsync());
+        // Tracks are updated in place: playlists, plays and favourite tracks still point at them
+        Assert.Equal(trackIds, await TestDatabase.Context.Tracks.OrderBy(t => t.Title).Select(t => t.Id).ToListAsync());
+        await AssertNoOrphans();
+    }
+
+    [Fact]
+    public async Task AlbumGroupingUpgrade_SplitsAnAlbumMergedByTheOldKey_OnTheNextScan()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var x = CopyTestFile(Path.Combine(testFolder, "X"), 0, "x.flac");
+        var y = CopyTestFile(Path.Combine(testFolder, "Y"), 1, "y.flac");
+        await Tag(x, "Greatest Hits", "X", "X", "Song X");
+        await Tag(y, "Greatest Hits", "Y", "Y", "Song Y");
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+        await ScanLibrary(services, library);
+
+        // What the old indexer stored: one "Greatest Hits" for both, no group key, a favourite on it
+        var context = TestDatabase.Context;
+        var merged = await AlbumIdOf(x);
+        var other = await AlbumIdOf(y);
+        await context.Tracks.Where(t => t.AlbumId == other).ExecuteUpdateAsync(set => set.SetProperty(t => t.AlbumId, merged));
+        await context.Albums.Where(a => a.Id == other).ExecuteDeleteAsync();
+        await context.Albums.Where(a => a.Id == merged).ExecuteUpdateAsync(set => set.SetProperty(a => a.GroupKey, (string?)null));
+        context.FavoriteAlbums.Add(new FavoriteAlbum { AlbumId = merged, CreatedAt = DateTime.UtcNow });
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+        var trackIds = await context.Tracks.OrderBy(t => t.Title).Select(t => t.Id).ToListAsync();
+
+        Assert.True(await AlbumGroupingUpgrade.Run(context) >= 1);
+        Assert.Equal(0, await AlbumGroupingUpgrade.Run(context));
+        await ScanLibrary(services, library);
+        context.ChangeTracker.Clear();
+
+        Assert.NotEqual(await AlbumIdOf(x), await AlbumIdOf(y));
+        Assert.Equal([new AlbumCredit("X", ArtistRole.Main)], await AlbumCreditsOf(x));
+        Assert.Equal([new AlbumCredit("Y", ArtistRole.Main)], await AlbumCreditsOf(y));
+        // The favourite stays on the album that kept its id (its key matched), which still exists
+        var favourite = await context.FavoriteAlbums.Select(f => f.AlbumId).SingleAsync();
+        Assert.Contains(favourite, new[] { await AlbumIdOf(x), await AlbumIdOf(y) });
+        Assert.Equal(merged, favourite);
+        Assert.Equal(trackIds, await context.Tracks.OrderBy(t => t.Title).Select(t => t.Id).ToListAsync());
+        await AssertNoOrphans();
+    }
+
+    [Fact]
+    public async Task ScanLibrary_AlbumFolder_UsesACopyOfTheFolderImage_ThatOutlivesTheOriginal()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var albumFolder = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "Delta")).FullName;
+        foreach (var file in Directory.GetFiles(TestDataRepository.NeptuneDiscovery.LibraryPath, "*.flac"))
+        {
+            var copy = Path.Combine(albumFolder, Path.GetFileName(file));
+            File.Copy(file, copy);
+            await Tag(copy, "Delta", "D", null);
+        }
+        var cover = Path.Combine(albumFolder, "cover.jpg");
+        await File.WriteAllBytesAsync(Path.Combine(albumFolder, "back.png"), SolidPng(SixLabors.ImageSharp.Color.Blue));
+        await File.WriteAllBytesAsync(cover, SolidPng(SixLabors.ImageSharp.Color.Lime));
+        var library = new MusicLibrary { LibraryPath = testFolder.FullName, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+        File.Delete(cover);
+
+        var delta = await ArtworkColour(library, "Delta");   // cover.jpg over back.png, and still there without it
+        Assert.True(delta is { G: > 200, R: < 50, B: < 50 }, $"Delta: {delta}");
     }
 
     [Fact]

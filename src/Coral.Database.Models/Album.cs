@@ -24,6 +24,15 @@ public class Album : BaseTable
 
     /// <summary>The album artist tag exactly as it is in the album's first track. Null when absent or not yet read.</summary>
     public string? AlbumArtistTag { get; set; }
+
+    /// <summary>
+    /// With the name, year and totals, what makes tracks one album (see AlbumIdentity in Coral.Services): its album
+    /// artist, else its folder, else its artist. Null only on albums from before it existed, until they're upgraded.
+    /// </summary>
+    public string? GroupKey { get; set; }
+
+    /// <summary>A compilation by its tags (album artist "Various Artists" or the compilation flag).</summary>
+    public bool IsCompilation { get; set; }
     public List<Track> Tracks { get; set; } = null!;
     public AlbumType? Type { get; set; }
 

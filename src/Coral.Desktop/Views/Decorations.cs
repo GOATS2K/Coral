@@ -3,39 +3,43 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Rendering.SceneGraph;
+using Avalonia.Skia;
+using SkiaSharp;
 using Avalonia.VisualTree;
 using Coral.Desktop.Services;
 
 namespace Coral.Desktop.Views;
 
 /// <summary>
-/// The page header's light source: the cover upside down, blurred 60px and saturated, blended as an overlay at .5
-/// and fading out downwards (the boards' 480px band starting 96px into the page). The image overhangs the band by
-/// twice the blur radius and the band clips it, so the blur's see-through rim stays outside (no box edges); the band
-/// also fades in at the top, so it has no hard line against the wash above.
+/// The page header's light source: the cover upside down, blurred 60px, at .5, fading out downwards (the boards'
+/// 480px band starting 96px into the page). The image overhangs the band by three σ, so the blur's see-through rim
+/// stays outside (no box edges); the band also fades in at the top, so it has no hard line against the wash above.
+/// <para>
+/// Drawn with Skia directly rather than an Image with a BlurEffect and an OpacityMask: those go through 8-bit layers,
+/// and the long, faint fade came out in visible steps on Windows. Here the blur and the mask happen in half floats,
+/// and the band is rounded to 8 bits with noise first (<see cref="Controls.Dithering"/>). (The old Overlay blend mode
+/// applied inside the mask's empty layer, where it equals a normal draw; this keeps that look.) The band is cached
+/// until the size, scale, theme or cover changes.
+/// </para>
 /// </summary>
-public sealed class CoverGlow : Panel
+public sealed class CoverGlow : Control
 {
     public static readonly StyledProperty<Uri?> SourceProperty = AvaloniaProperty.Register<CoverGlow, Uri?>(nameof(Source));
 
-    private readonly Image _image = new()
-    {
-        Stretch = Stretch.UniformToFill,
-        RenderTransform = new RotateTransform(180),
-        Effect = new BlurEffect { Radius = BlurRadius },
-        Opacity = 0.5,
-        Margin = new Thickness(-Overhang),
-    };
-
-    /// <summary>
-    /// CSS blur(60px) is a Gaussian with σ = 60px; Avalonia's Skia backend turns a radius into σ = 0.288675·r + 0.5
-    /// (DrawingContextImpl.SkBlurRadiusToSigma), so the web's 60px blur is a radius of about 206 here.
-    /// </summary>
-    private const double Sigma = 60;
-    private const double BlurRadius = (Sigma - 0.5) / 0.288675;
+    /// <summary>CSS blur(60px) is a Gaussian with σ = 60px.</summary>
+    private const float Sigma = 60;
 
     /// <summary>Three σ past the band on every side, so the blur's see-through rim never shows.</summary>
-    private const double Overhang = 3 * Sigma;
+    private const float Overhang = 3 * Sigma;
+
+    private const float GlowOpacity = 0.5f;
+
+    private SKImage? _cover;
+    private SKImage? _band;
+    private BandKey? _key;
+    private BandKey? _wanted;
 
     public CoverGlow()
     {
@@ -43,31 +47,22 @@ public sealed class CoverGlow : Panel
         VerticalAlignment = VerticalAlignment.Top;
         Height = 480;
         Margin = new Thickness(0, 96, 0, 0);
-        ClipToBounds = true;
-        RenderOptions.SetBitmapBlendingMode(_image, BitmapBlendingMode.Overlay);
-        RenderOptions.SetBitmapInterpolationMode(_image, BitmapInterpolationMode.HighQuality);
-        OpacityMask = Mask(light: false);
-        ActualThemeVariantChanged += (_, _) => OpacityMask = Mask(ActualThemeVariant == Avalonia.Styling.ThemeVariant.Light);
-        Children.Add(_image);
-        Children.Add(new Controls.Dither()); // the blurred glow bands too
+        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
     }
 
     public Uri? Source { get => GetValue(SourceProperty); set => SetValue(SourceProperty, value); }
 
     /// <summary>
-    /// Dark: fades in over the first quarter, holds, and fades out to 0 at the band's end (no step where it stops; the
-    /// mask is on the band, not the rotated image). Light (README e86bfb2, deb1e9a): 0 at the top, full 60% down the
-    /// header, and 0 by the bottom of the header (the Play / Shuffle row, 240px into the page, 144px into the band), so the track
-    /// list sits on the plain wash and its secondary text keeps 4.5:1 over any cover.
+    /// Dark: fades in over the first quarter, holds, and fades out to 0 at the band's end. Light (README e86bfb2,
+    /// deb1e9a): 0 at the top, full 60% down the header, and 0 by the bottom of the header (the Play / Shuffle row,
+    /// 240px into the page, 144px into the band), so the track list sits on the plain wash and its secondary text keeps
+    /// 4.5:1 over any cover.
     /// </summary>
-    private static LinearGradientBrush Mask(bool light) => new()
-    {
-        StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-        EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
-        GradientStops = light
-            ? [new GradientStop(Colors.Transparent, 0), new GradientStop(Colors.Black, HeaderFull), new GradientStop(Colors.Transparent, HeaderEnd)]
-            : [new GradientStop(Colors.Transparent, 0), new GradientStop(Colors.Black, 0.25), new GradientStop(Colors.Black, 0.3), new GradientStop(Colors.Transparent, 1)],
-    };
+    internal static MaskStops Mask(bool light) => light
+        ? new MaskStops([0, (float)HeaderFull, (float)HeaderEnd], [0, 255, 0])
+        : new MaskStops([0, 0.25f, 0.3f, 1], [0, 255, 255, 0]);
+
+    internal sealed record MaskStops(float[] Offsets, byte[] Alphas);
 
     /// <summary>The header's bottom within the band: (8 + 232 − 96) / 480.</summary>
     private const double HeaderEnd = (8 + 232 - 96) / 480.0;
@@ -80,11 +75,122 @@ public sealed class CoverGlow : Panel
         base.OnPropertyChanged(change);
         if (change.Property != SourceProperty) return;
         var url = Source;
-        _image.Source = null;
+        _cover = null;
+        _band = null; // the last cover's glow doesn't linger
+        _key = _wanted = null;
+        InvalidateVisual();
         if (url is null) return;
         // A small image scaled up and blurred looks the same as blurring the full one, at a fraction of the cost.
         var bmp = await ImageStore.Shared.Get(url, 96);
-        if (Source == url) _image.Source = bmp;
+        if (Source != url || bmp is null) return;
+        _cover = Pixels(bmp);
+        InvalidateVisual();
+    }
+
+    /// <summary>A copy of the bitmap's pixels as a Skia image.</summary>
+    private static SKImage? Pixels(Bitmap bmp)
+    {
+        var colorType = bmp.Format == PixelFormat.Rgba8888 ? SKColorType.Rgba8888 : bmp.Format == PixelFormat.Bgra8888 ? SKColorType.Bgra8888 : (SKColorType?)null;
+        if (colorType is null) return null;
+        var alpha = bmp.AlphaFormat switch { AlphaFormat.Unpremul => SKAlphaType.Unpremul, AlphaFormat.Opaque => SKAlphaType.Opaque, _ => SKAlphaType.Premul };
+        var info = new SKImageInfo(bmp.PixelSize.Width, bmp.PixelSize.Height, colorType.Value, alpha);
+        using var pixels = new SKBitmap(info);
+        bmp.CopyPixels(new PixelRect(bmp.PixelSize), pixels.GetPixels(), info.BytesSize, info.RowBytes);
+        return SKImage.FromBitmap(pixels);
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        if (_cover is not { } cover) return;
+        var scale = (float)(TopLevel.GetTopLevel(this)?.RenderScaling ?? 1);
+        var size = new SKSizeI((int)Math.Ceiling(Bounds.Width * scale), (int)Math.Ceiling(Bounds.Height * scale));
+        if (size.Width <= 0 || size.Height <= 0) return;
+        var key = new BandKey(cover, size, scale, ActualThemeVariant == Avalonia.Styling.ThemeVariant.Light);
+        if (key != _key && key != _wanted) Build(key);
+        // While a new band is on its way (a resize), the last one stretches to fit.
+        if (_band is { } band) context.Custom(new Draw(new Rect(Bounds.Size), band, exact: key == _key));
+    }
+
+    private sealed record BandKey(SKImage Cover, SKSizeI Size, float Scale, bool Light);
+
+    /// <summary>Makes the band on a worker thread (the blur takes tens of ms at 2×), then shows it if still wanted.</summary>
+    private async void Build(BandKey key)
+    {
+        _wanted = key;
+        var image = await Task.Run(() =>
+        {
+            using var band = Band(key);
+            return Controls.Dithering.ToImage(band);
+        });
+        if (_wanted != key) return;
+        _band = image;
+        _key = key;
+        InvalidateVisual();
+    }
+
+    /// <summary>
+    /// The band at device pixels, in half floats: the cover turned over, blurred, at .5, then masked. The blur runs at
+    /// a quarter of the size and is scaled up (it has nothing finer than σ = 60px in it, so nothing is lost).
+    /// </summary>
+    private static SKImage Band(BandKey key)
+    {
+        var cover = key.Cover;
+        var size = key.Size;
+        var scale = key.Scale;
+        var w = size.Width / scale;
+        var h = size.Height / scale;
+        const float small = 0.25f;
+
+        // Stretch.UniformToFill over the band plus its overhang, centred, then turned 180° about the centre.
+        var dest = new SKRect(-Overhang, -Overhang, w + Overhang, h + Overhang);
+        var fill = Math.Max(dest.Width / cover.Width, dest.Height / cover.Height);
+        var srcW = dest.Width / fill;
+        var srcH = dest.Height / fill;
+        var src = SKRect.Create((cover.Width - srcW) / 2, (cover.Height - srcH) / 2, srcW, srcH);
+
+        var blurredInfo = new SKImageInfo(Math.Max(1, (int)Math.Ceiling(size.Width * small)), Math.Max(1, (int)Math.Ceiling(size.Height * small)), SKColorType.RgbaF16, SKAlphaType.Premul);
+        using var blurred = SKSurface.Create(blurredInfo);
+        var b = blurred.Canvas;
+        b.Clear(SKColors.Transparent);
+        b.Scale(scale * small);
+        b.RotateDegrees(180, dest.MidX, dest.MidY);
+        using (var blur = SKImageFilter.CreateBlur(Sigma, Sigma))
+        using (var paint = new SKPaint { ImageFilter = blur, FilterQuality = SKFilterQuality.High, Color = SKColors.White.WithAlpha((byte)Math.Round(255 * GlowOpacity)) })
+            b.DrawImage(cover, src, dest, paint);
+        using var blurredImage = blurred.Snapshot();
+
+        using var surface = SKSurface.Create(new SKImageInfo(size.Width, size.Height, SKColorType.RgbaF16, SKAlphaType.Premul));
+        var c = surface.Canvas;
+        c.Clear(SKColors.Transparent);
+        using (var up = new SKPaint { FilterQuality = SKFilterQuality.Medium })
+            c.DrawImage(blurredImage, new SKRect(0, 0, blurredInfo.Width / small, blurredInfo.Height / small), up);
+        c.Scale(scale);
+        var stops = Mask(key.Light);
+        using (var shader = SKShader.CreateLinearGradient(new SKPoint(0, 0), new SKPoint(0, h), stops.Alphas.Select(a => SKColors.Black.WithAlpha(a)).ToArray(), stops.Offsets, SKShaderTileMode.Clamp))
+        using (var mask = new SKPaint { Shader = shader, BlendMode = SKBlendMode.DstIn })
+            c.DrawRect(new SKRect(0, 0, w, h), mask);
+        return surface.Snapshot();
+    }
+
+    private sealed class Draw(Rect bounds, SKImage image, bool exact) : ICustomDrawOperation
+    {
+        public Rect Bounds => bounds;
+        public bool HitTest(Point p) => false;
+        public bool Equals(ICustomDrawOperation? other) => false;
+        public void Dispose() { }
+
+        public void Render(ImmediateDrawingContext context)
+        {
+            if (context.TryGetFeature<ISkiaSharpApiLeaseFeature>() is not { } feature) return;
+            using var lease = feature.Lease();
+            using var paint = new SKPaint
+            {
+                // One image pixel per device pixel, so the dither reaches the screen as it is; smooth while stretched.
+                FilterQuality = exact ? SKFilterQuality.None : SKFilterQuality.Low,
+                Color = SKColors.White.WithAlpha((byte)Math.Round(255 * lease.CurrentOpacity)),
+            };
+            lease.SkCanvas.DrawImage(image, bounds.ToSKRect(), paint);
+        }
     }
 }
 

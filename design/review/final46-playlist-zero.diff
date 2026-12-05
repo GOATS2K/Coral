@@ -1,0 +1,31 @@
+diff --git a/src/coral-ios/Coral/UI/PlaylistViews.swift b/src/coral-ios/Coral/UI/PlaylistViews.swift
+index e6117a1..83416d5 100644
+--- a/src/coral-ios/Coral/UI/PlaylistViews.swift
++++ b/src/coral-ios/Coral/UI/PlaylistViews.swift
+@@ -345,9 +345,9 @@ struct UserPlaylistView: View {
+                 if !p.tracks.isEmpty {
+                     if editing { editList(p).padding(.top, 16) } else { trackList(p).padding(.top, 16) }
+                     if !editing {
+-                        Text("\(plural(p.tracks.count, "track")) · \(durationText(Int(p.durationInSeconds)))")
++                        Text(countAndLength(p))
+                             .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 12)
+-                            .accessibilityLabel("\(plural(p.tracks.count, "track")), \(durationText(Int(p.durationInSeconds), spoken: true))")
++                            .accessibilityLabel(countAndLength(p, spoken: true))
+                         recsSection(p).padding(.top, 32)
+                     }
+                 }
+@@ -363,7 +363,13 @@ struct UserPlaylistView: View {
+     }
+ 
+     private func meta(_ p: Playlist, spoken: Bool = false) -> String {
+-        p.tracks.isEmpty ? "Playlist · no tracks yet" : "Playlist · \(plural(p.tracks.count, "track")) · \(durationText(Int(p.durationInSeconds), spoken: spoken))"
++        p.tracks.isEmpty ? "Playlist · no tracks yet" : "Playlist · \(countAndLength(p, spoken: spoken))"
++    }
++
++    /// final46 addendum: "3 tracks · 12 min", or just "3 tracks" when there is nothing to time (never "0 sec").
++    private func countAndLength(_ p: Playlist, spoken: Bool = false) -> String {
++        let s = Int(p.durationInSeconds), count = plural(p.tracks.count, "track")
++        return s > 0 ? "\(count)\(spoken ? "," : " ·") \(durationText(s, spoken: spoken))" : count
+     }
+ 
+     private func trackList(_ p: Playlist) -> some View {

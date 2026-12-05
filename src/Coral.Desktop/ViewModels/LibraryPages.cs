@@ -469,13 +469,25 @@ public sealed partial class AlbumsPageViewModel(ShellViewModel shell) : PageView
 /// <summary>An artist's releases of one kind ("EPs", "Featured in"...).</summary>
 public sealed record ReleaseGroup(string Title, IReadOnlyList<SimpleAlbumDto> Albums);
 
-/// <summary>A Discography section ("Albums", "EPs"...): its cards as grid rows, or its list rows.</summary>
-public sealed record DiscographySection(string Title, IReadOnlyList<CardGridRow> GridRows, IReadOnlyList<ListRowViewModel> ListRows);
+/// <summary>A Discography section ("Albums", "EPs"...): its cards as grid rows, or its list rows; no heading when filtered.</summary>
+public sealed record DiscographySection(string Title, bool ShowTitle, IReadOnlyList<CardGridRow> GridRows, IReadOnlyList<ListRowViewModel> ListRows);
+
+/// <summary>A W14 filter pill: All, or one type of release.</summary>
+public sealed partial class DiscographyFilter(string title, Action<DiscographyFilter> pick) : ObservableObject
+{
+    public string Title { get; } = title;
+    [ObservableProperty] private bool _isSelected;
+
+    [RelayCommand]
+    private void Pick() => pick(this);
+}
 
 /// <summary>
-/// W3 Discography (from See discography): h1, jump pills for the sections that have releases, then Albums / EPs /
-/// Singles / Featured in... with 22/700 headers and "Album · 2019" cards. The Wash takes the newest release's hue.
-/// Sort Newest / Oldest / Title.
+/// W3 Discography (from See discography), with W14's filters: h1, then pills All / Albums / EPs / Singles / Featured in /
+/// Remixer in / Appears in (only types with releases; no row with fewer than 2 types). All, the default, lists every
+/// type under its 22/700 heading; one type shows only its cards, without a heading. The filter starts at All each time
+/// the page opens (back/forward keeps this page, so it keeps its filter). The Wash takes the newest release's hue.
+/// Sort Newest / Oldest / Title and the grid/list switch apply to what's shown.
 /// </summary>
 public sealed partial class DiscographyPageViewModel(ShellViewModel shell, Guid artistId, string name) : PageViewModel(shell)
 {
@@ -488,15 +500,42 @@ public sealed partial class DiscographyPageViewModel(ShellViewModel shell, Guid 
     public Guid ArtistId { get; } = artistId;
     public string ArtistName { get; } = name;
     public ObservableCollection<DiscographySection> Sections { get; } = [];
+    public ObservableCollection<DiscographyFilter> Filters { get; } = [];
+    [ObservableProperty] private bool _hasFilters;
     private ArtistDto? _artist;
     private SimpleAlbumDto? _newest;
+
+    /// <summary>The chosen type's title, or null for All.</summary>
+    internal string? Filter { get; private set; }
 
     protected override async Task Load()
     {
         _artist = await Api.Artist(ArtistId);
         _newest = Newest(_artist.Releases).FirstOrDefault();
+        var types = Groups(_artist).Select(g => g.Title).ToList();
+        Filters.Clear();
+        if (types.Count >= 2)
+            foreach (var title in types.Prepend("All")) Filters.Add(new DiscographyFilter(title, Pick) { IsSelected = title == "All" });
+        HasFilters = Filters.Count > 0;
         Resort();
         Relight();
+    }
+
+    private void Pick(DiscographyFilter f)
+    {
+        var filter = f.Title == "All" ? null : f.Title;
+        if (filter == Filter) return; // the active pill again: nothing
+        Filter = filter;
+        foreach (var x in Filters) x.IsSelected = x == f;
+        Resort();
+    }
+
+    /// <summary>W14 card subtitles: own releases "Album · 2019"; other artists' "Charli Brix · 2023"; compilations "Compilation · 2019".</summary>
+    internal static string Subtitle(string group, SimpleAlbumDto a)
+    {
+        if (group is "Albums" or "EPs" or "Singles" || a.Type == AlbumType.Compilation) return a.TypeAndYear();
+        var main = a.Artists.FirstOrDefault()?.Name ?? "Unknown Artist";
+        return a.ReleaseYear > 0 ? $"{main} · {a.ReleaseYear}" : main;
     }
 
     private static int Kind(SimpleAlbumDto a) => a.Type switch { AlbumType.EP or AlbumType.MiniAlbum => 1, AlbumType.Single => 2, _ => 0 };
@@ -533,14 +572,14 @@ public sealed partial class DiscographyPageViewModel(ShellViewModel shell, Guid 
     {
         if (_artist is null) return;
         Sections.Clear();
-        foreach (var group in Groups(_artist))
+        foreach (var group in Groups(_artist).Where(g => Filter is null || g.Title == Filter))
         {
             var sorted = Ordered(group.Albums).ToList();
-            IReadOnlyList<CardGridRow> grid = ListView ? [] : Grid.Rows(sorted.Select(a => Shell.AlbumCard(a, a.TypeAndYear())), Shell.CardColumns);
+            IReadOnlyList<CardGridRow> grid = ListView ? [] : Grid.Rows(sorted.Select(a => Shell.AlbumCard(a, Subtitle(group.Title, a))), Shell.CardColumns);
             IReadOnlyList<ListRowViewModel> list = ListView
-                ? sorted.Select(a => new ListRowViewModel(a.Name, a.TypeAndYear(), Shell.Art(a.Artworks), () => Shell.OpenAlbum(a.Id)) { Target = ShellViewModel.AlbumTarget(a) }).ToList()
+                ? sorted.Select(a => new ListRowViewModel(a.Name, Subtitle(group.Title, a), Shell.Art(a.Artworks), () => Shell.OpenAlbum(a.Id)) { Target = ShellViewModel.AlbumTarget(a) }).ToList()
                 : [];
-            Sections.Add(new DiscographySection(group.Title, grid, list));
+            Sections.Add(new DiscographySection(group.Title, Filter is null, grid, list));
         }
     }
 }

@@ -129,4 +129,28 @@ public class MenuTests
         menu[0].Pick!(); // Play next
         Assert.Equal(["C", "B"], _player.UpNext.Select(q => q.Track.Title));
     }
+
+    [Fact]
+    public void DraggingInUpNextMovesRowsAndDropsSimilarTracksWhereTheyLand()
+    {
+        _player.Play([new QueueItem(Make.Track("A"), null), new QueueItem(Make.Track("B"), null), new QueueItem(Make.Track("C"), null), new QueueItem(Make.Track("D"), null)]);
+        var np = _shell.NowPlaying;
+        np.Refresh();
+        Assert.Equal(["B", "C", "D"], np.UpNext.Select(r => r.Title));
+
+        np.MoveUpNext(0, 3); // B to the end
+        Assert.Equal(["C", "D", "B"], _player.UpNext.Select(q => q.Track.Title));
+        np.Refresh();
+        np.MoveUpNext(2, 0); // B back to the top
+        Assert.Equal(["B", "C", "D"], _player.UpNext.Select(q => q.Track.Title));
+        np.Refresh();
+        np.MoveUpNext(1, 2); // C onto its own gap: nothing moves
+        Assert.Equal(["B", "C", "D"], _player.UpNext.Select(q => q.Track.Title));
+
+        np.InsertIntoUpNext(Make.Track("X"), 2); // between C and D
+        Assert.Equal(["B", "C", "X", "D"], _player.UpNext.Select(q => q.Track.Title));
+        np.Refresh();
+        np.InsertIntoUpNext(Make.Track("Y"), 0);
+        Assert.Equal(["Y", "B", "C", "X", "D"], _player.UpNext.Select(q => q.Track.Title));
+    }
 }

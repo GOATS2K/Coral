@@ -163,6 +163,38 @@ public sealed partial class NowPlayingViewModel : ObservableObject
 
     /// <summary>W13: the next six queued tracks (autoplay items hidden).</summary>
     public ObservableCollection<TrackRowViewModel> UpNext { get; } = [];
+
+    /// <summary>
+    /// Drag in the panel (README ac51782): moves Up next row <paramref name="from"/> to before row
+    /// <paramref name="slot"/> (the row count: after the last).
+    /// </summary>
+    public void MoveUpNext(int from, int slot)
+    {
+        if (from < 0 || from >= UpNext.Count || slot == from || slot == from + 1) return;
+        MoveTo(UpNext[from].QueueId, slot, UpNextIds());
+    }
+
+    /// <summary>A More like this row dropped into Up next: queued at the drop point.</summary>
+    public void InsertIntoUpNext(SimpleTrackDto track, int slot)
+    {
+        var ids = UpNextIds();
+        var added = Player.PlayNext([new QueueItem(track, null)]);
+        if (added.Count == 0 || slot <= 0) return; // Play next already puts it first
+        MoveTo(added[0], slot, ids);
+    }
+
+    private List<Guid> UpNextIds() => UpNext.Select(r => r.QueueId).OfType<Guid>().ToList();
+
+    /// <summary>Moves a queue entry before <paramref name="ids"/>[slot] (or after the last), as the queue counts them.</summary>
+    private void MoveTo(Guid? item, int slot, List<Guid> ids)
+    {
+        if (item is not { } id || ids.Count == 0) return;
+        var mine = Player.Queue.Where(q => !q.Auto).Select(q => q.Id).ToList();
+        var src = mine.IndexOf(id);
+        var anchor = slot < ids.Count ? mine.IndexOf(ids[slot]) : mine.IndexOf(ids[^1]) + 1;
+        if (src < 0 || anchor < 0) return;
+        Player.Move(src, src < anchor ? anchor - 1 : anchor);
+    }
     public bool HasUpNext => UpNext.Count > 0;
 
     public ObservableCollection<TrackRowViewModel> MoreLikeThis { get; } = [];

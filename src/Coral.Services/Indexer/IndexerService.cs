@@ -93,11 +93,16 @@ public class IndexerService : IIndexerService
     // batches doesn't flip between pictures
     private readonly HashSet<Guid> _albumsPickedThisScan = new();
 
+    // Tracks moved to another album during this scan (regrouping): old album -> new album -> track count. A favourite
+    // on an album left empty follows most of its tracks.
+    private readonly Dictionary<Guid, Dictionary<Guid, int>> _albumMoves = new();
+
     private async Task<List<IndexEvent>> IndexDirectory(List<FileInfo> tracksInDirectory, MusicLibrary library)
     {
         var analyzedTracks = await ReadTracksInDirectory(tracksInDirectory);
+        // One album name and one album artist (or, untagged, one artist): see AlbumIdentity
         bool folderIsAlbum = analyzedTracks
-            .Select(x => x.Album)
+            .Select(x => new { x.Album, GroupKey = AlbumIdentity.GroupKey(x) })
             .Distinct().Count() == 1;
 
         var parent = Directory.GetParent(tracksInDirectory.First().FullName)?.FullName;
@@ -191,9 +196,10 @@ public class IndexerService : IIndexerService
         .ToList();
 
     /// <summary>
-    /// Queues the album's artwork (see AlbumArtworkSource): the first of these tracks with embedded art, else, for a
-    /// folder that is one album, its image. On a rescan, a track's own art replaces what the album had; a folder
-    /// image only fills an album that has none.
+    /// Queues the album's artwork (see AlbumArtworkSource). A folder that is one album: its image (the user's choice),
+    /// kept once the album has artwork; with no image there, its tracks' art. Anywhere else (Downloads, loose files):
+    /// the first of these tracks with embedded art, never the folder's image. On a rescan a track's own art replaces
+    /// what the album had.
     /// </summary>
     private async Task PickArtwork(Album album, List<ATL.Track> tracksInAlbumOrder, bool folderIsAlbum)
     {
@@ -201,21 +207,34 @@ public class IndexerService : IIndexerService
             return;
 
         string? artworkPath = null;
-        if (AlbumArtworkSource.FirstWithPicture(tracksInAlbumOrder) is { } withPicture)
+        var folderImage = folderIsAlbum ? AlbumFolderImage(tracksInAlbumOrder[0].Path) : null;
+        if (folderImage != null)
+        {
+            if (await _context.Artworks.AnyAsync(a => a.AlbumId == album.Id))
+            {
+                _albumsPickedThisScan.Add(album.Id);
+                return;
+            }
+            artworkPath = await _artworkService.CopyFolderArtwork(folderImage);
+        }
+        else if (AlbumArtworkSource.FirstWithPicture(tracksInAlbumOrder) is { } withPicture)
         {
             artworkPath = await _artworkService.ExtractEmbeddedArtwork(withPicture);
-        }
-        else if (folderIsAlbum
-                 && AlbumArtworkSource.FolderImage(Path.GetDirectoryName(tracksInAlbumOrder[0].Path)) is { } image
-                 && !await _context.Artworks.AnyAsync(a => a.AlbumId == album.Id))
-        {
-            artworkPath = await _artworkService.CopyFolderArtwork(image);
         }
 
         if (artworkPath == null)
             return;
         _albumsPickedThisScan.Add(album.Id);
         _albumsForArtworkProcessing[album.Id] = artworkPath;
+    }
+
+    /// <summary>The image in a track's folder, else in its album folder (the parent of CD1, Disc 2).</summary>
+    private static string? AlbumFolderImage(string trackPath)
+    {
+        var directory = Path.GetDirectoryName(trackPath)!;
+        var albumDirectory = AlbumIdentity.AlbumDirectory(trackPath);
+        return AlbumArtworkSource.FolderImage(directory)
+               ?? (albumDirectory != directory ? AlbumArtworkSource.FolderImage(albumDirectory) : null);
     }
 
     private async Task<IndexEvent> IndexTrackBulk(
@@ -386,51 +405,18 @@ public class IndexerService : IIndexerService
         existingTrack.Isrc = TextSanitizer.SanitizeForUtf8(atlTrack.ISRC);
         existingTrack.ArtistTag = TextSanitizer.SanitizeForUtf8(atlTrack.Artist);
 
-        // Update album - instead of creating a new album when metadata changes,
-        // update the existing album's properties to preserve artwork and other data
+        // Another album (its name, year, totals or album artist changed, or the grouping did): move the track.
+        // Its old album is deleted once empty, and a favourite on it follows the tracks (see MoveFavorites).
         if (existingTrack.AlbumId != newAlbum.Id)
         {
-            // Load the existing album if not already loaded
-            if (existingTrack.Album == null)
-            {
-                await _context.Entry(existingTrack).Reference(t => t.Album).LoadAsync();
-            }
+            var oldAlbumId = existingTrack.AlbumId;
+            if (!_albumMoves.TryGetValue(oldAlbumId, out var targets))
+                _albumMoves[oldAlbumId] = targets = new();
+            targets[newAlbum.Id] = targets.GetValueOrDefault(newAlbum.Id) + 1;
 
-            // Check if metadata changed vs completely different album
-            // Update the existing album's properties instead of creating a new one
-            // This preserves artwork and treats it as the same album with updated metadata
-            if (existingTrack.Album != null)
-            {
-                var albumName = !string.IsNullOrEmpty(atlTrack.Album)
-                    ? atlTrack.Album
-                    : Directory.GetParent(atlTrack.Path)?.Name;
-
-                existingTrack.Album.Name = TextSanitizer.SanitizeForUtf8(albumName)!;
-                existingTrack.Album.ReleaseYear = atlTrack.Year;
-                existingTrack.Album.DiscTotal = atlTrack.DiscTotal;
-                existingTrack.Album.TrackTotal = atlTrack.TrackTotal;
-                existingTrack.Album.CatalogNumber = TextSanitizer.SanitizeForUtf8(atlTrack.CatalogNumber);
-                existingTrack.Album.UpdatedAt = DateTime.UtcNow;
-
-                // Update label if needed
-                var newLabel = await GetRecordLabelBulk(atlTrack);
-                if (existingTrack.Album.LabelId != newLabel?.Id)
-                {
-                    existingTrack.Album.Label = newLabel;
-                    existingTrack.Album.LabelId = newLabel?.Id;
-                }
-
-                _logger.LogDebug("Track {TrackPath} album metadata updated: {AlbumName}",
-                    atlTrack.Path, existingTrack.Album.Name);
-            }
-            else
-            {
-                // No existing album, use the new one from GetAlbumBulk
-                existingTrack.Album = newAlbum;
-                existingTrack.AlbumId = newAlbum.Id;
-                _logger.LogDebug("Track {TrackPath} assigned to new album: {NewAlbum}",
-                    atlTrack.Path, newAlbum.Name);
-            }
+            existingTrack.Album = newAlbum;
+            existingTrack.AlbumId = newAlbum.Id;
+            _logger.LogDebug("Track {TrackPath} moved to album {NewAlbum}", atlTrack.Path, newAlbum.Name);
         }
 
         // Update genre if changed
@@ -644,14 +630,16 @@ public class IndexerService : IIndexerService
             label?.Name,
             sanitizedCatalogNumber);
 
-        // Use composite key for album uniqueness
+        // The same album: name, year and totals as tagged, plus its album artist or folder (AlbumIdentity)
+        var groupKey = AlbumIdentity.GroupKey(atlTrack);
         var album = await _context.Albums.GetOrAddBulk(
             keySelector: a => new
             {
                 a.Name,
                 a.ReleaseYear,
                 a.DiscTotal,
-                a.TrackTotal
+                a.TrackTotal,
+                a.GroupKey
             },
             createFunc: () => new Album
             {
@@ -663,16 +651,13 @@ public class IndexerService : IIndexerService
                 CatalogNumber = sanitizedCatalogNumber,
                 Label = label,
                 AlbumArtistTag = AlbumArtistTag(atlTrack),
+                GroupKey = groupKey,
+                IsCompilation = AlbumIdentity.IsCompilation(atlTrack),
                 SearchText = searchText,
                 CreatedAt = DateTime.UtcNow
             });
 
-        // Register album-artist relationships if not already present, in the order they appear
-        for (var i = 0; i < artists.Count; i++)
-        {
-            _context.AddRelationshipBulk(album, artists[i], AppearanceOrder(i));
-        }
-
+        // Its credits are set after the scan from all of its tracks (AlbumCredits)
         return album;
     }
     
@@ -791,9 +776,30 @@ public class IndexerService : IIndexerService
 
     private async Task DeleteEmptyArtistsAndAlbums()
     {
-        // Delete ArtistsWithRoles junction entries with no tracks
-        var deletedArtistRoles = await _context.ArtistsWithRoles
+        // Albums first: deleting one removes its credits, so the roles only it used are deleted below
+        var emptyAlbumsArtwork = await _context.Albums
+            .Include(t => t.Artwork)
+            .Where(a => !a.Tracks.Any() && a.Artwork != null)
+            .Select(a => a.Artwork!)
+            .ToListAsync();
+
+        foreach (var artwork in emptyAlbumsArtwork)
+        {
+            await _artworkService.DeleteArtwork(artwork);
+        }
+
+        var deletedAlbums = await _context.Albums
             .Where(a => !a.Tracks.Any())
+            .ExecuteDeleteAsync();
+
+        if (deletedAlbums > 0)
+        {
+            _logger.LogInformation("Deleted {DeletedAlbums} albums with no tracks", deletedAlbums);
+        }
+
+        // Roles credited on no track and no album (an album artist can be credited on the album only)
+        var deletedArtistRoles = await _context.ArtistsWithRoles
+            .Where(a => !a.Tracks.Any() && !a.Albums.Any())
             .ExecuteDeleteAsync();
 
         if (deletedArtistRoles > 0)
@@ -811,31 +817,33 @@ public class IndexerService : IIndexerService
             _logger.LogInformation("Deleted {DeletedArtists} orphaned artists", deletedArtists);
         }
 
-        var emptyAlbumsArtwork = await _context.Albums
-            .Include(t => t.Artwork)
-            .Where(a => !a.Tracks.Any() && a.Artwork != null)
-            .Select(a => a.Artwork!)
-            .ToListAsync();
-
-        foreach (var artwork in emptyAlbumsArtwork)
-        {
-            await _artworkService.DeleteArtwork(artwork);
-        }
-
-        var deletedAlbums = await _context.Albums
-            .Where(a => !a.Tracks.Any())
-            .ExecuteDeleteAsync();
-
         var deletedGenres = await GenreSplitBackfill.DeleteUnusedGenres(_context);
         if (deletedGenres > 0)
         {
             _logger.LogInformation("Deleted {DeletedGenres} genres no track uses", deletedGenres);
         }
+    }
 
-        if (deletedAlbums > 0)
+    /// <summary>
+    /// A favourite on an album that regrouping left empty moves to the album most of its tracks went to, unless that
+    /// one is a favourite already. Before the empty albums are deleted.
+    /// </summary>
+    private async Task MoveFavorites()
+    {
+        foreach (var (oldAlbumId, targets) in _albumMoves)
         {
-            _logger.LogInformation("Deleted {DeletedAlbums} albums with no tracks", deletedAlbums);
+            if (await _context.Tracks.AnyAsync(t => t.AlbumId == oldAlbumId))
+                continue;
+            var target = targets.MaxBy(t => t.Value).Key;
+            if (await _context.FavoriteAlbums.AnyAsync(f => f.AlbumId == target))
+                continue;
+            var moved = await _context.FavoriteAlbums
+                .Where(f => f.AlbumId == oldAlbumId)
+                .ExecuteUpdateAsync(set => set.SetProperty(f => f.AlbumId, target));
+            if (moved > 0)
+                _logger.LogInformation("Moved the favourite on album {Old} to {New}", oldAlbumId, target);
         }
+        _albumMoves.Clear();
     }
 
     private async Task<MusicLibrary> GetLibrary(MusicLibrary library)
@@ -993,18 +1001,26 @@ public class IndexerService : IIndexerService
         // Clear change tracker before cleanup to ensure fresh queries
         _context.ChangeTracker.Clear();
 
-        // Clean up orphaned albums and artists (from album/genre changes during rescans)
+        // Favourites follow regrouped tracks, then orphaned albums and artists go (album/genre changes during rescans)
+        await MoveFavorites();
         await DeleteEmptyArtistsAndAlbums();
 
-        // Album types depend on all of an album's tracks, which can come from several folders
-        var retyped = await AlbumTypes.Refresh(_context, cancellationToken);
-        if (retyped > 0)
-            _logger.LogInformation("Updated the type of {Count} albums", retyped);
-
-        // So is the order of its tracks
+        // Album credits and types depend on all of an album's tracks, which can come from several folders
+        // Track order first: the credits follow it, and the types follow the credits
         var reordered = await AlbumTrackOrder.Refresh(_context, cancellationToken);
         if (reordered > 0)
             _logger.LogInformation("Updated the album position of {Count} tracks", reordered);
+
+        var credited = await AlbumCredits.Refresh(_context, cancellationToken);
+        if (credited > 0)
+        {
+            _logger.LogInformation("Updated the artists of {Count} albums", credited);
+            await DeleteEmptyArtistsAndAlbums();
+        }
+
+        var retyped = await AlbumTypes.Refresh(_context, cancellationToken);
+        if (retyped > 0)
+            _logger.LogInformation("Updated the type of {Count} albums", retyped);
 
         _logger.LogInformation("Finalized indexing for {Directory}", library.LibraryPath);
 

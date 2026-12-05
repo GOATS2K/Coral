@@ -7,8 +7,8 @@ namespace Coral.Services.Indexer;
 
 /// <summary>
 /// Sets each album's type (single, EP, mini album, album, compilation) from what the database holds for it: its
-/// track count and how many different main artists its tracks credit. An album with more than 4 is a compilation,
-/// which the apps show as "Various artists".
+/// track count and its main artists (see <see cref="AlbumCredits"/>, run first). A compilation by its tags is one;
+/// so is an album with more than 4 main artists (no album artist tag, many track artists).
 ///
 /// Run after every scan rather than while indexing a folder: an album's tracks can come from several folders, or be
 /// indexed one by one when a folder's album tags differ (those albums used to get no type at all).
@@ -28,18 +28,14 @@ public static class AlbumTypes
                 a.Id,
                 a.Type,
                 TrackCount = a.Tracks.Count,
-                MainArtistCount = a.Tracks
-                    .SelectMany(t => t.Artists)
-                    .Where(r => r.Role == ArtistRole.Main)
-                    .Select(r => r.ArtistId)
-                    .Distinct()
-                    .Count(),
+                a.IsCompilation,
+                MainArtistCount = a.ArtistLinks.Count(l => l.ArtistWithRole.Role == ArtistRole.Main),
             })
             .Where(a => a.TrackCount > 0)
             .ToListAsync(cancellationToken);
 
         var changes = counts
-            .Select(a => new { a.Type, Change = new AlbumTypeChange(a.Id, AlbumTypeHelper.GetAlbumType(a.MainArtistCount, a.TrackCount)) })
+            .Select(a => new { a.Type, Change = new AlbumTypeChange(a.Id, a.IsCompilation ? AlbumType.Compilation : AlbumTypeHelper.GetAlbumType(a.MainArtistCount, a.TrackCount)) })
             .Where(a => a.Type != a.Change.Type)
             .Select(a => a.Change)
             .ToList();

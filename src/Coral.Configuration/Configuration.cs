@@ -96,13 +96,14 @@ public static class ApplicationConfiguration
         if (File.Exists(ConfigurationFile))
             return;
 
-        // A new instance with its own data directory starts from the shared config (inference set-up, JWT secret),
-        // pointed at its own data; it's a copy, so later changes on either side stay apart.
+        // A new instance with its own data directory starts from the shared config (inference set-up), pointed at its
+        // own data and with its own JWT secret; it's a copy, so later changes on either side stay apart.
         var shared = Path.Combine(SharedConfigurationDirectory, ConfigFileName);
         if (DataDirectoryOverride is { } data && File.Exists(shared))
         {
             var config = JsonSerializer.Deserialize<ServerConfiguration>(File.ReadAllBytes(shared))!;
             config.Paths.Data = data;
+            config.Jwt = new JwtSettings { SessionExpirationDays = config.Jwt.SessionExpirationDays };
             WriteConfiguration(config);
             Console.WriteLine($"Copied the configuration at {shared} to: {ConfigurationFile}");
             return;

@@ -8,16 +8,16 @@ namespace Coral.Services.Indexer;
 
 public interface IArtworkRepair
 {
-    /// <summary>Re-picks the artwork of every album still using an image from its music folder. Returns how many.</summary>
+    /// <summary>Re-picks the artwork of every album using an image from a mixed music folder. Returns how many.</summary>
     Task<int> Run(CancellationToken cancellationToken);
 }
 
 /// <summary>
 /// Before AlbumArtworkSource, an album took the first image in its folder and ignored its tracks' own art, so every
 /// album in a mixed folder (Downloads) showed the same stray cover.jpg; and its original size pointed at that file in
-/// the music folder, a 500 once it moved. Each album whose artwork still comes from its folder is picked again: its
-/// tracks' own art, else (for a folder holding only that album) a copy of the folder image in the data directory,
-/// else no artwork. Once done, no artwork points into a music folder, so later runs find nothing to do.
+/// the music folder, a 500 once it moved. An album whose artwork comes from a folder holding other albums too is
+/// picked again: its tracks' own art, else no artwork. A folder holding only that album keeps its image (the user's
+/// choice: a folder image wins in an album folder). Once done, later runs find nothing to do.
 /// </summary>
 public class ArtworkRepair : IArtworkRepair
 {
@@ -35,9 +35,14 @@ public class ArtworkRepair : IArtworkRepair
     public async Task<int> Run(CancellationToken cancellationToken)
     {
         var dataDirectory = ApplicationConfiguration.AppData;
-        var stale = (await _context.Artworks.AsNoTracking().ToListAsync(cancellationToken))
-            .Where(a => a.GetPath(ArtworkSize.Original) is { } original && !original.StartsWith(dataDirectory))
-            .ToList();
+        var stale = new List<Artwork>();
+        foreach (var artwork in (await _context.Artworks.AsNoTracking().ToListAsync(cancellationToken))
+                 .Where(a => a.GetPath(ArtworkSize.Original) is { } original && !original.StartsWith(dataDirectory)))
+        {
+            var folder = Path.GetDirectoryName(artwork.GetPath(ArtworkSize.Original)!)!;
+            if (!await FolderHoldsOnlyAlbum(folder, artwork.AlbumId, cancellationToken))
+                stale.Add(artwork);
+        }
         if (stale.Count == 0)
             return 0;
 
@@ -79,11 +84,6 @@ public class ArtworkRepair : IArtworkRepair
         }
 
         var folderImage = artwork.GetPath(ArtworkSize.Original)!;
-        if (source == null && File.Exists(folderImage)
-            && await FolderHoldsOnlyAlbum(Path.GetDirectoryName(folderImage)!, artwork.AlbumId, cancellationToken))
-        {
-            source = await _artworkService.CopyFolderArtwork(folderImage);
-        }
 
         var tracked = await _context.Artworks.FirstAsync(a => a.Id == artwork.Id, cancellationToken);
         await _artworkService.DeleteArtwork(tracked);
@@ -100,7 +100,8 @@ public class ArtworkRepair : IArtworkRepair
         await _context.SaveChangesAsync(cancellationToken);
     }
 
-    /// <summary>Whether every indexed file in the folder belongs to the album (a real album folder, not Downloads).</summary>
+    /// <summary>Whether every indexed file in the folder belongs to the album (a real album folder, not Downloads).
+    /// A folder with no indexed files (cover in the parent of CD1, CD2) counts as the album's.</summary>
     private async Task<bool> FolderHoldsOnlyAlbum(string directory, Guid albumId, CancellationToken cancellationToken)
     {
         var prefix = directory.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
@@ -112,6 +113,6 @@ public class ArtworkRepair : IArtworkRepair
             .Select(t => t.AlbumId)
             .Distinct()
             .ToList();
-        return albums.Count == 1 && albums[0] == albumId;
+        return albums.Count == 0 || (albums.Count == 1 && albums[0] == albumId);
     }
 }

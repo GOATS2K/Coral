@@ -120,9 +120,9 @@ public class AudioFormatBackfill : IAudioFormatBackfill
         return true;
     }
 
-    private static async Task<string?> ProbeCodec(string path)
+    private async Task<string?> ProbeCodec(string path)
     {
-        var probe = await Ffprobe.GetAudioMetadata(path);
+        var probe = await Ffprobe.GetAudioMetadata(path, _logger);
         var codecName = probe?.Streams.FirstOrDefault(s => s.CodecType == "audio")?.CodecName;
         return string.IsNullOrEmpty(codecName) ? null : DeliveryResolver.NormalizeCodec(codecName);
     }

@@ -20,9 +20,15 @@ export function Mosaic({ artworks, small, tiny }: { artworks: Artwork[]; small?:
   }
   return (
     <div className={`mosaic${small ? ' small' : ''}${tiny ? ' tiny' : ''}`} aria-hidden="true">
-      {list.slice(0, 4).map((a, i) => <img key={i} src={art(a, small ? 'small' : 'small')} alt="" loading="lazy" />)}
+      {list.slice(0, 4).map((a, i) => <Quarter key={i} src={art(a, 'small')} />)}
     </div>
   )
+}
+
+/** One mosaic quarter; one that fails to load is the empty-tile fill, not a hole. */
+function Quarter({ src }: { src: string | undefined }) {
+  const [failed, setFailed] = useState(false)
+  return failed || !src ? <span className="q" /> : <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} />
 }
 
 /** No artist images: the person-glyph tile. */

@@ -6,7 +6,7 @@ import { trackArtwork } from '../lib/albums'
 import { duration } from '../lib/format'
 import { albumsAtom, pausedAtom } from '../state/atoms'
 import { Cover } from './Cover'
-import { isMenuKey, openMenuAt, openMenuAtPointer, type MenuSpec } from '../state/menu'
+import { isMenuKey, openMenuAt, rowMenuProps, type MenuSpec } from '../state/menu'
 import { Bars, More, Play } from './icons'
 
 export interface TrackRowProps {
@@ -17,7 +17,7 @@ export interface TrackRowProps {
   subtitle?: ReactNode
   playing: boolean
   onPlay: () => void
-  /** The row's menu: opened by ···, right-click, Shift+F10 or the Menu key. */
+  /** The row's menu: right-click, Shift+F10 or the Menu key; ··· only below 768px (README 1d0d0fc). */
   menu?: () => MenuSpec
   /** Leading content (the queue's drag handle). */
   lead?: ReactNode
@@ -27,7 +27,7 @@ export interface TrackRowProps {
   alwaysShowMore?: boolean
 }
 
-/** 52px rows: hover turns the number into ▶ and shows ···; the playing row has an accent title and bars. */
+/** 52px rows: hover turns the number into ▶; the playing row has an accent title and bars. No ··· at 768px and wider (1d0d0fc). */
 export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead, rowProps, className = '', alwaysShowMore }: TrackRowProps) {
   const paused = useAtomValue(pausedAtom)
   const albums = useAtomValue(albumsAtom)
@@ -40,13 +40,14 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
         if (e.key === 'Enter' && e.target === e.currentTarget) onPlay()
         else if (menu && isMenuKey(e)) {
           e.preventDefault()
-          const more = e.currentTarget.querySelector<HTMLElement>('.more')
-          if (more) openMenuAt(menu(), more, e.currentTarget, true)
+          // Anchored at the row: the ··· is hidden on wide screens.
+          openMenuAt(menu(), e.currentTarget, e.currentTarget, true)
         }
       }}
-      onContextMenu={menu ? (e) => openMenuAtPointer(menu(), e, e.currentTarget) : undefined}
+      {...(menu ? rowMenuProps(menu) : {})}
       tabIndex={0}
       aria-label={track.title}
+      {...(menu ? { 'aria-description': 'Actions: Shift+F10' } : {})}
       {...rowProps}
     >
       {lead}

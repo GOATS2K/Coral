@@ -115,6 +115,13 @@ jobs:
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" \
             -resultBundlePath "$RUNNER_TEMP/smoke.xcresult" "${only[@]}"
 
+      - name: Show the failed tests
+        if: failure()
+        working-directory: src/coral-ios
+        run: |
+          [ -d "$RUNNER_TEMP/smoke.xcresult" ] || exit 0
+          xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/smoke.xcresult" | python3 scripts/ci-test-failures.py
+
       - name: Keep the results
         if: failure()
         uses: actions/upload-artifact@v4

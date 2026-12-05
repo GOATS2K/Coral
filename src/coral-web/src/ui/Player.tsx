@@ -111,7 +111,7 @@ export function MiniPlayer() {
   return (
     <div className="mini" role="region" aria-label="Player">
       <div className="progress" aria-hidden="true" style={{ width: `${length ? (position / length) * 100 : 0}%` }} />
-      <Cover artwork={trackArtwork(t, albums)} alt={`Cover of ${t.album.name}`} size="small" className="" />
+      <Cover artwork={trackArtwork(t, albums)} alt={`Cover of ${t.album.name}`} size="small" className="mini-art" />
       <Link to="/now-playing" className="t" style={{ textDecoration: 'none' }}>
         <b className="ell">{t.title}</b>
         <i className="ell">{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span>

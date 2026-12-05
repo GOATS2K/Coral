@@ -9,7 +9,7 @@ import { Mosaic } from '../ui/Cover'
 import * as I from '../ui/icons'
 import { trackArtwork } from './albums'
 import { isFavourite, setFavourite, type FavouriteKind } from './favourite'
-import { isVariousArtists } from './format'
+import { isCompilation, isVariousArtists } from './format'
 import { go } from './nav'
 import { albumTracks, artistTracks } from './tracks'
 
@@ -194,7 +194,7 @@ export function albumMenu(a: SimpleAlbum): MenuSpec {
         playlistItems(load),
         favouriteItem('album', a.id, a.favorited),
       ],
-      compact([artistItem(a.artists)]),
+      compact([!isCompilation(a) && artistItem(a.artists)]),
     ],
   }
 }

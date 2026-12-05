@@ -31,8 +31,13 @@ export function isVariousArtists(name: string | null | undefined) {
   return ['various artists', 'various', 'va'].includes(name?.trim().toLowerCase() ?? '')
 }
 
+/** A compilation: typed so, or more than 3 album artists. It reads "Various Artists" and has no Go to Artist (README 1e0920a). */
+export function isCompilation(a: { type?: string | null; artists: unknown[] }) {
+  return a.type === 'Compilation' || a.artists.length > 3
+}
+
 /** Compilations read "Various Artists", title-cased (user ruling 2026-12-04). */
 export function artistLine(artists: { name: string }[], type?: string | null) {
-  if (type === 'Compilation' || artists.length > 3) return 'Various Artists'
+  if (isCompilation({ type, artists })) return 'Various Artists'
   return artists.map((a) => a.name).join(', ')
 }

@@ -124,6 +124,8 @@ export function MenuHost() {
     window.addEventListener('scroll', scroll, true)
     window.addEventListener('resize', closeMenu)
     open.owner?.classList.add('menu-open')
+    // Cards get their ring only when the menu came from the keyboard (Web design, W15 review).
+    if (open.keyboard) open.owner?.classList.add('menu-key')
     const owner = open.owner
     const back = open.returnFocus
     const panel = root.current
@@ -131,7 +133,7 @@ export function MenuHost() {
       window.removeEventListener('pointerdown', away, true)
       window.removeEventListener('scroll', scroll, true)
       window.removeEventListener('resize', closeMenu)
-      owner?.classList.remove('menu-open')
+      owner?.classList.remove('menu-open', 'menu-key')
       if (back?.isConnected && (document.activeElement === document.body || panel?.contains(document.activeElement))) back.focus({ preventScroll: true })
     }
   }, [open])

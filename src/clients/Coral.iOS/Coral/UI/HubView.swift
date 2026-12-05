@@ -230,7 +230,6 @@ struct HomePage: View {
                     .padding(.bottom, 12)
                     AlbumRail(albums: Array(albums.prefix(24)), margin: 16)
                 }
-                let sample = offline ? sample.filter { app.hasFiles(album: $0.id) } : sample
                 if !sample.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
                         SectionTitle(title: "Not played yet", hig: true)
@@ -254,7 +253,7 @@ struct HomePage: View {
                 }
             }
         }
-        .task(id: app.albums.count) { pickSample() }
+        .task(id: "\(app.albums.count) \(app.offline)") { pickSample() }
         .task(id: app.history.lastAlbum) { await loadDiscover() }
     }
 
@@ -293,9 +292,11 @@ struct HomePage: View {
     }
 
     /// A fresh handful of albums you haven't played, beyond the ones already in Recently added.
+    /// final49: offline, picked from the downloaded albums.
     private func pickSample() {
-        let recent = Set(app.albums.prefix(24).map(\.id))
-        sample = Array(app.albums.filter { !recent.contains($0.id) && app.history.albums[$0.id] == nil && $0.artworks != nil }.shuffled().prefix(20))
+        let pool = app.offline ? app.albums.filter { app.hasFiles(album: $0.id) } : app.albums
+        let recent = Set(pool.prefix(24).map(\.id))
+        sample = Array(pool.filter { !recent.contains($0.id) && app.history.albums[$0.id] == nil && $0.artworks != nil }.shuffled().prefix(20))
     }
 
     private func loadDiscover() async {

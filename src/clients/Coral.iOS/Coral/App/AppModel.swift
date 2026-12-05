@@ -142,6 +142,10 @@ final class AppModel {
     /// Any successful request (or the playback hub connecting) shows the server is there.
     func reachable() {
         guard !noNetwork else { return }
+        #if DEBUG
+        // Forced offline for UI tests stays offline, whatever answers.
+        if CommandLine.arguments.contains("-uitest-offline") { return }
+        #endif
         probeFailures = 0
         if offline { offline = false }
     }

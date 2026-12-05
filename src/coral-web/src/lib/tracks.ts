@@ -12,6 +12,17 @@ export function albumOrder<T extends Pick<Track, 'discNumber' | 'trackNumber'> &
     .sort((x, y) => x.d - y.d || x.n - y.n || x.i - y.i)
     .map((x) => x.t)
 }
+/** Album-ordered tracks in runs of one disc (0 counts as 1), for the W18 disc headers. */
+export function byDisc<T extends Pick<Track, 'discNumber'>>(tracks: T[]) {
+  const discs: { disc: number; tracks: T[] }[] = []
+  for (const t of tracks) {
+    const disc = t.discNumber || 1
+    const last = discs[discs.length - 1]
+    if (last?.disc === disc) last.tracks.push(t)
+    else discs.push({ disc, tracks: [t] })
+  }
+  return discs
+}
 export const newestFirst = (a: SimpleAlbum[]) => [...a].sort((x, y) => (y.releaseYear || 0) - (x.releaseYear || 0) || y.createdAt.localeCompare(x.createdAt))
 
 /** An album's tracks in disc and track order. */

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using CliWrap;
 using CliWrap.Buffered;
+using Microsoft.Extensions.Logging;
 
 namespace Coral.Services.Helpers;
 
@@ -12,7 +13,8 @@ public static class Ffprobe
         PropertyNameCaseInsensitive = true
     };
 
-    public static async Task<FfprobeResult?> GetAudioMetadata(string filePath)
+    /// <summary>ffprobe's reading of the file; null if it can't be read (why goes to the log, e.g. ffprobe missing).</summary>
+    public static async Task<FfprobeResult?> GetAudioMetadata(string filePath, ILogger? logger = null)
     {
         try
         {
@@ -27,14 +29,16 @@ public static class Ffprobe
 
             if (result.ExitCode != 0)
             {
+                logger?.LogWarning("ffprobe exited with {ExitCode} for {Path}", result.ExitCode, filePath);
                 return null;
             }
 
             var ffprobeResult = JsonSerializer.Deserialize<FfprobeResult>(result.StandardOutput, JsonOptions);
             return ffprobeResult;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            logger?.LogWarning(ex, "Couldn't run ffprobe on {Path}", filePath);
             return null;
         }
     }

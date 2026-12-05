@@ -12,10 +12,27 @@ public static class ApplicationConfiguration
 
     private static bool RunningInDocker => File.Exists("/.dockerenv");
 
-    private static string ConfigurationDirectory =>
+    /// <summary>
+    /// The data directory this instance was started with (CORAL_Paths__Data), if any. Not in Docker, where /config is
+    /// the mounted volume for config.json whatever the data directory.
+    /// </summary>
+    private static string? DataDirectoryOverride =>
+        !RunningInDocker && Environment.GetEnvironmentVariable("CORAL_Paths__Data") is { Length: > 0 } data ? data : null;
+
+    /// <summary>Where the installation's shared config.json lives: /config in Docker, else the user's config folder.</summary>
+    private static string SharedConfigurationDirectory =>
         RunningInDocker
             ? "/config"
             : Path.Combine(GetConfigDirectory(), ApplicationName);
+
+    private static string ConfigurationDirectory => ConfigurationDirectoryFor(DataDirectoryOverride, SharedConfigurationDirectory);
+
+    /// <summary>
+    /// An instance started with its own data directory (a test server, the desktop app's embedded server) keeps its
+    /// config.json there, so it never rewrites the main server's. Without one, the shared location, as before.
+    /// </summary>
+    public static string ConfigurationDirectoryFor(string? dataDirectoryOverride, string sharedDirectory) =>
+        dataDirectoryOverride ?? sharedDirectory;
 
     public static string ConfigurationFile => Path.Combine(ConfigurationDirectory, ConfigFileName);
 
@@ -76,12 +93,27 @@ public static class ApplicationConfiguration
 
     private static void EnsureConfigurationCreated()
     {
-        if (!File.Exists(ConfigurationFile))
+        if (File.Exists(ConfigurationFile))
+            return;
+
+        // A new instance with its own data directory starts from the shared config (inference set-up), pointed at its
+        // own data and with its own JWT secret; it's a copy, so later changes on either side stay apart.
+        var shared = Path.Combine(SharedConfigurationDirectory, ConfigFileName);
+        if (DataDirectoryOverride is { } data && File.Exists(shared))
         {
-            var defaultConfig = CreateDefaultConfiguration();
-            WriteConfiguration(defaultConfig);
-            Console.WriteLine($"Created default configuration at: {ConfigurationFile}");
+            var config = JsonSerializer.Deserialize<ServerConfiguration>(File.ReadAllBytes(shared))!;
+            config.Paths.Data = data;
+            config.Jwt = new JwtSettings { SessionExpirationDays = config.Jwt.SessionExpirationDays };
+            WriteConfiguration(config);
+            Console.WriteLine($"Copied the configuration at {shared} to: {ConfigurationFile}");
+            return;
         }
+
+        var defaultConfig = CreateDefaultConfiguration();
+        if (DataDirectoryOverride is { } dataDirectory)
+            defaultConfig.Paths.Data = dataDirectory;
+        WriteConfiguration(defaultConfig);
+        Console.WriteLine($"Created default configuration at: {ConfigurationFile}");
     }
 
     private static void UpdateOutdatedConfiguration()

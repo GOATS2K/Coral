@@ -30,6 +30,7 @@ namespace Coral.Api
             services.AddScoped<ILibraryService, LibraryService>();
             services.AddScoped<IIndexerService, IndexerService>();
             services.AddScoped<IAudioFormatBackfill, AudioFormatBackfill>();
+            services.AddScoped<IArtworkRepair, ArtworkRepair>();
             services.AddScoped<IArtistOrderBackfill, ArtistOrderBackfill>();
             services.AddScoped<IGenreSplitBackfill, GenreSplitBackfill>();
             services.AddScoped<ISearchService, SearchService>();

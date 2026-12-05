@@ -1342,6 +1342,43 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         await AssertNoOrphans();
     }
 
+    [Fact]
+    public async Task ScanLibrary_PathIndexedTwice_KeepsTheNewestCopyOnly()
+    {
+        // Saturn: 10 files of "Eminem Presents The Re-Up" each had two AudioFile rows and two tracks
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var file = CopyTestFile(Path.Combine(testFolder, "Re-Up"), 0, "01 - Shady Narcotics.flac");
+        await Tag(file, "Re-Up", "Eminem", "Various Artists", "Shady Narcotics");
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+        await ScanLibrary(services, library);
+        var context = TestDatabase.Context;
+        var kept = await context.Tracks.Include(t => t.AudioFile).SingleAsync(t => t.AudioFile.FilePath == file);
+
+        // The stale second copy: same path, never read again
+        var copyFile = new AudioFile
+        {
+            Id = Guid.NewGuid(), FilePath = file, LibraryId = kept.AudioFile.LibraryId, UpdatedAt = DateTime.MinValue,
+            FileSizeInBytes = kept.AudioFile.FileSizeInBytes, AudioMetadataId = kept.AudioFile.AudioMetadataId,
+        };
+        context.AudioFiles.Add(copyFile);
+        context.Tracks.Add(new Track
+        {
+            Id = Guid.NewGuid(), Title = kept.Title, AlbumId = kept.AlbumId, AudioFileId = copyFile.Id,
+            SearchText = kept.SearchText, Artists = [], Genres = [],
+        });
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        await ScanLibrary(services, library);
+        context.ChangeTracker.Clear();
+
+        var track = Assert.Single(await context.Tracks.Where(t => t.AudioFile.FilePath == file).ToListAsync());
+        Assert.Equal(kept.Id, track.Id);
+        Assert.Single(await context.AudioFiles.Where(f => f.FilePath == file).ToListAsync());
+        await AssertNoOrphans();
+    }
+
     private static async Task SetLabel(string file, string label)
     {
         var track = new ATL.Track(file);

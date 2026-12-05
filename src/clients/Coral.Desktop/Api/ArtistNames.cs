@@ -1,22 +1,22 @@
 namespace Coral.Desktop.Api;
 
-// W19 artist merge and never-split names. PROVISIONAL: the shapes the desktop reads, until the backend's endpoints
-// land; CoralApi maps the server's DTOs onto these, so only that mapping changes when they do.
+// W19 artist merge and never-split names: what the desktop shows, mapped by CoralApi from the server's DTOs below
+// (backend 8e195c3).
 
 /// <summary>An artist as the merge screens show it: name and release count.</summary>
-public sealed record NamedArtist(Guid Id, string Name, int ReleaseCount);
-
-/// <summary>Same name, different spelling: the spellings, the one with the most releases first.</summary>
-public sealed record SpellingSuggestion(Guid Id, IReadOnlyList<NamedArtist> Artists)
+public sealed record NamedArtist(Guid Id, string Name, int ReleaseCount)
 {
-    public int Releases => Artists.Sum(a => a.ReleaseCount);
+    public static NamedArtist From(ArtistListItemDto a) => new(a.Id, a.Name, a.ReleaseCount ?? 0);
 }
 
+/// <summary>Same name, different spelling: the spellings, the one with the most releases first.</summary>
+public sealed record SpellingSuggestion(string Id, IReadOnlyList<NamedArtist> Artists, int Releases);
+
 /// <summary>
-/// Often credited together: a tag the indexer split ("Pola &amp; Bryson") into <see cref="Artists"/>, the tracks they
-/// share, and another spelling of the same duo when there is one.
+/// Often credited together: a tag the indexer split ("Pola &amp; Bryson") into <see cref="Artists"/> (tag order), the
+/// tracks they share, and another spelling of the same duo when there is one.
 /// </summary>
-public sealed record TogetherSuggestion(Guid Id, string Name, int Tracks, IReadOnlyList<NamedArtist> Artists, NamedArtist? OtherSpelling);
+public sealed record TogetherSuggestion(string Id, string Name, int Tracks, IReadOnlyList<NamedArtist> Artists, NamedArtist? OtherSpelling);
 
 public enum ArtistNameRuleKind { Merge, NeverSplit }
 
@@ -27,3 +27,20 @@ public sealed record ArtistNames(IReadOnlyList<SpellingSuggestion> Spellings, IR
 {
     public int Suggestions => Spellings.Count + Together.Count;
 }
+
+// The server's shapes (openapi.json at backend 8e195c3).
+
+public sealed record ArtistSpellingGroupDto(string Id, IReadOnlyList<ArtistListItemDto> Artists, int ReleaseCount);
+
+/// <param name="Artists">The artists of <see cref="ArtistIds"/>, when the server sends them (asked for, additive).</param>
+public sealed record ArtistCoCreditDto(string Id, string Name, int SharedTrackCount, IReadOnlyList<Guid> ArtistIds, ArtistListItemDto? OtherSpelling,
+    IReadOnlyList<ArtistListItemDto>? Artists = null);
+
+public sealed record ArtistNameSuggestionsDto(int Count, IReadOnlyList<ArtistSpellingGroupDto> Spellings, IReadOnlyList<ArtistCoCreditDto> CreditedTogether);
+
+/// <summary><see cref="Kind"/> is "Merge" or "NoSplit".</summary>
+public sealed record ArtistNameRuleDto(Guid Id, string Kind, Guid ArtistId, string Name, IReadOnlyList<string> MergedNames, DateTimeOffset CreatedAt);
+
+public sealed record MergeArtistsResultDto(Guid MergeId, ArtistListItemDto Artist);
+
+public sealed record NeverSplitResultDto(Guid RuleId, ArtistListItemDto Artist);

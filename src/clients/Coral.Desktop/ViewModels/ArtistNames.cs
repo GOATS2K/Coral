@@ -53,7 +53,7 @@ public sealed partial class ArtistNamesPageViewModel(ShellViewModel shell) : Pag
         }
     }
 
-    internal Task KeepApart(Guid suggestion) => Shell.Guarded(async () =>
+    internal Task KeepApart(string suggestion) => Shell.Guarded(async () =>
     {
         await Api.KeepApart(suggestion);
         await Refresh();
@@ -63,17 +63,17 @@ public sealed partial class ArtistNamesPageViewModel(ShellViewModel shell) : Pag
 
     internal void MakeOne(TogetherSuggestion? t) => Shell.Modal = new MakeOneArtistDialog(t, async (name, also) =>
     {
-        var rule = await Api.MakeOneArtist(name, also, t?.Id);
+        var rule = await Api.MakeOneArtist(name, also);
         Shell.Modal = null;
         await Refresh();
-        Shell.ShowToast(new ToastViewModel(null, $"{name} is one artist", () => Shell.UndoArtistNameRule(rule, Refresh)));
+        Shell.ShowToast(new ToastViewModel(null, $"{name} is one artist", () => Shell.UndoArtistNameRule(ArtistNameRuleKind.NeverSplit, rule, Refresh)));
     });
 
     [RelayCommand] private void AddName() => MakeOne(null);
 
-    internal Task Remove(Guid rule) => Shell.Guarded(async () =>
+    internal Task Remove(ArtistNameRule rule) => Shell.Guarded(async () =>
     {
-        await Api.RemoveArtistNameRule(rule);
+        await Api.RemoveArtistNameRule(rule.Kind, rule.Id);
         await Refresh();
     });
 }
@@ -105,7 +105,7 @@ public sealed partial class DoneRow(ArtistNameRule r, ArtistNamesPageViewModel p
         ? $"Merged · Also: {string.Join(", ", r.Also)}"
         : "One artist, never split") + $" · {r.At.ToLocalTime():d MMM}";
     public string Action { get; } = r.Kind == ArtistNameRuleKind.Merge ? "Unmerge" : "Split again";
-    [RelayCommand] private Task Remove() => page.Remove(r.Id);
+    [RelayCommand] private Task Remove() => page.Remove(r);
 }
 
 /// <summary>A "Keep the name" radio row: the name and its release count.</summary>
@@ -234,48 +234,49 @@ public sealed partial class PickerArtist(NamedArtist artist) : ObservableObject
 }
 
 /// <summary>
-/// W19 Merge with…: "Merge Kaytranada with…", a search field and up to 8 matching artists (the first selected); Next
-/// opens the merge dialog for the two.
+/// W19 Merge with…: "Merge Kaytranada with…", a search field and up to 8 matching artists from the server (a name or a
+/// merged-away spelling; the first selected); Next opens the merge dialog for the two.
 /// </summary>
-public sealed partial class MergePickerDialog : ObservableObject
+public sealed partial class MergePickerDialog(NamedArtist source, Func<string, Task<IReadOnlyList<NamedArtist>>> search, Action<NamedArtist, NamedArtist> next)
+    : ObservableObject
 {
     public const int Limit = 8;
-    private readonly NamedArtist _source;
-    private readonly IReadOnlyList<NamedArtist> _all;
-    private readonly Action<NamedArtist, NamedArtist> _next;
+    private int _version;
 
-    public MergePickerDialog(NamedArtist source, IReadOnlyList<NamedArtist> all, Action<NamedArtist, NamedArtist> next)
-    {
-        _source = source;
-        _all = all;
-        _next = next;
-    }
-
-    public string Title => $"Merge {_source.Name} with…";
-    public string Lead => $"Choose the artist that’s the same as {_source.Name}. You pick the name to keep next.";
+    public string Title => $"Merge {source.Name} with…";
+    public string Lead => $"Choose the artist that’s the same as {source.Name}. You pick the name to keep next.";
     public ObservableCollection<PickerArtist> Matches { get; } = [];
 
     [ObservableProperty] private string _query = "";
 
-    /// <summary>Names containing the query, those starting with it first, then by releases.</summary>
-    internal static IEnumerable<NamedArtist> Match(IEnumerable<NamedArtist> all, string query, Guid except)
-    {
-        var q = query.Trim();
-        if (q.Length == 0) return [];
-        return all.Where(a => a.Id != except && a.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase))
-            .OrderByDescending(a => a.Name.StartsWith(q, StringComparison.CurrentCultureIgnoreCase))
-            .ThenByDescending(a => a.ReleaseCount)
-            .ThenBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)
-            .Take(Limit);
-    }
+    partial void OnQueryChanged(string value) => _ = Search(++_version, value.Trim());
 
-    partial void OnQueryChanged(string value)
+    /// <summary>The newest query's results only; the artist being merged is never among them.</summary>
+    internal async Task Search(int version, string query)
     {
+        IReadOnlyList<NamedArtist> found = [];
+        if (query.Length > 0)
+        {
+            await Task.Delay(150);
+            if (version != _version) return;
+            try
+            {
+                found = await search(query);
+            }
+            catch (CoralApiException e)
+            {
+                Console.Error.WriteLine($"[Coral] merge search: {e.Message}");
+            }
+        }
+        if (version != _version) return;
         Matches.Clear();
-        foreach (var a in Match(_all, value, _source.Id)) Matches.Add(new PickerArtist(a));
+        foreach (var a in found.Where(a => a.Id != source.Id).Take(Limit)) Matches.Add(new PickerArtist(a));
         if (Matches.Count > 0) Matches[0].Selected = true;
         NextCommand.NotifyCanExecuteChanged();
     }
+
+    /// <summary>Tests: wait for the current query's results.</summary>
+    internal Task Searched() => Search(_version, Query.Trim());
 
     [RelayCommand]
     private void Choose(PickerArtist artist)
@@ -287,7 +288,7 @@ public sealed partial class MergePickerDialog : ObservableObject
     private bool CanNext() => Matches.Any(m => m.Selected);
 
     [RelayCommand(CanExecute = nameof(CanNext))]
-    private void Next() => _next(_source, Matches.First(m => m.Selected).Artist);
+    private void Next() => next(source, Matches.First(m => m.Selected).Artist);
 }
 
 public sealed partial class ShellViewModel
@@ -302,28 +303,24 @@ public sealed partial class ShellViewModel
             var rule = await Api!.MergeArtists(keep.Id, others.Select(o => o.Id).ToList());
             Modal = null;
             if (merged is not null) await merged();
-            ShowToast(new ToastViewModel(null, $"Merged into {keep.Name}", () => UndoArtistNameRule(rule, merged)));
+            ShowToast(new ToastViewModel(null, $"Merged into {keep.Name}", () => UndoArtistNameRule(ArtistNameRuleKind.Merge, rule, merged)));
         });
 
-    internal Task UndoArtistNameRule(Guid rule, Func<Task>? after) => Guarded(async () =>
+    internal Task UndoArtistNameRule(ArtistNameRuleKind kind, Guid rule, Func<Task>? after) => Guarded(async () =>
     {
-        await Api!.RemoveArtistNameRule(rule);
+        await Api!.RemoveArtistNameRule(kind, rule);
         if (after is not null) await after();
     });
 
-    /// <summary>W19 Merge with… (artist menus, admins): the picker over every artist, then the merge dialog.</summary>
+    /// <summary>W19 Merge with… (artist menus, admins): the picker, then the merge dialog.</summary>
     public Task MergeWith(ArtistTarget a) => Guarded(async () =>
     {
-        var all = new List<NamedArtist>();
-        for (var offset = 0; ; offset += 1000)
-        {
-            var page = await Api!.Artists(1000, offset);
-            all.AddRange(page.Data.Select(x => new NamedArtist(x.Id, x.Name, x.ReleaseCount ?? 0)));
-            if (page.Data.Count < 1000) break;
-        }
-        var source = all.FirstOrDefault(x => x.Id == a.Id) ?? new NamedArtist(a.Id, a.Name, 0);
-        Modal = new MergePickerDialog(source, all, (s, other) => OpenMergeDialog([s, other],
-            () => CurrentPage is ArtistsPageViewModel p ? p.Reload() : Task.CompletedTask));
+        // The source's release count, for the merge dialog's radios.
+        var found = await Api!.SearchArtists(a.Name, MergePickerDialog.Limit + 1);
+        var source = found.FirstOrDefault(x => x.Id == a.Id) is { } s ? NamedArtist.From(s) : new NamedArtist(a.Id, a.Name, 0);
+        Modal = new MergePickerDialog(source,
+            async q => (await Api!.SearchArtists(q, MergePickerDialog.Limit + 1)).Select(NamedArtist.From).ToList(),
+            (s, other) => OpenMergeDialog([s, other], () => CurrentPage is ArtistsPageViewModel p ? p.Reload() : Task.CompletedTask));
     });
 
     internal MenuEntry MergeWithEntry(ArtistTarget a) => new("Merge with…", Icons.Merge, () => _ = MergeWith(a));

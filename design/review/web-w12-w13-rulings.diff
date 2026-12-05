@@ -1,0 +1,19 @@
+diff --git a/design/web/README.md b/design/web/README.md
+index 91b5e1a..57e873f 100644
+--- a/design/web/README.md
++++ b/design/web/README.md
+@@ -389,3 +389,14 @@ The user, from a screenshot of the desktop app: "The artwork should not be dupli
+ - The player bar's toggle, ×, and Esc open and close it as before. At tablet width it still overlays.
+ - **Phone-width web** keeps the full-screen iOS-style Now playing with the big cover.
+ - Contrast, measured on the renders: See all is 5.3:1 dark and light. Track titles are 8.2:1 dark and 12:1 light.
++
++### Rulings after the W12/W13 web build (2026-12-05, Web design; both clients)
++
++These are behaviour details the spec left open. The web build settled them and Web design approved; desktop follows them too.
++- **Find similar tracks** opens the Up next panel and scrolls to More like this. This is the counterpart of iOS scrolling Now playing to its similar tracks.
++- **Title tooltip:** shows after 500 ms of hover, or at once on keyboard focus. Hides on leave, blur or click. Screen readers get "Playing from …" as the link's description.
++- **Tooltip names:** an album, playlist or artist context uses its name. Favourites, Tracks, Search and Discography use those words. When the artist context isn't one of the track's artists, the title still opens that artist, with no tooltip.
++- **Artists in the menu:** ordered Main, then Featured (the API's Guest), then Remixer.
++- **Right-click** on the player bar's track opens the same W12 menu.
++- **Menu position:** right-aligned to the ···, kept 8px from the window edge.
++- **W13 empty lines** ("Nothing up next." and the not-analysed line): 15/20 secondary, aligned with the row text. See all stays visible when nothing is queued.

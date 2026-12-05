@@ -368,7 +368,7 @@ The user asked (relayed by the Overseer): "Clicking on the artwork should take y
   - Find similar tracks (sparkle glyph)
   - Add to queue
   - Add to playlist (opens the playlist submenu, as in W4)
-  - Download (**desktop only, and only when connected to another server**, as with W7; never on web)
+  - Download (**desktop only, and only when connected to another server**, as with W7; never on web). It downloads the playing track alone, and reads "Remove download" once that track is on this computer. This matches iOS R86, where the user said: "Users should be able to download single tracks if they like them."
   - separator
   - Go to album (album name as detail)
   - Add to favourites / Remove from favourites

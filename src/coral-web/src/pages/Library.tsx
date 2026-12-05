@@ -1,6 +1,6 @@
 import { useAtom, useAtomValue } from 'jotai'
 import { useMemo, useState } from 'react'
-import { useParams } from 'react-router'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import { api, art, get, type Playlist, type SimpleAlbum, type Track } from '../api/client'
 import { remember, rememberAlbums, trackArtists } from '../lib/albums'
 import { plural, totalLength } from '../lib/format'
@@ -308,23 +308,35 @@ export function Discography() {
     { id: 'singles', title: 'Singles', list: releases.filter((r) => r.type === 'Single'), sub: 'type' as const },
     { id: 'featured', title: 'Featured in', list: featured, sub: 'artist' as const },
   ].filter((s) => s.list.length)
-  const jump = (sid: string) => document.getElementById(`disco-${sid}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  // Round W14: the pills filter. All (the default) shows every type under its heading; one type shows only its cards.
+  // The choice lives in this history entry, so opening the page starts at All and back/forward restores it.
+  const location = useLocation()
+  const navigate = useNavigate()
+  const wanted = (location.state as { discoFilter?: string } | null)?.discoFilter
+  const filter = sections.some((s) => s.id === wanted) ? wanted : 'all'
+  const choose = (f: string) => {
+    if (f !== filter) void navigate(location, { replace: true, state: { ...(location.state as object | null), discoFilter: f } })
+  }
+  const cards = (s: (typeof sections)[number]) => view === 'grid'
+    ? <div className="cards wrap">{order(s.list).map((r) => <AlbumCard key={r.id} album={r} subtitle={s.sub === 'type' ? 'type' : 'artist'} />)}</div>
+    : <div className="album-rows">{order(s.list).map((r) => <AlbumRow key={r.id} album={r} subtitle={s.sub} />)}</div>
+  const one = sections.find((s) => s.id === filter)
   return (
     <Page title="Discography" wash="cover" washHeight={600} coverUrl={art(latest?.artworks, 'small')} style={style}
       actions={<><SortMenu options={discographySorts} value={sort} onChange={setSort} /><ViewSwitch value={view} onChange={setView} /></>}>
       <h1 className="page-title" style={{ marginBottom: 20 }}>Discography</h1>
       {artist.error && <LoadError message={artist.error} retrying={artist.loading} onRetry={artist.reload} />}
       {sections.length > 1 && (
-        <div className="chips" role="group" aria-label="Jump to">
-          {sections.map((s) => <button key={s.id} className="chip" aria-pressed="false" onClick={() => jump(s.id)}>{s.title}</button>)}
+        <div className="chips" role="group" aria-label="Show">
+          {[{ id: 'all', title: 'All' }, ...sections].map((s) => (
+            <button key={s.id} className="chip" aria-pressed={filter === s.id} onClick={() => choose(s.id)}>{s.title}</button>
+          ))}
         </div>
       )}
-      {sections.map((s) => (
-        <section className="section disco" key={s.id} id={`disco-${s.id}`}>
+      {one ? cards(one) : sections.map((s) => (
+        <section className="section disco" key={s.id}>
           <div className="h2"><h2>{s.title}</h2></div>
-          {view === 'grid'
-            ? <div className="cards wrap">{order(s.list).map((r) => <AlbumCard key={r.id} album={r} subtitle={s.sub === 'type' ? 'type' : 'artist'} />)}</div>
-            : <div className="album-rows">{order(s.list).map((r) => <AlbumRow key={r.id} album={r} subtitle={s.sub} />)}</div>}
+          {cards(s)}
         </section>
       ))}
     </Page>

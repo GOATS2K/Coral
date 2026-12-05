@@ -199,6 +199,10 @@ public sealed partial class MakeOneArtistDialog(TogetherSuggestion? suggestion, 
         }
     }
 
+    public static string NoTags(string name) => $"No tracks have an artist tag containing “{name}”.";
+
+    partial void OnNameChanged(string value) => Error = null;
+
     [RelayCommand] private void ToggleAlsoMerge() => AlsoMerge = !AlsoMerge;
 
     private bool CanConfirm() => !string.IsNullOrWhiteSpace(Name);
@@ -214,7 +218,8 @@ public sealed partial class MakeOneArtistDialog(TogetherSuggestion? suggestion, 
         }
         catch (CoralApiException e)
         {
-            Error = e.Message;
+            // README aae6577: no tag contains the name, so nothing is saved. PROVISIONAL: the backend's 404 for it.
+            Error = e.Status == System.Net.HttpStatusCode.NotFound ? NoTags(Name.Trim()) : e.Message;
         }
     }
 }

@@ -36,3 +36,13 @@ export function useMusicFolders() {
   }
   return { folders, busy, watch }
 }
+
+/**
+ * The folder field's placeholder, by the server's OS (README 9c6b3ae). system-info doesn't report the OS yet (an
+ * additive `os` field is requested); until it does, or if it fails, it's the generic path.
+ */
+export function useFolderPlaceholder() {
+  const info = useLoad(() => get(api.GET('/api/Onboarding/system-info')), [])
+  const os = (info.data as { os?: string } | undefined)?.os
+  return os === 'Windows' ? 'C:\\Music' : os === 'MacOS' ? '/Users/you/Music' : os === 'Linux' ? '/srv/music' : '/path/to/music'
+}

@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { api, APIError, get, type Schemas } from '../api/client'
 import { signedOutKey } from '../lib/device'
 import { plural } from '../lib/format'
-import { folderStatus, useMusicFolders } from '../lib/folders'
+import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/folders'
 import { useLoad } from '../lib/hooks'
 import * as engine from '../player/engine'
 import { streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type StreamQuality } from '../state/atoms'
@@ -126,9 +126,7 @@ export function Settings() {
             </button>
           </Card>
         </Group>
-        <Card>
-          <button className="set-row centred brand" onClick={() => void signOut(setUser)}>Sign out</button>
-        </Card>
+        <button className="card-button" onClick={() => void signOut(setUser)}><span className="label">Sign out</span></button>
       </div>
     </Page>
   )
@@ -270,6 +268,7 @@ export function Sessions() {
 
 export function MusicFolders() {
   const { folders, busy, watch } = useMusicFolders()
+  const placeholder = useFolderPlaceholder()
   const [path, setPath] = useState('')
   const [error, setError] = useState<string | null>(null)
 
@@ -310,7 +309,7 @@ export function MusicFolders() {
             ))}
             <label className="set-row with-icon add">
               <span className="ico"><I.Plus size={22} /></span>
-              <input placeholder="/path/to/music" aria-label="Folder path" value={path} onChange={(e) => setPath(e.target.value)} />
+              <input placeholder={placeholder} aria-label="Folder path" value={path} onChange={(e) => setPath(e.target.value)} />
               <button className="pill text small" disabled={!path.trim()}>Add</button>
             </label>
           </form>

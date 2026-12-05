@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { device, savedDeviceId, saveDeviceId, signedOutKey } from '../lib/device'
 import { api, APIError, get, unreachableMessage } from '../api/client'
-import { folderStatus, useMusicFolders } from '../lib/folders'
+import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/folders'
 import { reachable } from '../state/net'
 import { proxyLine } from '../ui/States'
 
@@ -132,7 +132,10 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
           setPassword={(s) => { setPassword(s); setWrong(false); setError(null) }} />
         {error && <p role="alert" className="auth-error">{error}</p>}
         <div style={{ height: 20 }} />
-        <button className="auth-button" disabled={!ready}>Sign in</button>
+        {/* Sign in and Sign out share one button (README 756c9de). */}
+        <button className="card-button" disabled={!ready} aria-busy={busy}>
+          {busy ? <span className="spin" role="status" aria-label="Signing in" /> : <span className="label">Sign in</span>}
+        </button>
       </form>
     </Column>
   )
@@ -186,6 +189,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
 
 function AddMusic({ onDone }: { onDone: () => void }) {
   const { folders, watch } = useMusicFolders()
+  const placeholder = useFolderPlaceholder()
   const [path, setPath] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [down, setDown] = useState(false)
@@ -217,7 +221,7 @@ function AddMusic({ onDone }: { onDone: () => void }) {
         ))}
         <label className="auth-row folder" style={{ paddingRight: 8 }}>
           <span className="ico"><PlusIcon /></span>
-          <input placeholder="/path/to/music" aria-label="Folder path" value={path} onChange={(e) => setPath(e.target.value)} />
+          <input placeholder={placeholder} aria-label="Folder path" value={path} onChange={(e) => setPath(e.target.value)} />
           <button className="auth-add" disabled={!path.trim()}>Add</button>
         </label>
       </form>

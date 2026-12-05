@@ -827,3 +827,19 @@ div.art-tile { container-type: inline-size; }
   .hero.top .buttons { margin-top: auto; }
 }
 .section-rule { height: 1px; margin: 0 0 32px; border: 0; background: var(--hairline); }
+
+/* Sign in and Sign out share one button (README 756c9de): the settings-group card with the label centred in Coral. */
+.card-button { display: flex; align-items: center; justify-content: center; width: 100%; height: 52px; margin: 0 0 32px; padding: 0 16px; border: 0; border-radius: 12px;
+  background: var(--set-card); color: var(--brand-text); font-size: 15px; line-height: 20px; font-weight: 600; cursor: pointer; }
+:root[data-theme='light'] .card-button { box-shadow: inset 0 0 0 1px var(--hairline); }
+.card-button:hover:not(:disabled), .card-button:active:not(:disabled) { background-image: linear-gradient(var(--row-hover), var(--row-hover)); }
+.card-button:disabled { cursor: default; }
+.card-button:disabled > .label { opacity: .4; }
+.card-button:focus-visible { outline: 2px solid var(--brand-text); outline-offset: 2px; }
+form .card-button { margin: 0; }
+.spin { width: 18px; height: 18px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* Card keyboard focus (README 756c9de, desktop rulings, shared with web): a 2px ring around the artwork only, offset 2,
+   the same as a keyboard-opened menu's; never the square around art and text. */
+.card:focus-visible { outline: none; }
+.card:focus-visible :is(.cover, .mosaic), .card:focus-visible :is(.cover, .mosaic).art-tile:not(#_) { outline: 2px solid var(--text); outline-offset: 2px; }

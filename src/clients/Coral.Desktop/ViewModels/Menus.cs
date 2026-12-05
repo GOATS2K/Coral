@@ -38,7 +38,7 @@ public abstract record MenuTarget;
 /// <param name="PlaylistTrackId">Set on Playlist page rows: adds Remove from playlist.</param>
 public sealed record TrackTarget(SimpleTrackDto Track, Guid? QueueId = null, Guid? PlaylistId = null, Guid? PlaylistTrackId = null) : MenuTarget;
 
-public sealed record AlbumTarget(Guid Id, string Name, IReadOnlyList<SimpleArtistDto> Artists, ArtworkDto? Artwork, bool Favorited = false) : MenuTarget;
+public sealed record AlbumTarget(Guid Id, string Name, IReadOnlyList<SimpleArtistDto> Artists, ArtworkDto? Artwork, bool Favorited = false, AlbumType? Type = null) : MenuTarget;
 
 public sealed record ArtistTarget(Guid Id, string Name, bool Favorited = false) : MenuTarget;
 
@@ -99,7 +99,7 @@ public sealed partial class ShellViewModel
         AlbumTarget a => AlbumMenu(a),
         ArtistTarget a => ArtistMenu(a),
         PlaylistTarget p => PlaylistMenu(p),
-        AlbumPageViewModel { Album: { } a } p => AlbumMenu(new AlbumTarget(a.Id, a.Name, a.Artists, a.Artworks, p.Favorited)),
+        AlbumPageViewModel { Album: { } a } p => AlbumMenu(new AlbumTarget(a.Id, a.Name, a.Artists, a.Artworks, p.Favorited, a.Type)),
         ArtistPageViewModel p => ArtistMenu(new ArtistTarget(p.Id, p.Name, p.Favorited)),
         PlaylistPageViewModel p => PlaylistMenu(new PlaylistTarget(p.Id, p.Title)),
         Player { Current: { } q } => TrackMenu(new TrackTarget(q.Track)),
@@ -231,9 +231,10 @@ public sealed partial class ShellViewModel
             ..(HasDownloads ? [DownloadEntry(a)] : Array.Empty<MenuEntry>()),
             new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Album, a.Id, !fav)),
         ];
-        // README 1b1a650: the album's artists minus Various Artists; with none left, no Go to Artist and no separator.
+        // README 1b1a650/1e0920a: the album's artists minus Various Artists; a compilation, or none left: no Go to
+        // Artist and no separator (each track's own artist is in its track menu).
         var artists = a.Artists.Where(x => !x.IsVariousArtists()).ToList();
-        if (artists.Count == 0) return menu;
+        if (artists.Count == 0 || ModelExtensions.IsCompilation(a.Type, a.Artists.Count)) return menu;
         menu.Add(MenuEntry.Separator);
         menu.Add(GoToArtist(artists.Select(x => new ArtistTarget(x.Id, x.Name)).ToList()));
         return menu;

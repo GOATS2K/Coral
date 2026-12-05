@@ -30,12 +30,22 @@ public static class ModelExtensions
 
     public static bool IsVariousArtists(this ArtistWithRoleDto a) => string.Equals(a.Name.Trim(), "Various Artists", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// README 1e0920a, as web tests it: a compilation is type Compilation or has more than 3 album artists. It reads
+    /// "Various Artists", its artist line isn't a link and its album menu has no Go to Artist.
+    /// </summary>
+    public static bool IsCompilation(AlbumType? type, int albumArtists) => type == AlbumType.Compilation || albumArtists > 3;
+
+    public static bool IsCompilation(this SimpleAlbumDto a) => IsCompilation(a.Type, a.Artists.Count);
+
+    public static bool IsCompilation(this AlbumDto a) => IsCompilation(a.Type, a.Artists.Count);
+
     /// <summary>Compilations read "Various Artists"; otherwise the album's artists.</summary>
     public static string ArtistLine(this SimpleAlbumDto a) =>
-        a.Type == AlbumType.Compilation ? "Various Artists" : ArtistLine(a.Artists.Select(x => x.Name));
+        a.IsCompilation() ? "Various Artists" : ArtistLine(a.Artists.Select(x => x.Name));
 
     public static string ArtistLine(this AlbumDto a) =>
-        a.Type == AlbumType.Compilation ? "Various Artists" : ArtistLine(a.Artists.Select(x => x.Name));
+        a.IsCompilation() ? "Various Artists" : ArtistLine(a.Artists.Select(x => x.Name));
 
     public static SimpleAlbumDto Simple(this AlbumDto a) => new()
     {

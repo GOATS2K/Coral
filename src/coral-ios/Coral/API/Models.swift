@@ -6,6 +6,8 @@ import Foundation
 typealias Artwork = Components.Schemas.ArtworkDto
 /// An album's or a search result's artist. Carries no role: album artists are all credited as main.
 typealias ArtistRef = Components.Schemas.SimpleArtistDto
+/// GET /api/artists and /api/favorites/artists: every artist with their release count and artwork (final44 revised).
+typealias ArtistListItem = Components.Schemas.ArtistListItemDto
 /// A track's artist, with its role on the track (main, guest, remixer).
 typealias TrackArtist = Components.Schemas.ArtistWithRoleDto
 typealias ArtistRole = Components.Schemas.ArtistRole

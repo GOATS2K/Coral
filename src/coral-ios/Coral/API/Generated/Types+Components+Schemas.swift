@@ -218,11 +218,93 @@ extension Components {
                 case inCompilation
             }
         }
+        /// - Remark: Generated from `#/components/schemas/ArtistListItemDto`.
+        internal struct ArtistListItemDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ArtistListItemDto/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ArtistListItemDto/name`.
+            internal var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ArtistListItemDto/favorited`.
+            internal var favorited: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/ArtistListItemDto/releaseCount`.
+            internal var releaseCount: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/ArtistListItemDto/artwork`.
+            internal var artwork: Components.Schemas.ArtworkDto?
+            /// Creates a new `ArtistListItemDto`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - favorited:
+            ///   - releaseCount:
+            ///   - artwork:
+            internal init(
+                id: Swift.String,
+                name: Swift.String,
+                favorited: Swift.Bool,
+                releaseCount: Swift.Int32,
+                artwork: Components.Schemas.ArtworkDto? = nil
+            ) {
+                self.id = id
+                self.name = name
+                self.favorited = favorited
+                self.releaseCount = releaseCount
+                self.artwork = artwork
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case favorited
+                case releaseCount
+                case artwork
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ArtistListItemDtoPaginatedQuery`.
+        internal struct ArtistListItemDtoPaginatedQuery: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ArtistListItemDtoPaginatedQuery/availableRecords`.
+            internal var availableRecords: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/ArtistListItemDtoPaginatedQuery/totalRecords`.
+            internal var totalRecords: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/ArtistListItemDtoPaginatedQuery/resultCount`.
+            internal var resultCount: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/ArtistListItemDtoPaginatedQuery/data`.
+            internal var data: [Components.Schemas.ArtistListItemDto]
+            /// Creates a new `ArtistListItemDtoPaginatedQuery`.
+            ///
+            /// - Parameters:
+            ///   - availableRecords:
+            ///   - totalRecords:
+            ///   - resultCount:
+            ///   - data:
+            internal init(
+                availableRecords: Swift.Int32,
+                totalRecords: Swift.Int32,
+                resultCount: Swift.Int32,
+                data: [Components.Schemas.ArtistListItemDto]
+            ) {
+                self.availableRecords = availableRecords
+                self.totalRecords = totalRecords
+                self.resultCount = resultCount
+                self.data = data
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case availableRecords
+                case totalRecords
+                case resultCount
+                case data
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/ArtistRole`.
         internal enum ArtistRole: String, Codable, Hashable, Sendable, CaseIterable {
             case main = "Main"
             case guest = "Guest"
             case remixer = "Remixer"
+        }
+        /// - Remark: Generated from `#/components/schemas/ArtistSort`.
+        internal enum ArtistSort: String, Codable, Hashable, Sendable, CaseIterable {
+            case _default = "Default"
+            case name = "Name"
+            case releases = "Releases"
         }
         /// - Remark: Generated from `#/components/schemas/ArtistWithRoleDto`.
         internal struct ArtistWithRoleDto: Codable, Hashable, Sendable {
@@ -1786,21 +1868,27 @@ extension Components {
             internal var cpuCores: Swift.Int32
             /// - Remark: Generated from `#/components/schemas/SystemInfoDto/maxConcurrentInstances`.
             internal var maxConcurrentInstances: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/SystemInfoDto/os`.
+            internal var os: Components.Schemas.OperatingSystem?
             /// Creates a new `SystemInfoDto`.
             ///
             /// - Parameters:
             ///   - cpuCores:
             ///   - maxConcurrentInstances:
+            ///   - os:
             internal init(
                 cpuCores: Swift.Int32,
-                maxConcurrentInstances: Swift.Int32
+                maxConcurrentInstances: Swift.Int32,
+                os: Components.Schemas.OperatingSystem? = nil
             ) {
                 self.cpuCores = cpuCores
                 self.maxConcurrentInstances = maxConcurrentInstances
+                self.os = os
             }
             internal enum CodingKeys: String, CodingKey {
                 case cpuCores
                 case maxConcurrentInstances
+                case os
             }
         }
         /// - Remark: Generated from `#/components/schemas/TrackDto`.

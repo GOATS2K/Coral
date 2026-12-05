@@ -15,6 +15,9 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/albums/{albumId}/recommendations`.
     /// - Remark: Generated from `#/paths//api/albums/{albumId}/recommendations/get(RecommendationsForAlbum)`.
     func recommendationsForAlbum(_ input: Operations.RecommendationsForAlbum.Input) async throws -> Operations.RecommendationsForAlbum.Output
+    /// - Remark: HTTP `GET /api/artists`.
+    /// - Remark: Generated from `#/paths//api/artists/get(Artists)`.
+    func artists(_ input: Operations.Artists.Input) async throws -> Operations.Artists.Output
     /// - Remark: HTTP `GET /api/artists/{artistId}`.
     /// - Remark: Generated from `#/paths//api/artists/{artistId}/get(Artist)`.
     func artist(_ input: Operations.Artist.Input) async throws -> Operations.Artist.Output
@@ -257,6 +260,17 @@ extension APIProtocol {
     ) async throws -> Operations.RecommendationsForAlbum.Output {
         try await recommendationsForAlbum(Operations.RecommendationsForAlbum.Input(
             path: path,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `GET /api/artists`.
+    /// - Remark: Generated from `#/paths//api/artists/get(Artists)`.
+    internal func artists(
+        query: Operations.Artists.Input.Query = .init(),
+        headers: Operations.Artists.Input.Headers = .init()
+    ) async throws -> Operations.Artists.Output {
+        try await artists(Operations.Artists.Input(
+            query: query,
             headers: headers
         ))
     }

@@ -1,0 +1,654 @@
+diff --git a/src/coral-ios/Coral/API/Generated/Client.swift b/src/coral-ios/Coral/API/Generated/Client.swift
+index d3bb7f7..ef5decb 100644
+--- a/src/coral-ios/Coral/API/Generated/Client.swift
++++ b/src/coral-ios/Coral/API/Generated/Client.swift
+@@ -309,6 +309,85 @@ internal struct Client: APIProtocol {
+             }
+         )
+     }
++    /// - Remark: HTTP `GET /api/artists`.
++    /// - Remark: Generated from `#/paths//api/artists/get(Artists)`.
++    internal func artists(_ input: Operations.Artists.Input) async throws -> Operations.Artists.Output {
++        try await client.send(
++            input: input,
++            forOperation: Operations.Artists.id,
++            serializer: { input in
++                let path = try converter.renderedPath(
++                    template: "/api/artists",
++                    parameters: []
++                )
++                var request: HTTPTypes.HTTPRequest = .init(
++                    soar_path: path,
++                    method: .get
++                )
++                suppressMutabilityWarning(&request)
++                try converter.setQueryItemAsURI(
++                    in: &request,
++                    style: .form,
++                    explode: true,
++                    name: "limit",
++                    value: input.query.limit
++                )
++                try converter.setQueryItemAsURI(
++                    in: &request,
++                    style: .form,
++                    explode: true,
++                    name: "offset",
++                    value: input.query.offset
++                )
++                try converter.setQueryItemAsURI(
++                    in: &request,
++                    style: .form,
++                    explode: true,
++                    name: "sort",
++                    value: input.query.sort
++                )
++                converter.setAcceptHeader(
++                    in: &request.headerFields,
++                    contentTypes: input.headers.accept
++                )
++                return (request, nil)
++            },
++            deserializer: { response, responseBody in
++                switch response.status.code {
++                case 200:
++                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
++                    let body: Operations.Artists.Output.Ok.Body
++                    let chosenContentType = try converter.bestContentType(
++                        received: contentType,
++                        options: [
++                            "application/json"
++                        ]
++                    )
++                    switch chosenContentType {
++                    case "application/json":
++                        body = try await converter.getResponseBodyAsJSON(
++                            Components.Schemas.ArtistListItemDtoPaginatedQuery.self,
++                            from: responseBody,
++                            transforming: { value in
++                                .json(value)
++                            }
++                        )
++                    default:
++                        preconditionFailure("bestContentType chose an invalid content type.")
++                    }
++                    return .ok(.init(body: body))
++                default:
++                    return .undocumented(
++                        statusCode: response.status.code,
++                        .init(
++                            headerFields: response.headerFields,
++                            body: responseBody
++                        )
++                    )
++                }
++            }
++        )
++    }
+     /// - Remark: HTTP `GET /api/artists/{artistId}`.
+     /// - Remark: Generated from `#/paths//api/artists/{artistId}/get(Artist)`.
+     internal func artist(_ input: Operations.Artist.Input) async throws -> Operations.Artist.Output {
+@@ -2129,7 +2208,7 @@ internal struct Client: APIProtocol {
+                     switch chosenContentType {
+                     case "application/json":
+                         body = try await converter.getResponseBodyAsJSON(
+-                            [Components.Schemas.SimpleArtistDto].self,
++                            [Components.Schemas.ArtistListItemDto].self,
+                             from: responseBody,
+                             transforming: { value in
+                                 .json(value)
+diff --git a/src/coral-ios/Coral/API/Generated/Types+Components+Schemas.swift b/src/coral-ios/Coral/API/Generated/Types+Components+Schemas.swift
+index 8ad3d15..d2f588b 100644
+--- a/src/coral-ios/Coral/API/Generated/Types+Components+Schemas.swift
++++ b/src/coral-ios/Coral/API/Generated/Types+Components+Schemas.swift
+@@ -218,12 +218,94 @@ extension Components {
+                 case inCompilation
+             }
+         }
++        /// - Remark: Generated from `#/components/schemas/ArtistListItemDto`.
++        internal struct ArtistListItemDto: Codable, Hashable, Sendable {
++            /// - Remark: Generated from `#/components/schemas/ArtistListItemDto/id`.
++            internal var id: Swift.String
++            /// - Remark: Generated from `#/components/schemas/ArtistListItemDto/name`.
++            internal var name: Swift.String
++            /// - Remark: Generated from `#/components/schemas/ArtistListItemDto/favorited`.
++            internal var favorited: Swift.Bool
++            /// - Remark: Generated from `#/components/schemas/ArtistListItemDto/releaseCount`.
++            internal var releaseCount: Swift.Int32
++            /// - Remark: Generated from `#/components/schemas/ArtistListItemDto/artwork`.
++            internal var artwork: Components.Schemas.ArtworkDto?
++            /// Creates a new `ArtistListItemDto`.
++            ///
++            /// - Parameters:
++            ///   - id:
++            ///   - name:
++            ///   - favorited:
++            ///   - releaseCount:
++            ///   - artwork:
++            internal init(
++                id: Swift.String,
++                name: Swift.String,
++                favorited: Swift.Bool,
++                releaseCount: Swift.Int32,
++                artwork: Components.Schemas.ArtworkDto? = nil
++            ) {
++                self.id = id
++                self.name = name
++                self.favorited = favorited
++                self.releaseCount = releaseCount
++                self.artwork = artwork
++            }
++            internal enum CodingKeys: String, CodingKey {
++                case id
++                case name
++                case favorited
++                case releaseCount
++                case artwork
++            }
++        }
++        /// - Remark: Generated from `#/components/schemas/ArtistListItemDtoPaginatedQuery`.
++        internal struct ArtistListItemDtoPaginatedQuery: Codable, Hashable, Sendable {
++            /// - Remark: Generated from `#/components/schemas/ArtistListItemDtoPaginatedQuery/availableRecords`.
++            internal var availableRecords: Swift.Int32
++            /// - Remark: Generated from `#/components/schemas/ArtistListItemDtoPaginatedQuery/totalRecords`.
++            internal var totalRecords: Swift.Int32
++            /// - Remark: Generated from `#/components/schemas/ArtistListItemDtoPaginatedQuery/resultCount`.
++            internal var resultCount: Swift.Int32
++            /// - Remark: Generated from `#/components/schemas/ArtistListItemDtoPaginatedQuery/data`.
++            internal var data: [Components.Schemas.ArtistListItemDto]
++            /// Creates a new `ArtistListItemDtoPaginatedQuery`.
++            ///
++            /// - Parameters:
++            ///   - availableRecords:
++            ///   - totalRecords:
++            ///   - resultCount:
++            ///   - data:
++            internal init(
++                availableRecords: Swift.Int32,
++                totalRecords: Swift.Int32,
++                resultCount: Swift.Int32,
++                data: [Components.Schemas.ArtistListItemDto]
++            ) {
++                self.availableRecords = availableRecords
++                self.totalRecords = totalRecords
++                self.resultCount = resultCount
++                self.data = data
++            }
++            internal enum CodingKeys: String, CodingKey {
++                case availableRecords
++                case totalRecords
++                case resultCount
++                case data
++            }
++        }
+         /// - Remark: Generated from `#/components/schemas/ArtistRole`.
+         internal enum ArtistRole: String, Codable, Hashable, Sendable, CaseIterable {
+             case main = "Main"
+             case guest = "Guest"
+             case remixer = "Remixer"
+         }
++        /// - Remark: Generated from `#/components/schemas/ArtistSort`.
++        internal enum ArtistSort: String, Codable, Hashable, Sendable, CaseIterable {
++            case _default = "Default"
++            case name = "Name"
++            case releases = "Releases"
++        }
+         /// - Remark: Generated from `#/components/schemas/ArtistWithRoleDto`.
+         internal struct ArtistWithRoleDto: Codable, Hashable, Sendable {
+             /// - Remark: Generated from `#/components/schemas/ArtistWithRoleDto/id`.
+@@ -1786,21 +1868,27 @@ extension Components {
+             internal var cpuCores: Swift.Int32
+             /// - Remark: Generated from `#/components/schemas/SystemInfoDto/maxConcurrentInstances`.
+             internal var maxConcurrentInstances: Swift.Int32
++            /// - Remark: Generated from `#/components/schemas/SystemInfoDto/os`.
++            internal var os: Components.Schemas.OperatingSystem?
+             /// Creates a new `SystemInfoDto`.
+             ///
+             /// - Parameters:
+             ///   - cpuCores:
+             ///   - maxConcurrentInstances:
++            ///   - os:
+             internal init(
+                 cpuCores: Swift.Int32,
+-                maxConcurrentInstances: Swift.Int32
++                maxConcurrentInstances: Swift.Int32,
++                os: Components.Schemas.OperatingSystem? = nil
+             ) {
+                 self.cpuCores = cpuCores
+                 self.maxConcurrentInstances = maxConcurrentInstances
++                self.os = os
+             }
+             internal enum CodingKeys: String, CodingKey {
+                 case cpuCores
+                 case maxConcurrentInstances
++                case os
+             }
+         }
+         /// - Remark: Generated from `#/components/schemas/TrackDto`.
+diff --git a/src/coral-ios/Coral/API/Generated/Types+Operations.swift b/src/coral-ios/Coral/API/Generated/Types+Operations.swift
+index d8ecfb8..6ef29f2 100644
+--- a/src/coral-ios/Coral/API/Generated/Types+Operations.swift
++++ b/src/coral-ios/Coral/API/Generated/Types+Operations.swift
+@@ -573,6 +573,144 @@ internal enum Operations {
+             }
+         }
+     }
++    /// - Remark: HTTP `GET /api/artists`.
++    /// - Remark: Generated from `#/paths//api/artists/get(Artists)`.
++    internal enum Artists {
++        internal static let id: Swift.String = "Artists"
++        internal struct Input: Sendable, Hashable {
++            /// - Remark: Generated from `#/paths/api/artists/GET/query`.
++            internal struct Query: Sendable, Hashable {
++                /// - Remark: Generated from `#/paths/api/artists/GET/query/limit`.
++                internal var limit: Swift.Int32?
++                /// - Remark: Generated from `#/paths/api/artists/GET/query/offset`.
++                internal var offset: Swift.Int32?
++                /// - Remark: Generated from `#/paths/api/artists/GET/query/sort`.
++                internal var sort: Components.Schemas.ArtistSort?
++                /// Creates a new `Query`.
++                ///
++                /// - Parameters:
++                ///   - limit:
++                ///   - offset:
++                ///   - sort:
++                internal init(
++                    limit: Swift.Int32? = nil,
++                    offset: Swift.Int32? = nil,
++                    sort: Components.Schemas.ArtistSort? = nil
++                ) {
++                    self.limit = limit
++                    self.offset = offset
++                    self.sort = sort
++                }
++            }
++            internal var query: Operations.Artists.Input.Query
++            /// - Remark: Generated from `#/paths/api/artists/GET/header`.
++            internal struct Headers: Sendable, Hashable {
++                internal var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.Artists.AcceptableContentType>]
++                /// Creates a new `Headers`.
++                ///
++                /// - Parameters:
++                ///   - accept:
++                internal init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.Artists.AcceptableContentType>] = .defaultValues()) {
++                    self.accept = accept
++                }
++            }
++            internal var headers: Operations.Artists.Input.Headers
++            /// Creates a new `Input`.
++            ///
++            /// - Parameters:
++            ///   - query:
++            ///   - headers:
++            internal init(
++                query: Operations.Artists.Input.Query = .init(),
++                headers: Operations.Artists.Input.Headers = .init()
++            ) {
++                self.query = query
++                self.headers = headers
++            }
++        }
++        internal enum Output: Sendable, Hashable {
++            internal struct Ok: Sendable, Hashable {
++                /// - Remark: Generated from `#/paths/api/artists/GET/responses/200/content`.
++                internal enum Body: Sendable, Hashable {
++                    /// - Remark: Generated from `#/paths/api/artists/GET/responses/200/content/application\/json`.
++                    case json(Components.Schemas.ArtistListItemDtoPaginatedQuery)
++                    /// The associated value of the enum case if `self` is `.json`.
++                    ///
++                    /// - Throws: An error if `self` is not `.json`.
++                    /// - SeeAlso: `.json`.
++                    internal var json: Components.Schemas.ArtistListItemDtoPaginatedQuery {
++                        get throws {
++                            switch self {
++                            case let .json(body):
++                                return body
++                            }
++                        }
++                    }
++                }
++                /// Received HTTP response body
++                internal var body: Operations.Artists.Output.Ok.Body
++                /// Creates a new `Ok`.
++                ///
++                /// - Parameters:
++                ///   - body: Received HTTP response body
++                internal init(body: Operations.Artists.Output.Ok.Body) {
++                    self.body = body
++                }
++            }
++            /// OK
++            ///
++            /// - Remark: Generated from `#/paths//api/artists/get(Artists)/responses/200`.
++            ///
++            /// HTTP response code: `200 ok`.
++            case ok(Operations.Artists.Output.Ok)
++            /// The associated value of the enum case if `self` is `.ok`.
++            ///
++            /// - Throws: An error if `self` is not `.ok`.
++            /// - SeeAlso: `.ok`.
++            internal var ok: Operations.Artists.Output.Ok {
++                get throws {
++                    switch self {
++                    case let .ok(response):
++                        return response
++                    default:
++                        try throwUnexpectedResponseStatus(
++                            expectedStatus: "ok",
++                            response: self
++                        )
++                    }
++                }
++            }
++            /// Undocumented response.
++            ///
++            /// A response with a code that is not documented in the OpenAPI document.
++            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
++        }
++        internal enum AcceptableContentType: AcceptableProtocol {
++            case json
++            case other(Swift.String)
++            internal init?(rawValue: Swift.String) {
++                switch rawValue.lowercased() {
++                case "application/json":
++                    self = .json
++                default:
++                    self = .other(rawValue)
++                }
++            }
++            internal var rawValue: Swift.String {
++                switch self {
++                case let .other(string):
++                    return string
++                case .json:
++                    return "application/json"
++                }
++            }
++            internal static var allCases: [Self] {
++                [
++                    .json
++                ]
++            }
++        }
++    }
+     /// - Remark: HTTP `GET /api/artists/{artistId}`.
+     /// - Remark: Generated from `#/paths//api/artists/{artistId}/get(Artist)`.
+     internal enum Artist {
+@@ -4254,12 +4392,12 @@ internal enum Operations {
+                 /// - Remark: Generated from `#/paths/api/favorites/artists/GET/responses/200/content`.
+                 internal enum Body: Sendable, Hashable {
+                     /// - Remark: Generated from `#/paths/api/favorites/artists/GET/responses/200/content/application\/json`.
+-                    case json([Components.Schemas.SimpleArtistDto])
++                    case json([Components.Schemas.ArtistListItemDto])
+                     /// The associated value of the enum case if `self` is `.json`.
+                     ///
+                     /// - Throws: An error if `self` is not `.json`.
+                     /// - SeeAlso: `.json`.
+-                    internal var json: [Components.Schemas.SimpleArtistDto] {
++                    internal var json: [Components.Schemas.ArtistListItemDto] {
+                         get throws {
+                             switch self {
+                             case let .json(body):
+diff --git a/src/coral-ios/Coral/API/Generated/Types.swift b/src/coral-ios/Coral/API/Generated/Types.swift
+index 25a656a..fd1bbd3 100644
+--- a/src/coral-ios/Coral/API/Generated/Types.swift
++++ b/src/coral-ios/Coral/API/Generated/Types.swift
+@@ -15,6 +15,9 @@ internal protocol APIProtocol: Sendable {
+     /// - Remark: HTTP `GET /api/albums/{albumId}/recommendations`.
+     /// - Remark: Generated from `#/paths//api/albums/{albumId}/recommendations/get(RecommendationsForAlbum)`.
+     func recommendationsForAlbum(_ input: Operations.RecommendationsForAlbum.Input) async throws -> Operations.RecommendationsForAlbum.Output
++    /// - Remark: HTTP `GET /api/artists`.
++    /// - Remark: Generated from `#/paths//api/artists/get(Artists)`.
++    func artists(_ input: Operations.Artists.Input) async throws -> Operations.Artists.Output
+     /// - Remark: HTTP `GET /api/artists/{artistId}`.
+     /// - Remark: Generated from `#/paths//api/artists/{artistId}/get(Artist)`.
+     func artist(_ input: Operations.Artist.Input) async throws -> Operations.Artist.Output
+@@ -260,6 +263,17 @@ extension APIProtocol {
+             headers: headers
+         ))
+     }
++    /// - Remark: HTTP `GET /api/artists`.
++    /// - Remark: Generated from `#/paths//api/artists/get(Artists)`.
++    internal func artists(
++        query: Operations.Artists.Input.Query = .init(),
++        headers: Operations.Artists.Input.Headers = .init()
++    ) async throws -> Operations.Artists.Output {
++        try await artists(Operations.Artists.Input(
++            query: query,
++            headers: headers
++        ))
++    }
+     /// - Remark: HTTP `GET /api/artists/{artistId}`.
+     /// - Remark: Generated from `#/paths//api/artists/{artistId}/get(Artist)`.
+     internal func artist(
+diff --git a/src/coral-ios/Coral/API/Models.swift b/src/coral-ios/Coral/API/Models.swift
+index 9b62998..636fda4 100644
+--- a/src/coral-ios/Coral/API/Models.swift
++++ b/src/coral-ios/Coral/API/Models.swift
+@@ -6,6 +6,8 @@ import Foundation
+ typealias Artwork = Components.Schemas.ArtworkDto
+ /// An album's or a search result's artist. Carries no role: album artists are all credited as main.
+ typealias ArtistRef = Components.Schemas.SimpleArtistDto
++/// GET /api/artists and /api/favorites/artists: every artist with their release count and artwork (final44 revised).
++typealias ArtistListItem = Components.Schemas.ArtistListItemDto
+ /// A track's artist, with its role on the track (main, guest, remixer).
+ typealias TrackArtist = Components.Schemas.ArtistWithRoleDto
+ typealias ArtistRole = Components.Schemas.ArtistRole
+diff --git a/src/coral-ios/Coral/App/AppModel.swift b/src/coral-ios/Coral/App/AppModel.swift
+index c0fa5e5..532869a 100644
+--- a/src/coral-ios/Coral/App/AppModel.swift
++++ b/src/coral-ios/Coral/App/AppModel.swift
+@@ -21,12 +21,20 @@ enum StreamQuality: String, CaseIterable {
+ struct LibraryArtist: Identifiable, Hashable {
+     let id: String
+     let name: String
++    /// Albums from the album list that credit the artist as an album artist (the artist page's fallback).
+     let albums: [Album]
+-    /// R26 row, rule final44: the artist's own releases (albums, EPs, singles); compilations they appear on aren't counted.
+-    var countText: String {
+-        let own = albums.filter { $0.type != .compilation }.count
+-        return own > 0 ? plural(own, "release") : "Appears on \(plural(albums.count, "release"))"
++    /// The server's count of every album the artist is credited on, any role and type (final44 revised).
++    var releaseCount: Int? = nil
++    /// The newest credited album's artwork, from the server's artist list.
++    var artwork: Artwork? = nil
++
++    init(id: String, name: String, albums: [Album], releaseCount: Int? = nil, artwork: Artwork? = nil) {
++        self.id = id; self.name = name; self.albums = albums; self.releaseCount = releaseCount; self.artwork = artwork
+     }
++
++    /// R26 row, final44 revised: "N releases" from the server's count. A server without the artist list (older than
++    /// 5e43ad8) gives no count; then the album list's albums are counted.
++    var countText: String { plural(releaseCount ?? albums.count, "release") }
+ }
+ 
+ enum Route: Hashable {
+@@ -183,6 +191,8 @@ final class AppModel {
+     private(set) var albums: [Album] = []
+     private(set) var albumsById: [String: Album] = [:]
+     private(set) var artists: [LibraryArtist] = []
++    /// The server's artist list as last loaded (nil until a server that has it answers).
++    @ObservationIgnored private var artistList: [ArtistListItem]?
+     private(set) var libraryError: String?
+     private(set) var loading = false
+ 
+@@ -266,6 +276,7 @@ final class AppModel {
+         AuthLog.add("launch, server \(server.isEmpty ? "none" : "set")")
+         if let url = CoralAPI.normalize(server), let token = Keychain.get("token") {
+             // R82: last launch's album list, so a launch with no server still lists what's downloaded.
++            artistList = OfflineLibrary.savedArtists()
+             setAlbums(OfflineLibrary.savedAlbums())
+             api = makeAPI(url, token)
+             AuthLog.add("restored session")
+@@ -323,8 +334,14 @@ final class AppModel {
+         do {
+             if role == nil { role = try? await api.run { try await $0.getCurrentUser().ok.body.json.role } }
+             let all = try await api.run { try await $0.allAlbums().ok.body.json }
++            // final44 revised: every artist the server lists, with release counts and artwork. A server without it
++            // (or a failed call) keeps the last list, or the album artists.
++            if let list = try? await api.run({ try await $0.artists(query: .init(limit: 100_000)).ok.body.json.data }) {
++                artistList = list
++                OfflineLibrary.save(artists: list)
++            }
+             setAlbums(all)
+-            console("library loaded, \(all.count) albums")
++            console("library loaded, \(all.count) albums, \(artistList?.count ?? 0) listed artists")
+             OfflineLibrary.save(albums: all)
+             libraryError = nil
+             Task { await offlineLibrary.sync() }
+@@ -342,9 +359,14 @@ final class AppModel {
+                 groups[ar.id, default: (ar.name, [])].1.append(a)
+             }
+         }
+-        artists = groups.map { id, v in
+-            LibraryArtist(id: id, name: v.0, albums: v.1.sorted { $0.releaseYear > $1.releaseYear })
+-        }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
++        let byYear = { (v: [Album]) in v.sorted { $0.releaseYear > $1.releaseYear } }
++        let built: [LibraryArtist] = if let artistList {
++            artistList.map { LibraryArtist(id: $0.id, name: $0.name, albums: byYear(groups[$0.id]?.1 ?? []),
++                                           releaseCount: Int($0.releaseCount), artwork: $0.artwork) }
++        } else {
++            groups.map { id, v in LibraryArtist(id: id, name: v.0, albums: byYear(v.1)) }
++        }
++        artists = built.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+     }
+ 
+     func artwork(_ albumId: String) -> Artwork? { albumsById[albumId]?.artworks }
+@@ -378,7 +400,8 @@ final class AppModel {
+     func greyed(artist id: String) -> Bool { offline && !hasFiles(artist: id) }
+ 
+     func artistCover(_ artistId: String) -> Artwork? {
+-        artists.first { $0.id == artistId }?.albums.first { $0.artworks != nil }?.artworks
++        guard let a = artists.first(where: { $0.id == artistId }) else { return nil }
++        return a.artwork ?? a.albums.first { $0.artworks != nil }?.artworks
+     }
+ 
+     // MARK: Listening history, kept on this phone only (as in the prototype).
+diff --git a/src/coral-ios/Coral/App/OfflineLibrary.swift b/src/coral-ios/Coral/App/OfflineLibrary.swift
+index 7a2f933..426ca71 100644
+--- a/src/coral-ios/Coral/App/OfflineLibrary.swift
++++ b/src/coral-ios/Coral/App/OfflineLibrary.swift
+@@ -20,6 +20,7 @@ final class OfflineLibrary {
+     }()
+     private static var albumsFile: URL { dir.appending(path: "albums.json") }
+     private static var detailsFile: URL { dir.appending(path: "details.json") }
++    private static var artistsFile: URL { dir.appending(path: "artists.json") }
+ 
+     init() {
+         if let d = try? Data(contentsOf: Self.detailsFile), let saved = try? JSONDecoder().decode([String: AlbumDetail].self, from: d) {
+@@ -42,6 +43,19 @@ final class OfflineLibrary {
+         }
+     }
+ 
++    /// The artist list as last loaded (final44 revised), so offline still lists every artist.
++    static func savedArtists() -> [ArtistListItem]? {
++        guard let d = try? Data(contentsOf: artistsFile) else { return nil }
++        return try? JSONDecoder().decode([ArtistListItem].self, from: d)
++    }
++
++    static func save(artists: [ArtistListItem]) {
++        let file = artistsFile
++        Task.detached(priority: .utility) {
++            if let d = try? JSONEncoder().encode(artists) { try? d.write(to: file, options: .atomic) }
++        }
++    }
++
+     /// Keeps an album's details (every album page that loads), so offline it lists all its tracks (R82AlbumOffline).
+     func save(_ d: AlbumDetail) {
+         guard details[d.id] != d else { return }
+diff --git a/src/coral-ios/Coral/UI/CollectionPages.swift b/src/coral-ios/Coral/UI/CollectionPages.swift
+index 3c4b82d..71ba500 100644
+--- a/src/coral-ios/Coral/UI/CollectionPages.swift
++++ b/src/coral-ios/Coral/UI/CollectionPages.swift
+@@ -133,7 +133,7 @@ struct FavouritesView: View {
+     @State private var segment = Segment.tracks
+     @State private var tracks: [Track]?
+     @State private var albums: [Album]?
+-    @State private var artists: [ArtistRef]?
++    @State private var artists: [ArtistListItem]?
+     @State private var error: String?
+ 
+     var body: some View {
+@@ -164,7 +164,7 @@ struct FavouritesView: View {
+             case .artists:
+                 let list = artists ?? []
+                 LazyVStack(spacing: 0) {
+-                    ForEach(list, id: \.id) { a in FavouriteArtistRow(id: a.id, name: a.name) }
++                    ForEach(list, id: \.id) { a in FavouriteArtistRow(id: a.id, name: a.name, count: plural(Int(a.releaseCount), "release")) }
+                 }
+                 .padding(.top, 8)
+                 status(loaded: artists != nil, empty: list.isEmpty, hint: "Artists you favourite show up here. Tap ♡ on any artist.")
+@@ -206,14 +206,15 @@ private struct FavouriteArtistRow: View {
+     @Environment(Accent.self) private var accent
+     let id: String
+     let name: String
++    /// final44 revised: the server's release count, which comes with the favourite.
++    let count: String
+     var body: some View {
+-        let count = app.artists.first { $0.id == id }?.countText
+         Button { app.path.append(Route.artist(id, name)) } label: {
+             HStack(spacing: 12) {
+                 Cover(url: app.api?.url(app.artistCover(id)?.small), circle: true).frame(width: 48, height: 48)
+                 VStack(alignment: .leading, spacing: 0) {
+                     Text(name).font(.body).lineLimit(1)
+-                    if let count { Text(count).font(.subheadline).foregroundStyle(accent.secondary) }
++                    Text(count).font(.subheadline).foregroundStyle(accent.secondary)
+                 }
+                 Spacer(minLength: 8)
+                 Chevron()
+@@ -222,7 +223,7 @@ private struct FavouriteArtistRow: View {
+             .overlay(alignment: .bottom) { Hairline() }
+         }
+         .buttonStyle(RowStyle())
+-        .accessibilityLabel([name, count].compactMap { $0 }.joined(separator: ", "))
++        .accessibilityLabel("\(name), \(count)")
+     }
+ }
+ 
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index 147b3dd..7d66e05 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -314,7 +314,8 @@ final class CoralUITests: XCTestCase {
+         shot("refresh-relaunch")
+     }
+ 
+-    /// final44: the Artists row counts the artist's own releases; compilation-only artists read "Appears on N releases".
++    /// final44 (revised): every artist the server lists, each with the server's release count (all roles, all types).
++    /// Needs a server with the artist list (5e43ad8 or later) and the scratch data.
+     func testArtistReleaseCount() throws {
+         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+         app.terminate()
+@@ -323,13 +324,14 @@ final class CoralUITests: XCTestCase {
+         app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+         app.launch()
+         tapButton("Artists", timeout: 20)
+-        let own = app.buttons["Coral Test Artist, 4 releases"]
+-        XCTAssertTrue(own.waitForExistence(timeout: 10), "Coral Test Artist doesn't read 4 releases")
+-        shot("final44-artists")
+-        let guest = app.buttons["Aria Vale, Appears on 1 release"]
++        XCTAssertTrue(app.buttons["Coral Test Artist, 8 releases"].waitForExistence(timeout: 10), "Coral Test Artist doesn't read 8 releases")
++        XCTAssertTrue(app.buttons["Akemi Fox, 1 release"].exists, "Akemi Fox doesn't read 1 release")
++        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Appears on'")).firstMatch.exists, "an Appears on line is left")
++        shot("final44r-artists")
++        let guest = app.buttons["The Kinetic Harbour Orchestra, 1 release"]
+         for _ in 0..<4 where !guest.exists { app.swipeUp() }
+-        XCTAssertTrue(guest.waitForExistence(timeout: 5), "Aria Vale doesn't read Appears on 1 release")
+-        shot("final44-appears")
++        XCTAssertTrue(guest.waitForExistence(timeout: 5), "a featured-only artist isn't listed")
++        shot("final44r-guest")
+     }
+ 
+     /// final43: shots of the dark glass surfaces outside the Wash (segment, Playlists, Settings' Done, Downloads, Queue).
+diff --git a/src/coral-ios/openapi/openapi-generator-config.yaml b/src/coral-ios/openapi/openapi-generator-config.yaml
+index 40eab12..7a7436e 100644
+--- a/src/coral-ios/openapi/openapi-generator-config.yaml
++++ b/src/coral-ios/openapi/openapi-generator-config.yaml
+@@ -13,6 +13,7 @@ filter:
+     - Album
+     - RecommendationsForAlbum
+     - Artist
++    - Artists
+     - Search
+     - FavoriteTracks
+     - FavoriteTrack

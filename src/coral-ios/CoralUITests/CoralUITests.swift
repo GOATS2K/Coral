@@ -314,7 +314,8 @@ final class CoralUITests: XCTestCase {
         shot("refresh-relaunch")
     }
 
-    /// final44: the Artists row counts the artist's own releases; compilation-only artists read "Appears on N releases".
+    /// final44 (revised): every artist the server lists, each with the server's release count (all roles, all types).
+    /// Needs a server with the artist list (5e43ad8 or later) and the scratch data.
     func testArtistReleaseCount() throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
         app.terminate()
@@ -323,13 +324,14 @@ final class CoralUITests: XCTestCase {
         app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
         app.launch()
         tapButton("Artists", timeout: 20)
-        let own = app.buttons["Coral Test Artist, 4 releases"]
-        XCTAssertTrue(own.waitForExistence(timeout: 10), "Coral Test Artist doesn't read 4 releases")
-        shot("final44-artists")
-        let guest = app.buttons["Aria Vale, Appears on 1 release"]
+        XCTAssertTrue(app.buttons["Coral Test Artist, 8 releases"].waitForExistence(timeout: 10), "Coral Test Artist doesn't read 8 releases")
+        XCTAssertTrue(app.buttons["Akemi Fox, 1 release"].exists, "Akemi Fox doesn't read 1 release")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Appears on'")).firstMatch.exists, "an Appears on line is left")
+        shot("final44r-artists")
+        let guest = app.buttons["The Kinetic Harbour Orchestra, 1 release"]
         for _ in 0..<4 where !guest.exists { app.swipeUp() }
-        XCTAssertTrue(guest.waitForExistence(timeout: 5), "Aria Vale doesn't read Appears on 1 release")
-        shot("final44-appears")
+        XCTAssertTrue(guest.waitForExistence(timeout: 5), "a featured-only artist isn't listed")
+        shot("final44r-guest")
     }
 
     /// final43: shots of the dark glass surfaces outside the Wash (segment, Playlists, Settings' Done, Downloads, Queue).

@@ -121,7 +121,7 @@ struct AlbumView: View {
                         }
                         .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 2)
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel([genre, meta(album)].compactMap { $0 }.joined(separator: " · "))
+                        .accessibilityLabel([genre, meta(album, spoken: true)].compactMap { $0 }.joined(separator: " · "))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     FavouriteButton(on: app.favourites.isOn(.album, album.id, server: album.favorited), name: album.name) { app.favourites.set(.album, album.id, !$0) }
@@ -263,7 +263,7 @@ struct AlbumView: View {
         return top.key
     }
 
-    private func meta(_ a: Album) -> String {
+    private func meta(_ a: Album, spoken: Bool = false) -> String {
         var parts: [String] = []
         if a.releaseYear > 0 { parts.append(String(a.releaseYear)) }
         if app.offline {
@@ -278,7 +278,8 @@ struct AlbumView: View {
             }
         } else if let d = detail {
             parts.append(plural(d.tracks.count, "track"))
-            parts.append(longDuration(d.tracks.reduce(0) { $0 + Int($1.durationInSeconds) }))
+            let total = d.tracks.reduce(0) { $0 + Int($1.durationInSeconds) }
+            if total > 0 { parts.append(durationText(total, spoken: spoken)) }
         }
         return parts.joined(separator: " · ")
     }

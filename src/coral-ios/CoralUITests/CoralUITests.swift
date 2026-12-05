@@ -352,6 +352,9 @@ final class CoralUITests: XCTestCase {
         let line = app.staticTexts["Various Artists"].firstMatch
         XCTAssertTrue(line.waitForExistence(timeout: 10), "the compilation's artist line is missing")
         XCTAssertFalse(app.buttons["Various Artists"].exists, "Various Artists is a button")
+        // final46: the 24-second album reads "24 sec", spoken "24 seconds", never "0 min".
+        XCTAssertTrue(app.staticTexts["2022 · 6 tracks · 24 sec"].waitForExistence(timeout: 5), "the header doesn't read 24 sec")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '6 tracks · 24 seconds'")).firstMatch.exists, "VoiceOver doesn't read 24 seconds")
         shot("final45-album")
         app.buttons["More options"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Add to playlist"].firstMatch.waitForExistence(timeout: 5) || app.buttons.matching(NSPredicate(format: "label CONTAINS 'ownload'")).firstMatch.waitForExistence(timeout: 5), "the album menu didn't open")

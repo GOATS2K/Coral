@@ -175,8 +175,10 @@ struct QueueView: View {
         let total = mine.reduce(0) { $0 + Int($1.element.track.durationInSeconds) }
         return VStack(alignment: .leading, spacing: 0) {
             Text("Queue").font(.title.weight(.bold)).tracking(-0.5)
-            Text("\(plural(mine.count, "track")) · \(queueDuration(total))")
+            // final46 addendum: nothing to time shows no length, never "0 sec".
+            Text(total > 0 ? "\(plural(mine.count, "track")) · \(durationText(total))" : plural(mine.count, "track"))
                 .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 4)
+                .accessibilityLabel(total > 0 ? "\(plural(mine.count, "track")), \(durationText(total, spoken: true))" : plural(mine.count, "track"))
             HStack(spacing: 8) {
                 // R68 (QA ruling): the queue is always the playing context, so the pill shows Pause while playing
                 // and Play while paused, which resumes in place rather than restarting from the top.
@@ -243,12 +245,6 @@ struct QueueView: View {
         .accessibilityAction(named: "Move down") { if n + 1 < mine.count { player.move(fromOffsets: [n], toOffset: n + 2) } }
         .modifier(SwipeToRemove(enabled: !playing, queue: true) { withAnimation(Theme.ease) { player.remove(atOffsets: [i]) } })
     }
-}
-
-/// R36: "1 h 15 min".
-func queueDuration(_ seconds: Int) -> String {
-    let h = seconds / 3600, m = seconds % 3600 / 60
-    return h > 0 ? "\(h) h \(m) min" : "\(m) min"
 }
 
 /// Swipe a row left to show a red Remove block; a long swipe removes it straight away. R36UpNextSwipe: 96pt with

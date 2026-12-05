@@ -319,6 +319,7 @@ struct UserPlaylistView: View {
                         .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 }
                 Text(meta(p)).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, editing ? 8 : 2)
+                    .accessibilityLabel(meta(p, spoken: true))
                 if p.tracks.isEmpty || editing {
                     Button { addMusic() } label: {
                         HStack(spacing: 8) { Image(systemName: "plus").font(.system(size: 15, weight: .semibold)); Text("Add music") }
@@ -344,8 +345,9 @@ struct UserPlaylistView: View {
                 if !p.tracks.isEmpty {
                     if editing { editList(p).padding(.top, 16) } else { trackList(p).padding(.top, 16) }
                     if !editing {
-                        Text("\(plural(p.tracks.count, "track")) · \(longDuration(Int(p.durationInSeconds)))")
+                        Text("\(plural(p.tracks.count, "track")) · \(durationText(Int(p.durationInSeconds)))")
                             .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 12)
+                            .accessibilityLabel("\(plural(p.tracks.count, "track")), \(durationText(Int(p.durationInSeconds), spoken: true))")
                         recsSection(p).padding(.top, 32)
                     }
                 }
@@ -360,8 +362,8 @@ struct UserPlaylistView: View {
         .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 32)
     }
 
-    private func meta(_ p: Playlist) -> String {
-        p.tracks.isEmpty ? "Playlist · no tracks yet" : "Playlist · \(plural(p.tracks.count, "track")) · \(longDuration(Int(p.durationInSeconds)))"
+    private func meta(_ p: Playlist, spoken: Bool = false) -> String {
+        p.tracks.isEmpty ? "Playlist · no tracks yet" : "Playlist · \(plural(p.tracks.count, "track")) · \(durationText(Int(p.durationInSeconds), spoken: spoken))"
     }
 
     private func trackList(_ p: Playlist) -> some View {

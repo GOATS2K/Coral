@@ -6,6 +6,8 @@ public interface IEncoderFactory
 {
     public Platform GetPlatform();
     public IEncoder? GetEncoder(OutputFormat format);
+    /// <summary>The programs that can encode the format on this platform, preferred first (for "not installed" errors).</summary>
+    public IReadOnlyList<string> GetPrograms(OutputFormat format);
 }
 
 public class EncoderFactory : IEncoderFactory
@@ -40,8 +42,17 @@ public class EncoderFactory : IEncoderFactory
     /// </summary>
     public IEncoder? GetEncoder(OutputFormat format)
     {
+        var candidates = Candidates(format);
+        return candidates.FirstOrDefault(IsAvailable) ?? candidates.FirstOrDefault();
+    }
+
+    public IReadOnlyList<string> GetPrograms(OutputFormat format) =>
+        Candidates(format).Select(e => e.ExecutableName).Distinct().ToList();
+
+    private List<IEncoder> Candidates(OutputFormat format)
+    {
         var platform = GetPlatform();
-        var candidates = typeof(IEncoder).Assembly
+        return typeof(IEncoder).Assembly
             .GetTypes()
             // concrete IEncoder classes (not shared base classes)
             .Where(x => x is { IsClass: true, IsAbstract: false } && x.GetInterface(nameof(IEncoder)) != null)
@@ -57,7 +68,5 @@ public class EncoderFactory : IEncoderFactory
             .ThenBy(x => x.Type.Name, StringComparer.Ordinal)
             .Select(x => (IEncoder)Activator.CreateInstance(x.Type)!)
             .ToList();
-
-        return candidates.FirstOrDefault(IsAvailable) ?? candidates.FirstOrDefault();
     }
 }

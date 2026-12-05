@@ -11,7 +11,8 @@ namespace Coral.Services.Indexer;
 /// - WAV names its format tag: "Windows PCM" for PCM; WAVE_FORMAT_EXTENSIBLE (common for 24-bit) is "Unknown".
 /// - AIFF reports a lossless codec family only for uncompressed (NONE) and little-endian (sowt) PCM.
 /// - Ogg names its stream: Vorbis, Opus, Speex, FLAC.
-/// - MPEG audio doesn't say which layer it is, so MP3 is left to ffprobe.
+/// - MPEG audio appends its first frame's layer to the container name ("MPEG-1 Audio (Layer III)"): Layer III is
+///   MP3; Layers I and II (MP1, MP2) are left to ffprobe.
 /// </summary>
 public static class AtlCodec
 {
@@ -27,6 +28,7 @@ public static class AtlCodec
         return format.ContainerId switch
         {
             AudioDataIOFactory.CID_FLAC => "flac",
+            AudioDataIOFactory.CID_MPEG when format.ContainerName.EndsWith("(Layer III)", StringComparison.Ordinal) => "mp3",
             AudioDataIOFactory.CID_WAV when codec == "WINDOWS PCM" => "pcm",
             AudioDataIOFactory.CID_AIFF when track.CodecFamily == AudioDataIOFactory.CF_LOSSLESS => "pcm",
             AudioDataIOFactory.CID_MP4 => codec switch

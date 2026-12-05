@@ -12,7 +12,38 @@ public class EncoderFactoryTests
 
     public EncoderFactoryTests()
     {
-        _encoderFactory = Substitute.ForPartsOf<EncoderFactory>();
+        var factory = Substitute.ForPartsOf<EncoderFactory>();
+        factory.Configure().IsAvailable(Arg.Any<IEncoder>()).Returns(true);   // every encoder installed
+        _encoderFactory = factory;
+    }
+
+    [Fact]
+    public void GetEncoder_AACOnWindowsWithoutQaac_FallsBackToFfmpeg()
+    {
+        var factory = Substitute.ForPartsOf<EncoderFactory>();
+        factory.Configure().GetPlatform().Returns(Platform.Windows);
+        factory.Configure().IsAvailable(Arg.Any<IEncoder>()).Returns(call => call.Arg<IEncoder>() is not Qaac);
+
+        var encoder = factory.GetEncoder(OutputFormat.AAC);
+
+        Assert.IsType<FfmpegAac>(encoder);
+    }
+
+    [Fact]
+    public void GetEncoder_NothingInstalled_ReturnsThePreferredOne_ForTheCallerToReport()
+    {
+        var factory = Substitute.ForPartsOf<EncoderFactory>();
+        factory.Configure().GetPlatform().Returns(Platform.Windows);
+        factory.Configure().IsAvailable(Arg.Any<IEncoder>()).Returns(false);
+
+        Assert.IsType<Qaac>(factory.GetEncoder(OutputFormat.AAC));
+    }
+
+    [Fact]
+    public void CheckEncoderExists_MissingProgram_IsFalse_WithoutThrowing()
+    {
+        Assert.False(CommonEncoderMethods.CheckEncoderExists("coral-no-such-encoder-" + Guid.NewGuid().ToString("N")));
+        Assert.True(CommonEncoderMethods.CheckEncoderExists(OperatingSystem.IsWindows() ? "cmd" : "sh"));
     }
 
     [Fact]
@@ -47,7 +78,7 @@ public class EncoderFactoryTests
 
     [Theory]
     [InlineData(Platform.MacOS, OutputFormat.AAC, "FfmpegForMacOS")]
-    [InlineData(Platform.Linux, OutputFormat.AAC, "FfmpegForLinux")]
+    [InlineData(Platform.Linux, OutputFormat.AAC, "FfmpegAac")]
     [InlineData(Platform.Windows, OutputFormat.AAC, "Qaac")]
     [InlineData(Platform.MacOS, OutputFormat.ALAC, "AlacFFmpeg")]
     [InlineData(Platform.Linux, OutputFormat.ALAC, "AlacFFmpeg")]

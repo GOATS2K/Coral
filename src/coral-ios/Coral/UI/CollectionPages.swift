@@ -164,7 +164,7 @@ struct FavouritesView: View {
             case .artists:
                 let list = artists ?? []
                 LazyVStack(spacing: 0) {
-                    ForEach(list, id: \.id) { a in FavouriteArtistRow(id: a.id, name: a.name, count: plural(Int(a.releaseCount), "release")) }
+                    ForEach(list, id: \.id) { a in FavouriteArtistRow(id: a.id, name: a.name, count: plural(Int(a.releaseCount), "release"), artwork: a.artwork) }
                 }
                 .padding(.top, 8)
                 status(loaded: artists != nil, empty: list.isEmpty, hint: "Artists you favourite show up here. Tap ♡ on any artist.")
@@ -208,10 +208,12 @@ private struct FavouriteArtistRow: View {
     let name: String
     /// final44 revised: the server's release count, which comes with the favourite.
     let count: String
+    /// The favourite's own artwork, so the picture doesn't wait for the artist list.
+    let artwork: Artwork?
     var body: some View {
         Button { app.path.append(Route.artist(id, name)) } label: {
             HStack(spacing: 12) {
-                Cover(url: app.api?.url(app.artistCover(id)?.small), circle: true).frame(width: 48, height: 48)
+                Cover(url: app.api?.url((artwork ?? app.artistCover(id))?.small), circle: true).frame(width: 48, height: 48)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(name).font(.body).lineLimit(1)
                     Text(count).font(.subheadline).foregroundStyle(accent.secondary)

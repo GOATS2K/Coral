@@ -36,6 +36,9 @@ export function LoadError({ message, retrying, onRetry }: { message?: string; re
   )
 }
 
+/** Development builds only (Round W10): where the dev proxy sends /api, and how to change it. */
+export const proxyLine = `The API proxy points at ${__CORAL_API__}. Set CORAL_API to your Coral server, then restart bun dev.`
+
 /** The server went away mid-session: a card above the h1 until it answers again. */
 export function OfflineCard() {
   const offline = useAtomValue(offlineAtom)
@@ -44,7 +47,8 @@ export function OfflineCard() {
   return (
     <div className="offline-card" role="alert">
       <span className="warn"><I.Warning size={22} /></span>
-      <span className="msg"><b>Can’t reach the server.</b> <span>What’s already loaded keeps playing, and Coral reconnects on its own.</span></span>
+      <span className="msg"><b>Can’t reach the server.</b> <span>What’s already loaded keeps playing, and Coral reconnects on its own.</span>
+        {import.meta.env.DEV && <span className="dev">{proxyLine}</span>}</span>
       <button className="pill text" onClick={() => void ping()}>Try again</button>
     </div>
   )

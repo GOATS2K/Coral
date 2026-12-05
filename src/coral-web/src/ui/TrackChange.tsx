@@ -7,14 +7,16 @@ const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matc
 export function CrossfadeCover({ src, alt, className }: { src: string | undefined; alt: string; className: string }) {
   const [shown, setShown] = useState(src)
   const [under, setUnder] = useState<string | undefined>()
+  // A cover that fails to load shows the empty tile, not the broken image.
+  const [failed, setFailed] = useState<string | null>(null)
   if (src !== shown) {
     setUnder(reduced() ? undefined : shown)
     setShown(src)
   }
   return (
     <div className={`xfade ${className}`}>
-      {under && <img src={under} alt="" aria-hidden="true" />}
-      {shown ? <img key={shown} src={shown} alt={alt} className={under ? 'in' : undefined} onAnimationEnd={() => setUnder(undefined)} />
+      {under && under !== failed && <img src={under} alt="" aria-hidden="true" />}
+      {shown && failed !== shown ? <img key={shown} src={shown} alt={alt} className={under ? 'in' : undefined} onAnimationEnd={() => setUnder(undefined)} onError={() => setFailed(shown)} />
         : <div key="tile" className={`tile${under ? ' in' : ''}`} role="img" aria-label={alt} onAnimationEnd={() => setUnder(undefined)} />}
     </div>
   )

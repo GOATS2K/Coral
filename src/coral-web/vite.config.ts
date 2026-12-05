@@ -8,6 +8,8 @@ console.info(`API proxy → ${api}`)
 
 export default defineConfig({
   plugins: [react()],
+  // Shown in development builds when the API can't be reached (Round W10).
+  define: { __CORAL_API__: JSON.stringify(api) },
   // /hubs: the playback hub (Play on), over WebSockets.
   server: { proxy: { '/api': { target: api, changeOrigin: true }, '/hubs': { target: api, changeOrigin: true, ws: true } } },
   preview: { proxy: { '/api': { target: api, changeOrigin: true }, '/hubs': { target: api, changeOrigin: true, ws: true } } },

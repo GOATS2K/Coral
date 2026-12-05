@@ -514,6 +514,13 @@ dialog.chooser::backdrop { background: var(--scrim); }
 .auth-button { width: 100%; height: 50px; border-radius: 25px; font-size: 17px; font-weight: 600; background: hsl(5 85% 66%); color: #10141A; box-shadow: 0 8px 24px hsla(5, 70%, 55%, .3); }
 :root[data-theme='light'] .auth-button { background: #7C403C; color: #fff; box-shadow: 0 8px 24px hsla(5, 50%, 40%, .2); }
 .auth-add { font-size: 17px; font-weight: 600; padding: 0 10px; height: 40px; color: var(--brand-text); }
+.auth-cant { text-align: center; }
+.auth-cant h2 { margin: 0 0 6px; font-size: 22px; line-height: 28px; font-weight: 700; }
+.auth-cant > p { margin: 0 0 24px; font-size: 15px; line-height: 20px; color: var(--secondary); }
+.auth-dev { margin-top: 24px; padding: 12px 14px; border-radius: 12px; text-align: left; font-size: 13px; line-height: 18px; color: var(--secondary);
+  background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px var(--hairline); }
+:root[data-theme='light'] .auth-dev { background: rgba(255, 255, 255, .55); }
+.auth-dev b { display: block; color: var(--text); font-weight: 600; }
 .auth-h2 { margin: 0 0 16px; font-size: 22px; line-height: 28px; font-weight: 700; text-align: center; }
 .auth-steps { display: flex; gap: 6px; justify-content: center; margin: -12px 0 24px; }
 .auth-steps span { width: 6px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .28); }
@@ -616,6 +623,7 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .offline-card .msg { flex: 1; font-size: 15px; line-height: 20px; }
 .offline-card .msg b { font-weight: 600; }
 .offline-card .msg span { color: var(--secondary); }
+.offline-card .msg .dev { display: block; margin-top: 4px; font-size: 13px; line-height: 18px; }
 .sk { display: block; height: 14px; border-radius: 6px; background: var(--skeleton); flex: none; }
 .skeleton .sk-hero { display: flex; align-items: flex-end; gap: 32px; margin: 8px 0 32px; }
 .skeleton .sk-art { width: 232px; height: 232px; border-radius: 8px; }

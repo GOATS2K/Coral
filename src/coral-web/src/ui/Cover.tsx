@@ -1,10 +1,15 @@
+import { useState } from 'react'
 import type { Artwork } from '../api/client'
 import { art } from '../api/client'
 import { Person } from './icons'
 
 export function Cover({ artwork, alt, size = 'medium', className = 'cover' }: { artwork?: Artwork | null; alt: string; size?: 'small' | 'medium' | 'original'; className?: string }) {
   const src = art(artwork, size)
-  return src ? <img className={className} src={src} alt={alt} loading="lazy" decoding="async" /> : <div className={className} role="img" aria-label={alt} />
+  // A cover that fails to load (offline, missing file) shows the empty tile, never the browser's broken image.
+  const [failed, setFailed] = useState<string | null>(null)
+  return src && failed !== src
+    ? <img className={className} src={src} alt={alt} loading="lazy" decoding="async" onError={() => setFailed(src)} />
+    : <div className={className} role="img" aria-label={alt} />
 }
 
 /** 2×2 playlist mosaic (iOS rule); one cover fills the tile, none shows the tile colour. */

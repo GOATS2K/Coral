@@ -1,13 +1,13 @@
 import { getDefaultStore, useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Route, Routes, useNavigate } from 'react-router'
-import { api, get, setUnauthorizedHandler, type User } from './api/client'
+import { api, APIError, get, setUnauthorizedHandler, type User } from './api/client'
 import { loadAlbums } from './lib/albums'
 import { startHub, stopHub } from './remote/hub'
 import { device, savedDeviceId, saveDeviceId, signedOutKey } from './lib/device'
 import { Album } from './pages/Album'
 import { Artist } from './pages/Artist'
-import { SignIn, Setup } from './pages/Auth'
+import { CantReachPage, SignIn, Setup } from './pages/Auth'
 import { Home } from './pages/Home'
 import { NowPlayingPage } from './pages/NowPlaying'
 import { Albums, Artists, Discography, Favourites, Playlist, Recent, Tracks } from './pages/Library'
@@ -96,7 +96,7 @@ function Shell() {
   )
 }
 
-type Session = { setup: boolean; user: User | null }
+type Session = { setup: boolean; user: User | null; unreachable?: boolean }
 
 async function loadSession(): Promise<Session> {
   try {
@@ -114,7 +114,8 @@ async function loadSession(): Promise<Session> {
     return { setup: false, user: status.isAuthenticated ? await get(api.GET('/api/Auth/me')) : null }
   } catch (e) {
     console.warn('[app] status', e)
-    return { setup: false, user: null }
+    // No server behind /api (Round W10): the can't-reach state until it answers.
+    return { setup: false, user: null, unreachable: e instanceof APIError && e.status === 0 }
   }
 }
 
@@ -125,6 +126,7 @@ export default function App() {
   useTheme()
   const [user, setUser] = useAtom(userAtom)
   const [setup, setSetup] = useState(false)
+  const [down, setDown] = useState(false)
   const [tick, setTick] = useState(0)
   const recheck = () => setTick((t) => t + 1)
 
@@ -133,6 +135,7 @@ export default function App() {
     void loadSession().then((s) => {
       if (!live) return
       setSetup(s.setup)
+      setDown(!!s.unreachable)
       setUser(s.user)
     })
     return () => { live = false }
@@ -146,6 +149,7 @@ export default function App() {
   }, [user])
 
   if (user === undefined) return null
+  if (down) return <CantReachPage onBack={recheck} />
   if (setup) return <Setup onDone={recheck} />
   if (!user) return <SignIn onSignedIn={recheck} />
   return <BrowserRouter><Shell /></BrowserRouter>

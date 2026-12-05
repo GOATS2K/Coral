@@ -1,0 +1,12 @@
+diff --git a/design/web/README.md b/design/web/README.md
+index 3c62271..e38171e 100644
+--- a/design/web/README.md
++++ b/design/web/README.md
+@@ -439,6 +439,7 @@ The user: "Desktop - Queue: Up Next / Exit is too close to the app's min/max/clo
+ 
+ - **The panel's header row lines up with the page's back/forward row.** Same top inset, with the row's centre on the same line, on Windows and macOS. On Windows that inset must also clear the caption strip: the header's top is at least 8 px below the caption buttons' bottom edge.
+ - The header itself is unchanged: "Up next", See all, ×. The rows below move down by the same amount.
++- **On Windows the whole page's top bar moves below the caption strip** (ruling after ea6becb). The caption buttons are 46×32, so the 64 px top bar starts at y=32 and both the back/forward row and the panel header centre at y=60, with the header's top at 40 (8 px below the caption buttons). macOS keeps the top bar at 0, so both centre at y=32 and the header's top is 12. The strip above the bar on Windows stays draggable, with the page background.
+ - Web is unchanged. A browser tab has no caption buttons.
+ 
+ ## Round W16: no cover vs loading (2026-12-05, web and desktop; boards `WebNoCoverSheet`, `WebAlbumNoCover`)

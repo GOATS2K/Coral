@@ -46,7 +46,7 @@ export function Queue() {
         <MosaicOf className="art mosaic" srcs={covers} />
         <div className="meta">
           <h1>Queue</h1>
-          <span className="details num">{[plural(queue.length, 'track'), totalLength(length)].join(' · ')}</span>
+          <span className="details num">{[plural(queue.length, 'track'), length ? totalLength(length) : null].filter(Boolean).join(' · ')}</span>
           <div className="buttons">
             <button className="pill accent" disabled={!current} onClick={engine.toggle}>{paused ? <><I.Play />Play</> : <><I.Pause />Pause</>}</button>
             <button className="pill" onClick={() => engine.setShuffle(true)}><I.Shuffle />Shuffle</button>

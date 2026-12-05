@@ -391,6 +391,8 @@ public sealed partial class ArtistsPageViewModel(ShellViewModel shell) : PageVie
     public override NavSection Section => NavSection.Artists;
     public override bool HasWash => false;
     public override IReadOnlyList<string> SortOrders => ["Name", "Most releases"];
+    /// <summary>README c4638c3: Most albums became Most releases; whoever picked it keeps it.</summary>
+    protected override IReadOnlyDictionary<string, string> RenamedSorts { get; } = new Dictionary<string, string> { ["Most albums"] = "Most releases" };
     public override string? FilterKey => "Artists";
     public ObservableCollection<ArtistCellRow> Rows { get; } = [];
     private List<ArtistCellViewModel> _cells = [];

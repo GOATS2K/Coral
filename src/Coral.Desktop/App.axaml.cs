@@ -48,7 +48,17 @@ public partial class App : Application
         catch (Exception e)
         {
             Console.Error.WriteLine($"[Coral] audio engine unavailable, starting without playback: {e}");
-            return new NoAudioEngine();
+            return new NoAudioEngine(FailureOf(e));
         }
+    }
+
+    /// <summary>The W11 failure an exception stands for, wherever it was wrapped.</summary>
+    internal static AudioEngineFailure FailureOf(Exception e)
+    {
+        for (Exception? x = e; x is not null; x = x.InnerException)
+            if (x is AudioEngineException { Failure: var failure }) return failure;
+        return e is DllNotFoundException
+            ? new AudioEngineFailure(AudioEngineProblem.NotFound, LibMpv.FileName, [System.IO.Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)])
+            : new AudioEngineFailure(AudioEngineProblem.StartFailed, LibMpv.FileName, []);
     }
 }

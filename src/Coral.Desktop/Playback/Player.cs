@@ -90,6 +90,9 @@ public sealed partial class Player : ObservableObject
     }
     private bool? _canPlayHere;
 
+    /// <summary>W11: why the audio engine didn't load, when it didn't.</summary>
+    public AudioEngineFailure? EngineFailure => (_engine as NoAudioEngine)?.Failure;
+
     /// <summary>W9: called instead of playing here when <see cref="CanPlayHere"/> is false (the banner).</summary>
     public Action? CantPlayHere { get; set; }
 

@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
+using Coral.Desktop.Playback;
 
 namespace Coral.Desktop.ViewModels;
 
@@ -62,6 +63,76 @@ public sealed partial class RenameDeviceDialog(string name, Func<string?, Task> 
             Error = Failed;
         }
     }
+}
+
+/// <summary>
+/// W11: libmpv couldn't be found, loaded or started. Shown on every launch where it fails, once signed in, over Home.
+/// The detail box says where Coral looked, which file didn't load and why, or what libmpv said. "Show log" reveals
+/// the log file and keeps the dialog open; Continue, Enter and Esc close it, and W9 carries on.
+/// </summary>
+public sealed partial class AudioEngineDialog(AudioEngineFailure failure, Action showLog)
+{
+    private const string Lead = "libmpv is the library Coral plays audio with.";
+    private const string Elsewhere = "You can still browse and play on your other devices.";
+
+    public AudioEngineFailure Failure { get; } = failure;
+
+    public string Title => Failure.Kind switch
+    {
+        AudioEngineProblem.LoadFailed => "Coral can’t load libmpv",
+        AudioEngineProblem.StartFailed => "Coral can’t start libmpv",
+        _ => "Coral can’t find libmpv",
+    };
+
+    public string Body => Failure.Kind switch
+    {
+        AudioEngineProblem.LoadFailed => $"{Lead} It’s installed but didn’t load, so music can’t play on this computer. {Elsewhere}",
+        AudioEngineProblem.StartFailed => $"{Lead} It loaded but didn’t start, so music can’t play on this computer. {Elsewhere}",
+        _ => $"{Lead} Without it, music can’t play on this computer, but you can still browse and play on your other devices.",
+    };
+
+    /// <summary>The detail box's first line (600, text colour); null when nothing said anything.</summary>
+    public string? DetailHead => Failure.Kind switch
+    {
+        AudioEngineProblem.LoadFailed => Failure.Path ?? Failure.FileName,
+        AudioEngineProblem.StartFailed => Failure.Detail is null ? null : "libmpv said",
+        _ => $"Looked for {Failure.FileName} in",
+    };
+
+    public bool HasDetailHead => DetailHead is not null;
+
+    /// <summary>The detail box's second line (secondary); null leaves the head alone.</summary>
+    public string? DetailBody => Failure.Kind switch
+    {
+        AudioEngineProblem.LoadFailed => Reason(Failure.Reason),
+        AudioEngineProblem.StartFailed => Failure.Detail ?? "It couldn’t create a player.",
+        _ => Places(Failure.Searched),
+    };
+
+    public bool HasDetailBody => DetailBody is not null;
+
+    internal static string? Reason(LoadFailureReason reason) => reason switch
+    {
+        LoadFailureReason.WrongProcessor => "It was built for a different processor.",
+        LoadFailureReason.MissingDependency => "It’s missing a library it needs.",
+        LoadFailureReason.Blocked => "The system blocked it.",
+        LoadFailureReason.OlderVersion => "It’s an older version Coral can’t use.",
+        _ => null,
+    };
+
+    /// <summary>"C:\Program Files\Coral and the system’s library path"; "A, B and C".</summary>
+    internal static string Places(IReadOnlyList<string> searched)
+    {
+        var names = searched.Select(p => p.Length == 0 ? "the system’s library path" : p).ToList();
+        return names.Count switch
+        {
+            0 => "the system’s library path",
+            1 => names[0],
+            _ => $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}",
+        };
+    }
+
+    [RelayCommand] private void ShowLog() => showLog();
 }
 
 /// <summary>W5 Delete: "Delete &lt;name&gt;?", the iOS body, Cancel and a destructive button.</summary>

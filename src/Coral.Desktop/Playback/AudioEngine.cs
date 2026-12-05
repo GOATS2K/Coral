@@ -49,8 +49,11 @@ public interface IAudioEngine : IDisposable
 /// Stands in when libmpv can't be loaded (none installed, or the wrong architecture), so the app still opens:
 /// the library can be browsed and another device can be played on, but nothing plays here.
 /// </summary>
-public sealed class NoAudioEngine : IAudioEngine
+public sealed class NoAudioEngine(AudioEngineFailure? failure = null) : IAudioEngine
 {
+    /// <summary>Why (W11's dialog and W9's banner say so); null when that isn't known.</summary>
+    public AudioEngineFailure? Failure { get; } = failure;
+
     private readonly Channel<EngineEvent> _events = Channel.CreateUnbounded<EngineEvent>();
 
     public ChannelReader<EngineEvent> Events => _events.Reader;

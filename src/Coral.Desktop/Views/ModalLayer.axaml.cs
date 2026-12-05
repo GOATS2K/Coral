@@ -37,7 +37,8 @@ public partial class ModalLayer : UserControl
             if (Shell?.Modal is RenameDeviceDialog) field.CaretIndex = field.Text?.Length ?? 0;
             else field.SelectAll();
         }
-        else (controls.OfType<Button>().FirstOrDefault(b => b.Classes.Contains("cancel")) ?? controls.OfType<Button>().FirstOrDefault())?.Focus();
+        // W11 starts on Continue; the others on Cancel.
+        else (controls.OfType<Button>().FirstOrDefault(b => b.Classes.Contains("continue") || b.Classes.Contains("cancel")) ?? controls.OfType<Button>().FirstOrDefault())?.Focus();
     }
 
     private void OnKey(object? sender, KeyEventArgs e)
@@ -55,6 +56,7 @@ public partial class ModalLayer : UserControl
                 case PlaylistNameDialog d when d.ConfirmCommand.CanExecute(null): d.ConfirmCommand.Execute(null); break;
                 case ConfirmDialog d: d.ConfirmCommand.Execute(null); break;
                 case RenameDeviceDialog d: d.SaveCommand.Execute(null); break;
+                case AudioEngineDialog: Shell.CloseModalCommand.Execute(null); break;
             }
             e.Handled = true;
         }

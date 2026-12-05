@@ -602,6 +602,28 @@ public class Snapshots
         Snap(window, $"{t}-91-cant-play-menu");
         shell.Toast = null; // the banner's menu goes with it
         await Pump(TimeSpan.FromSeconds(0.3));
+        // W11: the startup dialog over Home.
+        shell.GoHomeCommand.Execute(null);
+        await Settle(shell);
+        shell.WarnIfNoAudio();
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Assert.IsType<AudioEngineDialog>(shell.Modal);
+        shell.CloseModalCommand.Execute(null);
+        // The board's three cases, with Windows paths as drawn (4e7e4b2).
+        AudioEngineFailure[] failures =
+        [
+            new(AudioEngineProblem.NotFound, "libmpv-2.dll", [@"C:\Program Files\Coral", AudioEngineFailure.SystemPath]),
+            new(AudioEngineProblem.LoadFailed, "libmpv-2.dll", [], @"C:\Program Files\Coral\libmpv-2.dll", LoadFailureReason.WrongProcessor),
+            new(AudioEngineProblem.StartFailed, "libmpv-2.dll", [], Detail: "unsupported parameter"),
+        ];
+        string[] names = ["92-libmpv-not-found", "92b-libmpv-load-failed", "92c-libmpv-start-failed"];
+        for (var i = 0; i < failures.Length; i++)
+        {
+            shell.Modal = new AudioEngineDialog(failures[i], () => { });
+            await Pump(TimeSpan.FromSeconds(0.6));
+            Snap(window, $"{t}-{names[i]}");
+            shell.CloseModalCommand.Execute(null);
+        }
         // CORAL_SNAPSHOT_ALBUM=<id>: an album with a cover, for its header glow (the first album has none).
         if (Guid.TryParse(Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ALBUM"), out var glowAlbum))
         {

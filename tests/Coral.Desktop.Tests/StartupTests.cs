@@ -15,7 +15,7 @@ public class StartupTests
         try
         {
             var engine = App.CreateEngine(() => throw new DllNotFoundException("libmpv wasn’t found."));
-            Assert.IsType<NoAudioEngine>(engine);
+            Assert.Equal(AudioEngineProblem.NotFound, Assert.IsType<NoAudioEngine>(engine).Failure?.Kind);
             engine.Replace(new Uri("https://example.invalid/a.flac")); // plays nothing, throws nothing
             engine.Dispose();
             Assert.Contains("audio engine unavailable", err.ToString());
@@ -107,6 +107,47 @@ public class RenameDeviceTests
     }
 
     [Fact]
+    public void WithoutAudioTheW11DialogShowsOncePerLaunch()
+    {
+        var player = new Player(new NoAudioEngine(), () => null) { Autoplay = false };
+        var shell = new Coral.Desktop.ViewModels.ShellViewModel(player,
+            new SessionStore(Path.Combine(Path.GetTempPath(), "coral-startup-tests", Guid.NewGuid().ToString("N"))), null);
+        shell.WarnIfNoAudio();
+        Assert.IsType<Coral.Desktop.ViewModels.AudioEngineDialog>(shell.Modal);
+
+        shell.CloseModalCommand.Execute(null);
+        shell.WarnIfNoAudio(); // signing in again in the same run
+        Assert.Null(shell.Modal);
+    }
+
+    [Fact]
+    public void WithAudioThereIsNoW11Dialog()
+    {
+        var player = new Player(new FakeEngine(), () => null) { Autoplay = false };
+        var shell = new Coral.Desktop.ViewModels.ShellViewModel(player,
+            new SessionStore(Path.Combine(Path.GetTempPath(), "coral-startup-tests", Guid.NewGuid().ToString("N"))), null);
+        shell.WarnIfNoAudio();
+        Assert.Null(shell.Modal);
+    }
+
+    [Fact]
+    public void ShowLogSelectsTheLogFile()
+    {
+        var file = Path.Combine(Directory.CreateTempSubdirectory("coral-reveal").FullName, "coral-desktop.log");
+        File.WriteAllText(file, "");
+        var start = FileReveal.Command(file);
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Equal("explorer.exe", start.FileName);
+            Assert.Equal($"/select,\"{file}\"", start.Arguments);
+        }
+        else if (OperatingSystem.IsMacOS())
+            Assert.Equal(["-R", file], start.ArgumentList);
+        else
+            Assert.Equal([Path.GetDirectoryName(file)!], start.ArgumentList);
+    }
+
+    [Fact]
     public void PlayingBarsMoveLikeTheWebs()
     {
         // At 0s the third bar is at its floor; the others are a third and two thirds of the way up (−0.3s, −0.6s).
@@ -118,5 +159,91 @@ public class RenameDeviceTests
         Assert.Equal(0.35, Coral.Desktop.Views.PlayingBars.Scale(2, 1.8), 3);
         Assert.Equal(0.5, Coral.Desktop.Views.PlayingBars.EaseInOut(0.5), 3);
         Assert.InRange(Coral.Desktop.Views.PlayingBars.EaseInOut(0.25), 0.12, 0.14); // cubic-bezier(.42,0,.58,1) at .25 ≈ .129
+    }
+
+    private static readonly string Folder = Path.Combine(Path.GetTempPath(), "coral-app");
+    private static string In(string name) => Path.Combine(Folder, name);
+
+    [Fact]
+    public void NothingThereIsNotFoundWithThePlacesLookedIn()
+    {
+        var e = Assert.Throws<AudioEngineException>(() => LibMpv.Find([In("libmpv-2.dll"), In("mpv-2.dll"), "libmpv-2.dll", "mpv-2.dll"],
+            name => throw new DllNotFoundException($"{name}: The specified module could not be found."), _ => false, "libmpv-2.dll"));
+        Assert.Equal(AudioEngineProblem.NotFound, e.Failure.Kind);
+        Assert.Equal([Folder, AudioEngineFailure.SystemPath], e.Failure.Searched);
+        Assert.Equal($"{Folder} and the system’s library path", Coral.Desktop.ViewModels.AudioEngineDialog.Places(e.Failure.Searched));
+    }
+
+    [Fact]
+    public void AFileThatIsThereButDoesntLoadIsLoadFailedWithAPlainReason()
+    {
+        var e = Assert.Throws<AudioEngineException>(() => LibMpv.Find([In("libmpv-2.dll"), "libmpv-2.dll"],
+            name => throw new BadImageFormatException("An attempt was made to load a program with an incorrect format."),
+            path => path == In("libmpv-2.dll"), "libmpv-2.dll"));
+        Assert.Equal(AudioEngineProblem.LoadFailed, e.Failure.Kind);
+        Assert.Equal(In("libmpv-2.dll"), e.Failure.Path);
+        Assert.Equal(LoadFailureReason.WrongProcessor, e.Failure.Reason);
+    }
+
+    [Fact]
+    public void ALaterCandidateThatLoadsWins()
+    {
+        var handle = LibMpv.Find([In("libmpv-2.dll"), "libmpv-2.dll"],
+            name => name == "libmpv-2.dll" ? 42 : throw new DllNotFoundException("no"), _ => false, "libmpv-2.dll");
+        Assert.Equal(42, handle);
+    }
+
+    [Theory]
+    [InlineData("dlopen(/x/libmpv.2.dylib, 0x0001): tried: '/x/libmpv.2.dylib' (mach-o file, but is an incompatible architecture (have 'x86_64', need 'arm64'))", LoadFailureReason.WrongProcessor)]
+    [InlineData("libmpv.so.2: wrong ELF class: ELFCLASS32", LoadFailureReason.WrongProcessor)]
+    [InlineData("Unable to load DLL 'C:\\Coral\\libmpv-2.dll' or one of its dependencies: The specified module could not be found. (0x8007007E)", LoadFailureReason.MissingDependency)]
+    [InlineData("dlopen(/x/libmpv.2.dylib, 0x0001): Library not loaded: /opt/homebrew/opt/ffmpeg/lib/libavcodec.61.dylib", LoadFailureReason.MissingDependency)]
+    [InlineData("libavcodec.so.61: cannot open shared object file: No such file or directory", LoadFailureReason.MissingDependency)]
+    [InlineData("dlopen(/x/libmpv.2.dylib, 0x0001): code signature in '/x/libmpv.2.dylib' not valid for use in process", LoadFailureReason.Blocked)]
+    [InlineData("Unable to load DLL 'libmpv-2.dll': Access is denied. (0x80070005)", LoadFailureReason.Blocked)]
+    [InlineData("dlopen(/x/libmpv.2.dylib, 0x0001): Symbol not found: _av_frame_new", LoadFailureReason.OlderVersion)]
+    [InlineData("something else entirely", LoadFailureReason.Unknown)]
+    public void LoaderMessagesBecomePlainReasons(string message, LoadFailureReason reason) =>
+        Assert.Equal(reason, LibMpv.Classify(new DllNotFoundException(message)));
+
+    [Fact]
+    public void TheDialogSaysWhatWentWrongForEachKind()
+    {
+        var notFound = new Coral.Desktop.ViewModels.AudioEngineDialog(
+            new AudioEngineFailure(AudioEngineProblem.NotFound, "libmpv-2.dll", [@"C:\Program Files\Coral", AudioEngineFailure.SystemPath]), () => { });
+        Assert.Equal("Coral can’t find libmpv", notFound.Title);
+        Assert.Equal("Looked for libmpv-2.dll in", notFound.DetailHead);
+        Assert.Equal(@"C:\Program Files\Coral and the system’s library path", notFound.DetailBody);
+
+        var load = new Coral.Desktop.ViewModels.AudioEngineDialog(new AudioEngineFailure(AudioEngineProblem.LoadFailed, "libmpv-2.dll", [],
+            @"C:\Program Files\Coral\libmpv-2.dll", LoadFailureReason.WrongProcessor), () => { });
+        Assert.Equal("Coral can’t load libmpv", load.Title);
+        Assert.Equal(@"C:\Program Files\Coral\libmpv-2.dll", load.DetailHead);
+        Assert.Equal("It was built for a different processor.", load.DetailBody);
+
+        var start = new Coral.Desktop.ViewModels.AudioEngineDialog(
+            new AudioEngineFailure(AudioEngineProblem.StartFailed, "libmpv-2.dll", [], Detail: "unsupported parameter"), () => { });
+        Assert.Equal("Coral can’t start libmpv", start.Title);
+        Assert.Equal("libmpv said", start.DetailHead);
+        Assert.Equal("unsupported parameter", start.DetailBody);
+
+        // Nothing said anything: one line, no "libmpv said" (README, W11 gaps).
+        var silent = new Coral.Desktop.ViewModels.AudioEngineDialog(new AudioEngineFailure(AudioEngineProblem.StartFailed, "libmpv-2.dll", []), () => { });
+        Assert.False(silent.HasDetailHead);
+        Assert.Equal("It couldn’t create a player.", silent.DetailBody);
+
+        // An unrecognised loader error: the path alone.
+        var unknown = new Coral.Desktop.ViewModels.AudioEngineDialog(new AudioEngineFailure(AudioEngineProblem.LoadFailed, "libmpv-2.dll", [], "/x/libmpv.2.dylib"), () => { });
+        Assert.Equal("/x/libmpv.2.dylib", unknown.DetailHead);
+        Assert.False(unknown.HasDetailBody);
+    }
+
+    [Fact]
+    public void AnAudioEngineExceptionKeepsItsFailureThroughWrapping()
+    {
+        var failure = new AudioEngineFailure(AudioEngineProblem.StartFailed, "libmpv-2.dll", [], Detail: "x");
+        var wrapped = new TypeInitializationException("Coral", new AudioEngineException(failure, "x"));
+        Assert.Same(failure, App.FailureOf(wrapped));
+        Assert.Equal(AudioEngineProblem.StartFailed, App.FailureOf(new InvalidOperationException("?")).Kind);
     }
 }

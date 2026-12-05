@@ -560,6 +560,7 @@ The VM's QA run found a two-disc album listing tracks 1…14, 1…15 with nothin
 - **Text:** "Disc 1", "Disc 2". The API has no disc titles, so there are none.
 - **Style:** 13/18, 600, secondary colour (the cover-hue secondary on the album wash), left edge aligned with the track numbers (row padding 12; 16 at narrow widths). A 32 px tall heading (`h3`, so screen readers can jump between discs).
 - **Spacing:** 8 above the first disc's header, 24 above each later one; the rows follow directly.
+- **Untagged discs:** discNumber 0 or missing counts as disc 1, as the server's sort does (so a 0/1 album never shows "Disc 0").
 - **Numbers** restart per disc, from each track's own track number, as now. Play order is unchanged (disc, then track, the server's `sortIndex`).
 - **Narrow (<768):** the same header, inside the list, scrolling with it (not sticky).
 - Playlists never show disc headers.
@@ -574,4 +575,4 @@ The user, on the backend's automatic merge of spelling variants: "3. No, tell th
 - **Merge with…** (admin only): the last item of an artist's ··· / right-click menu, after Discography. It opens "Merge <artist> with…": a search field and up to 8 matching artists with release counts; Next opens the merge dialog for the two.
 - **After merging:** a toast "Merged into L-Side" with Undo (same as Unmerge). Links to a merged-away artist open the kept one.
 - **Merges are per server**, so every client shows the result after a refresh. The merged-away spellings stay searchable: "Dj Marky" finds DJ Marky.
-- Desktop: the same screens in its Settings and menus. iOS: asked of the iOS Design Agent.
+- Desktop: the same screens in its Settings and menus. iOS: no merge controls; merged artists show as one artist everywhere, and Undo/Unmerge happen on web/desktop. The kept artist's `releaseCount` counts the releases of all merged artists together, from the server.

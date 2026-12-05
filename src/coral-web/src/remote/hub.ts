@@ -7,7 +7,7 @@ import {
   autoplayAtom, contextAtom, currentAtom, durationAtom, indexAtom, interludeAtom, pausedAtom, positionAtom, queueAtom,
   repeatAtom, shuffleAtom, volumeAtom, type QueueItem,
 } from '../state/atoms'
-import { devicesAtom, meAtom, playingOnAtom, remoteAtom, setCommandSender, transferFailedAtom, transferringAtom, wentOfflineAtom } from '../state/remote'
+import { devicesAtom, meAtom, playingOnAtom, playerKnownAtom, remoteAtom, setCommandSender, transferFailedAtom, transferringAtom, wentOfflineAtom } from '../state/remote'
 import { contextDto, fromContextDto } from './context'
 import { dismissWentOffline, failureToast, problemToast, wentOfflineBanner } from './toasts'
 import type {
@@ -127,6 +127,7 @@ export function stopHub() {
   store.set(playingOnAtom, null)
   setWentOffline(null)
   store.set(devicesAtom, [])
+  store.set(playerKnownAtom, false)
 }
 
 async function connect() {
@@ -136,6 +137,7 @@ async function connect() {
     await c.start()
     await register()
   } catch (e) {
+    store.set(playerKnownAtom, true)
     log('can’t connect, retrying in 5 s', e)
     setTimeout(() => { if (conn === c && c.state === HubConnectionState.Disconnected) void connect() }, 5000)
   }
@@ -153,10 +155,11 @@ async function register() {
     state = null
     onState(snap.state)
     if (engine.isLocalPlayer()) { reportQueue(); reportState() }
-    else if (snap.state.activeDeviceId === me) void adoptOrphanedPlayback()
+    else if (snap.state.activeDeviceId === me) await adoptOrphanedPlayback()
   } catch (e) {
     log('register failed', e)
   }
+  store.set(playerKnownAtom, true)
 }
 
 /**

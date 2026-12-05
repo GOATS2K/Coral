@@ -20,6 +20,8 @@ export const wentOfflineAtom = atom<PlaybackDevice | null>(null)
 export const transferringAtom = atom<string | null>(null)
 /** Bumped when a transfer fails: an open Play on menu closes before the banner shows (README acaf816). */
 export const transferFailedAtom = atom(0)
+/** The hub has answered (or failed) once since sign-in: until then a missing track may still be on its way. */
+export const playerKnownAtom = atom(false)
 
 /** The hub registers how commands go out; the engine sends through it while remote. */
 let sender: ((c: PlaybackCommand) => void) | null = null

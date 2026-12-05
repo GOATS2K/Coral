@@ -20,6 +20,7 @@ public interface IArtworkService
     Task ProcessArtworksBulk(Dictionary<Album, string> albumsWithArtwork);
     Task<List<Artwork>> ProcessArtworksParallel(Dictionary<Guid, string> albumArtworkPaths);
     Task<string?> ExtractEmbeddedArtwork(ATL.Track track);
+    Task<string> CopyFolderArtwork(string imagePath);
     Task<string?> GetArtworkPath(Guid artworkId, ArtworkSize size);
     Task DeleteArtwork(Artwork artwork);
     Task<string[]> GetProminentColors(Guid artworkId);
@@ -61,7 +62,7 @@ public class ArtworkService : IArtworkService
         var guid = Guid.NewGuid();
         var outputFile = Path.Join(outputDir, $"{guid}.jpg");
 
-        var artwork = track.EmbeddedPictures.FirstOrDefault();
+        var artwork = Indexer.AlbumArtworkSource.Picture(track);
         if (artwork == null)
         {
             return null;
@@ -70,6 +71,24 @@ public class ArtworkService : IArtworkService
         _logger.LogDebug("Found embedded artwork in file {Track}", track.Path);
         var image = await Image.LoadAsync(new MemoryStream(artwork.PictureData));
         await image.SaveAsJpegAsync(outputFile);
+        return outputFile;
+    }
+
+    /// <summary>
+    /// A copy of a folder image in the data directory, so the album keeps its art (original size included) when the
+    /// music folder's image is moved or deleted.
+    /// </summary>
+    public async Task<string> CopyFolderArtwork(string imagePath)
+    {
+        var outputDir = ApplicationConfiguration.ExtractedArtwork;
+        Directory.CreateDirectory(outputDir);
+        var outputFile = Path.Join(outputDir, $"{Guid.NewGuid()}{Path.GetExtension(imagePath).ToLowerInvariant()}");
+        await using (var source = File.OpenRead(imagePath))
+        await using (var target = File.Create(outputFile))
+        {
+            await source.CopyToAsync(target);
+        }
+        _logger.LogDebug("Copied folder artwork {Image}", imagePath);
         return outputFile;
     }
 

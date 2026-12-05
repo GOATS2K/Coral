@@ -43,6 +43,13 @@ public class AlbumTypesTests(DatabaseFixture fixture) : TransactionTestBase(fixt
         });
     }
 
+    // Types follow the album's credits, as after a scan
+    private async Task<int> Refresh()
+    {
+        await AlbumCredits.Refresh(TestDatabase.Context);
+        return await AlbumTypes.Refresh(TestDatabase.Context);
+    }
+
     private async Task<AlbumType?> TypeOf(Album album) =>
         await TestDatabase.Context.Albums.AsNoTracking().Where(a => a.Id == album.Id).Select(a => a.Type).SingleAsync();
 
@@ -57,7 +64,7 @@ public class AlbumTypesTests(DatabaseFixture fixture) : TransactionTestBase(fixt
         }
         await TestDatabase.Context.SaveChangesAsync();
 
-        await AlbumTypes.Refresh(TestDatabase.Context);
+        await Refresh();
 
         Assert.Equal(AlbumType.Compilation, await TypeOf(friends));
     }
@@ -73,7 +80,7 @@ public class AlbumTypesTests(DatabaseFixture fixture) : TransactionTestBase(fixt
         }
         await TestDatabase.Context.SaveChangesAsync();
 
-        await AlbumTypes.Refresh(TestDatabase.Context);
+        await Refresh();
 
         Assert.Equal(AlbumType.Album, await TypeOf(album));
     }
@@ -91,11 +98,11 @@ public class AlbumTypesTests(DatabaseFixture fixture) : TransactionTestBase(fixt
         }
         await TestDatabase.Context.SaveChangesAsync();
 
-        var changed = await AlbumTypes.Refresh(TestDatabase.Context);
+        var changed = await Refresh();
 
         Assert.Equal(AlbumType.Compilation, await TypeOf(album));
         Assert.True(changed >= 1);
         // Nothing left to change the second time
-        Assert.Equal(0, await AlbumTypes.Refresh(TestDatabase.Context));
+        Assert.Equal(0, await Refresh());
     }
 }

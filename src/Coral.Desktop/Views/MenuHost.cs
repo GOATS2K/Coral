@@ -23,7 +23,10 @@ public static class MenuHost
     public static readonly Thickness ShadowRoom = new(24, 8, 24, 40);
 
     /// <param name="owner">The control that shows "menuOpen" while the menu is open (default: the anchor).</param>
-    public static ContextMenu Show(Control anchor, IReadOnlyList<MenuEntry> entries, bool atPointer, double width = 248, Control? owner = null)
+    /// <param name="underStart">Hang from the anchor's bottom-left (a row opened by the Menu key or Shift+F10) instead
+    /// of its bottom-right (a ··· button).</param>
+    public static ContextMenu Show(Control anchor, IReadOnlyList<MenuEntry> entries, bool atPointer, double width = 248, Control? owner = null,
+        bool underStart = false)
     {
         owner ??= anchor;
         // A row's ··· only shows on hover; opened any other way, the menu hangs from the row instead.
@@ -32,9 +35,9 @@ public static class MenuHost
         {
             // The panel sits inside a transparent margin (ShadowRoom) so the popup doesn't clip its shadow.
             Width = width + ShadowRoom.Left + ShadowRoom.Right,
-            Placement = atPointer ? PlacementMode.Pointer : PlacementMode.BottomEdgeAlignedRight,
+            Placement = atPointer ? PlacementMode.Pointer : underStart ? PlacementMode.BottomEdgeAlignedLeft : PlacementMode.BottomEdgeAlignedRight,
             PlacementTarget = anchor,
-            HorizontalOffset = atPointer ? -ShadowRoom.Left : ShadowRoom.Right,
+            HorizontalOffset = atPointer || underStart ? -ShadowRoom.Left : ShadowRoom.Right,
             VerticalOffset = atPointer ? -ShadowRoom.Top : 6 - ShadowRoom.Top,
             ItemsSource = entries.Select(Item).ToList(),
         };

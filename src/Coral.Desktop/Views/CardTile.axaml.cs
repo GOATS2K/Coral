@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
@@ -20,6 +21,7 @@ public partial class CardTile : UserControl
     private readonly Button _card;
     private readonly Border _circle;
     private Player? _player;
+    private bool _byKeyboard;
 
     public CardTile()
     {
@@ -30,10 +32,14 @@ public partial class CardTile : UserControl
         this.FindControl<Button>("PlayButton")!.Click += Play;
         // Web design ruling (2026-12-05): the art's focus ring shows for keyboard focus, and stays while a menu opened
         // from the keyboard is up; a menu opened with the pointer never shows it.
+        // How the menu was opened is the last input inside the card: a key (Enter on ···, the menu key, Shift+F10)
+        // or the pointer (click on ···, right-click). Focus arriving by Tab is neither, so it counts as the pointer.
+        _card.AddHandler(KeyDownEvent, (_, _) => _byKeyboard = true, RoutingStrategies.Tunnel, handledEventsToo: true);
+        _card.AddHandler(PointerPressedEvent, (_, _) => _byKeyboard = false, RoutingStrategies.Tunnel, handledEventsToo: true);
         _card.Classes.CollectionChanged += (_, _) =>
         {
             var open = _card.Classes.Contains("menuOpen");
-            if (open && _card.Classes.Contains(":focus-visible") && !_card.Classes.Contains("kbdRing")) _card.Classes.Add("kbdRing");
+            if (open && _byKeyboard && _card.Classes.Contains(":focus-visible") && !_card.Classes.Contains("kbdRing")) _card.Classes.Add("kbdRing");
             else if (!open && _card.Classes.Contains("kbdRing")) _card.Classes.Remove("kbdRing");
         };
     }

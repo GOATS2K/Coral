@@ -48,9 +48,9 @@ export function ArtistCell({ id, name, albums, favorited = false }: { id: string
 }
 
 /** List-view album row (iOS R32AlbumsList): 64px, 48px art, title, then "Artist · 2023" or "Album · 2019". */
-export function AlbumRow({ album, subtitle = 'artist' }: { album: SimpleAlbum; subtitle?: 'artist' | 'type' }) {
-  const sub = subtitle === 'type'
-    ? [albumType(album.type), album.releaseYear || null].filter(Boolean).join(' · ')
+export function AlbumRow({ album, subtitle = 'artist' }: { album: SimpleAlbum; subtitle?: 'artist' | 'type' | 'compilation' }) {
+  const sub = subtitle !== 'artist'
+    ? [subtitle === 'type' ? albumType(album.type) : 'Compilation', album.releaseYear || null].filter(Boolean).join(' · ')
     : <ArtistYear artist={artistLine(album.artists, album.type)} year={album.releaseYear} />
   return (
     <Link to={`/albums/${album.id}`} className="album-row">

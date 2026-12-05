@@ -19,9 +19,9 @@ export function ArtistYear({ artist, year }: { artist: string; year?: number | n
   )
 }
 
-export function AlbumCard({ album, subtitle = 'artist', subtitleText }: { album: SimpleAlbum; subtitle?: 'artist' | 'type'; subtitleText?: string }) {
-  const sub = subtitleText ?? (subtitle === 'type'
-    ? [albumType(album.type), album.releaseYear || null].filter(Boolean).join(' · ')
+export function AlbumCard({ album, subtitle = 'artist', subtitleText }: { album: SimpleAlbum; subtitle?: 'artist' | 'type' | 'compilation'; subtitleText?: string }) {
+  const sub = subtitleText ?? (subtitle !== 'artist'
+    ? [subtitle === 'type' ? albumType(album.type) : 'Compilation', album.releaseYear || null].filter(Boolean).join(' · ')
     : <ArtistYear artist={artistLine(album.artists, album.type)} year={album.releaseYear} />)
   return (
     <Link to={`/albums/${album.id}`} className="card" {...menuProps(() => albumMenu(album))}>

@@ -1,0 +1,75 @@
+diff --git a/src/clients/Coral.iOS/Coral/App/AppModel.swift b/src/clients/Coral.iOS/Coral/App/AppModel.swift
+index 38c338c..1b70c74 100644
+--- a/src/clients/Coral.iOS/Coral/App/AppModel.swift
++++ b/src/clients/Coral.iOS/Coral/App/AppModel.swift
+@@ -142,6 +142,10 @@ final class AppModel {
+     /// Any successful request (or the playback hub connecting) shows the server is there.
+     func reachable() {
+         guard !noNetwork else { return }
++        #if DEBUG
++        // Forced offline for UI tests stays offline, whatever answers.
++        if CommandLine.arguments.contains("-uitest-offline") { return }
++        #endif
+         probeFailures = 0
+         if offline { offline = false }
+     }
+diff --git a/src/clients/Coral.iOS/Coral/UI/HubView.swift b/src/clients/Coral.iOS/Coral/UI/HubView.swift
+index 8c4cbde..e9ed85b 100644
+--- a/src/clients/Coral.iOS/Coral/UI/HubView.swift
++++ b/src/clients/Coral.iOS/Coral/UI/HubView.swift
+@@ -230,7 +230,6 @@ struct HomePage: View {
+                     .padding(.bottom, 12)
+                     AlbumRail(albums: Array(albums.prefix(24)), margin: 16)
+                 }
+-                let sample = offline ? sample.filter { app.hasFiles(album: $0.id) } : sample
+                 if !sample.isEmpty {
+                     VStack(alignment: .leading, spacing: 0) {
+                         SectionTitle(title: "Not played yet", hig: true)
+@@ -254,7 +253,7 @@ struct HomePage: View {
+                 }
+             }
+         }
+-        .task(id: app.albums.count) { pickSample() }
++        .task(id: "\(app.albums.count) \(app.offline)") { pickSample() }
+         .task(id: app.history.lastAlbum) { await loadDiscover() }
+     }
+ 
+@@ -293,9 +292,11 @@ struct HomePage: View {
+     }
+ 
+     /// A fresh handful of albums you haven't played, beyond the ones already in Recently added.
++    /// final49: offline, picked from the downloaded albums.
+     private func pickSample() {
+-        let recent = Set(app.albums.prefix(24).map(\.id))
+-        sample = Array(app.albums.filter { !recent.contains($0.id) && app.history.albums[$0.id] == nil && $0.artworks != nil }.shuffled().prefix(20))
++        let pool = app.offline ? app.albums.filter { app.hasFiles(album: $0.id) } : app.albums
++        let recent = Set(pool.prefix(24).map(\.id))
++        sample = Array(pool.filter { !recent.contains($0.id) && app.history.albums[$0.id] == nil && $0.artworks != nil }.shuffled().prefix(20))
+     }
+ 
+     private func loadDiscover() async {
+diff --git a/src/clients/Coral.iOS/CoralUITests/CoralUITests.swift b/src/clients/Coral.iOS/CoralUITests/CoralUITests.swift
+index 8f67bca..a00bd6b 100644
+--- a/src/clients/Coral.iOS/CoralUITests/CoralUITests.swift
++++ b/src/clients/Coral.iOS/CoralUITests/CoralUITests.swift
+@@ -389,7 +389,8 @@ final class CoralUITests: XCTestCase {
+     /// turning the filter off offline is remembered offline without touching the online setting.
+     func testOfflineDownloadedOnlyByDefault() throws {
+         try downloadAlbums(["Summer Sampler", "Glass Hours"])
+-        let greyed = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Not downloaded'"))
++        // "New playlist" (on the Playlists page next door) is greyed offline by design: count music only.
++        let greyed = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Not downloaded' AND label != 'New playlist'"))
+         let sort = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sort:'")).firstMatch
+         func albumsTab() {
+             tapButton("Albums", timeout: 20)
+@@ -408,7 +409,9 @@ final class CoralUITests: XCTestCase {
+         XCTAssertEqual(greyed.count, 0, "Home offline shows albums that aren't downloaded")
+         shot("final49-home")
+         albumsTab()
+-        XCTAssertEqual(greyed.count, 0, "offline Albums isn't downloaded-only by default")
++        XCTAssertTrue(app.buttons["Offline"].firstMatch.exists, "the app went back online")
++        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Long Night'")).firstMatch.exists, "offline Albums lists an album that isn't downloaded")
++        XCTAssertEqual(greyed.count, 0, "offline Albums isn't downloaded-only by default: \(greyed.allElementsBoundByIndex.map(\.label))")
+         shot("final49-albums")
+         toggleDownloadedOnly()
+         XCTAssertTrue(greyed.firstMatch.waitForExistence(timeout: 5), "turning Downloaded only off offline doesn't show everything greyed")

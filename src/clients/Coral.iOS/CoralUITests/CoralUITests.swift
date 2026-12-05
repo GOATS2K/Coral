@@ -389,7 +389,8 @@ final class CoralUITests: XCTestCase {
     /// turning the filter off offline is remembered offline without touching the online setting.
     func testOfflineDownloadedOnlyByDefault() throws {
         try downloadAlbums(["Summer Sampler", "Glass Hours"])
-        let greyed = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Not downloaded'"))
+        // "New playlist" (on the Playlists page next door) is greyed offline by design: count music only.
+        let greyed = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Not downloaded' AND label != 'New playlist'"))
         let sort = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sort:'")).firstMatch
         func albumsTab() {
             tapButton("Albums", timeout: 20)
@@ -408,7 +409,9 @@ final class CoralUITests: XCTestCase {
         XCTAssertEqual(greyed.count, 0, "Home offline shows albums that aren't downloaded")
         shot("final49-home")
         albumsTab()
-        XCTAssertEqual(greyed.count, 0, "offline Albums isn't downloaded-only by default")
+        XCTAssertTrue(app.buttons["Offline"].firstMatch.exists, "the app went back online")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Long Night'")).firstMatch.exists, "offline Albums lists an album that isn't downloaded")
+        XCTAssertEqual(greyed.count, 0, "offline Albums isn't downloaded-only by default: \(greyed.allElementsBoundByIndex.map(\.label))")
         shot("final49-albums")
         toggleDownloadedOnly()
         XCTAssertTrue(greyed.firstMatch.waitForExistence(timeout: 5), "turning Downloaded only off offline doesn't show everything greyed")

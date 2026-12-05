@@ -43,7 +43,7 @@ public class AtlCodecTests : IDisposable
         return DeliveryResolver.NormalizeCodec(result.StandardOutput.Trim());
     }
 
-    [Theory]
+    [SkippableTheory]
     [InlineData("a.flac", "flac", new[] { "-c:a", "flac" })]
     [InlineData("a.mp3", "mp3", new[] { "-c:a", "libmp3lame", "-b:a", "192k" })]
     [InlineData("c.mp3", "mp3", new[] { "-c:a", "libmp3lame", "-b:a", "64k", "-ar", "22050" })]
@@ -55,17 +55,19 @@ public class AtlCodecTests : IDisposable
     [InlineData("a.ogg", "vorbis", new[] { "-c:a", "vorbis", "-strict", "-2", "-ac", "2" })]
     public async Task From_UnambiguousFormat_MatchesFfprobe(string fileName, string expected, string[] args)
     {
+        Ffmpeg.SkipUnlessInstalled();
         var path = await Make(fileName, args);
 
         Assert.Equal(expected, await Ffprobe(path));
         Assert.Equal(expected, AtlCodec.From(new ATL.Track(path)));
     }
 
-    [Theory]
+    [SkippableTheory]
     [InlineData("b.wav", new[] { "-c:a", "pcm_s24le" })]
     [InlineData("a.mp2", new[] { "-c:a", "mp2", "-b:a", "192k" })]
     public async Task From_OtherFormats_IsUnknownOrMatchesFfprobe(string fileName, string[] args)
     {
+        Ffmpeg.SkipUnlessInstalled();
         var path = await Make(fileName, args);
 
         var atl = AtlCodec.From(new ATL.Track(path));

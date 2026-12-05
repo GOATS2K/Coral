@@ -519,3 +519,19 @@ From the user's review: "Move the album title / artist / metadata to the top of 
 - **Track list:** full width, unchanged. There's no width cap.
 - **Separator:** between Sonically similar and More by <artist>, a 1 px rule in the divider colour (dark rgba(255,255,255,.08), light rgba(17,24,33,.10)) across the content width, 32 px above the next heading. It's decorative (aria-hidden).
 - Playlist pages use the same header layout. The artist page header is unchanged.
+
+## Sign in and Sign out share one button (2026-12-05, web and desktop; the user, via the Overseer: "One thing I noticed was that the sign in / out buttons were inconsistent. Both should use the design of the sign out button in settings.")
+
+- **The button:** a full-width card, 52 px tall, radius 12, in the settings-group fill (dark rgba(255,255,255,.05) with no border; light rgba(255,255,255,.55) with an inset 1 px rgba(17,24,33,.10) hairline). The label is centred, 15/600, in Coral's text colour (dark #FF8A7F, light #7C403C), the same colour Sign out already uses. Neither is styled as destructive: signing out loses nothing.
+- **Pressed and hover:** the fill gets the row hover overlay. **Disabled** (Sign in before both fields are filled): the label at .4 opacity; the card stays. **Busy:** the label is replaced by a small spinner in the same colour; the button keeps its size. **Keyboard focus:** a 2 px focus ring, offset 2, radius 14.
+- **Where:**
+  - Sign in: the web sign-in page at every width (it replaces the 50 px coral pill), its error state, desktop's sign-in and server setup, and the sign-in page shown after a session expires.
+  - Sign out: Settings (web and desktop), unchanged apart from following these rules.
+- **Not changed:**
+  - Onboarding's "Continue" buttons (account and music steps). They're step buttons, not sign-in.
+  - Dialog buttons, such as "Sign out" for another device in Sessions. Those stay dialog button pairs.
+- Enter in the password field still submits.
+
+### Desktop rulings (2026-12-05)
+- **Toasts** use radius 12 (they're surfaces like menus and panels, not pills), at their 48 px height.
+- **Card keyboard focus** (W15): a 2 px focus ring around the artwork only, offset 2, radius 10 (the art's 8 plus the offset). It's the same whether the card is focused or its menu was opened from the keyboard. Never the generic square border around art and text, and never shown for the pointer.

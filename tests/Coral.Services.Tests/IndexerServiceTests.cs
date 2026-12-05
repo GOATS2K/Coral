@@ -1541,7 +1541,10 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         // The stale second copy: same path, never read again
         var copyFile = new AudioFile
         {
-            Id = Guid.NewGuid(), FilePath = file, LibraryId = kept.AudioFile.LibraryId, UpdatedAt = DateTime.MinValue,
+            // An older read of the file. Not DateTime.MinValue: EF takes that for "unset" and SQLite's default
+            // (CURRENT_TIMESTAMP, whole seconds) can then make the stale copy the newer one
+            Id = Guid.NewGuid(), FilePath = file, LibraryId = kept.AudioFile.LibraryId,
+            UpdatedAt = kept.AudioFile.UpdatedAt.AddDays(-1),
             FileSizeInBytes = kept.AudioFile.FileSizeInBytes, AudioMetadataId = kept.AudioFile.AudioMetadataId,
         };
         context.AudioFiles.Add(copyFile);

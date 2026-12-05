@@ -33,7 +33,7 @@ public class PlayerTests
     {
         _player.Play(_tracks, _ => null);
 
-        Assert.Equal("127.0.0.1", _engine.Playlist[0].Host);
+        Assert.Equal("203.0.113.5", _engine.Playlist[0].Host);
         Assert.Equal(5036, _engine.Playlist[0].Port);
     }
 

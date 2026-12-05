@@ -80,7 +80,8 @@ internal static class Make
     public static ICoralApi Api()
     {
         var api = Substitute.For<ICoralApi>();
-        api.Base.Returns(new Uri("http://127.0.0.1:5036/"));
+        // A server on another computer (TEST-NET-3), so downloads are offered (W7).
+        api.Base.Returns(new Uri("http://203.0.113.5:5036/"));
         api.Stream(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(ci => Task.FromResult(new StreamDto
             {

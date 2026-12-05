@@ -26,6 +26,9 @@ public sealed partial class NowPlayingViewModel : ObservableObject
             case nameof(Player.Paused):
                 OnPropertyChanged(nameof(IsPlaying));
                 break;
+            case nameof(Player.Context):
+                OnPropertyChanged(nameof(PlayingFromTip));
+                break;
             case nameof(Player.Position):
             case nameof(Player.Duration):
                 if (!IsSeeking) OnPropertyChanged(nameof(Progress));
@@ -72,6 +75,30 @@ public sealed partial class NowPlayingViewModel : ObservableObject
     public Guid? Entry => Player.Current?.Id;
     public string Title => Track?.Title ?? "";
     public string Artist => Track?.ArtistLine() ?? "";
+
+    // MARK: W12 player bar links
+
+    /// <summary>"Playing from Late night rollers"; null (no tooltip) when the title falls back to the album.</summary>
+    public string? PlayingFromTip => Track is not null && _shell.PlayingFromPlace() is { } p ? $"Playing from {p.Name}" : null;
+    public string MoreLabel => $"More options for {Title}";
+    public string CoverLabel => Track is { } t ? $"Go to album {t.Album.Name}" : "";
+
+    /// <summary>The artist line's names (the main artists, as <see cref="Artist"/>), each its own link.</summary>
+    public IReadOnlyList<ArtistLink> ArtistLinks { get; private set; } = [];
+
+    [RelayCommand] private void OpenAlbum() { if (Track is { } t) _shell.OpenAlbum(t.Album.Id); }
+    [RelayCommand] private void OpenPlayingFrom() => _shell.OpenPlayingFrom();
+
+    /// <summary>The playlists loaded or changed: a playlist context may now have (or have lost) its name.</summary>
+    public void RefreshPlayingFrom() => OnPropertyChanged(nameof(PlayingFromTip));
+
+    private IReadOnlyList<ArtistLink> Links()
+    {
+        if (Track is not { } t) return [];
+        var main = t.Artists.Where(a => a.Role == ArtistRole.Main).ToList();
+        var list = main.Count > 0 ? main : t.Artists.ToList();
+        return list.Select((a, i) => new ArtistLink(a.Name, i == 0 ? "" : i == list.Count - 1 ? " & " : ", ", () => _shell.OpenArtist(a.Id, a.Name))).ToList();
+    }
     public Uri? Cover => Track is { } t ? _shell.AlbumArt(t.Album.Id, "Medium") : null;
     public Uri? LargeCover => Track is { } t ? _shell.AlbumArt(t.Album.Id, "Original") : null;
     public bool IsPlaying => !Player.Paused;
@@ -163,6 +190,11 @@ public sealed partial class NowPlayingViewModel : ObservableObject
         OnPropertyChanged(nameof(Track));
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(Artist));
+        ArtistLinks = Links();
+        OnPropertyChanged(nameof(ArtistLinks));
+        OnPropertyChanged(nameof(PlayingFromTip));
+        OnPropertyChanged(nameof(MoreLabel));
+        OnPropertyChanged(nameof(CoverLabel));
         OnPropertyChanged(nameof(Cover));
         OnPropertyChanged(nameof(LargeCover));
         OnPropertyChanged(nameof(IsPlaying));
@@ -206,4 +238,15 @@ public sealed partial class NowPlayingViewModel : ObservableObject
         OnPropertyChanged(nameof(NoMoreLikeThis));
         OnPropertyChanged(nameof(CanShowMore));
     }
+}
+
+/// <summary>W12: one artist name on the player bar's artist line, after its separator (", " or " & ").</summary>
+public sealed partial class ArtistLink(string name, string before, Action open)
+{
+    public string Name { get; } = name;
+    public string Before { get; } = before;
+    public bool HasBefore => Before.Length > 0;
+
+    [RelayCommand]
+    private void Open() => open();
 }

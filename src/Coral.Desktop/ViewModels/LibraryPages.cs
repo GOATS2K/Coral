@@ -220,7 +220,7 @@ public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : Page
         {
             var index = i;
             var t = _tracks[i];
-            Tracks.Add(new TrackRowViewModel(t, i, t.ArtistLine(), Shell.AlbumArt(t.Album.Id), () => Shell.Play(_tracks, index, null)));
+            Tracks.Add(new TrackRowViewModel(t, i, t.ArtistLine(), Shell.AlbumArt(t.Album.Id), () => Shell.Play(_tracks, index, new PlaybackContext(PlaybackContextKind.Favourites, Guid.Empty))));
         }
         _albums = albums.Result.Select(a => Shell.AlbumCard(a)).ToList();
         var counts = ArtistsPageViewModel.AlbumCounts(all.Result);
@@ -246,11 +246,11 @@ public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : Page
     {
         if (_tracks.Count == 0) return;
         Shell.Player.Shuffle = false;
-        Shell.Play(_tracks, 0, null);
+        Shell.Play(_tracks, 0, new PlaybackContext(PlaybackContextKind.Favourites, Guid.Empty));
     }
 
     [RelayCommand]
-    private void ShufflePlay() => Shell.Player.ShufflePlay(_tracks.Select(t => new QueueItem(t, null)).ToList());
+    private void ShufflePlay() => Shell.Player.ShufflePlay(_tracks.Select(t => new QueueItem(t, null)).ToList(), new PlaybackContext(PlaybackContextKind.Favourites, Guid.Empty));
 
     public override void PlayerChanged()
     {
@@ -349,7 +349,7 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         {
             var index = i;
             var t = sorted[i];
-            Tracks.Add(new TrackRowViewModel(_shown[i], i, t.ArtistLine(), Shell.AlbumArt(t.Album.Id), () => Shell.Play(_shown, index, null)));
+            Tracks.Add(new TrackRowViewModel(_shown[i], i, t.ArtistLine(), Shell.AlbumArt(t.Album.Id), () => Shell.Play(_shown, index, new PlaybackContext(PlaybackContextKind.Tracks, Guid.Empty))));
         }
         PlayerChanged();
     }
@@ -359,11 +359,11 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
     {
         if (_shown.Count == 0) return;
         Shell.Player.Shuffle = false;
-        Shell.Play(_shown, 0, null);
+        Shell.Play(_shown, 0, new PlaybackContext(PlaybackContextKind.Tracks, Guid.Empty));
     }
 
     [RelayCommand]
-    private void ShufflePlay() => Shell.Player.ShufflePlay(_shown.Select(t => new QueueItem(t, null)).ToList());
+    private void ShufflePlay() => Shell.Player.ShufflePlay(_shown.Select(t => new QueueItem(t, null)).ToList(), new PlaybackContext(PlaybackContextKind.Tracks, Guid.Empty));
 
     public override void PlayerChanged()
     {

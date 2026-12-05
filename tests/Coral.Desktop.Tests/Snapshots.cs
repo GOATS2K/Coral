@@ -81,6 +81,8 @@ public class Snapshots
         var (shell, player, _) = NewShell(engine);
         _ = player.Run();
         var window = Window(shell);
+        // The boards draw a server on another computer (W7: Download shows only then).
+        Coral.Desktop.Services.LocalServer.AssumeRemote = true;
         shell.SignIn.Server = Server;
         shell.SignIn.Username = Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_USER") ?? "";
         shell.SignIn.Password = Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_PASSWORD") ?? "";

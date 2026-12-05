@@ -1,7 +1,8 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="using:Coral.Desktop.Views.Controls"
-        xmlns:t="using:Coral.Desktop.Theme">
+        xmlns:t="using:Coral.Desktop.Theme"
+        xmlns:v="using:Coral.Desktop.Views">
 
   <Style Selector="Window">
     <Setter Property="FontFamily" Value="{StaticResource Inter}" />
@@ -206,6 +207,32 @@
   <Style Selector="TextBlock.link:pointerover">
     <Setter Property="TextDecorations" Value="Underline" />
   </Style>
+  <!-- W12 player bar links: text that underlines on hover, with room for the 2px focus ring outside the text. -->
+  <Style Selector="Button.textLink">
+    <Setter Property="Margin" Value="-2" />
+    <Setter Property="CornerRadius" Value="4" />
+  </Style>
+  <Style Selector="Button.textLink /template/ Border#PART_Border">
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.textLink:pressed">
+    <Setter Property="RenderTransform" Value="none" />
+  </Style>
+  <Style Selector="Button.textLink:pointerover TextBlock">
+    <Setter Property="TextDecorations" Value="Underline" />
+  </Style>
+  <!-- The artwork darkens slightly on hover. -->
+  <Style Selector="Button.coverLink Border.coverShade">
+    <Setter Property="Background" Value="Black" />
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+  <Style Selector="Button.coverLink:pointerover Border.coverShade">
+    <Setter Property="Opacity" Value="0.15" />
+  </Style>
+  <Style Selector="Button.coverLink:pressed">
+    <Setter Property="RenderTransform" Value="none" />
+  </Style>
 
   <!-- Borderless text boxes (sidebar search, sign-in fields). -->
   <Style Selector="TextBox.bare">
@@ -335,6 +362,17 @@
   </Style>
   <Style Selector="ContextMenu.coral MenuItem:disabled">
     <Setter Property="Opacity" Value="0.4" />
+  </Style>
+  <Style Selector="ContextMenu.coral TextBlock.menuDetail">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+  </Style>
+  <Style Selector="v|MenuHeader">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <TextBlock Margin="10,6,10,2" FontSize="13" LineHeight="18" Foreground="{DynamicResource Secondary}" Text="{TemplateBinding Tag}" />
+      </ControlTemplate>
+    </Setter>
   </Style>
   <Style Selector="ContextMenu.coral Separator">
     <Setter Property="Template">

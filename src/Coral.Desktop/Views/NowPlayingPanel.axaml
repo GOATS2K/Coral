@@ -8,7 +8,7 @@
   <!-- 360px sleeve layout: full-bleed art with close and ··· circles, a glass panel attached below. -->
   <Panel Background="{DynamicResource Ground}">
     <Border Background="{DynamicResource Now.Wash}" />
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <ScrollViewer Name="Scroller" HorizontalScrollBarVisibility="Disabled">
       <StackPanel>
         <Panel Height="360">
           <c:Cover Source="{Binding LargeCover}" Radius="0" DecodeWidth="720" Placeholder="{DynamicResource Tile}" Crossfade="0:0:0.24" />
@@ -61,7 +61,7 @@
           </ItemsControl>
 
           <!-- More like this, with the ∞ autoplay toggle. -->
-          <DockPanel Margin="0,24,0,8" IsVisible="{Binding HasTrack}">
+          <DockPanel Name="MoreLikeThisHead" Margin="0,24,0,8" IsVisible="{Binding HasTrack}">
             <Button DockPanel.Dock="Right" Classes="plain" Width="32" Height="32" CornerRadius="16" HorizontalContentAlignment="Center"
                     Command="{Binding ToggleAutoplayCommand}" ToolTip.Tip="Autoplay"
                     Background="{DynamicResource Pill}" Classes.autoOn="{Binding Autoplay}">

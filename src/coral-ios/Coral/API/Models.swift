@@ -10,6 +10,9 @@ typealias ArtistRef = Components.Schemas.SimpleArtistDto
 typealias ArtistListItem = Components.Schemas.ArtistListItemDto
 /// A track's artist, with its role on the track (main, guest, remixer).
 typealias TrackArtist = Components.Schemas.ArtistWithRoleDto
+
+/// final45: "Various Artists" isn't an artist: never a link or a Go to target.
+let variousArtists = "Various Artists"
 typealias ArtistRole = Components.Schemas.ArtistRole
 typealias Album = Components.Schemas.SimpleAlbumDto
 typealias AlbumType = Components.Schemas.AlbumType

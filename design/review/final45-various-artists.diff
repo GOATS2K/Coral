@@ -1,0 +1,103 @@
+diff --git a/src/coral-ios/Coral/API/Models.swift b/src/coral-ios/Coral/API/Models.swift
+index 636fda4..634d415 100644
+--- a/src/coral-ios/Coral/API/Models.swift
++++ b/src/coral-ios/Coral/API/Models.swift
+@@ -10,6 +10,9 @@ typealias ArtistRef = Components.Schemas.SimpleArtistDto
+ typealias ArtistListItem = Components.Schemas.ArtistListItemDto
+ /// A track's artist, with its role on the track (main, guest, remixer).
+ typealias TrackArtist = Components.Schemas.ArtistWithRoleDto
++
++/// final45: "Various Artists" isn't an artist: never a link or a Go to target.
++let variousArtists = "Various Artists"
+ typealias ArtistRole = Components.Schemas.ArtistRole
+ typealias Album = Components.Schemas.SimpleAlbumDto
+ typealias AlbumType = Components.Schemas.AlbumType
+diff --git a/src/coral-ios/Coral/UI/LibraryPages.swift b/src/coral-ios/Coral/UI/LibraryPages.swift
+index 19b4bd2..8247bde 100644
+--- a/src/coral-ios/Coral/UI/LibraryPages.swift
++++ b/src/coral-ios/Coral/UI/LibraryPages.swift
+@@ -107,6 +107,9 @@ struct AlbumView: View {
+                                 Text(album.artistLine).font(.callout).foregroundStyle(accent.secondary).multilineTextAlignment(.leading)
+                             }
+                             .buttonStyle(.plain)
++                        } else if album.type == .compilation {
++                            // final45: "Various Artists" is plain text, not a link (VA isn't an artist).
++                            Text(album.artistLine).font(.callout).foregroundStyle(accent.secondary).multilineTextAlignment(.leading)
+                         }
+                         // R73: the genre most tracks share goes first, and truncates before the rest of the line.
+                         HStack(spacing: 0) {
+@@ -222,7 +225,8 @@ struct AlbumView: View {
+         }
+     }
+ 
+-    private func mainArtist(_ a: Album) -> ArtistRef? { a.artists.first }
++    /// The album artist the header and Go to link to; none on a compilation (final45: "Various Artists" isn't an artist).
++    private func mainArtist(_ a: Album) -> ArtistRef? { a.type == .compilation ? nil : a.artists.first }
+ 
+     /// R21: ask for the quality (R21DownloadQuality) unless New downloads is set to one.
+     private func download(_ album: Album) {
+@@ -873,7 +877,8 @@ struct TrackMenuItems: View {
+                 Label { Text("Go to Album") } icon: { Image("menu-albums") }
+             }
+         }
+-        let artists = track.artists.filter(\.isMain).isEmpty ? track.artists : track.artists.filter(\.isMain)
++        let credited = track.artists.filter { $0.name != variousArtists } // final45
++        let artists = credited.filter(\.isMain).isEmpty ? credited : credited.filter(\.isMain)
+         if artists.count == 1, let a = artists.first {
+             Button { go(a.id, a.name) } label: { Label("Go to Artist", systemImage: "person") }
+         } else if artists.count > 1 {
+diff --git a/src/coral-ios/Coral/UI/NowPlayingView.swift b/src/coral-ios/Coral/UI/NowPlayingView.swift
+index 9525643..514f9eb 100644
+--- a/src/coral-ios/Coral/UI/NowPlayingView.swift
++++ b/src/coral-ios/Coral/UI/NowPlayingView.swift
+@@ -730,9 +730,13 @@ private struct MoreOptionsMenu: View {
+                             close(); onEqualizer()
+                         }
+                         groupGap
++                        // final45: never Various Artists; no Artists group when nobody else is credited.
++                        let credited = Self.ordered(t.artists).filter { $0.name != variousArtists }
++                        if !credited.isEmpty {
+                         Text("Artists").font(.footnote).foregroundStyle(accent.secondary)
+                             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 2)
+-                        ForEach(Self.ordered(t.artists)) { a in
++                        }
++                        ForEach(credited) { a in
+                             row("person", a.name, detail: a.role.rawValue) {
+                                 close(); app.nowPlayingOpen = false; app.path.append(Route.artist(a.id, a.name))
+                             }
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index 7d66e05..28d478a 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -334,6 +334,31 @@ final class CoralUITests: XCTestCase {
+         shot("final44r-guest")
+     }
+ 
++    /// final45: on a compilation, "Various Artists" is plain text and the album menu has no Go to for it.
++    func testVariousArtistsNotALink() throws {
++        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
++        app.terminate()
++        app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
++        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
++        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
++        app.launch()
++        tapButton("Search", timeout: 20)
++        let field = app.textFields["Artists, albums, tracks"]
++        XCTAssertTrue(field.waitForExistence(timeout: 5))
++        field.tap(); field.typeText("Summer Sampler")
++        let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "Summer Sampler", "Top result: Summer Sampler")).firstMatch
++        XCTAssertTrue(hit.waitForExistence(timeout: 10), "no search result for the compilation")
++        hit.tap()
++        let line = app.staticTexts["Various Artists"].firstMatch
++        XCTAssertTrue(line.waitForExistence(timeout: 10), "the compilation's artist line is missing")
++        XCTAssertFalse(app.buttons["Various Artists"].exists, "Various Artists is a button")
++        shot("final45-album")
++        app.buttons["More options"].firstMatch.tap()
++        XCTAssertTrue(app.buttons["Add to playlist"].firstMatch.waitForExistence(timeout: 5) || app.buttons.matching(NSPredicate(format: "label CONTAINS 'ownload'")).firstMatch.waitForExistence(timeout: 5), "the album menu didn't open")
++        XCTAssertFalse(app.buttons["Go to Various Artists"].exists, "the album menu goes to Various Artists")
++        shot("final45-menu")
++    }
++
+     /// final43: shots of the dark glass surfaces outside the Wash (segment, Playlists, Settings' Done, Downloads, Queue).
+     func testGuardianGlass() throws {
+         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {

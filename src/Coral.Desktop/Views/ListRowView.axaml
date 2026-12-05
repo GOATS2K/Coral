@@ -9,7 +9,7 @@
   <!-- A 64px list row (iOS R32AlbumsList): 48px art r6, title 15, subtitle 13, hairline under the text. -->
   <Button Classes="plain lr" Command="{Binding OpenCommand}" c:Offline.Target="{Binding Target}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
     <DockPanel>
-      <c:Cover DockPanel.Dock="Left" Width="48" Height="48" Radius="6" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" Margin="0,0,14,0" />
+      <c:Cover DockPanel.Dock="Left" Width="48" Height="48" Radius="6" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Margin="0,0,14,0" />
       <Border BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1" Height="64" Margin="0,0,-12,0">
         <StackPanel VerticalAlignment="Center">
           <TextBlock Classes="t15" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />

@@ -80,6 +80,7 @@ public class Snapshots
         using var engine = new MpvEngine();
         var (shell, player, _) = NewShell(engine);
         _ = player.Run();
+        Coral.Desktop.Views.Chrome.ForceWindows = Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_WINDOWS") == "1"; // before the window is made
         var window = Window(shell);
         // The boards draw a server on another computer (W7: Download shows only then).
         Coral.Desktop.Services.LocalServer.AssumeRemote = true;
@@ -126,6 +127,23 @@ public class Snapshots
             if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w12")
             {
                 await SnapPlayerBar(window, shell, t);
+                continue;
+            }
+
+            // CORAL_SNAPSHOT_ONLY=inset: Up next open beside the caption buttons (CORAL_SNAPSHOT_WINDOWS=1 for Windows chrome).
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "inset")
+            {
+                shell.ToggleNowPlayingCommand.Execute(null);
+                await Pump(TimeSpan.FromSeconds(1.5));
+                Snap(window, $"{t}-98-up-next-inset{(Coral.Desktop.Views.Chrome.Windows ? "-windows" : "")}");
+                shell.ToggleNowPlayingCommand.Execute(null);
+                continue;
+            }
+            // CORAL_SNAPSHOT_ONLY=w14: the artist page (card row gaps) and Discography, All then one type.
+            // CORAL_SNAPSHOT_ARTIST picks an artist with several kinds of release.
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w14")
+            {
+                await SnapDiscography(window, shell, album.Album!.Artists[0], t);
                 continue;
             }
 
@@ -226,6 +244,24 @@ public class Snapshots
         shell.OpenDiscography(artist.Id, artist.Name);
         await Settle(shell);
         Snap(window, $"{t}-18-discography");
+    }
+
+    /// <summary>W14: the artist page, then Discography with All and with its second type picked.</summary>
+    private async Task SnapDiscography(MainWindow window, ShellViewModel shell, SimpleArtistDto fallback, string t)
+    {
+        var id = Guid.TryParse(Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ARTIST"), out var g) ? g : fallback.Id;
+        shell.OpenArtist(id, fallback.Name);
+        await Settle(shell);
+        Snap(window, $"{t}-04-artist");
+        var name = Assert.IsType<ArtistPageViewModel>(shell.CurrentPage).Name;
+        shell.OpenDiscography(id, name);
+        await Settle(shell);
+        Snap(window, $"{t}-18-discography");
+        var page = Assert.IsType<DiscographyPageViewModel>(shell.CurrentPage);
+        if (page.Filters.Count < 3) return;
+        page.Filters[2].PickCommand.Execute(null);
+        await Pump(TimeSpan.FromSeconds(1.5));
+        Snap(window, $"{t}-18b-discography-{page.Filters[2].Title.ToLowerInvariant().Replace(' ', '-')}");
     }
 
     /// <summary>W4 menus, the toast and the artist chooser; W5 playlist dialogs (never confirmed).</summary>

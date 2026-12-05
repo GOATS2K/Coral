@@ -10,7 +10,9 @@
   <Panel Background="{DynamicResource Ground}">
     <c:Wash Brush="{DynamicResource Now.Wash}" />
     <ScrollViewer Name="Scroller" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Margin="12,16,12,24">
+      <!-- README ea6becb / afd496c: the header row centres on the page's back/forward row: top 12 (macOS), 40 on Windows,
+           below the caption buttons (set in code). -->
+      <StackPanel Name="Column" Margin="12,12,12,24">
         <DockPanel Height="40" Margin="12,0,4,4">
           <Button Name="CloseButton" DockPanel.Dock="Right" Classes="plain ib" Background="{DynamicResource Pill}" Margin="8,0,0,0"
                   ToolTip.Tip="Close Up next" AutomationProperties.Name="Close Up next">
@@ -28,7 +30,7 @@
             <DataTemplate DataType="vm:TrackRowViewModel">
               <Button Classes="plain tr" Command="{Binding PlayCommand}" Padding="12,0">
                 <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="16">
-                  <c:Cover Width="40" Height="40" Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" />
+                  <c:Cover Width="40" Height="40" Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" />
                   <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Classes="t15" Text="{Binding Title}" />
                     <TextBlock Classes="t13" Text="{Binding Subtitle}" Foreground="{DynamicResource Now.Secondary}" />
@@ -57,7 +59,7 @@
               <DataTemplate DataType="vm:TrackRowViewModel">
                 <Button Classes="plain tr" Command="{Binding PlayCommand}" Padding="12,0">
                   <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="16">
-                    <c:Cover Width="40" Height="40" Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" />
+                    <c:Cover Width="40" Height="40" Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                       <TextBlock Classes="t15" Classes.playing="{Binding IsPlaying}" Text="{Binding Title}">
                         <TextBlock.Styles>

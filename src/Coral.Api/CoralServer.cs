@@ -73,7 +73,17 @@ public static class CoralServer
             opt.AddMaps(typeof(TrackProfile));
         });
 
-        builder.Services.AddControllers();
+        builder.Services.AddControllers().ConfigureApiBehaviorOptions(api =>
+        {
+            // Malformed ids and invalid bodies answer with an ApiError like every other error, not ProblemDetails
+            api.InvalidModelStateResponseFactory = context => new Microsoft.AspNetCore.Mvc.BadRequestObjectResult(new Coral.Dto.ApiError(
+                string.Join(" ", context.ModelState
+                    .Where(entry => entry.Value?.Errors.Count > 0)
+                    .Select(entry => $"{(entry.Key.Length > 0 ? entry.Key : "body")}: " +
+                                     string.Join(" ", entry.Value!.Errors.Select(e =>
+                                         e.ErrorMessage.Length > 0 ? e.ErrorMessage : "is invalid.")))))
+            );
+        });
         builder.Services.AddSignalR().AddJsonProtocol(signalR =>
             signalR.PayloadSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
         builder.Services.AddSingleton(TimeProvider.System);
@@ -188,6 +198,24 @@ public static class CoralServer
             await context.Response.WriteAsJsonAsync(new Coral.Dto.ApiError("Something went wrong on the server; see its log."));
         }));
 
+        // API responses that carry no body (a bad or expired token, an unknown route) get an ApiError too
+        app.UseStatusCodePages(async statusContext =>
+        {
+            var http = statusContext.HttpContext;
+            if (!http.Request.Path.StartsWithSegments("/api"))
+                return;
+            var error = http.Response.StatusCode switch
+            {
+                StatusCodes.Status401Unauthorized => "Not signed in, or the sign-in is invalid or has expired.",
+                StatusCodes.Status403Forbidden => "Not allowed.",
+                StatusCodes.Status404NotFound => "Not found.",
+                StatusCodes.Status405MethodNotAllowed => "This route doesn't take that method.",
+                _ => null,
+            };
+            if (error != null)
+                await http.Response.WriteAsJsonAsync(new Coral.Dto.ApiError(error));
+        });
+
         // Configure the HTTP request pipeline.
         if (app.Environment.IsDevelopment() && !options.Embedded)
         {
@@ -220,6 +248,10 @@ public static class CoralServer
         app.MapControllers();
         app.MapHub<LibraryHub>("/hubs/library");
         app.MapHub<Coral.Api.RemoteControl.PlaybackHub>("/hubs/playback");
+        // An unknown API route is an ApiError 404, never the web client's index.html
+        app.MapFallback("/api/{**path}", (HttpContext http) =>
+            Results.Json(new Coral.Dto.ApiError($"No API route {http.Request.Method} {http.Request.Path}."),
+                statusCode: StatusCodes.Status404NotFound));
         // The web client (coral-web) routes on the client: every other path gets its index.html
         app.MapFallbackToFile("index.html");
 
@@ -244,6 +276,8 @@ public static class CoralServer
             if (unfavorited > 0)
                 app.Logger.LogInformation("Removed {Count} favourites of Various Artists", unfavorited);
 
+            WarnAboutMissingTools(app.Logger);
+
             // Initialize DuckDB embeddings database
             var embeddingService = scope.ServiceProvider.GetRequiredService<Coral.Services.IEmbeddingService>();
             await embeddingService.InitializeAsync();
@@ -254,4 +288,23 @@ public static class CoralServer
             Console.WriteLine(ex.Message);
         }
     }
+
+    /// <summary>One warning at startup naming the external programs that aren't on PATH, and what goes without them.</summary>
+    private static void WarnAboutMissingTools(ILogger logger)
+    {
+        var tools = new List<MissingTool>
+        {
+            new("ffmpeg", "no transcoding, HLS or downloads in other formats"),
+            new("ffprobe", "files ATL can't identify have no codec until a restart finds ffprobe"),
+        };
+        if (OperatingSystem.IsWindows())
+            tools.Add(new("qaac", "AAC uses FFmpeg's encoder instead of Apple's"));
+
+        var missing = tools.Where(t => !Coral.Encoders.CommonEncoderMethods.CheckEncoderExists(t.Program)).ToList();
+        if (missing.Count > 0)
+            logger.LogWarning("Not on PATH: {Tools}",
+                string.Join("; ", missing.Select(t => $"{t.Program} ({t.WithoutIt})")));
+    }
+
+    private record MissingTool(string Program, string WithoutIt);
 }

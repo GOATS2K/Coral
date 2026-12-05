@@ -101,3 +101,30 @@ index 7d66e05..28d478a 100644
      /// final43: shots of the dark glass surfaces outside the Wash (segment, Playlists, Settings' Done, Downloads, Queue).
      func testGuardianGlass() throws {
          guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {
+diff --git a/src/coral-ios/Coral/UI/LibraryPages.swift b/src/coral-ios/Coral/UI/LibraryPages.swift
+index 8247bde..420f1d9 100644
+--- a/src/coral-ios/Coral/UI/LibraryPages.swift
++++ b/src/coral-ios/Coral/UI/LibraryPages.swift
+@@ -107,8 +107,8 @@ struct AlbumView: View {
+                                 Text(album.artistLine).font(.callout).foregroundStyle(accent.secondary).multilineTextAlignment(.leading)
+                             }
+                             .buttonStyle(.plain)
+-                        } else if album.type == .compilation {
+-                            // final45: "Various Artists" is plain text, not a link (VA isn't an artist).
++                        } else if !album.artistLine.isEmpty {
++                            // final45: a compilation's line ("Various Artists", or many album artists) is plain text.
+                             Text(album.artistLine).font(.callout).foregroundStyle(accent.secondary).multilineTextAlignment(.leading)
+                         }
+                         // R73: the genre most tracks share goes first, and truncates before the rest of the line.
+@@ -225,8 +225,9 @@ struct AlbumView: View {
+         }
+     }
+ 
+-    /// The album artist the header and Go to link to; none on a compilation (final45: "Various Artists" isn't an artist).
+-    private func mainArtist(_ a: Album) -> ArtistRef? { a.type == .compilation ? nil : a.artists.first }
++    /// The album artist the header and Go to link to. None on a compilation (final45 revised): type Compilation, or
++    /// more than 3 album artists.
++    private func mainArtist(_ a: Album) -> ArtistRef? { a.type == .compilation || a.artists.count > 3 ? nil : a.artists.first }
+ 
+     /// R21: ask for the quality (R21DownloadQuality) unless New downloads is set to one.
+     private func download(_ album: Album) {

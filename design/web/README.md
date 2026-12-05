@@ -100,12 +100,12 @@ Canvas `1796386143-c6ce`; roll back to `1796384904-26e0`. Renders: `design/revie
 - **Account initial in dark mode:** `#10141A` text on the `#FF6B5E` circle (6.7:1). White on it only reached 2.8:1. Light mode keeps white on `#7C403C`.
 - **Sort menus:** the iOS R32 glass menu with a checkmark.
   - Albums: Recently added / Title / Artist / Year.
-  - Artists: Name / Most albums.
+  - Artists: Name / Most releases (the same count as the Artists cells).
   - Tracks: Title / Artist / Album.
   - Discography: Newest / Oldest / Title.
   - No option without data behind it.
 - **Recently played, beyond "Earlier this month":** one group per month, labelled with the month name ("November"), plus the year when it isn't the current year ("November 2025").
-- **Artists cells:** hide "N albums" when the artist has no albums of their own.
+- **Artists cells** (approved 2026-12-05, matching iOS final44; the user: "1. Yes."): the line under the name counts the artist's own releases (albums, EPs and singles): "N releases" or "1 release". Compilations, Featured in and Remixer in aren't counted. An artist with no releases of their own reads "Appears on N releases", counting those three groups together.
 
 ## Round W4: menus, the queue toast and the artist chooser (2026-12-04, delegated)
 

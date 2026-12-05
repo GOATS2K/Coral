@@ -108,7 +108,7 @@ jobs:
           name: test-media
           path: src/libmpv-build/output/test-media
       - name: Install ALSA and PulseAudio, the only libraries it needs
-        run: sudo apt-get install -y -q libasound2t64 libpulse0
+        run: sudo apt-get update -q && sudo apt-get install -y -q libasound2t64 libpulse0
       - name: Play every format through libmpv.so.2
         run: python3 src/libmpv-build/verify.py src/libmpv-build/output/${{ matrix.rid }}/libmpv.so.2
 

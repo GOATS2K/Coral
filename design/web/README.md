@@ -355,3 +355,25 @@ The user, via the approval notifier: "1. All rows should lose the menu, it's not
   - Page headers (album, playlist, artist) and the Now playing panel's header keep their round ··· button. The user: "Yes, they should."
 - **Touch screens on desktop (Windows):** press-and-hold, Windows' own right-click gesture, opens the same anchored W4 menu at the finger, like right-click.
 - The boards still show the hover ···. This section wins over them.
+
+## Round W12: player bar links and the ··· menu (2026-12-05, web and desktop; boards `WebPlayerBarMore`, `WebPlayerBarTitleHover`, `AvaPlayerBarMore`)
+
+The user asked (relayed by the Overseer): "Clicking on the artwork should take you to the album, clicking on the title should take you to where the play was initiated from, clicking on the artist should take you to the artist page. Replace the heart icon with a menu item that contains a context menu that has the same items as the iOS app." They approved the draft via the approval notifier: "The designs look great!" (artifact N1btVfAhUvnws9XWoJE38k). Their answers to the menu choices were "1. Yes. 2. Yes. 3. Add to Playlist is relevant.", "Play next is irrelevant as it's currently playing. Download is relevant only if the desktop client isn't running its own server." and "No download on web please."
+
+- **Artwork** opens the track's album.
+- **Title** opens where playback started (`context` in the playback state): the album, playlist, artist, Favourites, Tracks, discography, or search (with the query restored). A tooltip names it, e.g. "Playing from Late night rollers". If that place has no page or is gone (a deleted playlist, recommendations, `None`), the title opens the album and has no tooltip.
+- **Artist line:** each artist name is its own link to that artist, so no chooser is needed. When another device is playing, the line shows the device as before, and the artists stay reachable from ···.
+- **Hover and keyboard:** the title and artist names underline on hover, and the artwork darkens slightly. Each has a focus ring. Tab order: artwork, title, artists, ···.
+- **The heart becomes ···** ("More options for <title>"). It opens the W4 menu (300px, anchored above the button), with these rows:
+  - Find similar tracks (sparkle glyph)
+  - Add to queue
+  - Add to playlist (opens the playlist submenu, as in W4)
+  - Download (**desktop only, and only when connected to another server**, as with W7; never on web)
+  - separator
+  - Go to album (album name as detail)
+  - Add to favourites / Remove from favourites
+  - separator
+  - an "Artists" header, then each artist with their role as detail (Main, Featured, …)
+- **Not in the menu:** Play next (the track is already playing) and Equalizer (web and desktop have none).
+- Phone-sized web keeps the mini player; Now playing there keeps its own iOS-style ··· menu.
+- The boards show the final menu: web without Download, desktop (connected to another server) with it.

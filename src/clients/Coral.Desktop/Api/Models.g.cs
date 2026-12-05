@@ -88,12 +88,46 @@ public sealed record ArtistDto
     public required IReadOnlyList<SimpleAlbumDto> InCompilation { get; init; }
 }
 
+public sealed record ArtistListItemDto
+{
+    [JsonPropertyName("id")]
+    public required Guid Id { get; init; }
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+    [JsonPropertyName("favorited")]
+    public required bool Favorited { get; init; }
+    [JsonPropertyName("releaseCount")]
+    public int? ReleaseCount { get; init; }
+    [JsonPropertyName("artwork")]
+    public ArtworkDto? Artwork { get; init; }
+}
+
+public sealed record ArtistListItemDtoPaginatedQuery
+{
+    [JsonPropertyName("availableRecords")]
+    public required int AvailableRecords { get; init; }
+    [JsonPropertyName("totalRecords")]
+    public required int TotalRecords { get; init; }
+    [JsonPropertyName("resultCount")]
+    public required int ResultCount { get; init; }
+    [JsonPropertyName("data")]
+    public required IReadOnlyList<ArtistListItemDto> Data { get; init; }
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<ArtistRole>))]
 public enum ArtistRole
 {
     Main,
     Guest,
     Remixer,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<ArtistSort>))]
+public enum ArtistSort
+{
+    Default,
+    Name,
+    Releases,
 }
 
 public sealed record ArtistWithRoleDto
@@ -770,18 +804,6 @@ public sealed record SimpleArtistDto
     public required string Name { get; init; }
     [JsonPropertyName("favorited")]
     public required bool Favorited { get; init; }
-}
-
-public sealed record SimpleArtistDtoPaginatedQuery
-{
-    [JsonPropertyName("availableRecords")]
-    public required int AvailableRecords { get; init; }
-    [JsonPropertyName("totalRecords")]
-    public required int TotalRecords { get; init; }
-    [JsonPropertyName("resultCount")]
-    public required int ResultCount { get; init; }
-    [JsonPropertyName("data")]
-    public required IReadOnlyList<SimpleArtistDto> Data { get; init; }
 }
 
 public sealed record SimpleTrackAlbumDto

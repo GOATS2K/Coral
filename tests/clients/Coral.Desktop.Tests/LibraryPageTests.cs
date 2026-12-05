@@ -29,27 +29,20 @@ public class LibraryPageTests
     }
 
     [Fact]
-    public void ReleaseCountsCountEachAlbumOncePerArtistAndCompilationsOnlyAsAppearances()
+    public void ArtistCellsSayTheServersReleaseCount()
     {
-        var a = Artist("A");
-        var b = Artist("B");
-        var counts = ArtistsPageViewModel.ReleaseCounts([
-            Album("1", 2020, artists: [a, a, b]), Album("2", 2021, type: AlbumType.EP, artists: [a]),
-            Album("3", 2022, type: AlbumType.Compilation, artists: [a, b]),
-        ]);
-        Assert.Equal(new ReleaseCount(2, 3), counts[a.Id]);
-        Assert.Equal(new ReleaseCount(1, 2), counts[b.Id]);
+        Assert.Equal("1 release", new ArtistCellViewModel("A", 1, () => { }).Albums);
+        Assert.Equal("3 releases", new ArtistCellViewModel("A", 3, () => { }).Albums);
+        Assert.True(new ArtistCellViewModel("A", 3, () => { }).HasAlbums);
+        Assert.False(new ArtistCellViewModel("C", null, () => { }).HasAlbums); // a server older than 5e43ad8
     }
 
     [Fact]
-    public void ArtistCellsSayReleasesOrAppearsOn()
+    public void MostReleasesSortsByCountThenName()
     {
-        Assert.Equal("1 release", new ArtistCellViewModel("A", new ReleaseCount(1, 1), () => { }).Albums);
-        Assert.Equal("3 releases", new ArtistCellViewModel("A", new ReleaseCount(3, 5), () => { }).Albums);
-        var guest = new ArtistCellViewModel("B", new ReleaseCount(0, 2), () => { });
-        Assert.Equal("Appears on 2 releases", guest.Albums);
-        Assert.True(guest.HasAlbums);
-        Assert.False(new ArtistCellViewModel("C", ReleaseCount.None, () => { }).HasAlbums);
+        ArtistCellViewModel[] cells = [new("beta", 2, () => { }), new("Alpha", 2, () => { }), new("Zed", 9, () => { }), new("Moby", 1, () => { })];
+        Assert.Equal(["Zed", "Alpha", "beta", "Moby"], ArtistsPageViewModel.Sorted(cells, "Most releases").Select(c => c.Name));
+        Assert.Equal(["Alpha", "beta", "Moby", "Zed"], ArtistsPageViewModel.Sorted(cells, "Name").Select(c => c.Name));
     }
 
     [Fact]

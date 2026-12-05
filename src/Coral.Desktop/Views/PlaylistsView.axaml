@@ -19,8 +19,10 @@
                   Opacity="{Binding Dimmed, Converter={x:Static c:Converters.DimWhen}}">
           <Border Height="80" CornerRadius="12" Background="{DynamicResource Tile}" BorderBrush="{DynamicResource Hairline}" BorderThickness="1" Padding="16,0">
             <DockPanel>
-              <Border DockPanel.Dock="Left" Width="48" Height="48" CornerRadius="10" Background="{DynamicResource Pill}" Classes.accent="{Binding Accent}">
+              <Border DockPanel.Dock="Left" Width="48" Height="48" CornerRadius="10" Classes.accent="{Binding Accent}">
+                <!-- Both backgrounds as styles: a local Background would beat the accent one. -->
                 <Border.Styles>
+                  <Style Selector="Border"><Setter Property="Background" Value="{DynamicResource Pill}" /></Style>
                   <Style Selector="Border.accent"><Setter Property="Background" Value="#FF6B5E" /></Style>
                 </Border.Styles>
                 <c:Icon Data="{Binding Icon}" Filled="{Binding Accent}" Size="22" />

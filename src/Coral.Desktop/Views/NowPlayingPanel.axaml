@@ -44,8 +44,14 @@
           <DockPanel Name="MoreLikeThisHead" Margin="12,20,12,4" IsVisible="{Binding HasTrack}">
             <Button DockPanel.Dock="Right" Classes="plain" Width="32" Height="32" CornerRadius="16" HorizontalContentAlignment="Center"
                     Command="{Binding ToggleAutoplayCommand}" ToolTip.Tip="Autoplay"
-                    Background="{DynamicResource Pill}" Classes.autoOn="{Binding Autoplay}">
+                    Classes.autoOn="{Binding Autoplay}" AutomationProperties.Name="Autoplay">
+              <!-- Off: the text colour on the pill. On: the accent fill with its ink. Both as styles: a local Background
+                   would beat the "on" style (it did: the on glyph sat on the pill, 1.6:1 in light). -->
               <Button.Styles>
+                <Style Selector="Button">
+                  <Setter Property="Background" Value="{DynamicResource Pill}" />
+                  <Setter Property="Foreground" Value="{DynamicResource Text}" />
+                </Style>
                 <Style Selector="Button.autoOn">
                   <Setter Property="Background" Value="{DynamicResource Now.AccentFill}" />
                   <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />

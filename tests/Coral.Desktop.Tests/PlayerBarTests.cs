@@ -157,6 +157,7 @@ public class PlayerBarTests
         _shell.Playlists.Add(b);
         _shell.OpenPlaylist(b.Playlist.Id, "B");
         Assert.Equal([false, true], _shell.Playlists.Select(p => p.IsActive));
+        Assert.Equal(NavSection.None, _shell.Section);
         _shell.GoHomeCommand.Execute(null);
         Assert.False(b.IsActive);
     }

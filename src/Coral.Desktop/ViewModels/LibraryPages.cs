@@ -65,7 +65,8 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
         };
     }
 
-    public override NavSection Section => NavSection.Playlists;
+    /// <summary>Its own sidebar row lights instead of Playlists (Web design, the most specific row).</summary>
+    public override NavSection Section => NavSection.None;
     public override Uri? LightingCover => _tracks.FirstOrDefault() is { } t ? Shell.AlbumArt(t.Album.Id, "Medium") : null;
 
     public Guid Id { get; }

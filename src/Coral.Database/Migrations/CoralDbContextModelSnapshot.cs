@@ -40,6 +40,12 @@ namespace Coral.Database.Migrations
                     b.Property<int?>("DiscTotal")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("GroupKey")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsCompilation")
+                        .HasColumnType("INTEGER");
+
                     b.Property<Guid?>("LabelId")
                         .HasColumnType("TEXT");
 

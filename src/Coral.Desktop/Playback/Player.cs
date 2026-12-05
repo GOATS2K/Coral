@@ -619,6 +619,11 @@ public sealed partial class Player : ObservableObject
         {
             Error = e.Unreachable ? "Can’t reach your Coral server. Retrying…" : e.Message;
             Buffering = false;
+            // QA: nothing is playing now, so the transport shows Play, not a Pause stuck at 0:00 (the last track, if
+            // any, stops too; a retry that works starts playback again through Load).
+            _engine.Stop();
+            _engine.SetPause(true);
+            Paused = true;
             Console.Error.WriteLine($"[Coral] no link for {track.Id} “{track.Title}”: {e.Message}");
             if (e.Unreachable)
             {

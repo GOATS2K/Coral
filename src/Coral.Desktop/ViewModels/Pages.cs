@@ -7,8 +7,11 @@ using Coral.Desktop.Playback;
 namespace Coral.Desktop.ViewModels;
 
 /// <summary>A titled card row ("Recently added", "Releases"...), hidden when empty.</summary>
-public sealed partial class CardSection(string title, IReadOnlyList<CardViewModel> cards, string? seeAll = null, Action? openAll = null, string? emptyLine = null)
+public sealed partial class CardSection(string title, IReadOnlyList<CardViewModel> cards, string? seeAll = null, Action? openAll = null, string? emptyLine = null) : ObservableObject
 {
+    /// <summary>W17: a 1px rule 32px above the heading, between the album's Sonically similar and More by.</summary>
+    [ObservableProperty] private bool _ruleAbove;
+
     public string Title { get; } = title;
     /// <summary>W7: recommendations hide offline (Sonically similar, More like this).</summary>
     public bool ServerOnly { get; init; }
@@ -56,7 +59,10 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
         Sections.Add(new CardSection("New to you", newToYou.Select(a => Shell.AlbumCard(a)).ToList(),
             emptyLine: "Play a few albums and music you haven’t heard yet that sounds like them will show up here."));
         Add("Playlists", playlists.Result.Take(6).Select(p =>
-            new CardViewModel(p.Name, ModelExtensions.Count(p.TrackCount, "track"), null, Shell.Mosaic(p.Artworks), () => Shell.OpenPlaylist(p.Id, p.Name))),
+            new CardViewModel(p.Name, ModelExtensions.Count(p.TrackCount, "track"), null, Shell.Mosaic(p.Artworks), () => Shell.OpenPlaylist(p.Id, p.Name))
+            {
+                Target = new PlaylistTarget(p.Id, p.Name),
+            }),
             "See all", () => Shell.GoPlaylistsCommand.Execute(null));
     }
 
@@ -151,11 +157,18 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
             var similar = await Api.RecommendationsForAlbum(Id);
             var cards = similar.Where(r => r.Album.Id != Id).Take(6).Select(r => Shell.AlbumCard(r.Album)).ToList();
             if (cards.Count > 0) Sections.Insert(0, new CardSection("Sonically similar", cards) { ServerOnly = true });
+            UpdateRules();
         }
         catch (CoralApiException e)
         {
             Console.Error.WriteLine($"[Coral] similar: {e.Message}");
         }
+    }
+
+    /// <summary>W17: sections after Sonically similar get the rule (it hides with Sonically similar offline).</summary>
+    private void UpdateRules()
+    {
+        foreach (var section in Sections) section.RuleAbove = section != Sections[0] && Sections[0].ServerOnly;
     }
 
     /// <summary>
@@ -172,6 +185,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
             var others = a.Releases.Where(r => r.Id != album.Id).OrderByDescending(r => r.ReleaseYear).Take(4)
                 .Select(r => Shell.AlbumCard(r, r.TypeAndYear())).ToList();
             if (others.Count > 0) Sections.Add(new CardSection($"More by {artist.Name}", others, "See discography", () => Shell.OpenDiscography(artist.Id, artist.Name)));
+            UpdateRules();
         }
         catch (CoralApiException e)
         {
@@ -377,7 +391,9 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
 
     /// <summary>W5: the sort menu (Recently changed, Recently added, Name) and the "New playlist" pill.</summary>
     public override IReadOnlyList<string> SortOrders => ["Recently changed", "Recently added", "Name"];
-    public override bool HasNewPlaylist => true;
+    /// <summary>Refactoring UI: with no playlists, the New playlist row is the only call to action (no sort, no pill).</summary>
+    public override bool HasNewPlaylist => !NoPlaylists;
+    public override bool HasSort => !NoPlaylists;
     public override string? FilterKey => "Playlists";
 
     public override void Resort()
@@ -441,7 +457,9 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
     }
 
     /// <summary>W6: none yet: a "New playlist" row and how else to make one.</summary>
-    [ObservableProperty] private bool _noPlaylists;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNewPlaylist), nameof(HasSort))]
+    private bool _noPlaylists;
 
     private LibraryCard? _recent, _tracksCard;
     private IReadOnlyList<RecentlyPlayedDto>? _recentPlays;

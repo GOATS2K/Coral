@@ -56,7 +56,8 @@ public sealed class ImageStore
 
     private readonly Dictionary<Uri, Task<byte[]>> _bytes = [];
 
-    private Task<byte[]> Bytes(Uri url)
+    /// <summary>The encoded image at <paramref name="url"/> (cached briefly), e.g. for the OS media controls.</summary>
+    public Task<byte[]> Bytes(Uri url)
     {
         if (_bytes.TryGetValue(url, out var t) && !t.IsFaulted) return t;
         t = _http.GetByteArrayAsync(url);
@@ -83,8 +84,35 @@ public sealed class ImageStore
         return await Task.Run(() => FromBitmap(bmp));
     }
 
+    private readonly Dictionary<string, Task<PlayColours?>> _dominant = [];
+
+    /// <summary>
+    /// W15's play circle colours for a cover (48px), or a playlist mosaic (its covers at 24px each, as the 2×2 image);
+    /// computed once per cover and cached. Null when nothing could be read.
+    /// </summary>
+    public Task<PlayColours?> Dominant(IReadOnlyList<Uri> urls)
+    {
+        if (urls.Count == 0) return Task.FromResult<PlayColours?>(null);
+        var key = string.Join("|", urls);
+        if (_dominant.TryGetValue(key, out var t)) return t;
+        t = ComputeDominant(urls);
+        _dominant[key] = t;
+        return t;
+    }
+
+    private async Task<PlayColours?> ComputeDominant(IReadOnlyList<Uri> urls)
+    {
+        var width = urls.Count > 1 ? 24 : 48;
+        var bitmaps = await Task.WhenAll(urls.Take(4).Select(u => Get(u, width)));
+        var read = bitmaps.OfType<Bitmap>().ToList();
+        if (read.Count == 0) return null;
+        return await Task.Run(() => DominantColour.From(read.SelectMany(Pixels).ToList()));
+    }
+
     /// <summary>Reads the decoded (80px wide) cover's pixels; Skia decodes to BGRA or RGBA, premultiplied or not (opaque covers either way).</summary>
-    private static CoverColors FromBitmap(Bitmap bmp)
+    private static CoverColors FromBitmap(Bitmap bmp) => CoverColors.FromPixels(Pixels(bmp));
+
+    private static List<Rgb> Pixels(Bitmap bmp)
     {
         var size = bmp.PixelSize;
         var stride = size.Width * 4;
@@ -105,6 +133,6 @@ public sealed class ImageStore
             double c0 = buf[i] / 255d, c1 = buf[i + 1] / 255d, c2 = buf[i + 2] / 255d;
             pixels.Add(rgba ? new Rgb(c0, c1, c2) : new Rgb(c2, c1, c0));
         }
-        return CoverColors.FromPixels(pixels);
+        return pixels;
     }
 }

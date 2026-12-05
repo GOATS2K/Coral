@@ -1,4 +1,5 @@
 using Avalonia.Interactivity;
+using Avalonia.Input;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -139,6 +140,12 @@ public class Snapshots
                 shell.ToggleNowPlayingCommand.Execute(null);
                 continue;
             }
+            // CORAL_SNAPSHOT_ONLY=w15: card hover, keyboard focus, the playing release's card, and a card's ··· menu.
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w15")
+            {
+                await SnapCardHover(window, shell, firstAlbum, t);
+                continue;
+            }
             // CORAL_SNAPSHOT_ONLY=w14: the artist page (card row gaps) and Discography, All then one type.
             // CORAL_SNAPSHOT_ARTIST picks an artist with several kinds of release.
             if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w14")
@@ -262,6 +269,32 @@ public class Snapshots
         page.Filters[2].PickCommand.Execute(null);
         await Pump(TimeSpan.FromSeconds(1.5));
         Snap(window, $"{t}-18b-discography-{page.Filters[2].Title.ToLowerInvariant().Replace(' ', '-')}");
+    }
+
+    /// <summary>W15: the album card hover states on Home (the first album is the one playing).</summary>
+    private async Task SnapCardHover(MainWindow window, ShellViewModel shell, CardViewModel firstAlbum, string t)
+    {
+        shell.GoHomeCommand.Execute(null);
+        await Settle(shell);
+        await Pump(TimeSpan.FromSeconds(1.5)); // dominant colours load off the UI thread
+        var cards = Buttons(window, "card").Where(b => b.DataContext is CardViewModel { HasHoverActions: true }).ToList();
+        bool Playing(Button b) => ((CardViewModel)b.DataContext!).Title == firstAlbum.Title;
+        var other = cards.FirstOrDefault(b => !Playing(b) && ((CardViewModel)b.DataContext!).Cover is not null) ?? cards.First(b => !Playing(b));
+        var centre = other.TranslatePoint(new Point(other.Bounds.Width / 2, other.Bounds.Width / 2 + 40), window)!.Value;
+        window.MouseMove(centre);
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-99-card-hover");
+        window.MouseMove(new Point(2, 2));
+        var next = cards.First(b => !Playing(b) && b != other);
+        next.Focus(NavigationMethod.Tab);
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-99b-card-focus-and-playing");
+        window.Focus();
+        var more = next.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("cardMore"));
+        more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, more));
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-99c-card-menu");
+        CloseMenus(window);
     }
 
     /// <summary>W4 menus, the toast and the artist chooser; W5 playlist dialogs (never confirmed).</summary>

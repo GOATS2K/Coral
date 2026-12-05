@@ -222,4 +222,27 @@ public class StateTests
         Assert.Equal(["Recently changed", "Recently added", "Name"], page.SortOrders);
         Assert.True(page.HasNewPlaylist);
     }
+
+    [Fact]
+    public void ASortPickedOnAPageIsRememberedForTheNextVisit()
+    {
+        var first = new PlaylistsPageViewModel(_shell);
+        first.SortChoices.Single(c => c.Label == "Name").PickCommand.Execute(null);
+        var again = new PlaylistsPageViewModel(_shell);
+        Assert.Equal("Name", again.CurrentSort);
+        Assert.Equal("Name", _shell.Prefs.Sorts!["PlaylistsPageViewModel"]);
+    }
+
+    [Fact]
+    public void EmptyPlaylistsHideTheSortAndTheNewPlaylistPill()
+    {
+        var page = new PlaylistsPageViewModel(_shell);
+        var changed = new List<string?>();
+        page.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        page.NoPlaylists = true;
+        Assert.False(page.HasSort);
+        Assert.False(page.HasNewPlaylist);
+        Assert.Contains(nameof(page.HasSort), changed);
+        Assert.Contains(nameof(page.HasNewPlaylist), changed);
+    }
 }

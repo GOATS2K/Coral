@@ -17,11 +17,13 @@ namespace Coral.Desktop.Views;
 public partial class MainWindow : Window
 {
     private MiniPlayerWindow? _mini;
+    private bool _spaceTaken;
 
     public MainWindow()
     {
         InitializeComponent();
         ConfigureChrome();
+        FitToScreen();
         SortButton.Click += (_, _) => ShowSortMenu();
         // W4: right-click on rows, cards, artist cells and the player bar's track, and every ··· button.
         AddHandler(ContextRequestedEvent, OnContextRequested);
@@ -41,6 +43,22 @@ public partial class MainWindow : Window
             shell.Toast = null;
             e.Handled = true;
         };
+        // Space and the media keys (ShellViewModel.HandleKey), ahead of the focused control. A Button clicks on Space's
+        // key-up (Avalonia Button.OnKeyUp), so the key-up of a Space we took is swallowed too.
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Handled || Shell is not { } shell) return;
+            var typing = FocusManager?.GetFocusedElement() is TextBox;
+            if (!shell.HandleKey(e.Key, e.KeyModifiers, typing)) return;
+            e.Handled = true;
+            _spaceTaken = e.Key == Key.Space;
+        }, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, e) =>
+        {
+            if (e.Key != Key.Space || !_spaceTaken) return;
+            _spaceTaken = false;
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
         ToastPill.PointerEntered += (_, _) => Shell?.HoverToast(true);
         ToastPill.PointerExited += (_, _) => Shell?.HoverToast(false);
         Scroller.ScrollChanged += (_, _) => UpdateTopBar();
@@ -145,6 +163,25 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
+    /// <summary>
+    /// QA (Windows, 1366×768): the 1440×900 default was larger than the work area, so the caption buttons were off
+    /// screen. Shrink to the work area of the screen the window opens on (never under the minimum), and centre it there.
+    /// </summary>
+    private void FitToScreen()
+    {
+        if ((Screens.ScreenFromWindow(this) ?? Screens.Primary) is not { } screen) return;
+        var area = screen.WorkingArea;
+        var scale = screen.Scaling;
+        var width = Math.Max(MinWidth, Math.Min(Width, area.Width / scale));
+        var height = Math.Max(MinHeight, Math.Min(Height, area.Height / scale));
+        if (width == Width && height == Height) return;
+        Width = width;
+        Height = height;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Position = new PixelPoint(area.X + Math.Max(0, (area.Width - (int)Math.Round(width * scale)) / 2),
+            area.Y + Math.Max(0, (area.Height - (int)Math.Round(height * scale)) / 2));
+    }
+
     private void ConfigureChrome()
     {
         if (OperatingSystem.IsMacOS() && !Chrome.ForceWindows)
@@ -171,7 +208,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            SidebarPanel.Margin = new Thickness(12, 20, 12, 16);
+            SidebarPanel.Margin = new Thickness(12, 24, 12, 16);
         }
         Background = Avalonia.Media.Brushes.Transparent;
         ActualThemeVariantChanged += (_, _) => UpdateSidebar();

@@ -8,7 +8,7 @@
              x:DataType="vm:ArtistsPageViewModel">
   <!-- W3 Artists: h1, then a 4-column grid of 64px cells. -->
   <StackPanel Margin="32,0,32,24">
-    <TextBlock Classes="h1" Text="Artists" Margin="0,0,0,20" />
+    <TextBlock Classes="h1" Text="Artists" Margin="0,0,0,24" />
     <ItemsControl ItemsSource="{Binding Rows}">
       <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>

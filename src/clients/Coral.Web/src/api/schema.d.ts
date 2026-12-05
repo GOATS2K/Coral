@@ -1492,6 +1492,7 @@ export interface components {
             /** Format: int32 */
             sharedTrackCount: number;
             artistIds: string[];
+            artists: components["schemas"]["ArtistListItemDto"][];
             otherSpelling?: components["schemas"]["ArtistListItemDto"];
         };
         ArtistDto: {

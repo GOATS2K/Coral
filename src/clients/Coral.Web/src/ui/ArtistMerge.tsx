@@ -2,7 +2,6 @@ import { useAtom } from 'jotai'
 import { useEffect, useState } from 'react'
 import { api, APIError, get } from '../api/client'
 import { plural } from '../lib/format'
-import { useLoad } from '../lib/hooks'
 import { splitAgain, unmerge } from '../lib/artistNames'
 import { artistNamesChanged, mergeRequestAtom, openMerge, type ArtistListItem, type CoCredit } from '../state/artistNames'
 import { showToast } from '../state/toast'
@@ -129,9 +128,7 @@ function JoinDialog({ suggestion, onClose }: { suggestion?: CoCredit; onClose: (
   const [noTags, setNoTags] = useState(false)
   const n = name.trim()
   // The separate artists the tag was split into, for "Pola and Bryson keep their solo tracks."
-  const solo = useLoad(async () => suggestion
-    ? Promise.all(suggestion.artistIds.map(async (id) => (await get(api.GET('/api/artists/{artistId}', { params: { path: { artistId: id } } }))).name))
-    : [], [suggestion?.id])
+  const solo = suggestion?.artists.map((a) => a.name) ?? []
   const other = suggestion?.otherSpelling
 
   const save = async () => {
@@ -155,7 +152,7 @@ function JoinDialog({ suggestion, onClose }: { suggestion?: CoCredit; onClose: (
   const files = 'Your music files aren’t changed.'
   const body = !n ? files
     : suggestion
-      ? `${plural(suggestion.sharedTrackCount, 'track')} move to ${n}, and tags reading “${n}” stay one artist on every rescan.${solo.data?.length ? ` ${andList(solo.data)} keep their solo tracks.` : ''} ${files}`
+      ? `${plural(suggestion.sharedTrackCount, 'track')} move to ${n}, and tags reading “${n}” stay one artist on every rescan.${solo.length ? ` ${andList(solo)} keep their solo tracks.` : ''} ${files}`
       : `Tags reading “${n}” stay one artist on every rescan. ${files}`
 
   return (

@@ -1285,6 +1285,63 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     public void OneRelease_CountsTaggedTracks(string[] tags, bool expected) =>
         Assert.Equal(expected, IndexerService.OneRelease(tags));
 
+    [Fact]
+    public async Task ScanLibrary_FileRenamedOnlyInCase_KeepsItsTrack_UnderTheNewSpelling()
+    {
+        // Saturn: "(Raw Q remix).flac" renamed to "(Raw Q Remix).flac" became a second track, the old one kept
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var folder = Path.Combine(testFolder, "Life in Remixes");
+        var before = CopyTestFile(folder, 0, "01 - Glimmer (Raw Q remix).flac");
+        await Tag(before, "Life in Remixes", "T", "T", "Glimmer");
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+        await ScanLibrary(services, library);
+        var trackId = await TestDatabase.Context.Tracks.Where(t => t.AudioFile.FilePath == before).Select(t => t.Id).SingleAsync();
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        var after = Path.Combine(folder, "01 - Glimmer (Raw Q Remix).flac");
+        File.Move(before, after);   // case-only: a real rename on a case-insensitive disk too
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        var tracks = await TestDatabase.Context.Tracks.Where(t => t.AudioFile.FilePath.StartsWith(folder))
+            .Select(t => new { t.Id, t.AudioFile.FilePath }).ToListAsync();
+        var track = Assert.Single(tracks);
+        Assert.Equal(trackId, track.Id);
+        Assert.Equal(after, track.FilePath);
+        await AssertNoOrphans();
+    }
+
+    [Fact]
+    public async Task ScanLibrary_StaleRowOfACaseOnlyRename_IsRemoved_WhereTheNewSpellingHasItsOwnTrack()
+    {
+        // What saturn already holds: both spellings indexed, the old one no longer on disk as spelled
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var folder = Path.Combine(testFolder, "Re-Up");
+        var kept = CopyTestFile(folder, 0, "01 - Song (Remix).flac");
+        var other = CopyTestFile(folder, 1, "02 - Other.flac");
+        await Tag(kept, "Re-Up", "V", "V", "Song");
+        await Tag(other, "Re-Up", "V", "V", "Other");
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+        await ScanLibrary(services, library);
+        var keptId = await TestDatabase.Context.Tracks.Where(t => t.AudioFile.FilePath == kept).Select(t => t.Id).SingleAsync();
+        // The old spelling's row: point the second file's row at it
+        var stale = Path.Combine(folder, "01 - Song (remix).flac");
+        await TestDatabase.Context.AudioFiles.Where(f => f.FilePath == other)
+            .ExecuteUpdateAsync(set => set.SetProperty(f => f.FilePath, stale));
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        var paths = await TestDatabase.Context.AudioFiles.Where(f => f.FilePath.StartsWith(folder))
+            .Select(f => f.FilePath).OrderBy(p => p).ToListAsync();
+        Assert.Equal([kept, other], paths);   // the stale spelling is gone; 02 is indexed again under its own name
+        Assert.Equal(keptId, await TestDatabase.Context.Tracks.Where(t => t.AudioFile.FilePath == kept).Select(t => t.Id).SingleAsync());
+        await AssertNoOrphans();
+    }
+
     private static async Task SetLabel(string file, string label)
     {
         var track = new ATL.Track(file);

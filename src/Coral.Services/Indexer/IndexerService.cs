@@ -746,13 +746,43 @@ public class IndexerService : IIndexerService
 
     private async Task<List<IndexEvent>> DeleteMissingTracks(MusicLibrary library)
     {
-        var indexedFiles = _context.AudioFiles
+        // Paths as they are spelled on disk. File.Exists ignores case on Windows and macOS, so a file renamed only in
+        // case ("remix" -> "Remix") kept its old row, and the scan added a second track for the new spelling.
+        // An unreachable library (a drive not mounted) has lost nothing: delete no tracks for it.
+        if (!Directory.Exists(library.LibraryPath))
+        {
+            _logger.LogWarning("Library {Path} is unreachable; not removing any of its tracks", library.LibraryPath);
+            return [];
+        }
+        var onDisk = Directory.EnumerateFiles(library.LibraryPath, "*", SearchOption.AllDirectories)
+            .ToHashSet(StringComparer.Ordinal);
+        var indexedFiles = await _context.AudioFiles
             .Where(f => f.Library.Id == library.Id)
-            .AsEnumerable();
+            .Select(f => new { f.Id, f.FilePath })
+            .ToListAsync();
+
+        // Renamed only in case: the row takes the new spelling, so its track keeps its id, favourites, playlist
+        // places and embedding. Not when the new spelling has a row of its own (an earlier scan's duplicate): then the
+        // old row is missing like any other, and goes.
+        var indexedPaths = indexedFiles.Select(f => f.FilePath).ToHashSet(StringComparer.Ordinal);
+        var onDiskIgnoringCase = onDisk
+            .GroupBy(p => p, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() == 1)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var renamed = new HashSet<Guid>();
+        foreach (var file in indexedFiles.Where(f => !onDisk.Contains(f.FilePath)))
+        {
+            if (!onDiskIgnoringCase.TryGetValue(file.FilePath, out var spelled) || !indexedPaths.Add(spelled))
+                continue;
+            await _context.AudioFiles.Where(f => f.Id == file.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(f => f.FilePath, spelled));
+            renamed.Add(file.Id);
+        }
+        if (renamed.Count > 0)
+            _logger.LogInformation("Updated the path of {Count} files renamed only in case", renamed.Count);
 
         var missingFiles = indexedFiles
-            .Where(f => !File.Exists(f.FilePath))
-            .Select(f => new { f.Id, f.FilePath })
+            .Where(f => !onDisk.Contains(f.FilePath) && !renamed.Contains(f.Id))
             .ToList();
         var missingFileIds =  missingFiles.Select(f => f.Id).ToList();
 

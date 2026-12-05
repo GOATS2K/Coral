@@ -1,0 +1,31 @@
+diff --git a/design/web/README.md b/design/web/README.md
+index d1076de..91b5e1a 100644
+--- a/design/web/README.md
++++ b/design/web/README.md
+@@ -198,7 +198,7 @@ This doesn't apply yet, because neither web nor desktop has Downloads, so there'
+ 
+ ## Round W7: Downloads on desktop (2026-12-04, user asked; canvas 1796397874-10be, roll back to 1796388055-a851)
+ 
+-The user: "Desktop clients that aren't also hosting the server should be able to download music." Downloads exist only when the desktop app talks to a server in another process (remote or separate local). When the app hosts the server itself, everything is already on disk, so there's no Downloads row, no Download item and no offline mode. Web still has no Downloads. Behaviour follows iOS Stop 14, Round 62 and Round 82; the boards are `Ava*Download*`, `AvaOffline*` and `AvaNotDownloaded`.
++The user: "Desktop clients that aren't also hosting the server should be able to download music." Downloads exist only when the desktop app talks to a server on **another machine**. A server on this machine (localhost, 127.0.0.1/::1, or any of this machine's own addresses), whether hosted by the app or running as a separate process, gets no Downloads: the files are already on this disk. The user, 2026-12-05: "The Windows/Desktop is still showing the download functionality even though I'm using the localhost server." When the app hosts the server itself, everything is already on disk, so there's no Downloads row, no Download item and no offline mode. Web still has no Downloads. Behaviour follows iOS Stop 14, Round 62 and Round 82; the boards are `Ava*Download*`, `AvaOffline*` and `AvaNotDownloaded`.
+ 
+ - **Sidebar:** a "Downloads" row after Playlists, with a download glyph. While anything downloads, a 16px progress ring in the secondary colour sits at the row's right edge.
+ - **Album and playlist pages:** a 40px download circle sits after Shuffle, before ♡ and ···.
+@@ -368,7 +368,7 @@ The user asked (relayed by the Overseer): "Clicking on the artwork should take y
+   - Find similar tracks (sparkle glyph)
+   - Add to queue
+   - Add to playlist (opens the playlist submenu, as in W4)
+-  - Download (**desktop only, and only when connected to another server**, as with W7; never on web). It downloads the playing track alone, and reads "Remove download" once that track is on this computer. This matches iOS R86, where the user said: "Users should be able to download single tracks if they like them."
++  - Download (**desktop only, and only when the server is on another machine**, as with W7; never on web). It downloads the playing track alone, and reads "Remove download" once that track is on this computer. This matches iOS R86, where the user said: "Users should be able to download single tracks if they like them."
+   - separator
+   - Go to album (album name as detail)
+   - Add to favourites / Remove from favourites
+@@ -376,7 +376,7 @@ The user asked (relayed by the Overseer): "Clicking on the artwork should take y
+   - an "Artists" header, then each artist with their role as detail (Main, Featured, …)
+ - **Not in the menu:** Play next (the track is already playing) and Equalizer (web and desktop have none).
+ - Phone-sized web keeps the mini player; Now playing there keeps its own iOS-style ··· menu.
+-- The boards show the final menu: web without Download, desktop (connected to another server) with it.
++- The boards show the final menu: web without Download, desktop (server on another machine) with it.
+ 
+ ## Round W13: the Up next panel drops the artwork (2026-12-05, web and desktop; boards `WebUpNextPanel`, `AvaUpNextPanel`)
+ 

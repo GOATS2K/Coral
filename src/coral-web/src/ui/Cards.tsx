@@ -1,15 +1,19 @@
+import { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import type { PlaylistSummary, SimpleAlbum } from '../api/client'
+import { fitYear } from '../lib/fitYears'
 import { albumType, artistLine, plural } from '../lib/format'
 import { albumMenu, playlistMenu } from '../lib/menus'
 import { menuProps } from '../state/menu'
 import { Cover, Mosaic } from './Cover'
 
-/** "Artist · Year": the artist truncates and the year stays whole (user ruling 2026-12-04); no year, the artist only. */
+/** "Artist · Year": the artist truncates and the year stays whole (user ruling 2026-12-04), right after the ellipsis; no year, the artist only. */
 export function ArtistYear({ artist, year }: { artist: string; year?: number | null }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => { if (year) fitYear(ref.current) }, [artist, year])
   return (
     <>
-      <span className="ell">{artist}</span>
+      <span className="ell" ref={ref}>{artist}</span>
       {!!year && <span className="yr">{artist ? ' · ' : ''}{year}</span>}
     </>
   )

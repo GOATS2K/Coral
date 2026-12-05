@@ -62,6 +62,28 @@ public class RulingsTests
     }
 
     [Fact]
+    public async Task AnAlbumCountsAsLoadedBeforeItsSlowSectionsArrive()
+    {
+        var id = Guid.NewGuid();
+        _api.Album(id, Arg.Any<CancellationToken>()).Returns(new AlbumDto
+        {
+            Id = id, Name = "A", ReleaseYear = 2024, CreatedAt = DateTimeOffset.Now, Favorited = false, Genres = [],
+            Artists = [], Tracks = [Make.Track("One", id) with { TrackNumber = 1 }],
+        });
+        var similar = new TaskCompletionSource<IReadOnlyList<AlbumRecommendationDto>>();
+        _api.RecommendationsForAlbum(id, Arg.Any<CancellationToken>()).Returns(similar.Task);
+        var page = new AlbumPageViewModel(_shell, id);
+        await page.EnsureLoaded();
+        Assert.False(page.IsLoading);
+        Assert.Single(page.Tracks);
+        Assert.False(page.Extras.IsCompleted);
+
+        similar.SetResult([]);
+        await page.Extras;
+        Assert.Empty(page.Sections);
+    }
+
+    [Fact]
     public void AlbumsPlayInDiscThenTrackOrderWithUntaggedTracksAtTheirIndex()
     {
         var id = Guid.NewGuid();

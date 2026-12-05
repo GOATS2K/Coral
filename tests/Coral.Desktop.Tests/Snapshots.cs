@@ -602,6 +602,14 @@ public class Snapshots
         Snap(window, $"{t}-91-cant-play-menu");
         shell.Toast = null; // the banner's menu goes with it
         await Pump(TimeSpan.FromSeconds(0.3));
+        // CORAL_SNAPSHOT_ALBUM=<id>: an album with a cover, for its header glow (the first album has none).
+        if (Guid.TryParse(Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ALBUM"), out var glowAlbum))
+        {
+            shell.OpenAlbum(glowAlbum);
+            await Settle(shell);
+            await Pump(TimeSpan.FromSeconds(2));
+            Snap(window, $"{t}-93-album-glow");
+        }
         player.CanPlayHere = true;
         await shell.PlayOn.Disconnect();
     }
@@ -648,7 +656,7 @@ public class Snapshots
 
     private static async Task Settle(ShellViewModel shell)
     {
-        await Pump(TimeSpan.FromSeconds(10), () => shell.CurrentPage is { IsLoading: false });
+        await Pump(TimeSpan.FromSeconds(10), () => shell.CurrentPage is { IsLoading: false, Extras.IsCompleted: true });
         await Pump(TimeSpan.FromSeconds(2)); // covers and cover colours
     }
 

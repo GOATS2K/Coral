@@ -139,17 +139,23 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
             if (e.PropertyName is nameof(Player.Paused) or nameof(Player.Context)) OnPropertyChanged(nameof(ShowsPause));
         };
 
+        // The header and tracks are the page: it counts as loaded now. The sections below the tracks arrive when they
+        // do (the similarity search can be slow), Sonically similar first whichever comes back first.
+        Extras = Task.WhenAll(AddSimilar(), AddMoreBy(album));
+    }
+
+    private async Task AddSimilar()
+    {
         try
         {
             var similar = await Api.RecommendationsForAlbum(Id);
             var cards = similar.Where(r => r.Album.Id != Id).Take(6).Select(r => Shell.AlbumCard(r.Album)).ToList();
-            if (cards.Count > 0) Sections.Add(new CardSection("Sonically similar", cards) { ServerOnly = true });
+            if (cards.Count > 0) Sections.Insert(0, new CardSection("Sonically similar", cards) { ServerOnly = true });
         }
         catch (CoralApiException e)
         {
             Console.Error.WriteLine($"[Coral] similar: {e.Message}");
         }
-        await AddMoreBy(album);
     }
 
     /// <summary>

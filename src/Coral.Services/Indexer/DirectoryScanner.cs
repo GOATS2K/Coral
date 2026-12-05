@@ -68,7 +68,10 @@ public class DirectoryScanner : IDirectoryScanner
         // A path stored twice (cleaned up by the scan's DeleteMissingTracks) mustn't break the lookup
         var indexed = new Dictionary<string, DateTime>(StringComparer.Ordinal);
         foreach (var file in files)
-            indexed[file.FilePath] = file.UpdatedAt;
+        {
+            if (!indexed.TryGetValue(file.FilePath, out var seen) || file.UpdatedAt > seen)
+                indexed[file.FilePath] = file.UpdatedAt;   // the newest copy, as the indexer updates
+        }
         return indexed;
     }
 

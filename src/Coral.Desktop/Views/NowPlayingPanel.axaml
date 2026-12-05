@@ -42,21 +42,10 @@
 
           <!-- More like this, with the ∞ autoplay toggle. -->
           <DockPanel Name="MoreLikeThisHead" Margin="12,20,12,4" IsVisible="{Binding HasTrack}">
-            <Button DockPanel.Dock="Right" Classes="plain" Width="32" Height="32" CornerRadius="16" HorizontalContentAlignment="Center"
+            <!-- Off: the text colour on the pill; on: the accent fill with its ink (Styles.axaml, Button.autoplay). -->
+            <Button DockPanel.Dock="Right" Classes="plain autoplay" Width="32" Height="32" CornerRadius="16" HorizontalContentAlignment="Center"
                     Command="{Binding ToggleAutoplayCommand}" ToolTip.Tip="Autoplay"
                     Classes.autoOn="{Binding Autoplay}" AutomationProperties.Name="Autoplay">
-              <!-- Off: the text colour on the pill. On: the accent fill with its ink. Both as styles: a local Background
-                   would beat the "on" style (it did: the on glyph sat on the pill, 1.6:1 in light). -->
-              <Button.Styles>
-                <Style Selector="Button">
-                  <Setter Property="Background" Value="{DynamicResource Pill}" />
-                  <Setter Property="Foreground" Value="{DynamicResource Text}" />
-                </Style>
-                <Style Selector="Button.autoOn">
-                  <Setter Property="Background" Value="{DynamicResource Now.AccentFill}" />
-                  <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
-                </Style>
-              </Button.Styles>
               <c:Icon Data="{x:Static t:Icons.Autoplay}" Size="18" StrokeWidth="2" />
             </Button>
             <TextBlock Text="More like this" FontSize="17" LineHeight="22" FontWeight="Bold" VerticalAlignment="Center" />

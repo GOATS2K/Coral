@@ -278,7 +278,7 @@
     <Setter Property="Padding" Value="4,2" />
   </Style>
 
-  <!-- Pills (Search filters, Favourites tabs, Discography jumps): 32px, r16, 14/600; the selected one inverts. -->
+  <!-- Pills (Search filters, Favourites tabs, Discography filters): 32px, r16, 14/600; the selected one inverts. -->
   <Style Selector="Button.filter">
     <Setter Property="Height" Value="32" />
     <Setter Property="CornerRadius" Value="16" />

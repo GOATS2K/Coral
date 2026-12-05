@@ -14,6 +14,10 @@ internal sealed class FakeEngine : IAudioEngine
 
     public ChannelReader<EngineEvent> Events => _events.Reader;
 
+    /// <summary>Entries a later Replace took the place of (<see cref="IAudioEngine.IsReplaced"/>).</summary>
+    public HashSet<long> Replaced { get; } = [];
+    public bool IsReplaced(long entry) => Replaced.Contains(entry);
+
     /// <summary>Report loaded files and pause changes, like mpv does (read by <see cref="Player.Run"/>).</summary>
     public bool LoadsFiles { get; init; }
 
@@ -106,7 +110,12 @@ internal sealed class FakeHub : Coral.Desktop.Playback.IPlaybackHub
         return Task.CompletedTask;
     }
 
-    public Task<PlaybackSnapshotDto> Register(bool canPlay, bool supportsVolume) => Task.FromResult(Snapshot);
+    public bool? CanPlay { get; private set; }
+    public Task<PlaybackSnapshotDto> Register(bool canPlay, bool supportsVolume)
+    {
+        CanPlay = canPlay;
+        return Task.FromResult(Snapshot);
+    }
     public Task ReportState(PlaybackStateReportDto state) { States.Add(state); return Task.CompletedTask; }
     public Task ReportQueue(IReadOnlyList<QueueItemReportDto> items) { Queues.Add(items); return Task.CompletedTask; }
     public Task Command(PlaybackCommandDto command) { Commands.Add(command); return Task.CompletedTask; }

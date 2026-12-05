@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform;
@@ -25,6 +26,13 @@ public partial class MainWindow : Window
         // W4: right-click on rows, cards, artist cells and the player bar's track, and every ··· button.
         AddHandler(ContextRequestedEvent, OnContextRequested);
         AddHandler(Button.ClickEvent, OnMoreClicked);
+        // W8: Esc takes a banner that stays (went offline) away; a dialog's Esc is handled first.
+        KeyDown += (_, e) =>
+        {
+            if (e.Handled || e.Key != Key.Escape || Shell is not { Toast.Sticky: true } shell) return;
+            shell.Toast = null;
+            e.Handled = true;
+        };
         ToastPill.PointerEntered += (_, _) => Shell?.HoverToast(true);
         ToastPill.PointerExited += (_, _) => Shell?.HoverToast(false);
         Scroller.ScrollChanged += (_, _) => UpdateTopBar();
@@ -36,15 +44,47 @@ public partial class MainWindow : Window
         CloseButton.Click += (_, _) => Close();
         DataContextChanged += (_, _) =>
         {
-            if (DataContext is ShellViewModel shell)
-                shell.PropertyChanged += (_, e) =>
-                {
-                    if (e.PropertyName == nameof(ShellViewModel.CurrentPage)) Scroller.Offset = default;
-                };
+            if (DataContext is not ShellViewModel shell) return;
+            shell.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(ShellViewModel.CurrentPage)) Scroller.Offset = default;
+                // W9: the banner's menu goes with the banner.
+                if (e.PropertyName == nameof(ShellViewModel.Toast) && shell.Toast is not { OpensMenu: true }) _bannerMenu?.Hide();
+            };
+            shell.PlayOn.MenuRequested += ShowBannerMenu;
+            shell.PlayOn.MenuClosing += () => _bannerMenu?.Hide();
         };
     }
 
     private ShellViewModel? Shell => DataContext as ShellViewModel;
+
+    private Flyout? _bannerMenu;
+
+    /// <summary>
+    /// W9: the "can't play audio" banner's Play on… pill opens the device menu right-aligned with the pill, its bottom 8px
+    /// above the banner. The banner stays while it's open; picking a device closes both.
+    /// </summary>
+    private void ShowBannerMenu()
+    {
+        if (Shell is not { } shell) return;
+        if (_bannerMenu is null)
+        {
+            var menu = new PlayOnMenu { DataContext = shell.PlayOn };
+            _bannerMenu = new Flyout { Placement = PlacementMode.TopEdgeAlignedRight, Content = menu };
+            _bannerMenu.FlyoutPresenterClasses.Add("coral");
+            menu.AddHandler(Button.ClickEvent, (_, _) =>
+            {
+                _bannerMenu.Hide();
+                shell.Toast = null;
+            });
+            _bannerMenu.Closed += (_, _) => shell.HoverToast(ToastPill.IsPointerOver);
+        }
+        // The pill sits inside the banner: lift the menu by the gap between the banner's top and the pill's.
+        var lift = BannerPill.TranslatePoint(default, ToastPill) is { } p ? p.Y : 0;
+        ((Control)_bannerMenu.Content!).Margin = new Thickness(24, 40, 0, 8 + lift);
+        shell.HoverToast(true);
+        _bannerMenu.ShowAt(BannerPill);
+    }
 
     /// <summary>The top bar's sort menu: the W4 menu at 220px with a checkmark column, right edges aligned.</summary>
     public void ShowSortMenu()

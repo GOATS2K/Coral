@@ -56,6 +56,8 @@ public sealed partial class ToastViewModel(Uri? cover, string text, Func<Task>? 
     public bool HasPill => Pill is not null;
     /// <summary>Stays until acted on or taken away (W8 "went offline"), instead of 4 seconds.</summary>
     public bool Sticky { get; init; }
+    /// <summary>W9: the pill opens the Play on menu (a quiet pill), and the banner stays while it's open.</summary>
+    public bool OpensMenu { get; init; }
 }
 
 /// <summary>A name in the album artist chooser (60px row: person tile, name 17, chevron).</summary>
@@ -316,6 +318,7 @@ public sealed partial class ShellViewModel
             Pill = banner.Pill,
             PillAction = banner.PillAction,
             Sticky = banner.Sticky,
+            OpensMenu = banner.OpensMenu,
         });
 
     /// <summary>W8: takes a sticky banner away (anything plays).</summary>
@@ -328,7 +331,7 @@ public sealed partial class ShellViewModel
     private void ToastPill()
     {
         var action = Toast?.PillAction;
-        Toast = null;
+        if (Toast is not { OpensMenu: true }) Toast = null;
         action?.Invoke();
     }
 

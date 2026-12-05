@@ -285,3 +285,68 @@ struct DownloadedOnlyEmpty: View {
         .frame(maxWidth: .infinity)
     }
 }
+
+/// R84TransferFailed, R84WentOffline and the R83/R84 one-track problem: an opaque card 180pt up the screen with the
+/// device's glyph, a title and a line, and for WentOffline a Play here pill. Sticky banners stay until something
+/// plays; the others go after four seconds. Tap to dismiss.
+struct RemoteBannerView: View {
+    @Environment(RemoteControl.self) private var remote
+    @Environment(Accent.self) private var accent
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        ZStack { card }.animation(Theme.ease, value: remote.banner)
+    }
+
+    @ViewBuilder private var card: some View {
+        let light = scheme == .light
+        if let b = remote.banner {
+            HStack(spacing: 12) {
+                Image(systemName: deviceSymbol(b.kind)).font(.system(size: 20))
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(b.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                    if let d = b.detail {
+                        Text(d).font(.footnote).foregroundStyle(light ? Color(UIColor(hex: 0x4F5A67)) : Color(UIColor(hex: 0xC9D0D8)))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
+                if let action = b.action {
+                    Button { withAnimation(Theme.ease) { remote.playHere() } } label: {
+                        Text(action).font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.onCoral)
+                            .padding(.horizontal, 14).frame(height: 34)
+                            .background(Capsule().fill(accent.coral))
+                    }
+                    .buttonStyle(.plain)
+                    .fixedSize()
+                }
+            }
+            .foregroundStyle(light ? Color(UIColor(hex: 0x111821)) : Color(UIColor(hex: 0xEEF2F6)))
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+                shape.fill(.ultraThinMaterial)
+                    .overlay(shape.fill(light ? Color(UIColor(hex: 0xFAFBFC)).opacity(0.86) : Color(UIColor(hex: 0x1E242C)).opacity(0.95)))
+                    .overlay(shape.strokeBorder(light ? Color(UIColor(hex: 0x111821)).opacity(0.056) : Color.white.opacity(0.08)))
+                    .shadow(color: .black.opacity(0.35), radius: 25, y: 18)
+            }
+            .padding(.horizontal, 16)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.updatesFrequently)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .task(id: b.id) {
+                UIAccessibility.post(notification: .announcement, argument: [b.title, b.detail].compactMap { $0 }.joined(separator: ". "))
+                guard !b.sticky else { return }
+                try? await Task.sleep(for: .seconds(4))
+                if remote.banner?.id == b.id { withAnimation(Theme.ease) { remote.banner = nil } }
+            }
+            // A tap dismisses a passing banner; went offline only goes with Play here or a swipe (bec42ee).
+            .onTapGesture { if !b.sticky { withAnimation(Theme.ease) { remote.banner = nil } } }
+            .gesture(DragGesture(minimumDistance: 20).onEnded { g in
+                if abs(g.translation.width) > 60 || g.translation.height > 40 { withAnimation(Theme.ease) { remote.banner = nil } }
+            })
+            .accessibilityAction(named: "Dismiss") { withAnimation(Theme.ease) { remote.banner = nil } }
+        }
+    }
+}

@@ -82,6 +82,36 @@ public sealed partial class Player : ObservableObject
     /// <summary>The queue's item ids before shuffling, while shuffled.</summary>
     public IReadOnlyList<Guid>? UnshuffledOrder => Shuffle && _unshuffled.Count > 0 ? _unshuffled : null;
 
+    /// <summary>False when the audio engine didn't load (W9): nothing can start playing on this computer.</summary>
+    public bool CanPlayHere
+    {
+        get => _canPlayHere ?? _engine is not NoAudioEngine;
+        internal set => SetProperty(ref _canPlayHere, value); // snapshots: the W9 frames with a working engine
+    }
+    private bool? _canPlayHere;
+
+    /// <summary>W9: called instead of playing here when <see cref="CanPlayHere"/> is false (the banner).</summary>
+    public Action? CantPlayHere { get; set; }
+
+    /// <summary>
+    /// W9: what the user last tried to play here, as hub commands, so picking a device from the banner's menu plays
+    /// it there. Null: resume the queue as it is.
+    /// </summary>
+    public IReadOnlyList<Coral.Desktop.Api.PlaybackCommandDto>? Attempted { get; private set; }
+
+    /// <summary>True (and the banner shown) when this would start playing here but this computer can't play.</summary>
+    private bool Blocked(params Coral.Desktop.Api.PlaybackCommandDto[] request)
+    {
+        if (CanPlayHere || Remote is not null) return false;
+        Attempted = request.Length > 0 ? request : null;
+        CantPlayHere?.Invoke();
+        return true;
+    }
+
+    private static Coral.Desktop.Api.PlaybackCommandDto PlayTracks(IReadOnlyList<QueueItem> items, int start, PlaybackContext? context) =>
+        new(Coral.Desktop.Api.PlaybackCommandKind.PlayTracks, TrackIds: items.Select(i => i.Track.Id).ToList(),
+            StartIndex: Math.Clamp(start, 0, items.Count - 1), Context: Hub(context));
+
     private bool Send(Coral.Desktop.Api.PlaybackCommandDto command)
     {
         if (Remote is not { } remote) return false;
@@ -156,6 +186,7 @@ public sealed partial class Player : ObservableObject
         if (items.Count == 0) return;
         if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.PlayTracks, TrackIds: items.Select(i => i.Track.Id).ToList(),
                 StartIndex: Math.Clamp(start, 0, items.Count - 1), Context: Hub(context)))) return;
+        if (Blocked(new(Coral.Desktop.Api.PlaybackCommandKind.SetShuffle, On: Shuffle), PlayTracks(items, start, context))) return;
         if (Playable(items) is var playable && playable.Count < items.Count)
         {
             // The chosen track may be missing: start at the next one that can play.
@@ -197,6 +228,7 @@ public sealed partial class Player : ObservableObject
             Play(items, Random.Shared.Next(items.Count), context);
             return;
         }
+        if (Blocked(new(Coral.Desktop.Api.PlaybackCommandKind.SetShuffle, On: true), PlayTracks(items, Random.Shared.Next(items.Count), context))) return;
         _suppressReshuffle = true;
         Shuffle = true;
         _suppressReshuffle = false;
@@ -207,6 +239,7 @@ public sealed partial class Player : ObservableObject
     public void PlayRecommendation(SimpleTrackDto track, ArtworkDto? artwork)
     {
         if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.PlayInterlude, TrackIds: [track.Id]))) return;
+        if (Blocked(PlayTracks([new QueueItem(track, artwork)], 0, null))) return;
         var item = new QueueItem(track, artwork, Auto: true);
         if (Index is not { } i)
         {
@@ -233,6 +266,7 @@ public sealed partial class Player : ObservableObject
     public IReadOnlyList<Guid> Enqueue(IReadOnlyList<QueueItem> items)
     {
         if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.AddToQueue, TrackIds: items.Select(i => i.Track.Id).ToList()))) return [];
+        if (Blocked(PlayTracks(items, 0, null))) return [];
         items = Playable(items);
         if (items.Count == 0) return [];
         if (Current is null) { Play(items); return items.Select(i => i.Id).ToList(); }
@@ -251,6 +285,7 @@ public sealed partial class Player : ObservableObject
     public IReadOnlyList<Guid> PlayNext(IReadOnlyList<QueueItem> items)
     {
         if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.PlayNext, TrackIds: items.Select(i => i.Track.Id).ToList()))) return [];
+        if (Blocked(PlayTracks(items, 0, null))) return [];
         items = Playable(items);
         if (items.Count == 0) return [];
         if (Current is null) { Play(items); return items.Select(i => i.Id).ToList(); }
@@ -348,6 +383,7 @@ public sealed partial class Player : ObservableObject
     {
         if (Current is null) return;
         if (Send(Command(paused ? Coral.Desktop.Api.PlaybackCommandKind.Pause : Coral.Desktop.Api.PlaybackCommandKind.Play))) return;
+        if (!paused && Blocked()) return;
         if (!paused && _idle && Index is { } i)
         {
             Load(i, Position);
@@ -630,6 +666,9 @@ public sealed partial class Player : ObservableObject
                     Paused = true;
                     Position = 0;
                 }
+                break;
+            case EngineEvent.EndFile { Error: not null } stale when _engine.IsReplaced(stale.Entry):
+                Console.Error.WriteLine($"[Coral] ignored an error from a replaced track: {stale.Error}");
                 break;
             case EngineEvent.EndFile { Error: { } err }:
                 Error = "Can’t play this track · skipping";

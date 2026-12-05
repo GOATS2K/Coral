@@ -128,7 +128,7 @@ Canvas `1796387505-148f`, Final page; roll back to `1796386143-c6ce`. Renders: `
 
 Canvas `1796387719-82ba`, Final page; roll back to `1796387505-148f`. Renders: `design/review/web/w5-*.png`. At narrow widths these follow their iOS Final counterparts: R19 New playlist, R20 Settings and its pages.
 
-- **Dialog (shared):** 420px centred, top 260. Background `#1B2027` dark / `#F1F4F7` light, r16, padding 24, over the same scrim as the artist chooser. Title 22/700, then the body, then the buttons right-aligned with gap 12. Buttons are 40px pills, 15/600: Cancel is glass, the primary is the accent fill (coral, hue 5), and destructive is the error colour filled, with `#10141A` text dark / white text light. Enter confirms, Esc cancels, focus is trapped, and on open focus goes to the field (or to Cancel when there's no field).
+- **Dialog (shared):** 420px centred, top 260. Background `#1B2027` dark / `#F1F4F7` light, r16, padding 24, over the same scrim as the artist chooser. Title 22/700, then the body, then the buttons right-aligned with gap 12. Buttons are 40px pills, 15/600: Cancel is glass, the primary is the accent fill: the playing cover's accent, or coral (hue 5) when nothing plays (shared with iOS, eaa4825), and destructive is the error colour filled, with `#10141A` text dark / white text light. Enter confirms, Esc cancels, focus is trapped, and on open focus goes to the field (or to Cancel when there's no field).
 - **Text field:** 44px, r10, 17px. Background `rgba(255,255,255,.06)` dark / white light; a 1px hairline at rest and a 2px accent ring when focused.
 - **New playlist:** opened from Playlists' "New playlist" pill and from Add to playlist › New playlist. A 72px tile with the note glyph sits next to the "Playlist name" field. Create stays disabled until the name has text. Opened from Add to playlist, the track goes into the new playlist and the toast reads "Added to <name>". After Create from the Playlists page, open the new playlist.
 - **Rename:** the same dialog, titled "Rename playlist", with the 72px mosaic, the field prefilled and all of it selected, and Save.
@@ -269,10 +269,10 @@ The user: "You may re-introduce the concept of remote control again." The contra
   - Its label is "Play on, playing on <device>".
   - It stays at tablet width; at narrow widths, follow iOS R84.
 - **Device menu:** the W4 menu surface, 280px wide, right-aligned to the control and 8px above the player bar. Its rows are 44px: a 22px kind glyph (browser, computer, phone, tablet) and the name in 15px.
-  - **Order:** "This browser" or "This computer" first, then the user's other devices by name. Web and desktop have no platform output picker, so nothing follows.
+  - **Order:** see "Device order in the menu" below. Web and desktop have no platform output picker, so nothing follows.
   - **Active device:** accent text with a ✓. If it supports volume, a 32px volume slider sits under its row; it's the active device's volume (SetVolume). The iPhone has none.
-  - **Offline devices:** stay listed, greyed at .4 and disabled, with "Offline" (13px) trailing.
-  - **No other devices at all:** a 13px secondary line under "This browser" reads "Open Coral on another device to play there." It never shows otherwise, because offline devices stay listed.
+  - **Offline devices:** not listed (the user, via iOS R84 commit 6c9bac3: "The "Play on" screen should not display offline clients."). There are no greyed or "Offline" rows. A device that goes offline drops out of the open menu.
+  - **No other devices online:** after "This browser" / "This computer" (checked, with its volume row) comes the W4 menu separator hairline, then "Open Coral on another device to play there." It is 13/18 secondary text, not interactive, inset to line up with the device names, with 8px above and 10px below. This matches iOS R84PlayOnMenuAlone (84f121f) at desktop scale.
   - **Connecting:** clicking a row transfers playback (`Transfer(id, play: isPlaying)`). A ring replaces the ✓ position on the target row for up to 10 s.
 - **While another device plays:**
   - The player bar's second line (the artist line) shows the device glyph and name in accent, 13/600, instead of the artist.
@@ -280,17 +280,38 @@ The user: "You may re-introduce the concept of remote control again." The contra
   - The bar's volume control shows only if the device supports volume.
   - Track lists, the Now playing panel and Up next show the remote state as usual.
 - **Banners:** these use the W4 toast as two lines with the kind glyph.
-  - **Playing device went offline** (after the 20 s grace): "<device> went offline" / "Pick up where it stopped.", with a 32px accent "Play here" pill. It stays until acted on or until anything plays. The player bar shows paused, and its Play also resumes here.
+  - **Playing device went offline** (after the 20 s grace): "<device> went offline" / "Pick up where it stopped.", with a 32px accent "Play here" pill. It stays until Play here, until anything plays, until the device comes back, or until Esc dismisses it. Clicking its body does nothing. The player bar shows paused, and its Play also resumes here.
   - **Timeout:** "Couldn’t play on <device>" / "It didn’t respond. Check that Coral is open there."
-  - **NeedsUserGesture:** "Couldn’t play on <browser name>" / "Click in the Coral tab there, then try again."
-  - **Nothing playable** (trackId null): "Nothing here is downloaded on <device>" / "It’ll play when it’s back online."
+  - **Any other transfer failure** (not Timeout, and NeedsUserGesture from a device that isn't a browser): "Couldn’t play on <device>" / "The music stayed on this browser." ("this computer" on desktop). If the music was playing on a third device, the line reads "The music stayed on <that device>." If nothing was playing anywhere (for example a W9 pick), the banner is the title only. Shared with iOS (canvas 1796428448-466a).
+  - **NeedsUserGesture** (browsers only; from any other device it uses the line above, or "Couldn’t play this on <device>" for a whole request): "Couldn’t play on <browser name>" / "Click in the Coral tab there, then try again." The same copy is used when a Play, PlayTracks or other command reaches a tab nobody has clicked, and that tab reports a NeedsUserGesture problem (backend 1779eef). It never falls through to "Nothing here is downloaded".
+  - **Nothing playable** (trackId null), shared with iOS bec42ee:
+    - NotDownloaded: "Nothing here is downloaded on <device>" / "Download it there, then try again."
+    - Any other reason except NeedsUserGesture: "Couldn’t play this on <device>", title only.
   - **One track couldn’t play** (a problem with a trackId, alone within 10 s): "“<title>” couldn’t play on <device>" / "Skipped to the next track." It's the same for every reason. The full title wraps to two lines, and only the title truncates (the offline toast rule).
   - If the track isn't in the queue this client knows, the line reads "A track couldn’t play on <device>" without quotes, and the second line is the same.
   - Several per-track problems in a row collapse into one: "Some tracks couldn’t play on <device>".
   - The music keeps playing where it was: the old device stops only once the new one has started.
 - **This device (iOS R85):** rename lives on the W5 Sessions page, not in a Settings row. The "This browser" / "This computer" card's row gets a 32px "Rename" pill where other rows have Sign out. It opens the W5 dialog "Rename this browser" / "Rename this computer": the name field (prefilled, focused), the footnote "Your other devices show this name in Play on.", and Cancel / Save. Save calls `PATCH /api/devices/{id}`. An empty name restores the system default. Session rows show device names as Play on does (for example "iPhone 17 Pro", "saturn").
+- **A failed transfer closes the Play on menu** before its banner shows.
+- **Contrast on art (iOS eaa4825):** wherever the device pill sits over cover art, its glass fill is rgba(10,12,16,.82) in every state, so the accent text keeps 4.5:1 over bright covers. That's the narrow (<768) Now playing top bar on web. On that dark glass the pill's text and glyph use the dark scheme's accent text, hsl(h 85% 85%), in both themes, as iOS does and like the fixed-light round buttons beside it. Those round buttons (collapse, ···) take a rgba(10,12,16,.55) fill on art, so their #F4F6F8 glyphs keep at least 3:1 over a white cover (measured 2.2:1 at the old fill on Amber). In the desktop player bar the pill sits on the bar's own surface, so it's unchanged. Accent pills (Play here, Save) always take the cover accent, never a fixed coral.
+- **Rename fails:** the dialog stays open and the footnote is replaced by "Couldn’t rename this browser. Try again." ("this computer" on desktop) in the error colour (#FF8A80 dark / #A3352E light).
 - **Desktop hosting the server:** quitting it takes the server away. Remotes then show the W7 offline state (the Offline pill), not "went offline".
 - **Remote-only devices** (`canPlay` false) are left out of the menu.
-- **Device order in the menu:** this device first, then online devices (the active one first), then offline devices, each group by `lastActiveAt`, newest first. Offline devices sit at the bottom, so a long list never pushes the playing device out of view.
+- **Device order in the menu:** this device first, then the active device, then the other online devices by `lastActiveAt`, newest first. Offline devices aren't listed.
 - **Narrow (<768, web touch layouts):** Play on opens as a bottom sheet (the house rule for touch, as on iOS R84), not the 280px anchored menu. It has the same rows, the volume row under the active device, and a grabber, and it scrolls inside the sheet up to 70% of the height.
 - **Mini player (desktop):** no Play on control. While another device plays, its artist line shows the device glyph and name in accent, as the player bar does.
+
+## Round W9: this computer can't play audio (2026-12-04, desktop; boards `AvaCantPlay`, `AvaCantPlayMenu`)
+
+This happens when the desktop app's audio engine (libmpv) doesn't load: the DLL is missing, broken or the wrong architecture. The app still opens, so the user can browse and play on other devices.
+
+- **Hub:** register with `canPlay: false`. Other devices then leave this computer out of their Play on menus (remote-only devices aren't listed).
+- **Play here:** Play, Shuffle, a track double-click or Play next/Play later with nothing playing elsewhere start nothing. No queue loads and the player bar doesn't move. Instead the W8 banner shows:
+  - "This computer can’t play audio" / "Coral’s audio engine didn’t load. Reinstall Coral to fix it."
+  - When another device is online, it has a 32px "Play on…" pill that opens the Play on menu. With no other device online, there's no pill.
+  - It shows again on each attempt and disappears like the other W8 banners.
+- **Where "Play on…" opens:** from the banner itself. The W8 device menu (280px) anchors to the pill, right-aligned with it, with its bottom 8px above the banner. The banner stays while the menu is open. This works whether or not the player bar is showing; the player bar stays hidden until something plays.
+- **Picking a device there** plays what the user just tried to play (the album, playlist or tracks, from the track they picked) on that device. The menu and banner then close, and the player bar appears in remote mode.
+- **While another device plays,** the controls drive that device as usual (W8 remote mode), so nothing changes there.
+- **Play on menu:** "This computer" stays first but is disabled at .4 with "Can’t play" trailing, so the user can see why it isn't picked. The other online devices work as usual. Picking one plays there (`Transfer` with `play: true`).
+- **No sticky banner and no Settings line.** It only shows when the user tries to play here.

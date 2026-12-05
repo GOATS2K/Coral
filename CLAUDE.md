@@ -35,8 +35,9 @@ cd src/coral-web
 # Install dependencies
 bun install
 
-# Development server (Vite); proxies /api and /hubs to the API set in CORAL_API
-CORAL_API=http://127.0.0.1:<api-port> bun dev
+# Development server (Vite); proxies /api and /hubs to the API on 5031 and logs the target.
+# CORAL_API points it at another server (agents: always your scratch server, never 5031)
+bun dev
 
 # Generate API types from backend OpenAPI spec (src/api/schema.d.ts)
 bun generate-client

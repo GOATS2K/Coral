@@ -29,6 +29,25 @@
 		<PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="9.0.23" />
 	</ItemGroup>
 
+	<!-- Coral's audio-only libmpv (src/libmpv-build): the library for this RID next to the app, its licenses in
+	     licenses/libmpv. Built locally into output/<rid>/, or point CoralLibmpvDir at a folder of the CI's
+	     libmpv-<rid> artifacts. Without a RID (dotnet run), the SDK's own is used. Nothing found, nothing copied. -->
+	<PropertyGroup>
+		<CoralLibmpvDir Condition="'$(CoralLibmpvDir)' == ''">$(MSBuildThisFileDirectory)..\libmpv-build\output\</CoralLibmpvDir>
+		<CoralLibmpvRid>$(RuntimeIdentifier)</CoralLibmpvRid>
+		<CoralLibmpvRid Condition="'$(CoralLibmpvRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</CoralLibmpvRid>
+	</PropertyGroup>
+	<ItemGroup>
+		<None Include="$(CoralLibmpvDir)$(CoralLibmpvRid)\libmpv*" Link="%(Filename)%(Extension)"
+		      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+		<None Include="$(CoralLibmpvDir)$(CoralLibmpvRid)\licenses\*" Link="licenses\libmpv\%(Filename)%(Extension)"
+		      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+		<!-- Not a wildcard, so only when it's there (a missing file would fail every build without libmpv). -->
+		<None Include="$(CoralLibmpvDir)$(CoralLibmpvRid)\BUILDINFO.txt" Link="licenses\libmpv\BUILDINFO.txt"
+		      Condition="Exists('$(CoralLibmpvDir)$(CoralLibmpvRid)\BUILDINFO.txt')"
+		      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+	</ItemGroup>
+
 	<ItemGroup>
 		<InternalsVisibleTo Include="Coral.Desktop.Tests" />
 	</ItemGroup>

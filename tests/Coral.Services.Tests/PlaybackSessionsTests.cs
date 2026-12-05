@@ -121,17 +121,35 @@ public class PlaybackSessionsTests
     }
 
     [Fact]
-    public void Transfer_Refused_ToOfflineOrRemoteOnlyDevices_OrWithNothingToPlay()
+    public void Transfer_Refused_ToOfflineOrRemoteOnlyDevices()
     {
         Register(Phone);
         Register(Web, canPlay: false);
 
-        Assert.Equal(PlaybackErrorCodes.NothingToPlay,
-            Assert.Throws<PlaybackRequestException>(() => _sessions.Transfer(User, Phone, true, T0)).Code);
         Assert.Equal(PlaybackErrorCodes.DeviceOffline,
             Assert.Throws<PlaybackRequestException>(() => _sessions.Transfer(User, Desktop, true, T0)).Code);
         Assert.Equal(PlaybackErrorCodes.CannotPlay,
             Assert.Throws<PlaybackRequestException>(() => _sessions.Transfer(User, Web, true, T0)).Code);
+    }
+
+    [Fact]
+    public void Transfer_WithNothingQueued_MakesTheTargetAnIdlePlayer_AndCommandsFollowIt()
+    {
+        Register(Phone);
+        Register(Desktop, canPlay: false);
+
+        var takeOver = _sessions.Transfer(User, Phone, play: true, T0).Single();
+        var payload = (TakeOverDto)takeOver.Argument!;
+        Assert.Equal(Phone, takeOver.DeviceId);
+        Assert.Empty(payload.Queue.Items);
+        Assert.False(payload.Play);
+
+        // Sent right after the Transfer, before the phone has reported: goes to the phone
+        var play = new PlaybackCommandDto(PlaybackCommandKind.PlayTracks, TrackIds: [Guid.NewGuid()]);
+        Assert.Equal(Phone, _sessions.Command(User, play, T0).Single().DeviceId);
+
+        _sessions.ReportState(User, Phone, Report(null, playing: false), null, T0.AddSeconds(1));
+        Assert.Equal(Phone, _sessions.Snapshot(User, T0.AddSeconds(1))!.State.ActiveDeviceId);
     }
 
     [Fact]

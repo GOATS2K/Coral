@@ -4,7 +4,8 @@ import Observation
 import UIKit
 
 struct QueueItem: Identifiable, Hashable {
-    let id = UUID()
+    /// Also the item's id on the playback hub (R84), so every device names the same entry the same way.
+    var id = UUID()
     let track: Track
     let artwork: Artwork?
     /// Played by autoplay from More like this (R56), not queued by the user: the lists leave it out of the queue.
@@ -31,13 +32,13 @@ struct PlaybackContext: Equatable {
 /// loaded[i] is the queue index of mpv playlist entry i.
 @MainActor @Observable
 final class Player {
-    private(set) var queue: [QueueItem] = []
-    private(set) var index: Int?
+    private(set) var queue: [QueueItem] = [] { didSet { if !mirroring { changed?(true) } } }
+    private(set) var index: Int? { didSet { if !mirroring, index != oldValue { changed?(false) } } }
     private(set) var source = ""
     /// R68: set by Play, Shuffle or a track tap on an album or playlist page; anything else that replaces the queue
     /// clears it. Play next and Add to queue leave it alone.
-    private(set) var context: PlaybackContext?
-    private(set) var paused = true
+    private(set) var context: PlaybackContext? { didSet { if !mirroring, context != oldValue { changed?(false) } } }
+    private(set) var paused = true { didSet { if !mirroring, paused != oldValue { changed?(false) } } }
     private(set) var buffering = false
     private(set) var position: Double = 0
     private(set) var duration: Double = 0
@@ -49,8 +50,10 @@ final class Player {
     /// autoplays or wraps under Repeat All). Turning it off puts the original order back.
     var shuffle = false {
         didSet {
-            guard shuffle != oldValue else { return }
+            guard shuffle != oldValue, !mirroring else { return }
+            if send(HubCommand(kind: .SetShuffle, on: shuffle)) { return }
             if shuffle { shuffleUpcoming() } else { unshuffle() }
+            changed?(false)
         }
     }
     /// The queue's order before shuffling, by item id.
@@ -59,15 +62,23 @@ final class Player {
     enum RepeatMode: String { case off = "Off", all = "All", one = "One" }
     var repeatMode = RepeatMode.off {
         didSet {
+            guard !mirroring else { return }
+            if send(HubCommand(kind: .SetRepeat, repeat: repeatMode.hub)) { return }
             mpv.command(["set", "loop-file", repeatMode == .one ? "inf" : "no"])
             autoChanged()
+            changed?(false)
         }
     }
     var repeatAll: Bool { repeatMode == .all }
     func cycleRepeat() { repeatMode = switch repeatMode { case .off: .all; case .all: .one; case .one: .off } }
     /// R56: when the queue runs out, keep playing down More like this. Remembered; off while repeat is on.
     var autoplay = UserDefaults.standard.object(forKey: "autoplay") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(autoplay, forKey: "autoplay"); autoChanged() }
+        didSet {
+            guard !mirroring else { return }
+            if send(HubCommand(kind: .SetAutoplay, on: autoplay)) { return }
+            UserDefaults.standard.set(autoplay, forKey: "autoplay"); autoChanged()
+            changed?(false)
+        }
     }
     /// More like this: recommendations seeded from the last track the user queued (R56), without the seed's
     /// album, duplicates or anything played this session.
@@ -107,6 +118,132 @@ final class Player {
     @ObservationIgnored private var played: Set<String> = []
     @ObservationIgnored private var seeding: Task<Void, Never>?
 
+    // MARK: R84 Play on
+
+    /// Another device is playing: the controls send it commands instead of playing here, and `mirror` shows its
+    /// state. Nil: this iPhone plays (RemoteControl sets it).
+    var remote: ((HubCommand) -> Void)?
+    var isRemote: Bool { remote != nil }
+    /// True while `mirror` or `resume` apply another device's state: no commands, no reports.
+    @ObservationIgnored private(set) var mirroring = false
+    /// This iPhone's playback changed (`queue`: its queue did). RemoteControl reports it while this iPhone plays.
+    @ObservationIgnored var changed: ((_ queue: Bool) -> Void)?
+    /// A track couldn't play here; the player skips it on its own.
+    @ObservationIgnored var couldNotPlay: ((Track) -> Void)?
+    /// The queue's item ids before shuffling, while shuffled.
+    var unshuffledOrder: [UUID]? { shuffle && !unshuffled.isEmpty ? unshuffled : nil }
+
+    /// Sends a control to the playing device. False when this iPhone plays (the caller carries on locally).
+    private func send(_ command: HubCommand) -> Bool {
+        guard let remote, !mirroring else { return false }
+        remote(command)
+        return true
+    }
+
+    struct Mirrored {
+        var items: [QueueItem]
+        var index: Int?
+        var playing: Bool
+        var position: Double
+        var shuffle: Bool
+        var unshuffled: [UUID]
+        var repeatMode: RepeatMode
+        var autoplay: Bool
+        var context: PlaybackContext?
+        var source: String
+    }
+
+    /// Shows another device's playback (queue, position, modes) without playing or sending anything.
+    func mirror(_ s: Mirrored) {
+        mirroring = true
+        defer { mirroring = false }
+        let queueChanged = queue.map(\.id) != s.items.map(\.id)
+        let trackChanged = current?.id != s.index.flatMap { s.items.indices.contains($0) ? s.items[$0].id : nil }
+        generation += 1
+        loaded = []
+        queue = s.items
+        unshuffled = s.unshuffled
+        index = s.index.flatMap { queue.indices.contains($0) ? $0 : nil }
+        duration = current.map { Double($0.track.durationInSeconds) } ?? 0
+        position = s.position
+        paused = !s.playing
+        buffering = false
+        error = nil
+        canSkipError = false
+        shuffle = s.shuffle
+        repeatMode = s.repeatMode
+        autoplay = s.autoplay
+        context = s.context
+        source = s.source
+        if trackChanged, let item = current { loadArtwork(item) } else { updateNowPlaying() }
+        if queueChanged { reseed() }
+    }
+
+    /// Moves the seek bar on while another device plays.
+    func tick(position p: Double) {
+        guard isRemote else { return }
+        position = duration > 0 ? min(p, duration) : p
+    }
+
+    /// Carries on here from another device's state (TakeOver, Play here): its queue, at its position.
+    func resume(_ s: Mirrored) {
+        remote = nil
+        mirroring = true
+        queue = s.items
+        unshuffled = s.unshuffled
+        shuffle = s.shuffle
+        repeatMode = s.repeatMode
+        autoplay = s.autoplay
+        context = s.context
+        source = s.source
+        mirroring = false
+        mpv.command(["set", "loop-file", repeatMode == .one ? "inf" : "no"])
+        if let i = s.index, queue.indices.contains(i) {
+            load(i, at: s.position, play: s.playing)
+        } else {
+            index = nil
+            paused = true
+        }
+        reseed()
+        changed?(true)
+    }
+
+    /// Another device took over (the hub's Stop): stop playing here and let the audio session go.
+    func halt() {
+        generation += 1
+        loaded = []
+        mpv.command(["stop"])
+        mpv.setPause(true)
+        mirroring = true
+        paused = true
+        mirroring = false
+        buffering = false
+        Task.detached { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+    }
+
+    /// Hub commands that address queue entries: Move by item id (nil: to the top).
+    func moveItem(_ id: UUID, after: UUID?) {
+        let mine = queue.filter { !$0.auto }
+        guard let from = mine.firstIndex(where: { $0.id == id }) else { return }
+        var rest = mine
+        rest.remove(at: from)
+        var to = 0
+        if let after {
+            guard let a = rest.firstIndex(where: { $0.id == after }) else { return }
+            to = a + 1
+        }
+        move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
+    }
+
+    func jump(toItem id: UUID) {
+        if let i = queue.firstIndex(where: { $0.id == id }) { jump(to: i) }
+    }
+
+    func removeItems(_ ids: Set<UUID>) {
+        remove(atOffsets: IndexSet(queue.indices.filter { ids.contains(queue[$0].id) }))
+        reseed()
+    }
+
     init() {
         mpv.onEvent = { [weak self] in self?.handle($0) }
         let mpv = mpv
@@ -126,6 +263,8 @@ final class Player {
 
     func play(_ items: [QueueItem], at start: Int = 0, from source: String, context: PlaybackContext? = nil) {
         guard !items.isEmpty else { return }
+        if send(HubCommand(kind: .PlayTracks, trackIds: items.map(\.track.id), startIndex: start,
+                           context: Self.hubContext(context, source: source, playlist: items.first?.playlist))) { return }
         queue = items
         self.source = source
         self.context = context
@@ -160,6 +299,7 @@ final class Player {
     /// (Up next is untouched and carries on after it), the playback context stays, and the interrupted track has
     /// already counted as played.
     func playRecommendation(_ track: Track) {
+        if send(HubCommand(kind: .PlayInterlude, trackIds: [track.id])) { return }
         let item = QueueItem(track: track, artwork: app?.artwork(track.album.id), auto: true)
         guard let i = index else { return play([QueueItem(track: track, artwork: item.artwork)], from: "Recommendations") }
         // Anything autoplay had lined up after the current track gives way to it.
@@ -168,11 +308,16 @@ final class Player {
         load(i + 1)
     }
 
-    func jump(to i: Int) { if queue.indices.contains(i) { load(i) } }
+    func jump(to i: Int) {
+        guard queue.indices.contains(i) else { return }
+        if send(HubCommand(kind: .JumpTo, itemId: queue[i].id.hub)) { return }
+        load(i)
+    }
 
     /// Adds a track to the end of the queue, ahead of anything autoplay lined up.
     @discardableResult
     func enqueue(_ track: Track) -> UUID {
+        if send(HubCommand(kind: .AddToQueue, trackIds: [track.id])) { return UUID() }
         dropPendingAuto()
         let item = QueueItem(track: track, artwork: app?.artwork(track.album.id))
         defer { reseed() }
@@ -185,6 +330,7 @@ final class Player {
 
     /// R23PlayingNextAdded's Undo: takes an added track back out (not the one playing).
     func removeItem(_ id: UUID) {
+        if send(HubCommand(kind: .Remove, itemIds: [id.hub])) { return }
         guard let i = queue.firstIndex(where: { $0.id == id }), i != index else { return }
         remove(atOffsets: [i])
         reseed()
@@ -193,6 +339,7 @@ final class Player {
     /// Play next from a More like this row's ···: right after the playing track.
     @discardableResult
     func playNext(_ track: Track) -> UUID {
+        if send(HubCommand(kind: .PlayNext, trackIds: [track.id])) { return UUID() }
         dropPendingAuto()
         let item = QueueItem(track: track, artwork: app?.artwork(track.album.id))
         defer { refreshNext(); reseed() }
@@ -204,6 +351,12 @@ final class Player {
     /// R56QueueAutoplay: swipe a recommendation away so autoplay skips it.
     func skipRecommendation(_ track: Track) {
         recommendations.removeAll { $0.id == track.id }
+        if isRemote {
+            if let last = queue.last, last.auto, last.track.id == track.id, last.id != current?.id {
+                _ = send(HubCommand(kind: .Remove, itemIds: [last.id.hub]))
+            }
+            return
+        }
         if let i = index, let n = queue.indices.last, n > i, queue[n].auto, queue[n].track.id == track.id {
             queue.removeLast()
             loaded = loaded.filter { $0 != n }
@@ -218,12 +371,21 @@ final class Player {
     func remove(atOffsets offsets: IndexSet) {
         let removing = offsets.filter { $0 != index && queue.indices.contains($0) }
         guard !removing.isEmpty else { return }
+        if send(HubCommand(kind: .Remove, itemIds: removing.map { queue[$0].id.hub })) { return }
         editQueue { $0.remove(atOffsets: IndexSet(removing)) }
     }
 
     /// Moves within the user's queue (the lists show it without autoplayed tracks): offsets count queued tracks
     /// only, and autoplayed tracks keep their places.
     func move(fromOffsets source: IndexSet, toOffset destination: Int) {
+        if isRemote {
+            var mine = queue.filter { !$0.auto }
+            guard let moving = source.first.flatMap({ mine.indices.contains($0) ? mine[$0].id : nil }) else { return }
+            mine.move(fromOffsets: source, toOffset: destination)
+            guard let p = mine.firstIndex(where: { $0.id == moving }) else { return }
+            _ = send(HubCommand(kind: .Move, itemId: moving.hub, afterItemId: p == 0 ? nil : mine[p - 1].id.hub))
+            return
+        }
         editQueue { q in
             let slots = q.indices.filter { !q[$0].auto }
             var mine = slots.map { q[$0] }
@@ -236,6 +398,11 @@ final class Player {
     /// Clear (R36Queue, as on the web): keeps only the song that's playing. Autoplay lines up again after it.
     func clearQueue() {
         guard let current else { return }
+        if isRemote {
+            let rest = queue.filter { $0.id != current.id }.map(\.id.hub)
+            if !rest.isEmpty { _ = send(HubCommand(kind: .Remove, itemIds: rest)) }
+            return
+        }
         editQueue { $0 = [current] }
         reseed()
     }
@@ -251,24 +418,28 @@ final class Player {
 
     func toggle() {
         guard current != nil else { return }
+        if send(HubCommand(kind: paused ? .Play : .Pause)) { return }
         if idle, let i = index { return load(i) }
         mpv.setPause(!paused)
     }
 
     func setPaused(_ p: Bool) {
         guard current != nil else { return }
+        if send(HubCommand(kind: p ? .Pause : .Play)) { return }
         if !p, idle, let i = index { return load(i) }
         mpv.setPause(p)
     }
 
     func next() {
         trace("next", reset: true)
+        if send(HubCommand(kind: .Next)) { return }
         guard let i = index, let n = nextIndex(after: i) else { return }
         load(n)
     }
 
     func previous() {
         trace("previous: index \(index.map(String.init) ?? "nil") of \(queue.count), position \(position), auto \(current?.auto ?? false)", reset: true)
+        if send(HubCommand(kind: .Previous)) { return }
         guard let i = index else { return }
         // Finding 42: only restart a track that has really played 3 s; a late time-pos from the track before
         // (or an HLS offset) can make `position` read high right after a change.
@@ -278,6 +449,8 @@ final class Player {
 
     func seek(to seconds: Double) {
         position = seconds
+        if send(HubCommand(kind: .Seek, positionMs: Int(seconds * 1000))) { return }
+        defer { changed?(false) }
         mpv.command(["seek", String(seconds), "absolute"])
         updateNowPlaying()
     }
@@ -292,14 +465,14 @@ final class Player {
     /// When the playing track last changed (finding 42).
     @ObservationIgnored private var loadedAt = Date.distantPast
 
-    private func load(_ i: Int) {
+    private func load(_ i: Int, at start: Double = 0, play: Bool = true) {
         loadedAt = Date()
         trace("load start \(i): \(queue[i].track.title)")
         defer { trace("load end") }
         generation += 1
         let gen = generation
         index = i
-        position = 0
+        position = start
         duration = Double(queue[i].track.durationInSeconds)
         error = nil
         canSkipError = false
@@ -314,11 +487,12 @@ final class Player {
             guard let url = await streamURL(item.track), gen == generation else { return }
             playing = url
             trace("mpv loadfile")
-            mpv.command(["loadfile", url.absoluteString, "replace"])
-            mpv.setPause(false)
+            // R84 TakeOver: carry on where the other device was.
+            mpv.command(["loadfile", url.absoluteString, "replace"] + (start > 0 ? ["-1", "start=\(start)"] : []))
+            mpv.setPause(!play)
             // mpv reports pause only when it changes; after a failed track or the end of the queue it may already
             // be unpaused, so the state is set here rather than waiting for an event that won't come.
-            paused = false
+            paused = !play
             loaded = [i]
             appendNext(gen)
             prefetchAhead()
@@ -326,7 +500,8 @@ final class Player {
         app?.remember(item.track)
         played.insert(item.track.id)
         lineUpAuto()
-        logPlay(item)
+        // A track picked up part-way from another device was logged there.
+        if start == 0 { logPlay(item) }
     }
 
     /// Queue up the following track in mpv so it starts gaplessly.
@@ -345,6 +520,7 @@ final class Player {
     func shuffleAll() {
         let mine = queue.filter { !$0.auto }
         guard !mine.isEmpty else { return }
+        if send(HubCommand(kind: .SetShuffle, on: true)) { return }
         dropPendingAuto()
         unshuffled = shuffle ? unshuffled : mine.map(\.id)
         let order = mine.shuffled()
@@ -448,6 +624,11 @@ final class Player {
     // MARK: mpv events
 
     private func handle(_ e: MPV.Event) {
+        if isRemote {
+            // Another device plays; mpv was halted and its late events mustn't touch the state shown.
+            if case .idle(let i) = e { idle = i }
+            return
+        }
         switch e {
         case .pause(let p):
             paused = p
@@ -483,6 +664,7 @@ final class Player {
                 console("mpv end-file error: \(err)")
                 if let i = index {
                     let t = queue[i].track
+                    couldNotPlay?(t)
                     PlayLog.add("can't play \(t.id) “\(t.title)” from \(playing.map(PlayLog.strip) ?? "?"): \(err)")
                 }
                 // R16CantPlay (2026-12-04, the user's call: skip on its own): stop on the broken song long
@@ -570,7 +752,7 @@ final class Player {
     /// On the last queued track (or an autoplayed one), put the next recommendation after it so it plays (and
     /// preloads) like any other next track. When the list runs out, seed again from the track that's playing.
     private func lineUpAuto() {
-        guard autoOn, let i = index, i == queue.count - 1 else { return }
+        guard !isRemote, autoOn, let i = index, i == queue.count - 1 else { return }
         if let t = recommendations.first(where: { !played.contains($0.id) && $0.id != queue[i].track.id }) {
             queue.append(QueueItem(track: t, artwork: app?.artwork(t.album.id), auto: true))
             if !loaded.isEmpty { refreshNext() }
@@ -664,13 +846,14 @@ final class Player {
             guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
             let resume = (n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt).map { AVAudioSession.InterruptionOptions(rawValue: $0).contains(.shouldResume) } ?? false
             MainActor.assumeIsolated {
+                guard self?.isRemote == false else { return }
                 if type == .began { self?.setPaused(true) } else if resume { self?.setPaused(false) }
             }
         }
         nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in
             guard let raw = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
                   AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable else { return }
-            MainActor.assumeIsolated { self?.setPaused(true) }
+            MainActor.assumeIsolated { if self?.isRemote == false { self?.setPaused(true) } }
         }
     }
 }

@@ -125,6 +125,9 @@ def prop(mpv, ctx, name):
 
 def play(mpv, ctx, url):
     """Returns (ok, codec or error)."""
+    # Loaded paused: untimed playback of a short file can be over before FILE_LOADED is handled here, and the codec
+    # can't be read from a file that has already ended. Unpaused once the codec is read.
+    mpv.mpv_set_property_string(ctx, b"pause", b"yes")
     args = (c_char_p * 4)(b"loadfile", url.encode(), b"replace", None)
     if (status := mpv.mpv_command(ctx, args)) < 0:
         return False, mpv.mpv_error_string(status).decode()
@@ -143,6 +146,7 @@ def play(mpv, ctx, url):
             started = ctypes.cast(ev.data, POINTER(StartFile)).contents.playlist_entry_id == entry
         elif ev.event_id == EVENT_FILE_LOADED and started:
             codec = prop(mpv, ctx, "audio-codec-name")
+            mpv.mpv_set_property_string(ctx, b"pause", b"no")
         elif ev.event_id == EVENT_END_FILE:
             end = ctypes.cast(ev.data, POINTER(EndFile)).contents
             if end.playlist_entry_id != entry:

@@ -191,6 +191,8 @@ i.split .yr { flex: none; white-space: pre; }
 .tr .d { font-size: 13px; color: var(--secondary); flex: none; }
 .tr .more { width: 32px; height: 32px; color: var(--secondary); opacity: 0; }
 .tr:hover .more, .tr .more:focus-visible, .tr .more[aria-expanded='true'] { opacity: 1; }
+/* Right-click replaces the hover ··· on wide screens; rows keep no space for it (README 1d0d0fc). Touch keeps it. */
+@media (min-width: 768px) { .tr .more { display: none; } }
 .tr .thumb { width: 40px; height: 40px; border-radius: 4px; flex: none; position: relative; }
 .tr .thumb > div { width: 40px; height: 40px; border-radius: 4px; background: var(--tile); }
 .tr .thumb img { width: 40px; height: 40px; border-radius: 4px; display: block; object-fit: cover; outline: .5px solid var(--edge); outline-offset: -.5px; }

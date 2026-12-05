@@ -121,6 +121,21 @@ export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, 
     return () => el.removeEventListener('scroll', on)
   }, [title])
   useEffect(() => { if (title) document.title = `${title} · Coral` }, [title])
+  // Light mode: the cover glow fades out by the bottom of the header, so the track list sits on the plain wash (README e86bfb2).
+  useEffect(() => {
+    const page = ref.current
+    if (!page || wash !== 'cover') return
+    const place = () => {
+      const top = page.getBoundingClientRect().top
+      const hero = page.querySelector('.hero')
+      const list = page.querySelector('.tracks')
+      const end = hero ? hero.getBoundingClientRect().bottom : list?.getBoundingClientRect().top
+      if (end !== undefined) page.style.setProperty('--glow-end', `${Math.round(end - top)}px`)
+    }
+    const ro = new ResizeObserver(place)
+    ro.observe(page)
+    return () => ro.disconnect()
+  }, [wash])
   return (
     <div ref={ref} className={`page${wash !== 'none' ? ' on-wash' : ''}`} style={{ ...style, '--wash-h': `${washHeight}px` } as CSSProperties}>
       {wash !== 'none' && (

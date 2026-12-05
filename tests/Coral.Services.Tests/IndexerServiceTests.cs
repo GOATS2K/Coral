@@ -1241,6 +1241,50 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         Assert.NotNull(await ArtworkColourOf(a));   // the piece that kept its cover still has it
     }
 
+    [Fact]
+    public async Task ScanLibrary_ReleaseFolder_WithAnUntaggedBonusFile_KeepsTheFolderImage_AMixesFolderDoesNot()
+    {
+        // Saturn: "Adam F - Colors" (tagged tracks plus an untagged bonus file) lost its cover.jpg in the regrouping
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var release = Path.Combine(testFolder, "Adam F - Colors (1997)");
+        var one = CopyTestFile(release, 0, "1.flac");
+        await Tag(one, "Colours", "Adam F", "Adam F", "Intro");
+        await Tag(CopyTestFile(release, 1, "2.flac"), "Colours", "Adam F", "Adam F", "Circles");
+        var bonus = CopyTestFile(release, 0, "bonus.flac");
+        await Tag(bonus, "", "Adam F", "", "Circles (175bpm)");
+        await File.WriteAllBytesAsync(Path.Combine(release, "cover.jpg"), SolidPng(SixLabors.ImageSharp.Color.Lime));
+
+        var mixes = Path.Combine(testFolder, "Mixes");
+        var tagged = CopyTestFile(mixes, 0, "tagged.flac");
+        await Tag(tagged, "Sundays 2015", "S", "S", "Roundup");
+        await Tag(CopyTestFile(mixes, 1, "a.flac"), "", "X", "", "A");
+        await Tag(CopyTestFile(mixes, 0, "b.flac"), "", "Y", "", "B");
+        await File.WriteAllBytesAsync(Path.Combine(mixes, "stray.png"), SolidPng(SixLabors.ImageSharp.Color.Yellow));
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        Assert.NotEqual(await AlbumIdOf(one), await AlbumIdOf(bonus));
+        foreach (var album in new[] { await AlbumIdOf(one), await AlbumIdOf(bonus) })
+        {
+            var colour = await ArtworkColourOf(album);
+            Assert.True(colour is { G: > 200, R: < 50, B: < 50 }, $"{album}: {colour}");
+        }
+        var mix = await ArtworkColourOf(await AlbumIdOf(tagged));
+        Assert.False(mix is { R: > 200, G: > 200, B: < 50 }, $"the Mixes folder's stray image: {mix}");
+    }
+
+    [Theory]
+    [InlineData(new[] { "A", "A", "A" }, true)]
+    [InlineData(new[] { "A", "A", "" }, true)]       // an untagged bonus file
+    [InlineData(new[] { "A", "", "" }, false)]       // one tagged mix among loose files
+    [InlineData(new[] { "A", "B" }, false)]          // Downloads
+    [InlineData(new[] { "", "" }, false)]
+    public void OneRelease_CountsTaggedTracks(string[] tags, bool expected) =>
+        Assert.Equal(expected, IndexerService.OneRelease(tags));
+
     private static async Task SetLabel(string file, string label)
     {
         var track = new ATL.Track(file);

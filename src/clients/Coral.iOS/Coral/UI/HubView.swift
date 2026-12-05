@@ -206,10 +206,16 @@ struct HomePage: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        // final49: offline, every section keeps only what's downloaded, and empty sections drop out.
+        let offline = app.offline
+        let albums = offline ? app.albums.filter { app.hasFiles(album: $0.id) } : app.albums
         LazyVStack(alignment: .leading, spacing: 28) {
-            // R82HomeOffline: offline, Home is as online, with albums that have no files on the phone greyed.
             if app.albums.isEmpty {
-                if app.offline { OfflineEmpty() } else { LibraryStatus() }
+                if offline { OfflineEmpty() } else { LibraryStatus() }
+            } else if albums.isEmpty {
+                DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Downloads") {
+                    app.settingsOpensDownloads = true; app.accountOpen = true
+                }
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     // R12HubTabBar: the accent "See all", on the title's baseline.
@@ -222,15 +228,18 @@ struct HomePage: View {
                             .accessibilityIdentifier("home-recently-added")
                     }
                     .padding(.bottom, 12)
-                    AlbumRail(albums: Array(app.albums.prefix(24)), margin: 16)
+                    AlbumRail(albums: Array(albums.prefix(24)), margin: 16)
                 }
+                let sample = offline ? sample.filter { app.hasFiles(album: $0.id) } : sample
                 if !sample.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
                         SectionTitle(title: "Not played yet", hig: true)
                         AlbumRail(albums: sample, small: true, margin: 16)
                     }
                 }
-                favourites(app.artists)
+                favourites(offline ? app.artists.filter { app.hasFiles(artist: $0.id) } : app.artists, hideEmpty: offline)
+                let discover = offline ? discover.filter { app.hasFiles(album: $0.album.id) } : discover
+                if !(offline && discover.isEmpty) {
                 VStack(alignment: .leading, spacing: 0) {
                     SectionTitle(title: "New to you", hig: true)
                     if discover.isEmpty {
@@ -241,6 +250,7 @@ struct HomePage: View {
                     } else {
                         AlbumRail(albums: discover.map(\.album), small: true, margin: 16)
                     }
+                }
                 }
             }
         }

@@ -942,9 +942,10 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         Assert.True(alpha is { R: > 200, G: < 50, B: < 50 }, $"Alpha EP: {alpha}");
         Assert.Null(await ArtworkColour(library, "Gamma"));
         Assert.Equal(0, await repair.Run(CancellationToken.None));   // nothing left to repair
-        // Delta (2 of the 3 albums were repaired, not it) still shows its folder image
-        var deltaArtwork = await context.Artworks.AsNoTracking().SingleAsync(a => a.AlbumId == deltaId);
-        Assert.Equal(deltaCover, deltaArtwork.GetPath(ArtworkSize.Original));
+        // Delta (2 of the 3 albums were repaired, not it) still shows its folder image, from a copy that outlives it
+        File.Delete(deltaCover);
+        var delta = await ArtworkColour(library, "Delta");
+        Assert.True(delta is { G: > 200, R: < 50, B: < 50 }, $"Delta: {delta}");
     }
 
     private static async Task Tag(string file, string album, string artist, string albumArtist, string title,

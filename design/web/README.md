@@ -413,3 +413,8 @@ The Desktop implementation session found this during the Overseer's QA. In light
   - Dark: keep today's look, but fade the last ~20% of the glow box to 0 so there's no step.
   - No visible one-row step bigger than 2 levels (web d707537).
 - Desktop blur matches the web's blur(60px). Avalonia's σ = 0.289·r + 0.5, so set the radius to match.
+
+### Sidebar highlight and the ∞ button (2026-12-05, Web design; both clients)
+
+- **One sidebar row lights at a time: the most specific one.** On a playlist page, the playlist's own pinned row lights, not Playlists (as Favourites and Recently played already do). Playlists lights only on the Playlists list. An album or artist page reached from a playlist lights Albums or Artists.
+- **∞ (autoplay) in Up next and Now playing:** on is the accent fill with the on-accent glyph. Off is the pill fill with the text-colour glyph (≥3:1). It is never white on a pale fill. A track not yet analysed doesn't disable it: the autoplay setting is shown as it is.

@@ -1,0 +1,68 @@
+using Coral.Database.Models;
+
+namespace Coral.Dto.Models;
+
+/// <summary>Artists whose names differ only in spelling ("DJ Marky", "Dj Marky"): maybe one artist.</summary>
+/// <param name="Id">The suggestion's id, for Keep apart.</param>
+/// <param name="Artists">The spellings, most releases first.</param>
+/// <param name="ReleaseCount">The releases of all of them together.</param>
+public record ArtistSpellingGroupDto(string Id, List<ArtistListItemDto> Artists, int ReleaseCount);
+
+/// <summary>A name the indexer splits into separate artists ("Pola &amp; Bryson"), credited on many tracks.</summary>
+/// <param name="Id">The suggestion's id, for Keep apart.</param>
+/// <param name="Name">The name as the tags spell it most often.</param>
+/// <param name="SharedTrackCount">The tracks whose artist tag reads this name.</param>
+/// <param name="ArtistIds">The artists the name is split into today, in tag order.</param>
+/// <param name="OtherSpelling">An artist with the same name spelled differently ("Pola and Bryson"), for "Also merge".</param>
+public record ArtistCoCreditDto(
+    string Id,
+    string Name,
+    int SharedTrackCount,
+    List<Guid> ArtistIds,
+    ArtistListItemDto? OtherSpelling);
+
+/// <summary>Everything Settings › Artist names suggests.</summary>
+/// <param name="Count">How many suggestions: spelling groups plus names credited together.</param>
+public record ArtistNameSuggestionsDto(
+    int Count,
+    List<ArtistSpellingGroupDto> Spellings,
+    List<ArtistCoCreditDto> CreditedTogether);
+
+/// <summary>Merge artists into one.</summary>
+/// <param name="KeepId">The artist whose name is kept.</param>
+/// <param name="MergeIds">The artists credited as it from now on.</param>
+public record MergeArtistsRequest(Guid KeepId, List<Guid> MergeIds);
+
+/// <summary>Make a name one artist that is never split.</summary>
+/// <param name="Name">The name, such as "Pola &amp; Bryson".</param>
+/// <param name="MergeIds">Other artists credited as it from now on (another spelling, such as "Pola and Bryson").</param>
+public record NeverSplitRequest(string Name, List<Guid>? MergeIds);
+
+/// <summary>Stop suggesting something.</summary>
+/// <param name="Id">The suggestion's id.</param>
+public record KeepApartRequest(string Id);
+
+/// <summary>The result of a merge.</summary>
+/// <param name="MergeId">For Undo / Unmerge (DELETE /api/artists/merges/{mergeId}).</param>
+/// <param name="Artist">The kept artist, its release count including the merged releases.</param>
+public record MergeArtistsResultDto(Guid MergeId, ArtistListItemDto Artist);
+
+/// <summary>The result of a never-split name.</summary>
+/// <param name="RuleId">For Undo / Split again (DELETE /api/artists/no-split/{ruleId}).</param>
+/// <param name="Artist">The artist the name is now.</param>
+public record NeverSplitResultDto(Guid RuleId, ArtistListItemDto Artist);
+
+/// <summary>A merge or never-split name, for the Done list.</summary>
+/// <param name="Id">The merge's or rule's id.</param>
+/// <param name="Kind">Merge or NoSplit.</param>
+/// <param name="ArtistId">The artist it credits now.</param>
+/// <param name="Name">The kept name, or the name never split.</param>
+/// <param name="MergedNames">The spellings merged away ("Dj Marky"); for a never-split name, any merged with it.</param>
+/// <param name="CreatedAt">When the admin chose it.</param>
+public record ArtistNameRuleDto(
+    Guid Id,
+    ArtistNameRuleKind Kind,
+    Guid ArtistId,
+    string Name,
+    List<string> MergedNames,
+    DateTime CreatedAt);

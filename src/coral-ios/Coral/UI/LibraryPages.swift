@@ -196,18 +196,23 @@ struct AlbumView: View {
     }
 
     @ViewBuilder private func menu(_ album: Album?) -> some View {
-        Button { enqueueAll() } label: { Label("Add to queue", systemImage: "text.badge.plus") }.disabled(detail == nil)
+        Button { enqueueAll() } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }.disabled(detail == nil)
         if let album {
             if let item = app.downloads.item(.album, album.id) {
                 Button(role: .destructive) { app.downloads.remove(item) } label: {
-                    Label(app.downloads.progress(item).complete ? "Remove download" : "Stop download", systemImage: "xmark.circle")
+                    // Rule final40: Remove download is the slashed download glyph; Stop download cancels, so it keeps xmark.circle.
+                    if app.downloads.progress(item).complete {
+                        Label { Text("Remove download") } icon: { Image("download-slash") }
+                    } else {
+                        Label("Stop download", systemImage: "xmark.circle")
+                    }
                 }
             } else {
                 Button { download(album) } label: {
                     Label {
                         Text("Download")
                         if let d = detail { Text(byteSize(DownloadFormat.originalBytes(d.tracks))) }
-                    } icon: { Image(systemName: "arrow.down") }
+                    } icon: { Image(systemName: "arrow.down.to.line") }
                 }
                 .disabled(detail == nil)
             }
@@ -466,7 +471,7 @@ struct ArtistView: View {
 
     @ViewBuilder private func menu(_ releases: [Album]) -> some View {
         Button { app.path.append(.discography(id, name)) } label: { Label("Discography", systemImage: "square.grid.2x2") }
-        Button { Task { await play(releases, shuffled: false, enqueue: true) } } label: { Label("Add to queue", systemImage: "text.badge.plus") }
+        Button { Task { await play(releases, shuffled: false, enqueue: true) } } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
     }
 
 
@@ -836,8 +841,8 @@ struct TrackMenuItems: View {
         Button {
             let id = player.enqueue(track)
             app.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: "Added to queue", undo: id)
-        } label: { Label("Add to queue", systemImage: "text.badge.plus") }
-        Button { app.nowPlayingOpen = false; app.addToPlaylist = track } label: { Label("Add to playlist", systemImage: "music.note.list") }
+        } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
+        Button { app.nowPlayingOpen = false; app.addToPlaylist = track } label: { Label("Add to playlist", systemImage: "text.badge.plus") }
         if app.downloads.local(track.id) == nil {
             Button {
                 if app.explainOfflineDownload() { return }

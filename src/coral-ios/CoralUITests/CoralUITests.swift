@@ -334,7 +334,6 @@ final class CoralUITests: XCTestCase {
         shot("final44r-guest")
     }
 
-    /// final45: on a compilation, "Various Artists" is plain text and the album menu has no Go to for it.
     /// final47: an untagged disc (0) is disc 1, so an album on discs 0 and 1 has no disc headers. Needs a fixture where
     /// Glass Hours' "Glass 3" is on disc 1 and the rest are untagged.
     func testUntaggedDiscIsDiscOne() throws {
@@ -357,6 +356,7 @@ final class CoralUITests: XCTestCase {
         shot("final47-album")
     }
 
+    /// final45: on a compilation, "Various Artists" is plain text and the album menu has no Go to for it.
     func testVariousArtistsNotALink() throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
         app.terminate()

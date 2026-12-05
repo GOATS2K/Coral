@@ -147,13 +147,13 @@ namespace Coral.Services
             if (artist == null) return null;
 
             var mainReleases = await _context.Albums
-                .Where(a => a.Artists.Any(albumArtist => albumArtist.ArtistId == artist.Id && albumArtist.Role == ArtistRole.Main) && a.Type != AlbumType.Compilation)
+                .Where(a => a.Artists.Any(albumArtist => albumArtist.ArtistId == artist.Id && albumArtist.Role == ArtistRole.Main) && a.Type != AlbumType.Compilation && !a.IsCompilation)
                 .ProjectTo<SimpleAlbumDto>(_mapper.ConfigurationProvider)
                 .ToListAsync();
             await _artworkMappingHelper.MapArtworksToAlbums(mainReleases);
 
             var featured = await _context.Albums
-                .Where(a => a.Artists.Any(albumArtist => albumArtist.ArtistId == artist.Id && albumArtist.Role == ArtistRole.Guest))
+                .Where(a => a.Artists.Any(albumArtist => albumArtist.ArtistId == artist.Id && albumArtist.Role == ArtistRole.Guest) && a.Type != AlbumType.Compilation && !a.IsCompilation)
                 .ProjectTo<SimpleAlbumDto>(_mapper.ConfigurationProvider)
                 .ToListAsync();
             await _artworkMappingHelper.MapArtworksToAlbums(featured);
@@ -165,7 +165,8 @@ namespace Coral.Services
             await _artworkMappingHelper.MapArtworksToAlbums(remixer);
 
             var compilations = await _context.Albums
-                .Where(a => a.Artists.Any(albumArtist => albumArtist.ArtistId == artist.Id && albumArtist.Role == ArtistRole.Main) && a.Type == AlbumType.Compilation)
+                // "Appears on": compilations crediting the artist on any track (or by it, for Various Artists)
+                .Where(a => a.Artists.Any(albumArtist => albumArtist.ArtistId == artist.Id && albumArtist.Role != ArtistRole.Remixer) && (a.Type == AlbumType.Compilation || a.IsCompilation))
                 .ProjectTo<SimpleAlbumDto>(_mapper.ConfigurationProvider)
                 .ToListAsync();
             await _artworkMappingHelper.MapArtworksToAlbums(compilations);

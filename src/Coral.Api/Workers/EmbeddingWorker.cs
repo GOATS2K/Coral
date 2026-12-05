@@ -64,15 +64,22 @@ public class EmbeddingWorker : BackgroundService
 
         await _inferenceService.EnsureModelExists();
 
-        while (!stoppingToken.IsCancellationRequested)
+        try
         {
             await foreach (var job in _channel.GetReader().ReadAllAsync(stoppingToken))
             {
                 _ = Task.Run(async () => await GetEmbeddings(stoppingToken, job), stoppingToken);
             }
         }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // The host is shutting down. Nothing is logged here: by now the logging providers may be disposed
+            // (EventLog on Windows throws ObjectDisposedException).
+            return;
+        }
 
-        _logger.LogWarning("Embedding worker stopped!");
+        if (!stoppingToken.IsCancellationRequested)
+            _logger.LogWarning("Embedding worker stopped: its queue was closed.");
     }
 
     private async Task GetEmbeddings(CancellationToken stoppingToken, EmbeddingJob job)

@@ -5902,7 +5902,8 @@
       "SystemInfoDto": {
         "required": [
           "cpuCores",
-          "maxConcurrentInstances"
+          "maxConcurrentInstances",
+          "os"
         ],
         "type": "object",
         "properties": {
@@ -5913,6 +5914,9 @@
           "maxConcurrentInstances": {
             "type": "integer",
             "format": "int32"
+          },
+          "os": {
+            "$ref": "#/components/schemas/OperatingSystem"
           }
         }
       },

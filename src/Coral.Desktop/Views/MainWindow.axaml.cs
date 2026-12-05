@@ -17,6 +17,7 @@ namespace Coral.Desktop.Views;
 public partial class MainWindow : Window
 {
     private MiniPlayerWindow? _mini;
+    private bool _spaceTaken;
 
     public MainWindow()
     {
@@ -42,6 +43,22 @@ public partial class MainWindow : Window
             shell.Toast = null;
             e.Handled = true;
         };
+        // Space and the media keys (ShellViewModel.HandleKey), ahead of the focused control. A Button clicks on Space's
+        // key-up (Avalonia Button.OnKeyUp), so the key-up of a Space we took is swallowed too.
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Handled || Shell is not { } shell) return;
+            var typing = FocusManager?.GetFocusedElement() is TextBox;
+            if (!shell.HandleKey(e.Key, e.KeyModifiers, typing)) return;
+            e.Handled = true;
+            _spaceTaken = e.Key == Key.Space;
+        }, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, e) =>
+        {
+            if (e.Key != Key.Space || !_spaceTaken) return;
+            _spaceTaken = false;
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
         ToastPill.PointerEntered += (_, _) => Shell?.HoverToast(true);
         ToastPill.PointerExited += (_, _) => Shell?.HoverToast(false);
         Scroller.ScrollChanged += (_, _) => UpdateTopBar();

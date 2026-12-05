@@ -25,6 +25,11 @@ public static class ModelExtensions
         return ArtistLine((main.Count > 0 ? main : artists).Select(a => a.Name));
     }
 
+    /// <summary>README fbac92c/1b1a650: "Various Artists" isn't an artist; nothing offers or opens it.</summary>
+    public static bool IsVariousArtists(this SimpleArtistDto a) => string.Equals(a.Name.Trim(), "Various Artists", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsVariousArtists(this ArtistWithRoleDto a) => string.Equals(a.Name.Trim(), "Various Artists", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Compilations read "Various Artists"; otherwise the album's artists.</summary>
     public static string ArtistLine(this SimpleAlbumDto a) =>
         a.Type == AlbumType.Compilation ? "Various Artists" : ArtistLine(a.Artists.Select(x => x.Name));

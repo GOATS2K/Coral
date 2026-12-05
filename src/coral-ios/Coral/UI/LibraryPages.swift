@@ -227,7 +227,10 @@ struct AlbumView: View {
 
     /// The album artist the header and Go to link to. None on a compilation (final45 revised): type Compilation, or
     /// more than 3 album artists.
-    private func mainArtist(_ a: Album) -> ArtistRef? { a.type == .compilation || a.artists.count > 3 ? nil : a.artists.first }
+    private func mainArtist(_ a: Album) -> ArtistRef? {
+        guard a.type != .compilation, a.artists.count <= 3, let first = a.artists.first, first.name != variousArtists else { return nil }
+        return first
+    }
 
     /// R21: ask for the quality (R21DownloadQuality) unless New downloads is set to one.
     private func download(_ album: Album) {

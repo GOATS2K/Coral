@@ -729,16 +729,16 @@ private struct MoreOptionsMenu: View {
                         row("slider.horizontal.3", "Equalizer", detail: player.equalizer.currentCurve.map { "\($0.name) · \($0.summary)" }) {
                             close(); onEqualizer()
                         }
-                        groupGap
-                        // final45: never Various Artists; no Artists group when nobody else is credited.
+                        // final45: never Various Artists; with nobody else credited the menu ends at Equalizer.
                         let credited = Self.ordered(t.artists).filter { $0.name != variousArtists }
                         if !credited.isEmpty {
-                        Text("Artists").font(.footnote).foregroundStyle(accent.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 2)
-                        }
-                        ForEach(credited) { a in
-                            row("person", a.name, detail: a.role.rawValue) {
-                                close(); app.nowPlayingOpen = false; app.path.append(Route.artist(a.id, a.name))
+                            groupGap
+                            Text("Artists").font(.footnote).foregroundStyle(accent.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 2)
+                            ForEach(credited) { a in
+                                row("person", a.name, detail: a.role.rawValue) {
+                                    close(); app.nowPlayingOpen = false; app.path.append(Route.artist(a.id, a.name))
+                                }
                             }
                         }
                     }

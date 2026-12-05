@@ -264,6 +264,52 @@ final class CoralUITests: XCTestCase {
         shot("album-hero")
     }
 
+    /// R86NowPlayingMenu: Now playing's ··· has Add to playlist, which opens the sheet for the playing track.
+    func testNowPlayingAddToPlaylist() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {
+            throw XCTSkip("needs a debug session")
+        }
+        app.terminate()
+        app.launchArguments = ["-autoplay-album", album] + (env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? [])
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        openNowPlaying()
+        app.buttons["More options"].firstMatch.tap()
+        let add = app.buttons["Add to playlist"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "no Add to playlist in More options")
+        XCTAssertFalse(app.buttons["Play next"].exists, "Play next shouldn't be in Now playing's menu")
+        shot("r86-menu")
+        add.tap()
+        XCTAssertTrue(app.staticTexts["New playlist"].waitForExistence(timeout: 5), "the Add to playlist sheet didn't open")
+        shot("r86-sheet")
+        app.swipeDown(velocity: .fast)
+        // The fixture's tracks are 20 s: pause so the menu stays on the same track while it downloads.
+        if app.buttons["np-play"].label == "Pause" { app.buttons["np-play"].tap() }
+        // R86 Download: the playing track only; then Remove download (R86NowPlayingMenuDownloaded).
+        XCTAssertTrue(app.buttons["More options"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["More options"].firstMatch.tap()
+        let menuButton = { (label: String) in self.app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch }
+        if menuButton("Remove download").waitForExistence(timeout: 3) {
+            menuButton("Remove download").tap()
+            app.buttons["More options"].firstMatch.tap()
+        }
+        XCTAssertTrue(menuButton("Download").waitForExistence(timeout: 5), "no Download in More options")
+        menuButton("Download").tap()
+        if app.buttons["download-confirm"].waitForExistence(timeout: 3) { app.buttons["download-confirm"].tap() }
+        // Wait until the track is on the phone: the menu then offers Remove download.
+        let deadline = Date().addingTimeInterval(60)
+        var downloaded = false
+        while !downloaded, Date() < deadline {
+            app.buttons["More options"].firstMatch.tap()
+            downloaded = menuButton("Remove download").waitForExistence(timeout: 2)
+            if !downloaded { app.buttons["Close options"].firstMatch.tap(); _ = menuButton("Download").waitForNonExistence(timeout: 2) }
+        }
+        XCTAssertTrue(downloaded, "the track didn't download")
+        shot("r86-menu-downloaded")
+        menuButton("Remove download").tap()
+    }
+
     /// A lapsed access token is renewed with the refresh token, without signing out.
     func testStaleTokenRefreshes() {
         signIn()

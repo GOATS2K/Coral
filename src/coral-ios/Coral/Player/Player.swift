@@ -38,8 +38,17 @@ final class Player {
     /// R68: set by Play, Shuffle or a track tap on an album or playlist page; anything else that replaces the queue
     /// clears it. Play next and Add to queue leave it alone.
     private(set) var context: PlaybackContext? { didSet { if !mirroring, context != oldValue { changed?(false) } } }
+    /// When someone last started or resumed playback on this iPhone (not mpv events, not a mirror). On joining the
+    /// playback hub, local playback only takes over from another device if it started after that device's last report.
+    private(set) var playedAt: Date?
     private(set) var paused = true { didSet { if !mirroring, paused != oldValue { changed?(false) } } }
     private(set) var buffering = false
+    /// After a load or a seek, until mpv's position actually moves: the audio hasn't started yet. Reported to the
+    /// playback hub as not playing, so other devices' clocks don't run ahead by the load time (the user's ~500 ms
+    /// drift, 2026-12-05); the moment it moves, the real position is reported.
+    private(set) var waiting = false { didSet { if !mirroring, waiting != oldValue { changed?(false) } } }
+    private var waitingFrom = 0.0
+    private func wait(from p: Double) { waitingFrom = p; waiting = true }
     private(set) var position: Double = 0
     private(set) var duration: Double = 0
     private(set) var error: String?
@@ -265,6 +274,7 @@ final class Player {
         guard !items.isEmpty else { return }
         if send(HubCommand(kind: .PlayTracks, trackIds: items.map(\.track.id), startIndex: start,
                            context: Self.hubContext(context, source: source, playlist: items.first?.playlist))) { return }
+        playedAt = Date()
         queue = items
         self.source = source
         self.context = context
@@ -300,6 +310,7 @@ final class Player {
     /// already counted as played.
     func playRecommendation(_ track: Track) {
         if send(HubCommand(kind: .PlayInterlude, trackIds: [track.id])) { return }
+        playedAt = Date()
         let item = QueueItem(track: track, artwork: app?.artwork(track.album.id), auto: true)
         guard let i = index else { return play([QueueItem(track: track, artwork: item.artwork)], from: "Recommendations") }
         // Anything autoplay had lined up after the current track gives way to it.
@@ -311,6 +322,7 @@ final class Player {
     func jump(to i: Int) {
         guard queue.indices.contains(i) else { return }
         if send(HubCommand(kind: .JumpTo, itemId: queue[i].id.hub)) { return }
+        playedAt = Date()
         load(i)
     }
 
@@ -419,6 +431,7 @@ final class Player {
     func toggle() {
         guard current != nil else { return }
         if send(HubCommand(kind: paused ? .Play : .Pause)) { return }
+        if paused { playedAt = Date() }
         if idle, let i = index { return load(i) }
         mpv.setPause(!paused)
     }
@@ -426,6 +439,7 @@ final class Player {
     func setPaused(_ p: Bool) {
         guard current != nil else { return }
         if send(HubCommand(kind: p ? .Pause : .Play)) { return }
+        if !p { playedAt = Date() }
         if !p, idle, let i = index { return load(i) }
         mpv.setPause(p)
     }
@@ -451,6 +465,7 @@ final class Player {
         position = seconds
         if send(HubCommand(kind: .Seek, positionMs: Int(seconds * 1000))) { return }
         defer { changed?(false) }
+        wait(from: seconds)
         mpv.command(["seek", String(seconds), "absolute"])
         updateNowPlaying()
     }
@@ -477,6 +492,7 @@ final class Player {
         error = nil
         canSkipError = false
         buffering = true
+        wait(from: start)
         loaded = []
         let item = queue[i]
         updateNowPlaying()
@@ -637,6 +653,7 @@ final class Player {
             // mpv reports many times a second; a quarter second is plenty for the seek bar and keeps
             // the main thread free while scrolling.
             if Date().timeIntervalSince(loadedAt) < 3, t - position > 5 { trace("time-pos jumped \(position) → \(t) right after a track change") }
+            if waiting, !paused, t > waitingFrom + 0.05 { position = t; waiting = false }
             if abs(t - position) >= 0.25 || t < position { position = t }
         case .duration(let d):
             if d > 0 { duration = d; updateNowPlaying() }

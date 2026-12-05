@@ -38,6 +38,7 @@ function Panel({ label, groups, place, width, onKey, onItemEnter, openIndex, sub
         <Fragment key={gi}>
           {gi > 0 && <div role="separator" className="sep" />}
           {group.map((item) => {
+            if (item.header) return <div key={`h${item.label}`} role="presentation" className="hdr">{item.label}</div>
             const i = ++n
             return (
               <button key={i} role={item.checked !== undefined ? 'menuitemradio' : 'menuitem'} aria-checked={item.checked} tabIndex={-1} className={item.destructive ? 'destructive' : undefined}
@@ -46,7 +47,8 @@ function Panel({ label, groups, place, width, onKey, onItemEnter, openIndex, sub
                 onPointerEnter={(e) => e.pointerType === 'mouse' && onItemEnter(item, i, e.currentTarget)}
                 onClick={(e) => onPick(item, i, e.currentTarget)}>
                 {item.icon && <span className="icon">{item.icon}</span>}
-                <span className="label">{item.label}</span>
+                <span className={item.detail ? 'label fit' : 'label'}>{item.label}</span>
+                {item.detail && <span className="detail">{item.detail}</span>}
                 {item.submenu && <span className="chev"><I.Chevron size={16} /></span>}
               </button>
             )

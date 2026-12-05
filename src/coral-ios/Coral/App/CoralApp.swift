@@ -153,7 +153,7 @@ struct RootView: View {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "-autoplay-album"), i + 1 < args.count, let api = app.api,
               let d = try? await api.run({ try await $0.album(path: .init(albumId: args[i + 1])).ok.body.json }) else { return }
-        player.play(tracks: d.tracks.sorted { ($0.discNumber, $0.trackNumber) < ($1.discNumber, $1.trackNumber) }, from: d.name)
+        player.play(tracks: Track.albumOrder(d.tracks), from: d.name)
     }
     #endif
 

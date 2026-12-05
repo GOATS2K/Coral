@@ -335,6 +335,28 @@ final class CoralUITests: XCTestCase {
     }
 
     /// final45: on a compilation, "Various Artists" is plain text and the album menu has no Go to for it.
+    /// final47: an untagged disc (0) is disc 1, so an album on discs 0 and 1 has no disc headers. Needs a fixture where
+    /// Glass Hours' "Glass 3" is on disc 1 and the rest are untagged.
+    func testUntaggedDiscIsDiscOne() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+        app.terminate()
+        app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        tapButton("Search", timeout: 20)
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText("Glass Hours")
+        let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "Glass Hours", "Top result: Glass Hours")).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 10), "no search result for Glass Hours")
+        hit.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Glass 3'")).firstMatch.waitForExistence(timeout: 10), "the album's tracks didn't load")
+        XCTAssertFalse(app.staticTexts["Disc 0"].exists, "an untagged disc shows a Disc 0 header")
+        XCTAssertFalse(app.staticTexts["Disc 1"].exists, "discs 0 and 1 are split into two")
+        shot("final47-album")
+    }
+
     func testVariousArtistsNotALink() throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
         app.terminate()

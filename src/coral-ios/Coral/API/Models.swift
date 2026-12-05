@@ -126,12 +126,15 @@ extension Track {
     /// stable, so untagged tracks (number 0) came out shuffled; and a track without a disc tag (0) counts as disc 1
     /// instead of sorting ahead of the whole album.
     /// A server with sortIndex (local main b3c97a9 on) gives the album's order itself.
+    /// final47: an untagged disc (0) is disc 1, for headers and play order alike.
+    var disc: Int { max(1, Int(discNumber)) }
+
     static func albumOrder(_ tracks: [Track]) -> [Track] {
         if tracks.allSatisfy({ $0.sortIndex != nil }) {
             return tracks.sorted { ($0.sortIndex ?? 0) < ($1.sortIndex ?? 0) }
         }
         return tracks.enumerated().sorted { a, b in
-            let da = max(1, a.element.discNumber), db = max(1, b.element.discNumber)
+            let da = a.element.disc, db = b.element.disc
             if da != db { return da < db }
             if a.element.trackNumber != b.element.trackNumber { return a.element.trackNumber < b.element.trackNumber }
             return a.offset < b.offset

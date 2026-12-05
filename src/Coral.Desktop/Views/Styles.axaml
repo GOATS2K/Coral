@@ -49,6 +49,17 @@
     <Setter Property="Opacity" Value="0.4" />
   </Style>
 
+  <!-- W13 ∞ autoplay toggle, a 32px circle: off is the text colour on the pill, on the accent fill with its ink. Here,
+       after Button.plain, so its Transparent background can't win (a local style on the button lost to it). -->
+  <Style Selector="Button.plain.autoplay">
+    <Setter Property="Background" Value="{DynamicResource Pill}" />
+    <Setter Property="Foreground" Value="{DynamicResource Text}" />
+  </Style>
+  <Style Selector="Button.plain.autoplay.autoOn">
+    <Setter Property="Background" Value="{DynamicResource Now.AccentFill}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+  </Style>
+
   <!-- 36px circle icon buttons (.ib). -->
   <Style Selector="Button.ib">
     <Setter Property="Width" Value="36" />

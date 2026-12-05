@@ -7,7 +7,7 @@
              x:DataType="vm:SignInViewModel">
   <!-- Round W2 desktop sign-in: a centred 360px column on the coral Wash and the dot grid. -->
   <Panel Background="{DynamicResource Ground}">
-    <Border Height="503" VerticalAlignment="Top" Background="{DynamicResource SignIn.Wash}" />
+    <c:Wash Height="503" VerticalAlignment="Top" Brush="{DynamicResource SignIn.Wash}" />
     <c:DotGrid DotA="{DynamicResource DotA}" DotB="{DynamicResource DotB}" Opacity="0.35" />
     <Panel Name="DragArea" Height="52" VerticalAlignment="Top" Background="Transparent" />
     <ScrollViewer>

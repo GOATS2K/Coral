@@ -63,12 +63,16 @@ public class ScanWorker : BackgroundService
 
     private async Task RepairArtwork(CancellationToken stoppingToken)
     {
+        // Scans requested meanwhile wait for it: say so, so a queued scan doesn't look stuck
+        _logger.LogInformation("Repairing album artwork before the first scan; scans wait until it's done");
+        var started = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             await using var scope = _scopeFactory.CreateAsyncScope();
             var repaired = await scope.ServiceProvider.GetRequiredService<IArtworkRepair>().Run(stoppingToken);
             if (repaired > 0)
                 _logger.LogInformation("Picked the artwork of {Count} albums again", repaired);
+            _logger.LogInformation("Artwork repair done in {Seconds:0.0} s; scans can start", started.Elapsed.TotalSeconds);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {

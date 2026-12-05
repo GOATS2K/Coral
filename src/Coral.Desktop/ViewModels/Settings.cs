@@ -235,8 +235,20 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
     [ObservableProperty] private string? _message;
     private bool _watching;
 
+    /// <summary>
+    /// The new-folder field's placeholder follows the server's OS (README c2f5904). The server doesn't report its OS
+    /// yet, so it's known only when the server runs on this computer; otherwise the neutral one.
+    /// </summary>
+    [ObservableProperty] private string _folderPlaceholder = "/path/to/music";
+
+    internal static string PlaceholderFor(bool local) => !local ? "/path/to/music"
+        : OperatingSystem.IsWindows() ? @"C:\Music"
+        : OperatingSystem.IsMacOS() ? "/Users/you/Music"
+        : "/srv/music";
+
     protected override async Task Load()
     {
+        FolderPlaceholder = PlaceholderFor(await Services.LocalServer.IsLocalAsync(Api.Base));
         var folders = await Api.MusicFolders();
         Folders.Clear();
         foreach (var f in folders) Folders.Add(new FolderRow(f.Path, Detail(f)));

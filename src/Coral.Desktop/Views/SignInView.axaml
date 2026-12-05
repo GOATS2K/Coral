@@ -73,8 +73,18 @@
           </StackPanel>
         </Border>
 
-        <TextBlock Text="{Binding Message}" IsVisible="{Binding HasMessage}" Margin="4,12,4,0" FontSize="15" TextWrapping="Wrap"
+        <TextBlock Text="{Binding Message}" IsVisible="{Binding ShowsMessage}" Margin="4,12,4,0" FontSize="15" TextWrapping="Wrap"
                    Foreground="{DynamicResource Error}" />
+        <!-- Not set up (README ac51782): the address is a link to the default browser, Coral's text colour, underlined. -->
+        <TextBlock IsVisible="{Binding IsNotSetUp}" Margin="4,12,4,0" FontSize="15" TextWrapping="Wrap" Foreground="{DynamicResource Error}">
+          <Run Text="This server isn’t set up yet. Finish setting it up in a browser at " />
+          <InlineUIContainer BaselineAlignment="TextBottom">
+            <Button Name="SetupLink" Classes="plain" Padding="0" Cursor="Hand" AutomationProperties.Name="{Binding SetupAddress}">
+              <TextBlock Text="{Binding SetupAddress}" FontSize="15" TextDecorations="Underline" Foreground="{DynamicResource BrandNav}" />
+            </Button>
+          </InlineUIContainer>
+          <Run Text="." />
+        </TextBlock>
         <!-- Sign in shares Settings' Sign out button (README 756c9de); busy: a spinner in the label's place. -->
         <Button Classes="authButton" Margin="0,24,0,0" Command="{Binding SubmitCommand}" IsDefault="True">
           <Panel>

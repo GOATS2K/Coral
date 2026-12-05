@@ -25,7 +25,9 @@
         <!-- Rulings (README 835357b): empty lines are 15/20 secondary, aligned with the rows' content. -->
         <TextBlock Text="{Binding UpNextEmpty}" IsVisible="{Binding NoUpNext}" Margin="12,4" FontSize="15" LineHeight="20"
                    Foreground="{DynamicResource Now.Secondary}" TextWrapping="Wrap" />
-        <ItemsControl ItemsSource="{Binding UpNext}">
+        <!-- README ac51782: rows reorder by dragging the whole row; a More like this row dropped here is queued there. -->
+        <Panel Name="UpNextArea">
+        <ItemsControl Name="UpNextRows" ItemsSource="{Binding UpNext}">
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:TrackRowViewModel">
               <Button Classes="plain tr" Command="{Binding PlayCommand}" Padding="12,0">
@@ -41,6 +43,9 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
+          <Border Name="DropLine" Height="2" CornerRadius="1" Background="{DynamicResource Now.AccentFill}" VerticalAlignment="Top"
+                  Margin="12,0" IsVisible="False" IsHitTestVisible="False" />
+        </Panel>
 
           <!-- More like this, with the ∞ autoplay toggle. -->
           <DockPanel Name="MoreLikeThisHead" Margin="12,24,12,4" IsVisible="{Binding HasTrack}">
@@ -54,7 +59,7 @@
           </DockPanel>
           <TextBlock Text="Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has." IsVisible="{Binding NoMoreLikeThis}"
                      Margin="12,4" FontSize="15" LineHeight="20" Foreground="{DynamicResource Now.Secondary}" TextWrapping="Wrap" />
-          <ItemsControl ItemsSource="{Binding MoreLikeThis}">
+          <ItemsControl Name="SimilarRows" ItemsSource="{Binding MoreLikeThis}">
             <ItemsControl.ItemTemplate>
               <DataTemplate DataType="vm:TrackRowViewModel">
                 <Button Classes="plain tr" Command="{Binding PlayCommand}" Padding="12,0">

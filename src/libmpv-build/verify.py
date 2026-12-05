@@ -16,7 +16,7 @@ import platform
 import ssl
 import sys
 import threading
-from ctypes import POINTER, c_char_p, c_double, c_int, c_uint64, c_void_p
+from ctypes import POINTER, c_char_p, c_double, c_int, c_int64, c_uint64, c_void_p
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
@@ -35,7 +35,7 @@ def default_library():
 dll_path = Path(sys.argv[1]) if len(sys.argv) > 1 else default_library()
 media = Path(sys.argv[2]) if len(sys.argv) > 2 else here / "output" / "test-media"
 
-EVENT_NONE, EVENT_LOG_MESSAGE, EVENT_END_FILE, EVENT_FILE_LOADED = 0, 2, 7, 8
+EVENT_NONE, EVENT_LOG_MESSAGE, EVENT_START_FILE, EVENT_END_FILE, EVENT_FILE_LOADED = 0, 2, 6, 7, 8
 END_FILE_REASONS = {0: "eof", 2: "stop", 3: "quit", 4: "error", 5: "redirect"}
 
 
@@ -43,8 +43,12 @@ class Event(ctypes.Structure):
     _fields_ = [("event_id", c_int), ("error", c_int), ("reply_userdata", c_uint64), ("data", c_void_p)]
 
 
+class StartFile(ctypes.Structure):
+    _fields_ = [("playlist_entry_id", c_int64)]
+
+
 class EndFile(ctypes.Structure):
-    _fields_ = [("reason", c_int), ("error", c_int)]
+    _fields_ = [("reason", c_int), ("error", c_int), ("playlist_entry_id", c_int64)]
 
 
 class LogMessage(ctypes.Structure):
@@ -124,7 +128,10 @@ def play(mpv, ctx, url):
     args = (c_char_p * 4)(b"loadfile", url.encode(), b"replace", None)
     if (status := mpv.mpv_command(ctx, args)) < 0:
         return False, mpv.mpv_error_string(status).decode()
-    codec, errors = None, []
+    # The previous file's events can still be queued, so only this playlist entry's count: "replace" leaves it the
+    # only entry. FILE_LOADED carries no id, so it counts once this entry's START_FILE has been seen.
+    entry = int(prop(mpv, ctx, "playlist/0/id"))
+    started, codec, errors = False, None, []
     while True:
         ev = mpv.mpv_wait_event(ctx, 20).contents
         if ev.event_id == EVENT_NONE:
@@ -132,10 +139,14 @@ def play(mpv, ctx, url):
         if ev.event_id == EVENT_LOG_MESSAGE:
             log = ctypes.cast(ev.data, POINTER(LogMessage)).contents
             errors.append(f"[{log.prefix.decode()}] {log.text.decode().strip()}")
-        elif ev.event_id == EVENT_FILE_LOADED:
+        elif ev.event_id == EVENT_START_FILE:
+            started = ctypes.cast(ev.data, POINTER(StartFile)).contents.playlist_entry_id == entry
+        elif ev.event_id == EVENT_FILE_LOADED and started:
             codec = prop(mpv, ctx, "audio-codec-name")
         elif ev.event_id == EVENT_END_FILE:
             end = ctypes.cast(ev.data, POINTER(EndFile)).contents
+            if end.playlist_entry_id != entry:
+                continue
             if end.reason == 0 and codec:
                 return True, codec
             reason = END_FILE_REASONS.get(end.reason, str(end.reason))

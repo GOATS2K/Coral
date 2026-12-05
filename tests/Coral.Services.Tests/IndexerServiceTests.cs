@@ -1015,6 +1015,31 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task ScanLibrary_OneFolder_AlbumTagsWithoutAlbumArtists_IsOneAlbumPerAlbumName()
+    {
+        // Downloads: album tags but no album artist tags. The album name stays part of the key.
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var downloads = Path.Combine(testFolder, "Downloads");
+        var alpha1 = CopyTestFile(downloads, 0, "alpha1.flac");
+        var alpha2 = CopyTestFile(downloads, 1, "alpha2.flac");
+        var beta = CopyTestFile(downloads, 0, "beta.flac");
+        var gamma = CopyTestFile(downloads, 1, "gamma.flac");
+        await Tag(alpha1, "Alpha EP", "A", "", "Alpha One");
+        await Tag(alpha2, "Alpha EP", "A", "", "Alpha Two");
+        await Tag(beta, "Beta Single", "B", "", "Beta");
+        await Tag(gamma, "Gamma", "C", "", "Gamma");
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+
+        var albums = new[] { await AlbumIdOf(alpha1), await AlbumIdOf(alpha2), await AlbumIdOf(beta), await AlbumIdOf(gamma) };
+        Assert.Equal(albums[0], albums[1]);
+        Assert.Equal(3, albums.Distinct().Count());
+        Assert.Equal([new AlbumCredit("A", ArtistRole.Main)], await AlbumCreditsOf(alpha1));
+    }
+
+    [Fact]
     public async Task ScanLibrary_FolderOfUntaggedFiles_ByManyArtists_IsOneVariousArtistsCompilation_WithTheFolderImage()
     {
         // Like BOOTLEGGERS-DELIGHT-VOL-5: no album or album artist tag, a remix by a different artist in each file

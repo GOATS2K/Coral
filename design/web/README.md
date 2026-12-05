@@ -427,6 +427,7 @@ The user, about iOS (relayed by the Overseer): "The discography section of the a
 - **All**, the default, lists every type under its 22/700 heading, in that order.
 - **One type** shows only that type's cards, without a heading. Selecting the active pill again does nothing; All goes back.
 - Sort and the grid/list switch apply to what's shown. The filter resets to All each time the page opens. Back/forward restores it within the session.
+- **Fewer than 2 types:** no pill row, because All and the single type would show the same thing.
 - If iOS settles a detail differently, web and desktop follow it after a new approval.
 
 ### Desktop: the Up next panel clears the window's caption buttons (2026-12-05, desktop)

@@ -18,7 +18,9 @@ public interface IArtworkRepair
 /// the music folder, a 500 once it moved. An album whose artwork comes from a folder holding other albums too is
 /// picked again: its tracks' own art, else no artwork. A folder holding only that album keeps its image (the user's
 /// choice: a folder image wins in an album folder), but its original size is copied into the data directory, as new
-/// picks are, so it survives the music folder's file being renamed. Once done, later runs find nothing to do.
+/// picks are, so it survives the music folder's file being renamed. A folder of one release split by album artist
+/// counts as each piece's album folder, and a piece left without artwork gets the folder's image.
+/// Once done, later runs find nothing to do.
 /// </summary>
 public class ArtworkRepair : IArtworkRepair
 {
@@ -52,8 +54,9 @@ public class ArtworkRepair : IArtworkRepair
         }
         if (copied > 0)
             _logger.LogInformation("Copied the folder image of {Count} albums into the data directory", copied);
+        var given = await GiveFolderImages(cancellationToken);
         if (stale.Count == 0)
-            return 0;
+            return given;
 
         _logger.LogInformation("Picking the artwork of {Count} albums again", stale.Count);
         var repaired = 0;
@@ -70,7 +73,44 @@ public class ArtworkRepair : IArtworkRepair
                 _logger.LogError(ex, "Couldn't pick the artwork of album {AlbumId} again", artwork.AlbumId);
             }
         }
-        return repaired;
+        return repaired + given;
+    }
+
+    /// <summary>
+    /// Albums without artwork whose folder is their release's (one album name in it) and holds an image get that
+    /// image: the pieces a release was split into by album artist, which the first regrouping left bare.
+    /// </summary>
+    private async Task<int> GiveFolderImages(CancellationToken cancellationToken)
+    {
+        var bare = await _context.Albums
+            .Where(a => !_context.Artworks.Any(w => w.AlbumId == a.Id))
+            .Select(a => new { a.Id, FirstTrack = a.Tracks.OrderBy(t => t.SortIndex).Select(t => t.AudioFile.FilePath).FirstOrDefault() })
+            .Where(a => a.FirstTrack != null)
+            .ToListAsync(cancellationToken);
+
+        var images = new Dictionary<Guid, string>();
+        foreach (var album in bare)
+        {
+            if (IndexerService.AlbumFolderImage(album.FirstTrack!) is not { } image
+                || !await FolderIsOneRelease(Path.GetDirectoryName(album.FirstTrack!)!, cancellationToken))
+                continue;
+            try
+            {
+                images[album.Id] = await _artworkService.CopyFolderArtwork(image);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogError(ex, "Couldn't copy the folder image {Image} for album {AlbumId}", image, album.Id);
+            }
+        }
+        if (images.Count == 0)
+            return 0;
+
+        var artworks = await _artworkService.ProcessArtworksParallel(images);
+        _context.Artworks.AddRange(artworks);
+        await _context.SaveChangesAsync(cancellationToken);
+        _logger.LogInformation("Gave {Count} albums without artwork the image in their release's folder", artworks.Count);
+        return artworks.Count;
     }
 
     private async Task Repair(Artwork artwork, CancellationToken cancellationToken)
@@ -123,19 +163,32 @@ public class ArtworkRepair : IArtworkRepair
         await _context.SaveChangesAsync(cancellationToken);
     }
 
-    /// <summary>Whether every indexed file in the folder belongs to the album (a real album folder, not Downloads).
-    /// A folder with no indexed files (cover in the parent of CD1, CD2) counts as the album's.</summary>
+    /// <summary>Whether every indexed file in the folder belongs to the album, or to pieces of its release (one album
+    /// name), so a real album folder, not Downloads. A folder with no indexed files (cover in the parent of CD1, CD2)
+    /// counts as the album's.</summary>
     private async Task<bool> FolderHoldsOnlyAlbum(string directory, Guid albumId, CancellationToken cancellationToken)
     {
+        var albums = await AlbumsInFolder(directory, cancellationToken);
+        return albums.Count == 0
+               || (albums.Any(a => a.AlbumId == albumId) && IndexerService.OneRelease(albums.Select(a => a.Name)));
+    }
+
+    private async Task<bool> FolderIsOneRelease(string directory, CancellationToken cancellationToken) =>
+        IndexerService.OneRelease((await AlbumsInFolder(directory, cancellationToken)).Select(a => a.Name));
+
+    private record FolderAlbum(Guid AlbumId, string Name);
+
+    /// <summary>The albums of the indexed files directly in the folder.</summary>
+    private async Task<List<FolderAlbum>> AlbumsInFolder(string directory, CancellationToken cancellationToken)
+    {
         var prefix = directory.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        var albums = (await _context.Tracks
+        return (await _context.Tracks
                 .Where(t => t.AudioFile.FilePath.StartsWith(prefix))
-                .Select(t => new { t.AlbumId, t.AudioFile.FilePath })
+                .Select(t => new { t.AlbumId, t.Album.Name, t.AudioFile.FilePath })
                 .ToListAsync(cancellationToken))
             .Where(t => Path.GetDirectoryName(t.FilePath) == directory)
-            .Select(t => t.AlbumId)
+            .Select(t => new FolderAlbum(t.AlbumId, t.Name))
             .Distinct()
             .ToList();
-        return albums.Count == 0 || (albums.Count == 1 && albums[0] == albumId);
     }
 }

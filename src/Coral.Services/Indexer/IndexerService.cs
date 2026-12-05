@@ -180,10 +180,13 @@ public class IndexerService : IIndexerService
             events.Add(await IndexTrackBulk(artists, album, genres, track, library));
         }
 
-        // Each album from its own tracks' art; a mixed folder's loose image belongs to none of them
+        // Each album from its own tracks' art; a mixed folder's loose image belongs to none of them. But a folder of
+        // one release split by album artist ("Mix / Guest Mix" by A, B and C) is still that release's folder: every
+        // piece gets its image, as the whole would have.
+        var oneRelease = OneRelease(tracks.Select(t => t.Album));
         foreach (var (album, albumTracks) in tracksByAlbum.Values)
         {
-            await PickArtwork(album, AlbumOrder(albumTracks), folderIsAlbum: false);
+            await PickArtwork(album, AlbumOrder(albumTracks), folderIsAlbum: oneRelease);
         }
         return events;
     }
@@ -229,10 +232,17 @@ public class IndexerService : IIndexerService
         _albumsForArtworkProcessing[album.Id] = artworkPath;
     }
 
+    /// <summary>Whether the folder's tracks all carry one album name (a release, however its album artists split it).</summary>
+    internal static bool OneRelease(IEnumerable<string?> albumNames)
+    {
+        var names = albumNames.Select(n => n?.Trim() ?? "").Distinct().ToList();
+        return names.Count == 1 && names[0].Length > 0;
+    }
+
     private bool ReceivedTracks(Guid albumId) => _albumMoves.Values.Any(targets => targets.ContainsKey(albumId));
 
     /// <summary>The image in a track's folder, else in its album folder (the parent of CD1, Disc 2).</summary>
-    private static string? AlbumFolderImage(string trackPath)
+    internal static string? AlbumFolderImage(string trackPath)
     {
         var directory = Path.GetDirectoryName(trackPath)!;
         var albumDirectory = AlbumIdentity.AlbumDirectory(trackPath);

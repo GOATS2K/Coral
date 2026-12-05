@@ -856,7 +856,7 @@ form .card-button { margin: 0; }
 .names .set-group { margin-bottom: 40px; }
 .names .set-group .set-card { margin-bottom: 0; }
 .set-row.suggest { min-height: 64px; padding: 10px 8px 10px 16px; gap: 12px; }
-.set-row.suggest .title .name { font-size: 15px; line-height: 20px; overflow-wrap: anywhere; }
+.set-row.suggest .title > .name { font-size: 15px; line-height: 20px; color: var(--text); overflow-wrap: anywhere; }
 .set-row.suggest .pill { flex: none; }
 .set-row .quiet { flex: none; height: 32px; padding: 0 12px; font-size: 13px; font-weight: 600; color: var(--secondary); border-radius: 16px; }
 .set-row .quiet:hover:not(:disabled) { color: var(--text); }
@@ -866,7 +866,7 @@ form .card-button { margin: 0; }
 .dlg-choice { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; font-size: 15px; text-align: left; cursor: default; }
 .dlg-choice:hover, .dlg-choice.on { background: var(--row-hover); }
 .dlg-choice > .ell { flex: 1; min-width: 0; }
-.dlg-choice .count { flex: none; font-size: 13px; color: var(--secondary); }
+.dlg-choice .rel { flex: none; font-size: 13px; color: var(--secondary); }
 .dlg-choice input[type='radio'], .dlg-check input[type='checkbox'] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
 .dlg-choices.picks { margin: 12px 0 0; }
 .dlg-choices.picks .dlg-choice { min-height: 52px; }

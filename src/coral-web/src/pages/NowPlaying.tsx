@@ -19,6 +19,7 @@ import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { PlayOnButton } from '../ui/PlayOn'
 import { CrossfadeCover, TrackSwap } from '../ui/TrackChange'
 import { EmptyLine } from '../ui/States'
+import { playerKnownAtom } from '../state/remote'
 
 /**
  * Narrow Now playing (iOS R35, web cut): full-bleed art with close and ···, title, artist and heart, the seek bar,
@@ -45,6 +46,7 @@ export function NowPlayingPage() {
   const ref = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
   const track = current?.track
+  const known = useAtomValue(playerKnownAtom)
   const [fav, toggleFav] = useFavourite(track?.id, track?.favorited ?? false)
   const { shown: rows, sentinel } = useWindowed(queue, queue.length)
 
@@ -61,7 +63,8 @@ export function NowPlayingPage() {
   }, [])
   useEffect(() => { document.title = track ? `${track.title} · Coral` : 'Coral' }, [track])
 
-  if (!track) return <Navigate to="/" replace />
+  // A deep link or reload: wait for the hub's first answer before deciding there's nothing playing.
+  if (!track) return known ? <Navigate to="/" replace /> : null
   const n = shown.id === track.id ? shown.n : 10
   const cover = art(trackArtwork(track, albums), 'original')
   const close = () => void navigate(-1)

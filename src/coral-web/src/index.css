@@ -461,7 +461,8 @@ dialog.chooser::backdrop { background: var(--scrim); }
   .mini { display: flex; position: fixed; left: 16px; right: 16px; bottom: 88px; height: 56px; border-radius: 28px; overflow: hidden; align-items: center; gap: 10px; padding: 0 8px; z-index: 6;
     background: var(--float-glass); backdrop-filter: blur(14px) saturate(1.8); -webkit-backdrop-filter: blur(14px) saturate(1.8); box-shadow: var(--float-edge); }
   .mini .progress { position: absolute; left: 0; top: 0; height: 2px; background: var(--accent); }
-  .mini img { width: 40px; height: 40px; border-radius: 20px; object-fit: cover; flex: none; outline: .5px solid var(--edge); outline-offset: -.5px; }
+  /* An img, or the empty tile when the track has no cover. */
+  .mini .mini-art { width: 40px; height: 40px; border-radius: 20px; object-fit: cover; flex: none; background: var(--tile); outline: .5px solid var(--edge); outline-offset: -.5px; }
   .mini .t { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; }
   .mini .t b { font-size: 15px; font-weight: 600; }
   .mini .t i { font-style: normal; font-size: 13px; color: var(--secondary); }

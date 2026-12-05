@@ -8,7 +8,8 @@ namespace Coral.Services.Indexer;
 /// album. Each gets the key its first track gives it (so an album that was right keeps its id, artwork and favourite),
 /// and its files are marked unread: the next scan reads them again and moves each track to its own album; a favourite
 /// on an album left empty follows its tracks, and empty albums and artists are deleted. Runs at startup, before any
-/// scan; does nothing once every album has a key.
+/// scan; does nothing once every album has a key. Also albums keyed by artist ("artist:", 5a59f62 only, test servers),
+/// whose untagged files are one album per folder now.
 /// </summary>
 public static class AlbumGroupingUpgrade
 {
@@ -16,15 +17,14 @@ public static class AlbumGroupingUpgrade
     public static async Task<int> Run(CoralDbContext context, CancellationToken cancellationToken = default)
     {
         var legacy = await context.Albums
-            .Where(a => a.GroupKey == null)
+            .Where(a => a.GroupKey == null || a.GroupKey.StartsWith("artist:"))
             .Select(a => new
             {
                 a.Id,
-                a.Name,
                 a.AlbumArtistTag,
                 First = a.Tracks
                     .OrderBy(t => t.SortIndex)
-                    .Select(t => new { t.AudioFile.FilePath, t.ArtistTag })
+                    .Select(t => new { t.AudioFile.FilePath })
                     .FirstOrDefault(),
             })
             .ToListAsync(cancellationToken);
@@ -33,7 +33,7 @@ public static class AlbumGroupingUpgrade
 
         foreach (var album in legacy)
         {
-            var groupKey = AlbumIdentity.GroupKey(album.AlbumArtistTag, album.Name, album.First?.FilePath, album.First?.ArtistTag);
+            var groupKey = AlbumIdentity.GroupKey(album.AlbumArtistTag, album.First?.FilePath);
             var isCompilation = AlbumIdentity.IsVariousArtists(album.AlbumArtistTag);
             await context.Albums
                 .Where(a => a.Id == album.Id)

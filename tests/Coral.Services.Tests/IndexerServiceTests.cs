@@ -162,10 +162,9 @@ public class IndexerServiceTests(DatabaseFixture fixture)
             .Include(a => a.Artists)
             .Where(a => a.Name == directoryName).ToListAsync();
 
-        // No album tag: each named after the folder, and told apart by artist (Mars, and the file with no artist),
-        // as two untagged downloads by different artists are not one album
-        Assert.Equal(2, albumList.Count);
-        Assert.All(albumList, album => Assert.Single(album.Tracks));
+        // No album tag: one album named after the folder, whatever its tracks' artists
+        Assert.Single(albumList);
+        Assert.Equal(2, albumList.Single().Tracks.Count);
 
         Assert.NotNull(albumList);
         Assert.NotNull(marsArtist);
@@ -1016,20 +1015,64 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     }
 
     [Fact]
-    public async Task ScanLibrary_UntaggedFilesInOneFolder_ByDifferentArtists_AreTwoAlbums()
+    public async Task ScanLibrary_FolderOfUntaggedFiles_ByManyArtists_IsOneVariousArtistsCompilation_WithTheFolderImage()
     {
+        // Like BOOTLEGGERS-DELIGHT-VOL-5: no album or album artist tag, a remix by a different artist in each file
         var services = CreateServices();
         var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
-        var downloads = Path.Combine(testFolder, "Downloads");
-        var x = CopyTestFile(downloads, 0, "x.flac");
-        var y = CopyTestFile(downloads, 1, "y.flac");
-        await Tag(x, "", "X", "", "Song X");
-        await Tag(y, "", "Y", "", "Song Y");
+        var folder = Path.Combine(testFolder, "BOOTLEGGERS-DELIGHT-VOL-5");
+        var files = new List<string>();
+        for (var i = 0; i < 5; i++)
+        {
+            var file = CopyTestFile(folder, i, $"{i}.flac");
+            await Tag(file, "", $"Artist {i}", "", $"Bootleg {i}", SolidPng(SixLabors.ImageSharp.Color.Red));
+            files.Add(file);
+        }
+        await File.WriteAllBytesAsync(Path.Combine(folder, "BOOTLEGGERS DELIGHT VOL 5.jpg"), SolidPng(SixLabors.ImageSharp.Color.Lime));
         var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
 
         await ScanLibrary(services, library);
 
-        Assert.NotEqual(await AlbumIdOf(x), await AlbumIdOf(y));
+        var albumId = await AlbumIdOf(files[0]);
+        foreach (var file in files)
+            Assert.Equal(albumId, await AlbumIdOf(file));
+        var credits = await AlbumCreditsOf(files[0]);
+        Assert.Equal(new AlbumCredit("Various Artists", ArtistRole.Main), credits[0]);
+        Assert.Equal(5, credits.Count(c => c.Role == ArtistRole.Guest));
+        var album = await TestDatabase.Context.Albums.AsNoTracking().SingleAsync(a => a.Id == albumId);
+        Assert.Equal(AlbumType.Compilation, album.Type);
+        var cover = await ArtworkColour(library, "BOOTLEGGERS-DELIGHT-VOL-5");
+        Assert.True(cover is { G: > 200, R: < 50, B: < 50 }, $"cover: {cover}");
+
+        // As 5a59f62 left it: one album per artist, keyed "artist:". The upgrade and a rescan put it back together.
+        var context = TestDatabase.Context;
+        var splitIds = new List<Guid>();
+        for (var i = 1; i < files.Count; i++)
+        {
+            var split = new Album
+            {
+                Name = "BOOTLEGGERS-DELIGHT-VOL-5", GroupKey = $"artist:artist {i}", Artists = [], SearchText = "",
+                CreatedAt = DateTime.UtcNow,
+            };
+            context.Albums.Add(split);
+            await context.SaveChangesAsync();
+            await context.Tracks.Where(t => t.AudioFile.FilePath == files[i])
+                .ExecuteUpdateAsync(set => set.SetProperty(t => t.AlbumId, split.Id));
+            splitIds.Add(split.Id);
+        }
+        await context.Albums.Where(a => a.Id == albumId)
+            .ExecuteUpdateAsync(set => set.SetProperty(a => a.GroupKey, "artist:artist 0"));
+        context.ChangeTracker.Clear();
+
+        Assert.True(await AlbumGroupingUpgrade.Run(context) >= files.Count);
+        await ScanLibrary(services, library);
+        context.ChangeTracker.Clear();
+
+        var regrouped = await AlbumIdOf(files[0]);
+        foreach (var file in files)
+            Assert.Equal(regrouped, await AlbumIdOf(file));
+        Assert.Equal(new AlbumCredit("Various Artists", ArtistRole.Main), (await AlbumCreditsOf(files[0]))[0]);
+        await AssertNoOrphans();
     }
 
     [Fact]

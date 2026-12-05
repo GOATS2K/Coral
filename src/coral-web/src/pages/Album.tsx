@@ -28,7 +28,7 @@ function details(a: AlbumDto) {
   const top = [...counts].sort((x, y) => y[1] - x[1])[0]
   const genre = top && top[1] > a.tracks.length / 2 ? top[0] : null
   const length = a.tracks.reduce((s, t) => s + t.durationInSeconds, 0)
-  return [genre, a.releaseYear || null, plural(a.tracks.length, 'track'), totalLength(length)].filter(Boolean).join(' · ')
+  return [genre, a.releaseYear || null, plural(a.tracks.length, 'track'), length ? totalLength(length) : null].filter(Boolean).join(' · ')
 }
 
 /** "Lenzman & Children of Zeus", "A, B & C" (the W4 board's artist line). */

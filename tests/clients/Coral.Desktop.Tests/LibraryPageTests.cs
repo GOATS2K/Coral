@@ -29,13 +29,27 @@ public class LibraryPageTests
     }
 
     [Fact]
-    public void AlbumCountsCountEachAlbumOncePerArtist()
+    public void ReleaseCountsCountEachAlbumOncePerArtistAndCompilationsOnlyAsAppearances()
     {
         var a = Artist("A");
         var b = Artist("B");
-        var counts = ArtistsPageViewModel.AlbumCounts([Album("1", 2020, artists: [a, a, b]), Album("2", 2021, artists: [a])]);
-        Assert.Equal(2, counts[a.Id]);
-        Assert.Equal(1, counts[b.Id]);
+        var counts = ArtistsPageViewModel.ReleaseCounts([
+            Album("1", 2020, artists: [a, a, b]), Album("2", 2021, type: AlbumType.EP, artists: [a]),
+            Album("3", 2022, type: AlbumType.Compilation, artists: [a, b]),
+        ]);
+        Assert.Equal(new ReleaseCount(2, 3), counts[a.Id]);
+        Assert.Equal(new ReleaseCount(1, 2), counts[b.Id]);
+    }
+
+    [Fact]
+    public void ArtistCellsSayReleasesOrAppearsOn()
+    {
+        Assert.Equal("1 release", new ArtistCellViewModel("A", new ReleaseCount(1, 1), () => { }).Albums);
+        Assert.Equal("3 releases", new ArtistCellViewModel("A", new ReleaseCount(3, 5), () => { }).Albums);
+        var guest = new ArtistCellViewModel("B", new ReleaseCount(0, 2), () => { });
+        Assert.Equal("Appears on 2 releases", guest.Albums);
+        Assert.True(guest.HasAlbums);
+        Assert.False(new ArtistCellViewModel("C", ReleaseCount.None, () => { }).HasAlbums);
     }
 
     [Fact]

@@ -343,8 +343,8 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public static AlbumTarget AlbumTarget(SimpleAlbumDto a) => new(a.Id, a.Name, a.Artists, a.Artworks);
 
-    public ArtistCellViewModel ArtistCell(SimpleArtistDto a, IReadOnlyDictionary<Guid, int> albumCounts) =>
-        new(a.Name, albumCounts.GetValueOrDefault(a.Id), () => OpenArtist(a.Id, a.Name)) { Id = a.Id };
+    public ArtistCellViewModel ArtistCell(SimpleArtistDto a, IReadOnlyDictionary<Guid, ReleaseCount> releases) =>
+        new(a.Name, releases.GetValueOrDefault(a.Id) ?? ReleaseCount.None, () => OpenArtist(a.Id, a.Name)) { Id = a.Id };
 
     // MARK: Player
 

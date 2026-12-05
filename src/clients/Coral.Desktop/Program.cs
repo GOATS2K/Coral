@@ -14,7 +14,11 @@ internal static class Program
         if (instance is null)
         {
             Console.Error.WriteLine("[Coral] Coral is already running: showing its window");
-            SingleInstance.SignalExisting();
+            var shown = SingleInstance.SignalExisting();
+            // Otherwise this exit leaves no trace: the running Coral owns coral-desktop.log.
+            LogFile.Launch(shown
+                ? $"[Coral] pid {Environment.ProcessId}: Coral is already running; it answered and shows its window. Exiting."
+                : $"[Coral] pid {Environment.ProcessId}: Coral is already running but didn't answer (see coral-desktop.log). Exiting.");
             return;
         }
         App.Instance = instance;

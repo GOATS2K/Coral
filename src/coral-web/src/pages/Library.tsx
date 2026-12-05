@@ -21,7 +21,7 @@ import * as I from '../ui/icons'
 import { AlbumRow, ArtistCell, PlayShuffle, SortMenu, ViewSwitch } from '../ui/Library'
 import { Page } from '../ui/Shell'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
-import { EmptyLine, LoadError, PageState } from '../ui/States'
+import { EmptyLine, LoadError, PageState, RowsSkeleton } from '../ui/States'
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })
 const newest = (x: SimpleAlbum, y: SimpleAlbum) => (y.releaseYear || 0) - (x.releaseYear || 0) || y.createdAt.localeCompare(x.createdAt)
@@ -217,6 +217,7 @@ export function Tracks() {
         <PlayShuffle tracks={tracks} context={{ kind: 'tracks', id: 'tracks' }} />
       </div>
       {all.error && <LoadError message={all.error} retrying={all.loading} onRetry={all.reload} />}
+      <RowsSkeleton active={!all.data && !all.error} label="Loading tracks" />
       <TrackList tracks={shown} all={tracks} context={{ kind: 'tracks', id: 'tracks' }} />
       {sentinel}
     </Page>

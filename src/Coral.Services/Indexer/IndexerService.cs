@@ -232,11 +232,16 @@ public class IndexerService : IIndexerService
         _albumsForArtworkProcessing[album.Id] = artworkPath;
     }
 
-    /// <summary>Whether the folder's tracks all carry one album name (a release, however its album artists split it).</summary>
-    internal static bool OneRelease(IEnumerable<string?> albumNames)
+    /// <summary>
+    /// Whether a folder is one release, from its tracks' album tags (one per track; null or empty for an untagged
+    /// file): every tagged track carries the same album name, however its album artists split it, and tagged tracks
+    /// outnumber untagged ones (a bonus file without tags, not a Mixes folder with one tagged mix).
+    /// </summary>
+    public static bool OneRelease(IEnumerable<string?> trackAlbumTags)
     {
-        var names = albumNames.Select(n => n?.Trim() ?? "").Distinct().ToList();
-        return names.Count == 1 && names[0].Length > 0;
+        var tags = trackAlbumTags.Select(n => n?.Trim() ?? "").ToList();
+        var tagged = tags.Where(t => t.Length > 0).ToList();
+        return tagged.Distinct().Count() == 1 && tagged.Count > tags.Count - tagged.Count;
     }
 
     private bool ReceivedTracks(Guid albumId) => _albumMoves.Values.Any(targets => targets.ContainsKey(albumId));

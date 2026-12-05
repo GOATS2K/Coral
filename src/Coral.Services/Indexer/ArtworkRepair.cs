@@ -134,7 +134,10 @@ public class ArtworkRepair : IArtworkRepair
 
         var folderImage = artwork.GetPath(ArtworkSize.Original)!;
 
-        var tracked = await _context.Artworks.FirstAsync(a => a.Id == artwork.Id, cancellationToken);
+        // A scan running alongside (startup's) may have picked the album's artwork again already
+        var tracked = await _context.Artworks.FirstOrDefaultAsync(a => a.Id == artwork.Id, cancellationToken);
+        if (tracked == null)
+            return;
         await _artworkService.DeleteArtwork(tracked);
         if (source == null)
         {
@@ -168,18 +171,28 @@ public class ArtworkRepair : IArtworkRepair
     /// counts as the album's.</summary>
     private async Task<bool> FolderHoldsOnlyAlbum(string directory, Guid albumId, CancellationToken cancellationToken)
     {
-        var albums = await AlbumsInFolder(directory, cancellationToken);
-        return albums.Count == 0
-               || (albums.Any(a => a.AlbumId == albumId) && IndexerService.OneRelease(albums.Select(a => a.Name)));
+        var tracks = await TracksInFolder(directory, cancellationToken);
+        return tracks.Count == 0
+               || (tracks.Any(t => t.AlbumId == albumId) && OneRelease(directory, tracks));
     }
 
     private async Task<bool> FolderIsOneRelease(string directory, CancellationToken cancellationToken) =>
-        IndexerService.OneRelease((await AlbumsInFolder(directory, cancellationToken)).Select(a => a.Name));
+        OneRelease(directory, await TracksInFolder(directory, cancellationToken));
 
-    private record FolderAlbum(Guid AlbumId, string Name);
+    /// <summary>An untagged file's album is named after its folder (see GetAlbumBulk): beside other album names, that
+    /// name stands for no tag. A folder whose tracks all carry its name is one album, tagged so or not.</summary>
+    private static bool OneRelease(string directory, List<FolderTrack> tracks)
+    {
+        var folderName = Path.GetFileName(directory);
+        if (tracks.Count > 0 && tracks.All(t => t.AlbumName == folderName))
+            return true;
+        return IndexerService.OneRelease(tracks.Select(t => t.AlbumName == folderName ? null : t.AlbumName));
+    }
 
-    /// <summary>The albums of the indexed files directly in the folder.</summary>
-    private async Task<List<FolderAlbum>> AlbumsInFolder(string directory, CancellationToken cancellationToken)
+    private record FolderTrack(Guid AlbumId, string AlbumName);
+
+    /// <summary>The indexed files directly in the folder, with their albums.</summary>
+    private async Task<List<FolderTrack>> TracksInFolder(string directory, CancellationToken cancellationToken)
     {
         var prefix = directory.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         return (await _context.Tracks
@@ -187,8 +200,7 @@ public class ArtworkRepair : IArtworkRepair
                 .Select(t => new { t.AlbumId, t.Album.Name, t.AudioFile.FilePath })
                 .ToListAsync(cancellationToken))
             .Where(t => Path.GetDirectoryName(t.FilePath) == directory)
-            .Select(t => new FolderAlbum(t.AlbumId, t.Name))
-            .Distinct()
+            .Select(t => new FolderTrack(t.AlbumId, t.Name))
             .ToList();
     }
 }

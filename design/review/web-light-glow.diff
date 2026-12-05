@@ -1,0 +1,17 @@
+diff --git a/design/web/README.md b/design/web/README.md
+index 57e873f..283a468 100644
+--- a/design/web/README.md
++++ b/design/web/README.md
+@@ -400,3 +400,12 @@ These are behaviour details the spec left open. The web build settled them and W
+ - **Right-click** on the player bar's track opens the same W12 menu.
+ - **Menu position:** right-aligned to the ···, kept 8px from the window edge.
+ - **W13 empty lines** ("Nothing up next." and the not-analysed line): 15/20 secondary, aligned with the row text. See all stays visible when nothing is queued.
++
++### Light-mode album glow ends above the track list (2026-12-05, web and desktop)
++
++The Desktop implementation session found this during the Overseer's QA. In light mode, on a dark cover (e.g. Double Cup), the glow (blurred cover at .5) darkened the band behind the track list. Secondary text there measured 2.4–4.3:1. The user approved the fix via the approval notifier: "2. Yes."
++
++- **Light only:** the glow's mask fades to 0 by the bottom of the page header (the Play / Shuffle row). The track list and everything below it sit on the plain light wash.
++- **Dark** is unchanged.
++- This applies to album, playlist and artist headers, wherever the glow is drawn.
++- Desktop blur matches the web's blur(60px). Avalonia's σ = 0.289·r + 0.5, so set the radius to match.

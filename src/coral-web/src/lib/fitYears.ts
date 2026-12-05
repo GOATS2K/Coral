@@ -56,7 +56,8 @@ function run() {
 }
 
 /**
- * The width of the longest prefix (trailing spaces dropped) + "…" that fits in avail. Prefixes are measured on the
+ * The width of the longest prefix + "…" that fits in avail, trailing spaces and separators dropped ("Neptune…", not
+ * "Neptune,…"). Prefixes are measured on the
  * rendered text with a Range, the "…" with canvas, plus .5px so CSS keeps the same prefix (the next
  * character is always wider than that). Fractional widths: rounding up shows as a gap.
  */
@@ -71,7 +72,7 @@ function trimmedWidth(el: HTMLElement, avail: number) {
   const range = document.createRange()
   const width = (n: number) => {
     range.setStart(node, 0)
-    range.setEnd(node, text.slice(0, n).trimEnd().length)
+    range.setEnd(node, text.slice(0, n).replace(/[\s,;:·/&.\-–—]+$/u, '').length)
     return range.getBoundingClientRect().width + dots
   }
   let lo = 0

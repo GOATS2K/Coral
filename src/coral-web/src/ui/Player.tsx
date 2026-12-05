@@ -1,15 +1,15 @@
 import { useAtom, useAtomValue } from 'jotai'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { useFavourite } from '../lib/favourite'
 import { trackArtwork } from '../lib/albums'
 import { duration } from '../lib/format'
-import { trackMenu } from '../lib/menus'
-import { openMenuAtPointer } from '../state/menu'
+import { playerMenu } from '../lib/menus'
+import { playingFrom } from '../lib/playingFrom'
+import { openMenuAt, openMenuAtPointer } from '../state/menu'
 import * as engine from '../player/engine'
 import {
-  albumsAtom, bufferingAtom, cantPlayAtom, currentAtom, durationAtom, nowPlayingOpenAtom, pausedAtom, playerErrorAtom, positionAtom,
-  repeatAtom, shuffleAtom, volumeAtom,
+  albumsAtom, bufferingAtom, cantPlayAtom, contextAtom, currentAtom, durationAtom, nowPlayingOpenAtom, pausedAtom, playerErrorAtom, positionAtom,
+  playlistsAtom, repeatAtom, shuffleAtom, volumeAtom,
 } from '../state/atoms'
 import { Cover } from './Cover'
 import * as I from './icons'
@@ -44,26 +44,26 @@ export function PlayerBar() {
   const [open, setOpen] = useAtom(nowPlayingOpenAtom)
   const [lastVolume, setLastVolume] = useState(0.8)
   const playingOn = useAtomValue(playingOnAtom)
+  const context = useAtomValue(contextAtom)
+  const playlists = useAtomValue(playlistsAtom)
   const track = current?.track
-  const [fav, toggleFav] = useFavourite(track?.id, track?.favorited ?? false)
   // Nothing queued yet: no bar at all (the shell drops its inset too).
   if (!track) return null
 
   return (
     <div className="player" role="region" aria-label="Player">
-      <div className="now" onContextMenu={track ? (e) => openMenuAtPointer(trackMenu(track), e) : undefined}>
-        {track && (
-          <>
-            <Cover artwork={trackArtwork(track, albums)} alt={`Cover of ${track.album.name}`} size="small" className="" />
-            <div style={{ minWidth: 0 }}>
-              <b className="ell">{track.title}</b>
-              <div className="ell" style={{ fontSize: 13, lineHeight: '18px', color: 'var(--secondary)' }}>{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span>
-                : playingOn ? <span className="on-device"><I.DeviceGlyph kind={playingOn.kind} size={14} />{playingOn.name}</span> : <TrackSubtitle track={track} />}</div>
-            </div>
-            <button className="ib dim" aria-label={fav ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={fav}
-              style={fav ? { color: 'var(--accent-text)' } : undefined} onClick={() => void toggleFav()}><I.Heart filled={fav} /></button>
-          </>
-        )}
+      <div className="now" onContextMenu={(e) => openMenuAtPointer(playerMenu(track), e)}>
+        {/* Round W12: artwork → album, title → where playback started, each artist → their page, ··· → the menu. */}
+        <Link to={`/albums/${track.album.id}`} className="art">
+          <Cover artwork={trackArtwork(track, albums)} alt={`Cover of ${track.album.name}`} size="small" className="" />
+        </Link>
+        <div style={{ minWidth: 0, position: 'relative' }}>
+          <PlayingFromTitle track={track} from={playingFrom(track, context, albums, playlists)} />
+          <div className="ell" style={{ fontSize: 13, lineHeight: '18px', color: 'var(--secondary)' }}>{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span>
+            : playingOn ? <span className="on-device"><I.DeviceGlyph kind={playingOn.kind} size={14} />{playingOn.name}</span> : <TrackSubtitle track={track} />}</div>
+        </div>
+        <button className="ib dim" aria-label={`More options for ${track.title}`} aria-haspopup="menu"
+          onClick={(e) => openMenuAt(playerMenu(track), e.currentTarget, null, e.detail === 0)}><I.More size={18} /></button>
       </div>
       <div className="centre">
         <div className="controls">
@@ -94,6 +94,23 @@ export function PlayerBar() {
         {/* Expand (full-window Now playing) stays hidden on web until it has a board. */}
       </div>
     </div>
+  )
+}
+
+/** The title links to where playback started; hovering or focusing it shows "Playing from …" (none for the album fallback). */
+function PlayingFromTitle({ track, from }: { track: { title: string }; from: { to: string; name: string | null } }) {
+  const [shown, setShown] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const hide = () => { clearTimeout(timer.current); setShown(false) }
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const label = from.name ? `Playing from ${from.name}` : null
+  return (
+    <>
+      <Link to={from.to} className="title ell" {...(label ? { 'aria-description': label } : {})}
+        onMouseEnter={() => { clearTimeout(timer.current); timer.current = setTimeout(() => setShown(true), 500) }} onMouseLeave={hide}
+        onFocus={(e) => e.currentTarget.matches(':focus-visible') && setShown(true)} onBlur={hide} onClick={hide}>{track.title}</Link>
+      {label && shown && <div className="tip" aria-hidden="true">{label}</div>}
+    </>
   )
 }
 

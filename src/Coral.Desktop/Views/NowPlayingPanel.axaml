@@ -8,7 +8,7 @@
   <!-- W13 Up next panel (360px): no cover and no title block (the player bar has them). Padding 16,12; a 40px header row
        with Up next 22/28, See all and ×; the next six tracks; then More like this with ∞. The wash stays. -->
   <Panel Background="{DynamicResource Ground}">
-    <Border Background="{DynamicResource Now.Wash}" />
+    <c:Wash Brush="{DynamicResource Now.Wash}" />
     <ScrollViewer Name="Scroller" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="12,16,12,24">
         <DockPanel Height="40" Margin="12,0,4,4">

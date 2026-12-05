@@ -44,6 +44,11 @@ public sealed partial class TrackRowViewModel : ObservableObject
     /// <summary>Position in its list (0-based); the number column shows Index + 1 or the track number.</summary>
     public int Index { get; }
     public string Number { get; init; } = "";
+    /// <summary>W18: "Disc N" above a multi-disc album's first track of each disc; null otherwise.</summary>
+    public string? DiscHeader { get; init; }
+    public bool HasDiscHeader => DiscHeader is not null;
+    /// <summary>W18 spacing: 8 above the first disc's header, 24 above each later one.</summary>
+    public Avalonia.Thickness DiscHeaderMargin => new(12, Index == 0 ? 8 : 24, 12, 0);
     public string Title => Track.Title;
     public string? Subtitle { get; }
     public bool HasSubtitle => !string.IsNullOrEmpty(Subtitle);

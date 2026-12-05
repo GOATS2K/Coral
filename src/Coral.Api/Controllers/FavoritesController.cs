@@ -144,8 +144,9 @@ public class FavoritesController : ControllerBase
     {
         try
         {
-            await _favoritesService.AddArtist(artistId);
-            return Ok();
+            return await _favoritesService.AddArtist(artistId)
+                ? Ok()
+                : BadRequest(new ApiError("Various Artists can't be a favourite artist."));
         }
         catch (Exception ex)
         {

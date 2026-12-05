@@ -241,6 +241,10 @@ public static class CoralServer
             if (regrouped > 0)
                 app.Logger.LogInformation("{Count} albums will be regrouped by album artist on the next scan", regrouped);
 
+            var unfavorited = await Coral.Services.FavoritesService.RemoveVariousArtistsFavorites(db);
+            if (unfavorited > 0)
+                app.Logger.LogInformation("Removed {Count} favourites of Various Artists", unfavorited);
+
             // Initialize DuckDB embeddings database
             var embeddingService = scope.ServiceProvider.GetRequiredService<Coral.Services.IEmbeddingService>();
             await embeddingService.InitializeAsync();

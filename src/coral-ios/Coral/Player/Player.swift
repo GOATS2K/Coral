@@ -43,6 +43,12 @@ final class Player {
     private(set) var playedAt: Date?
     private(set) var paused = true { didSet { if !mirroring, paused != oldValue { changed?(false) } } }
     private(set) var buffering = false
+    /// After a load or a seek, until mpv's position actually moves: the audio hasn't started yet. Reported to the
+    /// playback hub as not playing, so other devices' clocks don't run ahead by the load time (the user's ~500 ms
+    /// drift, 2026-12-05); the moment it moves, the real position is reported.
+    private(set) var waiting = false { didSet { if !mirroring, waiting != oldValue { changed?(false) } } }
+    private var waitingFrom = 0.0
+    private func wait(from p: Double) { waitingFrom = p; waiting = true }
     private(set) var position: Double = 0
     private(set) var duration: Double = 0
     private(set) var error: String?
@@ -459,6 +465,7 @@ final class Player {
         position = seconds
         if send(HubCommand(kind: .Seek, positionMs: Int(seconds * 1000))) { return }
         defer { changed?(false) }
+        wait(from: seconds)
         mpv.command(["seek", String(seconds), "absolute"])
         updateNowPlaying()
     }
@@ -485,6 +492,7 @@ final class Player {
         error = nil
         canSkipError = false
         buffering = true
+        wait(from: start)
         loaded = []
         let item = queue[i]
         updateNowPlaying()
@@ -645,6 +653,7 @@ final class Player {
             // mpv reports many times a second; a quarter second is plenty for the seek bar and keeps
             // the main thread free while scrolling.
             if Date().timeIntervalSince(loadedAt) < 3, t - position > 5 { trace("time-pos jumped \(position) → \(t) right after a track change") }
+            if waiting, !paused, t > waitingFrom + 0.05 { position = t; waiting = false }
             if abs(t - position) >= 0.25 || t < position { position = t }
         case .duration(let d):
             if d > 0 { duration = d; updateNowPlaying() }

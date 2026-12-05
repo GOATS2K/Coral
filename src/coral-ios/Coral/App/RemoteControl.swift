@@ -422,7 +422,8 @@ final class RemoteControl {
             do { try await hub.invoke("ReportQueue", items) } catch { console("playback hub ReportQueue: \(error)") }
         }
         let p = player
-        let r = HubStateReport(currentItemId: p.current?.id.hub, interlude: nil, isPlaying: !p.paused, positionMs: Int(p.position * 1000),
+        // Not playing until the audio has started (Player.waiting), so other devices' clocks start with it.
+        let r = HubStateReport(currentItemId: p.current?.id.hub, interlude: nil, isPlaying: !p.paused && !p.waiting, positionMs: Int(p.position * 1000),
                                shuffle: p.shuffle, unshuffledOrder: p.unshuffledOrder?.map(\.hub), repeat: p.repeatMode.hub,
                                autoplay: p.autoplay, volume: nil,
                                context: Player.hubContext(p.context, source: p.source, playlist: p.current?.playlist))

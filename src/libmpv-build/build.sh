@@ -228,13 +228,20 @@ build_mpv() {
         flatten_pkgconfig
         prefer_static=false
     fi
+    local link_extra=""
+    if [ "$cross_system" = darwin ]; then
+        # mpv compiles osdep/utils-mac.c only with cocoa, which needs its Swift code, but ao_coreaudio calls it
+        # (cfstr_from_cstr, cfstr_get_cstr): without it the dylib links but won't load. Built on its own here.
+        $cc $platform_flags -Os -I"$src/mpv" -c "$src/mpv/osdep/utils-mac.c" -o "$work/utils-mac-$rid.o"
+        link_extra=" $work/utils-mac-$rid.o"
+    fi
     # Every optional feature off, then only what an audio-only libmpv needs. LGPL (gpl=false), so the library can
     # ship with Coral as long as it stays a separate, replaceable file.
     meson setup "$build" "$src/mpv" --cross-file "$cross" --prefix "$prefix" --libdir lib \
         -Ddefault_library=shared -Dauto_features=disabled \
         -Dgpl=false -Dlibmpv=true -Dcplayer=false -Dbuild-date=false -Dtests=false \
         -Dlua=disabled -Dgl=disabled "${mpv_platform[@]}" -Dprefer_static="$prefer_static" \
-        -Dc_link_args="$platform_flags $mpv_link"
+        -Dc_link_args="$platform_flags $mpv_link$link_extra"
     meson compile -C "$build"
     echo "::endgroup::"
 }
@@ -266,6 +273,14 @@ package_macos() {
     foreign=$(grep -vE "^(/usr/lib/|/System/Library/|@rpath/$library$)" <<<"$links" || true)
     if [ -n "$foreign" ]; then
         echo "$library links libraries macOS doesn't have: $foreign" >&2
+        exit 1
+    fi
+    # mpv links with -undefined dynamic_lookup, so a missing symbol would only show when the library is loaded.
+    local unresolved
+    unresolved=$(nm -m "$out/$library" | grep "dynamically looked up" || true)
+    if [ -n "$unresolved" ]; then
+        echo "$library has unresolved symbols:" >&2
+        echo "$unresolved" >&2
         exit 1
     fi
 }

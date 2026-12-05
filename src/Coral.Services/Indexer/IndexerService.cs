@@ -95,6 +95,9 @@ public class IndexerService : IIndexerService
     // batches doesn't flip between pictures
     private readonly HashSet<Guid> _albumsPickedThisScan = new();
 
+    /// <summary>The admin's artist-name rules (W19), loaded once per scan.</summary>
+    private ArtistNameRules? _nameRules;
+
     // Tracks moved to another album during this scan (regrouping): old album -> new album -> track count. A favourite
     // on an album left empty follows most of its tracks.
     private readonly Dictionary<Guid, Dictionary<Guid, int>> _albumMoves = new();
@@ -659,7 +662,8 @@ public class IndexerService : IIndexerService
     {
         // In the order they appear: the artist tag, then artists featured in the title, then remixers
         var artistList = new List<ArtistWithRole>();
-        foreach (var credit in ArtistCredits.Parse(artist, title))
+        _nameRules ??= await ArtistNameRules.Load(_context);
+        foreach (var credit in ArtistCredits.Parse(artist, title, _nameRules))
         {
             artistList.AddRange(await GetArtistWithRoleBulk([credit.Name], credit.Role));
         }
@@ -1041,6 +1045,7 @@ public class IndexerService : IIndexerService
         CancellationToken cancellationToken)
     {
         library = await GetLibrary(library);
+        _nameRules = await ArtistNameRules.Load(_context, cancellationToken);
 
         var events = await DeleteMissingTracks(library);
         foreach (var deleteEvent in events)

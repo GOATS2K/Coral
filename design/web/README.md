@@ -100,13 +100,16 @@ Canvas `1796386143-c6ce`; roll back to `1796384904-26e0`. Renders: `design/revie
 - **Account initial in dark mode:** `#10141A` text on the `#FF6B5E` circle (6.7:1). White on it only reached 2.8:1. Light mode keeps white on `#7C403C`.
 - **Sort menus:** the iOS R32 glass menu with a checkmark.
   - Albums: Recently added / Title / Artist / Year.
-  - Artists: Name / Most releases (the same count as the Artists cells).
+  - Artists: Name / Most releases (`releaseCount`, highest first, ties by name; sorted by the server so it holds across pages).
   - Tracks: Title / Artist / Album.
   - Discography: Newest / Oldest / Title.
   - No option without data behind it.
 - **Recently played, beyond "Earlier this month":** one group per month, labelled with the month name ("November"), plus the year when it isn't the current year ("November 2025").
-- **Artists cells** (approved 2026-12-05, matching iOS final44; the user: "1. Yes."): the line under the name counts the artist's own releases (albums, EPs and singles): "N releases" or "1 release". Compilations, Featured in and Remixer in aren't counted. An artist with no releases of their own reads "Appears on N releases", counting those three groups together.
-  - Data, the same as iOS (AppModel LibraryArtist.countText): count from the album list, by the album's Main artists. Own releases are their albums whose type isn't Compilation; "Appears on" is all their albums, which means the compilations they're credited on. Featured and Remixer credits aren't in the list yet, so neither client counts them; when the artist list gains counts, both switch to them.
+- **Artists cells** (revised 2026-12-05; the user: "Appears on is a unnecessary specification. Releases is enough, all album types are relevant.", then "A. Approved." / "B. Yes, iOS as well."): the line under the name is "N releases" or "1 release", from the artist list's `releaseCount`. There is no "Appears on" line.
+  - `releaseCount` is computed by the server: the number of distinct albums the artist is linked to in any role (album artist, track artist on a compilation, featured, remixer), of any type (album, EP, single, mini album, compilation). Every listed artist has at least 1, so there is no 0 state.
+  - The apps never count from the album list: it carries only album artists, which is what made some artists look like 0.
+  - Until the server field ships, the apps keep the previous count; nothing changes on screen before then.
+  - iOS uses the same field and copy.
 
 ## Round W4: menus, the queue toast and the artist chooser (2026-12-04, delegated)
 

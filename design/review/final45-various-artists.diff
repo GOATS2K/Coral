@@ -128,3 +128,48 @@ index 8247bde..420f1d9 100644
  
      /// R21: ask for the quality (R21DownloadQuality) unless New downloads is set to one.
      private func download(_ album: Album) {
+diff --git a/src/coral-ios/Coral/UI/LibraryPages.swift b/src/coral-ios/Coral/UI/LibraryPages.swift
+index 420f1d9..5aed240 100644
+--- a/src/coral-ios/Coral/UI/LibraryPages.swift
++++ b/src/coral-ios/Coral/UI/LibraryPages.swift
+@@ -227,7 +227,10 @@ struct AlbumView: View {
+ 
+     /// The album artist the header and Go to link to. None on a compilation (final45 revised): type Compilation, or
+     /// more than 3 album artists.
+-    private func mainArtist(_ a: Album) -> ArtistRef? { a.type == .compilation || a.artists.count > 3 ? nil : a.artists.first }
++    private func mainArtist(_ a: Album) -> ArtistRef? {
++        guard a.type != .compilation, a.artists.count <= 3, let first = a.artists.first, first.name != variousArtists else { return nil }
++        return first
++    }
+ 
+     /// R21: ask for the quality (R21DownloadQuality) unless New downloads is set to one.
+     private func download(_ album: Album) {
+diff --git a/src/coral-ios/Coral/UI/NowPlayingView.swift b/src/coral-ios/Coral/UI/NowPlayingView.swift
+index 514f9eb..fd37f24 100644
+--- a/src/coral-ios/Coral/UI/NowPlayingView.swift
++++ b/src/coral-ios/Coral/UI/NowPlayingView.swift
+@@ -729,16 +729,16 @@ private struct MoreOptionsMenu: View {
+                         row("slider.horizontal.3", "Equalizer", detail: player.equalizer.currentCurve.map { "\($0.name) · \($0.summary)" }) {
+                             close(); onEqualizer()
+                         }
+-                        groupGap
+-                        // final45: never Various Artists; no Artists group when nobody else is credited.
++                        // final45: never Various Artists; with nobody else credited the menu ends at Equalizer.
+                         let credited = Self.ordered(t.artists).filter { $0.name != variousArtists }
+                         if !credited.isEmpty {
+-                        Text("Artists").font(.footnote).foregroundStyle(accent.secondary)
+-                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 2)
+-                        }
+-                        ForEach(credited) { a in
+-                            row("person", a.name, detail: a.role.rawValue) {
+-                                close(); app.nowPlayingOpen = false; app.path.append(Route.artist(a.id, a.name))
++                            groupGap
++                            Text("Artists").font(.footnote).foregroundStyle(accent.secondary)
++                                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 2)
++                            ForEach(credited) { a in
++                                row("person", a.name, detail: a.role.rawValue) {
++                                    close(); app.nowPlayingOpen = false; app.path.append(Route.artist(a.id, a.name))
++                                }
+                             }
+                         }
+                     }

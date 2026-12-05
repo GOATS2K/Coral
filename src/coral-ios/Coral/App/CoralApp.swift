@@ -4,8 +4,16 @@ import UIKit
 @main
 struct CoralApp: App {
     @State private var app = AppModel()
-    @State private var player = Player()
+    @State private var player: Player
+    @State private var remote: RemoteControl
     @State private var accent = Accent()
+    @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        let player = Player()
+        _player = State(initialValue: player)
+        _remote = State(initialValue: RemoteControl(player: player))
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -13,7 +21,13 @@ struct CoralApp: App {
                 .environment(app)
                 .environment(player)
                 .environment(accent)
-                .onAppear { player.app = app }
+                .environment(remote)
+                .onAppear { player.app = app; remote.app = app }
+                // R84 Play on: on the playback hub while signed in.
+                .task(id: app.api.map(ObjectIdentifier.init)) {
+                    if let api = app.api { remote.connect(api: api) } else { remote.disconnect() }
+                }
+                .onChange(of: scenePhase) { _, phase in if phase == .active { remote.foreground() } }
         }
     }
 }
@@ -66,6 +80,7 @@ struct RootView: View {
             QueueNoticeView().padding(.bottom, 146).animation(Theme.ease, value: app.queueNotice)
         }
         .overlay(alignment: .bottom) { ToastView().padding(.bottom, 146).animation(Theme.ease, value: app.toast) }
+        .overlay(alignment: .bottom) { RemoteBannerView().padding(.bottom, 146) }
         .overlay { OfflineInfo() }
         .modifier(StatusBarScheme(scheme: app.heroStatusBar && !app.nowPlayingOpen && !app.searchOpen ? .dark : nil))
         .animation(Theme.ease, value: app.offline)

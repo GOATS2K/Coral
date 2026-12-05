@@ -1,0 +1,110 @@
+diff --git a/design/approved-boards.txt b/design/approved-boards.txt
+index 6b8faaa..46566a6 100644
+--- a/design/approved-boards.txt
++++ b/design/approved-boards.txt
+@@ -445,3 +445,4 @@ R83AlbumsNoneDownloadedLight
+ R84PlayOnMenuAlone
+ R84PlayOnMenuAloneLight
+ # Over-art circles, delegated (relayed by the iOS design agent): canvas 1796426823-e416 (design df82ba1): the round buttons on cover art (OverArtIcon: Now playing close, Play on, more; and, confirmed in a follow-up relay, the album, queue and playlist hero circles) use rgba(10,12,16,.55) in both modes and every state, replacing R13/R35's .28 (1.77:1 over white). Device pill stays .82. Rule note final38 on the Final page (canvas 1796427185-e6de) supersedes the .28 drawn on earlier boards (R13, R17, R35 and others).
++# R84 QA rulings, delegated (relayed by the iOS design agent): canvas 1796428003-91a0 (design bec42ee): whole-request problem copy by reason (NotDownloaded "Nothing here is downloaded on <device>" / "Download it there, then try again."; other reasons one line "Couldn’t play this on <device>"); the click-the-tab line only for browsers; the Play on menu closes when a transfer fails; tapping the went-offline banner doesn't dismiss it (Play here, a swipe, or the device coming back do). Canvas 1796428448-466a (R84TransferFailed caption) confirms the rest: other transfer failures "Couldn’t play on <device>" / "The music stayed on this iPhone."; a non-browser whole-request NeedsUserGesture is the one-line problem; an untitled track "A track couldn’t play on <device>" / "Skipped to the next track."
+diff --git a/src/coral-ios/Coral/App/RemoteControl.swift b/src/coral-ios/Coral/App/RemoteControl.swift
+index db65300..9d6e195 100644
+--- a/src/coral-ios/Coral/App/RemoteControl.swift
++++ b/src/coral-ios/Coral/App/RemoteControl.swift
+@@ -56,6 +56,8 @@ struct RemoteBanner: Identifiable, Equatable {
+     var detail: String?
+     var action: String?
+     var sticky = false
++    /// For went offline: the device that dropped, so its coming back clears the banner.
++    var deviceId: String?
+ }
+ 
+ @MainActor @Observable
+@@ -88,6 +90,8 @@ final class RemoteControl {
+     /// The device this iPhone last asked to play, so its TransferFailed (sent a moment after the 10 s spinner
+     /// ends) still finds who asked.
+     @ObservationIgnored private var asked: String?
++    /// Counts failed transfers; Now playing closes Play on when it changes (R84TransferFailed shows the menu closed).
++    private(set) var transferFailures = 0
+     @ObservationIgnored private var problemDevice: String?
+     @ObservationIgnored private var problemCount = 0
+     @ObservationIgnored private var problemVersion = 0
+@@ -198,6 +202,8 @@ final class RemoteControl {
+         devices = list
+         if let target = asked, list.contains(where: { $0.id == target && $0.isActive }) { connecting = nil; asked = nil }
+         if let on = playingOn { playingOn = list.first { $0.id == on.id } ?? on }
++        // R84WentOffline stays until Play here, a swipe, or the device coming back.
++        if let b = banner, b.sticky, let id = b.deviceId, list.contains(where: { $0.id == id && $0.isOnline }) { banner = nil }
+     }
+ 
+     private func queueChanged(_ q: HubQueue) {
+@@ -219,7 +225,7 @@ final class RemoteControl {
+                 player.remote = nil
+                 mirrorNow(playing: false)
+                 banner = RemoteBanner(kind: gone.kind, title: "\(gone.name) went offline", detail: "Pick up where it stopped.",
+-                                      action: "Play here", sticky: true)
++                                      action: "Play here", sticky: true, deviceId: gone.id)
+             }
+             playingOn = nil
+             return
+@@ -502,9 +508,11 @@ final class RemoteControl {
+         let device = devices.first { $0.id == deviceId }
+         let detail = switch reason {
+         case .Timeout: "It didn’t respond. Check that Coral is open there."
+-        case .NeedsUserGesture: "Click in the Coral tab there, then try again."
++        // A browser tab that hasn't been clicked yet can't start audio; other kinds don't need a click.
++        case .NeedsUserGesture where device?.kind == .Web: "Click in the Coral tab there, then try again."
+         default: "The music stayed on this iPhone."
+         }
++        transferFailures += 1
+         banner = RemoteBanner(kind: device?.kind ?? .Web, title: "Couldn’t play on \(device?.name ?? "that device")", detail: detail)
+     }
+ 
+@@ -514,7 +522,12 @@ final class RemoteControl {
+         let name = device?.name ?? "that device"
+         let kind = device?.kind ?? .Web
+         guard let trackId = p.trackId else {
+-            banner = RemoteBanner(kind: kind, title: "Nothing here is downloaded on \(name)", detail: "It’ll play when it’s back online.")
++            // Whole request (bec42ee): by reason.
++            banner = switch p.reason {
++            case .NotDownloaded: RemoteBanner(kind: kind, title: "Nothing here is downloaded on \(name)", detail: "Download it there, then try again.")
++            case .NeedsUserGesture where kind == .Web: RemoteBanner(kind: kind, title: "Couldn’t play on \(name)", detail: "Click in the Coral tab there, then try again.")
++            default: RemoteBanner(kind: kind, title: "Couldn’t play this on \(name)")
++            }
+             return
+         }
+         // One track: name it. More from the same device within 10 s: one banner for all of them.
+diff --git a/src/coral-ios/Coral/UI/NowPlayingView.swift b/src/coral-ios/Coral/UI/NowPlayingView.swift
+index c3bf1aa..3e91695 100644
+--- a/src/coral-ios/Coral/UI/NowPlayingView.swift
++++ b/src/coral-ios/Coral/UI/NowPlayingView.swift
+@@ -75,7 +75,10 @@ struct NowPlayingView: View {
+                     MoreOptionsMenu(open: $menuOpen, onFindSimilar: { scrollToSimilar() },
+                                     onEqualizer: { withAnimation(Theme.ease) { eqOpen = true } })
+                 }
+-                if playOnOpen { PlayOnMenu(open: $playOnOpen, elsewhere: playingOn) }
++                if playOnOpen {
++                    PlayOnMenu(open: $playOnOpen, elsewhere: playingOn)
++                        .onChange(of: remote.transferFailures) { _, _ in withAnimation(.easeOut(duration: 0.2)) { playOnOpen = false } }
++                }
+                 if queueOpen {
+                     QueueView(compact: $queueCompact) { withAnimation(Theme.ease) { queueOpen = false; queueCompact = false } }
+                         .transition(.move(edge: .trailing)).zIndex(5)
+diff --git a/src/coral-ios/Coral/UI/OfflineViews.swift b/src/coral-ios/Coral/UI/OfflineViews.swift
+index ac2e217..6838e5f 100644
+--- a/src/coral-ios/Coral/UI/OfflineViews.swift
++++ b/src/coral-ios/Coral/UI/OfflineViews.swift
+@@ -341,7 +341,12 @@ struct RemoteBannerView: View {
+                 try? await Task.sleep(for: .seconds(4))
+                 if remote.banner?.id == b.id { withAnimation(Theme.ease) { remote.banner = nil } }
+             }
+-            .onTapGesture { withAnimation(Theme.ease) { remote.banner = nil } }
++            // A tap dismisses a passing banner; went offline only goes with Play here or a swipe (bec42ee).
++            .onTapGesture { if !b.sticky { withAnimation(Theme.ease) { remote.banner = nil } } }
++            .gesture(DragGesture(minimumDistance: 20).onEnded { g in
++                if abs(g.translation.width) > 60 || g.translation.height > 40 { withAnimation(Theme.ease) { remote.banner = nil } }
++            })
++            .accessibilityAction(named: "Dismiss") { withAnimation(Theme.ease) { remote.banner = nil } }
+         }
+     }
+ }

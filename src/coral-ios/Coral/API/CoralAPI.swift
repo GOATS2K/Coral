@@ -29,6 +29,7 @@ enum APIError: LocalizedError {
 final class CoralAPI: Sendable {
     let base: URL
     private let client: Client
+    private let tokens: Tokens
 
     /// `refreshToken` keeps a native session alive: when the 1-hour access token lapses, the next request's 401 is
     /// answered by one call to /api/auth/refresh and a retry. Only a failed refresh (the session was signed out)
@@ -37,6 +38,7 @@ final class CoralAPI: Sendable {
          onUnauthorized: @escaping @Sendable () -> Void) {
         self.base = base
         let tokens = Tokens(access: token, refresh: refreshToken)
+        self.tokens = tokens
         let refresher = Refresher(base: base, tokens: tokens, onTokens: onTokens)
         client = Self.client(base, Session(tokens: tokens, refresher: refresher, onUnauthorized: onUnauthorized))
     }
@@ -108,6 +110,15 @@ final class CoralAPI: Sendable {
         config.timeoutIntervalForRequest = 15
         return URLSessionTransport(configuration: .init(session: URLSession(configuration: config)))
     }()
+
+    /// R84: the playback hub's WebSocket address. Native clients sign in with the access token in the query string.
+    func hubURL() -> URL? {
+        guard var c = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return nil }
+        c.scheme = c.scheme == "https" ? "wss" : "ws"
+        c.path = (c.path.hasSuffix("/") ? String(c.path.dropLast()) : c.path) + "/hubs/playback"
+        c.queryItems = [URLQueryItem(name: "access_token", value: tokens.access)]
+        return c.url
+    }
 
     /// Artwork paths come back relative (/api/artwork/...); the artwork endpoint needs no token.
     func url(_ relative: String?) -> URL? {

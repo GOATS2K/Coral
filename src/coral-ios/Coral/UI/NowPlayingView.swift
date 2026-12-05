@@ -9,6 +9,7 @@ import SwiftUI
 struct NowPlayingView: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
+    @Environment(RemoteControl.self) private var remote
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
     /// Scroll offset lives outside the view's state so scrolling only redraws what depends on it.
@@ -74,7 +75,10 @@ struct NowPlayingView: View {
                     MoreOptionsMenu(open: $menuOpen, onFindSimilar: { scrollToSimilar() },
                                     onEqualizer: { withAnimation(Theme.ease) { eqOpen = true } })
                 }
-                if playOnOpen { PlayOnMenu(open: $playOnOpen, elsewhere: elsewhere) }
+                if playOnOpen {
+                    PlayOnMenu(open: $playOnOpen, elsewhere: playingOn)
+                        .onChange(of: remote.transferFailures) { _, _ in withAnimation(.easeOut(duration: 0.2)) { playOnOpen = false } }
+                }
                 if queueOpen {
                     QueueView(compact: $queueCompact) { withAnimation(Theme.ease) { queueOpen = false; queueCompact = false } }
                         .transition(.move(edge: .trailing)).zIndex(5)
@@ -132,13 +136,16 @@ struct NowPlayingView: View {
 
     private static let scrim = Color(red: 8 / 255, green: 10 / 255, blue: 14 / 255)
 
+    /// R84PlayingElsewhere: the Coral device playing; else the AirPlay speaker (R35PlayingElsewhere).
+    private var playingOn: String? { remote.playingOn?.name ?? elsewhere }
+
     /// Close on the left; Play on and More options on the right (R35NowPlaying), all in dark frosted circles over the art.
     private var topBar: some View {
         HStack(spacing: 8) {
             Button { app.nowPlayingOpen = false } label: { OverArtIcon(symbol: "chevron.down") }
                 .buttonStyle(IconButtonStyle()).accessibilityLabel("Close player")
             Spacer()
-            PlayOnButton(elsewhere: elsewhere, expanded: false) { withAnimation(.easeOut(duration: 0.2)) { playOnOpen = true } }
+            PlayOnButton(elsewhere: playingOn, expanded: false) { withAnimation(.easeOut(duration: 0.2)) { playOnOpen = true } }
             Button { withAnimation(.easeOut(duration: 0.2)) { menuOpen = true } } label: { OverArtIcon(symbol: "ellipsis") }
                 .buttonStyle(IconButtonStyle()).accessibilityLabel("More options")
         }
@@ -400,14 +407,14 @@ struct NowPlayingView: View {
 
 }
 
-/// The 44pt control in a dark frosted circle, readable over any cover (R8 `.tb`).
+/// The 44pt control in a dark frosted circle, readable over any cover (R8 `.tb`; .55 fill for 3:1 over white, df82ba1).
 struct OverArtIcon: View {
     let symbol: String
     var body: some View {
         Image(systemName: symbol).font(.system(size: 19, weight: .medium))
             .foregroundStyle(Theme.onArt)
             .frame(width: 44, height: 44)
-            .background(Circle().fill(.ultraThinMaterial).overlay(Circle().fill(Color(red: 10 / 255, green: 12 / 255, blue: 16 / 255).opacity(0.28))))
+            .background(Circle().fill(.ultraThinMaterial).overlay(Circle().fill(Color(red: 10 / 255, green: 12 / 255, blue: 16 / 255).opacity(0.55))))
             .environment(\.colorScheme, .dark)
     }
 }
@@ -813,6 +820,7 @@ struct SeekBar: View {
 struct MiniPlayer: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
+    @Environment(RemoteControl.self) private var remote
     @Environment(Accent.self) private var accent
 
     var body: some View {
@@ -825,15 +833,24 @@ struct MiniPlayer: View {
                         .grayscale(failed ? 1 : 0).opacity(failed ? 0.5 : 1)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(item?.track.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Text(failed ? "Can’t play this track · skipping" : item?.track.artistLine ?? "").font(.caption)
-                            .foregroundStyle(failed ? coral : Theme.accessoryDim).lineLimit(1)
+                        if let on = remote.playingOn, !failed {
+                            // R84MiniPlayerElsewhere: the device playing, in the accent.
+                            HStack(spacing: 4) {
+                                Image(systemName: deviceSymbol(on.kind)).font(.system(size: 10))
+                                Text(on.name).lineLimit(1)
+                            }
+                            .font(.caption).foregroundStyle(elsewhereInk)
+                        } else {
+                            Text(failed ? "Can’t play this track · skipping" : item?.track.artistLine ?? "").font(.caption)
+                                .foregroundStyle(failed ? coral : Theme.accessoryDim).lineLimit(1)
+                        }
                     }
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Open now playing")
+            .accessibilityLabel(remote.playingOn.map { "\(item?.track.title ?? ""), playing on \($0.name)" } ?? "Open now playing")
             if player.buffering, !failed {
                 Button { player.toggle() } label: {
                     Spinner(ring: Self.track, head: Theme.fg, diameter: 15.6, line: 2.2).frame(width: 40, height: 40)
@@ -872,6 +889,8 @@ struct MiniPlayer: View {
 
     /// R31: #FF8A7F on dark; on light the cover's accent (35% saturation, 1796343978-2806). The track is white .2 / ink .2.
     private var coral: Color { Color(UIColor { $0.userInterfaceStyle == .light ? accent.colors.accent(light: true) : UIColor(hex: 0xFF8A7F) }) }
+    /// R84MiniPlayerElsewhere: #FF6B5E on dark, the cover's accent on light.
+    private var elsewhereInk: Color { Color(UIColor { $0.userInterfaceStyle == .light ? accent.colors.accent(light: true) : UIColor(hex: 0xFF6B5E) }) }
     static let track = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.2) : UIColor(white: 1, alpha: 0.2) })
 }
 
@@ -965,8 +984,8 @@ struct DevicesGlyph: Shape {
     }
 }
 
-/// The top bar's Play on button: a dark glass circle, or, while the music plays on a speaker, a pill with
-/// the speaker's name in the accent (R35PlayingElsewhere).
+/// The top bar's Play on button: a dark glass circle, or, while the music plays elsewhere (another Coral device,
+/// R84PlayingElsewhere, or an AirPlay speaker, R35), a pill with its name in the accent. Dark in both modes (R13).
 struct PlayOnButton: View {
     @Environment(Accent.self) private var accent
     let elsewhere: String?
@@ -983,11 +1002,12 @@ struct PlayOnButton: View {
                     }
                     .foregroundStyle(accent.onDarkGlass)
                     .padding(.leading, 11).padding(.trailing, 14).frame(height: 44)
-                    .background(Capsule().fill(.ultraThinMaterial).overlay(Capsule().fill(dark.opacity(0.55))))
+                    // R84PlayOnMenuElsewhere: .7 while its menu is open.
+                    .background(Capsule().fill(.ultraThinMaterial).overlay(Capsule().fill(dark.opacity(0.82))))
                 } else {
                     DevicesGlyph().frame(width: 22, height: 22).foregroundStyle(Theme.onArt)
                         .frame(width: 44, height: 44)
-                        .background(Circle().fill(.ultraThinMaterial).overlay(Circle().fill(dark.opacity(expanded ? 0.55 : 0.28))))
+                        .background(Circle().fill(.ultraThinMaterial).overlay(Circle().fill(dark.opacity(0.55))))
                 }
             }
             .environment(\.colorScheme, .dark)
@@ -997,12 +1017,32 @@ struct PlayOnButton: View {
     }
 }
 
-/// R35PlayOnMenu: where the music plays, in More options' style. Other Coral apps need server support, so
-/// for now the list is this iPhone, then AirPlay & Bluetooth, which opens the system route picker (R35AirPlayPicker).
+/// The SF Symbol for a kind of Coral device (R84: phone, desktop, browser, tablet).
+func deviceSymbol(_ kind: HubDeviceKind) -> String {
+    switch kind {
+    case .Phone: "iphone"
+    case .Tablet: "ipad"
+    case .Desktop: "display"
+    case .Web: "globe"
+    }
+}
+
+/// R84PlayOnMenu: where the music plays, in More options' style. This iPhone, the user's other Coral devices that
+/// are online (R84 2026-12-04: offline ones aren't listed), then AirPlay & Bluetooth, which opens the system route
+/// picker (R35AirPlayPicker). A device being switched to shows a spinner (R84PlayOnConnecting); the playing one, a
+/// tick and, if it has one, its volume (R84PlayOnMenuElsewhere). The panel follows light and dark; the scrim and
+/// the buttons above it stay dark.
 private struct PlayOnMenu: View {
     @Environment(Accent.self) private var accent
+    @Environment(RemoteControl.self) private var remote
+    @Environment(\.colorScheme) private var scheme
     @Binding var open: Bool
     let elsewhere: String?
+
+    private var light: Bool { scheme == .light }
+    private var ink: Color { light ? Color(UIColor(hex: 0x111821)) : Color(UIColor(hex: 0xEEF2F6)) }
+    private var secondary: Color { light ? Color(UIColor(hex: 0x4F5A67)) : accent.secondary }
+    private var hairline: Color { light ? Color(UIColor(hex: 0x111821)).opacity(0.056) : Color.white.opacity(0.08) }
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -1018,37 +1058,40 @@ private struct PlayOnMenu: View {
                     OverArtIcon(symbol: "ellipsis").accessibilityHidden(true)
                 }
                 VStack(spacing: 0) {
-                    Text("Play on").font(.footnote).foregroundStyle(accent.secondary)
+                    Text("Play on").font(.footnote).foregroundStyle(secondary)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 2)
-                    Button { close() } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "iphone").font(.system(size: 17)).frame(width: 20)
-                            Text("This iPhone").font(.callout).lineLimit(1)
-                            Spacer(minLength: 8)
-                            if elsewhere == nil {
-                                Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(accent.pageCoral)
-                            }
-                        }
-                        .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 46).contentShape(Rectangle())
+                    let rows = remote.rows
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
+                        if i > 0 { hairline.frame(height: 1) }
+                        deviceRow(row)
+                        if row.active, row.supportsVolume, let v = remote.volume { volumeRow(v, name: row.name) }
                     }
-                    .buttonStyle(RowStyle())
-                    .accessibilityAddTraits(elsewhere == nil ? .isSelected : [])
-                    Color.black.opacity(0.22).frame(height: 8)
+                    if remote.noOtherDevices, remote.connected {
+                        hairline.frame(height: 1)
+                        // R84PlayOnMenuAlone: 15/20, lined up with the device names, not tappable.
+                        Text("Open Coral on another device to play there.").font(.subheadline).foregroundStyle(secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.leading, 48).padding(.trailing, 16).padding(.top, 11).padding(.bottom, 13)
+                    }
+                    (light ? Color(UIColor(hex: 0x111821)).opacity(0.06) : Color.black.opacity(0.22)).frame(height: 8)
                     HStack(spacing: 12) {
                         Image(systemName: "airplay.video").font(.system(size: 17)).frame(width: 20)
                         Text("AirPlay & Bluetooth").font(.callout).lineLimit(1)
                         Spacer(minLength: 8)
-                        Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium)).foregroundStyle(accent.secondary)
+                        Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium)).foregroundStyle(secondary)
                     }
-                    .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 46)
+                    .padding(.horizontal, 16).frame(height: 46)
                     // The system draws the list (R35AirPlayPicker): an invisible route picker takes the tap.
                     .overlay { RoutePicker().accessibilityLabel("AirPlay & Bluetooth") }
                 }
                 .frame(width: 300)
+                .foregroundStyle(ink)
                 .background {
                     RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.ultraThinMaterial)
-                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(UIColor(hex: 0x1E242C)).opacity(0.72)))
-                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.08)))
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(light ? Color(UIColor(hex: 0xFAFBFC)).opacity(0.86) : Color(UIColor(hex: 0x1E242C)).opacity(0.72)))
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(hairline))
                         .shadow(color: .black.opacity(0.45), radius: 30, y: 24)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -1056,13 +1099,87 @@ private struct PlayOnMenu: View {
                 .accessibilityLabel("Play on")
             }
             .padding(.trailing, 16)
-            .foregroundStyle(Color(UIColor(hex: 0xEEF2F6)))
-            .environment(\.colorScheme, .dark)
         }
         .transition(.opacity)
     }
 
+    private func deviceRow(_ row: RemoteControl.Row) -> some View {
+        Button { remote.playOn(row.id) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: deviceSymbol(row.kind)).font(.system(size: 17)).frame(width: 20)
+                Text(row.name).font(.callout).lineLimit(1)
+                Spacer(minLength: 8)
+                if row.connecting {
+                    Spinner(ring: accent.pageCoral.opacity(0.25), head: accent.pageCoral, diameter: 13.3, line: 2)
+                        .frame(width: 20, height: 20)
+                        .accessibilityLabel("Connecting to \(row.name)")
+                } else if row.active {
+                    Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(accent.pageCoral)
+                }
+            }
+            .padding(.horizontal, 16).frame(height: 46).contentShape(Rectangle())
+        }
+        .buttonStyle(RowStyle())
+        .accessibilityAddTraits(row.active ? .isSelected : [])
+    }
+
+    /// R84PlayOnMenuElsewhere: under the playing device, its volume (only for devices that have one).
+    private func volumeRow(_ v: Double, name: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "speaker.fill").font(.system(size: 10))
+            VolumeSlider(value: v, track: light ? Color(UIColor(hex: 0x111821)).opacity(0.126) : Color.white.opacity(0.18), fill: ink) {
+                remote.setVolume($0)
+            }
+            Image(systemName: "speaker.wave.2.fill").font(.system(size: 12))
+        }
+        .foregroundStyle(secondary)
+        .padding(.leading, 48).padding(.trailing, 16).frame(height: 46)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Volume on \(name)")
+    }
+
     private func close() { withAnimation(.easeOut(duration: 0.2)) { open = false } }
+}
+
+/// R84's volume slider: a 4pt track, the filled part in ink, a 20pt white knob. Sends changes while dragging (at most
+/// ten a second) and on release.
+private struct VolumeSlider: View {
+    let value: Double
+    let track: Color
+    let fill: Color
+    let set: (Double) -> Void
+    @State private var dragging: Double?
+    @State private var sent = Date.distantPast
+
+    var body: some View {
+        let v = dragging ?? value
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(track).frame(height: 4)
+                Capsule().fill(fill).frame(width: max(0, g.size.width * v), height: 4)
+                Circle().fill(.white).frame(width: 20, height: 20).shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+                    .offset(x: g.size.width * v - 10)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { d in
+                let x = min(1, max(0, d.location.x / max(1, g.size.width)))
+                dragging = x
+                if Date().timeIntervalSince(sent) > 0.1 { sent = Date(); set(x) }
+            }.onEnded { _ in
+                if let x = dragging { set(x) }
+                Task { try? await Task.sleep(for: .seconds(1)); dragging = nil }
+            })
+        }
+        .frame(height: 22)
+        .accessibilityElement()
+        .accessibilityLabel("Volume")
+        .accessibilityValue("\(Int(v * 100)) percent")
+        .accessibilityAdjustableAction { dir in
+            let x = min(1, max(0, v + (dir == .increment ? 0.1 : -0.1)))
+            set(x)
+        }
+    }
 }
 
 /// AVRoutePickerView with its own glyph hidden, so a row can look like the menu and still open the system picker.

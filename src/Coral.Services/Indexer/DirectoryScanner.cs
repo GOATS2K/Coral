@@ -58,13 +58,20 @@ public class DirectoryScanner : IDirectoryScanner
 
     private static bool IsAudioFile(FileInfo file) => AudioFileFormats.Contains(file.Extension);
 
-    /// <summary>The library's indexed files: path → the write time stored when it was read.</summary>
+    /// <summary>
+    /// The library's indexed files, and the files it skipped (no audio): path → the write time stored when it was
+    /// read. A file whose write time still matches isn't read again.
+    /// </summary>
     private async Task<Dictionary<string, DateTime>> IndexedFiles(MusicLibrary library)
     {
         var files = await _context.AudioFiles
             .Where(f => f.Library.Id == library.Id)
             .Select(f => new { f.FilePath, f.UpdatedAt })
             .ToListAsync();
+        files.AddRange(await _context.SkippedFiles
+            .Where(f => f.LibraryId == library.Id)
+            .Select(f => new { f.FilePath, UpdatedAt = f.ModifiedAt })
+            .ToListAsync());
         // A path stored twice (cleaned up by the scan's DeleteMissingTracks) mustn't break the lookup
         var indexed = new Dictionary<string, DateTime>(StringComparer.Ordinal);
         foreach (var file in files)

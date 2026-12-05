@@ -614,6 +614,30 @@ namespace Coral.Database.Migrations
                     b.ToTable("RecordLabels");
                 });
 
+            modelBuilder.Entity("Coral.Database.Models.SkippedFile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FilePath")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("LibraryId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ModifiedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LibraryId", "FilePath")
+                        .IsUnique();
+
+                    b.ToTable("SkippedFiles");
+                });
+
             modelBuilder.Entity("Coral.Database.Models.Track", b =>
                 {
                     b.Property<Guid>("Id")

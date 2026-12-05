@@ -103,6 +103,26 @@ public class ArtistListServiceTests(DatabaseFixture fixture) : TransactionTestBa
     }
 
     [Fact]
+    public async Task GetArtists_LeaveOutVariousArtists_InEveryOrder_AndFromFavourites()
+    {
+        var context = TestDatabase.Context;
+        var va = new Artist { Id = Guid.NewGuid(), Name = "Various Artists", Roles = [] };
+        context.Artists.Add(va);
+        context.FavoriteArtists.Add(new FavoriteArtist { Id = Guid.NewGuid(), ArtistId = va.Id });
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+        var listed = await context.Artists.CountAsync() - 1;
+
+        foreach (var sort in Enum.GetValues<ArtistSort>())
+        {
+            var page = await Service.GetArtists(0, 100_000, sort);
+            Assert.DoesNotContain(page.Data, a => a.Id == va.Id);
+            Assert.Equal(listed, page.TotalRecords);
+        }
+        Assert.DoesNotContain(await Service.GetFavoriteArtists(), a => a.Id == va.Id);
+    }
+
+    [Fact]
     public async Task GetFavoriteArtists_OnlyFavourites_WithTheirCounts()
     {
         var artist = await TestDatabase.Context.Artists.FirstAsync();

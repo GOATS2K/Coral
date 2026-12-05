@@ -2,6 +2,7 @@ using AutoMapper;
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Dto.Models;
+using Coral.Services.Indexer;
 using Coral.Services.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -27,10 +28,19 @@ public class ArtistListService : IArtistListService
         _mapper = mapper;
     }
 
+    /// <summary>
+    /// The artists a list shows: not "Various Artists", the compilations' stand-in (the user: "VA is not a valid
+    /// artist"). Compilations stay under Albums and in each artist's Appears on.
+    /// </summary>
+    private IQueryable<Artist> Listed =>
+        _context.Artists.Where(a => a.Name.ToLower() != VariousArtistsKey);
+
+    private static readonly string VariousArtistsKey = AlbumIdentity.VariousArtists.ToLowerInvariant();
+
     public async Task<PaginatedQuery<ArtistListItemDto>> GetArtists(int offset, int limit, ArtistSort sort)
     {
-        var total = await _context.Artists.CountAsync();
-        var rows = Rows(_context.Artists);
+        var total = await Listed.CountAsync();
+        var rows = Rows(Listed);
         var ordered = sort switch
         {
             ArtistSort.Name => rows.OrderBy(r => r.Name).ThenBy(r => r.Id),
@@ -51,7 +61,7 @@ public class ArtistListService : IArtistListService
 
     public async Task<List<ArtistListItemDto>> GetFavoriteArtists()
     {
-        var page = await Rows(_context.Artists.Where(a => a.Favorite != null))
+        var page = await Rows(Listed.Where(a => a.Favorite != null))
             .OrderBy(r => r.Name)
             .ToListAsync();
         return await ToDtos(page);

@@ -329,7 +329,7 @@ export function Discography() {
   return (
     <Page title="Discography" wash="cover" washHeight={600} coverUrl={art(latest?.artworks, 'small')} style={style}
       actions={<><SortMenu options={discographySorts} value={sort} onChange={setSort} /><ViewSwitch value={view} onChange={setView} /></>}>
-      <h1 className="page-title" style={{ marginBottom: 20 }}>Discography</h1>
+      <h1 className="page-title" style={{ marginBottom: 24 }}>Discography</h1>
       {artist.error && <LoadError message={artist.error} retrying={artist.loading} onRetry={artist.reload} />}
       {sections.length > 1 && (
         <div className="chips" role="group" aria-label="Show">

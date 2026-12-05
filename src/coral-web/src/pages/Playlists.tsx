@@ -25,10 +25,11 @@ export function Playlists() {
   const favDetail = s ? [plural(s.tracks, 'track'), plural(s.albums, 'album'), plural(s.artists, 'artist')].join(' · ') : undefined
 
   return (
-    <Page title="Playlists" actions={<>
+    // With no playlists there's nothing to sort, and the New playlist row is the one call to action (Refactoring UI rules).
+    <Page title="Playlists" actions={playlists.length ? <>
       <SortMenu options={playlistSorts} value={sort} onChange={setSort} />
       <button className="new" onClick={() => openDialog({ kind: 'new', openAfter: true })}><I.Plus size={18} /><span className="label">New playlist</span></button>
-    </>}>
+    </> : undefined}>
       <h1 className="page-title">Playlists</h1>
       <div className="lib-tiles">
         <Tile to="/favourites" icon={<span className="pl-icon fav" style={{ color: '#fff' }}><I.Heart filled size={22} /></span>} title="Favourites" detail={favDetail} />

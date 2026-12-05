@@ -8,8 +8,8 @@
     <TextBlock Classes="h1" Text="Home" Margin="0,0,0,24" />
     <!-- W6 (R27): no music on the server yet. -->
     <StackPanel Width="420" Margin="0,96,0,0" HorizontalAlignment="Center" IsVisible="{Binding NoMusic}">
-      <Canvas Width="130" Height="120" Margin="0,0,0,28" HorizontalAlignment="Center">
-        <Border Canvas.Left="4" Canvas.Top="0" Width="64" Height="64" CornerRadius="12" Background="{DynamicResource IllustrationTile}" BoxShadow="0 10 24 0 #66000000" BorderBrush="{DynamicResource ArtEdge}" BorderThickness="0.5" />
+      <Canvas Width="130" Height="120" Margin="0,0,0,32" HorizontalAlignment="Center">
+        <Border Canvas.Left="4" Canvas.Top="0" Width="64" Height="64" CornerRadius="12" Background="{DynamicResource IllustrationTile}" BoxShadow="{DynamicResource RaisedShadow}" BorderBrush="{DynamicResource ArtEdge}" BorderThickness="0.5" />
         <Ellipse Canvas.Left="66" Canvas.Top="22" Width="56" Height="56">
           <Ellipse.Fill>
             <ConicGradientBrush Angle="200">
@@ -21,13 +21,13 @@
             </ConicGradientBrush>
           </Ellipse.Fill>
         </Ellipse>
-        <Border Canvas.Left="26" Canvas.Top="22" Width="64" Height="64" CornerRadius="12" Background="#FF6B5E" BoxShadow="0 10 24 0 #66000000" />
-        <Border Canvas.Left="46" Canvas.Top="46" Width="64" Height="64" CornerRadius="12" Background="{DynamicResource IllustrationTile}" BoxShadow="0 10 24 0 #66000000" BorderBrush="{DynamicResource ArtEdge}" BorderThickness="0.5" />
+        <Border Canvas.Left="26" Canvas.Top="22" Width="64" Height="64" CornerRadius="12" Background="#FF6B5E" BoxShadow="{DynamicResource RaisedShadow}" />
+        <Border Canvas.Left="46" Canvas.Top="46" Width="64" Height="64" CornerRadius="12" Background="{DynamicResource IllustrationTile}" BoxShadow="{DynamicResource RaisedShadow}" BorderBrush="{DynamicResource ArtEdge}" BorderThickness="0.5" />
       </Canvas>
       <TextBlock Text="Add your music" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,8" />
       <TextBlock Text="Point Coral at the folder on the server where your music lives. It finds new files on its own after that."
                  FontSize="15" LineHeight="22" Foreground="{DynamicResource Page.Secondary}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,24" />
-      <Button Classes="plain dlgButton primary" Height="50" CornerRadius="25" Padding="28,0" FontSize="17" HorizontalAlignment="Center"
+      <Button Classes="plain dlgButton primary" Height="50" CornerRadius="25" Padding="32,0" FontSize="17" HorizontalAlignment="Center"
               Content="Add a music folder" Command="{Binding AddMusicFolderCommand}" IsVisible="{Binding IsAdmin}" />
       <TextBlock Text="Ask the server’s admin to add one." FontSize="15" Foreground="{DynamicResource Page.Secondary}" HorizontalAlignment="Center" IsVisible="{Binding !IsAdmin}" />
     </StackPanel>

@@ -18,7 +18,7 @@ import { AlbumCard, PlaylistCard } from '../ui/Cards'
 import { Mosaic } from '../ui/Cover'
 import { HeroButtons } from '../ui/Hero'
 import * as I from '../ui/icons'
-import { AlbumRow, ArtistCell, PlayShuffle, SortMenu, ViewSwitch } from '../ui/Library'
+import { AlbumRow, ArtistCell, type ReleaseCount, PlayShuffle, SortMenu, ViewSwitch } from '../ui/Library'
 import { Page } from '../ui/Shell'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { EmptyLine, LoadError, PageState, RowsSkeleton } from '../ui/States'
@@ -60,7 +60,7 @@ export function Playlist() {
   if (!tracks.length) return <EmptyPlaylist p={p} />
   return (
     <Page title={p.name} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(p.artworks.find((a) => a.small), 'small')} style={style}>
-      <div className="hero">
+      <div className="hero top">
         <div className="art mosaic-art"><Mosaic artworks={p.artworks} /></div>
         <div className="meta">
           <h1>{p.name}</h1>
@@ -88,7 +88,7 @@ function EmptyPlaylist({ p }: { p: Playlist }) {
   const style = useCoverStyle(undefined)
   return (
     <Page title={p.name} narrowTitle="" wash="plain" washHeight={640} style={style}>
-      <div className="hero">
+      <div className="hero top">
         <div className="art note-art" aria-hidden="true"><I.Note size={72} /></div>
         <div className="meta">
           <h1>{p.name}</h1>
@@ -138,7 +138,7 @@ export function Favourites() {
       {tab === 'Tracks' && <TrackList tracks={list} context={{ kind: 'favourites', id: 'favourites' }} />}
       {tab === 'Albums' && <div className="cards wrap">{(albums.data ?? []).map((a) => <AlbumCard key={a.id} album={a} />)}</div>}
       {tab === 'Artists' && (
-        <div className="artist-grid">{[...(artists.data ?? [])].sort((a, b) => byName(a.name, b.name)).map((a) => <ArtistCell key={a.id} id={a.id} name={a.name} albums={counts.get(a.id)} favorited={a.favorited} />)}</div>
+        <div className="artist-grid">{[...(artists.data ?? [])].sort((a, b) => byName(a.name, b.name)).map((a) => <ArtistCell key={a.id} id={a.id} name={a.name} releases={counts.get(a.id)} favorited={a.favorited} />)}</div>
       )}
     </Page>
   )
@@ -227,28 +227,34 @@ export function Tracks() {
 // MARK: Artists
 
 /** Album counts per artist, from the full album list. */
+/** Per artist, from the album list's Main artists (iOS LibraryArtist.countText, README c4638c3/08cd14a): own releases are non-compilations. */
 function useAlbumCounts(albums: Map<string, SimpleAlbum>) {
   return useMemo(() => {
-    const m = new Map<string, number>()
-    for (const a of albums.values()) for (const ar of a.artists) m.set(ar.id, (m.get(ar.id) ?? 0) + 1)
+    const m = new Map<string, ReleaseCount>()
+    for (const a of albums.values()) {
+      for (const ar of a.artists) {
+        const c = m.get(ar.id) ?? { own: 0, all: 0 }
+        m.set(ar.id, { own: c.own + (a.type === 'Compilation' ? 0 : 1), all: c.all + 1 })
+      }
+    }
     return m
   }, [albums])
 }
 
-const artistSorts = [{ value: 'name', label: 'Name' }, { value: 'albums', label: 'Most albums' }]
+const artistSorts = [{ value: 'name', label: 'Name' }, { value: 'albums', label: 'Most releases' }]
 
 export function Artists() {
   const list = useLoad(async () => (await get(api.GET('/api/artists', { params: { query: { limit: 100_000 } } }))).data, [])
   const counts = useAlbumCounts(useAtomValue(albumsAtom))
   const [sort, setSort] = useAtom(artistsSortAtom)
   const artists = useMemo(() => [...(list.data ?? [])].sort((a, b) =>
-    sort === 'albums' ? (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0) || byName(a.name, b.name) : byName(a.name, b.name)), [list.data, counts, sort])
+    sort === 'albums' ? (counts.get(b.id)?.own ?? 0) - (counts.get(a.id)?.own ?? 0) || byName(a.name, b.name) : byName(a.name, b.name)), [list.data, counts, sort])
   const { shown, sentinel } = useWindowed(artists, sort)
   return (
     <Page title="Artists" actions={<SortMenu options={artistSorts} value={sort} onChange={setSort} />}>
       <h1 className="page-title">Artists</h1>
       {list.error && <LoadError message={list.error} retrying={list.loading} onRetry={list.reload} />}
-      <div className="artist-grid">{shown.map((a) => <ArtistCell key={a.id} id={a.id} name={a.name} albums={counts.get(a.id) ?? 0} favorited={a.favorited} />)}</div>
+      <div className="artist-grid">{shown.map((a) => <ArtistCell key={a.id} id={a.id} name={a.name} releases={counts.get(a.id)} favorited={a.favorited} />)}</div>
       {sentinel}
     </Page>
   )
@@ -329,7 +335,7 @@ export function Discography() {
   return (
     <Page title="Discography" wash="cover" washHeight={600} coverUrl={art(latest?.artworks, 'small')} style={style}
       actions={<><SortMenu options={discographySorts} value={sort} onChange={setSort} /><ViewSwitch value={view} onChange={setView} /></>}>
-      <h1 className="page-title" style={{ marginBottom: 20 }}>Discography</h1>
+      <h1 className="page-title" style={{ marginBottom: 24 }}>Discography</h1>
       {artist.error && <LoadError message={artist.error} retrying={artist.loading} onRetry={artist.reload} />}
       {sections.length > 1 && (
         <div className="chips" role="group" aria-label="Show">

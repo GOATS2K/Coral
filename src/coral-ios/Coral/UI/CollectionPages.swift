@@ -200,20 +200,20 @@ struct FavouritesView: View {
     }
 }
 
-/// R26Favourites' artist row: 48pt round picture, name, album count, chevron.
+/// R26Favourites' artist row: 48pt round picture, name, release count (final44), chevron.
 private struct FavouriteArtistRow: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     let id: String
     let name: String
     var body: some View {
-        let count = app.artists.first { $0.id == id }?.albums.count
+        let count = app.artists.first { $0.id == id }?.countText
         Button { app.path.append(Route.artist(id, name)) } label: {
             HStack(spacing: 12) {
                 Cover(url: app.api?.url(app.artistCover(id)?.small), circle: true).frame(width: 48, height: 48)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(name).font(.body).lineLimit(1)
-                    if let count { Text(plural(count, "album")).font(.subheadline).foregroundStyle(accent.secondary) }
+                    if let count { Text(count).font(.subheadline).foregroundStyle(accent.secondary) }
                 }
                 Spacer(minLength: 8)
                 Chevron()
@@ -222,7 +222,7 @@ private struct FavouriteArtistRow: View {
             .overlay(alignment: .bottom) { Hairline() }
         }
         .buttonStyle(RowStyle())
-        .accessibilityLabel([name, count.map { plural($0, "album") }].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([name, count].compactMap { $0 }.joined(separator: ", "))
     }
 }
 

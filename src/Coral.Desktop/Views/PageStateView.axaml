@@ -36,10 +36,10 @@
           <Setter Property="HorizontalAlignment" Value="Left" />
         </Style>
       </StackPanel.Styles>
-      <DockPanel Height="232" Margin="0,0,0,40">
+      <DockPanel Height="232" Margin="0,0,0,48">
         <Border Classes="bone" DockPanel.Dock="Left" Width="232" Height="232" CornerRadius="8" Margin="0,0,32,0" />
         <StackPanel VerticalAlignment="Bottom">
-          <Border Classes="bone" Width="420" Height="44" CornerRadius="10" Margin="0,0,0,12" />
+          <Border Classes="bone" Width="420" Height="44" CornerRadius="8" Margin="0,0,0,12" />
           <Border Classes="bone" Width="160" Height="18" CornerRadius="9" Margin="0,0,0,12" />
           <Border Classes="bone" Width="240" Height="14" CornerRadius="7" Margin="0,0,0,24" />
           <StackPanel Orientation="Horizontal" Spacing="12">

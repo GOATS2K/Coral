@@ -6,9 +6,9 @@
   <!-- W5 Account: an 88px initial with the name and role, Username / Role, then Change password. -->
   <StackPanel Classes="settings">
     <TextBlock Classes="h1" Text="Account" Margin="0,0,0,24" />
-    <StackPanel Orientation="Horizontal" Spacing="20" Margin="0,0,0,28">
+    <StackPanel Orientation="Horizontal" Spacing="24" Margin="0,0,0,32">
       <Border Width="88" Height="88" CornerRadius="44" Background="{DynamicResource AvatarFill}">
-        <TextBlock Text="{Binding Initial}" Foreground="{DynamicResource AvatarText}" FontSize="36" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding Initial}" Foreground="{DynamicResource AvatarText}" FontSize="34" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Border>
       <StackPanel VerticalAlignment="Center">
         <TextBlock Text="{Binding Username}" FontSize="22" FontWeight="Bold" />

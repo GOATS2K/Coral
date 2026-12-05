@@ -1,0 +1,18 @@
+diff --git a/design/web/README.md b/design/web/README.md
+index b610527..2c05a81 100644
+--- a/design/web/README.md
++++ b/design/web/README.md
+@@ -510,4 +510,12 @@ The user read the before/after boards (Home, Up next, Settings, empty Playlists,
+ - **Settings groups** in dark keep their fill and lose the 1px border; light keeps the hairline.
+ - **Empty Playlists:** with no playlists, the sort button and the top-right New playlist button are hidden. The New playlist row with its explainer is the only call to action.
+ - **Not adopted:** the quiet Sign out (the user: "Settings, I prefer the old sign out button", so it keeps its full-width card with error-coloured text) and the 960 px track-list cap (the user: "Keep the tracklisting full width"). The delete dialog already used the error colour and is unchanged.
+-- **Pending:** the album page redesign (title block at the top of the artwork, a separator between sections, cover-hue secondary text). It's in review.
++- **Secondary text on cover-tinted pages** (album, playlist, artist headers and their track lists) takes the cover's hue instead of the fixed grey: dark hsl(h 22% L), with L the lowest value at which it measures ≥4.6:1 on the wash's middle band (lum .055); light hsl(h 25% L), with L the highest value at which it measures ≥4.6:1 on the wash top hsl(h 32% 84%). Check it on the pixels: the lowest measured on the boards is 4.9:1.
++
++## Round W17: album page header (2026-12-05, web and desktop; user: "Revised album page is approved."; boards `WebAlbumW17`, `WebAlbumW17Light`)
++
++From the user's review: "Move the album title / artist / metadata to the top of the artwork like the old Coral design and keep the buttons where they are." "Keep the tracklisting full width." "A separator of sorts between Sonically similar and More by Lenzman might be worth having."
++- **Header:** the 232 px cover, then a column the cover's height. The title (48/56, 700), the artist (17/24, 600) and the details line (13/18, secondary, gap 4) sit at the top of the column. The title's cap height lines up with the cover's top edge (margin-top −6 px). The buttons (Play/Pause, Shuffle, ♡, ···) sit at the bottom, level with the cover's bottom edge (justify-content: space-between). Titles wrap to at most two lines, then end in "…".
++- **Track list:** full width, unchanged. There's no width cap.
++- **Separator:** between Sonically similar and More by <artist>, a 1 px rule in the divider colour (dark rgba(255,255,255,.08), light rgba(17,24,33,.10)) across the content width, 32 px above the next heading. It's decorative (aria-hidden).
++- Playlist pages use the same header layout. The artist page header is unchanged.

@@ -8,7 +8,7 @@
              x:DataType="pb:RemoteControl">
   <!-- The W8 device menu on the W4 menu surface, 280px: from the player bar's Play on button, and (W9) from the
        "can't play audio" banner's Play on… pill. -->
-  <Border Classes="menuPanel" Background="{DynamicResource MenuBg}" Padding="6" Width="280">
+  <Border Classes="menuPanel" Background="{DynamicResource MenuBg}" Padding="8" Width="280">
     <StackPanel>
       <ItemsControl ItemsSource="{Binding Rows}">
         <ItemsControl.ItemTemplate>
@@ -31,7 +31,7 @@
               </Button>
               <!-- The active device's volume (SetVolume when it's another device). -->
               <DockPanel Height="32" Margin="44,0,12,4" IsVisible="{Binding ShowsVolume}">
-                <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Volume}" Size="16" Margin="0,0,10,0" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center" />
+                <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Volume}" Size="16" Margin="0,0,12,0" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center" />
                 <c:Bar Height="12" VerticalAlignment="Center" Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Text}"
                        Value="{Binding $parent[Window].((vm:ShellViewModel)DataContext).NowPlaying.Volume, Converter={x:Static c:Converters.Percent}}" />
               </DockPanel>
@@ -42,7 +42,7 @@
       <!-- Alone (W8, README 7ed41cf): the W4 hairline, then 13/18 secondary text lined up with the names,
            8px below the hairline and 10px above the menu's edge (4 + the panel's 6). -->
       <StackPanel IsVisible="{Binding NoOtherDevices}">
-        <Border Height="1" Margin="10,5,10,0" Background="{DynamicResource Hairline}" />
+        <Border Height="1" Margin="12,8,12,0" Background="{DynamicResource Hairline}" />
         <TextBlock Text="Open Coral on another device to play there." FontSize="13" LineHeight="18" Foreground="{DynamicResource Secondary}"
                    TextWrapping="Wrap" Margin="44,8,10,4" />
       </StackPanel>

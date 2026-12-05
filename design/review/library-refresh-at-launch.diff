@@ -1,0 +1,63 @@
+diff --git a/src/coral-ios/Coral/App/AppModel.swift b/src/coral-ios/Coral/App/AppModel.swift
+index 545d23c..c0fa5e5 100644
+--- a/src/coral-ios/Coral/App/AppModel.swift
++++ b/src/coral-ios/Coral/App/AppModel.swift
+@@ -270,6 +270,9 @@ final class AppModel {
+             api = makeAPI(url, token)
+             AuthLog.add("restored session")
+             downloads.resume()
++            // The saved list is only a stand-in: fetch the server's now, or albums the server has since regrouped or
++            // removed keep stale ids and their covers break (the saved list stays if the server can't be reached).
++            Task { await loadLibrary() }
+         }
+     }
+ 
+@@ -321,6 +324,7 @@ final class AppModel {
+             if role == nil { role = try? await api.run { try await $0.getCurrentUser().ok.body.json.role } }
+             let all = try await api.run { try await $0.allAlbums().ok.body.json }
+             setAlbums(all)
++            console("library loaded, \(all.count) albums")
+             OfflineLibrary.save(albums: all)
+             libraryError = nil
+             Task { await offlineLibrary.sync() }
+diff --git a/src/coral-ios/Coral/App/CoralApp.swift b/src/coral-ios/Coral/App/CoralApp.swift
+index 4252a0b..f90b246 100644
+--- a/src/coral-ios/Coral/App/CoralApp.swift
++++ b/src/coral-ios/Coral/App/CoralApp.swift
+@@ -27,7 +27,12 @@ struct CoralApp: App {
+                 .task(id: app.api.map(ObjectIdentifier.init)) {
+                     if let api = app.api { remote.connect(api: api) } else { remote.disconnect() }
+                 }
+-                .onChange(of: scenePhase) { _, phase in if phase == .active { remote.foreground() } }
++                .onChange(of: scenePhase) { _, phase in
++                    guard phase == .active else { return }
++                    remote.foreground()
++                    // The library may have changed while the app was away (new albums, a rescan's regrouping).
++                    Task { await app.loadLibrary() }
++                }
+         }
+     }
+ }
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index dc785ae..147b3dd 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -302,6 +302,18 @@ final class CoralUITests: XCTestCase {
+         XCTAssertTrue(app.buttons["Singles"].waitForExistence(timeout: 5))
+     }
+ 
++    /// A restored session fetches the server's album list at launch instead of keeping last launch's saved one
++    /// (stale ids broke covers after a rescan regrouped albums). Check the app log for two "library loaded" lines.
++    func testLibraryRefreshAtLaunch() throws {
++        if !app.buttons["Account"].firstMatch.waitForExistence(timeout: 10) { signIn() }
++        XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20), "not signed in")
++        app.terminate()
++        app.launchArguments = [] // no -uitest-reset: keep the session, as a normal launch does
++        app.launch()
++        XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20), "the session wasn't restored")
++        shot("refresh-relaunch")
++    }
++
+     /// final44: the Artists row counts the artist's own releases; compilation-only artists read "Appears on N releases".
+     func testArtistReleaseCount() throws {
+         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }

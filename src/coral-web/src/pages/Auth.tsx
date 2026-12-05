@@ -1,14 +1,20 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useAtomValue } from 'jotai'
+import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { device, savedDeviceId, saveDeviceId, signedOutKey } from '../lib/device'
 import { api, APIError, get, unreachableMessage } from '../api/client'
-import { useLoad } from '../lib/hooks'
+import { coral, coverVars } from '../lib/color'
+import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/folders'
+import { isLightAtom } from '../state/atoms'
 import { reachable } from '../state/net'
 import { proxyLine } from '../ui/States'
 
 /** Round W2: a centred column on the coral Wash with one glass field group and a 50px button. */
 function Column({ wide, children }: { wide?: boolean; children: ReactNode }) {
+  // A cover-tinted surface in Coral's own hue (README ae0f9da): placeholders and icons use its hue-tinted secondary.
+  const light = useAtomValue(isLightAtom)
+  const style = { '--wash-secondary': coverVars(coral, light)['--wash-secondary'] } as CSSProperties
   return (
-    <div className="auth">
+    <div className="auth" style={style}>
       <div className="auth-wash" aria-hidden="true" />
       <div className="dots" aria-hidden="true" style={{ opacity: .35 }} />
       <main className="auth-col" style={{ width: wide ? 400 : 360 }}>
@@ -132,7 +138,10 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
           setPassword={(s) => { setPassword(s); setWrong(false); setError(null) }} />
         {error && <p role="alert" className="auth-error">{error}</p>}
         <div style={{ height: 20 }} />
-        <button className="auth-button" disabled={!ready}>Sign in</button>
+        {/* Sign in and Sign out share one button (README 756c9de). */}
+        <button className="card-button" disabled={!ready} aria-busy={busy}>
+          {busy ? <span className="spin" role="status" aria-label="Signing in" /> : <span className="label">Sign in</span>}
+        </button>
       </form>
     </Column>
   )
@@ -185,8 +194,8 @@ export function Setup({ onDone }: { onDone: () => void }) {
 }
 
 function AddMusic({ onDone }: { onDone: () => void }) {
-  const [tick, setTick] = useState(0)
-  const folders = useLoad(() => get(api.GET('/api/music-folders')), [tick])
+  const { folders, watch } = useMusicFolders()
+  const placeholder = useFolderPlaceholder()
   const [path, setPath] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [down, setDown] = useState(false)
@@ -197,13 +206,13 @@ function AddMusic({ onDone }: { onDone: () => void }) {
       await get(api.POST('/api/music-folders', { body: { path: path.trim() } }))
       setPath('')
       setError(null)
-      setTick((t) => t + 1)
+      watch()
     } catch (err) {
       if (isUnreachable(err)) { setDown(true); return }
       setError(err instanceof Error ? err.message : String(err))
     }
   }
-  if (down || folders.error === unreachableMessage) return <Column wide><CantReach onBack={() => { setDown(false); setTick((t) => t + 1) }} /></Column>
+  if (down || folders.error === unreachableMessage) return <Column wide><CantReach onBack={() => { setDown(false); folders.reload() }} /></Column>
   return (
     <Column wide>
       <Steps step={2} />
@@ -213,12 +222,12 @@ function AddMusic({ onDone }: { onDone: () => void }) {
           <div key={f.id} className="auth-row folder">
             <span className="ico"><FolderIcon /></span>
             <span className="ell" style={{ flex: 1 }}>{f.path}</span>
-            <span className="num count">{f.scan ? 'Scanning' : `${f.trackCount.toLocaleString('en-GB')} tracks`}</span>
+            <span className="num count">{folderStatus(f)}</span>
           </div>
         ))}
         <label className="auth-row folder" style={{ paddingRight: 8 }}>
           <span className="ico"><PlusIcon /></span>
-          <input placeholder="/path/to/music" aria-label="Folder path" value={path} onChange={(e) => setPath(e.target.value)} />
+          <input placeholder={placeholder} aria-label="Folder path" value={path} onChange={(e) => setPath(e.target.value)} />
           <button className="auth-add" disabled={!path.trim()}>Add</button>
         </label>
       </form>

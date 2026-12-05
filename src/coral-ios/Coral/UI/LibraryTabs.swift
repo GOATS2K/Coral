@@ -75,7 +75,7 @@ private struct ArtistListRow: View {
                 Cover(url: app.api?.url(app.artistCover(artist.id)?.small), circle: true).frame(width: 48, height: 48)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(artist.name).font(.body).lineLimit(1)
-                    Text(plural(artist.albums.count, "album")).font(.subheadline).foregroundStyle(Theme.accessoryDim)
+                    Text(artist.countText).font(.subheadline).foregroundStyle(Theme.accessoryDim)
                 }
                 Spacer(minLength: 0)
             }
@@ -84,7 +84,7 @@ private struct ArtistListRow: View {
             .overlay(alignment: .bottom) { Hairline() }
         }
         .buttonStyle(RowStyle())
-        .accessibilityLabel("\(artist.name), \(plural(artist.albums.count, "album"))")
+        .accessibilityLabel("\(artist.name), \(artist.countText)")
         .greyed(app.greyed(artist: artist.id))
     }
 }

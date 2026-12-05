@@ -1,0 +1,13 @@
+diff --git a/design/web/README.md b/design/web/README.md
+index 2c05a81..9e94eea 100644
+--- a/design/web/README.md
++++ b/design/web/README.md
+@@ -449,7 +449,7 @@ The user (relayed by the Overseer): "Web / Desktop doesn't have a default placeh
+ - **The tile:**
+   - Fill: dark `rgba(30,36,44,.36)`, light `rgba(255,255,255,.34)`, with `backdrop-filter: blur(30px) saturate(1.4)` over the page's wash. Desktop uses the same fill over its blurred band.
+   - Edge: a 1 px inner edge plus a 1 px top highlight, in white at .10 dark and .75 light.
+-  - Corners: each place keeps its own radius: header and cards 8, player bar and panel rows 6, track rows 4, sidebar 6, mosaic quarters 0.
++  - Corners: each place keeps its own radius, following the Refactoring UI radii: header, cards and the 56 px player-bar art 8; panel rows, track rows, the sidebar and other small art 4; mosaic quarters 0. Covers are never round, the mini player included.
+ - **No cover** is the tile with the iOS outline note (24-unit viewBox, stroke 1.5: `M9 18V6l10-2v12`, circles at 6.5,18 and 16.5,16, r 2.5), centred.
+   - Size: min(30 px, 40% of the tile's width), drawn only on tiles at least 28 px wide.
+   - Colour: #B8C1CC dark, #4F5A67 light.

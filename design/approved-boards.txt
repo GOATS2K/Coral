@@ -452,3 +452,17 @@ R86NowPlayingMenu
 R86NowPlayingMenuDownloaded
 # Rule note final40, delegated (relayed by the iOS design agent), canvas 1796438531-ce05: every track, album and artist menu and Now playing use Apple Music's SF Symbols: Play next text.line.first.and.arrowtriangle.forward, Add to queue text.line.last.and.arrowtriangle.forward, Add to playlist text.badge.plus, Download arrow.down.to.line, Remove download the slashed variant. Overrides the hand-drawn glyphs on R23/R34/R62/R86.
 # final40 addendum (relayed by the iOS design agent): "Stop download" (cancel in progress) keeps xmark.circle; only Remove download uses the slashed glyph.
+# Round 87 Discography, final41, delegated (relayed by the iOS design agent): canvas version 1796441734-4cc1 (design e28bd07): every type by default in sections (Albums, EPs, Singles, Featured in, Remixer in, Appears in), chips only filter (✕ + chosen chip, no All), chips only for groups with releases and hidden with one group; subtitles own "EP · 2022", Featured/Remixer "Main Artist · 2023", Appears in "Compilation · 2022". The user (via the Overseer): "The discography section of the artist page is designed poorly, show all types by default and only use the pills to filter."
+R87Discography
+R87DiscographyScrolled
+R87DiscographyFeatured
+R87DiscographyLight
+R87DiscographyScrolledLight
+# Round 88, final42, delegated (relayed by the iOS design agent): canvas 1796443600-5339 (design dd09236): redraws the PENDING DESIGN boards to match the app: Home cards "Artist · Year" with the artist truncating and the year whole (AlbumCard default, already so); "Various Artists" title case (already so); built-in playlists stay offline under the Offline pill, greyed only when none of their tracks is on the phone (already so). Up next and Queue numbers are queue positions; no number tag shows no number.
+R88HomeCards
+R88AlbumVarious
+R88AlbumVariousLight
+R88PlaylistsOffline
+R88PlaylistsOfflineLight
+# Rule note final43, delegated (relayed by the iOS design agent), canvases 1796443747-13c6 and 1796444195-dd3a: (1) dark glass everywhere is white .13 over rgba(10,12,16,.20) = rgba(115,116,118,.304), overriding boards that draw white .13; light unchanged. (2) BottomScrim unchanged; lists under it get a 190pt bottom inset so the last row rests above it; rows in transit under it are not measured. (3) Covers icon-only glass and glass not over the Wash too. Also final41 note (canvas 1796443657-6952): R87 subtitles keep " · Year" whole and truncate the lead, as AlbumCard.
+# Rule note final44, delegated (relayed by the iOS design agent), canvas 1796473699-f98a: Artists rows (and Favourites artist rows) count the artist's own releases (Albums + EPs + Singles) as "N releases"; compilations, Featured in and Remixer in aren't counted; an artist with none of their own reads "Appears on N releases", counting the compilations they're credited on (amended, canvas 1796473888-b6ee: Featured in and Remixer in aren't counted in the Artists list; no backend change); VoiceOver reads the same; 15pt subheadline, no layout change. Addendum (canvas 1796473915-1c98): an artist with no own releases and no compilations (guest-only, e.g. a favourited featured artist) shows the name alone, centred in the 64pt row, VoiceOver the name only; never "Appears on 0 releases".

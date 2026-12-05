@@ -5,7 +5,9 @@ using Coral.Desktop.Api;
 namespace Coral.Desktop.Playback;
 
 /// <summary>A W8 banner (the W4 toast, two lines with the kind glyph), with an optional accent pill.</summary>
-public sealed record Banner(string Icon, string Title, string Detail, string? Pill = null, Action? PillAction = null, bool Sticky = false);
+/// <param name="OpensMenu">W9: the pill opens the Play on menu from the banner, which stays while the menu is open.</param>
+public sealed record Banner(string Icon, string Title, string Detail, string? Pill = null, Action? PillAction = null, bool Sticky = false,
+    bool OpensMenu = false);
 
 /// <summary>
 /// W8 Play on (plans/remote-control-api.md, draft 4): connects this computer's <see cref="Player"/> to the user's
@@ -48,7 +50,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             if (e.PropertyName is nameof(Player.Index) or nameof(Player.Paused) or nameof(Player.Shuffle) or nameof(Player.Repeat)
                 or nameof(Player.Autoplay) or nameof(Player.Volume) or nameof(Player.Context))
                 LocalChanged();
-            if (e.PropertyName is nameof(Player.Current)) OnPropertyChanged(nameof(Rows));
+            if (e.PropertyName is nameof(Player.Current) or nameof(Player.CanPlayHere)) OnPropertyChanged(nameof(Rows));
         };
         _player.QueueChanged += (_, _) =>
         {
@@ -56,7 +58,25 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             LocalChanged();
         };
         _player.Seeked += (_, _) => LocalChanged();
+        _player.CantPlayHere = CantPlayHere;
     }
+
+    /// <summary>
+    /// W9: playing here was tried, but the audio engine didn't load. With another device online, a pill opens this menu.
+    /// </summary>
+    private void CantPlayHere() =>
+        Notify?.Invoke(new Banner(Glyph(PlaybackDeviceKind.Desktop), "This computer can’t play audio",
+            "Coral’s audio engine didn’t load. Reinstall Coral to fix it.",
+            NoOtherDevices ? null : "Play on…", NoOtherDevices ? null : () => MenuRequested?.Invoke(), OpensMenu: true));
+
+    /// <summary>The banner's "Play on…" pill: the window opens the Play on menu from it.</summary>
+    public event Action? MenuRequested;
+
+    /// <summary>A failed transfer closes the Play on menu (player bar or banner) before its banner shows.</summary>
+    public event Action? MenuClosing;
+
+    /// <summary>The device whose "went offline" banner is up: it goes when the device comes back.</summary>
+    private Guid? _offlineBanner;
 
     /// <summary>This computer's device id (from sign-in).</summary>
     public Guid ThisDevice { get; private set; }
@@ -76,6 +96,11 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
 
     partial void OnDevicesChanged(IReadOnlyList<PlaybackDeviceDto> value)
     {
+        if (_offlineBanner is { } gone && value.Any(d => d.Id == gone && d.IsOnline))
+        {
+            _offlineBanner = null;
+            DismissBanner?.Invoke();
+        }
         OnPropertyChanged(nameof(Rows));
         OnPropertyChanged(nameof(NoOtherDevices));
     }
@@ -101,7 +126,23 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
 
     /// <summary>Clicking a menu row.</summary>
     [CommunityToolkit.Mvvm.Input.RelayCommand]
-    private Task Pick(DeviceRow row) => row.IsActive ? Task.CompletedTask : PlayOn(row.Id);
+    private Task Pick(DeviceRow row) =>
+        row.IsActive || row.CantPlay ? Task.CompletedTask
+        // W9: this computer can't play, so the device plays what was just tried here.
+        : !_player.CanPlayHere && PlayingOn is null && _player.Attempted is { } attempted ? PlayOn(row.Id, attempted)
+        : PlayOn(row.Id);
+
+    /// <summary>W9: the commands to send once the device picked from the banner's menu has taken over.</summary>
+    private PlayAfterTransfer? _afterTransfer;
+    private sealed record PlayAfterTransfer(Guid Device, IReadOnlyList<PlaybackCommandDto> Commands);
+
+    /// <summary>W9: takes over there (without playing the old queue), then plays <paramref name="commands"/>.</summary>
+    public Task PlayOn(Guid deviceId, IReadOnlyList<PlaybackCommandDto> commands)
+    {
+        _afterTransfer = new PlayAfterTransfer(deviceId, commands);
+        DismissBanner?.Invoke();
+        return PlayOn(deviceId, playing: false);
+    }
 
     /// <summary>The player bar's volume: shown here, and on another device only if it has one.</summary>
     public bool ShowsVolume => PlayingOn is not { } d || d.SupportsVolume;
@@ -114,14 +155,14 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             var me = Devices.FirstOrDefault(d => d.Id == ThisDevice);
             var rows = new List<DeviceRow>
             {
-                new(ThisDevice, "This computer", PlaybackDeviceKind.Desktop, IsActive: PlayingOn is null && _player.Current is not null,
-                    IsConnecting: Connecting == ThisDevice, SupportsVolume: me?.SupportsVolume ?? true),
+                new(ThisDevice, "This computer", PlaybackDeviceKind.Desktop, IsActive: PlayingOn is null && _player.Current is not null && _player.CanPlayHere,
+                    CantPlay: !_player.CanPlayHere, IsConnecting: Connecting == ThisDevice, SupportsVolume: me?.SupportsVolume ?? true),
             };
             rows.AddRange(Devices
                 .Where(d => d.Id != ThisDevice && d.CanPlay && d.IsOnline)
                 .OrderBy(d => d.Id == PlayingOn?.Id ? 0 : 1)
                 .ThenByDescending(d => d.LastActiveAt ?? DateTimeOffset.MinValue)
-                .Select(d => new DeviceRow(d.Id, d.Name, d.Kind, IsActive: d.Id == PlayingOn?.Id,
+                .Select(d => new DeviceRow(d.Id, d.Name, d.Kind, IsActive: d.Id == PlayingOn?.Id, CantPlay: false,
                     IsConnecting: Connecting == d.Id, d.SupportsVolume)));
             return rows;
         }
@@ -188,7 +229,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     {
         try
         {
-            var snapshot = await _hub.Register(canPlay: true, supportsVolume: true);
+            var snapshot = await _hub.Register(canPlay: _player.CanPlayHere, supportsVolume: true);
             OnUi(() =>
             {
                 Connected = true;
@@ -251,6 +292,11 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         if (state.Revision <= _revision) return;
         _revision = state.Revision;
         _state = state;
+        if (_afterTransfer is { } after && state.ActiveDeviceId == after.Device)
+        {
+            _afterTransfer = null;
+            _ = SendAll(after.Commands);
+        }
         _anchor = state.PositionMs / 1000.0 + (state.IsPlaying ? Math.Max(0, (state.ServerTime - state.UpdatedAt).TotalSeconds) : 0);
         _anchorAt = Stopwatch.GetTimestamp();
 
@@ -261,6 +307,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
                 // The playing device went offline (after the server's 20 s grace): carry on from here if wanted.
                 _player.Remote = null;
                 MirrorNow(playing: false);
+                _offlineBanner = gone.Id;
                 Notify?.Invoke(new Banner(Glyph(gone.Kind), $"{gone.Name} went offline", "Pick up where it stopped.",
                     "Play here", () => _player.SetPaused(false), Sticky: true));
             }
@@ -497,7 +544,11 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             if (_player.Current is not null && _player.Paused && _state?.ActiveDeviceId is null) _player.SetPaused(false);
             return;
         }
-        var playing = PlayingOn is not null ? _state?.IsPlaying ?? false : !_player.Paused;
+        await PlayOn(deviceId, PlayingOn is not null ? _state?.IsPlaying ?? false : !_player.Paused);
+    }
+
+    private async Task PlayOn(Guid deviceId, bool playing)
+    {
         Connecting = deviceId;
         var version = ++_connectingVersion;
         _ = Expire();
@@ -531,12 +582,17 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         Connecting = null;
         var device = Devices.FirstOrDefault(d => d.Id == deviceId);
         var name = device?.Name ?? "that device";
+        // README 6826c86: "Click in the Coral tab" is for browsers only; otherwise the music stayed where it was.
         var detail = reason switch
         {
             TransferFailureReason.Timeout => "It didn’t respond. Check that Coral is open there.",
-            TransferFailureReason.NeedsUserGesture => "Click in the Coral tab there, then try again.",
-            _ => "The music stayed on this computer.",
+            TransferFailureReason.NeedsUserGesture when device?.Kind is PlaybackDeviceKind.Web => "Click in the Coral tab there, then try again.",
+            // Nothing loaded anywhere (a W9 pick, a cold Play on): no music stayed anywhere, so the title only. Paused
+            // with a queue here, the music did stay here.
+            _ when PlayingOn is null && _player.Current is null => "",
+            _ => $"The music stayed on {PlayingOn?.Name ?? "this computer"}.",
         };
+        MenuClosing?.Invoke();
         Notify?.Invoke(new Banner(Glyph(device?.Kind ?? PlaybackDeviceKind.Web), $"Couldn’t play on {name}", detail));
     }
 
@@ -546,9 +602,18 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         var device = Devices.FirstOrDefault(d => d.Id == problem.DeviceId);
         var name = device?.Name ?? "that device";
         var glyph = Glyph(device?.Kind ?? PlaybackDeviceKind.Web);
+        // A browser tab nobody has clicked: as a refused transfer, never "Nothing here is downloaded".
+        if (problem.Reason == PlaybackProblemReason.NeedsUserGesture && device?.Kind is PlaybackDeviceKind.Web)
+        {
+            Notify?.Invoke(new Banner(glyph, $"Couldn’t play on {name}", "Click in the Coral tab there, then try again."));
+            return;
+        }
+        // The whole request (README acaf816).
         if (problem.TrackId is null)
         {
-            Notify?.Invoke(new Banner(glyph, $"Nothing here is downloaded on {name}", "It’ll play when it’s back online."));
+            Notify?.Invoke(problem.Reason == PlaybackProblemReason.NotDownloaded
+                ? new Banner(glyph, $"Nothing here is downloaded on {name}", "Download it there, then try again.")
+                : new Banner(glyph, $"Couldn’t play this on {name}", ""));
             return;
         }
         // One track: name it. More from the same device within 10 s: one banner for all of them.
@@ -600,6 +665,11 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         _ => Theme.Icons.DeviceBrowser,
     };
 
+    private async Task SendAll(IReadOnlyList<PlaybackCommandDto> commands)
+    {
+        foreach (var c in commands) await Send(() => _hub.Command(c));
+    }
+
     private async Task Send(Func<Task> call)
     {
         try
@@ -621,9 +691,11 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
 }
 
 /// <summary>A row of the Play on menu (44px; the active one with ✓ and, if it has one, a volume slider).</summary>
-public sealed record DeviceRow(Guid Id, string Name, PlaybackDeviceKind Kind, bool IsActive, bool IsConnecting, bool SupportsVolume)
+public sealed record DeviceRow(Guid Id, string Name, PlaybackDeviceKind Kind, bool IsActive, bool CantPlay, bool IsConnecting, bool SupportsVolume)
 {
     public string Glyph => RemoteControl.Glyph(Kind);
     public bool ShowsCheck => IsActive && !IsConnecting;
     public bool ShowsVolume => IsActive && SupportsVolume;
+    /// <summary>W9: this computer when its audio engine didn't load: .4 with "Can’t play", and not pickable.</summary>
+    public bool IsEnabled => !CantPlay;
 }

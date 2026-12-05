@@ -161,6 +161,37 @@ public class RemoteControlTests
     }
 
     [AvaloniaFact]
+    public void AFailedPlayOnWithNothingLoadedIsTheTitleOnly()
+    {
+        var player = new Player(new FakeEngine(), Make.Api);
+        var banners = new List<Banner>();
+        var remote = new RemoteControl(player) { Notify = banners.Add };
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(), null) };
+        Run(remote.Connect(hub, Me));
+        try
+        {
+            Run(remote.PlayOn(Browser));
+            hub.Events!.TransferFailed(new TransferFailedDto(Browser, TransferFailureReason.Declined));
+            Dispatcher.UIThread.RunJobs();
+            var b = Assert.Single(banners);
+            Assert.Equal("Couldn’t play on Firefox on Windows", b.Title);
+            Assert.Equal("", b.Detail);
+
+            // Paused with a queue loaded here: the music stayed here.
+            player.Play([new QueueItem(Make.Track("One"), null)]);
+            player.SetPaused(true);
+            Run(remote.PlayOn(Browser));
+            hub.Events!.TransferFailed(new TransferFailedDto(Browser, TransferFailureReason.Declined));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("The music stayed on this computer.", banners[^1].Detail);
+        }
+        finally
+        {
+            Run(remote.Disconnect());
+        }
+    }
+
+    [AvaloniaFact]
     public void AloneTheMenuSaysHowToGetAnotherDevice()
     {
         var player = new Player(new FakeEngine(), Make.Api);
@@ -169,6 +200,104 @@ public class RemoteControlTests
         Run(remote.Connect(hub, Me));
         Assert.True(remote.NoOtherDevices);
         Assert.Equal(["This computer"], remote.Rows.Select(r => r.Name));
+    }
+
+    [AvaloniaFact]
+    public void ATabThatNeedsAClickSaysSoForCommandsAndPicks()
+    {
+        var s = PhonePlaying();
+        try
+        {
+            s.Hub.Events!.Problem(new PlaybackProblemDto(Browser, null, PlaybackProblemReason.NeedsUserGesture, null));
+            s.Hub.Events!.Problem(new PlaybackProblemDto(Browser, s.Items[0].Track.Id, PlaybackProblemReason.NeedsUserGesture, null));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(2, s.Banners.Count);
+            Assert.All(s.Banners, b =>
+            {
+                Assert.Equal("Couldn’t play on Firefox on Windows", b.Title);
+                Assert.Equal("Click in the Coral tab there, then try again.", b.Detail);
+            });
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
+    public void WithoutAnAudioEngineNothingStartsHereAndTheBannerOffersPlayOn()
+    {
+        var player = new Player(new NoAudioEngine(), Make.Api);
+        var banners = new List<Banner>();
+        var remote = new RemoteControl(player) { Notify = banners.Add };
+        var menus = 0;
+        remote.MenuRequested += () => menus++;
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(), null) };
+        Run(remote.Connect(hub, Me));
+        try
+        {
+            Assert.False(hub.CanPlay); // other devices leave this computer out
+
+            var tracks = new[] { "One", "Two" }.Select(t => new QueueItem(Make.Track(t), null)).ToList();
+            player.Play(tracks);
+            player.ShufflePlay(tracks);
+            player.PlayNext(tracks);
+            player.Enqueue(tracks);
+            player.PlayRecommendation(Make.Track("Three"), null);
+            Assert.Null(player.Current);
+            Assert.Empty(player.Queue);
+            Assert.Equal(5, banners.Count); // on each attempt
+            var banner = banners[0];
+            Assert.Equal("This computer can’t play audio", banner.Title);
+            Assert.Equal("Coral’s audio engine didn’t load. Reinstall Coral to fix it.", banner.Detail);
+            Assert.Equal("Play on…", banner.Pill);
+            Assert.False(banner.Sticky);
+            banner.PillAction!();
+            Assert.Equal(1, menus);
+
+            // The menu: this computer first, not pickable, "Can’t play"; the others as usual.
+            var me = remote.Rows[0];
+            Assert.Equal("This computer", me.Name);
+            Assert.True(me.CantPlay);
+            Assert.False(me.IsEnabled);
+            Assert.False(me.IsActive);
+            Assert.True(remote.Rows.Skip(1).All(r => r.IsEnabled));
+            Run(remote.PickCommand.ExecuteAsync(me));
+            Assert.Empty(hub.Transfers);
+
+            // Picking a device there takes over without the old queue playing, then plays what was just tried.
+            player.Play(tracks, 1);
+            Run(remote.PickCommand.ExecuteAsync(remote.Rows.First(r => r.Id == Browser)));
+            Assert.Equal([(Browser, false)], hub.Transfers);
+            Assert.Empty(hub.Commands);
+            hub.Events!.StateChanged(State(1, Browser, null, false));
+            Until(() => hub.Commands.Count == 2);
+            Assert.Equal(PlaybackCommandKind.SetShuffle, hub.Commands[0].Kind);
+            Assert.Equal(PlaybackCommandKind.PlayTracks, hub.Commands[1].Kind);
+            Assert.Equal(tracks.Select(t => t.Track.Id), hub.Commands[1].TrackIds!);
+            Assert.Equal(1, hub.Commands[1].StartIndex);
+            hub.Commands.Clear();
+
+            // While another device plays, the controls drive it as usual.
+            hub.Events!.DevicesChanged(Devices(Phone));
+            hub.Events!.StateChanged(State(2, Phone, null, true));
+            Until(() => player.Remote is not null);
+            Dispatcher.UIThread.RunJobs();
+            player.Play(tracks);
+            Assert.Contains(hub.Commands, c => c.Kind == PlaybackCommandKind.PlayTracks);
+            Assert.Equal(6, banners.Count(b => b.Title == "This computer can’t play audio"));
+
+            // Alone: no pill.
+            hub.Events!.DevicesChanged([Device(Me, "satellite", PlaybackDeviceKind.Desktop)]);
+            hub.Events!.StateChanged(State(3, null, null, false));
+            Dispatcher.UIThread.RunJobs();
+            player.Play(tracks);
+            Assert.Null(banners[^1].Pill);
+        }
+        finally
+        {
+            Run(remote.Disconnect());
+        }
     }
 
     [AvaloniaFact]
@@ -217,7 +346,55 @@ public class RemoteControlTests
             Run(s.Remote.PlayOn(Browser));
             s.Hub.Events!.TransferFailed(new TransferFailedDto(Browser, TransferFailureReason.Declined));
             Dispatcher.UIThread.RunJobs();
-            Assert.Equal("The music stayed on this computer.", s.Banners[^1].Detail);
+            Assert.Equal("The music stayed on iPhone 17 Pro.", s.Banners[^1].Detail); // it was playing on a third device
+
+            // "Click in the Coral tab" is for browsers: a phone that needs a gesture can't play this (one line).
+            s.Hub.Events!.Problem(new PlaybackProblemDto(Phone, null, PlaybackProblemReason.NeedsUserGesture, null));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Couldn’t play this on iPhone 17 Pro", s.Banners[^1].Title);
+            Assert.Equal("", s.Banners[^1].Detail);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
+    public void TheWentOfflineBannerGoesWhenTheDeviceComesBack()
+    {
+        var s = PhonePlaying();
+        var dismissed = 0;
+        s.Remote.DismissBanner = () => dismissed++;
+        try
+        {
+            s.Hub.Events!.StateChanged(State(6, null, s.Items[1].Id, playing: false, positionMs: 41_000));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Single(s.Banners);
+            var before = dismissed;
+            s.Hub.Events!.DevicesChanged(Devices()); // the iPhone is back online
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(before + 1, dismissed);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
+    public void AFailedTransferClosesTheMenuBeforeItsBanner()
+    {
+        var s = PhonePlaying();
+        var order = new List<string>();
+        s.Remote.MenuClosing += () => order.Add("menu closed");
+        s.Remote.Notify = b => order.Add(b.Title);
+        try
+        {
+            Run(s.Remote.PlayOn(Browser));
+            s.Remote.TransferFailed(new TransferFailedDto(Browser, TransferFailureReason.Timeout));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["menu closed", "Couldn’t play on Firefox on Windows"], order);
         }
         finally
         {
@@ -312,7 +489,13 @@ public class RemoteControlTests
             s.Hub.Events!.Problem(new PlaybackProblemDto(Phone, null, PlaybackProblemReason.NotDownloaded, null));
             Dispatcher.UIThread.RunJobs();
             Assert.Equal("Nothing here is downloaded on iPhone 17 Pro", s.Banners[^1].Title);
-            Assert.Equal("It’ll play when it’s back online.", s.Banners[^1].Detail);
+            Assert.Equal("Download it there, then try again.", s.Banners[^1].Detail);
+            // Any other reason for the whole request: the title only.
+            s.Hub.Events!.Problem(new PlaybackProblemDto(Phone, null, PlaybackProblemReason.UnsupportedFormat, null));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Couldn’t play this on iPhone 17 Pro", s.Banners[^1].Title);
+            Assert.Equal("", s.Banners[^1].Detail);
+            s.Banners.RemoveAt(1);
             // Our own problems aren't news to us.
             s.Hub.Events!.Problem(new PlaybackProblemDto(Me, null, PlaybackProblemReason.NotDownloaded, null));
             Dispatcher.UIThread.RunJobs();

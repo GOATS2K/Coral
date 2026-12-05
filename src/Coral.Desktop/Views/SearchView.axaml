@@ -81,7 +81,7 @@
           <DataTemplate DataType="vm:CardViewModel">
             <Button Classes="plain card" Command="{Binding OpenCommand}" Margin="0,0,24,24">
               <StackPanel>
-                <c:Square><c:Cover Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" /></c:Square>
+                <c:Square><c:Cover Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" /></c:Square>
                 <TextBlock Classes="t15 b" Text="{Binding Title}" Margin="0,10,0,0" />
                 <TextBlock Classes="t13 dim" Text="{Binding Subtitle}" />
               </StackPanel>

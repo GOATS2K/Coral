@@ -11,7 +11,7 @@
     <Grid ColumnDefinitions="Auto,40,*,Auto" ColumnSpacing="16">
       <ContentPresenter Grid.Column="0" Content="{Binding $parent[v:TrackCoverRow].Leading}" />
       <Panel Grid.Column="1" Width="40" Height="40">
-        <c:Cover Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" />
+        <c:Cover Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" />
         <Border CornerRadius="4" Background="#80000000" IsVisible="{Binding IsPlaying}">
           <v:PlayingBars Foreground="White" HorizontalAlignment="Center" IsVisible="{Binding IsPlaying}" Paused="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Player.Paused, FallbackValue=False}" />
         </Border>

@@ -28,7 +28,7 @@
             <DataTemplate DataType="vm:TrackRowViewModel">
               <Button Classes="plain tr" Command="{Binding PlayCommand}" Padding="12,0">
                 <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="16">
-                  <c:Cover Width="40" Height="40" Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" />
+                  <c:Cover Width="40" Height="40" Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" />
                   <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Classes="t15" Text="{Binding Title}" />
                     <TextBlock Classes="t13" Text="{Binding Subtitle}" Foreground="{DynamicResource Now.Secondary}" />
@@ -57,7 +57,7 @@
               <DataTemplate DataType="vm:TrackRowViewModel">
                 <Button Classes="plain tr" Command="{Binding PlayCommand}" Padding="12,0">
                   <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="16">
-                    <c:Cover Width="40" Height="40" Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" />
+                    <c:Cover Width="40" Height="40" Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                       <TextBlock Classes="t15" Classes.playing="{Binding IsPlaying}" Text="{Binding Title}">
                         <TextBlock.Styles>

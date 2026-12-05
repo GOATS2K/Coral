@@ -13,7 +13,7 @@
       <!-- Header: 232px art, title 48/700, artist 17/600, details 13, pills. -->
       <DockPanel Margin="0,8,0,32">
         <Border DockPanel.Dock="Left" Width="232" Height="232" CornerRadius="8" BoxShadow="0 16 40 0 #59000000" VerticalAlignment="Bottom">
-          <c:Cover Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" DecodeWidth="464" />
+          <c:Cover Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" DecodeWidth="464" />
         </Border>
         <StackPanel Margin="32,0,0,0" VerticalAlignment="Bottom" Spacing="2">
           <TextBlock Classes="hero" Text="{Binding Title}" />

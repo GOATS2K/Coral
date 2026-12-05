@@ -16,7 +16,7 @@
         <Button Name="CoverButton" Classes="plain coverLink" CornerRadius="6" Command="{Binding OpenAlbumCommand}"
                 AutomationProperties.Name="{Binding CoverLabel}">
           <Panel>
-            <c:Cover Width="56" Height="56" Radius="6" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" />
+            <c:Cover Width="56" Height="56" Radius="6" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" EmptyIsNoCover="{Binding HasTrack}" />
             <Border Classes="coverShade" CornerRadius="6" />
           </Panel>
         </Button>

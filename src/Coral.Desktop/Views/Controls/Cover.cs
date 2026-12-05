@@ -11,6 +11,11 @@ namespace Coral.Desktop.Views.Controls;
 /// <summary>
 /// Cover art, loaded asynchronously and drawn cropped to fill, with rounded corners and the boards' .5px inner edge.
 /// With several <see cref="Sources"/> it draws the 2×2 mosaic used for playlists and the queue.
+/// <para>
+/// W16 (iOS R16NoCover): until a cover arrives it shows the frosted tile; a release with no artwork, or a cover that
+/// fails to load, shows the tile with the outline note ("No cover"). In a mosaic each missing quarter is the tile with
+/// square corners.
+/// </para>
 /// </summary>
 public sealed class Cover : Control
 {
@@ -18,7 +23,6 @@ public sealed class Cover : Control
     public static readonly StyledProperty<IReadOnlyList<Uri>?> SourcesProperty = AvaloniaProperty.Register<Cover, IReadOnlyList<Uri>?>(nameof(Sources));
     public static readonly StyledProperty<double> RadiusProperty = AvaloniaProperty.Register<Cover, double>(nameof(Radius), 8);
     public static readonly StyledProperty<IBrush?> EdgeProperty = AvaloniaProperty.Register<Cover, IBrush?>(nameof(Edge));
-    public static readonly StyledProperty<IBrush?> PlaceholderProperty = AvaloniaProperty.Register<Cover, IBrush?>(nameof(Placeholder));
     /// <summary>Decode width in pixels; 0 picks twice the laid-out width (sharp on 2× displays).</summary>
     public static readonly StyledProperty<int> DecodeWidthProperty = AvaloniaProperty.Register<Cover, int>(nameof(DecodeWidth));
 
@@ -28,7 +32,15 @@ public sealed class Cover : Control
     /// </summary>
     public static readonly StyledProperty<TimeSpan> CrossfadeProperty = AvaloniaProperty.Register<Cover, TimeSpan>(nameof(Crossfade));
 
+    /// <summary>
+    /// Whether no source means "this release has no cover" (the note). The player bar turns it off while nothing is
+    /// playing, when there's no release at all, so it shows the plain tile.
+    /// </summary>
+    public static readonly StyledProperty<bool> EmptyIsNoCoverProperty = AvaloniaProperty.Register<Cover, bool>(nameof(EmptyIsNoCover), true);
+
     private readonly Bitmap?[] _images = new Bitmap?[4];
+    /// <summary>Which covers failed to load (error, 404): those show the note.</summary>
+    private readonly bool[] _failed = new bool[4];
     private int _load;
     /// <summary>The cover fading out, and how far the new one has faded in (1 = done).</summary>
     private Bitmap? _from;
@@ -37,16 +49,18 @@ public sealed class Cover : Control
 
     static Cover()
     {
-        AffectsRender<Cover>(RadiusProperty, EdgeProperty, PlaceholderProperty);
+        AffectsRender<Cover>(RadiusProperty, EdgeProperty);
     }
+
+    public Cover() => ActualThemeVariantChanged += (_, _) => InvalidateVisual();
 
     public Uri? Source { get => GetValue(SourceProperty); set => SetValue(SourceProperty, value); }
     public IReadOnlyList<Uri>? Sources { get => GetValue(SourcesProperty); set => SetValue(SourcesProperty, value); }
     public double Radius { get => GetValue(RadiusProperty); set => SetValue(RadiusProperty, value); }
     public IBrush? Edge { get => GetValue(EdgeProperty); set => SetValue(EdgeProperty, value); }
-    public IBrush? Placeholder { get => GetValue(PlaceholderProperty); set => SetValue(PlaceholderProperty, value); }
     public int DecodeWidth { get => GetValue(DecodeWidthProperty); set => SetValue(DecodeWidthProperty, value); }
     public TimeSpan Crossfade { get => GetValue(CrossfadeProperty); set => SetValue(CrossfadeProperty, value); }
+    public bool EmptyIsNoCover { get => GetValue(EmptyIsNoCoverProperty); set => SetValue(EmptyIsNoCoverProperty, value); }
 
     private List<Uri> Urls => Sources is { Count: > 1 } many ? many.Take(4).ToList() : Source is { } one ? [one] : Sources is { Count: 1 } s ? [s[0]] : [];
 
@@ -54,6 +68,11 @@ public sealed class Cover : Control
     {
         base.OnPropertyChanged(change);
         if (change.Property == SourceProperty || change.Property == SourcesProperty) Reload();
+        else if (change.Property == EmptyIsNoCoverProperty)
+        {
+            UpdateName();
+            InvalidateVisual();
+        }
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -82,6 +101,8 @@ public sealed class Cover : Control
             _fade = 0;
         }
         Array.Clear(_images);
+        Array.Clear(_failed);
+        UpdateName();
         InvalidateVisual();
         if (urls.Count == 0 || Bounds.Width <= 0 && DecodeWidth == 0)
         {
@@ -95,6 +116,8 @@ public sealed class Cover : Control
             var bmp = await ImageStore.Shared.Get(urls[i], width);
             if (load != _load) return;
             _images[i] = bmp;
+            _failed[i] = bmp is null;
+            UpdateName();
             InvalidateVisual();
         }
         if (fade) StartFade(load);
@@ -137,8 +160,8 @@ public sealed class Cover : Control
                 DrawFill(context, old, bounds);
                 using (context.PushOpacity(_fade))
                 {
-                    if (Placeholder is { } ph) context.FillRectangle(ph, bounds);
                     if (_images[0] is { } now) DrawFill(context, now, bounds);
+                    else Tile(context, bounds, note: NoCover);
                 }
             }
             else
@@ -146,27 +169,67 @@ public sealed class Cover : Control
                 DrawCovers(context, bounds);
             }
         }
-        if (Edge is { } edge)
+        // The tile has its own edge; the .5px edge is for covers.
+        if (Edge is { } edge && (_images[0] is not null || Urls.Count > 1))
             context.DrawRectangle(null, new Pen(edge, 0.5), new RoundedRect(bounds.Deflate(0.25), Math.Max(0, Radius - 0.25)));
     }
 
     private void DrawCovers(DrawingContext context, Rect bounds)
     {
-        if (Placeholder is { } p) context.FillRectangle(p, bounds);
         var urls = Urls;
         if (urls.Count > 1)
         {
             var w = bounds.Width / 2;
             var h = bounds.Height / 2;
             for (var i = 0; i < 4; i++)
-                if (i < urls.Count && _images[i] is { } img)
-                    DrawFill(context, img, new Rect(i % 2 * w, i / 2 * h, w, h));
+            {
+                var quarter = new Rect(i % 2 * w, i / 2 * h, w, h);
+                if (i < urls.Count && _images[i] is { } img) DrawFill(context, img, quarter);
+                else Tile(context, quarter, note: i >= urls.Count || _failed[i]);
+            }
         }
         else if (_images[0] is { } img)
         {
             DrawFill(context, img, bounds);
         }
+        else
+        {
+            Tile(context, bounds, note: NoCover);
+        }
     }
+
+    /// <summary>A single cover with no artwork, or one that failed to load.</summary>
+    internal bool NoCover => Urls.Count == 0 ? EmptyIsNoCover : Urls.Count == 1 && _failed[0];
+
+    /// <summary>"No cover" for screen readers; nothing while loading or once the cover is shown.</summary>
+    private void UpdateName() => Avalonia.Automation.AutomationProperties.SetName(this, NoCover ? "No cover" : null);
+
+    private bool Light => ActualThemeVariant == Avalonia.Styling.ThemeVariant.Light;
+
+    /// <summary>
+    /// The frosted tile (rgba(30,36,44,.36) dark, rgba(255,255,255,.34) light) with a 1px inner edge and a 1px top
+    /// highlight in white at .10 / .75, and, for "No cover", the outline note: min(30, 40% of the width), centred, only
+    /// on tiles at least 28px wide, #B8C1CC dark / #4F5A67 light. The caller's clip gives the corners.
+    /// </summary>
+    private void Tile(DrawingContext context, Rect r, bool note)
+    {
+        var light = Light;
+        context.FillRectangle(new SolidColorBrush(light ? Color.FromArgb(87, 255, 255, 255) : Color.FromArgb(92, 30, 36, 44)), r);
+        var edge = new SolidColorBrush(light ? Color.FromArgb(191, 255, 255, 255) : Color.FromArgb(26, 255, 255, 255));
+        var outer = r == new Rect(Bounds.Size) ? Radius : 0;
+        context.DrawRectangle(null, new Pen(edge, 1), new RoundedRect(r.Deflate(0.5), Math.Max(0, outer - 0.5)));
+        context.FillRectangle(edge, new Rect(r.X, r.Y + 1, r.Width, 1));
+        if (!note || r.Width < 28) return;
+        var size = Math.Min(30, 0.4 * r.Width);
+        var scale = size / 24;
+        var origin = new Point(r.X + (r.Width - size) / 2, r.Y + (r.Height - size) / 2);
+        var ink = new SolidColorBrush(light ? Color.Parse("#4F5A67") : Color.Parse("#B8C1CC"));
+        using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(origin.X, origin.Y)))
+            context.DrawGeometry(null, new Pen(ink, 1.5, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), Note);
+    }
+
+    /// <summary>iOS R16NoCover's note, in its 24-unit box: the stems and beam, and the two heads.</summary>
+    private static readonly Geometry Note = Geometry.Parse("M9 18V6l10-2v12 M4 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0 M14 16a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0");
 
     /// <summary>object-fit: cover.</summary>
     private static void DrawFill(DrawingContext context, Bitmap img, Rect dest)

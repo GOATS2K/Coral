@@ -10,7 +10,7 @@
   <StackPanel Margin="32,0,32,24">
     <DockPanel Margin="0,8,0,32">
       <Border DockPanel.Dock="Left" Width="232" Height="232" CornerRadius="8" BoxShadow="0 16 40 0 #59000000" VerticalAlignment="Bottom">
-        <c:Cover Sources="{Binding Mosaic}" Radius="8" Edge="{DynamicResource ArtEdge}" Placeholder="{DynamicResource Tile}" />
+        <c:Cover Sources="{Binding Mosaic}" Radius="8" Edge="{DynamicResource ArtEdge}" />
       </Border>
       <StackPanel Margin="32,0,0,0" VerticalAlignment="Bottom" Spacing="2">
         <TextBlock Classes="hero" Text="{Binding Title}" />

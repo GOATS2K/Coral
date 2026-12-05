@@ -144,6 +144,7 @@
       <Panel Grid.Row="0" Grid.Column="1" Background="{DynamicResource Ground}" ClipToBounds="True">
         <Panel Name="WashLayer" VerticalAlignment="Top" IsVisible="{Binding CurrentPage.HasWash, FallbackValue=False}">
           <Border Height="640" Background="{DynamicResource Page.Wash}" />
+          <c:Dither Height="640" />
         </Panel>
         <c:DotGrid DotA="{DynamicResource DotA}" DotB="{DynamicResource DotB}" Opacity="{DynamicResource DotOpacity}" />
         <ScrollViewer Name="Scroller" HorizontalScrollBarVisibility="Disabled">

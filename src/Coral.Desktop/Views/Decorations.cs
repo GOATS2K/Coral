@@ -57,6 +57,7 @@ public sealed class CoverGlow : Panel
             },
         };
         Children.Add(_image);
+        Children.Add(new Controls.Dither()); // the blurred glow bands too
     }
 
     public Uri? Source { get => GetValue(SourceProperty); set => SetValue(SourceProperty, value); }

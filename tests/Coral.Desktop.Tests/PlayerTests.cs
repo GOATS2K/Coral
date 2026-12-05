@@ -88,6 +88,24 @@ public class PlayerTests
     }
 
     [Fact]
+    public void Starting_HoldsUntilThePlayheadMoves()
+    {
+        _player.Play(_tracks, _ => null, start: 1);
+        Assert.True(_player.Starting);
+        _player.Handle(new EngineEvent.FileLoaded());
+        _player.Handle(new EngineEvent.TimePos(0));
+        Assert.True(_player.Starting); // loaded, but no audio yet
+        _player.Handle(new EngineEvent.TimePos(0.12));
+        Assert.False(_player.Starting);
+        Assert.Equal(0.12, _player.Position);
+
+        _player.Seek(60);
+        Assert.True(_player.Starting);
+        _player.Handle(new EngineEvent.TimePos(60.1));
+        Assert.False(_player.Starting);
+    }
+
+    [Fact]
     public void Previous_InTheFirstSeconds_GoesBackATrack()
     {
         _player.Play(_tracks, _ => null, start: 1);

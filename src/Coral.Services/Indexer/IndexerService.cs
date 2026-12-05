@@ -107,6 +107,7 @@ public class IndexerService : IIndexerService
         {
             return skipEvents;
         }
+        AdoptUntaggedFiles(analyzedTracks);
         // One album name and one album artist (or, untagged, one artist): see AlbumIdentity
         bool folderIsAlbum = analyzedTracks
             .Select(x => new { x.Album, GroupKey = AlbumIdentity.GroupKey(x) })
@@ -251,6 +252,43 @@ public class IndexerService : IIndexerService
         return tagged.Distinct().Count() == 1 && tagged.Count > tags.Count - tagged.Count;
     }
 
+    /// <summary>
+    /// In a folder that is one release (see OneRelease), a file without an album tag (a bonus track, a ripped extra)
+    /// joins that release instead of becoming an album of its own named after the folder: it takes the release's album
+    /// name and album artist, and, without an artist tag, the album artist as its artist. Only the read tags change,
+    /// never the file.
+    /// </summary>
+    internal static void AdoptUntaggedFiles(List<ATL.Track> tracks)
+    {
+        if (!OneRelease(tracks.Select(t => t.Album)))
+            return;
+
+        var tagged = tracks.Where(t => !string.IsNullOrWhiteSpace(t.Album)).ToList();
+        var untagged = tracks.Where(t => string.IsNullOrWhiteSpace(t.Album)).ToList();
+        if (untagged.Count == 0)
+            return;
+
+        static string? MostCommon(IEnumerable<string?> values) => values
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .GroupBy(v => v!.Trim())
+            .OrderByDescending(g => g.Count())
+            .ThenBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => g.Key)
+            .FirstOrDefault();
+
+        var album = tagged[0].Album.Trim();
+        var albumArtist = MostCommon(tagged.Select(t => t.AlbumArtist));
+        var artist = albumArtist ?? MostCommon(tagged.Select(t => t.Artist));
+        foreach (var track in untagged)
+        {
+            track.Album = album;
+            if (albumArtist != null)
+                track.AlbumArtist = albumArtist;
+            if (string.IsNullOrWhiteSpace(track.Artist) && artist != null)
+                track.Artist = artist;
+        }
+    }
+
     private bool ReceivedTracks(Guid albumId) => _albumMoves.Values.Any(targets => targets.ContainsKey(albumId));
 
     /// <summary>The image in a track's folder, else in its album folder (the parent of CD1, Disc 2).</summary>
@@ -269,10 +307,13 @@ public class IndexerService : IIndexerService
         ATL.Track atlTrack,
         MusicLibrary library)
     {
-        // Check if track already exists (for rescans)
+        // Check if track already exists (for rescans). A path stored twice updates its newest copy, the one
+        // DeleteMissingTracks keeps; the oldest would win at random and replace the track's id.
         var existingTrack = await _context.Tracks
             .Include(t => t.AudioFile)
-            .FirstOrDefaultAsync(t => t.AudioFile.FilePath == atlTrack.Path);
+            .Where(t => t.AudioFile.FilePath == atlTrack.Path)
+            .OrderByDescending(t => t.AudioFile.UpdatedAt)
+            .FirstOrDefaultAsync();
 
         if (existingTrack == null)
             return new IndexEvent(IndexerOperation.Create, atlTrack.Path,

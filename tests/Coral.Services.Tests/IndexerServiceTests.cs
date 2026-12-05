@@ -427,6 +427,53 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task ScanLibrary_UntaggedFileInAOneReleaseFolder_JoinsThatRelease()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var release = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "2021 - Mixed Formats"));
+        var mixes = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "Mixes"));
+        var source = Directory.GetFiles(TestDataRepository.MarsWhoDiscoveredMe.LibraryPath, "*.flac").Order().First();
+        async Task Make(DirectoryInfo folder, string name, params string[] tags) => await CliWrap.Cli.Wrap("ffmpeg")
+            .WithArguments(["-hide_banner", "-loglevel", "error", "-i", source, "-map", "0:a:0", "-map_metadata", "-1",
+                .. tags.SelectMany(t => new[] { "-metadata", t }), "-c:a", "flac", "-y", Path.Combine(folder.FullName, name)])
+            .ExecuteAsync();
+        for (var i = 1; i <= 3; i++)
+            await Make(release, $"0{i} - tagged.flac", "album=Mixed Formats", "album_artist=Mixed Artist",
+                "artist=Mixed Artist", $"title=Tagged {i}", $"track={i}");
+        await Make(release, "06 - Mixed wav.flac");
+        // Not one release: one tagged mix among untagged files keeps today's split
+        await Make(mixes, "01 tagged mix.flac", "album=Some Mix", "artist=DJ", "title=Some Mix");
+        await Make(mixes, "02 untagged a.flac");
+        await Make(mixes, "03 untagged b.flac");
+
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            LastScan = DateTime.UtcNow,
+            AudioFiles = new List<AudioFile>()
+        };
+        services.TestDatabase.Context.MusicLibraries.Add(library);
+        await services.TestDatabase.Context.SaveChangesAsync();
+        await ScanLibrary(services, library);
+
+        var tracks = await services.TestDatabase.Context.Tracks.AsNoTracking()
+            .Where(t => t.AudioFile.Library.Id == library.Id)
+            .Select(t => new
+            {
+                File = t.AudioFile.FilePath,
+                Album = t.Album.Name,
+                Artists = t.Artists.Select(a => a.Artist.Name).ToList(),
+            })
+            .ToListAsync();
+        var adopted = tracks.Single(t => t.File.EndsWith("06 - Mixed wav.flac"));
+        Assert.Equal("Mixed Formats", adopted.Album);
+        Assert.Equal(["Mixed Artist"], adopted.Artists);
+        Assert.Single(tracks.Where(t => t.File.Contains("2021 - Mixed Formats")).Select(t => t.Album).Distinct());
+        Assert.Equal(2, tracks.Where(t => t.File.Contains("Mixes")).Select(t => t.Album).Distinct().Count());
+    }
+
+    [Fact]
     public void FolderImage_TakesWebp()
     {
         var folder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
@@ -1404,12 +1451,10 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         await ScanLibrary(services, library);
         TestDatabase.Context.ChangeTracker.Clear();
 
-        Assert.NotEqual(await AlbumIdOf(one), await AlbumIdOf(bonus));
-        foreach (var album in new[] { await AlbumIdOf(one), await AlbumIdOf(bonus) })
-        {
-            var colour = await ArtworkColourOf(album);
-            Assert.True(colour is { G: > 200, R: < 50, B: < 50 }, $"{album}: {colour}");
-        }
+        // The untagged bonus file joins the release (user decision, 2026-12-05), which keeps the folder's image
+        Assert.Equal(await AlbumIdOf(one), await AlbumIdOf(bonus));
+        var colour = await ArtworkColourOf(await AlbumIdOf(one));
+        Assert.True(colour is { G: > 200, R: < 50, B: < 50 }, $"the release: {colour}");
         var mix = await ArtworkColourOf(await AlbumIdOf(tagged));
         Assert.False(mix is { R: > 200, G: > 200, B: < 50 }, $"the Mixes folder's stray image: {mix}");
     }

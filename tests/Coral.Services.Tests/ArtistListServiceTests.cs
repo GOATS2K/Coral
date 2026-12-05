@@ -127,10 +127,36 @@ public class ArtistListServiceTests(DatabaseFixture fixture) : TransactionTestBa
         var favorites = new FavoritesService(context, TestDatabase.Mapper,
             NSubstitute.Substitute.For<Coral.Services.Helpers.IArtworkMappingHelper>(),
             NSubstitute.Substitute.For<IPlaylistService>());
-        Assert.False(await favorites.AddArtist(va.Id));
+        Assert.Equal(FavoriteResult.NotAllowed, await favorites.AddArtist(va.Id));
         Assert.False(await context.FavoriteArtists.AnyAsync(f => f.ArtistId == va.Id));
         var other = await context.Artists.FirstAsync(a => a.Id != va.Id);
-        Assert.True(await favorites.AddArtist(other.Id));
+        Assert.Equal(FavoriteResult.Added, await favorites.AddArtist(other.Id));
+        Assert.Equal(FavoriteResult.NotFound, await favorites.AddArtist(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task Favouriting_AnUnknownId_IsNotFound_AndSavesNothing()
+    {
+        var context = TestDatabase.Context;
+        var playlists = new PlaylistService(context, TestDatabase.Mapper);
+        var favorites = new FavoritesService(context, TestDatabase.Mapper,
+            NSubstitute.Substitute.For<Coral.Services.Helpers.IArtworkMappingHelper>(), playlists);
+        var albumFavourites = await context.FavoriteAlbums.CountAsync();
+        var likedEntries = await context.PlaylistTracks.CountAsync();
+
+        Assert.Equal(FavoriteResult.NotFound, await favorites.AddTrack(Guid.NewGuid()));
+        Assert.Equal(FavoriteResult.NotFound, await favorites.AddAlbum(Guid.NewGuid()));
+        Assert.False(await playlists.ReorderTrack(Guid.NewGuid(), 0));
+        Assert.Equal(albumFavourites, await context.FavoriteAlbums.CountAsync());
+        Assert.Equal(likedEntries, await context.PlaylistTracks.CountAsync());
+
+        // Known ids still work, twice in a row
+        var album = await context.Albums.FirstAsync();
+        var track = await context.Tracks.FirstAsync();
+        Assert.Equal(FavoriteResult.Added, await favorites.AddAlbum(album.Id));
+        Assert.Equal(FavoriteResult.Added, await favorites.AddAlbum(album.Id));
+        Assert.Equal(FavoriteResult.Added, await favorites.AddTrack(track.Id));
+        Assert.Equal(FavoriteResult.Added, await favorites.AddTrack(track.Id));
     }
 
     [Fact]

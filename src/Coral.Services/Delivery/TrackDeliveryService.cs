@@ -5,6 +5,7 @@ using Coral.Database;
 using Coral.Database.Models;
 using Coral.Dto.EncodingModels;
 using Coral.Dto.Models;
+using Coral.Encoders;
 using Coral.Encoders.EncodingModels;
 using Coral.Services.Helpers;
 using Microsoft.EntityFrameworkCore;
@@ -282,7 +283,15 @@ public class TrackDeliveryService : ITrackDeliveryService
         Guid? transcodeId = null;
         if (request != null)
         {
-            transcodeId = (await _transcoderService.StartJob(request, TranscodePriority.Background, syncJobId)).Id;
+            try
+            {
+                transcodeId = (await _transcoderService.StartJob(request, TranscodePriority.Background, syncJobId)).Id;
+            }
+            catch (EncoderUnavailableException ex)
+            {
+                // One track the server can't encode fails on its own, as an unplayable one does
+                return new SyncJobTrack(dto, track.SearchText, null, null, null, null, ex.Message);
+            }
         }
 
         var storedSize = request == null && File.Exists(track.AudioFile.FilePath)

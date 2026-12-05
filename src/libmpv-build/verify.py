@@ -1,7 +1,9 @@
 """Checks a built libmpv plays everything Coral needs: every file from make-test-media.sh, read from disk and over
 HTTP (with range requests, like the Coral server), plus the HLS fMP4 stream, and a few over HTTPS. HTTPS has to work
-with make-test-media.sh's test CA and fail without it, which shows certificates are checked. On Windows, SChannel
-only uses the system's certificate store, so there the working case runs with checking off (the TLS handshake only).
+with make-test-media.sh's test CA and fail without it, which shows certificates are checked. On Windows and macOS
+the TLS backends only use the system's certificate store (SChannel has no CA file option; SecureTransport opens it
+through the https protocol's whitelist, which has no "file"), so there the working case runs with checking off: the
+TLS handshake only.
 Plays silently and as fast as it decodes (ao=null, untimed). Exits 1 if anything fails to decode. Python 3.9+ of the library's architecture (on an arm64 Mac,
 `arch -x86_64 /usr/bin/python3` for osx-x64).
 
@@ -171,9 +173,9 @@ def main():
     cases = [(f.name, f.as_uri(), True, True, None) for f in files]
     cases += [(f"http {f.name}", f"{http_base}/{f.name}", True, True, None) for f in files]
     cases.append(("http hls/index.m3u8 (fMP4)", f"{http_base}/hls/index.m3u8", True, True, None))
-    windows = sys.platform == "win32"
-    trusted = (False, None) if windows else (True, tls / "ca.pem")
-    note = " (no check)" if windows else " (test CA)"
+    system_store_only = sys.platform in ("win32", "darwin")
+    trusted = (False, None) if system_store_only else (True, tls / "ca.pem")
+    note = " (no check)" if system_store_only else " (test CA)"
     for name in ("flac.flac", "aac.m4a", "hls/index.m3u8"):
         cases.append((f"https {name}{note}", f"{https_base}/{name}", True, *trusted))
     cases.append(("https flac.flac (untrusted)", f"{https_base}/flac.flac", False, True, None))

@@ -37,6 +37,10 @@ RUN make configure && make build
 
 # Stage 3: Backend Build (.NET SDK)
 FROM mcr.microsoft.com/dotnet/sdk:9.0 AS backend-build
+# For the tests: ffmpeg/ffprobe (AtlCodecTests make real audio files) and fontconfig, which SkiaSharp's native
+# library needs (Coral.Desktop.Tests render covers)
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libfontconfig1 && \
+    rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 # Copy everything and restore
 COPY . .

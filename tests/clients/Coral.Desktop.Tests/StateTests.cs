@@ -234,6 +234,13 @@ public class StateTests
     }
 
     [Fact]
+    public void ARememberedMostAlbumsSortIsNowMostReleases()
+    {
+        _shell.SavePrefs(_shell.Prefs with { Sorts = new Dictionary<string, string> { ["ArtistsPageViewModel"] = "Most albums" } });
+        Assert.Equal("Most releases", new ArtistsPageViewModel(_shell).CurrentSort);
+    }
+
+    [Fact]
     public void EmptyPlaylistsHideTheSortAndTheNewPlaylistPill()
     {
         var page = new PlaylistsPageViewModel(_shell);

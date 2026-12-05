@@ -184,6 +184,9 @@ i.split .yr { flex: none; white-space: pre; }
 
 /* MARK: track rows */
 .tracks { margin: 0 -12px 48px; }
+/* Round W18: disc headers, aligned with the track numbers; 8 above the first, 24 above each later one. */
+.tracks .disc { height: 32px; margin: 8px 0 0; padding: 7px 12px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--secondary); }
+.tracks .disc ~ .disc { margin-top: 24px; }
 .tr { display: flex; align-items: center; gap: 16px; height: 52px; padding: 0 12px; border-radius: 8px; cursor: default; user-select: none; }
 .tr:hover, .tr.focus { background: var(--row-hover); }
 .tr .n { width: 24px; display: flex; justify-content: center; flex: none; color: var(--secondary); }
@@ -209,7 +212,7 @@ i.split .yr { flex: none; white-space: pre; }
 .tr.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .tr.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
 .tr.dragging { opacity: .4; }
-.on-wash .tr .n, .on-wash .tr .d, .on-wash .tr .more, .on-wash .tr .t i { color: var(--wash-secondary); }
+.on-wash .tr .n, .on-wash .tr .d, .on-wash .tr .more, .on-wash .tr .t i, .on-wash .tracks .disc { color: var(--wash-secondary); }
 
 .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; width: 14px; justify-content: center; }
 .bars span { width: 3px; background: var(--accent); border-radius: 1px; animation: bar 0.9s ease-in-out infinite alternate; }

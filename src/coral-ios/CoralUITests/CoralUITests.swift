@@ -302,6 +302,24 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Singles"].waitForExistence(timeout: 5))
     }
 
+    /// final44: the Artists row counts the artist's own releases; compilation-only artists read "Appears on N releases".
+    func testArtistReleaseCount() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+        app.terminate()
+        app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        tapButton("Artists", timeout: 20)
+        let own = app.buttons["Coral Test Artist, 4 releases"]
+        XCTAssertTrue(own.waitForExistence(timeout: 10), "Coral Test Artist doesn't read 4 releases")
+        shot("final44-artists")
+        let guest = app.buttons["Aria Vale, Appears on 1 release"]
+        for _ in 0..<4 where !guest.exists { app.swipeUp() }
+        XCTAssertTrue(guest.waitForExistence(timeout: 5), "Aria Vale doesn't read Appears on 1 release")
+        shot("final44-appears")
+    }
+
     /// final43: shots of the dark glass surfaces outside the Wash (segment, Playlists, Settings' Done, Downloads, Queue).
     func testGuardianGlass() throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {

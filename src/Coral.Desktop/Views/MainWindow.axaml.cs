@@ -26,6 +26,14 @@ public partial class MainWindow : Window
         // W4: right-click on rows, cards, artist cells and the player bar's track, and every ··· button.
         AddHandler(ContextRequestedEvent, OnContextRequested);
         AddHandler(Button.ClickEvent, OnMoreClicked);
+        // Touch: press-and-hold raises ContextRequested at the finger (Avalonia's Control.OnHoldEvent). The row is a
+        // Button that still holds the pointer, so lifting the finger would also click it (play); letting go of the
+        // capture once the menu is up un-presses it (Button.OnPointerCaptureLost).
+        AddHandler(PointerPressedEvent, (_, e) => _pressing = e.Pointer, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(Gestures.HoldingEvent, (_, e) =>
+        {
+            if (e is { HoldingState: HoldingState.Started, Handled: true }) _pressing?.Capture(null);
+        }, handledEventsToo: true);
         // W8: Esc takes a banner that stays (went offline) away; a dialog's Esc is handled first.
         KeyDown += (_, e) =>
         {
@@ -101,6 +109,9 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Right-click (or Shift+F10 / the Menu key): the nearest row, card, cell or menu source decides the menu.</summary>
+    /// <summary>The pointer of the last press (see the Holding handler).</summary>
+    private IPointer? _pressing;
+
     private void OnContextRequested(object? sender, ContextRequestedEventArgs e)
     {
         if (e.Handled || Shell is not { } shell) return;
@@ -110,7 +121,8 @@ public partial class MainWindow : Window
             if (shell.MenuFor(c.Tag ?? c.DataContext) is { } menu)
             {
                 // Right-click opens at the pointer; the Menu key or Shift+F10 under the row. A row stays lit while open.
-                MenuHost.Show(c, menu, atPointer: e.TryGetPosition(c, out _));
+                var atPointer = e.TryGetPosition(c, out _);
+                MenuHost.Show(c, menu, atPointer, underStart: !atPointer);
                 e.Handled = true;
             }
             return;

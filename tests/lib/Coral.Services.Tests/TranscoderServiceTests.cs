@@ -42,6 +42,7 @@ public class TranscoderServiceTests : IDisposable
     {
         Skip.If(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CORAL_Paths__Data")),
             "Set CORAL_Paths__Data to a scratch directory to run transcoder tests.");
+        Ffmpeg.SkipUnlessInstalled();
         Directory.CreateDirectory(ApplicationConfiguration.HLSDirectory);
         Directory.CreateDirectory(ApplicationConfiguration.TranscodeDirectory);
     }

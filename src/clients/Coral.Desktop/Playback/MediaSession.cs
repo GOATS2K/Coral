@@ -4,7 +4,8 @@ using Coral.Desktop.Api;
 namespace Coral.Desktop.Playback;
 
 /// <summary>What the OS's media controls show for the track (Windows' media flyout, macOS Now Playing).</summary>
-public sealed record NowPlayingInfo(string Title, string Artist, string Album, double Duration);
+/// <param name="AlbumArtist">The album's artists ("Various Artists" for compilations); null until loaded.</param>
+public sealed record NowPlayingInfo(string Title, string Artist, string Album, double Duration, string? AlbumArtist = null, int TrackNumber = 0);
 
 public enum MediaCommandKind { Play, Pause, Toggle, Next, Previous, Stop, Seek }
 
@@ -22,15 +23,18 @@ public interface IMediaSession : IDisposable
     /// <summary>The track shown, or null when nothing is loaded. <paramref name="artwork"/> is an encoded image.</summary>
     void SetTrack(NowPlayingInfo? track, byte[]? artwork);
 
-    /// <summary>Playing or paused, with the playhead; the OS runs the clock on from here while playing.</summary>
-    void SetState(bool playing, double position, double duration);
+    /// <summary>
+    /// Playing or paused, with the playhead (the OS runs the clock on from here while playing), and whether Next has a
+    /// track to go to.
+    /// </summary>
+    void SetState(bool playing, double position, double duration, bool canNext);
 }
 
 public sealed class NoMediaSession : IMediaSession
 {
     public event Action<MediaCommand>? Command { add { } remove { } }
     public void SetTrack(NowPlayingInfo? track, byte[]? artwork) { }
-    public void SetState(bool playing, double position, double duration) { }
+    public void SetState(bool playing, double position, double duration, bool canNext) { }
     public void Dispose() { }
 }
 
@@ -44,16 +48,22 @@ public sealed class MediaSessionBridge : IDisposable
     private readonly IMediaSession _session;
     private readonly Func<SimpleTrackDto, Uri?> _art;
     private readonly Func<Uri, Task<byte[]>> _bytes;
+    private readonly Func<Guid, Task<string?>> _albumArtist;
+    private readonly Dictionary<Guid, Task<string?>> _albumArtists = [];
     private Guid? _shown;
     private bool? _playing;
+    private bool? _canNext;
 
     /// <param name="art">The cover for a track, as the player bar shows it (queue entries mostly carry no artwork).</param>
-    public MediaSessionBridge(Player player, IMediaSession session, Func<SimpleTrackDto, Uri?> art, Func<Uri, Task<byte[]>> bytes)
+    /// <param name="albumArtist">An album's artist line (tracks don't carry it); asked once per album.</param>
+    public MediaSessionBridge(Player player, IMediaSession session, Func<SimpleTrackDto, Uri?> art, Func<Uri, Task<byte[]>> bytes,
+        Func<Guid, Task<string?>> albumArtist)
     {
         _player = player;
         _session = session;
         _art = art;
         _bytes = bytes;
+        _albumArtist = albumArtist;
         _session.Command += OnCommand;
         _player.PropertyChanged += OnPlayerChanged;
         _player.QueueChanged += OnQueueChanged;
@@ -80,11 +90,16 @@ public sealed class MediaSessionBridge : IDisposable
         switch (e.PropertyName)
         {
             case nameof(Player.Index): Refresh(); break;
-            case nameof(Player.Paused) or nameof(Player.Starting) or nameof(Player.Duration): PushState(force: e.PropertyName == nameof(Player.Duration)); break;
+            case nameof(Player.Paused) or nameof(Player.Starting) or nameof(Player.Repeat): PushState(force: false); break;
+            case nameof(Player.Duration): PushState(force: true); break;
         }
     }
 
-    private void OnQueueChanged(object? sender, EventArgs e) => Refresh();
+    private void OnQueueChanged(object? sender, EventArgs e)
+    {
+        Refresh();
+        PushState(force: false);
+    }
 
     private void OnSeeked(object? sender, EventArgs e) => PushState(force: true);
 
@@ -94,9 +109,11 @@ public sealed class MediaSessionBridge : IDisposable
     {
         if (_shown is null) return;
         var playing = Playing;
-        if (!force && _playing == playing) return;
+        var canNext = _player.HasNext;
+        if (!force && _playing == playing && _canNext == canNext) return;
         _playing = playing;
-        _session.SetState(playing, _player.Position, _player.Duration > 0 ? _player.Duration : _player.Current?.Track.DurationInSeconds ?? 0);
+        _canNext = canNext;
+        _session.SetState(playing, _player.Position, _player.Duration > 0 ? _player.Duration : _player.Current?.Track.DurationInSeconds ?? 0, canNext);
     }
 
     private void Refresh()
@@ -111,26 +128,47 @@ public sealed class MediaSessionBridge : IDisposable
             return;
         }
         var t = current.Track;
-        var info = new NowPlayingInfo(t.Title, t.ArtistLine(), t.Album.Name, t.DurationInSeconds);
+        var info = new NowPlayingInfo(t.Title, t.ArtistLine(), t.Album.Name, t.DurationInSeconds, TrackNumber: t.TrackNumber);
         _session.SetTrack(info, null);
         PushState(force: true);
-        _ = LoadArtwork(current, info);
+        _ = LoadExtras(current, info);
     }
 
-    private async Task LoadArtwork(QueueItem item, NowPlayingInfo info)
+    /// <summary>The cover and the album artist, which need a request each; shown together once both are in.</summary>
+    private async Task LoadExtras(QueueItem item, NowPlayingInfo info)
     {
-        // Fire-and-forget: every failure is logged rather than lost; the controls keep the track without a cover.
+        // Fire-and-forget: every failure is logged rather than lost; the controls keep what they already show.
+        var image = Logged(async () => _art(item.Track) is { } url ? await _bytes(url) : null, "artwork");
+        var albumArtist = Logged(() => AlbumArtist(item.Track.Album.Id), "album artist");
+        await Task.WhenAll(image, albumArtist);
+        if (_shown != item.Id || (image.Result is null && albumArtist.Result is null)) return;
         try
         {
-            if (_art(item.Track) is not { } url) return;
-            var image = await _bytes(url);
-            if (_shown != item.Id) return;
-            _session.SetTrack(info, image);
+            _session.SetTrack(info with { AlbumArtist = albumArtist.Result }, image.Result);
             PushState(force: true);
         }
         catch (Exception e)
         {
-            Console.Error.WriteLine($"[Coral] system media controls artwork: {e.GetType().Name}: {e.Message}");
+            Console.Error.WriteLine($"[Coral] system media controls: {e.GetType().Name}: {e.Message}");
+        }
+    }
+
+    private Task<string?> AlbumArtist(Guid album)
+    {
+        if (_albumArtists.TryGetValue(album, out var t) && !t.IsFaulted) return t;
+        return _albumArtists[album] = _albumArtist(album);
+    }
+
+    private static async Task<T?> Logged<T>(Func<Task<T?>> load, string what) where T : class
+    {
+        try
+        {
+            return await load();
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine($"[Coral] system media controls {what}: {e.GetType().Name}: {e.Message}");
+            return null;
         }
     }
 

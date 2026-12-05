@@ -64,6 +64,8 @@ public sealed class WindowsMediaSession : IMediaSession
         updater.MusicProperties.Title = track.Title;
         updater.MusicProperties.Artist = track.Artist;
         updater.MusicProperties.AlbumTitle = track.Album;
+        updater.MusicProperties.AlbumArtist = track.AlbumArtist ?? "";
+        updater.MusicProperties.TrackNumber = (uint)Math.Max(track.TrackNumber, 0);
         updater.Thumbnail = artwork is { Length: > 0 } ? Stream(artwork) : null;
         updater.Update();
         _smtc.IsEnabled = true;
@@ -83,8 +85,9 @@ public sealed class WindowsMediaSession : IMediaSession
         return RandomAccessStreamReference.CreateFromStream(stream);
     }
 
-    public void SetState(bool playing, double position, double duration)
+    public void SetState(bool playing, double position, double duration, bool canNext)
     {
+        _smtc.IsNextEnabled = canNext;
         if (duration > 0) _length = duration;
         _smtc.PlaybackStatus = playing ? MediaPlaybackStatus.Playing : MediaPlaybackStatus.Paused;
         var end = TimeSpan.FromSeconds(Math.Max(_length, 0));

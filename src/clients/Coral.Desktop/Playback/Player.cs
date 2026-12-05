@@ -485,6 +485,9 @@ public sealed partial class Player : ObservableObject
 
     // MARK: Queue → engine
 
+    /// <summary>Whether Next has a track to go to (the end of the queue, unless repeating all).</summary>
+    public bool HasNext => Index is { } i && NextIndex(i) is not null;
+
     private int? NextIndex(int i) => i + 1 < _queue.Count ? i + 1 : Repeat == RepeatMode.All && _queue.Count > 0 ? 0 : null;
 
     /// <param name="startAt">Seconds into the track (W8: carrying on from another device); not logged as a new play.</param>

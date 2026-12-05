@@ -147,7 +147,11 @@ i.split .yr { flex: none; white-space: pre; }
 :root[data-theme='light'] .wash { background: linear-gradient(180deg, var(--wash-0) 0, var(--wash-1) 55%, var(--ground) 100%); }
 .wash-art { position: absolute; left: 0; right: 0; top: calc(var(--wash-h) * .25); height: calc(var(--wash-h) * .75); width: 100%; object-fit: cover; transform: rotate(180deg);
   filter: blur(60px) saturate(1.8); mix-blend-mode: overlay; opacity: .5; pointer-events: none; mask-image: linear-gradient(180deg, #000 30%, transparent); }
-:root[data-theme='light'] .wash-art { mask-image: linear-gradient(180deg, #000 0, transparent calc(var(--glow-end, calc(var(--wash-h) * .5)) - var(--wash-h) * .25)); }
+/* Light (README e86bfb2): the glow rises from 0 at its top edge to full at 60% of the header (at least 24px in), then
+   falls to 0 by the header's bottom, so there's no step at either edge and none under the track list. The image is
+   turned 180°, so its mask runs 0deg (from its own bottom, drawn at the top); stops are distances from the drawn top. */
+:root[data-theme='light'] .wash-art { --glow-at: calc(var(--glow-end, calc(var(--wash-h) * .5)) - var(--wash-h) * .25);
+  mask-image: linear-gradient(0deg, transparent 0, #000 max(24px, calc(var(--glow-end, calc(var(--wash-h) * .5)) * .6 - var(--wash-h) * .25)), transparent var(--glow-at)); }
 .wash-clip { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 
 .topbar { position: sticky; top: 0; z-index: 3; height: 64px; margin: 0 calc(-1 * var(--gutter)) 0; padding: 0 var(--gutter) 0 24px; display: flex; align-items: center; gap: 8px; transition: background .2s, box-shadow .2s; }

@@ -56,7 +56,10 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
         Sections.Add(new CardSection("New to you", newToYou.Select(a => Shell.AlbumCard(a)).ToList(),
             emptyLine: "Play a few albums and music you haven’t heard yet that sounds like them will show up here."));
         Add("Playlists", playlists.Result.Take(6).Select(p =>
-            new CardViewModel(p.Name, ModelExtensions.Count(p.TrackCount, "track"), null, Shell.Mosaic(p.Artworks), () => Shell.OpenPlaylist(p.Id, p.Name))),
+            new CardViewModel(p.Name, ModelExtensions.Count(p.TrackCount, "track"), null, Shell.Mosaic(p.Artworks), () => Shell.OpenPlaylist(p.Id, p.Name))
+            {
+                Target = new PlaylistTarget(p.Id, p.Name),
+            }),
             "See all", () => Shell.GoPlaylistsCommand.Execute(null));
     }
 

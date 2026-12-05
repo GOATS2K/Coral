@@ -14,22 +14,24 @@ namespace Coral.Api.Controllers;
 public class ArtistsController : ControllerBase
 {
     private readonly ILibraryService _libraryService;
-    private readonly IPaginationService _paginationService;
+    private readonly IArtistListService _artistListService;
 
     public ArtistsController(
         ILibraryService libraryService,
-        IPaginationService paginationService)
+        IArtistListService artistListService)
     {
         _libraryService = libraryService;
-        _paginationService = paginationService;
+        _artistListService = artistListService;
     }
 
+    /// <summary>The library's artists, each with its release count and artwork. A large limit returns them all.</summary>
     [HttpGet]
-    public async Task<ActionResult<PaginatedQuery<SimpleArtistDto>>> Artists(
+    public async Task<ActionResult<PaginatedQuery<ArtistListItemDto>>> Artists(
         [FromQuery] int limit = 10,
-        [FromQuery] int offset = 0)
+        [FromQuery] int offset = 0,
+        [FromQuery] ArtistSort sort = ArtistSort.Default)
     {
-        var result = await _paginationService.PaginateQuery<Artist, SimpleArtistDto>(offset, limit);
+        var result = await _artistListService.GetArtists(offset, limit, sort);
         return Ok(result);
     }
 

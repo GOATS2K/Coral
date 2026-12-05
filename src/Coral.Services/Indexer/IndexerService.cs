@@ -180,10 +180,13 @@ public class IndexerService : IIndexerService
             events.Add(await IndexTrackBulk(artists, album, genres, track, library));
         }
 
-        // Each album from its own tracks' art; a mixed folder's loose image belongs to none of them
+        // Each album from its own tracks' art; a mixed folder's loose image belongs to none of them. But a folder of
+        // one release split by album artist ("Mix / Guest Mix" by A, B and C) is still that release's folder: every
+        // piece gets its image, as the whole would have.
+        var oneRelease = OneRelease(tracks.Select(t => t.Album));
         foreach (var (album, albumTracks) in tracksByAlbum.Values)
         {
-            await PickArtwork(album, AlbumOrder(albumTracks), folderIsAlbum: false);
+            await PickArtwork(album, AlbumOrder(albumTracks), folderIsAlbum: oneRelease);
         }
         return events;
     }
@@ -229,10 +232,22 @@ public class IndexerService : IIndexerService
         _albumsForArtworkProcessing[album.Id] = artworkPath;
     }
 
+    /// <summary>
+    /// Whether a folder is one release, from its tracks' album tags (one per track; null or empty for an untagged
+    /// file): every tagged track carries the same album name, however its album artists split it, and tagged tracks
+    /// outnumber untagged ones (a bonus file without tags, not a Mixes folder with one tagged mix).
+    /// </summary>
+    public static bool OneRelease(IEnumerable<string?> trackAlbumTags)
+    {
+        var tags = trackAlbumTags.Select(n => n?.Trim() ?? "").ToList();
+        var tagged = tags.Where(t => t.Length > 0).ToList();
+        return tagged.Distinct().Count() == 1 && tagged.Count > tags.Count - tagged.Count;
+    }
+
     private bool ReceivedTracks(Guid albumId) => _albumMoves.Values.Any(targets => targets.ContainsKey(albumId));
 
     /// <summary>The image in a track's folder, else in its album folder (the parent of CD1, Disc 2).</summary>
-    private static string? AlbumFolderImage(string trackPath)
+    internal static string? AlbumFolderImage(string trackPath)
     {
         var directory = Path.GetDirectoryName(trackPath)!;
         var albumDirectory = AlbumIdentity.AlbumDirectory(trackPath);
@@ -731,13 +746,51 @@ public class IndexerService : IIndexerService
 
     private async Task<List<IndexEvent>> DeleteMissingTracks(MusicLibrary library)
     {
-        var indexedFiles = _context.AudioFiles
+        // Paths as they are spelled on disk. File.Exists ignores case on Windows and macOS, so a file renamed only in
+        // case ("remix" -> "Remix") kept its old row, and the scan added a second track for the new spelling.
+        // An unreachable library (a drive not mounted) has lost nothing: delete no tracks for it.
+        if (!Directory.Exists(library.LibraryPath))
+        {
+            _logger.LogWarning("Library {Path} is unreachable; not removing any of its tracks", library.LibraryPath);
+            return [];
+        }
+        var onDisk = Directory.EnumerateFiles(library.LibraryPath, "*", SearchOption.AllDirectories)
+            .ToHashSet(StringComparer.Ordinal);
+        var indexedFiles = await _context.AudioFiles
             .Where(f => f.Library.Id == library.Id)
-            .AsEnumerable();
+            .Select(f => new { f.Id, f.FilePath, f.UpdatedAt })
+            .ToListAsync();
+
+        // A path indexed twice (saturn had 10, from some earlier scan): the scan only ever reads one of them again,
+        // so the other is a stale second copy of the track. Keep the newest; the rest go like missing files.
+        var secondCopies = indexedFiles
+            .GroupBy(f => f.FilePath, StringComparer.Ordinal)
+            .SelectMany(g => g.OrderByDescending(f => f.UpdatedAt).Skip(1))
+            .Select(f => f.Id)
+            .ToHashSet();
+
+        // Renamed only in case: the row takes the new spelling, so its track keeps its id, favourites, playlist
+        // places and embedding. Not when the new spelling has a row of its own (an earlier scan's duplicate): then the
+        // old row is missing like any other, and goes.
+        var indexedPaths = indexedFiles.Select(f => f.FilePath).ToHashSet(StringComparer.Ordinal);
+        var onDiskIgnoringCase = onDisk
+            .GroupBy(p => p, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() == 1)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var renamed = new HashSet<Guid>();
+        foreach (var file in indexedFiles.Where(f => !onDisk.Contains(f.FilePath)))
+        {
+            if (!onDiskIgnoringCase.TryGetValue(file.FilePath, out var spelled) || !indexedPaths.Add(spelled))
+                continue;
+            await _context.AudioFiles.Where(f => f.Id == file.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(f => f.FilePath, spelled));
+            renamed.Add(file.Id);
+        }
+        if (renamed.Count > 0)
+            _logger.LogInformation("Updated the path of {Count} files renamed only in case", renamed.Count);
 
         var missingFiles = indexedFiles
-            .Where(f => !File.Exists(f.FilePath))
-            .Select(f => new { f.Id, f.FilePath })
+            .Where(f => (!onDisk.Contains(f.FilePath) && !renamed.Contains(f.Id)) || secondCopies.Contains(f.Id))
             .ToList();
         var missingFileIds =  missingFiles.Select(f => f.Id).ToList();
 

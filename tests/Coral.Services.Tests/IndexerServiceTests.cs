@@ -1189,6 +1189,196 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         Assert.True(epsilon is { G: > 200, R: < 50, B: < 50 }, $"Epsilon: {epsilon}");
     }
 
+    private async Task<SixLabors.ImageSharp.PixelFormats.Rgba32?> ArtworkColourOf(Guid albumId)
+    {
+        var artwork = await TestDatabase.Context.Artworks.AsNoTracking().FirstOrDefaultAsync(a => a.AlbumId == albumId);
+        if (artwork == null)
+            return null;
+        using var image = await SixLabors.ImageSharp.Image.LoadAsync<SixLabors.ImageSharp.PixelFormats.Rgba32>(
+            artwork.GetPath(ArtworkSize.Original)!);
+        return image[image.Width / 2, image.Height / 2];
+    }
+
+    [Fact]
+    public async Task ScanLibrary_OneReleaseSplitByAlbumArtist_EveryPieceGetsTheFolderImage()
+    {
+        // Overseer QA on saturn: "Integral / KoolFM Guest Mix" split 18 + 3 by album artist, and the 3-track piece,
+        // without embedded art, lost the folder's cover
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var folder = Path.Combine(testFolder, "Integral");
+        var one = CopyTestFile(folder, 0, "1.flac");
+        var two = CopyTestFile(folder, 1, "2.flac");
+        var three = CopyTestFile(folder, 0, "3.flac");
+        await Tag(one, "Integral / Guest Mix", "A", "A", "One");
+        await Tag(two, "Integral / Guest Mix", "A", "A", "Two");
+        await Tag(three, "Integral / Guest Mix", "B", "B", "Three");
+        await File.WriteAllBytesAsync(Path.Combine(folder, "folder.jpg"), SolidPng(SixLabors.ImageSharp.Color.Lime));
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        var a = await AlbumIdOf(one);
+        var b = await AlbumIdOf(three);
+        Assert.NotEqual(a, b);
+        foreach (var album in new[] { a, b })
+        {
+            var colour = await ArtworkColourOf(album);
+            Assert.True(colour is { G: > 200, R: < 50, B: < 50 }, $"{album}: {colour}");
+        }
+
+        // What the first regrouping left: the split-off piece without artwork. The repair gives it the folder's image.
+        var context = TestDatabase.Context;
+        await context.Artworks.Where(w => w.AlbumId == b).ExecuteDeleteAsync();
+        context.ChangeTracker.Clear();
+        var repair = new ArtworkRepair(context, new ArtworkService(context, Substitute.For<ILogger<ArtworkService>>()),
+            Substitute.For<ILogger<ArtworkRepair>>());
+        Assert.True(await repair.Run(CancellationToken.None) >= 1);
+        context.ChangeTracker.Clear();
+        var repaired = await ArtworkColourOf(b);
+        Assert.True(repaired is { G: > 200, R: < 50, B: < 50 }, $"repaired: {repaired}");
+        Assert.NotNull(await ArtworkColourOf(a));   // the piece that kept its cover still has it
+    }
+
+    [Fact]
+    public async Task ScanLibrary_ReleaseFolder_WithAnUntaggedBonusFile_KeepsTheFolderImage_AMixesFolderDoesNot()
+    {
+        // Saturn: "Adam F - Colors" (tagged tracks plus an untagged bonus file) lost its cover.jpg in the regrouping
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var release = Path.Combine(testFolder, "Adam F - Colors (1997)");
+        var one = CopyTestFile(release, 0, "1.flac");
+        await Tag(one, "Colours", "Adam F", "Adam F", "Intro");
+        await Tag(CopyTestFile(release, 1, "2.flac"), "Colours", "Adam F", "Adam F", "Circles");
+        var bonus = CopyTestFile(release, 0, "bonus.flac");
+        await Tag(bonus, "", "Adam F", "", "Circles (175bpm)");
+        await File.WriteAllBytesAsync(Path.Combine(release, "cover.jpg"), SolidPng(SixLabors.ImageSharp.Color.Lime));
+
+        var mixes = Path.Combine(testFolder, "Mixes");
+        var tagged = CopyTestFile(mixes, 0, "tagged.flac");
+        await Tag(tagged, "Sundays 2015", "S", "S", "Roundup");
+        await Tag(CopyTestFile(mixes, 1, "a.flac"), "", "X", "", "A");
+        await Tag(CopyTestFile(mixes, 0, "b.flac"), "", "Y", "", "B");
+        await File.WriteAllBytesAsync(Path.Combine(mixes, "stray.png"), SolidPng(SixLabors.ImageSharp.Color.Yellow));
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        Assert.NotEqual(await AlbumIdOf(one), await AlbumIdOf(bonus));
+        foreach (var album in new[] { await AlbumIdOf(one), await AlbumIdOf(bonus) })
+        {
+            var colour = await ArtworkColourOf(album);
+            Assert.True(colour is { G: > 200, R: < 50, B: < 50 }, $"{album}: {colour}");
+        }
+        var mix = await ArtworkColourOf(await AlbumIdOf(tagged));
+        Assert.False(mix is { R: > 200, G: > 200, B: < 50 }, $"the Mixes folder's stray image: {mix}");
+    }
+
+    [Theory]
+    [InlineData(new[] { "A", "A", "A" }, true)]
+    [InlineData(new[] { "A", "A", "" }, true)]       // an untagged bonus file
+    [InlineData(new[] { "A", "", "" }, false)]       // one tagged mix among loose files
+    [InlineData(new[] { "A", "B" }, false)]          // Downloads
+    [InlineData(new[] { "", "" }, false)]
+    public void OneRelease_CountsTaggedTracks(string[] tags, bool expected) =>
+        Assert.Equal(expected, IndexerService.OneRelease(tags));
+
+    [Fact]
+    public async Task ScanLibrary_FileRenamedOnlyInCase_KeepsItsTrack_UnderTheNewSpelling()
+    {
+        // Saturn: "(Raw Q remix).flac" renamed to "(Raw Q Remix).flac" became a second track, the old one kept
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var folder = Path.Combine(testFolder, "Life in Remixes");
+        var before = CopyTestFile(folder, 0, "01 - Glimmer (Raw Q remix).flac");
+        await Tag(before, "Life in Remixes", "T", "T", "Glimmer");
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+        await ScanLibrary(services, library);
+        var trackId = await TestDatabase.Context.Tracks.Where(t => t.AudioFile.FilePath == before).Select(t => t.Id).SingleAsync();
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        var after = Path.Combine(folder, "01 - Glimmer (Raw Q Remix).flac");
+        File.Move(before, after);   // case-only: a real rename on a case-insensitive disk too
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        var tracks = await TestDatabase.Context.Tracks.Where(t => t.AudioFile.FilePath.StartsWith(folder))
+            .Select(t => new { t.Id, t.AudioFile.FilePath }).ToListAsync();
+        var track = Assert.Single(tracks);
+        Assert.Equal(trackId, track.Id);
+        Assert.Equal(after, track.FilePath);
+        await AssertNoOrphans();
+    }
+
+    [Fact]
+    public async Task ScanLibrary_StaleRowOfACaseOnlyRename_IsRemoved_WhereTheNewSpellingHasItsOwnTrack()
+    {
+        // What saturn already holds: both spellings indexed, the old one no longer on disk as spelled
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var folder = Path.Combine(testFolder, "Re-Up");
+        var kept = CopyTestFile(folder, 0, "01 - Song (Remix).flac");
+        var other = CopyTestFile(folder, 1, "02 - Other.flac");
+        await Tag(kept, "Re-Up", "V", "V", "Song");
+        await Tag(other, "Re-Up", "V", "V", "Other");
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+        await ScanLibrary(services, library);
+        var keptId = await TestDatabase.Context.Tracks.Where(t => t.AudioFile.FilePath == kept).Select(t => t.Id).SingleAsync();
+        // The old spelling's row: point the second file's row at it
+        var stale = Path.Combine(folder, "01 - Song (remix).flac");
+        await TestDatabase.Context.AudioFiles.Where(f => f.FilePath == other)
+            .ExecuteUpdateAsync(set => set.SetProperty(f => f.FilePath, stale));
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        var paths = await TestDatabase.Context.AudioFiles.Where(f => f.FilePath.StartsWith(folder))
+            .Select(f => f.FilePath).OrderBy(p => p).ToListAsync();
+        Assert.Equal([kept, other], paths);   // the stale spelling is gone; 02 is indexed again under its own name
+        Assert.Equal(keptId, await TestDatabase.Context.Tracks.Where(t => t.AudioFile.FilePath == kept).Select(t => t.Id).SingleAsync());
+        await AssertNoOrphans();
+    }
+
+    [Fact]
+    public async Task ScanLibrary_PathIndexedTwice_KeepsTheNewestCopyOnly()
+    {
+        // Saturn: 10 files of "Eminem Presents The Re-Up" each had two AudioFile rows and two tracks
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var file = CopyTestFile(Path.Combine(testFolder, "Re-Up"), 0, "01 - Shady Narcotics.flac");
+        await Tag(file, "Re-Up", "Eminem", "Various Artists", "Shady Narcotics");
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+        await ScanLibrary(services, library);
+        var context = TestDatabase.Context;
+        var kept = await context.Tracks.Include(t => t.AudioFile).SingleAsync(t => t.AudioFile.FilePath == file);
+
+        // The stale second copy: same path, never read again
+        var copyFile = new AudioFile
+        {
+            Id = Guid.NewGuid(), FilePath = file, LibraryId = kept.AudioFile.LibraryId, UpdatedAt = DateTime.MinValue,
+            FileSizeInBytes = kept.AudioFile.FileSizeInBytes, AudioMetadataId = kept.AudioFile.AudioMetadataId,
+        };
+        context.AudioFiles.Add(copyFile);
+        context.Tracks.Add(new Track
+        {
+            Id = Guid.NewGuid(), Title = kept.Title, AlbumId = kept.AlbumId, AudioFileId = copyFile.Id,
+            SearchText = kept.SearchText, Artists = [], Genres = [],
+        });
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        await ScanLibrary(services, library);
+        context.ChangeTracker.Clear();
+
+        var track = Assert.Single(await context.Tracks.Where(t => t.AudioFile.FilePath == file).ToListAsync());
+        Assert.Equal(kept.Id, track.Id);
+        Assert.Single(await context.AudioFiles.Where(f => f.FilePath == file).ToListAsync());
+        await AssertNoOrphans();
+    }
+
     private static async Task SetLabel(string file, string label)
     {
         var track = new ATL.Track(file);

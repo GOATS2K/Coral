@@ -244,6 +244,13 @@
               "format": "int32",
               "default": 0
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ArtistSort"
+            }
           }
         ],
         "responses": {
@@ -252,7 +259,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SimpleArtistDtoPaginatedQuery"
+                  "$ref": "#/components/schemas/ArtistListItemDtoPaginatedQuery"
                 }
               }
             }
@@ -1415,7 +1422,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/SimpleArtistDto"
+                    "$ref": "#/components/schemas/ArtistListItemDto"
                   }
                 }
               }
@@ -3730,11 +3737,76 @@
           }
         }
       },
+      "ArtistListItemDto": {
+        "required": [
+          "favorited",
+          "id",
+          "name",
+          "releaseCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "favorited": {
+            "type": "boolean"
+          },
+          "releaseCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "artwork": {
+            "$ref": "#/components/schemas/ArtworkDto"
+          }
+        }
+      },
+      "ArtistListItemDtoPaginatedQuery": {
+        "required": [
+          "availableRecords",
+          "data",
+          "resultCount",
+          "totalRecords"
+        ],
+        "type": "object",
+        "properties": {
+          "availableRecords": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalRecords": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "resultCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistListItemDto"
+            }
+          }
+        }
+      },
       "ArtistRole": {
         "enum": [
           "Main",
           "Guest",
           "Remixer"
+        ],
+        "type": "string"
+      },
+      "ArtistSort": {
+        "enum": [
+          "Default",
+          "Name",
+          "Releases"
         ],
         "type": "string"
       },
@@ -5635,35 +5707,6 @@
           },
           "favorited": {
             "type": "boolean"
-          }
-        }
-      },
-      "SimpleArtistDtoPaginatedQuery": {
-        "required": [
-          "availableRecords",
-          "data",
-          "resultCount",
-          "totalRecords"
-        ],
-        "type": "object",
-        "properties": {
-          "availableRecords": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "totalRecords": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "resultCount": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SimpleArtistDto"
-            }
           }
         }
       },

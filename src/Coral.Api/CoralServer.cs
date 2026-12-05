@@ -66,7 +66,6 @@ public static class CoralServer
         builder.Services.AddHostedService<FileSystemWatcherWorker>();
         builder.Services.AddHostedService<ScheduledTasksWorker>();
         builder.Services.AddHostedService<AudioFormatBackfillWorker>();
-        builder.Services.AddHostedService<ArtworkRepairWorker>();
         builder.Services.AddHostedService<ArtistOrderBackfillWorker>();
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddAutoMapper(opt =>
@@ -240,6 +239,10 @@ public static class CoralServer
             var regrouped = await Coral.Services.Indexer.AlbumGroupingUpgrade.Run(db);
             if (regrouped > 0)
                 app.Logger.LogInformation("{Count} albums will be regrouped by album artist on the next scan", regrouped);
+
+            var unfavorited = await Coral.Services.FavoritesService.RemoveVariousArtistsFavorites(db);
+            if (unfavorited > 0)
+                app.Logger.LogInformation("Removed {Count} favourites of Various Artists", unfavorited);
 
             // Initialize DuckDB embeddings database
             var embeddingService = scope.ServiceProvider.GetRequiredService<Coral.Services.IEmbeddingService>();

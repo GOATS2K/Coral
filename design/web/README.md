@@ -110,7 +110,7 @@ Canvas `1796386143-c6ce`; roll back to `1796384904-26e0`. Renders: `design/revie
   - The apps never count from the album list: it carries only album artists, which is what made some artists look like 0.
   - Until the server field ships, the apps keep the previous count; nothing changes on screen before then.
   - iOS uses the same field and copy.
-- **Various Artists is not an artist** (approved 2026-12-05; the user: "1. Yes. VA is not a valid artist."): the server leaves it out of the artist list and its sorts, on every client. Compilations stay under Albums and on each real artist's page under Appears in. A compilation's artist line reads "Various Artists" as plain text, not a link. "Go to Artist" on a compilation track opens that track's own artist (the chooser when there are several), never Various Artists (as iOS final45).
+- **Various Artists is not an artist** (approved 2026-12-05; the user: "1. Yes. VA is not a valid artist."): the server leaves it out of the artist list and its sorts, on every client. Compilations stay under Albums and on each real artist's page under Appears in. A compilation's artist line reads "Various Artists" as plain text, not a link. "Go to Artist" on a compilation track opens that track's own artist (the chooser when there are several), never Various Artists (as iOS final45). On an album's menu, "Go to Artist" lists the album's artists without Various Artists, and is left out when none remain (every compilation credited to Various Artists).
 
 ## Round W4: menus, the queue toast and the artist chooser (2026-12-04, delegated)
 

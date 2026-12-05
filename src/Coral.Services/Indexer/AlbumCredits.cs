@@ -60,6 +60,7 @@ public static class AlbumCredits
             .DistinctBy(r => new Credit(r.ArtistId, r.Role))
             .ToDictionary(r => new Credit(r.ArtistId, r.Role), r => r.Id);
 
+        var rules = await ArtistNameRules.Load(context, cancellationToken);
         var changed = 0;
         foreach (var album in albums)
         {
@@ -71,7 +72,7 @@ public static class AlbumCredits
             var albumArtist = AlbumArtistName(album.AlbumArtistTag, album.IsCompilation);
             if (albumArtist != null)
             {
-                foreach (var credit in ArtistCredits.Parse(albumArtist, null).Where(c => c.Role == ArtistRole.Main))
+                foreach (var credit in ArtistCredits.Parse(albumArtist, null, rules).Where(c => c.Role == ArtistRole.Main))
                     main.Add(ArtistId(context, artistsByName, credit.Name));
             }
             else

@@ -35,47 +35,69 @@ public class DirectoryScanner : IDirectoryScanner
     public async Task<int> CountFiles(MusicLibrary library, bool incremental = false)
     {
         var contentDirectory = new DirectoryInfo(library.LibraryPath);
+        if (!contentDirectory.Exists)
+        {
+            return 0;   // ScanLibrary logs it
+        }
 
         if (!incremental)
         {
             // Match ScanLibrary logic - count only files that need processing
-            var existingFiles = await _context.AudioFiles
-                .Where(f => f.Library.Id == library.Id)
-                .ToListAsync();
-
+            var indexed = await IndexedFiles(library);
             return contentDirectory
                 .EnumerateFiles("*.*", SearchOption.AllDirectories)
-                .Count(f => AudioFileFormats.Contains(Path.GetExtension(f.FullName)) &&
-                           !existingFiles.Any(ef => ef.FilePath == f.FullName &&
-                                                    f.LastWriteTimeUtc == ef.UpdatedAt));
+                .Count(f => IsAudioFile(f) && !IsIndexed(indexed, f));
         }
 
         // Incremental mode - count only new/modified files since last scan
         return contentDirectory
             .EnumerateFiles("*.*", SearchOption.AllDirectories)
-            .Count(f => AudioFileFormats.Contains(Path.GetExtension(f.FullName)) &&
+            .Count(f => IsAudioFile(f) &&
                         (f.LastWriteTimeUtc > library.LastScan || f.CreationTimeUtc > library.LastScan));
     }
+
+    private static bool IsAudioFile(FileInfo file) => AudioFileFormats.Contains(file.Extension);
+
+    /// <summary>The library's indexed files: path → the write time stored when it was read.</summary>
+    private async Task<Dictionary<string, DateTime>> IndexedFiles(MusicLibrary library)
+    {
+        var files = await _context.AudioFiles
+            .Where(f => f.Library.Id == library.Id)
+            .Select(f => new { f.FilePath, f.UpdatedAt })
+            .ToListAsync();
+        // A path stored twice (cleaned up by the scan's DeleteMissingTracks) mustn't break the lookup
+        var indexed = new Dictionary<string, DateTime>(StringComparer.Ordinal);
+        foreach (var file in files)
+        {
+            if (!indexed.TryGetValue(file.FilePath, out var seen) || file.UpdatedAt > seen)
+                indexed[file.FilePath] = file.UpdatedAt;   // the newest copy, as the indexer updates
+        }
+        return indexed;
+    }
+
+    private static bool IsIndexed(Dictionary<string, DateTime> indexed, FileInfo file) =>
+        indexed.TryGetValue(file.FullName, out var updatedAt) && updatedAt == file.LastWriteTimeUtc;
 
     public async IAsyncEnumerable<DirectoryGroup> ScanLibrary(
         MusicLibrary library,
         bool incremental = false)
     {
         var contentDirectory = new DirectoryInfo(library.LibraryPath);
+        if (!contentDirectory.Exists)
+        {
+            _logger.LogWarning("Library {Directory} is unreachable; skipped it, and kept its tracks", library.LibraryPath);
+            yield break;
+        }
 
         if (!incremental)
         {
             _logger.LogInformation("Starting full scan of directory: {Directory}", library.LibraryPath);
-            var existingFiles = await _context.AudioFiles
-                .Where(f => f.Library.Id == library.Id)
-                .ToListAsync();
+            var indexed = await IndexedFiles(library);
 
             // Group files by directory, yield each group
             var groups = contentDirectory
                 .EnumerateFiles("*.*", SearchOption.AllDirectories)
-                .Where(f => AudioFileFormats.Contains(Path.GetExtension(f.FullName)) &&
-                           !existingFiles.Any(ef => ef.FilePath == f.FullName &&
-                                                    f.LastWriteTimeUtc == ef.UpdatedAt))
+                .Where(f => IsAudioFile(f) && !IsIndexed(indexed, f))
                 .GroupBy(f => f.Directory?.FullName ?? "");
 
             foreach (var group in groups)
@@ -89,7 +111,7 @@ public class DirectoryScanner : IDirectoryScanner
 
             var groups = contentDirectory
                 .EnumerateFiles("*.*", SearchOption.AllDirectories)
-                .Where(f => AudioFileFormats.Contains(Path.GetExtension(f.FullName)) &&
+                .Where(f => IsAudioFile(f) &&
                            (f.LastWriteTimeUtc > library.LastScan || f.CreationTimeUtc > library.LastScan))
                 .GroupBy(f => f.Directory?.FullName ?? "");
 

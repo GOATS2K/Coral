@@ -40,6 +40,18 @@ public class EncoderFactoryTests
     }
 
     [Fact]
+    public void GetPrograms_NamesEveryProgramForTheFormat_PreferredFirst()
+    {
+        var factory = Substitute.ForPartsOf<EncoderFactory>();
+        factory.Configure().GetPlatform().Returns(Platform.Windows);
+
+        Assert.Equal(["qaac", "ffmpeg"], factory.GetPrograms(OutputFormat.AAC));
+        Assert.Equal(["ffmpeg"], factory.GetPrograms(OutputFormat.Remux));
+        Assert.Equal("This server can't package this track: ffmpeg isn't installed.",
+            new EncoderUnavailableException(OutputFormat.Remux, ["ffmpeg"]).Message);
+    }
+
+    [Fact]
     public void CheckEncoderExists_MissingProgram_IsFalse_WithoutThrowing()
     {
         Assert.False(CommonEncoderMethods.CheckEncoderExists("coral-no-such-encoder-" + Guid.NewGuid().ToString("N")));

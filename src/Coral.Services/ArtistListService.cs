@@ -11,7 +11,14 @@ namespace Coral.Services;
 public interface IArtistListService
 {
     /// <summary>A page of the library's artists, with release counts and artwork.</summary>
-    Task<PaginatedQuery<ArtistListItemDto>> GetArtists(int offset, int limit, ArtistSort sort);
+    /// <summary>
+    /// A page of the library's artists, with release counts and artwork. <paramref name="search"/> keeps the artists
+    /// whose name, or a spelling merged into them, contains it (ignoring case and accents).
+    /// </summary>
+    Task<PaginatedQuery<ArtistListItemDto>> GetArtists(int offset, int limit, ArtistSort sort, string? search = null);
+
+    /// <summary>These artists as list items, in no particular order; unknown ids are left out.</summary>
+    Task<List<ArtistListItemDto>> GetArtistsByIds(IReadOnlyCollection<Guid> ids);
 
     /// <summary>The favourite artists, by name, with release counts and artwork.</summary>
     Task<List<ArtistListItemDto>> GetFavoriteArtists();
@@ -37,10 +44,18 @@ public class ArtistListService : IArtistListService
 
     private static readonly string VariousArtistsKey = AlbumIdentity.VariousArtists.ToLowerInvariant();
 
-    public async Task<PaginatedQuery<ArtistListItemDto>> GetArtists(int offset, int limit, ArtistSort sort)
+    public async Task<PaginatedQuery<ArtistListItemDto>> GetArtists(int offset, int limit, ArtistSort sort, string? search = null)
     {
-        var total = await Listed.CountAsync();
-        var rows = Rows(Listed);
+        var listed = Listed;
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            // SearchText holds the name and any merged-away spelling, lower case, with and without accents
+            var term = search.Trim().ToLowerInvariant();
+            listed = listed.Where(a => a.SearchText.Contains(term));
+        }
+
+        var total = await listed.CountAsync();
+        var rows = Rows(listed);
         var ordered = sort switch
         {
             ArtistSort.Name => rows.OrderBy(r => r.Name).ThenBy(r => r.Id),
@@ -57,6 +72,12 @@ public class ArtistListService : IArtistListService
             TotalRecords = total,
             Data = data,
         };
+    }
+
+    public async Task<List<ArtistListItemDto>> GetArtistsByIds(IReadOnlyCollection<Guid> ids)
+    {
+        var page = await Rows(_context.Artists.Where(a => ids.Contains(a.Id))).ToListAsync();
+        return await ToDtos(page);
     }
 
     public async Task<List<ArtistListItemDto>> GetFavoriteArtists()

@@ -25,7 +25,9 @@ public interface IIndexerService
 
 public enum IndexerOperation
 {
-    Create, Update, Delete
+    Create, Update, Delete,
+    /// <summary>A file in the scan that holds no audio: not indexed.</summary>
+    Skip
 }
 
 public record IndexEvent(IndexerOperation Operation, string FilePath, Track? Track);
@@ -93,13 +95,22 @@ public class IndexerService : IIndexerService
     // batches doesn't flip between pictures
     private readonly HashSet<Guid> _albumsPickedThisScan = new();
 
+    /// <summary>The admin's artist-name rules (W19), loaded once per scan.</summary>
+    private ArtistNameRules? _nameRules;
+
     // Tracks moved to another album during this scan (regrouping): old album -> new album -> track count. A favourite
     // on an album left empty follows most of its tracks.
     private readonly Dictionary<Guid, Dictionary<Guid, int>> _albumMoves = new();
 
     private async Task<List<IndexEvent>> IndexDirectory(List<FileInfo> tracksInDirectory, MusicLibrary library)
     {
-        var analyzedTracks = await ReadTracksInDirectory(tracksInDirectory);
+        var (analyzedTracks, skipped) = await ReadTracksInDirectory(tracksInDirectory);
+        var skipEvents = skipped.Select(path => new IndexEvent(IndexerOperation.Skip, path, null)).ToList();
+        if (analyzedTracks.Count == 0)
+        {
+            return skipEvents;
+        }
+        AdoptUntaggedFiles(analyzedTracks);
         // One album name and one album artist (or, untagged, one artist): see AlbumIdentity
         bool folderIsAlbum = analyzedTracks
             .Select(x => new { x.Album, GroupKey = AlbumIdentity.GroupKey(x) })
@@ -110,11 +121,11 @@ public class IndexerService : IIndexerService
         if (folderIsAlbum)
         {
             _logger.LogDebug("Indexing {Path} as album", parent);
-            return await IndexAlbumBulk(analyzedTracks, library);
+            return [.. await IndexAlbumBulk(analyzedTracks, library), .. skipEvents];
         }
 
         _logger.LogDebug("Indexing {Path} as single files", parent);
-        return await IndexSingleFilesBulk(analyzedTracks, library);
+        return [.. await IndexSingleFilesBulk(analyzedTracks, library), .. skipEvents];
     }
 
     private async Task<List<IndexEvent>> IndexAlbumBulk(List<ATL.Track> tracks, MusicLibrary library)
@@ -242,6 +253,43 @@ public class IndexerService : IIndexerService
         var tags = trackAlbumTags.Select(n => n?.Trim() ?? "").ToList();
         var tagged = tags.Where(t => t.Length > 0).ToList();
         return tagged.Distinct().Count() == 1 && tagged.Count > tags.Count - tagged.Count;
+    }
+
+    /// <summary>
+    /// In a folder that is one release (see OneRelease), a file without an album tag (a bonus track, a ripped extra)
+    /// joins that release instead of becoming an album of its own named after the folder: it takes the release's album
+    /// name and album artist, and, without an artist tag, the album artist as its artist. Only the read tags change,
+    /// never the file.
+    /// </summary>
+    internal static void AdoptUntaggedFiles(List<ATL.Track> tracks)
+    {
+        if (!OneRelease(tracks.Select(t => t.Album)))
+            return;
+
+        var tagged = tracks.Where(t => !string.IsNullOrWhiteSpace(t.Album)).ToList();
+        var untagged = tracks.Where(t => string.IsNullOrWhiteSpace(t.Album)).ToList();
+        if (untagged.Count == 0)
+            return;
+
+        static string? MostCommon(IEnumerable<string?> values) => values
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .GroupBy(v => v!.Trim())
+            .OrderByDescending(g => g.Count())
+            .ThenBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => g.Key)
+            .FirstOrDefault();
+
+        var album = tagged[0].Album.Trim();
+        var albumArtist = MostCommon(tagged.Select(t => t.AlbumArtist));
+        var artist = albumArtist ?? MostCommon(tagged.Select(t => t.Artist));
+        foreach (var track in untagged)
+        {
+            track.Album = album;
+            if (albumArtist != null)
+                track.AlbumArtist = albumArtist;
+            if (string.IsNullOrWhiteSpace(track.Artist) && artist != null)
+                track.Artist = artist;
+        }
     }
 
     private bool ReceivedTracks(Guid albumId) => _albumMoves.Values.Any(targets => targets.ContainsKey(albumId));
@@ -411,9 +459,12 @@ public class IndexerService : IIndexerService
         // Update existing audio file through EF Core (scalar properties only)
         var audioFile = existingTrack.AudioFile!;
         var currentFileInfo = new FileInfo(atlTrack.Path);
+        // When ATL can't tell, a file of the same size (re-read for a regroup, which resets UpdatedAt) keeps the codec
+        // ffprobe found. One of another size may hold other audio: null, probed again on its next delivery or at startup.
+        var sameSize = audioFile.FileSizeInBytes == currentFileInfo.Length;
+        audioFile.Codec = AtlCodec.From(atlTrack) ?? (sameSize ? audioFile.Codec : null);
         audioFile.UpdatedAt = currentFileInfo.LastWriteTimeUtc;
         audioFile.FileSizeInBytes = currentFileInfo.Length;
-        audioFile.Codec = AtlCodec.From(atlTrack); // null when ATL can't tell: probed on next delivery
 
         // Update existing track scalar properties
         existingTrack.Title = TextSanitizer.SanitizeForUtf8(!string.IsNullOrEmpty(atlTrack.Title)
@@ -611,7 +662,8 @@ public class IndexerService : IIndexerService
     {
         // In the order they appear: the artist tag, then artists featured in the title, then remixers
         var artistList = new List<ArtistWithRole>();
-        foreach (var credit in ArtistCredits.Parse(artist, title))
+        _nameRules ??= await ArtistNameRules.Load(_context);
+        foreach (var credit in ArtistCredits.Parse(artist, title, _nameRules))
         {
             artistList.AddRange(await GetArtistWithRoleBulk([credit.Name], credit.Role));
         }
@@ -754,8 +806,7 @@ public class IndexerService : IIndexerService
         // An unreachable library (a drive not mounted) has lost nothing: delete no tracks for it.
         if (!Directory.Exists(library.LibraryPath))
         {
-            _logger.LogWarning("Library {Path} is unreachable; not removing any of its tracks", library.LibraryPath);
-            return [];
+            return [];   // DirectoryScanner has logged it
         }
         var onDisk = Directory.EnumerateFiles(library.LibraryPath, "*", SearchOption.AllDirectories)
             .ToHashSet(StringComparer.Ordinal);
@@ -915,10 +966,36 @@ public class IndexerService : IIndexerService
         return existingLibrary ?? library;
     }
 
-    private async Task<List<ATL.Track>> ReadTracksInDirectory(List<FileInfo> tracksInDirectory)
+    /// <summary>
+    /// Whether the file holds audio. ATL finds no duration or bitrate in an empty, random or non-audio file with an
+    /// audio extension, but also in some real files (long DJ mixes, some AIFFs and MP3s): those are asked of ffprobe,
+    /// and only a file it finds no audio stream with a sample rate in is skipped. Without ffprobe, every file is kept.
+    /// </summary>
+    private static async Task<bool> HasAudio(ATL.Track track)
+    {
+        if (track.DurationMs > 0 && track.Bitrate > 0)
+            return true;
+        if (!Coral.Encoders.CommonEncoderMethods.CheckEncoderExists("ffprobe"))
+            return true;
+
+        // ffprobe guesses a stream even in random bytes (probe score 1), but without a sample rate. A duration isn't
+        // required: a FLAC written as a stream (a recorder's) has none in its header
+        var probe = await Ffprobe.GetAudioMetadata(track.Path);
+        if (probe == null)
+            return false;
+        static bool Positive(string? value) =>
+            double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture,
+                out var number) && number > 0;
+        return probe.Streams.Any(stream => stream.CodecType == "audio" && Positive(stream.SampleRate));
+    }
+
+    private record DirectoryRead(List<ATL.Track> Tracks, List<string> Skipped);
+
+    private async Task<DirectoryRead> ReadTracksInDirectory(List<FileInfo> tracksInDirectory)
     {
         var maxRetries = 10;
         var analyzedTracks = new List<ATL.Track>();
+        var skipped = new List<string>();
 
         foreach (var file in tracksInDirectory)
         {
@@ -928,7 +1005,15 @@ public class IndexerService : IIndexerService
                 try
                 {
                     var track = new ATL.Track(file.FullName);
-                    analyzedTracks.Add(track);
+                    if (await HasAudio(track))
+                    {
+                        analyzedTracks.Add(track);
+                    }
+                    else
+                    {
+                        _logger.LogWarning("Skipped {File}: no audio could be read from it", file.FullName);
+                        skipped.Add(file.FullName);
+                    }
                     break;
                 }
                 catch (IOException ex)
@@ -940,6 +1025,7 @@ public class IndexerService : IIndexerService
                     if (retries >= maxRetries)
                     {
                         _logger.LogError("Failed to read track {File} after {Max} attempts", file.FullName, maxRetries);
+                        skipped.Add(file.FullName);
                     }
                     else
                     {
@@ -949,7 +1035,7 @@ public class IndexerService : IIndexerService
             }
         }
 
-        return analyzedTracks;
+        return new DirectoryRead(analyzedTracks, skipped);
     }
     
     public async IAsyncEnumerable<IndexEvent> IndexDirectoryGroups(
@@ -959,6 +1045,7 @@ public class IndexerService : IIndexerService
         CancellationToken cancellationToken)
     {
         library = await GetLibrary(library);
+        _nameRules = await ArtistNameRules.Load(_context, cancellationToken);
 
         var events = await DeleteMissingTracks(library);
         foreach (var deleteEvent in events)

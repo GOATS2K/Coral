@@ -299,6 +299,191 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task ScanLibrary_Mp3GetsItsCodec_AndARescanKeepsKnownCodecsOfUnchangedFiles()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var album = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "Codec Album"));
+        var source = Directory.GetFiles(TestDataRepository.MarsWhoDiscoveredMe.LibraryPath, "*.flac").Order().First();
+        async Task Make(string name, string seconds, params string[] args) => await CliWrap.Cli.Wrap("ffmpeg")
+            .WithArguments(["-hide_banner", "-loglevel", "error", "-i", source, "-map", "0:a:0", "-map_metadata", "-1",
+                "-t", seconds, "-metadata", "album=Codec Album", "-metadata", "artist=Codec Artist", .. args, "-y",
+                Path.Combine(album.FullName, name)])
+            .ExecuteAsync();
+        await Make("01 mp3.mp3", "3", "-c:a", "libmp3lame", "-b:a", "128k");
+        await Make("02 wav.wav", "3", "-c:a", "pcm_s24le");   // WAVE_FORMAT_EXTENSIBLE: ATL can't tell, ffprobe can
+
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            LastScan = DateTime.UtcNow,
+            AudioFiles = new List<AudioFile>()
+        };
+        var context = services.TestDatabase.Context;
+        context.MusicLibraries.Add(library);
+        await context.SaveChangesAsync();
+        await ScanLibrary(services, library);
+
+        AudioFile FileNamed(string end) => context.AudioFiles.AsNoTracking()
+            .Single(af => af.Library.Id == library.Id && af.FilePath.EndsWith(end));
+        Assert.Equal("mp3", FileNamed(".mp3").Codec);
+        Assert.Null(FileNamed(".wav").Codec);
+        // As if ffprobe had answered on the WAV's first delivery
+        var wavId = FileNamed(".wav").Id;
+        await context.AudioFiles.Where(af => af.Id == wavId).ExecuteUpdateAsync(s => s.SetProperty(af => af.Codec, "pcm"));
+
+        // A tag edit re-indexes the MP3; the WAV is re-read unchanged, as a regroup does
+        var mp3 = new ATL.Track(FileNamed(".mp3").FilePath) { Title = "Retagged" };
+        await mp3.SaveAsync();
+        await context.AudioFiles.Where(af => af.Id == wavId)
+            .ExecuteUpdateAsync(s => s.SetProperty(af => af.UpdatedAt, DateTime.MinValue));
+        context.ChangeTracker.Clear();
+        await ScanLibrary(services, library);
+
+        Assert.Equal("mp3", FileNamed(".mp3").Codec);
+        var mp3Id = FileNamed(".mp3").Id;
+        Assert.Equal("Retagged", context.Tracks.AsNoTracking().Single(t => t.AudioFileId == mp3Id).Title);
+        Assert.Equal("pcm", FileNamed(".wav").Codec);
+
+        // The WAV replaced by other audio (another size): its codec is probed again
+        await Make("02 wav.wav", "3", "-c:a", "pcm_s24le", "-ar", "22050");
+        File.SetLastWriteTimeUtc(FileNamed(".wav").FilePath, DateTime.UtcNow.AddMinutes(1));
+        context.ChangeTracker.Clear();
+        await ScanLibrary(services, library);
+
+        Assert.Null(FileNamed(".wav").Codec);
+    }
+
+    [Fact]
+    public async Task ScanLibrary_FilesWithoutAudio_AreSkipped_ATruncatedOneIsKept()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var album = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "Broken Files"));
+        var source = Directory.GetFiles(TestDataRepository.MarsWhoDiscoveredMe.LibraryPath, "*.flac").Order().First();
+        var good = Path.Combine(album.FullName, "04 truncated.mp3");
+        await CliWrap.Cli.Wrap("ffmpeg")
+            .WithArguments(["-hide_banner", "-loglevel", "error", "-i", source, "-map", "0:a:0",
+                "-c:a", "libmp3lame", "-b:a", "128k", "-y", good])
+            .ExecuteAsync();
+        var bytes = await File.ReadAllBytesAsync(good);
+        await File.WriteAllBytesAsync(good, bytes[..(bytes.Length * 2 / 3)]);
+        await File.WriteAllBytesAsync(Path.Combine(album.FullName, "01 zero bytes.mp3"), []);
+        var random = new byte[64 * 1024];
+        new Random(42).NextBytes(random);
+        await File.WriteAllBytesAsync(Path.Combine(album.FullName, "02 random bytes.flac"), random);
+        await File.WriteAllTextAsync(Path.Combine(album.FullName, "03 text.mp3"),
+            string.Concat(Enumerable.Repeat("This is not audio. ", 2000)));
+
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            LastScan = DateTime.UtcNow,
+            AudioFiles = new List<AudioFile>()
+        };
+        services.TestDatabase.Context.MusicLibraries.Add(library);
+        await services.TestDatabase.Context.SaveChangesAsync();
+        await ScanLibrary(services, library);
+
+        var indexed = await services.TestDatabase.Context.AudioFiles.AsNoTracking()
+            .Where(af => af.Library.Id == library.Id)
+            .Select(af => Path.GetFileName(af.FilePath))
+            .ToListAsync();
+        Assert.Equal(["04 truncated.mp3"], indexed);
+    }
+
+    [Fact]
+    public async Task ScanLibrary_UnreachableLibrary_IsSkipped_AndKeepsItsTracks()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        CopyDirectory(TestDataRepository.NeptuneDiscovery.LibraryPath,
+            Path.Combine(testFolder.FullName, Path.GetFileName(TestDataRepository.NeptuneDiscovery.LibraryPath)));
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            LastScan = DateTime.UtcNow,
+            AudioFiles = new List<AudioFile>()
+        };
+        services.TestDatabase.Context.MusicLibraries.Add(library);
+        await services.TestDatabase.Context.SaveChangesAsync();
+        await ScanLibrary(services, library);
+        var tracks = await services.TestDatabase.Context.AudioFiles.CountAsync(af => af.Library.Id == library.Id);
+        Assert.True(tracks > 0);
+
+        // The drive goes away: counting and scanning skip it without throwing, and nothing is removed
+        var unplugged = testFolder.FullName + "-unplugged";
+        Directory.Move(testFolder.FullName, unplugged);
+        try
+        {
+            Assert.Equal(0, await services.DirectoryScanner.CountFiles(library));
+            await ScanLibrary(services, library);
+            Assert.Equal(tracks, await services.TestDatabase.Context.AudioFiles.CountAsync(af => af.Library.Id == library.Id));
+        }
+        finally
+        {
+            Directory.Move(unplugged, testFolder.FullName);
+        }
+    }
+
+    [Fact]
+    public async Task ScanLibrary_UntaggedFileInAOneReleaseFolder_JoinsThatRelease()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var release = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "2021 - Mixed Formats"));
+        var mixes = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "Mixes"));
+        var source = Directory.GetFiles(TestDataRepository.MarsWhoDiscoveredMe.LibraryPath, "*.flac").Order().First();
+        async Task Make(DirectoryInfo folder, string name, params string[] tags) => await CliWrap.Cli.Wrap("ffmpeg")
+            .WithArguments(["-hide_banner", "-loglevel", "error", "-i", source, "-map", "0:a:0", "-map_metadata", "-1",
+                .. tags.SelectMany(t => new[] { "-metadata", t }), "-c:a", "flac", "-y", Path.Combine(folder.FullName, name)])
+            .ExecuteAsync();
+        for (var i = 1; i <= 3; i++)
+            await Make(release, $"0{i} - tagged.flac", "album=Mixed Formats", "album_artist=Mixed Artist",
+                "artist=Mixed Artist", $"title=Tagged {i}", $"track={i}");
+        await Make(release, "06 - Mixed wav.flac");
+        // Not one release: one tagged mix among untagged files keeps today's split
+        await Make(mixes, "01 tagged mix.flac", "album=Some Mix", "artist=DJ", "title=Some Mix");
+        await Make(mixes, "02 untagged a.flac");
+        await Make(mixes, "03 untagged b.flac");
+
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            LastScan = DateTime.UtcNow,
+            AudioFiles = new List<AudioFile>()
+        };
+        services.TestDatabase.Context.MusicLibraries.Add(library);
+        await services.TestDatabase.Context.SaveChangesAsync();
+        await ScanLibrary(services, library);
+
+        var tracks = await services.TestDatabase.Context.Tracks.AsNoTracking()
+            .Where(t => t.AudioFile.Library.Id == library.Id)
+            .Select(t => new
+            {
+                File = t.AudioFile.FilePath,
+                Album = t.Album.Name,
+                Artists = t.Artists.Select(a => a.Artist.Name).ToList(),
+            })
+            .ToListAsync();
+        var adopted = tracks.Single(t => t.File.EndsWith("06 - Mixed wav.flac"));
+        Assert.Equal("Mixed Formats", adopted.Album);
+        Assert.Equal(["Mixed Artist"], adopted.Artists);
+        Assert.Single(tracks.Where(t => t.File.Contains("2021 - Mixed Formats")).Select(t => t.Album).Distinct());
+        Assert.Equal(2, tracks.Where(t => t.File.Contains("Mixes")).Select(t => t.Album).Distinct().Count());
+    }
+
+    [Fact]
+    public void FolderImage_TakesWebp()
+    {
+        var folder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        File.WriteAllBytes(Path.Combine(folder.FullName, "folder.webp"), [0]);
+        File.WriteAllBytes(Path.Combine(folder.FullName, "notes.txt"), [0]);
+
+        Assert.Equal(Path.Combine(folder.FullName, "folder.webp"), AlbumArtworkSource.FolderImage(folder.FullName));
+    }
+
+    [Fact]
     public async Task AudioFormatBackfill_FillsCodecAndFormat_ForFilesIndexedWithoutThem()
     {
         var services = CreateServices();
@@ -1266,12 +1451,10 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         await ScanLibrary(services, library);
         TestDatabase.Context.ChangeTracker.Clear();
 
-        Assert.NotEqual(await AlbumIdOf(one), await AlbumIdOf(bonus));
-        foreach (var album in new[] { await AlbumIdOf(one), await AlbumIdOf(bonus) })
-        {
-            var colour = await ArtworkColourOf(album);
-            Assert.True(colour is { G: > 200, R: < 50, B: < 50 }, $"{album}: {colour}");
-        }
+        // The untagged bonus file joins the release (user decision, 2026-12-05), which keeps the folder's image
+        Assert.Equal(await AlbumIdOf(one), await AlbumIdOf(bonus));
+        var colour = await ArtworkColourOf(await AlbumIdOf(one));
+        Assert.True(colour is { G: > 200, R: < 50, B: < 50 }, $"the release: {colour}");
         var mix = await ArtworkColourOf(await AlbumIdOf(tagged));
         Assert.False(mix is { R: > 200, G: > 200, B: < 50 }, $"the Mixes folder's stray image: {mix}");
     }

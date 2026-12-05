@@ -341,7 +341,7 @@ final class CoralUITests: XCTestCase {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
         func launch(offline: Bool) {
             app.terminate()
-            app.launchArguments = offline ? ["-uitest-offline"] : []
+            app.launchArguments = (offline ? ["-uitest-offline"] : []) + (env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? [])
             app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
             app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
             app.launch()
@@ -388,6 +388,12 @@ final class CoralUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This artist isn’t downloaded'")).firstMatch.exists, "the page says the artist isn't downloaded")
         shot("offline-artist-appears-in")
         XCTAssertTrue(app.buttons["Play Juno Park"].firstMatch.isEnabled, "Play is off for a track-only artist")
+        // final50: See all works offline and opens the Discography on Appears in.
+        app.buttons["See all Appears in"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Discography"].waitForExistence(timeout: 5), "See all didn't open the Discography offline")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Summer Sampler'")).firstMatch.waitForExistence(timeout: 5), "the offline Discography doesn't list the compilation")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This artist isn’t downloaded'")).firstMatch.exists, "the Discography says the artist isn't downloaded")
+        shot("offline-artist-discography")
 
         search("Charli Brix", prefix: "Charli Brix").tap()
         XCTAssertTrue(app.staticTexts["Releases"].waitForExistence(timeout: 10), "the album artist has no Releases offline")

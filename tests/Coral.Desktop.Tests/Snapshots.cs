@@ -129,6 +129,14 @@ public class Snapshots
                 continue;
             }
 
+            // CORAL_SNAPSHOT_ONLY=w14: the artist page (card row gaps) and Discography, All then one type.
+            // CORAL_SNAPSHOT_ARTIST picks an artist with several kinds of release.
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w14")
+            {
+                await SnapDiscography(window, shell, album.Album!.Artists[0], t);
+                continue;
+            }
+
             shell.ToggleNowPlayingCommand.Execute(null);
             await Pump(TimeSpan.FromSeconds(1.5));
             Snap(window, $"{t}-03-now-playing");
@@ -226,6 +234,24 @@ public class Snapshots
         shell.OpenDiscography(artist.Id, artist.Name);
         await Settle(shell);
         Snap(window, $"{t}-18-discography");
+    }
+
+    /// <summary>W14: the artist page, then Discography with All and with its second type picked.</summary>
+    private async Task SnapDiscography(MainWindow window, ShellViewModel shell, SimpleArtistDto fallback, string t)
+    {
+        var id = Guid.TryParse(Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ARTIST"), out var g) ? g : fallback.Id;
+        shell.OpenArtist(id, fallback.Name);
+        await Settle(shell);
+        Snap(window, $"{t}-04-artist");
+        var name = Assert.IsType<ArtistPageViewModel>(shell.CurrentPage).Name;
+        shell.OpenDiscography(id, name);
+        await Settle(shell);
+        Snap(window, $"{t}-18-discography");
+        var page = Assert.IsType<DiscographyPageViewModel>(shell.CurrentPage);
+        if (page.Filters.Count < 3) return;
+        page.Filters[2].PickCommand.Execute(null);
+        await Pump(TimeSpan.FromSeconds(1.5));
+        Snap(window, $"{t}-18b-discography-{page.Filters[2].Title.ToLowerInvariant().Replace(' ', '-')}");
     }
 
     /// <summary>W4 menus, the toast and the artist chooser; W5 playlist dialogs (never confirmed).</summary>

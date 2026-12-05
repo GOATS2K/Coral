@@ -83,8 +83,9 @@ does Homebrew. `verify.py` loads the library and plays every sample silently, fr
 requests, plus an HLS fMP4 stream, and fails if anything doesn't decode. It also plays over HTTPS, which has to
 work with the test CA from `make-test-media.sh` and fail without it, so certificate checking is on. (On Windows,
 SChannel only trusts the system store, so the working case runs with checking off.) The `libmpv` GitHub workflow
-builds every RID it can on every change here, and runs `verify.py` against the Windows DLL. On Linux and macOS the
-build itself fails on unresolved symbols, the main thing that would stop a library from loading.
+builds every RID on every change here and runs `verify.py` against each library on its own platform (osx-x64 under
+Rosetta). The Linux and macOS builds also fail on unresolved symbols, the main thing that would stop a library from
+loading.
 
 ## Licensing
 

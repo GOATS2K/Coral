@@ -1,7 +1,7 @@
 name: libmpv
 
-# Builds Coral's audio-only libmpv (src/libmpv-build) for Windows, Linux and macOS, and plays the test media through the
-# Windows DLL on Windows.
+# Builds Coral's audio-only libmpv (src/libmpv-build) for Windows, Linux and macOS, then plays the test media through
+# each library on its own platform (verify.py: files, HTTP, HLS fMP4 and HTTPS).
 on:
   push:
     branches: [main]
@@ -85,3 +85,54 @@ jobs:
         with:
           name: libmpv-${{ matrix.rid }}
           path: src/libmpv-build/output/${{ matrix.rid }}
+
+  verify-linux:
+    needs: [windows, linux]  # the test media, and the library
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: linux-x64
+            runner: ubuntu-latest
+          - rid: linux-arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: libmpv-${{ matrix.rid }}
+          path: src/libmpv-build/output/${{ matrix.rid }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-media
+          path: src/libmpv-build/output/test-media
+      - name: Install ALSA and PulseAudio, the only libraries it needs
+        run: sudo apt-get install -y -q libasound2t64 libpulse0
+      - name: Play every format through libmpv.so.2
+        run: python3 src/libmpv-build/verify.py src/libmpv-build/output/${{ matrix.rid }}/libmpv.so.2
+
+  verify-macos:
+    needs: [windows, macos]  # the test media, and the library
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: osx-arm64
+            python: python3
+          # Under Rosetta: /usr/bin/python3 is universal, so arch -x86_64 runs it as x86_64.
+          - rid: osx-x64
+            python: arch -x86_64 /usr/bin/python3
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: libmpv-${{ matrix.rid }}
+          path: src/libmpv-build/output/${{ matrix.rid }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-media
+          path: src/libmpv-build/output/test-media
+      - name: Play every format through libmpv.2.dylib
+        run: ${{ matrix.python }} src/libmpv-build/verify.py src/libmpv-build/output/${{ matrix.rid }}/libmpv.2.dylib

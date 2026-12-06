@@ -161,7 +161,8 @@ public sealed partial class ShellViewModel : ObservableObject
         var api = new CoralApi(server, new Tokens(session.AccessToken, session.RefreshToken),
             onTokens: t => _sessions.Save(session with { AccessToken = t.Access, RefreshToken = t.Refresh }),
             onSignedOut: () => Avalonia.Threading.Dispatcher.UIThread.Post(SignOut),
-            cache: _cacheRoot is null ? null : Path.Combine(_cacheRoot, Hash(server.ToString())),
+            // Per server and user: what one user's library, favourites and history looked like is never shown to another.
+            cache: _cacheRoot is null ? null : Path.Combine(_cacheRoot, Hash($"{server}\n{session.Username}")),
             onServedFromCache: () => Avalonia.Threading.Dispatcher.UIThread.Post(GoOffline));
         Api = api;
         _ = PlayOn.Connect(new Coral.Desktop.Playback.SignalRPlaybackHub(server, api.HubToken), session.DeviceId);
@@ -203,10 +204,15 @@ public sealed partial class ShellViewModel : ObservableObject
         Modal = null;
         Toast = null;
         Offline = false;
-        Player.SetPaused(true);
+        // Nothing of this user's listening is left for the next one (Windows QA: the bar kept the last track and queue).
+        Player.Reset();
         Api = null;
         CurrentPage = null;
         Playlists.Clear();
+        IsAdmin = false;
+        Username = "";
+        _history.Clear();
+        _at = -1;
     }
 
     // MARK: Sidebar

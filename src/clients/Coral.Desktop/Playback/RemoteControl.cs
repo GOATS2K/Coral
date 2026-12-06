@@ -239,11 +239,22 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
                 _revision = -1;
                 Queue(snapshot.Queue);
                 State(snapshot.State);
+                var leftHere = _player.Remote is null && snapshot.State.ActiveDeviceId == ThisDevice;
+                // A previous run (quit or crashed) left its queue on the server: pick it up here, paused, rather than wipe it.
+                var adopted = leftHere && _player.Current is null && _player.Queue.Count == 0 && snapshot.State.CurrentItemId is not null;
+                if (adopted)
+                {
+                    // Not extrapolated: nothing has played since that run's last report.
+                    _anchor = snapshot.State.PositionMs / 1000.0;
+                    _anchorAt = Stopwatch.GetTimestamp();
+                    MirrorNow(playing: false);
+                    Log($"adopted the last run's queue ({_player.Queue.Count} items) at {_anchor:0.#} s, paused");
+                }
                 // Playing here already (before the hub came up): tell everyone.
-                _queueDirty = true;
+                _queueDirty = !adopted;
                 if (_player.Remote is null && _player.Playing) LocalChanged();
                 // The server still has this device playing from a previous run: say it isn't.
-                else if (_player.Remote is null && snapshot.State is { IsPlaying: true } st && st.ActiveDeviceId == ThisDevice) LocalChanged();
+                else if (leftHere && snapshot.State.IsPlaying) LocalChanged();
             });
         }
         catch (Exception e) when (e is not OperationCanceledException)

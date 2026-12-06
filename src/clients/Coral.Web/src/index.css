@@ -487,11 +487,11 @@ dialog.chooser::backdrop { background: var(--scrim); }
   .search-circle { display: flex; position: fixed; right: 16px; bottom: 18px; width: 62px; height: 62px; border-radius: 50%; align-items: center; justify-content: center; z-index: 6;
     background: var(--float-glass); backdrop-filter: blur(14px) saturate(1.8); -webkit-backdrop-filter: blur(14px) saturate(1.8); box-shadow: var(--float-edge); }
   .search-circle[aria-current='page'] { color: var(--brand-text); }
-  .mini { display: flex; position: fixed; left: 16px; right: 16px; bottom: 88px; height: 56px; border-radius: 999px; overflow: hidden; align-items: center; gap: 12px; padding: 0 8px; z-index: 6;
+  .mini { display: flex; position: fixed; left: 16px; right: 16px; bottom: 88px; height: 56px; border-radius: 999px; overflow: hidden; align-items: center; gap: 10px; padding: 0 10px 0 14px; z-index: 6;
     background: var(--float-glass); backdrop-filter: blur(14px) saturate(1.8); -webkit-backdrop-filter: blur(14px) saturate(1.8); box-shadow: var(--float-edge); }
   .mini .progress { position: absolute; left: 0; top: 0; height: 2px; background: var(--accent); }
   /* An img, or the empty tile when the track has no cover. */
-  .mini .mini-art { width: 40px; height: 40px; border-radius: 4px; object-fit: cover; flex: none; outline: .5px solid var(--edge); outline-offset: -.5px; }
+  .mini .mini-art { width: 34px; height: 34px; border-radius: 8px; object-fit: cover; flex: none; outline: .5px solid var(--edge); outline-offset: -.5px; }
   .mini .t { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; }
   .mini .t b { font-size: 15px; font-weight: 600; }
   .mini .t i { font-style: normal; font-size: 13px; color: var(--secondary); }

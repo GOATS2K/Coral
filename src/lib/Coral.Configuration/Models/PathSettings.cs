@@ -25,6 +25,11 @@ public class PathSettings
     [JsonIgnore]
     public string TranscodeDirectory => Path.Combine(Data, "Transcodes");
 
+    /// <summary>The keys that sign web sessions (the coral_auth cookie): kept with the data, so updating the server,
+    /// recreating its container or running it as a service account doesn't sign everyone out.</summary>
+    [JsonIgnore]
+    public string DataProtectionKeys => Path.Combine(Data, "DataProtection-Keys");
+
     [JsonIgnore]
     public string SqliteDbPath => Path.Combine(Data, "coral.db");
 

@@ -19,7 +19,10 @@ jobs:
     - name: Setup .NET
       uses: actions/setup-dotnet@v3
       with:
-        dotnet-version: 9.0.x
+        # 9 for the server and libraries, 11 for Coral.Desktop and its tests
+        dotnet-version: |
+          9.0.x
+          11.0.x
     - name: Setup Bun
       uses: oven-sh/setup-bun@v2
     - name: Install frontend dependencies

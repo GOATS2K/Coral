@@ -342,6 +342,9 @@ export function removeManyFromQueue(keys: string[]) {
 }
 
 function stop() {
+  // Cancels a load still waiting for its stream link: it would attach and play here after a Stop or release
+  // (and, failing, skip the real player's track 2 s later).
+  loadToken++
   audio.pause()
   detach()
   store.set(pausedAtom, true)

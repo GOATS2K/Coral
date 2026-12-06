@@ -23,8 +23,9 @@
     </DataTemplate>
   </UserControl.Resources>
   <StackPanel Classes="settings">
-    <TextBlock Classes="h1" Text="Manage artists" Margin="0,0,0,8" />
-    <TextBlock Text="{Binding Intro}" FontSize="15" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,0,0,24" />
+    <!-- Web design review of aae2c35: 16px title to intro, 40px intro to the first heading, as the board. -->
+    <TextBlock Classes="h1" Text="Manage artists" Margin="0,0,0,18" />
+    <TextBlock Text="{Binding Intro}" FontSize="15" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,0,0,44" />
 
     <TextBlock Classes="setHeader" Text="Different spellings for the same artist" AutomationProperties.HeadingLevel="2" />
     <Border Classes="setCard" Margin="0,0,0,48">

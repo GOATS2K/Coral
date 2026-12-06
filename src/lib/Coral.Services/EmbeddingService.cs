@@ -19,6 +19,9 @@ public interface IEmbeddingService
         Guid trackId, int limit = 100, double maxDistance = 0.2);
 }
 
+/// <summary>The embeddings database can't be used (<see cref="EmbeddingService.Unavailable"/>); the API answers 503.</summary>
+public class EmbeddingsUnavailableException() : Exception("Recommendations are unavailable.");
+
 public class EmbeddingService : IEmbeddingService
 {
     private readonly string _connectionString;
@@ -45,10 +48,15 @@ public class EmbeddingService : IEmbeddingService
         }
         catch (Exception ex)
         {
-            Unavailable = $"Recommendations are unavailable: the embeddings database can't be opened ({ex.Message}).";
+            // A fixed sentence: health is anonymous, so the path and error stay in the log
+            Unavailable = "Recommendations are unavailable: the embeddings database can't be opened. See the server log.";
             _logger.LogError(ex, "The embeddings database can't be opened; no tracks will be analysed");
         }
     }
+
+    /// <summary>Opens the embeddings database, or throws <see cref="EmbeddingsUnavailableException"/> without trying when it can't be used.</summary>
+    private DuckDBConnection Connection() =>
+        Unavailable == null ? new DuckDBConnection(_connectionString) : throw new EmbeddingsUnavailableException();
 
     // No extension is loaded: array_cosine_distance is built in. The vss extension only adds HNSW indexes, which
     // aren't made; loading it meant a download into ~/.duckdb, which a read-only container can't write.
@@ -108,7 +116,7 @@ public class EmbeddingService : IEmbeddingService
             throw new ArgumentException(
                 $"Expected 1280-dimensional embedding, got {embedding.Length}");
 
-        using var connection = new DuckDBConnection(_connectionString);
+        using var connection = Connection();
         await connection.OpenAsync();
 
         // DuckDB.NET doesn't support array parameters with INSERT OR REPLACE,
@@ -131,7 +139,7 @@ public class EmbeddingService : IEmbeddingService
 
     public async Task<bool> HasEmbeddingAsync(Guid trackId)
     {
-        using var connection = new DuckDBConnection(_connectionString);
+        using var connection = Connection();
         await connection.OpenAsync();
 
         using var command = connection.CreateCommand();
@@ -145,7 +153,7 @@ public class EmbeddingService : IEmbeddingService
 
     public async Task<HashSet<Guid>> GetAllTrackIdsWithEmbeddingsAsync()
     {
-        using var connection = new DuckDBConnection(_connectionString);
+        using var connection = Connection();
         await connection.OpenAsync();
 
         using var command = connection.CreateCommand();
@@ -167,7 +175,7 @@ public class EmbeddingService : IEmbeddingService
         var trackIdList = trackIds.ToList();
         if (!trackIdList.Any()) return;
 
-        using var connection = new DuckDBConnection(_connectionString);
+        using var connection = Connection();
         await connection.OpenAsync();
 
         using var command = connection.CreateCommand();
@@ -192,7 +200,7 @@ public class EmbeddingService : IEmbeddingService
 
     public async Task<bool> HasFailedEmbeddingAsync(Guid trackId)
     {
-        using var connection = new DuckDBConnection(_connectionString);
+        using var connection = Connection();
         await connection.OpenAsync();
 
         using var command = connection.CreateCommand();
@@ -205,7 +213,7 @@ public class EmbeddingService : IEmbeddingService
 
     public async Task RecordFailedEmbeddingAsync(Guid trackId, string errorMessage)
     {
-        using var connection = new DuckDBConnection(_connectionString);
+        using var connection = Connection();
         await connection.OpenAsync();
 
         using var command = connection.CreateCommand();
@@ -221,7 +229,7 @@ public class EmbeddingService : IEmbeddingService
 
     public async Task<HashSet<Guid>> GetAllFailedTrackIdsAsync()
     {
-        using var connection = new DuckDBConnection(_connectionString);
+        using var connection = Connection();
         await connection.OpenAsync();
 
         using var command = connection.CreateCommand();
@@ -240,7 +248,7 @@ public class EmbeddingService : IEmbeddingService
 
     public async Task ClearFailedEmbeddingsAsync(IEnumerable<Guid>? trackIds = null)
     {
-        using var connection = new DuckDBConnection(_connectionString);
+        using var connection = Connection();
         await connection.OpenAsync();
 
         using var command = connection.CreateCommand();
@@ -273,7 +281,7 @@ public class EmbeddingService : IEmbeddingService
     public async Task<List<(Guid TrackId, double Distance)>> GetSimilarTracksAsync(
         Guid trackId, int limit = 100, double maxDistance = 0.2)
     {
-        using var connection = new DuckDBConnection(_connectionString);
+        using var connection = Connection();
         await connection.OpenAsync();
 
         using var command = connection.CreateCommand();

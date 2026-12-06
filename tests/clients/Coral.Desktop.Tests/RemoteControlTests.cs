@@ -649,6 +649,30 @@ public class RemoteControlTests
         Run(remote.Disconnect());
     }
 
+    /// <summary>
+    /// Linux QA (main 4d805453): signing in while another device plays, with idle mpv saying pause=no, claimed playback
+    /// and the server wiped that device's queue. This computer reports nothing playing and no queue, and shows the phone.
+    /// </summary>
+    [AvaloniaFact]
+    public void SigningInWhileAnotherDevicePlaysClaimsNothing()
+    {
+        var player = new Player(new FakeEngine(), Make.Api) { Autoplay = false };
+        var remote = new RemoteControl(player);
+        var items = new[] { "One", "Two" }.Select(t => new QueueItem(Make.Track(t), null)).ToList();
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(Phone), State(5, Phone, items[1].Id, playing: true, positionMs: 30_000), Queue(items)) };
+        // mpv starts before the hub connects: idle, then pause=no.
+        player.Handle(new EngineEvent.Idle(true));
+        player.Handle(new EngineEvent.Pause(false));
+        Run(remote.Connect(hub, Me));
+        Dispatcher.UIThread.RunJobs();
+        Assert.DoesNotContain(hub.States, st => st.IsPlaying);
+        Assert.Empty(hub.Queues);
+        Assert.Empty(hub.Transfers);
+        Assert.True(remote.IsElsewhere);
+        Assert.Equal(["One", "Two"], player.Queue.Select(q => q.Track.Title));
+        Run(remote.Disconnect());
+    }
+
     /// <summary>After a restart the server still has this device playing (nothing is loaded): the player corrects it and Play works.</summary>
     [AvaloniaFact]
     public void APhantomPlayingStateFromTheLastRunIsCorrectedAndPlayStartsIt()

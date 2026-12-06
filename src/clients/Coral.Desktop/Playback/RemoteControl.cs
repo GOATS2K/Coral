@@ -19,7 +19,11 @@ public sealed record Banner(string Icon, string Title, string Detail, string? Pi
 /// </summary>
 public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
 {
-    private static readonly TimeSpan ConnectingFor = TimeSpan.FromSeconds(10);
+    /// <summary>
+    /// The client's own give-up, past the server's: it answers a device that doesn't respond with TransferFailed(Timeout)
+    /// 10–11 s after the request (a 10 s timeout, a 1 s tick), and Failed() needs Connecting still set (Linux QA).
+    /// </summary>
+    private static readonly TimeSpan ConnectingFor = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan Heartbeat = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan ProblemWindow = TimeSpan.FromSeconds(10);
 

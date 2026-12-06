@@ -78,24 +78,26 @@ public sealed partial class Player : ObservableObject
     /// W8 Play on: another device is playing. The controls send it commands instead of playing here, and
     /// <see cref="Mirror"/> shows its state. Null: this computer plays.
     /// </summary>
-    public Action<Coral.Desktop.Api.PlaybackCommandDto>? Remote
-    {
-        get => _remote;
-        set
-        {
-            var handedBack = _remote is not null && value is null;
-            _remote = value;
-            // Playback is this computer's again (TakeOver, Play here, the device went offline): its volume is the one
-            // shown, mirrored from the other device; mpv plays at it and it's saved (Linux QA).
-            if (handedBack) ApplyVolume(Volume);
-        }
-    }
-    private Action<Coral.Desktop.Api.PlaybackCommandDto>? _remote;
+    public Action<Coral.Desktop.Api.PlaybackCommandDto>? Remote { get; set; }
+
+    /// <summary>The volume mpv plays at; differs from <see cref="Volume"/> after mirroring another device.</summary>
+    private double _engineVolume = double.NaN;
 
     private void ApplyVolume(double value)
     {
+        _engineVolume = value;
         _engine.SetVolume(value);
         VolumeSet?.Invoke(value);
+    }
+
+    /// <summary>
+    /// Playback starts here (a load, or unpausing): if the volume shown came from another device (Play here, a transfer
+    /// to this computer), mpv plays at it and it's saved. Only then: a disconnect or a device going offline isn't playing
+    /// here yet (Linux QA).
+    /// </summary>
+    private void PlayingHere()
+    {
+        if (_engineVolume != Volume) ApplyVolume(Volume);
     }
 
     /// <summary>True while <see cref="Mirror"/> applies another device's state (no commands, no reports).</summary>
@@ -209,6 +211,7 @@ public sealed partial class Player : ObservableObject
     /// <summary>Drains engine events on the calling (UI) thread until the engine shuts down.</summary>
     public async Task Run()
     {
+        _engineVolume = Volume;
         _engine.SetVolume(Volume);
         await foreach (var e in _engine.Events.ReadAllAsync())
             Handle(e);
@@ -423,6 +426,7 @@ public sealed partial class Player : ObservableObject
             Load(i, Position);
             return;
         }
+        if (Paused) PlayingHere();
         _engine.SetPause(!Paused);
     }
 
@@ -436,6 +440,7 @@ public sealed partial class Player : ObservableObject
             Load(i, Position);
             return;
         }
+        if (!paused) PlayingHere();
         _engine.SetPause(paused);
     }
 
@@ -471,9 +476,9 @@ public sealed partial class Player : ObservableObject
 
     partial void OnVolumeChanged(double value)
     {
-        // Mirroring another device shows its volume; mirrored into playback here (Remote gone), it's this computer's.
-        if (Mirroring && Remote is not null) return;
-        if (!Mirroring && Send(new(Coral.Desktop.Api.PlaybackCommandKind.SetVolume, Volume: Math.Clamp(value / 100, 0, 1)))) return;
+        // Mirroring another device shows its volume; it reaches mpv once playback starts here (PlayingHere).
+        if (Mirroring) return;
+        if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.SetVolume, Volume: Math.Clamp(value / 100, 0, 1)))) return;
         ApplyVolume(value);
     }
 
@@ -522,6 +527,7 @@ public sealed partial class Player : ObservableObject
     /// <param name="play">False: load it paused at <paramref name="startAt"/>.</param>
     private void Load(int i, double startAt = 0, bool play = true)
     {
+        PlayingHere();
         var gen = ++_generation;
         Index = i;
         Position = startAt;
@@ -831,7 +837,7 @@ public sealed partial class Player : ObservableObject
             Mirroring = false;
         }
         _engine.SetLoopFile(Repeat == RepeatMode.One);
-        _engine.SetVolume(Volume);
+        PlayingHere(); // carrying on here: the other device's volume is this computer's now, saved
         Context = state.Context;
         if (state.Index is { } i && i >= 0 && i < _queue.Count) Load(i, state.Position, state.Playing);
         else

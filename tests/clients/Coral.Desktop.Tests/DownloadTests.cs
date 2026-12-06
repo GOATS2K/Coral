@@ -205,6 +205,51 @@ public class DownloadTests : IDisposable
         Assert.Null(_store.LocationProblem);
     }
 
+    /// <summary>Spec 8675823 (AvaDlLocUnwritable, AvaDlLocCustom): the line stays until the next Change…; Use default moves back.</summary>
+    [AvaloniaFact]
+    public void AnUnwritableChoiceSaysSoUntilTheNextChange()
+    {
+        var page = new DownloadsPageViewModel(_shell);
+        Assert.True(page.HasUseDefault); // the tests' folder isn't ~/Music/Coral
+        Assert.False(page.HasLocationError);
+        var blocker = Path.Combine(_root, "Shared");
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(blocker, "");
+
+        page.ChangeLocation(Path.Combine(blocker, "x", "Coral") + Path.DirectorySeparatorChar);
+        Assert.Equal("Coral can’t write to “Coral”. Choose another folder.", page.LocationError);
+        Assert.Equal(Path.Combine(_root, "music"), _store.Location);
+
+        page.ChangeLocation(Path.Combine(_root, "elsewhere"));
+        Assert.Null(page.LocationError);
+        Assert.Equal(Path.Combine(_root, "elsewhere"), _store.Location);
+    }
+
+    /// <summary>Spec 8675823 (AvaDlLocMissing): the notice, the error line and "Paused · …" clear by themselves.</summary>
+    [AvaloniaFact]
+    public async Task AMissingFolderShowsPausedAndClearsByItself()
+    {
+        DownloadStore.LocationRetry = TimeSpan.FromMilliseconds(100);
+        var music = Path.Combine(_root, "music");
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(music, "");
+        var page = new DownloadsPageViewModel(_shell);
+        var id = Guid.NewGuid();
+        var (a, b) = (Make.Track("A", id), Make.Track("B", id));
+        Plans(DownloadScope.Album, id, a, b);
+        _store.Download(Album(id, a, b));
+        await Until(() => page.IsPaused);
+        Assert.Equal("Can’t save to this folder. Connect the drive or choose another folder.", page.LocationError);
+        Assert.StartsWith("Downloads paused. Coral can’t save to ", page.PausedNotice);
+        Assert.Equal("Paused · 0 of 2 downloaded", page.Current!.Status);
+        Assert.Equal("", page.Current.TimeLeft);
+
+        File.Delete(music);
+        await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
+        Assert.False(page.IsPaused);
+        Assert.Null(page.LocationError);
+    }
+
     // MARK: Quality dialog
 
     private static SimpleTrackDto Flac(string title) =>

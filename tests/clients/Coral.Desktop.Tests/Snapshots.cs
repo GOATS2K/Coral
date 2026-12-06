@@ -130,6 +130,13 @@ public class Snapshots
                 await SnapSignOutAndIn(window, shell, t);
                 continue;
             }
+            // CORAL_SNAPSHOT_ONLY=w7-location: Downloads › Location states (spec 8675823), frames 100–102.
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w7-location")
+            {
+                await SnapDownloadLocation(window, shell, firstAlbum,
+                    home.Sections.SelectMany(c => c.Cards).Where(c => !c.IsPerson).Skip(1).First(), t);
+                continue;
+            }
             // CORAL_SNAPSHOT_ONLY=w12: only the player bar frames (95–96).
             if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w12")
             {
@@ -217,6 +224,56 @@ public class Snapshots
     /// Sign-out while a track plays (98, the sign-in screen), then signing in again (99): the bar shows nothing of the
     /// last session's listening (Windows QA, 189656f).
     /// </summary>
+    /// <summary>
+    /// Spec 8675823: a folder that isn't the default (Use default), an unavailable one (paused), and Change… to a folder
+    /// Coral can't write. Everything happens in the store's scratch folder.
+    /// </summary>
+    private async Task SnapDownloadLocation(MainWindow window, ShellViewModel shell, CardViewModel firstAlbum, CardViewModel otherAlbum, string t)
+    {
+        var store = shell.Downloads;
+        DownloadStore.LocationRetry = TimeSpan.FromMilliseconds(200);
+        shell.SavePrefs(shell.Prefs with { NewDownloads = DownloadQuality.Original });
+        async Task Download(CardViewModel card, bool wait)
+        {
+            card.OpenCommand.Execute(null);
+            await Settle(shell);
+            var album = (AlbumPageViewModel)shell.CurrentPage!;
+            if (store.State(DownloadScope.Album, album.Id) == DownloadState.None) shell.DownloadAlbum(album.Album!);
+            if (wait) await Pump(TimeSpan.FromSeconds(120), () => store.State(DownloadScope.Album, album.Id) == DownloadState.Downloaded);
+        }
+        await Download(firstAlbum, wait: true);
+        shell.GoDownloadsCommand.Execute(null);
+        await Settle(shell);
+        Snap(window, $"{t}-100-downloads-location-custom");
+
+        // The drive goes away: a file where the folder was, so it can't be made again.
+        var folder = store.Location;
+        var away = folder + ".away";
+        Directory.Move(folder, away);
+        File.WriteAllText(folder, "");
+        store.CheckLocation();
+        await Download(otherAlbum, wait: false);
+        shell.GoDownloadsCommand.Execute(null);
+        await Settle(shell);
+        await Pump(TimeSpan.FromSeconds(10), () => ((DownloadsPageViewModel)shell.CurrentPage!).Current is not null);
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-101-downloads-location-missing");
+
+        // Back, then Change… to a folder Coral can't write.
+        File.Delete(folder);
+        Directory.Move(away, folder);
+        await Pump(TimeSpan.FromSeconds(120), () => store.LocationProblem is null && store.Downloading.Count == 0);
+        var blocker = Path.Combine(Path.GetDirectoryName(folder)!, "read-only-" + t);
+        File.WriteAllText(blocker, "");
+        var page = (DownloadsPageViewModel)shell.CurrentPage!;
+        page.ChangeLocation(Path.Combine(blocker, "Shared"));
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-102-downloads-location-unwritable");
+        File.Delete(blocker);
+        store.RemoveAll();
+        await Pump(TimeSpan.FromSeconds(0.5));
+    }
+
     private async Task SnapSignOutAndIn(MainWindow window, ShellViewModel shell, string t)
     {
         shell.SignOut();

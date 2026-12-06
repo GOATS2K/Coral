@@ -100,16 +100,43 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
                 OnPropertyChanged(nameof(NewDownloads));
             }) { Checked = q == Shell.Prefs.NewDownloads }).ToList();
 
-    /// <summary>Change…: the files move to the folder the picker chose.</summary>
+    /// <summary>Use default: shown only when the folder isn't ~/Music/Coral (spec 8675823).</summary>
+    public bool HasUseDefault => !SamePath(Store.Location, DownloadStore.DefaultLocation);
+
+    private static bool SamePath(string a, string b) =>
+        string.Equals(Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar),
+            OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The folder Change… last picked that Coral couldn't write; shown until the next Change….</summary>
+    private string? _unwritable;
+
+    /// <summary>Downloading waits: the folder is unavailable (an unplugged drive, no permission).</summary>
+    public bool IsPaused => Store.LocationProblem is not null;
+
+    public string PausedNotice => $"Downloads paused. Coral can’t save to {Location}.";
+
+    /// <summary>The error line under Location, or null.</summary>
+    public string? LocationError =>
+        _unwritable is { } folder ? $"Coral can’t write to “{FolderName(folder)}”. Choose another folder."
+        : IsPaused ? "Can’t save to this folder. Connect the drive or choose another folder."
+        : null;
+
+    public bool HasLocationError => LocationError is not null;
+
+    private static string FolderName(string folder) =>
+        Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) is { Length: > 0 } name ? name : folder;
+
+    /// <summary>Change… (or Use default): the files move to the folder; one Coral can't write changes nothing.</summary>
     public void ChangeLocation(string folder)
     {
-        // A folder Coral can't write: nothing changes (how the page says so waits on Web design).
-        if (Store.MoveTo(folder) is not null) return;
-        Shell.SavePrefs(Shell.Prefs with { DownloadLocation = Store.Location });
-        OnPropertyChanged(nameof(Location));
+        _unwritable = Store.MoveTo(folder) is null ? null : folder;
+        if (_unwritable is null) Shell.SavePrefs(Shell.Prefs with { DownloadLocation = Store.Location });
         _shape = null;
         Rebuild();
     }
+
+    [RelayCommand]
+    private void UseDefault() => ChangeLocation(DownloadStore.DefaultLocation);
 
     [RelayCommand]
     private void RemoveAll() => Shell.Modal = new ConfirmDialog("Remove all downloads?",
@@ -135,7 +162,7 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
         var downloading = Store.Downloading;
         Current = downloading.Count > 0 ? Row(downloading[0], current: true) : null;
         // Progress ticks every 250ms: the lists rebuild only when what's in them changes (keeps hover).
-        var shape = string.Join(",", downloading.Select(i => i.Key)) + "|" + string.Join(",", Store.Done.Select(i => $"{i.Key}:{i.Entries.Count}"));
+        var shape = $"{IsPaused}|" + string.Join(",", downloading.Select(i => i.Key)) + "|" + string.Join(",", Store.Done.Select(i => $"{i.Key}:{i.Entries.Count}"));
         if (shape != _shape)
         {
             _shape = shape;
@@ -170,6 +197,12 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
         OnPropertyChanged(nameof(HasWaiting));
         OnPropertyChanged(nameof(HasOnDisk));
         OnPropertyChanged(nameof(HasAny));
+        OnPropertyChanged(nameof(Location));
+        OnPropertyChanged(nameof(HasUseDefault));
+        OnPropertyChanged(nameof(IsPaused));
+        OnPropertyChanged(nameof(PausedNotice));
+        OnPropertyChanged(nameof(LocationError));
+        OnPropertyChanged(nameof(HasLocationError));
     }
 
     private DownloadRow Row(DownloadItem item, bool current, bool first = false)
@@ -181,7 +214,10 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
         if (current)
             detail = item.Scope == DownloadScope.Album && item.Entries.Count > 0 ? item.Entries[0].Track.ArtistLine() : item.Kind;
         else if (!p.Complete)
-            detail = size > 0 ? $"Waiting · {DownloadFormat.Size(size)}" : "Waiting";
+        {
+            var state = IsPaused ? "Paused" : "Waiting";
+            detail = size > 0 ? $"{state} · {DownloadFormat.Size(size)}" : state;
+        }
         else
         {
             var count = item.Scope == DownloadScope.Artist
@@ -198,8 +234,9 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
             IsFirst = first,
             Size = DownloadFormat.Size(size),
             Fraction = p.Fraction,
-            Status = $"{p.Done} of {p.Total} downloaded" + (Store.Speed > 0 ? $" · {DownloadFormat.Size((long)Store.Speed)}/s" : ""),
-            TimeLeft = left is { } s ? s < 60 ? $"{Math.Max(1, (int)s)} s left" : $"{(int)Math.Ceiling(s / 60)} min left" : "",
+            Status = IsPaused ? $"Paused · {p.Done} of {p.Total} downloaded"
+                : $"{p.Done} of {p.Total} downloaded" + (Store.Speed > 0 ? $" · {DownloadFormat.Size((long)Store.Speed)}/s" : ""),
+            TimeLeft = IsPaused ? "" : left is { } s ? s < 60 ? $"{Math.Max(1, (int)s)} s left" : $"{(int)Math.Ceiling(s / 60)} min left" : "",
         };
     }
 }

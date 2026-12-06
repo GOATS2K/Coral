@@ -90,6 +90,14 @@
     <!-- Downloading: the current one (ring with a stop square, progress line, 4px bar), then the waiting ones (×). -->
     <StackPanel IsVisible="{Binding HasDownloading}">
       <TextBlock Classes="setHeader" Text="Downloading" />
+      <!-- Spec 8675823: the folder is unavailable; clears by itself when it's back. -->
+      <Border Classes="setCard" IsVisible="{Binding IsPaused}" Padding="16,12" Margin="0,0,0,12">
+        <DockPanel>
+          <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.AlertCircle}" Size="16" StrokeWidth="2" Foreground="{DynamicResource Error}"
+                  Margin="0,0,10,0" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding PausedNotice}" FontSize="13" LineHeight="18" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </DockPanel>
+      </Border>
       <Border Classes="setCard">
         <StackPanel>
           <Border Padding="16,12,8,16" DataContext="{Binding Current}" x:DataType="vm:DownloadRow">
@@ -179,14 +187,21 @@
           </DockPanel>
         </Button>
         <Border Height="1" Background="{DynamicResource Hairline}" Margin="16,0,0,0" />
-        <Border Height="56" Padding="16,0,12,0">
-          <DockPanel>
-            <Button DockPanel.Dock="Right" Classes="plain pill" Height="32" Padding="16,0" CornerRadius="16" FontSize="13" Margin="16,0,0,0"
-                    Content="Change…" Click="OnChangeLocation" VerticalAlignment="Center" />
-            <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding Location}" TextTrimming="PathSegmentEllipsis" MaxWidth="400" />
-            <TextBlock Text="Location" FontSize="15" VerticalAlignment="Center" />
-          </DockPanel>
-        </Border>
+        <StackPanel>
+          <Border Height="56" Padding="16,0,12,0">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Classes="plain pill" Height="32" Padding="16,0" CornerRadius="16" FontSize="13" Margin="8,0,0,0"
+                      Content="Change…" Click="OnChangeLocation" VerticalAlignment="Center" />
+              <Button DockPanel.Dock="Right" Classes="plain" Padding="8,0" Height="32" FontSize="13" FontWeight="SemiBold" Margin="8,0,0,0"
+                      Foreground="{DynamicResource Secondary}" Content="Use default" Command="{Binding UseDefaultCommand}"
+                      IsVisible="{Binding HasUseDefault}" VerticalAlignment="Center" />
+              <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding Location}" TextTrimming="PathSegmentEllipsis" MaxWidth="360" />
+              <TextBlock Text="Location" FontSize="15" VerticalAlignment="Center" />
+            </DockPanel>
+          </Border>
+          <TextBlock Text="{Binding LocationError}" IsVisible="{Binding HasLocationError}" FontSize="13" LineHeight="18"
+                     Foreground="{DynamicResource Error}" TextWrapping="Wrap" Margin="16,-6,16,12" />
+        </StackPanel>
       </StackPanel>
     </Border>
     <TextBlock Text="Ask shows the quality choice each time. Downloads keep playing when Coral can’t reach the server."

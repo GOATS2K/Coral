@@ -25,12 +25,27 @@ public static class ModelExtensions
         return ArtistLine((main.Count > 0 ? main : artists).Select(a => a.Name));
     }
 
+    /// <summary>README fbac92c/1b1a650: "Various Artists" isn't an artist; nothing offers or opens it.</summary>
+    public static bool IsVariousArtists(this SimpleArtistDto a) => string.Equals(a.Name.Trim(), "Various Artists", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsVariousArtists(this ArtistWithRoleDto a) => string.Equals(a.Name.Trim(), "Various Artists", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// README 1e0920a, as web tests it: a compilation is type Compilation or has more than 3 album artists. It reads
+    /// "Various Artists", its artist line isn't a link and its album menu has no Go to Artist.
+    /// </summary>
+    public static bool IsCompilation(AlbumType? type, int albumArtists) => type == AlbumType.Compilation || albumArtists > 3;
+
+    public static bool IsCompilation(this SimpleAlbumDto a) => IsCompilation(a.Type, a.Artists.Count);
+
+    public static bool IsCompilation(this AlbumDto a) => IsCompilation(a.Type, a.Artists.Count);
+
     /// <summary>Compilations read "Various Artists"; otherwise the album's artists.</summary>
     public static string ArtistLine(this SimpleAlbumDto a) =>
-        a.Type == AlbumType.Compilation ? "Various Artists" : ArtistLine(a.Artists.Select(x => x.Name));
+        a.IsCompilation() ? "Various Artists" : ArtistLine(a.Artists.Select(x => x.Name));
 
     public static string ArtistLine(this AlbumDto a) =>
-        a.Type == AlbumType.Compilation ? "Various Artists" : ArtistLine(a.Artists.Select(x => x.Name));
+        a.IsCompilation() ? "Various Artists" : ArtistLine(a.Artists.Select(x => x.Name));
 
     public static SimpleAlbumDto Simple(this AlbumDto a) => new()
     {
@@ -60,18 +75,23 @@ public static class ModelExtensions
         return a.ReleaseYear > 0 ? $"{type} · {a.ReleaseYear}" : type;
     }
 
-    /// <summary>"4:14", or "1:02:03" past an hour.</summary>
-    public static string Time(double seconds)
+    /// <summary>"4:14", or "1:02:03" past an hour; <paramref name="hours"/> gives "0:04:14" (a long track's clock).</summary>
+    public static string Time(double seconds, bool hours = false)
     {
         var t = TimeSpan.FromSeconds(Math.Max(0, Math.Floor(seconds)));
-        return t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes}:{t.Seconds:00}";
+        return t.TotalHours >= 1 || hours ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes}:{t.Seconds:00}";
     }
 
-    /// <summary>"39 min", "1 h 12 min".</summary>
+    /// <summary>
+    /// A total length (README "Total lengths", dd7f8e9): "24 sec" under a minute, "39 min" under an hour, else
+    /// "1 h 15 min" or "2 h"; minutes round down. Never "0 min" or "2 h 0 min".
+    /// </summary>
     public static string Length(int totalSeconds)
     {
-        var minutes = (int)Math.Round(totalSeconds / 60.0);
-        return minutes >= 60 ? $"{minutes / 60} h {minutes % 60} min" : $"{minutes} min";
+        if (totalSeconds < 60) return $"{Math.Max(totalSeconds, 0)} sec";
+        var minutes = totalSeconds / 60;
+        if (minutes < 60) return $"{minutes} min";
+        return minutes % 60 == 0 ? $"{minutes / 60} h" : $"{minutes / 60} h {minutes % 60} min";
     }
 
     public static string Count(int n, string one) => n == 1 ? $"1 {one}" : $"{n:N0} {one}s";

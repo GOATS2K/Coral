@@ -13,8 +13,7 @@ public sealed class LogFile : IDisposable
 {
     public const long DefaultMaxBytes = 5 * 1024 * 1024;
 
-    public static string DefaultDirectory => System.IO.Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Coral Desktop", "logs");
+    public static string DefaultDirectory => System.IO.Path.Combine(AppData.Root, "logs");
 
     private readonly Channel<string> _queue = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true });
     private readonly Task _writer;
@@ -100,6 +99,26 @@ public sealed class LogFile : IDisposable
         finally
         {
             writer?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// One timestamped line in coral-desktop.launches.log, for a launch that doesn't run (another Coral is): the running
+    /// one holds coral-desktop.log, and appending to it from a second process could be overwritten.
+    /// </summary>
+    public static void Launch(string line, string? directory = null)
+    {
+        try
+        {
+            var dir = directory ?? DefaultDirectory;
+            Directory.CreateDirectory(dir);
+            using var file = new FileStream(System.IO.Path.Combine(dir, "coral-desktop.launches.log"), FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+            using var writer = new StreamWriter(file, new UTF8Encoding(false));
+            writer.WriteLine($"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss.fff zzz} {line}");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Nowhere to write it.
         }
     }
 

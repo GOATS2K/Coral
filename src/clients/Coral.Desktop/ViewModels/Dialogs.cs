@@ -132,6 +132,32 @@ public sealed partial class AudioEngineDialog(AudioEngineFailure failure, Action
         };
     }
 
+    /// <summary>The last line (README 8168e05): on Linux libmpv comes from the distribution's packages.</summary>
+    public string Fix => FixFor(Failure, OperatingSystem.IsLinux());
+
+    internal static string FixFor(AudioEngineFailure f, bool linux) => (linux, f.Kind) switch
+    {
+        (false, _) or (_, AudioEngineProblem.StartFailed) => "Reinstall Coral to fix it.",
+        (_, AudioEngineProblem.LoadFailed) when f.Reason == LoadFailureReason.OlderVersion => "Update libmpv with your package manager, then reopen Coral.",
+        _ => "Install libmpv with your package manager, then reopen Coral.",
+    };
+
+    /// <summary>W9's banner line for the same failure.</summary>
+    internal static string BannerFor(AudioEngineFailure? f, bool linux)
+    {
+        var kind = f?.Kind ?? AudioEngineProblem.NotFound;
+        var what = kind switch
+        {
+            AudioEngineProblem.LoadFailed => "Coral can’t load libmpv.",
+            AudioEngineProblem.StartFailed => "Coral can’t start libmpv.",
+            _ => "Coral can’t find libmpv.",
+        };
+        if (!linux || kind == AudioEngineProblem.StartFailed) return $"{what} Reinstall Coral to fix it.";
+        return kind == AudioEngineProblem.LoadFailed && f?.Reason == LoadFailureReason.OlderVersion
+            ? $"{what} Update it with your package manager."
+            : $"{what} Install it with your package manager.";
+    }
+
     [RelayCommand] private void ShowLog() => showLog();
 }
 

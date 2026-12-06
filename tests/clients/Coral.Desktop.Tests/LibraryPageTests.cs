@@ -29,13 +29,20 @@ public class LibraryPageTests
     }
 
     [Fact]
-    public void AlbumCountsCountEachAlbumOncePerArtist()
+    public void ArtistCellsSayTheServersReleaseCount()
     {
-        var a = Artist("A");
-        var b = Artist("B");
-        var counts = ArtistsPageViewModel.AlbumCounts([Album("1", 2020, artists: [a, a, b]), Album("2", 2021, artists: [a])]);
-        Assert.Equal(2, counts[a.Id]);
-        Assert.Equal(1, counts[b.Id]);
+        Assert.Equal("1 release", new ArtistCellViewModel("A", 1, () => { }).Albums);
+        Assert.Equal("3 releases", new ArtistCellViewModel("A", 3, () => { }).Albums);
+        Assert.True(new ArtistCellViewModel("A", 3, () => { }).HasAlbums);
+        Assert.False(new ArtistCellViewModel("C", null, () => { }).HasAlbums); // a server older than 5e43ad8
+    }
+
+    [Fact]
+    public void MostReleasesSortsByCountThenName()
+    {
+        ArtistCellViewModel[] cells = [new("beta", 2, () => { }), new("Alpha", 2, () => { }), new("Zed", 9, () => { }), new("Moby", 1, () => { })];
+        Assert.Equal(["Zed", "Alpha", "beta", "Moby"], ArtistsPageViewModel.Sorted(cells, "Most releases").Select(c => c.Name));
+        Assert.Equal(["Alpha", "beta", "Moby", "Zed"], ArtistsPageViewModel.Sorted(cells, "Name").Select(c => c.Name));
     }
 
     [Fact]
@@ -85,7 +92,7 @@ public class LibraryPageTests
         var api = Make.Api();
         api.Artist(artist.Id, Arg.Any<CancellationToken>()).Returns(artist);
         var shell = new ShellViewModel(new Coral.Desktop.Playback.Player(new FakeEngine(), () => null) { Autoplay = false },
-            new Coral.Desktop.Services.SessionStore(Path.Combine(Path.GetTempPath(), "coral-disc-tests", Guid.NewGuid().ToString("N"))), null) { Api = api };
+            new Coral.Desktop.Services.SessionStore(Path.Combine(TestTemp.Root, "coral-disc-tests", Guid.NewGuid().ToString("N"))), null) { Api = api };
         var page = new DiscographyPageViewModel(shell, artist.Id, "X");
         await page.EnsureLoaded();
 

@@ -124,10 +124,29 @@ public class Snapshots
                 await SnapPlayOn(window, shell, player, firstAlbum, t);
                 continue;
             }
+            // CORAL_SNAPSHOT_ONLY=sign-out: sign out while playing and back in (98–99).
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "sign-out")
+            {
+                await SnapSignOutAndIn(window, shell, t);
+                continue;
+            }
+            // CORAL_SNAPSHOT_ONLY=w7-location: Downloads › Location states (spec 8675823), frames 100–102.
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w7-location")
+            {
+                await SnapDownloadLocation(window, shell, firstAlbum,
+                    home.Sections.SelectMany(c => c.Cards).Where(c => !c.IsPerson).Skip(1).First(), t);
+                continue;
+            }
+            // CORAL_SNAPSHOT_ONLY=w19: Manage artists and the merge wizard (47–59).
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w19")
+            {
+                await SnapArtistNames(window, shell, t);
+                continue;
+            }
             // CORAL_SNAPSHOT_ONLY=w12: only the player bar frames (95–96).
             if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w12")
             {
-                await SnapPlayerBar(window, shell, t);
+                await SnapPlayerBar(window, shell, firstAlbum, t);
                 continue;
             }
 
@@ -183,7 +202,7 @@ public class Snapshots
             await SnapStates(window, shell, firstAlbum, t);
             await SnapDownloads(window, shell, firstAlbum, home.Sections.SelectMany(c => c.Cards).Where(c => !c.IsPerson).Skip(1).First(), t);
             await SnapPlayOn(window, shell, player, firstAlbum, t);
-            await SnapPlayerBar(window, shell, t);
+            await SnapPlayerBar(window, shell, firstAlbum, t);
 
             window.OpenMiniPlayer();
             await Pump(TimeSpan.FromSeconds(1.5));
@@ -193,14 +212,94 @@ public class Snapshots
             await Pump(TimeSpan.FromSeconds(0.3));
         }
 
-        player.Next();
-        await Pump(TimeSpan.FromSeconds(6), () => player.Position > 1);
-        _report.Add($"next: {player.Current!.Track.Title} at {player.Position:0.0}s, error={player.Error ?? "none"}");
+        // Nothing queued after the sign-out frames: Next has nowhere to go.
+        if (player.Current is not null)
+        {
+            player.Next();
+            await Pump(TimeSpan.FromSeconds(6), () => player.Position > 1);
+            _report.Add($"next: {player.Current!.Track.Title} at {player.Position:0.0}s, error={player.Error ?? "none"}");
+        }
         player.SetPaused(true);
         await Pump(TimeSpan.FromSeconds(0.5));
         File.WriteAllLines(Path.Combine(Out, "contrast.txt"), _report);
         await shell.PlayOn.Disconnect();
         window.Close();
+    }
+
+    /// <summary>
+    /// Sign-out while a track plays (98, the sign-in screen), then signing in again (99): the bar shows nothing of the
+    /// last session's listening (Windows QA, 189656f).
+    /// </summary>
+    /// <summary>
+    /// Spec 8675823: a folder that isn't the default (Use default), an unavailable one (paused), and Change… to a folder
+    /// Coral can't write. Everything happens in the store's scratch folder.
+    /// </summary>
+    private async Task SnapDownloadLocation(MainWindow window, ShellViewModel shell, CardViewModel firstAlbum, CardViewModel otherAlbum, string t)
+    {
+        var store = shell.Downloads;
+        DownloadStore.LocationRetry = TimeSpan.FromMilliseconds(200);
+        shell.SavePrefs(shell.Prefs with { NewDownloads = DownloadQuality.Original });
+        async Task Download(CardViewModel card, bool wait)
+        {
+            card.OpenCommand.Execute(null);
+            await Settle(shell);
+            var album = (AlbumPageViewModel)shell.CurrentPage!;
+            if (store.State(DownloadScope.Album, album.Id) == DownloadState.None) shell.DownloadAlbum(album.Album!);
+            if (wait) await Pump(TimeSpan.FromSeconds(120), () => store.State(DownloadScope.Album, album.Id) == DownloadState.Downloaded);
+        }
+        await Download(firstAlbum, wait: true);
+        shell.GoDownloadsCommand.Execute(null);
+        await Settle(shell);
+        Snap(window, $"{t}-100-downloads-location-custom");
+
+        // The drive goes away: a file where the folder was, so it can't be made again.
+        var folder = store.Location;
+        var away = folder + ".away";
+        Directory.Move(folder, away);
+        File.WriteAllText(folder, "");
+        store.CheckLocation();
+        await Download(otherAlbum, wait: false);
+        shell.GoDownloadsCommand.Execute(null);
+        await Settle(shell);
+        await Pump(TimeSpan.FromSeconds(10), () => ((DownloadsPageViewModel)shell.CurrentPage!).Current is not null);
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-101-downloads-location-missing");
+        // Nothing queued: the notice still shows (Linux QA).
+        foreach (var item in store.Downloading.ToList()) store.Stop(item.Key);
+        store.CheckLocation();
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-101b-downloads-location-missing-idle");
+
+        // Back, then Change… to a folder Coral can't write.
+        File.Delete(folder);
+        Directory.Move(away, folder);
+        await Pump(TimeSpan.FromSeconds(120), () => store.LocationProblem is null && store.Downloading.Count == 0);
+        var blocker = Path.Combine(Path.GetDirectoryName(folder)!, "read-only-" + t);
+        File.WriteAllText(blocker, "");
+        var page = (DownloadsPageViewModel)shell.CurrentPage!;
+        page.ChangeLocation(Path.Combine(blocker, "Shared"));
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-102-downloads-location-unwritable");
+        File.Delete(blocker);
+        store.MoveTo(store.Location); // the next Change clears the line (it outlives the page)
+        store.RemoveAll();
+        await Pump(TimeSpan.FromSeconds(0.5));
+    }
+
+    private async Task SnapSignOutAndIn(MainWindow window, ShellViewModel shell, string t)
+    {
+        shell.SignOut();
+        await Pump(TimeSpan.FromSeconds(1));
+        Snap(window, $"{t}-98-signed-out");
+        shell.SignIn.Server = Server!;
+        shell.SignIn.Username = Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_USER") ?? "";
+        shell.SignIn.Password = Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_PASSWORD") ?? "";
+        await shell.SignIn.SubmitCommand.ExecuteAsync(null);
+        Assert.True(shell.IsSignedIn, shell.SignIn.Message);
+        if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_NO_HUB") is { Length: > 0 }) await shell.PlayOn.Disconnect();
+        await Settle(shell);
+        await Pump(TimeSpan.FromSeconds(1.5));
+        Snap(window, $"{t}-99-signed-in-again");
     }
 
     /// <summary>The W3 library pages: Playlist, Favourites (three tabs), Recently played, Tracks, Artists, Albums (grid, list, sort menu), Discography.</summary>
@@ -427,6 +526,125 @@ public class Snapshots
         shell.Navigate(new SoundAnalysisPageViewModel(shell));
         await Settle(shell);
         Snap(window, $"{t}-46-sound-analysis");
+        await SnapArtistNames(window, shell, t);
+    }
+
+    /// <summary>
+    /// Manage artists, with the board's suggestions put in place: the Settings row (47), the page (48; 48b with Show all
+    /// and kept apart open; 48c with nothing to suggest), Merge (49), Make one artist (56), an artist's Merge with… (57),
+    /// the merge wizard over the server's artists (58–58c; step 3 needs a server with the preview) and the toast (59).
+    /// </summary>
+    private async Task SnapArtistNames(MainWindow window, ShellViewModel shell, string t)
+    {
+        static NamedArtist A(string name, int releases) => new(Guid.NewGuid(), name, releases);
+        static SpellingSuggestion Spelling(IReadOnlyList<NamedArtist> artists) => new("spelling:" + Guid.NewGuid(), artists, artists.Sum(a => a.ReleaseCount));
+        var date = new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
+        var lside = new[] { A("L-Side", 3), A("L-Side", 1), A("L-side", 1) };
+        var duo = new TogetherSuggestion("together:" + Guid.NewGuid(), "Pola & Bryson", 84, [A("Pola", 6), A("Bryson", 4)], A("Pola and Bryson", 1));
+        var names = new ArtistNames(
+            [
+                Spelling(lside),
+                Spelling([A("KAYTRANADA", 8), A("Kaytranada", 1)]),
+                Spelling([A("Children of Zeus", 4), A("Children Of Zeus", 1)]),
+                Spelling([A("Jay-Z", 4), A("JAY-Z", 1)]),
+                Spelling([A("Ed:It", 1), A("Ed:it", 1), A("Ed: It", 1)]),
+                Spelling([A("EPROM", 2), A("Eprom", 1)]),
+            ],
+            [
+                duo,
+                new TogetherSuggestion("together:" + Guid.NewGuid(), "Madlib & Freddie Gibbs", 32, [A("Madlib", 9), A("Freddie Gibbs", 3)], null),
+                new TogetherSuggestion("together:" + Guid.NewGuid(), "Bop & Subwave", 30, [A("Bop", 5), A("Subwave", 2)], null),
+                new TogetherSuggestion("together:" + Guid.NewGuid(), "Dogger & Mindstate", 20, [A("Dogger", 2), A("Mindstate", 1)], null),
+            ],
+            [
+                new ArtistNameRule(Guid.NewGuid(), ArtistNameRuleKind.NeverSplit, "Chase & Status", ["Chase", "Status"], date),
+                new ArtistNameRule(Guid.NewGuid(), ArtistNameRuleKind.Merge, "DJ Marky", ["Dj Marky"], date.AddMinutes(-1)),
+                new ArtistNameRule(Guid.NewGuid(), ArtistNameRuleKind.Merge, "SCAR", ["Scar"], date.AddDays(-1)),
+                .. Enumerable.Range(0, 4).Select(i => new ArtistNameRule(Guid.NewGuid(), ArtistNameRuleKind.Merge, $"Older {i}", ["older"], date.AddDays(-2 - i))),
+                new ArtistNameRule(Guid.NewGuid(), ArtistNameRuleKind.KeptApart, "Kano", ["KANO"], date.AddDays(-1)),
+            ]);
+
+        shell.GoSettingsCommand.Execute(null);
+        await Settle(shell);
+        var settings = (SettingsPageViewModel)shell.CurrentPage!;
+        settings.ArtistNames = names.Suggestions.ToString();
+        settings.HasArtistNames = true;
+        await Pump(TimeSpan.FromSeconds(0.3));
+        Snap(window, $"{t}-47-settings-manage-artists");
+
+        var page = new ArtistNamesPageViewModel(shell);
+        shell.Navigate(page);
+        await Settle(shell);
+        page.Show(names with { Spellings = names.Spellings.Take(5).ToList(), Together = names.Together.Take(3).ToList() });
+        page.Error = null; // a server without the merge API: its 404 is not what the board shows
+        await Pump(TimeSpan.FromSeconds(0.4));
+        Snap(window, $"{t}-48-manage-artists");
+        page.ToggleKeptApartCommand.Execute(null);
+        page.ToggleMergedCommand.Execute(null);
+        await Pump(TimeSpan.FromSeconds(0.4));
+        ScrollToEnd(window);
+        Snap(window, $"{t}-48b-manage-artists-expanded");
+        page.Show(new ArtistNames([], [], []));
+        page.ToggleKeptApartCommand.Execute(null);
+        await Pump(TimeSpan.FromSeconds(0.4));
+        Snap(window, $"{t}-48c-manage-artists-empty");
+        page.Show(names);
+
+        shell.OpenMergeDialog(lside);
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-49-merge-dialog");
+        shell.Modal = null;
+        page.MakeOne(duo);
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-56-make-one-artist");
+        shell.Modal = null;
+
+        var wasAdmin = shell.IsAdmin;
+        shell.IsAdmin = true;
+        shell.GoArtistsCommand.Execute(null);
+        await Settle(shell);
+        var cell = window.GetVisualDescendants().OfType<Button>().First(b => b.DataContext is ArtistCellViewModel && b.IsEffectivelyVisible);
+        MenuHost.Show(cell, shell.MenuFor(cell.DataContext)!, atPointer: false);
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-57-artist-menu-merge");
+        CloseMenus(window);
+
+        // The wizard over the server's artists: Merge with… on the first, a second ticked, then the server's preview.
+        var target = (ArtistCellViewModel)cell.DataContext!;
+        await shell.MergeWith(new ArtistTarget(target.Id!.Value, target.Name));
+        if (shell.Modal is MergeWizardDialog wizard)
+        {
+            await wizard.Searched();
+            if (wizard.Matches.FirstOrDefault(m => !m.Selected) is null)
+            {
+                wizard.Query = target.Name.Length > 2 ? target.Name[..2] : target.Name;
+                await wizard.Searched();
+            }
+            if (wizard.Matches.FirstOrDefault(m => !m.Selected) is { } second) wizard.TickCommand.Execute(second);
+            await Pump(TimeSpan.FromSeconds(0.5));
+            Snap(window, $"{t}-58-merge-wizard-1");
+            if (wizard.NextCommand.CanExecute(null))
+            {
+                await wizard.NextCommand.ExecuteAsync(null);
+                await Pump(TimeSpan.FromSeconds(0.4));
+                Snap(window, $"{t}-58b-merge-wizard-2");
+                await wizard.NextCommand.ExecuteAsync(null);
+                await Pump(TimeSpan.FromSeconds(0.6));
+                Snap(window, $"{t}-58c-merge-wizard-3");
+                _report.Add($"merge preview: {wizard.Lead} {wizard.Error}");
+            }
+        }
+        shell.Modal = null;
+        shell.IsAdmin = wasAdmin;
+
+        shell.Navigate(page);
+        await Settle(shell);
+        page.Show(names with { Spellings = names.Spellings.Skip(1).ToList() });
+        page.Error = null;
+        shell.ShowToast(new ToastViewModel(null, "Merged into L-Side", () => Task.CompletedTask));
+        await Pump(TimeSpan.FromSeconds(0.6));
+        Snap(window, $"{t}-59-merged-toast");
+        shell.Toast = null;
     }
 
     /// <summary>W6 states, forced on real pages (the server itself stays healthy).</summary>
@@ -613,6 +831,8 @@ public class Snapshots
         hub.Events!.StateChanged(FakeHubData.State(2, phone, player.Current?.Id, true, position, context: context));
         await Pump(TimeSpan.FromSeconds(1.5));
         Assert.True(shell.PlayOn.IsElsewhere);
+        // W8 ruling (2026-12-06): the artist line stays; the device shows only in the Play on pill.
+        Assert.True(window.GetVisualDescendants().OfType<ItemsControl>().First(c => c.Name == "ArtistLinks").IsEffectivelyVisible);
         Snap(window, $"{t}-81-playing-on-iphone");
         button.Flyout!.ShowAt(button);
         await Pump(TimeSpan.FromSeconds(0.6));
@@ -717,16 +937,18 @@ public class Snapshots
 
     /// <summary>
     /// W12: the player bar's ··· menu, opened above the bar (95), and Find similar tracks opening Now playing at More
-    /// like this (96). Plays from CORAL_SNAPSHOT_ALBUM when set (the board's album), else from the open album.
+    /// like this (96). Plays from CORAL_SNAPSHOT_ALBUM when set (the board's album), else from the first album on Home.
     /// </summary>
-    private async Task SnapPlayerBar(MainWindow window, ShellViewModel shell, string t)
+    private async Task SnapPlayerBar(MainWindow window, ShellViewModel shell, CardViewModel firstAlbum, string t)
     {
         if (Guid.TryParse(Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ALBUM"), out var id))
-        {
             shell.OpenAlbum(id);
-            await Settle(shell);
-        }
-        var album = Assert.IsType<AlbumPageViewModel>(shell.CurrentPage);
+        else
+            firstAlbum.OpenCommand.Execute(null);
+        await Settle(shell);
+        if (shell.CurrentPage is not AlbumPageViewModel album)
+            throw new InvalidOperationException(
+                $"The player bar frames play from an album: CORAL_SNAPSHOT_ALBUM ({id}) or Home's first card must open one on this server, not {shell.CurrentPage?.GetType().Name}.");
         (album.Tracks.FirstOrDefault(r => r.Track.Artists.Count > 1) ?? album.Tracks[0]).PlayCommand.Execute(null);
         await Pump(TimeSpan.FromSeconds(2));
         Assert.Equal($"Playing from {album.Title}", shell.NowPlaying.PlayingFromTip);
@@ -770,6 +992,13 @@ public class Snapshots
     private static MiniPlayerWindow? MiniOf(MainWindow w) =>
         typeof(MainWindow).GetField("_mini", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(w) as MiniPlayerWindow;
 
+    /// <summary>The page's scroller (the tallest one) to its end.</summary>
+    private static void ScrollToEnd(MainWindow w)
+    {
+        if (w.GetVisualDescendants().OfType<ScrollViewer>().Where(v => v.IsEffectivelyVisible).MaxBy(v => v.Extent.Height) is { } v)
+            v.Offset = new Vector(0, Math.Max(0, v.Extent.Height - v.Viewport.Height));
+    }
+
     private static string Name(ThemeVariant t) => t == ThemeVariant.Light ? "light" : "dark";
 
     private sealed record TestShell(ShellViewModel Shell, Player Player, Lighting Lighting);
@@ -785,7 +1014,7 @@ public class Snapshots
 
     private static MainWindow Window(ShellViewModel shell)
     {
-        var w = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+        var w = new MainWindow { DataContext = shell, Width = int.TryParse(Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_WIDTH"), out var sw) ? sw : 1440, Height = 900 };
         w.Show();
         return w;
     }

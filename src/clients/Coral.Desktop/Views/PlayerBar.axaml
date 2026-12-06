@@ -7,9 +7,24 @@
              xmlns:v="using:Coral.Desktop.Views"
              x:Class="Coral.Desktop.Views.PlayerBar"
              x:DataType="vm:ShellViewModel">
-  <!-- 88px, glass with a top hairline. Left 300 / centre 520 / right 300. -->
+  <UserControl.Styles>
+    <!-- At the window's bottom edge: tooltips open above the buttons, clear of the cursor (Linux QA). -->
+    <Style Selector="Button">
+      <Setter Property="ToolTip.Placement" Value="Top" />
+      <Setter Property="ToolTip.VerticalOffset" Value="-8" />
+    </Style>
+  </UserControl.Styles>
+  <!-- 88px, glass with a top hairline. Left 300 / centre 520 / right 300; below 1184 wide the centre gives way (Linux QA:
+       at 1024 the volume and mini player were cut off), staying centred. -->
   <Border Name="Bar" Background="{DynamicResource Glass}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0" Padding="16,0">
-    <Grid ColumnDefinitions="300,*,520,*,300" DataContext="{Binding NowPlaying}" x:DataType="vm:NowPlayingViewModel">
+    <Grid DataContext="{Binding NowPlaying}" x:DataType="vm:NowPlayingViewModel">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="300" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="1000*" MaxWidth="520" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="300" />
+      </Grid.ColumnDefinitions>
       <!-- W12 track: artwork → album, title → where playback started, each artist → that artist, then ···. 56px art r6,
            12 to the text (title 15/600, artist line 13 secondary), 12 to the ···. -->
       <Grid Grid.Column="0" ColumnDefinitions="Auto,*" IsVisible="{Binding HasTrack}" VerticalAlignment="Center" Classes="menuSource" Background="Transparent">
@@ -33,8 +48,7 @@
               <TextBlock Classes="t15 b" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
             </Button>
             <Panel IsVisible="{Binding !HasError}">
-              <ItemsControl Name="ArtistLinks" ItemsSource="{Binding ArtistLinks}"
-                            IsVisible="{Binding !$parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn.IsElsewhere}">
+              <ItemsControl Name="ArtistLinks" ItemsSource="{Binding ArtistLinks}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate><c:TrimRow /></ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
@@ -49,13 +63,6 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <!-- W8: while another device plays, its glyph and name in accent, 13/600. -->
-              <StackPanel Orientation="Horizontal" Spacing="8" DataContext="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn}"
-                          x:DataType="pb:RemoteControl" IsVisible="{Binding IsElsewhere}">
-                <c:Icon Data="{Binding PlayingGlyph}" Size="14" StrokeWidth="2" Foreground="{DynamicResource Now.AccentText}" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding PlayingOn.Name, FallbackValue=''}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Now.AccentText}"
-                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-              </StackPanel>
             </Panel>
             <TextBlock Classes="t13" Text="{Binding Error}" Foreground="{DynamicResource Error}" IsVisible="{Binding HasError}" TextTrimming="CharacterEllipsis" />
           </StackPanel>
@@ -89,10 +96,11 @@
             </Panel>
           </Button>
         </StackPanel>
-        <Grid ColumnDefinitions="36,*,36" ColumnSpacing="12">
-          <TextBlock Grid.Column="0" Classes="num dim" FontSize="12" Text="{Binding Elapsed}" TextAlignment="Right" />
+        <!-- Wider for an hour or more ("1:02:03", "-0:58:01"), so long mixes aren't cut off (the user). -->
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+          <TextBlock Grid.Column="0" Classes="num dim" FontSize="12" Text="{Binding Elapsed}" TextAlignment="Right" Width="{Binding TimeWidth}" />
           <c:Bar Grid.Column="1" Height="12" Value="{Binding Progress}" Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Now.AccentFill}" />
-          <TextBlock Grid.Column="2" Classes="num dim" FontSize="12" Text="{Binding Remaining}" />
+          <TextBlock Grid.Column="2" Classes="num dim" FontSize="12" Text="{Binding Remaining}" Width="{Binding TimeWidth}" />
         </Grid>
       </StackPanel>
 

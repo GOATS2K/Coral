@@ -24,13 +24,18 @@ public sealed partial class ListRowViewModel(string title, string subtitle, Uri?
     private void Open() => open();
 }
 
-/// <summary>An Artists-page cell: 48px person tile, name 17/400, "N albums" (hidden at none).</summary>
-public sealed partial class ArtistCellViewModel(string name, int albums, Action open)
+/// <summary>
+/// An Artists-page cell: 48px person tile, name 17/400, "N releases" (README b7c40c4). The count is the server's
+/// releaseCount: every album the artist is credited on, in any role, of any type, so a listed artist has at least 1.
+/// </summary>
+public sealed partial class ArtistCellViewModel(string name, int? releases, Action open)
 {
     public string Name { get; } = name;
-    public int AlbumCount { get; } = albums;
-    public string Albums => ModelExtensions.Count(albums, "album");
-    public bool HasAlbums => albums > 0;
+    /// <summary>"Most releases" sorts by it; null from a server older than 5e43ad8.</summary>
+    public int ReleaseCount { get; } = releases ?? 0;
+    public string Albums => ModelExtensions.Count(ReleaseCount, "release");
+    /// <summary>Only a server without the count leaves the name alone.</summary>
+    public bool HasAlbums => releases is not null;
     public Guid? Id { get; init; }
     /// <summary>W7 offline: greyed when none of the artist's music is on this computer.</summary>
     public MenuTarget? Target => Id is { } id ? new ArtistTarget(id, Name) : null;
@@ -91,7 +96,8 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
     {
         var p = await Api.Playlist(Id);
         Title = p.Name;
-        _details = $"Playlist · {ModelExtensions.Count(p.TrackCount, "track")} · {ModelExtensions.Length(p.DurationInSeconds)}";
+        // An empty playlist shows no length.
+        _details = $"Playlist · {ModelExtensions.Count(p.TrackCount, "track")}" + (p.TrackCount > 0 ? $" · {ModelExtensions.Length(p.DurationInSeconds)}" : "");
         if (Shell.HasDownloads && Download is null)
         {
             Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Playlist, Id, () => _ = DownloadThis(), () => _tracks)
@@ -214,8 +220,7 @@ public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : Page
         var tracks = Api.FavoriteTracks();
         var albums = Api.FavoriteAlbums();
         var artists = Api.FavoriteArtists();
-        var all = Api.AllAlbums();
-        await Task.WhenAll(tracks, albums, artists, all);
+        await Task.WhenAll(tracks, albums, artists);
         _tracks = tracks.Result.Tracks.OrderBy(t => t.Position).Select(t => t.Track).ToList();
         for (var i = 0; i < _tracks.Count; i++)
         {
@@ -224,8 +229,7 @@ public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : Page
             Tracks.Add(new TrackRowViewModel(t, i, t.ArtistLine(), Shell.AlbumArt(t.Album.Id), () => Shell.Play(_tracks, index, new PlaybackContext(PlaybackContextKind.Favourites, Guid.Empty))));
         }
         _albums = albums.Result.Select(a => Shell.AlbumCard(a)).ToList();
-        var counts = ArtistsPageViewModel.AlbumCounts(all.Result);
-        _artists = artists.Result.Select(a => Shell.ArtistCell(a, counts)).ToList();
+        _artists = artists.Result.Select(Shell.ArtistCell).ToList();
         IsLoaded = true;
         OnPropertyChanged(nameof(CanPlay));
         OnPropertyChanged(nameof(TabEmpty));
@@ -375,46 +379,44 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
 
 // MARK: Artists
 
-/// <summary>W3 Artists: a 4-column grid of 64px cells; sort Name / Most albums.</summary>
+/// <summary>W3 Artists: a 4-column grid of 64px cells; sort Name / Most releases.</summary>
 public sealed partial class ArtistsPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override string Heading => "Artists";
     public override NavSection Section => NavSection.Artists;
     public override bool HasWash => false;
-    public override IReadOnlyList<string> SortOrders => ["Name", "Most albums"];
+    public override IReadOnlyList<string> SortOrders => ["Name", "Most releases"];
+    /// <summary>README c4638c3: Most albums became Most releases; whoever picked it keeps it.</summary>
+    protected override IReadOnlyDictionary<string, string> RenamedSorts { get; } = new Dictionary<string, string> { ["Most albums"] = "Most releases" };
     public override string? FilterKey => "Artists";
     public ObservableCollection<ArtistCellRow> Rows { get; } = [];
     private List<ArtistCellViewModel> _cells = [];
 
     protected override async Task Load()
     {
-        var albums = Api.AllAlbums();
-        var artists = new List<SimpleArtistDto>();
+        var artists = new List<ArtistListItemDto>();
         while (true)
         {
             var page = await Api.Artists(1000, artists.Count);
             artists.AddRange(page.Data);
             if (page.Data.Count == 0 || artists.Count >= page.TotalRecords) break;
         }
-        var counts = AlbumCounts(await albums);
-        _cells = artists.Select(a => Shell.ArtistCell(a, counts)).ToList();
+        _cells = artists.Select(Shell.ArtistCell).ToList();
         Resort();
     }
 
-    /// <summary>Albums of their own per artist: the album artists of every album.</summary>
-    internal static Dictionary<Guid, int> AlbumCounts(IEnumerable<SimpleAlbumDto> albums) =>
-        albums.SelectMany(a => a.Artists.Select(x => x.Id).Distinct()).GroupBy(id => id).ToDictionary(g => g.Key, g => g.Count());
-
     public override void Resort()
     {
-        var cells = _cells.Where(c => Shows(c.Target));
-        var sorted = CurrentSort == "Most albums"
-            ? cells.OrderByDescending(c => c.AlbumCount).ThenBy(c => c.Name, Grid.Text)
-            : cells.OrderBy(c => c.Name, Grid.Text);
+        var sorted = Sorted(_cells.Where(c => Shows(c.Target)), CurrentSort);
         Rows.Clear();
         foreach (var r in sorted.Chunk(4)) Rows.Add(new ArtistCellRow(r));
         FilterResult(Rows.Count, _cells.Count, "artists");
     }
+
+    /// <summary>Most releases: the most first, ties by name; otherwise by name.</summary>
+    internal static IEnumerable<ArtistCellViewModel> Sorted(IEnumerable<ArtistCellViewModel> cells, string? sort) => sort == "Most releases"
+        ? cells.OrderByDescending(c => c.ReleaseCount).ThenBy(c => c.Name, Grid.Text)
+        : cells.OrderBy(c => c.Name, Grid.Text);
 }
 
 // MARK: Albums

@@ -80,6 +80,26 @@ public sealed partial class Player : ObservableObject
     /// </summary>
     public Action<Coral.Desktop.Api.PlaybackCommandDto>? Remote { get; set; }
 
+    /// <summary>The volume mpv plays at; differs from <see cref="Volume"/> after mirroring another device.</summary>
+    private double _engineVolume = double.NaN;
+
+    private void ApplyVolume(double value)
+    {
+        _engineVolume = value;
+        _engine.SetVolume(value);
+        VolumeSet?.Invoke(value);
+    }
+
+    /// <summary>
+    /// Playback starts here (a load, or unpausing): if the volume shown came from another device (Play here, a transfer
+    /// to this computer), mpv plays at it and it's saved. Only then: a disconnect or a device going offline isn't playing
+    /// here yet (Linux QA).
+    /// </summary>
+    private void PlayingHere()
+    {
+        if (_engineVolume != Volume) ApplyVolume(Volume);
+    }
+
     /// <summary>True while <see cref="Mirror"/> applies another device's state (no commands, no reports).</summary>
     public bool Mirroring { get; private set; }
 
@@ -131,6 +151,9 @@ public sealed partial class Player : ObservableObject
     [ObservableProperty] private int? _index;
     [ObservableProperty] private PlaybackContext? _context;
     [ObservableProperty] private bool _paused = true;
+
+    /// <summary>Audio is (about to be) heard: a track is loaded and not paused.</summary>
+    public bool Playing => Current is not null && !Paused;
     [ObservableProperty] private bool _buffering;
 
     /// <summary>
@@ -151,7 +174,11 @@ public sealed partial class Player : ObservableObject
     [ObservableProperty] private bool _shuffle;
     [ObservableProperty] private RepeatMode _repeat = RepeatMode.Off;
     [ObservableProperty] private bool _autoplay = true;
-    [ObservableProperty] private double _volume = 70;
+    /// <summary>0...100: full on a first start (the user: it never started at 100%); then the saved volume.</summary>
+    [ObservableProperty] private double _volume = 100;
+
+    /// <summary>The volume was set here, on this computer's playback (not mirrored from another device): save it.</summary>
+    public Action<double>? VolumeSet { get; set; }
     [ObservableProperty] private IReadOnlyList<SimpleTrackDto> _recommendations = [];
     [ObservableProperty] private int _recommendationsShown = 10;
     [ObservableProperty] private bool _recommendationsLoaded;
@@ -184,6 +211,7 @@ public sealed partial class Player : ObservableObject
     /// <summary>Drains engine events on the calling (UI) thread until the engine shuts down.</summary>
     public async Task Run()
     {
+        _engineVolume = Volume;
         _engine.SetVolume(Volume);
         await foreach (var e in _engine.Events.ReadAllAsync())
             Handle(e);
@@ -391,11 +419,15 @@ public sealed partial class Player : ObservableObject
     {
         if (Current is null) return;
         if (Send(Command(Paused ? Coral.Desktop.Api.PlaybackCommandKind.Play : Coral.Desktop.Api.PlaybackCommandKind.Pause))) return;
+        // Linux QA: Play on a computer that can't play says so, as playing anything else does.
+        // A blocked resume remembers it: the device picked from the banner plays this queue (Linux QA).
+        if (Paused && Blocked(Command(Coral.Desktop.Api.PlaybackCommandKind.Play))) return;
         if (_idle && Index is { } i)
         {
             Load(i, Position);
             return;
         }
+        if (Paused) PlayingHere();
         _engine.SetPause(!Paused);
     }
 
@@ -403,12 +435,13 @@ public sealed partial class Player : ObservableObject
     {
         if (Current is null) return;
         if (Send(Command(paused ? Coral.Desktop.Api.PlaybackCommandKind.Pause : Coral.Desktop.Api.PlaybackCommandKind.Play))) return;
-        if (!paused && Blocked()) return;
+        if (!paused && Blocked(Command(Coral.Desktop.Api.PlaybackCommandKind.Play))) return;
         if (!paused && _idle && Index is { } i)
         {
             Load(i, Position);
             return;
         }
+        if (!paused) PlayingHere();
         _engine.SetPause(paused);
     }
 
@@ -444,9 +477,10 @@ public sealed partial class Player : ObservableObject
 
     partial void OnVolumeChanged(double value)
     {
+        // Mirroring another device shows its volume; it reaches mpv once playback starts here (PlayingHere).
         if (Mirroring) return;
         if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.SetVolume, Volume: Math.Clamp(value / 100, 0, 1)))) return;
-        _engine.SetVolume(value);
+        ApplyVolume(value);
     }
 
     partial void OnRepeatChanged(RepeatMode value)
@@ -485,12 +519,16 @@ public sealed partial class Player : ObservableObject
 
     // MARK: Queue → engine
 
+    /// <summary>Whether Next has a track to go to (the end of the queue, unless repeating all).</summary>
+    public bool HasNext => Index is { } i && NextIndex(i) is not null;
+
     private int? NextIndex(int i) => i + 1 < _queue.Count ? i + 1 : Repeat == RepeatMode.All && _queue.Count > 0 ? 0 : null;
 
     /// <param name="startAt">Seconds into the track (W8: carrying on from another device); not logged as a new play.</param>
     /// <param name="play">False: load it paused at <paramref name="startAt"/>.</param>
     private void Load(int i, double startAt = 0, bool play = true)
     {
+        PlayingHere();
         var gen = ++_generation;
         Index = i;
         Position = startAt;
@@ -656,7 +694,8 @@ public sealed partial class Player : ObservableObject
         switch (e)
         {
             case EngineEvent.Pause p:
-                Paused = p.Paused;
+                // Idle mpv starts with pause=no: with nothing loaded that isn't playing.
+                Paused = p.Paused || Current is null;
                 break;
             case EngineEvent.TimePos t:
                 if (_awaitingFile) break;
@@ -799,7 +838,7 @@ public sealed partial class Player : ObservableObject
             Mirroring = false;
         }
         _engine.SetLoopFile(Repeat == RepeatMode.One);
-        _engine.SetVolume(Volume);
+        PlayingHere(); // carrying on here: the other device's volume is this computer's now, saved
         Context = state.Context;
         if (state.Index is { } i && i >= 0 && i < _queue.Count) Load(i, state.Position, state.Playing);
         else
@@ -811,6 +850,33 @@ public sealed partial class Player : ObservableObject
     }
 
     /// <summary>Another device took over: stop playing here (W8 Stop) and leave the state as it was.</summary>
+    /// <summary>
+    /// Sign-out: stops playback and forgets the queue, the track, where it was played from, what was played and the
+    /// recommendations, so the next user to sign in sees none of it. Shuffle, repeat and volume are this computer's.
+    /// </summary>
+    public void Reset()
+    {
+        Remote = null;
+        _seeding?.Cancel();
+        _seeding = null;
+        _seed = null;
+        Halt();
+        _idle = true;
+        _awaitingFile = false;
+        _queue.Clear();
+        _unshuffled = [];
+        _played.Clear();
+        Index = null;
+        Context = null;
+        Position = 0;
+        Duration = 0;
+        Error = null;
+        Recommendations = [];
+        RecommendationsShown = 10;
+        RecommendationsLoaded = false;
+        Changed();
+    }
+
     public void Halt()
     {
         _generation++;

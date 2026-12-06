@@ -32,6 +32,7 @@
     <DataTemplate DataType="vm:SessionsPageViewModel"><v:SessionsView /></DataTemplate>
     <DataTemplate DataType="vm:MusicFoldersPageViewModel"><v:MusicFoldersView /></DataTemplate>
     <DataTemplate DataType="vm:SoundAnalysisPageViewModel"><v:SoundAnalysisView /></DataTemplate>
+    <DataTemplate DataType="vm:ArtistNamesPageViewModel"><v:ArtistNamesView /></DataTemplate>
   </Window.DataTemplates>
 
   <Panel>
@@ -234,7 +235,7 @@
           </DockPanel>
         </Border>
 
-        <!-- W4 toast: centred over the content, 20px above the player bar; 4 seconds, longer while hovered. -->
+        <!-- W4 toast: centred over the content, 20px above the player bar; 8 s with Undo, 4 without, held while hovered or focused (f945cd5). -->
         <Border Name="ToastPill" Classes="toast" Classes.wide="{Binding Toast.OpensMenu, FallbackValue=False}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,24"
                 IsVisible="{Binding Toast, Converter={x:Static ObjectConverters.IsNotNull}}">
           <!-- A DockPanel, not a horizontal StackPanel, so the text gets a finite width to wrap in. -->

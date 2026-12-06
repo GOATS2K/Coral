@@ -15,7 +15,8 @@ public class RemoteControlTests
     private static readonly Guid Browser = Guid.NewGuid();
     private static readonly Guid Tablet = Guid.NewGuid();
 
-    private sealed record Setup(Player Player, RemoteControl Remote, FakeHub Hub, List<Banner> Banners, IReadOnlyList<QueueItem> Items);
+    private sealed record Setup(Player Player, RemoteControl Remote, FakeHub Hub, List<Banner> Banners, IReadOnlyList<QueueItem> Items,
+        FakeEngine? Engine = null);
 
     private static IReadOnlyList<PlaybackDeviceDto> Devices(Guid? active = null) =>
     [
@@ -28,14 +29,15 @@ public class RemoteControlTests
     /// <summary>Connected, with the iPhone playing three tracks (the second one, 30 s in).</summary>
     private static Setup PhonePlaying()
     {
-        var player = new Player(new FakeEngine { LoadsFiles = true }, Make.Api) { Autoplay = false };
+        var engine = new FakeEngine { LoadsFiles = true };
+        var player = new Player(engine, Make.Api) { Autoplay = false };
         _ = player.Run();
         var items = new[] { "One", "Two", "Three" }.Select(t => new QueueItem(Make.Track(t), null)).ToList();
         var hub = new FakeHub { Snapshot = Snapshot(Devices(Phone), State(5, Phone, items[1].Id, playing: true, positionMs: 30_000), Queue(items)) };
         var banners = new List<Banner>();
         var remote = new RemoteControl(player) { Notify = banners.Add };
         Run(remote.Connect(hub, Me));
-        return new Setup(player, remote, hub, banners, items);
+        return new Setup(player, remote, hub, banners, items, engine);
     }
 
     /// <summary>Leaves the hub, so the seek-bar ticker stops and the headless session can end.</summary>
@@ -224,6 +226,39 @@ public class RemoteControlTests
         }
     }
 
+    /// <summary>
+    /// Linux QA: Play on a queue this computer can't play shows the banner; the device picked there plays that queue
+    /// (the transfer, then Play), instead of taking it over paused.
+    /// </summary>
+    [AvaloniaFact]
+    public void ABlockedResumePlaysOnTheDevicePickedFromTheBanner()
+    {
+        var player = new Player(new NoAudioEngine(), Make.Api) { Autoplay = false };
+        var remote = new RemoteControl(player);
+        var items = new[] { "One", "Two" }.Select(t => new QueueItem(Make.Track(t), null)).ToList();
+        // The phone played this queue and went offline: it stays here, paused.
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(Phone), State(5, Phone, items[0].Id, playing: true), Queue(items)) };
+        Run(remote.Connect(hub, Me));
+        try
+        {
+            hub.Events!.StateChanged(State(6, null, items[0].Id, playing: false));
+            Dispatcher.UIThread.RunJobs();
+            Assert.NotNull(player.Current);
+            Assert.Null(player.Remote);
+            player.Toggle();
+            Assert.Null(remote.PlayingOn);
+            var phone = remote.Rows.Single(r => r.Id == Browser);
+            Run(remote.PickCommand.ExecuteAsync(phone));
+            Assert.Equal((Browser, false), hub.Transfers.Single());
+            hub.Events!.StateChanged(State(7, Browser, items[0].Id, playing: false));
+            Until(() => hub.Commands.Any(c => c.Kind == PlaybackCommandKind.Play));
+        }
+        finally
+        {
+            Run(remote.Disconnect());
+        }
+    }
+
     [AvaloniaFact]
     public void WithoutAnAudioEngineNothingStartsHereAndTheBannerOffersPlayOn()
     {
@@ -249,7 +284,8 @@ public class RemoteControlTests
             Assert.Equal(5, banners.Count); // on each attempt
             var banner = banners[0];
             Assert.Equal("This computer can’t play audio", banner.Title);
-            Assert.Equal("Coral can’t find libmpv. Reinstall Coral to fix it.", banner.Detail);
+            Assert.Equal(OperatingSystem.IsLinux() ? "Coral can’t find libmpv. Install it with your package manager." : "Coral can’t find libmpv. Reinstall Coral to fix it.",
+                banner.Detail);
             Assert.Equal("Play on…", banner.Pill);
             Assert.False(banner.Sticky);
             banner.PillAction!();
@@ -406,6 +442,8 @@ public class RemoteControlTests
     public void WhenThePlayingDeviceGoesOfflineThisComputerCanPickUp()
     {
         var s = PhonePlaying();
+        var saved = new List<double>();
+        s.Player.VolumeSet = saved.Add;
         try
         {
             s.Hub.Events!.StateChanged(State(6, null, s.Items[1].Id, playing: false, positionMs: 41_000));
@@ -418,15 +456,70 @@ public class RemoteControlTests
             Assert.Null(s.Player.Remote);
             Assert.False(s.Remote.IsElsewhere);
             Assert.True(s.Player.Paused);
+            Assert.Empty(saved); // gone offline isn't playing here yet: nothing saved (Linux QA)
 
             b.PillAction!();
             Until(() => !s.Player.Paused);
             Assert.Equal(s.Items[1].Id, s.Player.Current!.Id);
             Assert.InRange(s.Player.Position, 41, 42); // where it stopped
+            // Linux QA: at the volume it showed (the phone's 70), in mpv and saved.
+            Assert.Equal(70, s.Player.Volume);
+            Assert.Equal("volume 70", s.Engine!.Calls.Last(c => c.StartsWith("volume")));
+            Assert.Equal(70, saved.Last());
         }
         finally
         {
             Done(s);
+        }
+    }
+
+    /// <summary>
+    /// Linux QA (blocker): a click on a real Play on menu row sends the transfer. Button raises Click before running its
+    /// Command, and the menu used to close on Click, which dropped the pick. Clicks "This computer" while the phone plays.
+    /// </summary>
+    [AvaloniaFact]
+    public void ClickingAMenuRowTransfersAndClosesTheMenu()
+    {
+        var engine = new FakeEngine { LoadsFiles = true };
+        var player = new Player(engine, Make.Api) { Autoplay = false };
+        _ = player.Run();
+        var items = new[] { "One", "Two" }.Select(t => new QueueItem(Make.Track(t), null)).ToList();
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(Phone), State(5, Phone, items[1].Id, playing: true, positionMs: 30_000), Queue(items)) };
+        var shell = new Coral.Desktop.ViewModels.ShellViewModel(player,
+            new Coral.Desktop.Services.SessionStore(Path.Combine(Path.GetTempPath(), "coral-pick-" + Guid.NewGuid())), null);
+        Run(shell.PlayOn.Connect(hub, Me));
+        var bar = new Coral.Desktop.Views.PlayerBar { DataContext = shell };
+        var window = new Avalonia.Controls.Window { Content = bar, Width = 1440, Height = 120 };
+        window.Show();
+        try
+        {
+            var button = Avalonia.Controls.ControlExtensions.FindControl<Avalonia.Controls.Button>(bar, "PlayOnButton")!;
+            var flyout = (Avalonia.Controls.Flyout)button.Flyout!;
+            flyout.ShowAt(button);
+            Dispatcher.UIThread.RunJobs();
+            // Linux QA: opened by mouse, focus goes to the first enabled row; Up and Down wrap within the rows.
+            var menu = (Coral.Desktop.Views.PlayOnMenu)flyout.Content!;
+            var rows = menu.Rows();
+            Assert.True(rows.Count >= 2);
+            Until(() => rows[0].IsFocused);
+            rows[0].RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Up });
+            Assert.True(rows[^1].IsFocused);
+            rows[^1].RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Down });
+            Assert.True(rows[0].IsFocused);
+            var row = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants((Avalonia.Controls.Control)flyout.Content!)
+                .OfType<Avalonia.Controls.Button>()
+                .Single(b => b.DataContext is DeviceRow { Id: var id } && id == Me);
+            // Button.OnClick: what a pointer release or Enter runs (Click, then Command).
+            typeof(Avalonia.Controls.Button).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(row, null);
+            Until(() => hub.Transfers.Count > 0);
+            Assert.Equal(Me, hub.Transfers.Single().Device);
+            Assert.False(flyout.IsOpen);
+        }
+        finally
+        {
+            window.Close();
+            Run(shell.PlayOn.Disconnect());
         }
     }
 
@@ -449,6 +542,39 @@ public class RemoteControlTests
             s.Hub.Events!.ExecuteCommand(new PlaybackCommandDto(PlaybackCommandKind.Next));
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(s.Items[2].Id, s.Player.Current!.Id);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    /// <summary>
+    /// Backend 0182e96d: reports carry the TakeOver's transfer id until the server makes this computer the active player,
+    /// so the server can refuse a late one; a TakeOver for a transfer that already failed is dropped.
+    /// </summary>
+    [AvaloniaFact]
+    public void ReportsCarryTheTransferUntilActiveAndAFailedTransfersTakeOverIsDropped()
+    {
+        var s = PhonePlaying();
+        try
+        {
+            var late = Guid.NewGuid();
+            s.Hub.Events!.TransferFailed(new TransferFailedDto(Me, TransferFailureReason.Timeout, late));
+            s.Hub.Events!.TakeOver(new TakeOverDto(State(7, Phone, s.Items[1].Id, playing: true), Queue(s.Items), Play: true, late));
+            Dispatcher.UIThread.RunJobs();
+            Assert.NotNull(s.Player.Remote); // still showing the phone
+            Assert.Empty(s.Hub.States);
+
+            var transfer = Guid.NewGuid();
+            s.Hub.Events!.TakeOver(new TakeOverDto(State(8, Phone, s.Items[1].Id, playing: true), Queue(s.Items), Play: true, transfer));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(transfer, s.Hub.States[^1].TransferId);
+
+            s.Hub.Events!.StateChanged(State(9, Me, s.Items[1].Id, playing: true));
+            Dispatcher.UIThread.RunJobs();
+            s.Player.Seek(10);
+            Until(() => s.Hub.States[^1].TransferId is null);
         }
         finally
         {
@@ -577,5 +703,105 @@ public class RemoteControlTests
         while (hub.States.Count == before && clock.Elapsed < TimeSpan.FromSeconds(5)) Dispatcher.UIThread.RunJobs();
         Assert.True(hub.States[^1].IsPlaying);
         Assert.Equal(400, hub.States[^1].PositionMs);
+    }
+
+    /// <summary>Idle mpv reports pause=no: with nothing loaded the player is paused and never claims to play.</summary>
+    [AvaloniaFact]
+    public void AnIdlePlayerReportsNothingPlayingAndPlayStartsIt()
+    {
+        var player = new Player(new FakeEngine(), Make.Api) { Autoplay = false };
+        var remote = new RemoteControl(player);
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(), null) };
+        Run(remote.Connect(hub, Me));
+        player.Handle(new EngineEvent.Idle(true));
+        player.Handle(new EngineEvent.Pause(false));
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(player.Paused);
+        Assert.False(player.Playing);
+        Assert.DoesNotContain(hub.States, st => st.IsPlaying);
+
+        PlayFromHere(player, hub);
+        Run(remote.Disconnect());
+    }
+
+    /// <summary>
+    /// Linux QA (main 4d805453): signing in while another device plays, with idle mpv saying pause=no, claimed playback
+    /// and the server wiped that device's queue. This computer reports nothing playing and no queue, and shows the phone.
+    /// </summary>
+    [AvaloniaFact]
+    public void SigningInWhileAnotherDevicePlaysClaimsNothing()
+    {
+        var player = new Player(new FakeEngine(), Make.Api) { Autoplay = false };
+        var remote = new RemoteControl(player);
+        var items = new[] { "One", "Two" }.Select(t => new QueueItem(Make.Track(t), null)).ToList();
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(Phone), State(5, Phone, items[1].Id, playing: true, positionMs: 30_000), Queue(items)) };
+        // mpv starts before the hub connects: idle, then pause=no.
+        player.Handle(new EngineEvent.Idle(true));
+        player.Handle(new EngineEvent.Pause(false));
+        Run(remote.Connect(hub, Me));
+        Dispatcher.UIThread.RunJobs();
+        Assert.DoesNotContain(hub.States, st => st.IsPlaying);
+        Assert.Empty(hub.Queues);
+        Assert.Empty(hub.Transfers);
+        Assert.True(remote.IsElsewhere);
+        Assert.Equal(["One", "Two"], player.Queue.Select(q => q.Track.Title));
+        Run(remote.Disconnect());
+    }
+
+    /// <summary>After a restart the server still has this device playing (nothing is loaded): the player corrects it and Play works.</summary>
+    [AvaloniaFact]
+    public void APhantomPlayingStateFromTheLastRunIsCorrectedAndPlayStartsIt()
+    {
+        var player = new Player(new FakeEngine(), Make.Api) { Autoplay = false };
+        var remote = new RemoteControl(player);
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(Me), State(7, Me, null, playing: true, positionMs: 10_000)) };
+        Run(remote.Connect(hub, Me));
+        Until(() => hub.States.Count > 0);
+        Assert.False(hub.States[^1].IsPlaying);
+        Assert.Null(hub.States[^1].CurrentItemId);
+        Assert.Null(player.Current);
+        Assert.True(player.Paused);
+        Assert.False(remote.IsElsewhere);
+
+        PlayFromHere(player, hub);
+        Run(remote.Disconnect());
+    }
+
+    /// <summary>A crash left this device playing with a queue on the server: it comes back paused at that point, the queue kept, and Play resumes there.</summary>
+    [AvaloniaFact]
+    public void TheLastRunsQueueIsKeptPausedAndPlayResumesIt()
+    {
+        var engine = new FakeEngine();
+        var player = new Player(engine, Make.Api) { Autoplay = false };
+        var remote = new RemoteControl(player);
+        var items = new[] { "One", "Two" }.Select(t => new QueueItem(Make.Track(t), null)).ToList();
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(Me), State(7, Me, items[1].Id, playing: true, positionMs: 42_000), Queue(items)) };
+        Run(remote.Connect(hub, Me));
+        Until(() => hub.States.Count > 0);
+        Assert.Equal(items.Select(i => i.Id), player.Queue.Select(q => q.Id));
+        Assert.Equal(items[1].Id, player.Current!.Id);
+        Assert.True(player.Paused);
+        Assert.InRange(player.Position, 42, 42.5);
+        Assert.False(remote.IsElsewhere);
+        // Says paused, keeps the item, and doesn't replace the server's queue.
+        Assert.False(hub.States[^1].IsPlaying);
+        Assert.Equal(items[1].Id, hub.States[^1].CurrentItemId);
+        Assert.Empty(hub.Queues);
+
+        player.Toggle();
+        Assert.Equal(items[1].Id, player.Current!.Id);
+        Until(() => engine.Calls.Any(c => c.StartsWith("replace")));
+        player.Handle(new EngineEvent.FileLoaded());
+        Assert.Contains("seek 42", engine.Calls.Select(c => c.Split('.')[0]));
+        Run(remote.Disconnect());
+    }
+
+    private static void PlayFromHere(Player player, FakeHub hub)
+    {
+        player.Play([new QueueItem(Make.Track("One"), null)]);
+        player.Handle(new EngineEvent.FileLoaded());
+        player.Handle(new EngineEvent.TimePos(0.4));
+        Assert.True(player.Playing);
+        Until(() => hub.States.Count > 0 && hub.States[^1].IsPlaying && hub.States[^1].CurrentItemId == player.Current!.Id);
     }
 }

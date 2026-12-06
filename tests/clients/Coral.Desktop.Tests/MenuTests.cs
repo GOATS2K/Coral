@@ -15,7 +15,7 @@ public class MenuTests
     public MenuTests()
     {
         _player = new Player(_engine, () => _shell?.Api) { Autoplay = false };
-        _shell = new ShellViewModel(_player, new SessionStore(Path.Combine(Path.GetTempPath(), "coral-menu-tests", Guid.NewGuid().ToString("N"))), null)
+        _shell = new ShellViewModel(_player, new SessionStore(Path.Combine(TestTemp.Root, "coral-menu-tests", Guid.NewGuid().ToString("N"))), null)
         {
             Api = Make.Api(),
         };
@@ -62,6 +62,54 @@ public class MenuTests
         var go = _shell.TrackMenu(new TrackTarget(t)).Single(m => m.Label == "Go to Artist");
         Assert.Null(go.Pick);
         Assert.Equal(["One", "Two"], go.Children!.Select(c => c.Label));
+    }
+
+    private static ArtistWithRoleDto Role(string name, ArtistRole role = ArtistRole.Main) => new() { Id = Guid.NewGuid(), Name = name, Favorited = false, Role = role };
+    private static SimpleArtistDto Plain(string name) => new() { Id = Guid.NewGuid(), Name = name, Favorited = false };
+
+    [Fact]
+    public void ACompilationTracksGoToArtistIsItsOwnArtistNeverVariousArtists()
+    {
+        var one = _shell.TrackMenu(new TrackTarget(Make.Track("A") with { Artists = [Role("Various Artists"), Role("Zero T")] })).Single(m => m.Label == "Go to Artist");
+        Assert.NotNull(one.Pick);
+        Assert.Null(one.Children);
+        var two = _shell.TrackMenu(new TrackTarget(Make.Track("A") with { Artists = [Role("Various Artists"), Role("S.P.Y"), Role("Makoto")] })).Single(m => m.Label == "Go to Artist");
+        Assert.Equal(["S.P.Y", "Makoto"], two.Children!.Select(c => c.Label));
+        var none = _shell.TrackMenu(new TrackTarget(Make.Track("A") with { Artists = [Role("Various Artists")] }));
+        Assert.Equal(["Play next", "Add to queue", "Add to playlist", "Download", "Add to favourites", "—", "Go to Album"], Labels(none));
+    }
+
+    [Fact]
+    public void AnAlbumMenuNeverOffersVariousArtistsAndDropsGoToArtistWhenNoneRemain()
+    {
+        var mixed = _shell.AlbumMenu(new AlbumTarget(Guid.NewGuid(), "Comp", [Plain("Various Artists"), Plain("Zero T"), Plain("Whiney")], null));
+        Assert.Equal(["Zero T", "Whiney"], mixed.Single(m => m.Label == "Go to Artist").Children!.Select(c => c.Label));
+        var va = _shell.AlbumMenu(new AlbumTarget(Guid.NewGuid(), "Comp", [Plain("Various Artists")], null));
+        Assert.DoesNotContain("Go to Artist", Labels(va));
+        Assert.NotEqual("—", Labels(va)[^1]);
+    }
+
+    [Fact]
+    public void ACompilationsAlbumMenuHasNoGoToArtist()
+    {
+        Assert.Equal(["Play next", "Add to queue", "Add to playlist", "Download", "Add to favourites"],
+            Labels(_shell.AlbumMenu(new AlbumTarget(Guid.NewGuid(), "Comp", [Plain("Zero T"), Plain("Whiney")], null, Type: AlbumType.Compilation))));
+        // More than 3 album artists counts as a compilation too (README 1e0920a).
+        Assert.DoesNotContain("Go to Artist", Labels(_shell.AlbumMenu(new AlbumTarget(Guid.NewGuid(), "Four", [Plain("A"), Plain("B"), Plain("C"), Plain("D")], null, Type: AlbumType.Album))));
+        var three = _shell.AlbumMenu(new AlbumTarget(Guid.NewGuid(), "Three", [Plain("A"), Plain("B"), Plain("C")], null, Type: AlbumType.Album));
+        Assert.Equal(["A", "B", "C"], three.Single(m => m.Label == "Go to Artist").Children!.Select(c => c.Label));
+    }
+
+    [Fact]
+    public void AnAlbumWithMoreThanThreeArtistsReadsVariousArtists()
+    {
+        SimpleAlbumDto Album(int n) => new()
+        {
+            Id = Guid.NewGuid(), Name = "X", ReleaseYear = 2020, Type = AlbumType.Album, CreatedAt = DateTimeOffset.UnixEpoch, Favorited = false,
+            Artists = Enumerable.Range(1, n).Select(i => Plain($"A{i}")).ToList(),
+        };
+        Assert.Equal("A1, A2 & A3", Album(3).ArtistLine());
+        Assert.Equal("Various Artists", Album(4).ArtistLine());
     }
 
     [Fact]
@@ -115,6 +163,30 @@ public class MenuTests
         _shell.UndoToastCommand.Execute(null);
         Assert.Null(_shell.Toast);
         Assert.Equal(["B"], _player.UpNext.Select(q => q.Track.Title));
+    }
+
+    /// <summary>Linux QA: a computer that can't play adds nothing, so no "Playing next" toast replaces the banner;
+    /// Play says it can't too; another device's queue gets the toast without Undo.</summary>
+    [Fact]
+    public void ACantPlayComputerShowsNoQueuedToastAndPlaySaysItCant()
+    {
+        _player.Play([new QueueItem(Make.Track("A"), null)]);
+        _player.Paused = true; // the engine's word, as mpv's pause event
+        var blocked = 0;
+        _player.CantPlayHere = () => blocked++;
+        _player.CanPlayHere = false;
+        _shell.TrackMenu(new TrackTarget(Make.Track("X")))[0].Pick!();
+        Assert.Null(_shell.Toast);
+        Assert.Equal(1, blocked);
+        _player.Toggle();
+        Assert.Equal(2, blocked);
+
+        var sent = new List<Coral.Desktop.Api.PlaybackCommandDto>();
+        _player.Remote = sent.Add;
+        _shell.TrackMenu(new TrackTarget(Make.Track("Y")))[0].Pick!();
+        Assert.Equal("Playing next", _shell.Toast?.Line);
+        Assert.False(_shell.Toast!.HasUndo);
+        Assert.Single(sent);
     }
 
     [Fact]

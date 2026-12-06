@@ -4,6 +4,7 @@ using Xunit;
 
 namespace Coral.Desktop.Tests;
 
+[Collection(nameof(ConsoleError))]
 public class StartupTests
 {
     [Fact]
@@ -30,7 +31,7 @@ public class StartupTests
     [Fact]
     public void StderrGoesToTheLogFileTimestampedFromManyThreads()
     {
-        var dir = Directory.CreateTempSubdirectory("coral-log");
+        var dir = TestTemp.Dir("coral-log");
         var echo = new StringWriter();
         try
         {
@@ -57,7 +58,7 @@ public class StartupTests
     [Fact]
     public void PastItsCapTheLogStartsOverKeepingOnePreviousFile()
     {
-        var dir = Directory.CreateTempSubdirectory("coral-log");
+        var dir = TestTemp.Dir("coral-log");
         try
         {
             using (var log = LogFile.Open(dir.FullName, maxBytes: 4096, echo: TextWriter.Null))
@@ -111,7 +112,7 @@ public class RenameDeviceTests
     {
         var player = new Player(new NoAudioEngine(), () => null) { Autoplay = false };
         var shell = new Coral.Desktop.ViewModels.ShellViewModel(player,
-            new SessionStore(Path.Combine(Path.GetTempPath(), "coral-startup-tests", Guid.NewGuid().ToString("N"))), null);
+            new SessionStore(Path.Combine(TestTemp.Root, "coral-startup-tests", Guid.NewGuid().ToString("N"))), null);
         shell.WarnIfNoAudio();
         Assert.IsType<Coral.Desktop.ViewModels.AudioEngineDialog>(shell.Modal);
 
@@ -125,7 +126,7 @@ public class RenameDeviceTests
     {
         var player = new Player(new FakeEngine(), () => null) { Autoplay = false };
         var shell = new Coral.Desktop.ViewModels.ShellViewModel(player,
-            new SessionStore(Path.Combine(Path.GetTempPath(), "coral-startup-tests", Guid.NewGuid().ToString("N"))), null);
+            new SessionStore(Path.Combine(TestTemp.Root, "coral-startup-tests", Guid.NewGuid().ToString("N"))), null);
         shell.WarnIfNoAudio();
         Assert.Null(shell.Modal);
     }
@@ -133,7 +134,7 @@ public class RenameDeviceTests
     [Fact]
     public void ShowLogSelectsTheLogFile()
     {
-        var file = Path.Combine(Directory.CreateTempSubdirectory("coral-reveal").FullName, "coral-desktop.log");
+        var file = Path.Combine(TestTemp.Dir("coral-reveal").FullName, "coral-desktop.log");
         File.WriteAllText(file, "");
         var start = FileReveal.Command(file);
         if (OperatingSystem.IsWindows())
@@ -161,7 +162,7 @@ public class RenameDeviceTests
         Assert.InRange(Coral.Desktop.Views.PlayingBars.EaseInOut(0.25), 0.12, 0.14); // cubic-bezier(.42,0,.58,1) at .25 ≈ .129
     }
 
-    private static readonly string Folder = Path.Combine(Path.GetTempPath(), "coral-app");
+    private static readonly string Folder = Path.Combine(TestTemp.Root, "coral-app");
     private static string In(string name) => Path.Combine(Folder, name);
 
     [Fact]
@@ -245,5 +246,28 @@ public class RenameDeviceTests
         var wrapped = new TypeInitializationException("Coral", new AudioEngineException(failure, "x"));
         Assert.Same(failure, App.FailureOf(wrapped));
         Assert.Equal(AudioEngineProblem.StartFailed, App.FailureOf(new InvalidOperationException("?")).Kind);
+    }
+
+    [Fact]
+    public void OnLinuxTheFixPointsToThePackageManager()
+    {
+        AudioEngineFailure missing = new(AudioEngineProblem.NotFound, "libmpv.so.2", []),
+            broken = new(AudioEngineProblem.LoadFailed, "libmpv.so.2", [], Reason: LoadFailureReason.MissingDependency),
+            older = new(AudioEngineProblem.LoadFailed, "libmpv.so.2", [], Reason: LoadFailureReason.OlderVersion),
+            start = new(AudioEngineProblem.StartFailed, "libmpv.so.2", []);
+        static string Fix(AudioEngineFailure f, bool linux) => Coral.Desktop.ViewModels.AudioEngineDialog.FixFor(f, linux);
+        static string Banner(AudioEngineFailure? f, bool linux) => Coral.Desktop.ViewModels.AudioEngineDialog.BannerFor(f, linux);
+
+        Assert.Equal("Install libmpv with your package manager, then reopen Coral.", Fix(missing, linux: true));
+        Assert.Equal("Install libmpv with your package manager, then reopen Coral.", Fix(broken, linux: true));
+        Assert.Equal("Update libmpv with your package manager, then reopen Coral.", Fix(older, linux: true));
+        Assert.Equal("Reinstall Coral to fix it.", Fix(start, linux: true));
+        Assert.All(new[] { missing, broken, older, start }, f => Assert.Equal("Reinstall Coral to fix it.", Fix(f, linux: false)));
+
+        Assert.Equal("Coral can’t find libmpv. Install it with your package manager.", Banner(missing, linux: true));
+        Assert.Equal("Coral can’t find libmpv. Install it with your package manager.", Banner(null, linux: true));
+        Assert.Equal("Coral can’t load libmpv. Update it with your package manager.", Banner(older, linux: true));
+        Assert.Equal("Coral can’t start libmpv. Reinstall Coral to fix it.", Banner(start, linux: true));
+        Assert.Equal("Coral can’t find libmpv. Reinstall Coral to fix it.", Banner(missing, linux: false));
     }
 }

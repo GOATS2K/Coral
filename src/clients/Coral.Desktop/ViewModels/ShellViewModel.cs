@@ -36,6 +36,15 @@ public sealed partial class ShellViewModel : ObservableObject
         Prefs = prefs;
         _preferences?.Save(prefs);
     }
+    private int _volumeVersion;
+
+    private async void SaveVolume(double volume)
+    {
+        var version = ++_volumeVersion;
+        await Task.Delay(400);
+        if (version == _volumeVersion && Prefs.Volume != volume) SavePrefs(Prefs with { Volume = volume });
+    }
+
     private readonly List<PageViewModel> _history = [];
     private int _at = -1;
 
@@ -51,7 +60,11 @@ public sealed partial class ShellViewModel : ObservableObject
         _cacheRoot = cacheRoot;
         Prefs = preferences?.Load() ?? new Preferences();
         Player.Bitrate = Prefs.Bitrate;
-        var scratch = Path.Combine(Path.GetTempPath(), "coral-downloads", Guid.NewGuid().ToString("N"));
+        // The saved volume, else full; a change here is saved once the slider rests.
+        Player.Volume = Prefs.Volume ?? 100;
+        Player.VolumeSet = SaveVolume;
+        // No download store given (tests): one beside the session, so it goes wherever the session's folder goes.
+        var scratch = Path.Combine(sessions.Folder, "downloads");
         Downloads = downloads ?? new DownloadStore(() => Api, scratch, scratch);
         DownloadStore.Current = Downloads;
         Player.LocalFile = Downloads.Local;
@@ -160,7 +173,8 @@ public sealed partial class ShellViewModel : ObservableObject
         var api = new CoralApi(server, new Tokens(session.AccessToken, session.RefreshToken),
             onTokens: t => _sessions.Save(session with { AccessToken = t.Access, RefreshToken = t.Refresh }),
             onSignedOut: () => Avalonia.Threading.Dispatcher.UIThread.Post(SignOut),
-            cache: _cacheRoot is null ? null : Path.Combine(_cacheRoot, Hash(server.ToString())),
+            // Per server and user: what one user's library, favourites and history looked like is never shown to another.
+            cache: _cacheRoot is null ? null : Path.Combine(_cacheRoot, Hash($"{server}\n{session.Username}")),
             onServedFromCache: () => Avalonia.Threading.Dispatcher.UIThread.Post(GoOffline));
         Api = api;
         _ = PlayOn.Connect(new Coral.Desktop.Playback.SignalRPlaybackHub(server, api.HubToken), session.DeviceId);
@@ -202,10 +216,15 @@ public sealed partial class ShellViewModel : ObservableObject
         Modal = null;
         Toast = null;
         Offline = false;
-        Player.SetPaused(true);
+        // Nothing of this user's listening is left for the next one (Windows QA: the bar kept the last track and queue).
+        Player.Reset();
         Api = null;
         CurrentPage = null;
         Playlists.Clear();
+        IsAdmin = false;
+        Username = "";
+        _history.Clear();
+        _at = -1;
     }
 
     // MARK: Sidebar
@@ -227,6 +246,14 @@ public sealed partial class ShellViewModel : ObservableObject
         catch (CoralApiException e)
         {
             Console.Error.WriteLine($"[Coral] playlists: {e.Message}");
+        }
+        try
+        {
+            IsAdmin = (await api.Me()).Role == UserRole.Admin;
+        }
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] role: {e.Message}");
         }
     }
 
@@ -341,10 +368,9 @@ public sealed partial class ShellViewModel : ObservableObject
             Year = subtitle is null && a.ReleaseYear > 0 ? $" · {a.ReleaseYear}" : null,
         };
 
-    public static AlbumTarget AlbumTarget(SimpleAlbumDto a) => new(a.Id, a.Name, a.Artists, a.Artworks);
+    public static AlbumTarget AlbumTarget(SimpleAlbumDto a) => new(a.Id, a.Name, a.Artists, a.Artworks, Type: a.Type);
 
-    public ArtistCellViewModel ArtistCell(SimpleArtistDto a, IReadOnlyDictionary<Guid, int> albumCounts) =>
-        new(a.Name, albumCounts.GetValueOrDefault(a.Id), () => OpenArtist(a.Id, a.Name)) { Id = a.Id };
+    public ArtistCellViewModel ArtistCell(ArtistListItemDto a) => new(a.Name, a.ReleaseCount, () => OpenArtist(a.Id, a.Name)) { Id = a.Id };
 
     // MARK: Player
 

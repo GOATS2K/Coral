@@ -13,10 +13,13 @@ namespace Coral.Desktop.Tests;
 internal sealed class FakeFiles : HttpMessageHandler
 {
     public int Requests;
+    /// <summary>Thrown by the next request (once): what no handler in Fetch expects.</summary>
+    public Exception? ThrowOnce;
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         Interlocked.Increment(ref Requests);
+        if (Interlocked.Exchange(ref ThrowOnce, null) is { } e) throw e;
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3, 4]) });
     }
 }
@@ -28,7 +31,7 @@ internal sealed class FakeFiles : HttpMessageHandler
 [Collection(nameof(Snapshots))]
 public class DownloadTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "coral-download-tests", Guid.NewGuid().ToString("N"));
+    private readonly string _root = Path.Combine(TestTemp.Root, "coral-download-tests", Guid.NewGuid().ToString("N"));
     private readonly FakeFiles _files = new();
     private readonly ICoralApi _api = Make.Api();
     private readonly DownloadStore _store;
@@ -56,6 +59,9 @@ public class DownloadTests : IDisposable
         Album = new SimpleAlbumDto { Id = t.Album.Id, Name = t.Album.Name, Artists = [], ReleaseYear = 2021, CreatedAt = DateTimeOffset.Now, Favorited = false },
     };
 
+    /// <summary>The planned size of each file: null for a transcode, known only once it's on disk.</summary>
+    private long? _planSize = 4;
+
     /// <summary>The server plans a job with a signed link per track.</summary>
     private void Plans(DownloadScope scope, Guid id, params SimpleTrackDto[] tracks) =>
         _api.Sync(scope, id, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(new SyncJobDto
@@ -65,7 +71,7 @@ public class DownloadTests : IDisposable
             Tracks = tracks.Select(t => new DownloadTrackDto
             {
                 Track = Full(t), SearchText = t.Title, Status = DownloadStatus.Ready, Container = "flac", Transcoded = false,
-                FileSizeInBytes = 4, Link = $"http://127.0.0.1:5036/api/downloads/file/{t.Id}",
+                FileSizeInBytes = _planSize, Link = $"http://127.0.0.1:5036/api/downloads/file/{t.Id}",
             }).ToList(),
         }));
 
@@ -163,6 +169,207 @@ public class DownloadTests : IDisposable
         Assert.Equal(folder, _store.Location);
         Assert.StartsWith(folder, _store.Local(t.Id));
         Assert.Equal(DownloadState.Downloaded, _store.State(DownloadScope.Album, id));
+    }
+
+    /// <summary>The user's decision (2026-12-06): a configurable folder; one Coral can't write changes nothing.</summary>
+    [AvaloniaFact]
+    public async Task MovingToAFolderCoralCantWriteChangesNothing()
+    {
+        var id = Guid.NewGuid();
+        var t = Make.Track("A", id);
+        Plans(DownloadScope.Album, id, t);
+        _store.Download(Album(id, t));
+        await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
+        var before = _store.Location;
+        var blocker = Path.Combine(_root, "a-file");
+        File.WriteAllText(blocker, "");
+
+        Assert.NotNull(_store.MoveTo(Path.Combine(blocker, "music")));
+        Assert.Equal(before, _store.Location);
+        Assert.StartsWith(before, _store.Local(t.Id));
+    }
+
+    /// <summary>An unplugged drive: downloading waits (nothing fails, the list is kept) and goes on once it's back.</summary>
+    [AvaloniaFact]
+    public async Task AnUnavailableFolderPausesDownloadsUntilItsBack()
+    {
+        DownloadStore.LocationRetry = TimeSpan.FromMilliseconds(100);
+        var music = Path.Combine(_root, "music");
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(music, ""); // "music" is a file: the folder can't be made, as on a missing drive
+        var id = Guid.NewGuid();
+        var t = Make.Track("A", id);
+        Plans(DownloadScope.Album, id, t);
+        _store.Download(Album(id, t));
+        await Until(() => _store.LocationProblem is not null);
+        Assert.NotEqual(DownloadState.Downloaded, _store.State(DownloadScope.Album, id));
+        Assert.DoesNotContain(_store.Items.SelectMany(i => i.Entries), e => e.Status == "Failed" || e.Error is not null);
+        Assert.Single(_store.Items);
+
+        File.Delete(music); // plugged back in
+        await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
+        Assert.Null(_store.LocationProblem);
+    }
+
+    /// <summary>Spec 8675823 (AvaDlLocUnwritable, AvaDlLocCustom): the line stays until the next Change…; Use default moves back.</summary>
+    [AvaloniaFact]
+    public void AnUnwritableChoiceSaysSoUntilTheNextChange()
+    {
+        var page = new DownloadsPageViewModel(_shell);
+        Assert.True(page.HasUseDefault); // the tests' folder isn't ~/Music/Coral
+        Assert.False(page.HasLocationError);
+        var blocker = Path.Combine(_root, "Shared");
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(blocker, "");
+
+        page.ChangeLocation(Path.Combine(blocker, "x", "Coral") + Path.DirectorySeparatorChar);
+        Assert.Equal("Coral can’t write to “Coral”. Choose another folder.", page.LocationError);
+        Assert.Equal(Path.Combine(_root, "music"), _store.Location);
+
+        page.ChangeLocation(Path.Combine(_root, "elsewhere"));
+        Assert.Null(page.LocationError);
+        Assert.Equal(Path.Combine(_root, "elsewhere"), _store.Location);
+    }
+
+    /// <summary>Spec 8675823 (AvaDlLocMissing): the notice, the error line and "Paused · …" clear by themselves.</summary>
+    [AvaloniaFact]
+    public async Task AMissingFolderShowsPausedAndClearsByItself()
+    {
+        DownloadStore.LocationRetry = TimeSpan.FromMilliseconds(100);
+        var music = Path.Combine(_root, "music");
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(music, "");
+        var page = new DownloadsPageViewModel(_shell);
+        var id = Guid.NewGuid();
+        var (a, b) = (Make.Track("A", id), Make.Track("B", id));
+        Plans(DownloadScope.Album, id, a, b);
+        _store.Download(Album(id, a, b));
+        await Until(() => page.IsPaused);
+        Assert.Null(page.LocationError); // the notice says it once (spec 5b206ef)
+        Assert.StartsWith("Downloads paused. Coral can’t save to ", page.PausedNotice);
+        Assert.EndsWith(". Connect the drive or choose another folder.", page.PausedNotice);
+        Assert.Equal("Paused · 0 of 2 downloaded", page.Current!.Status);
+        Assert.Equal("", page.Current.TimeLeft);
+
+        File.Delete(music);
+        await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
+        Assert.False(page.IsPaused);
+        Assert.Null(page.LocationError);
+    }
+
+    /// <summary>Linux QA (HIGH): an exception no handler expects ended the worker until a restart.</summary>
+    [AvaloniaFact]
+    public async Task AnUnexpectedFailureDoesntStopDownloading()
+    {
+        DownloadStore.LocationRetry = TimeSpan.FromMilliseconds(100);
+        _files.ThrowOnce = new InvalidOperationException("boom");
+        var id = Guid.NewGuid();
+        var t = Make.Track("A", id);
+        Plans(DownloadScope.Album, id, t);
+        _store.Download(Album(id, t));
+        await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
+        Assert.Equal(2, _files.Requests);
+    }
+
+    /// <summary>Linux QA: while the folder can't be read, finished downloads stay finished (and aren't fetched again).</summary>
+    [AvaloniaFact]
+    public async Task AnUnreadableFolderKeepsFinishedDownloadsFinished()
+    {
+        if (OperatingSystem.IsWindows()) return; // Unix permissions
+        var id = Guid.NewGuid();
+        var t = Make.Track("A", id);
+        Plans(DownloadScope.Album, id, t);
+        _store.Download(Album(id, t));
+        await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
+        var folder = _store.Location;
+        File.SetUnixFileMode(folder, UnixFileMode.None);
+        try
+        {
+            _store.Download(Album(Guid.NewGuid())); // anything that changes the list reads the folder again
+            Assert.Equal(DownloadState.Downloaded, _store.State(DownloadScope.Album, id));
+            Assert.NotNull(_store.Local(t.Id));
+        }
+        finally
+        {
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+        Assert.Equal(1, _files.Requests);
+    }
+
+    /// <summary>Linux QA: a transcode's row read "0 KB"; its size is the file's once it's on disk.</summary>
+    [AvaloniaFact]
+    public async Task ATranscodesSizeIsItsFilesOnDisk()
+    {
+        _planSize = null;
+        var id = Guid.NewGuid();
+        var t = Make.Track("A", id);
+        Plans(DownloadScope.Album, id, t);
+        _store.Download(Album(id, t));
+        await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
+        Assert.Equal(4, _store.Size(_store.Find(DownloadScope.Album, id)!));
+    }
+
+    [Theory]
+    [InlineData("/Volumes/Archive/Coral", "/Volumes/Archive/Coral")]
+    [InlineData("/private/tmp/claude-501/s/958599320595/scratchpad/downloads", "/private/…/downloads")]
+    [InlineData(@"D:\Music\Somewhere\Very\Deep\Inside\The\Drive\Coral", @"D:\…\Coral")]
+    public void ThePausedNoticeShortensLongPaths(string path, string shown) => Assert.Equal(shown, DownloadsPageViewModel.ShortPath(path));
+
+    /// <summary>Linux QA (212ee13): a saved file is recorded with its size and a Downloaded status, and a restart with the
+    /// folder away keeps it downloaded (no fetching again once it's back).</summary>
+    [AvaloniaFact]
+    public async Task ARestartWithTheFolderAwayKeepsFinishedDownloads()
+    {
+        _planSize = null; // a transcode: the size is known only once saved
+        var id = Guid.NewGuid();
+        var t = Make.Track("A", id);
+        Plans(DownloadScope.Album, id, t);
+        _store.Download(Album(id, t));
+        await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
+        var entry = _store.Find(DownloadScope.Album, id)!.Entries.Single();
+        Assert.Equal(DownloadStore.Downloaded, entry.Status);
+        Assert.Equal(4, entry.Size);
+
+        var music = _store.Location;
+        Directory.Move(music, music + ".away"); // unplugged
+        var files = new FakeFiles();
+        var restarted = new DownloadStore(() => _api, music, Path.Combine(_root, "index"), files);
+        Assert.Equal(DownloadState.Downloaded, restarted.State(DownloadScope.Album, id));
+        Assert.Equal(4, restarted.Size(restarted.Find(DownloadScope.Album, id)!));
+        Assert.Equal(4, restarted.BytesOnDisk);
+        Directory.Move(music + ".away", music);
+        restarted.Resume();
+        await Task.Delay(200);
+        Assert.Equal(0, files.Requests);
+    }
+
+    /// <summary>Linux QA: a chosen folder that held downloads and was deleted isn't made again empty; opening Downloads says so.</summary>
+    [AvaloniaFact]
+    public async Task ADeletedFolderIsntMadeAgainAndOpeningDownloadsSaysSo()
+    {
+        var id = Guid.NewGuid();
+        var t = Make.Track("A", id);
+        Plans(DownloadScope.Album, id, t);
+        _store.Download(Album(id, t));
+        await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
+        Directory.Delete(_store.Location, recursive: true);
+
+        var page = new DownloadsPageViewModel(_shell);
+        Assert.True(page.IsPaused);
+        Assert.False(Directory.Exists(_store.Location));
+    }
+
+    /// <summary>Linux QA: the line for a folder Coral can't write stays until the next Change, across pages.</summary>
+    [AvaloniaFact]
+    public void TheUnwritableLineOutlivesThePage()
+    {
+        Directory.CreateDirectory(_root);
+        var blocker = Path.Combine(_root, "Shared");
+        File.WriteAllText(blocker, "");
+        new DownloadsPageViewModel(_shell).ChangeLocation(Path.Combine(blocker, "x"));
+        Assert.Equal("Coral can’t write to “x”. Choose another folder.", new DownloadsPageViewModel(_shell).LocationError);
+        new DownloadsPageViewModel(_shell).ChangeLocation(Path.Combine(_root, "fine"));
+        Assert.Null(new DownloadsPageViewModel(_shell).LocationError);
     }
 
     // MARK: Quality dialog

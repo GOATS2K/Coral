@@ -93,6 +93,8 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
     public Uri? Cover => Shell.AlbumArt(Id, "Original");
     public string Title => Album?.Name ?? "";
     public string ArtistLine => Album?.ArtistLine() ?? "";
+    /// <summary>README fbac92c: a compilation's "Various Artists" isn't an artist, so it's plain text (no hand, no underline).</summary>
+    public bool ArtistLinks => Album is { } a && !a.IsCompilation() && a.Artists.Any(x => !x.IsVariousArtists());
     private string _details = "";
     /// <summary>Offline (W7): "&lt;year&gt; · N of M tracks downloaded".</summary>
     public string Details => Download is { Offline: true } d && Album is { } a
@@ -124,18 +126,25 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
             OnPropertyChanged(nameof(Download));
         }
         var tracks = album.Tracks.AlbumOrder();
-        var compilation = album.Type == AlbumType.Compilation;
+        var compilation = album.IsCompilation();
+        // No disc tag (0) counts as disc 1, as on the server and in AlbumOrder.
+        static int Disc(SimpleTrackDto t) => Math.Max(t.DiscNumber, 1);
+        var discs = tracks.Select(Disc).Distinct().Count() > 1;
         for (var i = 0; i < tracks.Count; i++)
         {
             var index = i;
+            var newDisc = discs && (i == 0 || Disc(tracks[i]) != Disc(tracks[i - 1]));
             Tracks.Add(new TrackRowViewModel(tracks[i], i, compilation ? tracks[i].ArtistLine() : null, null, () => PlayAt(index))
             {
                 // An untagged track (0) shows no number (2026-12-04 ruling).
                 Number = tracks[i].TrackNumber > 0 ? tracks[i].TrackNumber.ToString() : "",
+                // W18: only when the tracks have more than one distinct disc number; play order is unchanged.
+                DiscHeader = newDisc ? $"Disc {Disc(tracks[i])}" : null,
             });
         }
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(ArtistLine));
+        OnPropertyChanged(nameof(ArtistLinks));
         // The tracks are in: Play/Shuffle and the offline details line count what's on this computer.
         Download?.Refresh();
         OnPropertyChanged(nameof(Details));
@@ -177,7 +186,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
     /// </summary>
     private async Task AddMoreBy(AlbumDto album)
     {
-        if (album.Type == AlbumType.Compilation || album.Artists.Count == 0) return;
+        if (album.IsCompilation() || album.Artists.Count == 0) return;
         var artist = album.Artists[0];
         try
         {
@@ -262,7 +271,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
     [RelayCommand]
     private void OpenArtist()
     {
-        if (Album is { Type: not AlbumType.Compilation } a) Shell.ChooseArtist(a.Artists);
+        if (ArtistLinks) Shell.ChooseArtist(Album!.Artists.Where(x => !x.IsVariousArtists()).ToList());
     }
 
     public override void PlayerChanged()
@@ -295,6 +304,11 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     protected override async Task Load()
     {
         var artist = await Api.Artist(Id);
+        // Loads again after a merge: the new lists replace the old.
+        Releases.Clear();
+        AppearsOn.Clear();
+        MostPlayedLeft.Clear();
+        MostPlayedRight.Clear();
         _artist = artist;
         Name = artist.Name;
         Favorited = Shell.IsFavourite(Id, artist.Favorited);

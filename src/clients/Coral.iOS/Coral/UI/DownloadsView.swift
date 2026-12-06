@@ -411,7 +411,8 @@ struct DownloadsPage: View {
     private func status(_ i: Downloads.Item, _ p: Downloads.Progress, active: Bool) -> String {
         if app.downloads.failed.contains(i.id) { return "Couldn’t reach the server" }
         if p.failed > 0 { return "Couldn’t prepare \(plural(p.failed, "track"))" }
-        if active { return i.artistLine }
+        // An artist or a playlist has no artist line: its kind instead of an empty line.
+        if active { return i.artistLine.isEmpty ? i.kind : i.artistLine }
         if p.preparing > 0 { return "Preparing · \(p.total - p.preparing) of \(p.total) ready" }
         if i.jobId == nil { return "Preparing" }
         if app.onMobile && !app.downloadOnMobile { return "Waiting for Wi-Fi" }

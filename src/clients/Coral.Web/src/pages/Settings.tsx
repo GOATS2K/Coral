@@ -376,7 +376,7 @@ export function ManageArtists() {
     <Page title="Manage artists">
       <div className="set-col names">
         <h1 className="page-title">Manage artists</h1>
-        <p className="set-lede">{none ? 'Coral checks your library for artists that may be the same artist.' : 'Coral found artists that may be the same artist.'}</p>
+        <p className="set-lede">{none ? 'Coral checks your library for artists you can merge.' : 'Coral found artists you can merge.'}</p>
         {names.error && <p className="set-footer" role="alert">Couldn’t load artists.</p>}
         {names.data && (
           <section className="set-group">

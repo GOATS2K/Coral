@@ -15,7 +15,8 @@ public class RemoteControlTests
     private static readonly Guid Browser = Guid.NewGuid();
     private static readonly Guid Tablet = Guid.NewGuid();
 
-    private sealed record Setup(Player Player, RemoteControl Remote, FakeHub Hub, List<Banner> Banners, IReadOnlyList<QueueItem> Items);
+    private sealed record Setup(Player Player, RemoteControl Remote, FakeHub Hub, List<Banner> Banners, IReadOnlyList<QueueItem> Items,
+        FakeEngine? Engine = null);
 
     private static IReadOnlyList<PlaybackDeviceDto> Devices(Guid? active = null) =>
     [
@@ -28,14 +29,15 @@ public class RemoteControlTests
     /// <summary>Connected, with the iPhone playing three tracks (the second one, 30 s in).</summary>
     private static Setup PhonePlaying()
     {
-        var player = new Player(new FakeEngine { LoadsFiles = true }, Make.Api) { Autoplay = false };
+        var engine = new FakeEngine { LoadsFiles = true };
+        var player = new Player(engine, Make.Api) { Autoplay = false };
         _ = player.Run();
         var items = new[] { "One", "Two", "Three" }.Select(t => new QueueItem(Make.Track(t), null)).ToList();
         var hub = new FakeHub { Snapshot = Snapshot(Devices(Phone), State(5, Phone, items[1].Id, playing: true, positionMs: 30_000), Queue(items)) };
         var banners = new List<Banner>();
         var remote = new RemoteControl(player) { Notify = banners.Add };
         Run(remote.Connect(hub, Me));
-        return new Setup(player, remote, hub, banners, items);
+        return new Setup(player, remote, hub, banners, items, engine);
     }
 
     /// <summary>Leaves the hub, so the seek-bar ticker stops and the headless session can end.</summary>
@@ -407,6 +409,8 @@ public class RemoteControlTests
     public void WhenThePlayingDeviceGoesOfflineThisComputerCanPickUp()
     {
         var s = PhonePlaying();
+        var saved = new List<double>();
+        s.Player.VolumeSet = saved.Add;
         try
         {
             s.Hub.Events!.StateChanged(State(6, null, s.Items[1].Id, playing: false, positionMs: 41_000));
@@ -424,6 +428,10 @@ public class RemoteControlTests
             Until(() => !s.Player.Paused);
             Assert.Equal(s.Items[1].Id, s.Player.Current!.Id);
             Assert.InRange(s.Player.Position, 41, 42); // where it stopped
+            // Linux QA: at the volume it showed (the phone's 70), in mpv and saved.
+            Assert.Equal(70, s.Player.Volume);
+            Assert.Equal("volume 70", s.Engine!.Calls.Last(c => c.StartsWith("volume")));
+            Assert.Equal(70, saved.Last());
         }
         finally
         {

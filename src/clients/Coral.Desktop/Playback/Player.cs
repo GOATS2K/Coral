@@ -78,7 +78,25 @@ public sealed partial class Player : ObservableObject
     /// W8 Play on: another device is playing. The controls send it commands instead of playing here, and
     /// <see cref="Mirror"/> shows its state. Null: this computer plays.
     /// </summary>
-    public Action<Coral.Desktop.Api.PlaybackCommandDto>? Remote { get; set; }
+    public Action<Coral.Desktop.Api.PlaybackCommandDto>? Remote
+    {
+        get => _remote;
+        set
+        {
+            var handedBack = _remote is not null && value is null;
+            _remote = value;
+            // Playback is this computer's again (TakeOver, Play here, the device went offline): its volume is the one
+            // shown, mirrored from the other device; mpv plays at it and it's saved (Linux QA).
+            if (handedBack) ApplyVolume(Volume);
+        }
+    }
+    private Action<Coral.Desktop.Api.PlaybackCommandDto>? _remote;
+
+    private void ApplyVolume(double value)
+    {
+        _engine.SetVolume(value);
+        VolumeSet?.Invoke(value);
+    }
 
     /// <summary>True while <see cref="Mirror"/> applies another device's state (no commands, no reports).</summary>
     public bool Mirroring { get; private set; }
@@ -453,10 +471,10 @@ public sealed partial class Player : ObservableObject
 
     partial void OnVolumeChanged(double value)
     {
-        if (Mirroring) return;
-        if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.SetVolume, Volume: Math.Clamp(value / 100, 0, 1)))) return;
-        _engine.SetVolume(value);
-        VolumeSet?.Invoke(value);
+        // Mirroring another device shows its volume; mirrored into playback here (Remote gone), it's this computer's.
+        if (Mirroring && Remote is not null) return;
+        if (!Mirroring && Send(new(Coral.Desktop.Api.PlaybackCommandKind.SetVolume, Volume: Math.Clamp(value / 100, 0, 1)))) return;
+        ApplyVolume(value);
     }
 
     partial void OnRepeatChanged(RepeatMode value)
@@ -814,8 +832,6 @@ public sealed partial class Player : ObservableObject
         }
         _engine.SetLoopFile(Repeat == RepeatMode.One);
         _engine.SetVolume(Volume);
-        // Playing here at the other device's volume: that's this computer's volume now, saved (Linux QA).
-        VolumeSet?.Invoke(Volume);
         Context = state.Context;
         if (state.Index is { } i && i >= 0 && i < _queue.Count) Load(i, state.Position, state.Playing);
         else

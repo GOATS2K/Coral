@@ -2,7 +2,7 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { api, APIError, get, type Schemas } from '../api/client'
-import { splitAgain, unmerge } from '../lib/artistNames'
+import { keepApart as keepApartRule, splitAgain, suggestAgain, unmerge } from '../lib/artistNames'
 import { signedOutKey } from '../lib/device'
 import { plural } from '../lib/format'
 import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/folders'
@@ -347,6 +347,16 @@ function shortDate(iso: string) {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) })
 }
 
+/** The Done list (Round W19): what each kind reads, its button, and what the button does (spec 4417ff7: kept apart → Undo). */
+type DoneKind = Schemas['ArtistNameRuleDto']['kind']
+const doneLine: Record<DoneKind, (also: string[]) => string> = {
+  Merge: (also) => `Merged · Also: ${also.join(', ')}`,
+  NoSplit: () => 'One artist, never split',
+  KeptApart: () => 'Kept apart',
+}
+const doneButton: Record<DoneKind, string> = { Merge: 'Unmerge', NoSplit: 'Split again', KeptApart: 'Undo' }
+const undoDone: Record<DoneKind, (id: string) => Promise<void>> = { Merge: unmerge, NoSplit: splitAgain, KeptApart: suggestAgain }
+
 /** Settings › Server › Artist names (Round W19, admin only). Nothing changes until the admin chooses. */
 export function ArtistNames() {
   const names = useArtistNames()
@@ -360,10 +370,7 @@ export function ArtistNames() {
     }
     setBusy(null)
   }
-  const keepApart = (id: string) => act(id, async () => {
-    await get(api.POST('/api/artists/duplicates/keep-apart', { body: { id } }))
-    names.reload()
-  })
+  const keepApart = (id: string, label: string) => act(id, () => keepApartRule(id, label))
   const spellings = names.data?.suggestions.spellings ?? []
   const together = names.data?.suggestions.creditedTogether ?? []
   const done = names.data?.done ?? []
@@ -384,7 +391,7 @@ export function ArtistNames() {
                 <div key={g.id} className="set-row suggest">
                   <span className="title"><span className="name">{g.artists.map((a) => a.name).join(' · ')}</span>
                     <span>{plural(g.artists.length, 'name')} · {plural(g.releaseCount || releases(g.artists), 'release')}</span></span>
-                  <button className="quiet" disabled={busy === g.id} onClick={() => void keepApart(g.id)}>Keep apart</button>
+                  <button className="quiet" disabled={busy === g.id} onClick={() => void keepApart(g.id, g.artists.map((a) => a.name).join(' · '))}>Keep apart</button>
                   <button className="pill small" aria-haspopup="dialog" onClick={() => openMerge({ kind: 'merge', artists: g.artists })}>Merge…</button>
                 </div>
               ))}
@@ -401,7 +408,7 @@ export function ArtistNames() {
                   <div key={c.id} className="set-row suggest">
                     <span className="title"><span className="name">{c.name}</span>
                       <span>Credited together on {plural(c.sharedTrackCount, 'track')}{c.otherSpelling && ` · Also tagged ${c.otherSpelling.name}`}</span></span>
-                    <button className="quiet" disabled={busy === c.id} onClick={() => void keepApart(c.id)}>Keep apart</button>
+                    <button className="quiet" disabled={busy === c.id} onClick={() => void keepApart(c.id, c.name)}>Keep apart</button>
                     <button className="pill small" aria-haspopup="dialog" onClick={() => openMerge({ kind: 'join', suggestion: c })}>Make one artist…</button>
                   </div>
                 ))}
@@ -419,10 +426,9 @@ export function ArtistNames() {
               {done.map((d) => (
                 <div key={d.id} className="set-row suggest">
                   <span className="title"><span className="name">{d.name}</span>
-                    <span>{d.kind === 'Merge' ? `Merged · Also: ${d.mergedNames.join(', ')}` : 'One artist, never split'} · {shortDate(d.createdAt)}</span></span>
-                  <button className="pill small" disabled={busy === d.id}
-                    onClick={() => void act(d.id, () => d.kind === 'Merge' ? unmerge(d.id) : splitAgain(d.id))}>
-                    {d.kind === 'Merge' ? 'Unmerge' : 'Split again'}</button>
+                    <span>{doneLine[d.kind](d.mergedNames)} · {shortDate(d.createdAt)}</span></span>
+                  <button className="pill small" disabled={busy === d.id} onClick={() => void act(d.id, () => undoDone[d.kind](d.id))}>
+                    {doneButton[d.kind]}</button>
                 </div>
               ))}
             </Card>

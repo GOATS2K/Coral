@@ -147,8 +147,8 @@ public class ArtworkService : IArtworkService
             }
             catch (Exception ex)
             {
-                _logger.LogError("Failed to process artwork for album {AlbumName}: {Exception}",
-                    album.Name, ex.ToString());
+                _logger.LogWarning("Couldn't process the artwork {ArtworkPath} for album {AlbumName}: {Reason}",
+                    artworkPath, album.Name, ex.Message);
             }
         }
 
@@ -210,7 +210,8 @@ public class ArtworkService : IArtworkService
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Failed to process artwork for album {AlbumId}", kvp.Key);
+                _logger.LogWarning("Couldn't process the artwork {ArtworkPath} for album {AlbumId}: {Reason}",
+                    kvp.Value, kvp.Key, ex.Message);
             }
             finally
             {

@@ -32,7 +32,7 @@ public static class ArtworkImage
     /// <summary>An encoded picture (embedded artwork), written as a JPEG.</summary>
     public static void SaveAsJpeg(byte[] picture, string target)
     {
-        using var bitmap = SKBitmap.Decode(picture) ?? throw new InvalidDataException("Not an image Coral can read");
+        using var bitmap = Flatten(SKBitmap.Decode(picture) ?? throw new InvalidDataException("Not an image Coral can read"));
         SaveJpeg(bitmap, target);
     }
 
@@ -122,7 +122,25 @@ public static class ArtworkImage
     private static int Brightness(Rgb c) => (int)Math.Sqrt(c.R * c.R * .241 + c.G * c.G * .691 + c.B * c.B * .068);
 
     private static SKBitmap Load(string path) =>
-        SKBitmap.Decode(path) ?? throw new InvalidDataException($"Not an image Coral can read: {path}");
+        Flatten(SKBitmap.Decode(path) ?? throw new InvalidDataException($"Not an image Coral can read: {path}"));
+
+    /// <summary>
+    /// An opaque copy of an image with transparency, laid on white (JPEG has no alpha, and Skia's encoder would
+    /// otherwise lay it on black); an opaque image is returned as it is.
+    /// </summary>
+    private static SKBitmap Flatten(SKBitmap bitmap)
+    {
+        if (bitmap.AlphaType == SKAlphaType.Opaque)
+            return bitmap;
+        var flat = new SKBitmap(new SKImageInfo(bitmap.Width, bitmap.Height, SKColorType.Rgba8888, SKAlphaType.Opaque));
+        using (var canvas = new SKCanvas(flat))
+        {
+            canvas.Clear(SKColors.White);
+            canvas.DrawBitmap(bitmap, 0, 0);
+        }
+        bitmap.Dispose();
+        return flat;
+    }
 
     private static void SaveJpeg(SKBitmap bitmap, string target)
     {

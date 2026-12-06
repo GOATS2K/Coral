@@ -243,7 +243,7 @@ struct HomePage: View {
                     SectionTitle(title: "New to you", hig: true)
                     if discover.isEmpty {
                         Text(discoverFrom == nil
-                             ? "Play a few albums and music you haven’t heard yet that sounds like them will show up here."
+                             ? "Play a few albums. New music that sounds like them shows up here."
                              : "Nothing new that sounds like \(discoverFrom!.name) yet.")
                             .font(.subheadline).foregroundStyle(Theme.dim).lineSpacing(2)
                     } else {
@@ -265,7 +265,7 @@ struct HomePage: View {
         VStack(alignment: .leading, spacing: 0) {
             SectionTitle(title: "Favourites", hig: true)
             if favs.isEmpty {
-                Text("Play a few albums and the artists you come back to will show up here.")
+                Text("Play a few albums. Artists you play often show up here.")
                     .font(.subheadline).foregroundStyle(Theme.dim).lineSpacing(2)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {

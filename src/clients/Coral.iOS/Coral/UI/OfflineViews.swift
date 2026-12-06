@@ -54,7 +54,7 @@ struct OfflineInfo: View {
     private var card: some View {
         VStack(alignment: .leading, spacing: 6) {
             Label("Can’t reach \(app.serverHost)", systemImage: "icloud.slash").font(.headline)
-            Text("Your downloads still play. Everything else comes back when the server does.")
+            Text("Only downloaded music plays until Coral reaches the server.")
                 .font(.subheadline).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 // Bug 5: Downloads opens the downloads page itself, not the top of Settings.

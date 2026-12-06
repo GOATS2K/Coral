@@ -108,6 +108,16 @@ Also look at the screenshots yourself (Read the PNG) for the fidelity check: com
 If the simulator or API can't run, say exactly what blocked it and fall back to computing contrast from the
 design's and the code's colours against the worst-case background, clearly marked as not measured.
 
+### D. Copy
+
+Read every user-facing string the change adds or edits, including footers, empty states, alerts and VoiceOver
+labels. The user's rule: "Keep your copy brief, accessible to non-English native speakers and do not use negative
+contradictions like "this, not that"." Each string must:
+- be short, in common words, with one idea per sentence;
+- have no "X, not Y" contrasts, no reassurance lines ("Nothing is lost…", "Your music stays…"), no idioms and no
+  em-dash asides.
+A line that states the obvious is filler: remove it. Any string that breaks these rules is a finding.
+
 ## Verdict
 
 End with exactly one of:

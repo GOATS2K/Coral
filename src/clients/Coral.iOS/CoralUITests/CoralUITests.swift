@@ -1867,3 +1867,41 @@ extension XCUIElement {
         typeText(text)
     }
 }
+
+extension CoralUITests {
+    /// Design review (final52 copy): the screens whose text final52 changed, in the session given by
+    /// CORAL_TEST_DEBUG_TOKEN. Shots only; it fails only when a screen can't be reached.
+    func testCopyScreens() throws {
+        try debugLaunch(offline: false)
+        let link = { (t: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", t)).firstMatch }
+        let back = { self.app.navigationBars.buttons.firstMatch.tap() }
+        XCTAssertTrue(app.staticTexts["New to you"].waitForExistence(timeout: 20)); shot("copy-home")
+        tapButton("Account", timeout: 10)
+        XCTAssertTrue(link("Playback").waitForExistence(timeout: 5)); link("Playback").tap()
+        XCTAssertTrue(app.navigationBars["Playback"].waitForExistence(timeout: 5)); shot("copy-playback")
+        XCTAssertTrue(link("Wi-Fi").waitForExistence(timeout: 5)); link("Wi-Fi").tap()
+        XCTAssertTrue(app.navigationBars["Wi-Fi"].waitForExistence(timeout: 5)); shot("copy-quality")
+        back(); XCTAssertTrue(app.navigationBars["Playback"].waitForExistence(timeout: 5))
+        back(); XCTAssertTrue(link("Sessions").waitForExistence(timeout: 5)); link("Sessions").tap()
+        XCTAssertTrue(app.navigationBars["Sessions"].waitForExistence(timeout: 5))
+        _ = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' ago'")).firstMatch.waitForExistence(timeout: 5)
+        let signOutAll = app.buttons["Sign out all other sessions"].firstMatch
+        for _ in 0..<20 where !(signOutAll.exists && signOutAll.isHittable) { app.swipeUp() }
+        shot("copy-sessions")
+        back(); XCTAssertTrue(link("Equalizer").waitForExistence(timeout: 5)); link("Equalizer").tap()
+        XCTAssertTrue(app.navigationBars["Equalizer"].waitForExistence(timeout: 5)); shot("copy-eq")
+        back(); XCTAssertTrue(link("Downloads").waitForExistence(timeout: 5)); link("Downloads").tap()
+        let removeAll = app.buttons["Remove all downloads"].firstMatch
+        if removeAll.waitForExistence(timeout: 5) {
+            if !removeAll.isHittable { app.swipeUp() }
+            removeAll.tap()
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Frees '")).firstMatch.waitForExistence(timeout: 5))
+            shot("copy-remove-all")
+        }
+        try debugLaunch(offline: true)
+        let pill = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Offline'")).firstMatch
+        XCTAssertTrue(pill.waitForExistence(timeout: 20)); pill.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Can’t reach'")).firstMatch.waitForExistence(timeout: 5))
+        shot("copy-offline-info")
+    }
+}

@@ -1,0 +1,150 @@
+diff --git a/src/clients/Coral.iOS/Coral/UI/DownloadsView.swift b/src/clients/Coral.iOS/Coral/UI/DownloadsView.swift
+index 645577c..07be82d 100644
+--- a/src/clients/Coral.iOS/Coral/UI/DownloadsView.swift
++++ b/src/clients/Coral.iOS/Coral/UI/DownloadsView.swift
+@@ -292,7 +292,7 @@ struct DownloadsPage: View {
+         }
+         .navigationTitle("Downloads")
+         .plainBack("Settings")
+-        .bottomActionSheet(isPresented: $confirmAll, message: "Frees \(byteSize(d.bytesOnDisk)) on this iPhone. Your music stays on the server.",
++        .bottomActionSheet(isPresented: $confirmAll, message: "Frees \(byteSize(d.bytesOnDisk)) on this iPhone.",
+                            action: "Remove all downloads") { d.removeAll() }
+     }
+ 
+diff --git a/src/clients/Coral.iOS/Coral/UI/EqualizerView.swift b/src/clients/Coral.iOS/Coral/UI/EqualizerView.swift
+index 0ba4c9d..697f466 100644
+--- a/src/clients/Coral.iOS/Coral/UI/EqualizerView.swift
++++ b/src/clients/Coral.iOS/Coral/UI/EqualizerView.swift
+@@ -108,10 +108,8 @@ struct EqualizerPage: View {
+                 Text(db(c.preamp)).font(.title2.weight(.semibold)).monospacedDigit().padding(.top, 8)
+                 let peak = c.gains.enumerated().max { $0.element < $1.element }
+                 if let peak, peak.element > 0 {
+-                    Text("Matches your biggest boost, so nothing clips\n\(db(peak.element)) at \(Self.freqHz(Equalizer.bands[peak.offset]))")
++                    Text("Lowered by your biggest boost\n\(db(peak.element)) at \(Self.freqHz(Equalizer.bands[peak.offset]))")
+                         .font(.footnote).foregroundStyle(EqColor.secondary(accent)).padding(.top, 2)
+-                } else {
+-                    Text("Nothing is boosted, so nothing clips").font(.footnote).foregroundStyle(EqColor.secondary(accent)).padding(.top, 2)
+                 }
+             } else {
+                 HStack {
+diff --git a/src/clients/Coral.iOS/Coral/UI/HubView.swift b/src/clients/Coral.iOS/Coral/UI/HubView.swift
+index e9ed85b..bd6f88b 100644
+--- a/src/clients/Coral.iOS/Coral/UI/HubView.swift
++++ b/src/clients/Coral.iOS/Coral/UI/HubView.swift
+@@ -243,7 +243,7 @@ struct HomePage: View {
+                     SectionTitle(title: "New to you", hig: true)
+                     if discover.isEmpty {
+                         Text(discoverFrom == nil
+-                             ? "Play a few albums and music you haven’t heard yet that sounds like them will show up here."
++                             ? "Play a few albums. New music that sounds like them shows up here."
+                              : "Nothing new that sounds like \(discoverFrom!.name) yet.")
+                             .font(.subheadline).foregroundStyle(Theme.dim).lineSpacing(2)
+                     } else {
+@@ -265,7 +265,7 @@ struct HomePage: View {
+         VStack(alignment: .leading, spacing: 0) {
+             SectionTitle(title: "Favourites", hig: true)
+             if favs.isEmpty {
+-                Text("Play a few albums and the artists you come back to will show up here.")
++                Text("Play a few albums. Artists you play often show up here.")
+                     .font(.subheadline).foregroundStyle(Theme.dim).lineSpacing(2)
+             } else {
+                 ScrollView(.horizontal, showsIndicators: false) {
+diff --git a/src/clients/Coral.iOS/Coral/UI/OfflineViews.swift b/src/clients/Coral.iOS/Coral/UI/OfflineViews.swift
+index cb723e0..1afd880 100644
+--- a/src/clients/Coral.iOS/Coral/UI/OfflineViews.swift
++++ b/src/clients/Coral.iOS/Coral/UI/OfflineViews.swift
+@@ -54,7 +54,7 @@ struct OfflineInfo: View {
+     private var card: some View {
+         VStack(alignment: .leading, spacing: 6) {
+             Label("Can’t reach \(app.serverHost)", systemImage: "icloud.slash").font(.headline)
+-            Text("Your downloads still play. Everything else comes back when the server does.")
++            Text("Only downloaded music plays until Coral reaches the server.")
+                 .font(.subheadline).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+             HStack(spacing: 8) {
+                 // Bug 5: Downloads opens the downloads page itself, not the top of Settings.
+diff --git a/src/clients/Coral.iOS/Coral/UI/SettingsView.swift b/src/clients/Coral.iOS/Coral/UI/SettingsView.swift
+index 60d0a24..fc711ab 100644
+--- a/src/clients/Coral.iOS/Coral/UI/SettingsView.swift
++++ b/src/clients/Coral.iOS/Coral/UI/SettingsView.swift
+@@ -272,7 +272,7 @@ private struct PlaybackPage: View {
+                 Toggle(isOn: $app.gapless) { Text("Gapless playback").font(.body) }
+                     .tint(accent.coral)
+                     .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
+-            } footer: { "Albums that run into each other play without a gap." }
++            }
+             SettingsCard {
+                 HStack(spacing: 8) {
+                     Text("Load ahead").font(.body)
+@@ -281,7 +281,7 @@ private struct PlaybackPage: View {
+                     PlusMinus(label: "Tracks to load ahead", value: $app.loadAhead, range: AppModel.loadAheadRange)
+                 }
+                 .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52)
+-            } footer: { "How many upcoming tracks Coral downloads before they play. More helps on patchy connections." }
++            } footer: { "How many upcoming tracks Coral downloads before they play. More helps on a weak connection." }
+             SettingsSection("Streaming quality") {
+                 SettingsCard {
+                     SettingsLink(title: "Wi-Fi", value: app.wifiQuality.rawValue) { QualityPage(title: "Wi-Fi", mobile: false) }
+@@ -304,7 +304,7 @@ private struct QualityPage: View {
+             SettingsCard {
+                 Checklist(options: StreamQuality.allCases, selection: mobile ? $app.mobileQuality : $app.wifiQuality)
+             } footer: {
+-                "Original quality plays your files as they are. Otherwise you can choose a bitrate to transcode your files to in AAC."
++                "Original quality plays your files as they are. AAC uses less data. Choose its bitrate below."
+             }
+         }
+         .navigationTitle(title)
+@@ -540,7 +540,7 @@ private struct SessionsPage: View {
+                             DeviceRow(device: d, last: d.id == others.last?.id)
+                                 .modifier(SwipeToRemove(enabled: true, title: "Sign out", actionName: "Sign out") { signOut([d]) })
+                         }
+-                    } footer: { "Signing out a session means that device has to sign in again." }
++                    }
+                 }
+                 SettingsCard {
+                     Button { confirmAll = true } label: {
+diff --git a/src/clients/Coral.iOS/CoralUITests/CoralUITests.swift b/src/clients/Coral.iOS/CoralUITests/CoralUITests.swift
+index a00bd6b..377ff4f 100644
+--- a/src/clients/Coral.iOS/CoralUITests/CoralUITests.swift
++++ b/src/clients/Coral.iOS/CoralUITests/CoralUITests.swift
+@@ -1867,3 +1867,41 @@ extension XCUIElement {
+         typeText(text)
+     }
+ }
++
++extension CoralUITests {
++    /// Design review (final52 copy): the screens whose text final52 changed, in the session given by
++    /// CORAL_TEST_DEBUG_TOKEN. Shots only; it fails only when a screen can't be reached.
++    func testCopyScreens() throws {
++        try debugLaunch(offline: false)
++        let link = { (t: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", t)).firstMatch }
++        let back = { self.app.navigationBars.buttons.firstMatch.tap() }
++        XCTAssertTrue(app.staticTexts["New to you"].waitForExistence(timeout: 20)); shot("copy-home")
++        tapButton("Account", timeout: 10)
++        XCTAssertTrue(link("Playback").waitForExistence(timeout: 5)); link("Playback").tap()
++        XCTAssertTrue(app.navigationBars["Playback"].waitForExistence(timeout: 5)); shot("copy-playback")
++        XCTAssertTrue(link("Wi-Fi").waitForExistence(timeout: 5)); link("Wi-Fi").tap()
++        XCTAssertTrue(app.navigationBars["Wi-Fi"].waitForExistence(timeout: 5)); shot("copy-quality")
++        back(); XCTAssertTrue(app.navigationBars["Playback"].waitForExistence(timeout: 5))
++        back(); XCTAssertTrue(link("Sessions").waitForExistence(timeout: 5)); link("Sessions").tap()
++        XCTAssertTrue(app.navigationBars["Sessions"].waitForExistence(timeout: 5))
++        _ = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' ago'")).firstMatch.waitForExistence(timeout: 5)
++        let signOutAll = app.buttons["Sign out all other sessions"].firstMatch
++        for _ in 0..<20 where !(signOutAll.exists && signOutAll.isHittable) { app.swipeUp() }
++        shot("copy-sessions")
++        back(); XCTAssertTrue(link("Equalizer").waitForExistence(timeout: 5)); link("Equalizer").tap()
++        XCTAssertTrue(app.navigationBars["Equalizer"].waitForExistence(timeout: 5)); shot("copy-eq")
++        back(); XCTAssertTrue(link("Downloads").waitForExistence(timeout: 5)); link("Downloads").tap()
++        let removeAll = app.buttons["Remove all downloads"].firstMatch
++        if removeAll.waitForExistence(timeout: 5) {
++            if !removeAll.isHittable { app.swipeUp() }
++            removeAll.tap()
++            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Frees '")).firstMatch.waitForExistence(timeout: 5))
++            shot("copy-remove-all")
++        }
++        try debugLaunch(offline: true)
++        let pill = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Offline'")).firstMatch
++        XCTAssertTrue(pill.waitForExistence(timeout: 20)); pill.tap()
++        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Can’t reach'")).firstMatch.waitForExistence(timeout: 5))
++        shot("copy-offline-info")
++    }
++}

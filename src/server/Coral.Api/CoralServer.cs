@@ -87,7 +87,7 @@ public static class CoralServer
         builder.Services.AddHealthChecks()
             // Degraded, not Unhealthy: music still indexes and plays without artwork
             .AddCheck("artwork", () => Coral.Services.ArtworkImage.Unavailable is { } problem
-                ? Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Degraded($"Artwork can't be read: {problem}")
+                ? Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Degraded(problem)
                 : Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy());
 
         // Authentication with Cookie + JWT Bearer schemes

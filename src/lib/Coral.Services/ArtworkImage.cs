@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using SkiaSharp;
 
 namespace Coral.Services;
@@ -11,28 +12,43 @@ public static class ArtworkImage
     // The JPEG quality artwork was written with before (ImageSharp's default)
     private const int JpegQuality = 75;
 
-    private static readonly Lazy<string?> NativeLibraryProblem = new(() =>
+    // The name SkiaSharp's own DllImports use
+    private const string NativeLibraryName = "libSkiaSharp";
+
+    private static readonly Lazy<string?> NativeLibraryProblem = new(ProbeNativeLibrary);
+
+    /// <summary>
+    /// Null when SkiaSharp's native library loads; otherwise one line for the log and the health check (on Linux most
+    /// often a missing libfontconfig.so.1). Checked once. Nothing may touch an SK type before this says null: an SK
+    /// object whose constructor fails still gets finalised, and its finalizer fails again on the finalizer thread,
+    /// where nothing can catch it and the process dies (Overseer Linux QA).
+    /// </summary>
+    public static string? Unavailable => NativeLibraryProblem.Value;
+
+    /// <summary>The raw loader message behind <see cref="Unavailable"/>, for a debug log.</summary>
+    public static string? UnavailableDetail { get; private set; }
+
+    // Loads the library the way SkiaSharp's DllImports would (same assembly, same search paths) without allocating any
+    // SK object or running SkiaSharp's type initialisers
+    private static string? ProbeNativeLibrary()
     {
         try
         {
-            using var probe = new SKBitmap(1, 1);
+            NativeLibrary.Load(NativeLibraryName, typeof(SKObject).Assembly, null);
             return null;
         }
-        catch (Exception ex) when (ex is TypeInitializationException or DllNotFoundException
-                                       or EntryPointNotFoundException or BadImageFormatException)
+        catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException)
         {
-            var inner = ex;
-            while (inner.InnerException != null)
-                inner = inner.InnerException;
-            return inner.Message;
+            UnavailableDetail = ex.Message;
+            return UnavailableReason(ex.Message);
         }
-    });
+    }
 
-    /// <summary>
-    /// Null when SkiaSharp's native library loads; otherwise why not (on Linux most often a missing libfontconfig.so.1).
-    /// Checked once: without it no artwork can be read, and nothing else in Coral depends on it.
-    /// </summary>
-    public static string? Unavailable => NativeLibraryProblem.Value;
+    /// <summary>The friendly line for a loader message.</summary>
+    public static string UnavailableReason(string loaderMessage) =>
+        loaderMessage.Contains("fontconfig", StringComparison.OrdinalIgnoreCase)
+            ? "Cover art is off: libfontconfig1 is missing (install it with your package manager)"
+            : "Cover art is off: the image library (libSkiaSharp) couldn't load";
 
     /// <summary>The image's width and height, read from its header without decoding it.</summary>
     public static (int Width, int Height) Dimensions(string path)

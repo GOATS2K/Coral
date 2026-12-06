@@ -2,7 +2,7 @@
 
 	<PropertyGroup>
 		<OutputType>WinExe</OutputType>
-		<TargetFramework>net9.0</TargetFramework>
+		<TargetFramework>net11.0</TargetFramework>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -17,12 +17,12 @@
 
 	<!-- Windows builds (on Windows, or for a win-* RID) target Windows 10 for SystemMediaTransportControls, the media
 	     flyout and media keys (Playback/WindowsMediaSession.cs). Same publish command: dotnet publish -r win-x64;
-	     the output folder is net9.0-windows10.0.19041.0 instead of net9.0. -->
+	     the output folder is net11.0-windows10.0.19041.0 instead of net11.0. -->
 	<PropertyGroup>
 		<EnableWindowsTargeting>true</EnableWindowsTargeting>
 	</PropertyGroup>
 	<PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Windows')) Or $(RuntimeIdentifier.StartsWith('win'))">
-		<TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
+		<TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
 		<SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
 	</PropertyGroup>
 
@@ -39,7 +39,7 @@
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
 		<!-- MPRIS (Linux media controls); the version Avalonia.FreeDesktop already brings. -->
 		<PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
-		<PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="9.0.23" />
+		<PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.0" />
 	</ItemGroup>
 
 	<!-- Coral's audio-only libmpv (src/tools/libmpv-build): the library for this RID next to the app, its licenses in

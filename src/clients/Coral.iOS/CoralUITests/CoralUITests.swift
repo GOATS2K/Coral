@@ -1921,3 +1921,26 @@ extension CoralUITests {
         shot("copy-offline-info")
     }
 }
+
+extension CoralUITests {
+    /// Overseer nit (final52 QA): each VoiceOver band element sits on its own dot, so a press at the 1 kHz
+    /// element's centre moves 1 kHz and leaves 2 kHz alone. Needs a debug session.
+    func testEqBandElementsOnTheirDots() throws {
+        try debugLaunch(offline: false)
+        tapButton("Account", timeout: 20)
+        let link = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Equalizer'")).firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 5)); link.tap()
+        XCTAssertTrue(app.navigationBars["Equalizer"].waitForExistence(timeout: 5))
+        let on = app.switches["Equalizer on for this device"].firstMatch
+        if on.waitForExistence(timeout: 5), on.value as? String != "1" { on.tap() }
+        let k1 = app.descendants(matching: .any)["1 kHz"].firstMatch, k2 = app.descendants(matching: .any)["2 kHz"].firstMatch
+        XCTAssertTrue(k1.waitForExistence(timeout: 5) && k2.exists)
+        let before1 = k1.value as? String, before2 = k2.value as? String
+        let start = k1.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -30)))
+        let moved = expectation(for: NSPredicate(format: "value != %@", before1 ?? ""), evaluatedWith: k1)
+        wait(for: [moved], timeout: 3)
+        XCTAssertEqual(k2.value as? String, before2, "a press on 1 kHz moved 2 kHz")
+        app.buttons["Reset"].firstMatch.tap()
+    }
+}

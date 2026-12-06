@@ -291,16 +291,20 @@ private struct EqGraph: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Equalizer bands")
         .overlay {
-            // VoiceOver: one adjustable element per band.
-            HStack(spacing: 0) {
+            // VoiceOver: one adjustable element per band, a column centred on its dot over the plot only
+            // (the dB labels on the right are left out), so each band's frame sits on its own dot.
+            ZStack(alignment: .topLeading) {
                 ForEach(gains.indices, id: \.self) { i in
                     Color.clear
+                        .frame(width: step, height: plot + top * 2)
+                        .position(x: first + CGFloat(i) * step, y: top + plot / 2)
                         .accessibilityElement()
                         .accessibilityLabel(EqualizerPage.freqHz(Equalizer.bands[i]))
                         .accessibilityValue(String(format: "%.1f dB", gains[i]))
                         .accessibilityAdjustableAction { d in set(i, gains[i] + (d == .increment ? 0.5 : -0.5)) }
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .allowsHitTesting(false)
         }
     }

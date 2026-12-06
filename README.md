@@ -27,7 +27,7 @@ emulation.
 
 ## Build
 
-- .NET 9
+- .NET 11
 - Bun
 - make
 - ffmpeg

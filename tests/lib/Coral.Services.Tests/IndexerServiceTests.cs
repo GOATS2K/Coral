@@ -1462,6 +1462,30 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task ScanLibrary_UnreadableFolderImage_NoArtwork_AndItsCopyIsRemoved()
+    {
+        // Overseer QA: a corrupt cover.jpg left its copy in Extracted Artwork, which nothing points at
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var folder = Path.Combine(testFolder, "Corrupt");
+        var one = CopyTestFile(folder, 0, "1.flac");
+        await Tag(one, "Corrupt", "A", "A", "One");
+        var marker = $"not an image {Guid.NewGuid()}";
+        await File.WriteAllTextAsync(Path.Combine(folder, "cover.jpg"), marker);
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        Assert.Null(await ArtworkColourOf(await AlbumIdOf(one)));
+        var extracted = Coral.Configuration.ApplicationConfiguration.ExtractedArtwork;
+        var copies = Directory.Exists(extracted)
+            ? Directory.GetFiles(extracted).Where(f => new FileInfo(f).Length == marker.Length && File.ReadAllText(f) == marker)
+            : [];
+        Assert.Empty(copies);
+    }
+
+    [Fact]
     public async Task ScanLibrary_OneReleaseSplitByAlbumArtist_EveryPieceGetsTheFolderImage()
     {
         // Overseer QA on saturn: "Integral / KoolFM Guest Mix" split 18 + 3 by album artist, and the 3-track piece,

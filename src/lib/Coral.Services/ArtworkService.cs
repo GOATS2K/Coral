@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Coral.BulkExtensions;
 using Coral.Configuration;
 using Coral.Database;
@@ -25,6 +26,10 @@ public class ArtworkService : IArtworkService
     private readonly CoralDbContext _context;
     private readonly ILogger<ArtworkService> _logger;
     private readonly SemaphoreSlim _semaphore;
+
+    // The music file or folder image each copy in Extracted Artwork came from, until it is processed: a failure names
+    // the file the user can fix, not the copy
+    private static readonly ConcurrentDictionary<string, string> CopySources = new();
 
     public ArtworkService(CoralDbContext context, ILogger<ArtworkService> logger)
     {
@@ -60,7 +65,17 @@ public class ArtworkService : IArtworkService
         }
 
         _logger.LogDebug("Found embedded artwork in file {Track}", track.Path);
-        await Task.Run(() => ArtworkImage.SaveAsJpeg(artwork.PictureData, outputFile));
+        try
+        {
+            await Task.Run(() => ArtworkImage.SaveAsJpeg(artwork.PictureData, outputFile));
+        }
+        catch (InvalidDataException ex)
+        {
+            _logger.LogWarning("Couldn't read the picture embedded in {Track}: {Reason}", track.Path, ex.Message);
+            File.Delete(outputFile);
+            return null;
+        }
+        CopySources[outputFile] = track.Path;
         return outputFile;
     }
 
@@ -79,6 +94,7 @@ public class ArtworkService : IArtworkService
             await source.CopyToAsync(target);
         }
         _logger.LogDebug("Copied folder artwork {Image}", imagePath);
+        CopySources[outputFile] = imagePath;
         return outputFile;
     }
 
@@ -120,10 +136,9 @@ public class ArtworkService : IArtworkService
         // Process each album's artwork and create Artwork entities
         foreach (var (album, artworkPath) in albumsWithArtwork)
         {
+            var outputDir = Path.Join(ApplicationConfiguration.Thumbnails, Guid.NewGuid().ToString());
             try
             {
-                var guid = Guid.NewGuid();
-                var outputDir = Path.Join(ApplicationConfiguration.Thumbnails, guid.ToString());
                 Directory.CreateDirectory(outputDir);
 
                 _logger.LogDebug("Processing artwork for album {AlbumName}", album.Name);
@@ -148,7 +163,12 @@ public class ArtworkService : IArtworkService
             catch (Exception ex)
             {
                 _logger.LogWarning("Couldn't process the artwork {ArtworkPath} for album {AlbumName}: {Reason}",
-                    artworkPath, album.Name, ex.Message);
+                    SourceOf(artworkPath), album.Name, ex.Message);
+                Discard(artworkPath, outputDir);
+            }
+            finally
+            {
+                CopySources.TryRemove(artworkPath, out _);
             }
         }
 
@@ -178,14 +198,12 @@ public class ArtworkService : IArtworkService
         // Process albums in parallel with bounded parallelism
         var processingTasks = albumArtworkPaths.Select(async kvp =>
         {
+            var outputDir = Path.Join(ApplicationConfiguration.Thumbnails, Guid.NewGuid().ToString());
             await _semaphore.WaitAsync();
             try
             {
                 var albumId = kvp.Key;
                 var artworkPath = kvp.Value;
-
-                var guid = Guid.NewGuid();
-                var outputDir = Path.Join(ApplicationConfiguration.Thumbnails, guid.ToString());
                 Directory.CreateDirectory(outputDir);
 
                 _logger.LogDebug("Processing artwork for album {AlbumId}", albumId);
@@ -211,10 +229,12 @@ public class ArtworkService : IArtworkService
             catch (Exception ex)
             {
                 _logger.LogWarning("Couldn't process the artwork {ArtworkPath} for album {AlbumId}: {Reason}",
-                    kvp.Value, kvp.Key, ex.Message);
+                    SourceOf(kvp.Value), kvp.Key, ex.Message);
+                Discard(kvp.Value, outputDir);
             }
             finally
             {
+                CopySources.TryRemove(kvp.Value, out _);
                 _semaphore.Release();
             }
         });
@@ -256,6 +276,28 @@ public class ArtworkService : IArtworkService
         var colors = await Task.Run(() => ArtworkImage.ProminentColors(filePath));
         _logger.LogDebug("Successfully got artwork colors for {FilePath}", filePath);
         return colors;
+    }
+
+    /// <summary>The music file or folder image a copy came from, or the path itself when it is no copy.</summary>
+    private static string SourceOf(string artworkPath) => CopySources.GetValueOrDefault(artworkPath, artworkPath);
+
+    /// <summary>
+    /// After a failure: removes the thumbnails folder, and the copy in Extracted Artwork, which nothing will point at.
+    /// A path outside the data directory (an image in the music folder) is left alone.
+    /// </summary>
+    private void Discard(string artworkPath, string thumbnailDir)
+    {
+        try
+        {
+            if (Directory.Exists(thumbnailDir))
+                Directory.Delete(thumbnailDir, recursive: true);
+            if (artworkPath.StartsWith(ApplicationConfiguration.ExtractedArtwork) && File.Exists(artworkPath))
+                File.Delete(artworkPath);
+        }
+        catch (IOException ex)
+        {
+            _logger.LogWarning("Couldn't remove the leftovers of {ArtworkPath}: {Reason}", artworkPath, ex.Message);
+        }
     }
 
     // Thumbnails written next to the original (which stays where it is)

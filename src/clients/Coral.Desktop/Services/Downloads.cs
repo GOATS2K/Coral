@@ -138,13 +138,32 @@ public sealed partial class DownloadStore : ObservableObject
     {
         if (_local is null)
         {
-            var index = new Dictionary<Guid, string>();
-            foreach (var e in _items.SelectMany(i => i.Entries))
-                if (!index.ContainsKey(e.Track.Id) && FileOf(e) is var f && File.Exists(f)) index[e.Track.Id] = f;
-            _local = index;
+            // One listing of the folder. When it can't be read (an unplugged drive, no permission), what was on disk
+            // stays on disk: finished downloads don't turn back into downloads (Linux QA).
+            HashSet<string>? files = null;
+            try
+            {
+                if (Directory.Exists(Location)) files = Directory.EnumerateFiles(Location).ToHashSet();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"[Downloads] can't read {Location}: {e.Message}");
+            }
+            if (files is null && _known is not null) _local = _known;
+            else
+            {
+                var index = new Dictionary<Guid, string>();
+                foreach (var e in _items.SelectMany(i => i.Entries))
+                    if (!index.ContainsKey(e.Track.Id) && FileOf(e) is var f && files?.Contains(f) == true) index[e.Track.Id] = f;
+                _local = index;
+                if (files is not null) _known = index;
+            }
         }
         return _local.GetValueOrDefault(trackId);
     }
+
+    /// <summary>The last index read from a folder that could be listed.</summary>
+    private Dictionary<Guid, string>? _known;
 
     public bool IsOnDisk(DownloadEntry e) => Local(e.Track.Id) == FileOf(e);
 
@@ -212,11 +231,18 @@ public sealed partial class DownloadStore : ObservableObject
         }
     }
 
-    public long Size(DownloadItem item) => item.Entries.Sum(e => e.Size ?? 0);
+    /// <summary>The server's sizes; a transcode's size is known only once it's on disk (Linux QA: rows read 0 KB).</summary>
+    public long Size(DownloadItem item) => item.Entries.Sum(e => e.Size ?? (IsOnDisk(e) ? FileLength(FileOf(e)) : 0));
+
+    private static long FileLength(string path)
+    {
+        try { return new FileInfo(path) is { Exists: true } f ? f.Length : 0; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return 0; }
+    }
 
     /// <summary>Bytes the music takes on disk (the storage card's Coral).</summary>
     public long BytesOnDisk => _items.SelectMany(i => i.Entries).Where(IsOnDisk).DistinctBy(e => e.Track.Id)
-        .Sum(e => new FileInfo(FileOf(e)) is { Exists: true } f ? f.Length : 0);
+        .Sum(e => FileLength(FileOf(e)));
 
     /// <summary>Seconds left for one download at the current speed; null until there's a speed.</summary>
     public double? SecondsLeft(DownloadItem item)
@@ -328,7 +354,10 @@ public sealed partial class DownloadStore : ObservableObject
     private static void Delete(string path)
     {
         try { File.Delete(path); }
-        catch (IOException e) { Console.Error.WriteLine($"[Downloads] couldn't delete {path}: {e.Message}"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"[Downloads] couldn't delete {path}: {e.Message}");
+        }
     }
 
     private void Cancel(Guid? job)
@@ -388,7 +417,18 @@ public sealed partial class DownloadStore : ObservableObject
                     _ = Task.Delay(LocationRetry).ContinueWith(_ => Wake(), TaskScheduler.Default);
                     break;
                 }
-                await Fetch(next.Key, next.Entry);
+                // Nothing one download throws stops the rest: log it, and look again soon (Linux QA: a permission
+                // error mid-transfer ended this loop until a restart).
+                try
+                {
+                    await Fetch(next.Key, next.Entry);
+                }
+                catch (Exception e)
+                {
+                    Console.Error.WriteLine($"[Downloads] {next.Entry.Track.Title}: {e}");
+                    _ = Task.Delay(LocationRetry).ContinueWith(_ => Wake(), TaskScheduler.Default);
+                    break;
+                }
             }
     }
 

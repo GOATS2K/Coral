@@ -56,16 +56,17 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
             var analysis = Api.SoundAnalysis();
             Folders = (await folders).Count.ToString("N0");
             Analysis = $"{(await analysis).MaxConcurrentInstances} at once";
+            // Manage artists is always there for admins (spec 05aabd0); the value is the number of suggestions, if any.
+            HasArtistNames = true;
             try
             {
                 var names = await Api.ArtistNames();
-                ArtistNames = names.Suggestions.ToString("N0");
-                HasArtistNames = names.Suggestions > 0 || names.Done.Count > 0;
+                ArtistNames = names.Suggestions > 0 ? names.Suggestions.ToString("N0") : "";
             }
             catch (CoralApiException e) when (!e.Unreachable)
             {
                 Console.Error.WriteLine($"[Coral] artist names: {e.Message}");
-                HasArtistNames = false;
+                ArtistNames = "";
             }
         }
         Sessions = (await devices).Count(d => d.HasActiveSession).ToString("N0");

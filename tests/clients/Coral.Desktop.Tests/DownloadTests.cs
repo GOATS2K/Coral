@@ -13,10 +13,13 @@ namespace Coral.Desktop.Tests;
 internal sealed class FakeFiles : HttpMessageHandler
 {
     public int Requests;
+    /// <summary>Thrown by the next request (once): what no handler in Fetch expects.</summary>
+    public Exception? ThrowOnce;
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         Interlocked.Increment(ref Requests);
+        if (Interlocked.Exchange(ref ThrowOnce, null) is { } e) throw e;
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3, 4]) });
     }
 }
@@ -56,6 +59,9 @@ public class DownloadTests : IDisposable
         Album = new SimpleAlbumDto { Id = t.Album.Id, Name = t.Album.Name, Artists = [], ReleaseYear = 2021, CreatedAt = DateTimeOffset.Now, Favorited = false },
     };
 
+    /// <summary>The planned size of each file: null for a transcode, known only once it's on disk.</summary>
+    private long? _planSize = 4;
+
     /// <summary>The server plans a job with a signed link per track.</summary>
     private void Plans(DownloadScope scope, Guid id, params SimpleTrackDto[] tracks) =>
         _api.Sync(scope, id, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(new SyncJobDto
@@ -65,7 +71,7 @@ public class DownloadTests : IDisposable
             Tracks = tracks.Select(t => new DownloadTrackDto
             {
                 Track = Full(t), SearchText = t.Title, Status = DownloadStatus.Ready, Container = "flac", Transcoded = false,
-                FileSizeInBytes = 4, Link = $"http://127.0.0.1:5036/api/downloads/file/{t.Id}",
+                FileSizeInBytes = _planSize, Link = $"http://127.0.0.1:5036/api/downloads/file/{t.Id}",
             }).ToList(),
         }));
 
@@ -248,6 +254,58 @@ public class DownloadTests : IDisposable
         await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
         Assert.False(page.IsPaused);
         Assert.Null(page.LocationError);
+    }
+
+    /// <summary>Linux QA (HIGH): an exception no handler expects ended the worker until a restart.</summary>
+    [AvaloniaFact]
+    public async Task AnUnexpectedFailureDoesntStopDownloading()
+    {
+        DownloadStore.LocationRetry = TimeSpan.FromMilliseconds(100);
+        _files.ThrowOnce = new InvalidOperationException("boom");
+        var id = Guid.NewGuid();
+        var t = Make.Track("A", id);
+        Plans(DownloadScope.Album, id, t);
+        _store.Download(Album(id, t));
+        await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
+        Assert.Equal(2, _files.Requests);
+    }
+
+    /// <summary>Linux QA: while the folder can't be read, finished downloads stay finished (and aren't fetched again).</summary>
+    [AvaloniaFact]
+    public async Task AnUnreadableFolderKeepsFinishedDownloadsFinished()
+    {
+        if (OperatingSystem.IsWindows()) return; // Unix permissions
+        var id = Guid.NewGuid();
+        var t = Make.Track("A", id);
+        Plans(DownloadScope.Album, id, t);
+        _store.Download(Album(id, t));
+        await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
+        var folder = _store.Location;
+        File.SetUnixFileMode(folder, UnixFileMode.None);
+        try
+        {
+            _store.Download(Album(Guid.NewGuid())); // anything that changes the list reads the folder again
+            Assert.Equal(DownloadState.Downloaded, _store.State(DownloadScope.Album, id));
+            Assert.NotNull(_store.Local(t.Id));
+        }
+        finally
+        {
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+        Assert.Equal(1, _files.Requests);
+    }
+
+    /// <summary>Linux QA: a transcode's row read "0 KB"; its size is the file's once it's on disk.</summary>
+    [AvaloniaFact]
+    public async Task ATranscodesSizeIsItsFilesOnDisk()
+    {
+        _planSize = null;
+        var id = Guid.NewGuid();
+        var t = Make.Track("A", id);
+        Plans(DownloadScope.Album, id, t);
+        _store.Download(Album(id, t));
+        await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
+        Assert.Equal(4, _store.Size(_store.Find(DownloadScope.Album, id)!));
     }
 
     // MARK: Quality dialog

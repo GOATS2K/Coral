@@ -8,6 +8,7 @@ using Coral.Database;
 using Coral.Dto.Auth;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -85,6 +86,12 @@ public static class CoralServer
         builder.Services.AddSingleton<Coral.Api.RemoteControl.PlaybackCoordinator>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<Coral.Api.RemoteControl.PlaybackCoordinator>());
         builder.Services.AddHealthChecks();
+        // Web sessions are signed with these keys; the default (the user profile, /root in Docker) is lost on every
+        // container recreate and missing for service accounts. Native clients use the JWT secret in config.json.
+        var keysDirectory = Directory.CreateDirectory(ApplicationConfiguration.DataProtectionKeys);
+        builder.Services.AddDataProtection()
+            .PersistKeysToFileSystem(keysDirectory)
+            .SetApplicationName("Coral");
 
         // Authentication with Cookie + JWT Bearer schemes
         var jwtSettings = coralConfig.GetSection("Jwt").Get<JwtSettings>() ?? new JwtSettings();

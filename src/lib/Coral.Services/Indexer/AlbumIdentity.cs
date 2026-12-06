@@ -21,7 +21,7 @@ public static partial class AlbumIdentity
     // Where taggers keep the compilation flag: ID3 (TCMP), Vorbis/FLAC (COMPILATION), MP4 (cpil)
     private static readonly string[] CompilationFields = ["TCMP", "COMPILATION", "cpil", "itunescompilation"];
 
-    [GeneratedRegex(@"^(cd|disc|disk)\s*\d+$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(cd|disc|disk)\s*(\d+)$", RegexOptions.IgnoreCase)]
     private static partial Regex DiscFolder();
 
     public static bool IsCompilation(ATL.Track track) =>
@@ -62,6 +62,12 @@ public static partial class AlbumIdentity
         var directory = Path.GetDirectoryName(trackPath) ?? "";
         return DiscFolder().IsMatch(Path.GetFileName(directory)) ? Path.GetDirectoryName(directory) ?? directory : directory;
     }
+
+    /// <summary>The disc a disc folder (CD2, Disc 2) names; null for any other folder.</summary>
+    public static int? DiscFolderNumber(string directory) =>
+        DiscFolder().Match(Path.GetFileName(directory.TrimEnd(Path.DirectorySeparatorChar))) is { Success: true } match
+            ? int.Parse(match.Groups[2].Value)
+            : null;
 
     private static string Normalize(string? value) =>
         TextSanitizer.SanitizeForUtf8(value?.Trim().ToLowerInvariant()) ?? "";

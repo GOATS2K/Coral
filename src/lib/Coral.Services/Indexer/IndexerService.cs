@@ -112,7 +112,8 @@ public class IndexerService : IIndexerService
             return skipEvents;
         }
         var storedSiblings = await StoredSiblings(analyzedTracks);
-        FillMissingReleaseFields(analyzedTracks, storedSiblings);
+        FillMissingReleaseFields(analyzedTracks, [.. storedSiblings, .. OtherDiscFolders(analyzedTracks)]);
+        DiscNumberFromFolder(analyzedTracks);
         AdoptUntaggedFiles(analyzedTracks, storedSiblings);
         // One album name and one album artist (or, untagged, one artist): see AlbumIdentity
         bool folderIsAlbum = analyzedTracks
@@ -316,8 +317,9 @@ public class IndexerService : IIndexerService
     }
 
     /// <summary>
-    /// A tagged file missing its year, disc total or track total (null or 0) takes the value its siblings in the folder
-    /// with the same album and album artist tags have (the most common), stored or read now. These are part of the
+    /// A tagged file missing its year, disc total or track total (null or 0) takes the value its siblings with the same
+    /// album and album artist tags have (the most common): in its folder, stored or read now, and in the release's
+    /// other disc folders (see OtherDiscFolders). These are part of the
     /// album key (see GetAlbumBulk), so without this a release whose wav and alac files carry no date splits into a
     /// dated album and a year-0 one. A value a file has is never changed.
     /// </summary>
@@ -326,9 +328,7 @@ public class IndexerService : IIndexerService
         static bool Missing(int? value) => value is null or 0;
         static string Key(string? album, string? albumArtist) => $"{album?.Trim()}\u0001{albumArtist?.Trim()}";
 
-        var incomplete = tracks
-            .Where(t => !string.IsNullOrWhiteSpace(t.Album) && (Missing(t.Year) || Missing(t.DiscTotal) || Missing(t.TrackTotal)))
-            .ToList();
+        var incomplete = tracks.Where(MissesReleaseFields).ToList();
         if (incomplete.Count == 0)
             return;
 
@@ -356,6 +356,51 @@ public class IndexerService : IIndexerService
                 track.DiscTotal = discTotal;
             if (Missing(track.TrackTotal) && MostCommon(siblings.Select(s => s.TrackTotal)) is { } trackTotal)
                 track.TrackTotal = trackTotal;
+        }
+    }
+
+    private static bool MissesReleaseFields(ATL.Track t) =>
+        !string.IsNullOrWhiteSpace(t.Album) && (t.Year is null or 0 || t.DiscTotal is null or 0 || t.TrackTotal is null or 0);
+
+    /// <summary>
+    /// For files in a disc folder (CD2/) that miss their year or totals, the tags of the audio files in the release's
+    /// other disc folders, read from disk: each folder is indexed on its own, and the order they are indexed in must
+    /// not decide whether CD2 joins CD1's release.
+    /// </summary>
+    internal static List<FolderSibling> OtherDiscFolders(List<ATL.Track> tracks)
+    {
+        var directory = Path.GetDirectoryName(tracks[0].Path);
+        var albumDirectory = AlbumIdentity.AlbumDirectory(tracks[0].Path);
+        if (directory == null || albumDirectory == directory || !tracks.Any(MissesReleaseFields))
+            return [];
+        var siblings = new List<FolderSibling>();
+        foreach (var discFolder in Directory.EnumerateDirectories(albumDirectory))
+        {
+            if (discFolder == directory || AlbumIdentity.DiscFolderNumber(discFolder) == null)
+                continue;
+            foreach (var file in Directory.EnumerateFiles(discFolder).Where(DirectoryScanner.IsAudioPath))
+            {
+                try
+                {
+                    var t = new ATL.Track(file);
+                    siblings.Add(new FolderSibling(t.Album, t.AlbumArtist, t.Artist, t.Year, t.DiscTotal, t.TrackTotal));
+                }
+                catch (Exception)
+                {
+                    // An unreadable sibling just doesn't count
+                }
+            }
+        }
+        return siblings;
+    }
+
+    /// <summary>A file in a disc folder without a disc number takes the folder's ("CD2/…" is disc 2).</summary>
+    internal static void DiscNumberFromFolder(List<ATL.Track> tracks)
+    {
+        foreach (var track in tracks.Where(t => t.DiscNumber is null or 0))
+        {
+            if (AlbumIdentity.DiscFolderNumber(Path.GetDirectoryName(track.Path) ?? "") is { } disc)
+                track.DiscNumber = disc;
         }
     }
 

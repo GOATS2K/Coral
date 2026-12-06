@@ -34,3 +34,21 @@ jobs:
       run: dotnet build --no-restore
     - name: Test
       run: dotnet test --no-build --verbosity normal
+
+  web:
+    # Coral.Web: a broken build or a lint error fails CI (the .NET build only bundles the web app on publish).
+    # ESLint only, no tsc step (project rule).
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/clients/Coral.Web
+    steps:
+    - uses: actions/checkout@v4
+    - name: Setup Bun
+      uses: oven-sh/setup-bun@v2
+    - name: Install dependencies
+      run: bun install --frozen-lockfile
+    - name: Build
+      run: bun run build
+    - name: Lint
+      run: bunx eslint .

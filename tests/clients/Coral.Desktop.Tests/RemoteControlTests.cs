@@ -516,6 +516,39 @@ public class RemoteControlTests
         }
     }
 
+    /// <summary>
+    /// Backend 0182e96d: reports carry the TakeOver's transfer id until the server makes this computer the active player,
+    /// so the server can refuse a late one; a TakeOver for a transfer that already failed is dropped.
+    /// </summary>
+    [AvaloniaFact]
+    public void ReportsCarryTheTransferUntilActiveAndAFailedTransfersTakeOverIsDropped()
+    {
+        var s = PhonePlaying();
+        try
+        {
+            var late = Guid.NewGuid();
+            s.Hub.Events!.TransferFailed(new TransferFailedDto(Me, TransferFailureReason.Timeout, late));
+            s.Hub.Events!.TakeOver(new TakeOverDto(State(7, Phone, s.Items[1].Id, playing: true), Queue(s.Items), Play: true, late));
+            Dispatcher.UIThread.RunJobs();
+            Assert.NotNull(s.Player.Remote); // still showing the phone
+            Assert.Empty(s.Hub.States);
+
+            var transfer = Guid.NewGuid();
+            s.Hub.Events!.TakeOver(new TakeOverDto(State(8, Phone, s.Items[1].Id, playing: true), Queue(s.Items), Play: true, transfer));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(transfer, s.Hub.States[^1].TransferId);
+
+            s.Hub.Events!.StateChanged(State(9, Me, s.Items[1].Id, playing: true));
+            Dispatcher.UIThread.RunJobs();
+            s.Player.Seek(10);
+            Until(() => s.Hub.States[^1].TransferId is null);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
     [AvaloniaFact]
     public void TrackCommandsUseTheTracksTheServerSent()
     {

@@ -289,20 +289,31 @@ public sealed partial class DownloadStore : ObservableObject
     }
 
     /// <summary>W7 Location → Change…: moves the files already downloaded into the new folder.</summary>
-    public void MoveTo(string folder)
+    /// <returns>Why the folder can't be used (nothing changes then), or null once moved.</returns>
+    public string? MoveTo(string folder)
     {
-        if (Path.GetFullPath(folder) == Path.GetFullPath(Location)) return;
+        if (Path.GetFullPath(folder) == Path.GetFullPath(Location)) return null;
+        if (Unwritable(folder) is { } problem)
+        {
+            Console.Error.WriteLine($"[Downloads] can't use {folder}: {problem}");
+            return problem;
+        }
         _current?.Cancel();
-        Directory.CreateDirectory(folder);
         foreach (var e in _items.SelectMany(i => i.Entries).Where(IsOnDisk).DistinctBy(e => e.Track.Id).ToList())
         {
             var from = FileOf(e);
             try { File.Move(from, Path.Combine(folder, Path.GetFileName(from)), overwrite: true); }
-            catch (IOException ex) { Console.Error.WriteLine($"[Downloads] couldn't move {from}: {ex.Message}"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Left where it was: that track downloads again into the new folder.
+                Console.Error.WriteLine($"[Downloads] couldn't move {from}: {ex.Message}");
+            }
         }
         Location = folder;
+        LocationProblem = null;
         Changed(save: false);
         Wake();
+        return null;
     }
 
     /// <summary>Picks up where the app left off (signed in, or the server is back).</summary>
@@ -368,8 +379,55 @@ public sealed partial class DownloadStore : ObservableObject
 
     private async Task Work()
     {
-        await foreach (var _ in _wake.Reader.ReadAllAsync())
-            while (Next() is { } next) await Fetch(next.Key, next.Entry);
+        await foreach (var __ in _wake.Reader.ReadAllAsync())
+            while (Next() is { } next)
+            {
+                // An unplugged drive or a folder Coral can't write: wait (nothing is marked failed), look again soon.
+                if (!CheckLocation())
+                {
+                    _ = Task.Delay(LocationRetry).ContinueWith(_ => Wake(), TaskScheduler.Default);
+                    break;
+                }
+                await Fetch(next.Key, next.Entry);
+            }
+    }
+
+    internal static TimeSpan LocationRetry = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Why downloads can't be saved in <see cref="Location"/> right now (an unplugged drive, no permission), or null.
+    /// Downloading waits until it's fixed; the list and the files already there are kept.
+    /// </summary>
+    public string? LocationProblem { get; private set; }
+
+    /// <summary>Whether <paramref name="folder"/> exists (or can be made) and takes a file; the reason when not.</summary>
+    internal static string? Unwritable(string folder)
+    {
+        try
+        {
+            Directory.CreateDirectory(folder);
+            var probe = Path.Combine(folder, $".coral-{Guid.NewGuid():N}.tmp");
+            File.WriteAllBytes(probe, []);
+            File.Delete(probe);
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            return e.Message;
+        }
+    }
+
+    /// <summary>Checks the folder, and tells the page when that changes.</summary>
+    internal bool CheckLocation()
+    {
+        var problem = Unwritable(Location);
+        if (problem != LocationProblem)
+        {
+            if (problem is not null) Console.Error.WriteLine($"[Downloads] can't save to {Location}: {problem}");
+            LocationProblem = problem;
+            Changed(save: false);
+        }
+        return problem is null;
     }
 
     private sealed record Job(string Key, DownloadEntry Entry);
@@ -444,10 +502,12 @@ public sealed partial class DownloadStore : ObservableObject
             Delete(part);
             _failed.Add(key);
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine($"[Downloads] {e.Track.Title}: {ex.Message}");
             Delete(part);
+            // The folder went away mid-download: wait for it, rather than failing the track.
+            if (!CheckLocation()) return;
             Mark(key, e.Track.Id, ex.Message);
         }
         finally

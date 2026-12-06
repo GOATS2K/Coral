@@ -103,7 +103,8 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
     /// <summary>Change…: the files move to the folder the picker chose.</summary>
     public void ChangeLocation(string folder)
     {
-        Store.MoveTo(folder);
+        // A folder Coral can't write: nothing changes (how the page says so waits on Web design).
+        if (Store.MoveTo(folder) is not null) return;
         Shell.SavePrefs(Shell.Prefs with { DownloadLocation = Store.Location });
         OnPropertyChanged(nameof(Location));
         _shape = null;

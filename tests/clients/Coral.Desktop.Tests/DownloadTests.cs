@@ -165,6 +165,46 @@ public class DownloadTests : IDisposable
         Assert.Equal(DownloadState.Downloaded, _store.State(DownloadScope.Album, id));
     }
 
+    /// <summary>The user's decision (2026-12-06): a configurable folder; one Coral can't write changes nothing.</summary>
+    [AvaloniaFact]
+    public async Task MovingToAFolderCoralCantWriteChangesNothing()
+    {
+        var id = Guid.NewGuid();
+        var t = Make.Track("A", id);
+        Plans(DownloadScope.Album, id, t);
+        _store.Download(Album(id, t));
+        await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
+        var before = _store.Location;
+        var blocker = Path.Combine(_root, "a-file");
+        File.WriteAllText(blocker, "");
+
+        Assert.NotNull(_store.MoveTo(Path.Combine(blocker, "music")));
+        Assert.Equal(before, _store.Location);
+        Assert.StartsWith(before, _store.Local(t.Id));
+    }
+
+    /// <summary>An unplugged drive: downloading waits (nothing fails, the list is kept) and goes on once it's back.</summary>
+    [AvaloniaFact]
+    public async Task AnUnavailableFolderPausesDownloadsUntilItsBack()
+    {
+        DownloadStore.LocationRetry = TimeSpan.FromMilliseconds(100);
+        var music = Path.Combine(_root, "music");
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(music, ""); // "music" is a file: the folder can't be made, as on a missing drive
+        var id = Guid.NewGuid();
+        var t = Make.Track("A", id);
+        Plans(DownloadScope.Album, id, t);
+        _store.Download(Album(id, t));
+        await Until(() => _store.LocationProblem is not null);
+        Assert.NotEqual(DownloadState.Downloaded, _store.State(DownloadScope.Album, id));
+        Assert.DoesNotContain(_store.Items.SelectMany(i => i.Entries), e => e.Status == "Failed" || e.Error is not null);
+        Assert.Single(_store.Items);
+
+        File.Delete(music); // plugged back in
+        await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
+        Assert.Null(_store.LocationProblem);
+    }
+
     // MARK: Quality dialog
 
     private static SimpleTrackDto Flac(string title) =>

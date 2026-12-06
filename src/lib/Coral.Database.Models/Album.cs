@@ -27,7 +27,7 @@ public class Album : BaseTable
 
     /// <summary>
     /// With the name, year and totals, what makes tracks one album (see AlbumIdentity in Coral.Services): its album
-    /// artist, else its folder, else its artist. Null only on albums from before it existed, until they're upgraded.
+    /// artist, else its folder, else its artist.
     /// </summary>
     public string? GroupKey { get; set; }
 

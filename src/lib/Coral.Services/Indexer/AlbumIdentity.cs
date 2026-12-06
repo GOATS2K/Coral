@@ -48,14 +48,6 @@ public static partial class AlbumIdentity
         return "dir:" + Normalize(AlbumDirectory(track.Path));
     }
 
-    /// <summary>The same key for an album already in the database, from what it stored (see AlbumGroupingUpgrade).</summary>
-    public static string GroupKey(string? albumArtistTag, string? firstTrackPath)
-    {
-        if (!string.IsNullOrWhiteSpace(albumArtistTag))
-            return "aa:" + Normalize(IsVariousArtists(albumArtistTag) ? VariousArtists : albumArtistTag.Trim());
-        return "dir:" + Normalize(firstTrackPath == null ? "" : AlbumDirectory(firstTrackPath));
-    }
-
     /// <summary>The folder an album lives in: a disc folder (CD1, Disc 2) counts as its parent.</summary>
     public static string AlbumDirectory(string trackPath)
     {

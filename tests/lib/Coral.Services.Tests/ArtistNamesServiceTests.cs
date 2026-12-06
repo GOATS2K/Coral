@@ -140,10 +140,62 @@ public class ArtistNamesServiceTests(DatabaseFixture fixture) : TransactionTestB
         Assert.Equal("Pola and Bryson", together.OtherSpelling?.Name);
         Assert.Equal(2, suggestions.Count);
 
-        Assert.True(await Service().KeepApart(spelling.Id));
-        Assert.True(await Service().KeepApart(together.Id));
-        Assert.False(await Service().KeepApart("nonsense"));
+        var spellingRule = await Service().KeepApart(spelling.Id);
+        Assert.NotNull(spellingRule);
+        Assert.Equal(spellingRule, await Service().KeepApart(spelling.Id));   // again: the same rule
+        Assert.NotNull(await Service().KeepApart(together.Id));
+        Assert.Null(await Service().KeepApart("nonsense"));
         Assert.Equal(0, (await Service().GetSuggestions()).Count);
+
+        // In the Done list, with their names
+        var done = await Service().GetRules();
+        var keptSpelling = Assert.Single(done, r => r.Id == spellingRule);
+        Assert.Equal(ArtistNameRuleKind.KeptApart, keptSpelling.Kind);
+        Assert.Null(keptSpelling.ArtistId);
+        Assert.Equal(spelling.Artists.Select(a => a.Name), [keptSpelling.Name, .. keptSpelling.MergedNames]);
+        var keptTogether = Assert.Single(done, r => r.Kind == ArtistNameRuleKind.KeptApart && r.Id != spellingRule);
+        Assert.Equal("Pola & Bryson", keptTogether.Name);
+        Assert.Equal(["Pola", "Bryson"], keptTogether.MergedNames);
+
+        // Undo: the suggestion comes back, once
+
+        Assert.True(await Service().UndoKeepApart(spellingRule!.Value));
+        Assert.False(await Service().UndoKeepApart(spellingRule.Value));
+        Assert.False(await Service().UndoKeepApart(Guid.NewGuid()));
+        var back = await Service().GetSuggestions();
+        Assert.Equal(1, back.Count);
+        Assert.Equal(spelling.Id, Assert.Single(back.Spellings).Id);
+        Assert.DoesNotContain(await Service().GetRules(), r => r.Id == spellingRule);
+    }
+
+    [Fact]
+    public async Task PreviewMerge_ListsEveryRelease_WithTheNameThatChanges_AndSavesNothing()
+    {
+        await MakeLibrary();
+        var kept = await IdOf("DJ Marky");
+        var merged = await IdOf("Dj Marky");
+        var tracks = await TracksOf("Dj Marky");
+
+        var result = await Service().PreviewMerge(kept, [merged]);
+
+        Assert.Equal(ArtistNamesOutcome.Done, result.Outcome);
+        var preview = result.Preview!;
+        Assert.Equal("DJ Marky", preview.KeptName);
+        Assert.Equal(preview.Releases.Count, preview.TotalCount);
+        Assert.Equal(preview.Releases.Count(r => r.Changes), preview.ChangingCount);
+        Assert.True(preview.ChangingCount >= 1);
+        Assert.All(preview.Releases.Where(r => r.Changes), r => Assert.Equal("Dj Marky", r.CurrentArtistName));
+        Assert.All(preview.Releases.Where(r => !r.Changes), r => Assert.Equal("DJ Marky", r.CurrentArtistName));
+        Assert.All(preview.Releases, r => Assert.True(r.TrackCount > 0));
+        Assert.Equal(preview.Releases.OrderByDescending(r => r.ReleaseYear ?? int.MinValue).Select(r => r.Id),
+            preview.Releases.Select(r => r.Id));
+        // Nothing saved
+        Assert.True(await Exists("Dj Marky"));
+        Assert.Equal(tracks, await TracksOf("Dj Marky"));
+        Assert.Empty(await Service().GetRules());
+
+        Assert.Equal(ArtistNamesOutcome.Invalid, (await Service().PreviewMerge(kept, [kept])).Outcome);
+        Assert.Equal(ArtistNamesOutcome.NotFound, (await Service().PreviewMerge(kept, [Guid.NewGuid()])).Outcome);
     }
 
     [Fact]

@@ -303,11 +303,102 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "No Content"
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeepApartResultDto"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/artists/merge/preview": {
+      "post": {
+        "tags": [
+          "ArtistNames"
+        ],
+        "operationId": "PreviewMergeArtists",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeArtistsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergePreviewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/artists/duplicates/keep-apart/{ruleId}": {
+      "delete": {
+        "tags": [
+          "ArtistNames"
+        ],
+        "operationId": "UndoKeepArtistsApart",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
@@ -4201,7 +4292,6 @@
       },
       "ArtistNameRuleDto": {
         "required": [
-          "artistId",
           "createdAt",
           "id",
           "kind",
@@ -4219,7 +4309,8 @@
           },
           "artistId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "name": {
             "type": "string"
@@ -4239,7 +4330,8 @@
       "ArtistNameRuleKind": {
         "enum": [
           "Merge",
-          "NoSplit"
+          "NoSplit",
+          "KeptApart"
         ],
         "type": "string"
       },
@@ -4845,6 +4937,18 @@
           }
         }
       },
+      "KeepApartResultDto": {
+        "required": [
+          "ruleId"
+        ],
+        "type": "object",
+        "properties": {
+          "ruleId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "LastFmConfigRequest": {
         "required": [
           "apiKey",
@@ -4998,6 +5102,71 @@
           },
           "artist": {
             "$ref": "#/components/schemas/ArtistListItemDto"
+          }
+        }
+      },
+      "MergePreviewDto": {
+        "required": [
+          "changingCount",
+          "keptName",
+          "releases",
+          "totalCount"
+        ],
+        "type": "object",
+        "properties": {
+          "keptName": {
+            "type": "string"
+          },
+          "changingCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "releases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MergePreviewReleaseDto"
+            }
+          }
+        }
+      },
+      "MergePreviewReleaseDto": {
+        "required": [
+          "changes",
+          "currentArtistName",
+          "id",
+          "name",
+          "trackCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AlbumType"
+          },
+          "releaseYear": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "trackCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "currentArtistName": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "boolean"
           }
         }
       },

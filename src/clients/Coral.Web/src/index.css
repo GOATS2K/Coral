@@ -851,14 +851,23 @@ form .card-button { margin: 0; }
 /* Round W19: Settings › Artist names and the merge dialogs (admin only). */
 .set-sub { margin: -8px 0 12px; font-size: 13px; line-height: 18px; color: var(--secondary); }
 .set-group > .set-sub + .set-card { margin-bottom: 16px; }
-.names .set-group { margin-bottom: 40px; }
+.names .set-group { margin-bottom: 48px; }
 .names .set-group .set-card { margin-bottom: 0; }
-.set-row.suggest { min-height: 64px; padding: 10px 8px 10px 16px; gap: 12px; }
+.set-row.suggest { min-height: 56px; padding: 8px 8px 8px 16px; gap: 12px; }
 .set-row.suggest .title > .name { font-size: 15px; line-height: 20px; color: var(--text); overflow-wrap: anywhere; }
 .set-row.suggest .pill { flex: none; }
 .set-row .quiet { flex: none; height: 32px; padding: 0 12px; font-size: 13px; font-weight: 600; color: var(--secondary); border-radius: 16px; }
 .set-row .quiet:hover:not(:disabled) { color: var(--text); }
-.names-add { margin: 12px 0 0; }
+/* Manage artists (Round W19, spec 05aabd0 and 483eb5f). */
+.set-row.merge-other { min-height: 48px; gap: 10px; font-size: 15px; line-height: 20px; font-weight: 600; color: var(--brand-text); }
+.set-row.merge-other::before { left: 0 !important; }
+.set-row .quiet.accent { color: var(--brand-text); }
+.set-row .quiet.accent:hover:not(:disabled) { color: var(--brand-text); text-decoration: underline; }
+.names .set-group:has(+ .names-foot) { margin-bottom: 12px; }
+.names-foot { display: flex; align-items: baseline; gap: 16px; margin: 0 0 48px; padding: 0 0 0 0; font-size: 13px; line-height: 18px; color: var(--secondary); }
+.names-foot .link { font: inherit; font-weight: 600; color: var(--brand-text); }
+.names-foot .link.end { margin-left: auto; padding-right: 12px; }
+.names .set-group.kept { margin-top: -36px; }
 .dlg-label { display: block; margin: 0 0 8px; font-size: 13px; line-height: 18px; font-weight: 600; }
 .dlg-choices { display: flex; flex-direction: column; gap: 4px; margin: 0 0 16px; }
 .dlg-choice { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; font-size: 15px; text-align: left; cursor: default; }
@@ -877,3 +886,17 @@ form .card-button { margin: 0; }
 .dlg-check b + span { font-size: 13px; line-height: 18px; color: var(--secondary); }
 .dlg .field.bad { box-shadow: 0 0 0 1.5px var(--error); }
 .dlg .join-body { margin-top: 16px; }
+/* The merge wizard (Round W19, boards WebMergeWizard1–3): 520px, "Step N of 3" above the title, a note left of the buttons. */
+dialog.dlg.wizard { width: 520px; margin-top: 120px; }
+.dlg-step { margin: 0 0 4px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--secondary); }
+.dlg.wizard h2 { margin-bottom: 4px; }
+.dlg-aside { margin-right: auto; align-self: center; font-size: 13px; line-height: 18px; color: var(--secondary); }
+.dlg-choice input[type='checkbox'] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
+.dlg-choices.wiz-names { margin: 16px 0 0; }
+.wiz-rels { max-height: 400px; overflow-y: auto; margin: 16px 0 0; padding: 0; list-style: none; }
+.wiz-rel { display: flex; align-items: center; gap: 16px; min-height: 68px; padding: 0 4px; border-bottom: 1px solid var(--hairline); }
+.wiz-rel:last-child { border-bottom: 0; }
+.wiz-rel > span:first-child { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wiz-rel b { font-size: 15px; line-height: 20px; font-weight: 400; }
+.wiz-rel small, .wiz-rel .change { font-size: 13px; line-height: 18px; color: var(--secondary); }
+.wiz-rel .change { flex: none; white-space: nowrap; }

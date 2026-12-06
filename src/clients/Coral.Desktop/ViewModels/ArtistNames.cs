@@ -284,7 +284,7 @@ public sealed partial class PickerArtist(NamedArtist artist) : ObservableObject
     [ObservableProperty] private bool _selected;
 }
 
-/// <summary>Step 3: "Iced Tea" over "2022 · Single · 1 track"; "KAYTRANADA → Kaytranada" or "No change".</summary>
+/// <summary>Step 3: "Iced Tea" over "2022 · Single · 1 track"; "KAYTRANADA → Kaytranada", or nothing under No change.</summary>
 public sealed record PreviewRow(string Name, string Detail, string Change);
 
 /// <summary>
@@ -392,7 +392,12 @@ public sealed partial class MergeWizardDialog : ObservableObject
     // MARK: Step 3
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Lead))] private MergePreviewDto? _preview;
-    public ObservableCollection<PreviewRow> Releases { get; } = [];
+    /// <summary>Spec ff46920: the releases that change artist first, then the rest; each newest first.</summary>
+    public ObservableCollection<PreviewRow> Changing { get; } = [];
+    public ObservableCollection<PreviewRow> Unchanged { get; } = [];
+    public bool HasChanging => Changing.Count > 0;
+    public bool HasUnchanged => Unchanged.Count > 0;
+    public string UnchangedLabel => $"No change · {Unchanged.Count}";
     [ObservableProperty] private string? _error;
 
     private bool CanNext() => Step switch { 1 => _ticked.Count >= 2, 2 => Kept is not null, _ => false };
@@ -412,13 +417,17 @@ public sealed partial class MergeWizardDialog : ObservableObject
         else if (Step == 2 && Kept is { } kept)
         {
             Preview = null;
-            Releases.Clear();
+            Changing.Clear();
+            Unchanged.Clear();
             Step = 3;
             try
             {
                 var p = await _previewOf(kept, Others(kept));
-                foreach (var r in p.Releases) Releases.Add(Row(r, p.KeptName));
+                foreach (var r in p.Releases) (r.Changes ? Changing : Unchanged).Add(Row(r, p.KeptName));
                 Preview = p;
+                OnPropertyChanged(nameof(HasChanging));
+                OnPropertyChanged(nameof(HasUnchanged));
+                OnPropertyChanged(nameof(UnchangedLabel));
             }
             catch (CoralApiException e)
             {
@@ -435,7 +444,7 @@ public sealed partial class MergeWizardDialog : ObservableObject
     {
         var type = r.Type switch { AlbumType.EP or AlbumType.MiniAlbum => "EP", AlbumType.Single => "Single", AlbumType.Compilation => "Compilation", _ => "Album" };
         var detail = string.Join(" · ", new[] { r.ReleaseYear is > 0 ? r.ReleaseYear.ToString() : null, type, ModelExtensions.Count(r.TrackCount, "track") }.OfType<string>());
-        return new PreviewRow(r.Name, detail, r.Changes ? $"{r.CurrentArtistName} → {kept}" : "No change");
+        return new PreviewRow(r.Name, detail, r.Changes ? $"{r.CurrentArtistName} → {kept}" : "");
     }
 
     [RelayCommand]

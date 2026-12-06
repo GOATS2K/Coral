@@ -5,6 +5,20 @@
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.ModalLayer"
              x:DataType="vm:ShellViewModel">
+  <UserControl.Resources>
+    <!-- Merge wizard step 3: a release row; the change on the right (none under No change). -->
+    <DataTemplate x:Key="PreviewRowTemplate" DataType="vm:PreviewRow">
+      <Border Classes="nameRow" Padding="4,10">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Classes="t13 dim" Text="{Binding Change}" VerticalAlignment="Center" Margin="12,0,0,0" />
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="{Binding Name}" FontSize="15" LineHeight="20" TextTrimming="CharacterEllipsis" />
+            <TextBlock Classes="num t13 dim" Text="{Binding Detail}" />
+          </StackPanel>
+        </DockPanel>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
   <!-- W4 artist chooser and W5 dialogs: a scrim over the whole window (a click on it closes), the dialog near the top. -->
   <Panel IsVisible="{Binding Modal, Converter={x:Static ObjectConverters.IsNotNull}}">
     <Border Name="Scrim" Background="{DynamicResource Scrim}" />
@@ -283,21 +297,13 @@
               </ItemsControl>
 
               <ScrollViewer IsVisible="{Binding IsReview}" MaxHeight="400" HorizontalScrollBarVisibility="Disabled">
-                <ItemsControl ItemsSource="{Binding Releases}" Margin="0,0,14,0">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="vm:PreviewRow">
-                      <Border Classes="nameRow" Padding="4,10">
-                        <DockPanel>
-                          <TextBlock DockPanel.Dock="Right" Classes="t13 dim" Text="{Binding Change}" VerticalAlignment="Center" Margin="12,0,0,0" />
-                          <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Name}" FontSize="15" LineHeight="20" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Classes="num t13 dim" Text="{Binding Detail}" />
-                          </StackPanel>
-                        </DockPanel>
-                      </Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <!-- Spec ff46920: "Changes artist", then "No change · N"; 13/600 secondary labels, each group newest first. -->
+                <StackPanel Margin="0,0,14,0">
+                  <TextBlock Classes="t13 dim" FontWeight="SemiBold" Text="Changes artist" Margin="4,0,0,4" IsVisible="{Binding HasChanging}" />
+                  <ItemsControl ItemsSource="{Binding Changing}" ItemTemplate="{StaticResource PreviewRowTemplate}" IsVisible="{Binding HasChanging}" />
+                  <TextBlock Classes="t13 dim" FontWeight="SemiBold" Text="{Binding UnchangedLabel}" Margin="4,16,0,4" IsVisible="{Binding HasUnchanged}" />
+                  <ItemsControl ItemsSource="{Binding Unchanged}" ItemTemplate="{StaticResource PreviewRowTemplate}" IsVisible="{Binding HasUnchanged}" />
+                </StackPanel>
               </ScrollViewer>
 
               <TextBlock Classes="t13" Foreground="{DynamicResource Error}" Text="{Binding Error}" Margin="0,12,0,0" TextWrapping="Wrap"

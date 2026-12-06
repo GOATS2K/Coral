@@ -414,13 +414,19 @@ public sealed partial class ShellViewModel
     private int _toastVersion;
     private bool _toastHovered;
 
-    /// <summary>Shows a toast for 4 seconds (longer while hovered); a new one replaces the old.</summary>
+    /// <summary>
+    /// Shows a toast (spec f945cd5): 8 seconds with Undo, 4 without; it stays while hovered or while its button has
+    /// keyboard focus, and the time starts again when that ends. A new one replaces the old.
+    /// </summary>
     public void ShowToast(ToastViewModel toast)
     {
         Toast = toast;
         ++_toastVersion;
-        if (!toast.Sticky) _ = ExpireToast(_toastVersion);
+        if (!toast.Sticky && !_toastHovered) _ = ExpireToast(_toastVersion);
     }
+
+    /// <summary>How long a toast shows once nothing holds it.</summary>
+    internal static TimeSpan Lifetime(ToastViewModel toast) => TimeSpan.FromSeconds(toast.HasUndo ? 8 : 4);
 
     /// <summary>W8: a Play on banner as the W4 toast (two lines, the device glyph).</summary>
     public void ShowBanner(Coral.Desktop.Playback.Banner banner) =>
@@ -448,15 +454,18 @@ public sealed partial class ShellViewModel
         action?.Invoke();
     }
 
-    public void HoverToast(bool hovered)
+    /// <summary>The pointer is over the toast, or its button has keyboard focus: it stays; let go, its time starts again.</summary>
+    public void HoverToast(bool held)
     {
-        _toastHovered = hovered;
-        if (!hovered && Toast is { Sticky: false }) _ = ExpireToast(++_toastVersion);
+        _toastHovered = held;
+        ++_toastVersion;
+        if (!held && Toast is { Sticky: false }) _ = ExpireToast(_toastVersion);
     }
 
     private async Task ExpireToast(int version)
     {
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        if (Toast is not { } toast) return;
+        await Task.Delay(Lifetime(toast));
         if (version == _toastVersion && !_toastHovered) Toast = null;
     }
 

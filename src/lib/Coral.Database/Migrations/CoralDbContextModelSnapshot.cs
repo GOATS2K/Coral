@@ -357,6 +357,26 @@ namespace Coral.Database.Migrations
                     b.ToTable("AudioMetadata");
                 });
 
+            modelBuilder.Entity("Coral.Database.Models.DataMigration", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AppVersion")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("AppliedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("DurationMs")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DataMigrations");
+                });
+
             modelBuilder.Entity("Coral.Database.Models.Device", b =>
                 {
                     b.Property<Guid>("Id")

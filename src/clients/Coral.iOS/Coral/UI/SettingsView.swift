@@ -272,7 +272,7 @@ private struct PlaybackPage: View {
                 Toggle(isOn: $app.gapless) { Text("Gapless playback").font(.body) }
                     .tint(accent.coral)
                     .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
-            } footer: { "Albums that run into each other play without a gap." }
+            }
             SettingsCard {
                 HStack(spacing: 8) {
                     Text("Load ahead").font(.body)
@@ -281,7 +281,7 @@ private struct PlaybackPage: View {
                     PlusMinus(label: "Tracks to load ahead", value: $app.loadAhead, range: AppModel.loadAheadRange)
                 }
                 .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52)
-            } footer: { "How many upcoming tracks Coral downloads before they play. More helps on patchy connections." }
+            } footer: { "How many upcoming tracks Coral downloads before they play. More helps on a weak connection." }
             SettingsSection("Streaming quality") {
                 SettingsCard {
                     SettingsLink(title: "Wi-Fi", value: app.wifiQuality.rawValue) { QualityPage(title: "Wi-Fi", mobile: false) }
@@ -304,7 +304,7 @@ private struct QualityPage: View {
             SettingsCard {
                 Checklist(options: StreamQuality.allCases, selection: mobile ? $app.mobileQuality : $app.wifiQuality)
             } footer: {
-                "Original quality plays your files as they are. Otherwise you can choose a bitrate to transcode your files to in AAC."
+                "Original quality plays your files as they are. AAC uses less data. Choose its bitrate below."
             }
         }
         .navigationTitle(title)
@@ -540,7 +540,7 @@ private struct SessionsPage: View {
                             DeviceRow(device: d, last: d.id == others.last?.id)
                                 .modifier(SwipeToRemove(enabled: true, title: "Sign out", actionName: "Sign out") { signOut([d]) })
                         }
-                    } footer: { "Signing out a session means that device has to sign in again." }
+                    }
                 }
                 SettingsCard {
                     Button { confirmAll = true } label: {

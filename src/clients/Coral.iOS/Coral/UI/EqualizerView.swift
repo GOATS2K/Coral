@@ -108,10 +108,8 @@ struct EqualizerPage: View {
                 Text(db(c.preamp)).font(.title2.weight(.semibold)).monospacedDigit().padding(.top, 8)
                 let peak = c.gains.enumerated().max { $0.element < $1.element }
                 if let peak, peak.element > 0 {
-                    Text("Matches your biggest boost, so nothing clips\n\(db(peak.element)) at \(Self.freqHz(Equalizer.bands[peak.offset]))")
+                    Text("Lowered by your biggest boost\n\(db(peak.element)) at \(Self.freqHz(Equalizer.bands[peak.offset]))")
                         .font(.footnote).foregroundStyle(EqColor.secondary(accent)).padding(.top, 2)
-                } else {
-                    Text("Nothing is boosted, so nothing clips").font(.footnote).foregroundStyle(EqColor.secondary(accent)).padding(.top, 2)
                 }
             } else {
                 HStack {

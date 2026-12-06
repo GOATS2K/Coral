@@ -292,7 +292,7 @@ struct DownloadsPage: View {
         }
         .navigationTitle("Downloads")
         .plainBack("Settings")
-        .bottomActionSheet(isPresented: $confirmAll, message: "Frees \(byteSize(d.bytesOnDisk)) on this iPhone. Your music stays on the server.",
+        .bottomActionSheet(isPresented: $confirmAll, message: "Frees \(byteSize(d.bytesOnDisk)) on this iPhone.",
                            action: "Remove all downloads") { d.removeAll() }
     }
 

@@ -60,7 +60,7 @@ public class ArtistNamesTests
         Assert.Equal(4, page.Merged.Count);
         Assert.Equal("Show fewer", page.MergedToggle);
 
-        Assert.Equal("1 pair kept apart ·", page.KeptApartLine);
+        Assert.Equal("1 group kept apart ·", page.KeptApartLine);
         Assert.Empty(page.KeptApart);
         page.ToggleKeptApartCommand.Execute(null);
         Assert.Equal("Hide", page.KeptApartToggle);

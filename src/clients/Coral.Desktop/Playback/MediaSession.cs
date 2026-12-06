@@ -131,14 +131,15 @@ public sealed class MediaSessionBridge : IDisposable
         var info = new NowPlayingInfo(t.Title, t.ArtistLine(), t.Album.Name, t.DurationInSeconds, TrackNumber: t.TrackNumber);
         _session.SetTrack(info, null);
         PushState(force: true);
-        _ = LoadExtras(current, info);
+        // No system controls to show them in (Linux today): don't fetch the cover and album artist.
+        if (_session is not NoMediaSession) _ = LoadExtras(current, info);
     }
 
     /// <summary>The cover and the album artist, which need a request each; shown together once both are in.</summary>
     private async Task LoadExtras(QueueItem item, NowPlayingInfo info)
     {
         // Fire-and-forget: every failure is logged rather than lost; the controls keep what they already show.
-        var image = Logged(async () => _art(item.Track) is { } url ? await _bytes(url) : null, "artwork");
+        var image = Logged(() => Cover(item.Track), "artwork");
         var albumArtist = Logged(() => AlbumArtist(item.Track.Album.Id), "album artist");
         await Task.WhenAll(image, albumArtist);
         if (_shown != item.Id || (image.Result is null && albumArtist.Result is null)) return;
@@ -150,6 +151,20 @@ public sealed class MediaSessionBridge : IDisposable
         catch (Exception e)
         {
             Console.Error.WriteLine($"[Coral] system media controls: {e.GetType().Name}: {e.Message}");
+        }
+    }
+
+    /// <summary>The track's cover, or null when there's none: an album without artwork answers 404, which isn't a failure.</summary>
+    private async Task<byte[]?> Cover(SimpleTrackDto track)
+    {
+        if (_art(track) is not { } url) return null;
+        try
+        {
+            return await _bytes(url);
+        }
+        catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
         }
     }
 

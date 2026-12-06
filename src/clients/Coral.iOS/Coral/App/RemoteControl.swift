@@ -90,6 +90,8 @@ final class RemoteControl {
     /// The device this iPhone last asked to play, so its TransferFailed (sent a moment after the 10 s spinner
     /// ends) still finds who asked.
     @ObservationIgnored private var asked: String?
+    /// The TakeOver this iPhone is playing for, until the server reports it active (echoed as transferId).
+    @ObservationIgnored private var transfer: String?
     /// Counts failed transfers; Now playing closes Play on when it changes (R84TransferFailed shows the menu closed).
     private(set) var transferFailures = 0
     @ObservationIgnored private var problemDevice: String?
@@ -197,7 +199,11 @@ final class RemoteControl {
         case "ExecuteCommand": if let c = arg(HubCommand.self) { execute(c) }
         case "TakeOver": if let t = arg(HubTakeOver.self) { takeOver(t) }
         case "Stop": stop()
-        case "TransferFailed": if let f = arg(HubTransferFailed.self) { failed(f.deviceId, f.reason) }
+        case "TransferFailed":
+            if let f = arg(HubTransferFailed.self) {
+                // This iPhone's own TakeOver failed (timed out before it started): drop it.
+                if let id = f.transferId, id == transfer { transfer = nil; stop() } else { failed(f.deviceId, f.reason) }
+            }
         case "Problem": if let p = arg(HubProblem.self) { problem(p) }
         default: break
         }
@@ -238,6 +244,7 @@ final class RemoteControl {
             return
         }
         if active == thisDevice {
+            transfer = nil
             playingOn = nil
             return
         }
@@ -317,6 +324,8 @@ final class RemoteControl {
     // MARK: Being the player
 
     private func takeOver(_ t: HubTakeOver) {
+        // Echoed on reports until the server makes this iPhone the player (transfer-timeout).
+        transfer = t.transferId.flatMap { $0 == "00000000-0000-0000-0000-000000000000" ? nil : $0 }
         queue = t.queue
         state = t.state
         revision = max(revision, t.state.revision)
@@ -335,6 +344,7 @@ final class RemoteControl {
     }
 
     private func stop() {
+        transfer = nil
         enterRemote()
         if let active = state?.activeDeviceId, active != thisDevice {
             playingOn = devices.first { $0.id == active } ?? playingOn
@@ -430,7 +440,8 @@ final class RemoteControl {
         let r = HubStateReport(currentItemId: p.current?.id.hub, interlude: nil, isPlaying: !p.paused && !p.waiting, positionMs: Int(p.position * 1000),
                                shuffle: p.shuffle, unshuffledOrder: p.unshuffledOrder?.map(\.hub), repeat: p.repeatMode.hub,
                                autoplay: p.autoplay, volume: nil,
-                               context: Player.hubContext(p.context, source: p.source, playlist: p.current?.playlist))
+                               context: Player.hubContext(p.context, source: p.source, playlist: p.current?.playlist),
+                               transferId: transfer)
         do { try await hub.invoke("ReportState", r) } catch { console("playback hub ReportState: \(error)") }
         if !p.paused, heartbeat == nil { beat() }
     }

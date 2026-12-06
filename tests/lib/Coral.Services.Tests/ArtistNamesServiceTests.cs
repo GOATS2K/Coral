@@ -157,6 +157,13 @@ public class ArtistNamesServiceTests(DatabaseFixture fixture) : TransactionTestB
         Assert.Equal("Pola & Bryson", keptTogether.Name);
         Assert.Equal(["Pola", "Bryson"], keptTogether.MergedNames);
 
+        // A row without names (kept apart before names were stored) shows today's artists, not its key
+        await TestDatabase.Context.ArtistSuggestionDismissals.Where(d => d.Id == spellingRule)
+            .ExecuteUpdateAsync(set => set.SetProperty(d => d.Name, "djmarky").SetProperty(d => d.OtherNames, new List<string>()));
+        TestDatabase.Context.ChangeTracker.Clear();
+        var unnamed = Assert.Single(await Service().GetRules(), r => r.Id == spellingRule);
+        Assert.Equal(["DJ Marky", "Dj Marky"], [unnamed.Name, .. unnamed.MergedNames]);
+
         // Undo: the suggestion comes back, once
 
         Assert.True(await Service().UndoKeepApart(spellingRule!.Value));

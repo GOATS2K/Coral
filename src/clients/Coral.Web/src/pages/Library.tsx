@@ -4,6 +4,7 @@ import { useLocation, useNavigate, useParams } from 'react-router'
 import { api, art, get, type Playlist, type SimpleAlbum, type Track } from '../api/client'
 import { remember, rememberAlbums, trackArtists } from '../lib/albums'
 import { plural, totalLength } from '../lib/format'
+import { artistNamesVersionAtom } from '../state/artistNames'
 import { useCoverStyle, useLoad } from '../lib/hooks'
 import { useWindowed } from '../lib/windowed'
 import * as engine from '../player/engine'
@@ -229,7 +230,8 @@ const artistSorts = [{ value: 'name', label: 'Name' }, { value: 'albums', label:
 export function Artists() {
   const [sort, setSort] = useAtom(artistsSortAtom)
   // The server sorts (README b7c40c4): Most releases is releaseCount, highest first, ties by name. 'albums' is the stored value.
-  const list = useLoad(async () => (await get(api.GET('/api/artists', { params: { query: { limit: 100_000, sort: sort === 'albums' ? 'Releases' : 'Name' } } }))).data, [sort])
+  const version = useAtomValue(artistNamesVersionAtom)
+  const list = useLoad(async () => (await get(api.GET('/api/artists', { params: { query: { limit: 100_000, sort: sort === 'albums' ? 'Releases' : 'Name' } } }))).data, [sort, version])
   const artists = list.data ?? []
   const { shown, sentinel } = useWindowed(artists, sort)
   return (

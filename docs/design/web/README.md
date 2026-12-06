@@ -312,7 +312,7 @@ This happens when the desktop app's audio engine (libmpv) doesn't load: the DLL 
 
 - **Hub:** register with `canPlay: false`. Other devices then leave this computer out of their Play on menus (remote-only devices aren't listed).
 - **Play here:** Play, Shuffle, a track double-click or Play next/Play later with nothing playing elsewhere start nothing. No queue loads and the player bar doesn't move. Instead the W8 banner shows:
-  - "This computer can’t play audio" / "Coral can’t find libmpv. Reinstall Coral to fix it." On Linux: "Coral can’t find libmpv. Install it with your package manager."
+  - "This computer can’t play audio" / "Coral can’t find libmpv. Reinstall Coral to fix it." On Linux: "Coral can’t find libmpv. Install it with your package manager." When it loads but fails on Linux: "Coral can’t load libmpv. Install it with your package manager." ("Update it" for the older-version reason), following the W11 dialog's Linux rule.
   - When another device is online, it has a 32px "Play on…" pill that opens the Play on menu. With no other device online, there's no pill.
   - It shows again on each attempt and disappears like the other W8 banners.
 - **Where "Play on…" opens:** from the banner itself. The W8 device menu (280px) anchors to the pill, right-aligned with it, with its bottom 8px above the banner. The banner stays while the menu is open. This works whether or not the player bar is showing; the player bar stays hidden until something plays.

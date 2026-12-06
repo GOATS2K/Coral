@@ -24,7 +24,7 @@ struct DownloadLiveActivity: Widget {
                 // stats and bar. Anywhere else opens Downloads (the widget URL).
                 DynamicIslandExpandedRegion(.leading) {
                     DownloadCard.Cover(art: s.art).frame(width: 52, height: 52)
-                        .padding(.leading, 8)   // clears the Island's corner: 20pt from its edge, as drawn
+                        .padding(.leading, 8)   // clears the Island’s corner: about 25pt from its edge (final53: the real corners win over the board’s 20)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     DownloadCard.Titles(state: s).frame(maxWidth: .infinity, alignment: .leading)
@@ -41,7 +41,7 @@ struct DownloadLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     DownloadCard.Stats(state: s)
-                        .padding(.horizontal, 8).padding(.bottom, 6)   // 20pt sides and 18pt below, inside the corners
+                        .padding(.horizontal, 8).padding(.bottom, 6)   // about 25pt sides and 24pt below, inside the corners (final53)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(s.spoken + ". Opens Downloads.")
                 }

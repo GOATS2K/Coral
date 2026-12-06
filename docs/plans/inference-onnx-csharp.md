@@ -127,11 +127,13 @@ phase 2 library re-scan for the arena test is exactly this run.
 
 ### Model file
 
-Decided 2026-12-06: Coral hosts the modified `.onnx` as a release asset on GOATS2K/Coral, built by
+Decided 2026-12-06: Coral hosts the modified `.onnx` on its own CDN, a Cloudflare R2 bucket:
+https://cdn.nectarine.sh/models/discogs-track-embeddings-effnet-coral-1.onnx (uploaded and verified 2026-12-06). Built by
 `src/tools/embedding-model/build_model.py` (output `discogs-track-embeddings-effnet-coral-1.onnx`,
 SHA-256 `87026dec9a824a241b4eb5b7ca24e101b39759cf50aa59b6b8b071446ccfd54d` from upstream
 `121cec42cf2f2973d9eb86aa1e65a88c5e18087d8faf1a96ddde577fb0a53fa0`). `InferenceService.EnsureModelExists`
-downloads it and verifies the pinned SHA-256. It ships with `src/tools/embedding-model/LICENSE.md`: the upstream
+downloads it and verifies the pinned SHA-256; Coral's builds are to ship it (fetched from the same URL at build
+time, also hash-checked). Published files are never overwritten: a new model gets a new name and hash. It ships with `src/tools/embedding-model/LICENSE.md`: the upstream
 licence, **CC BY-NC-SA 4.0** (confirmed from https://essentia.upf.edu/models.html and
 https://essentia.upf.edu/models/LICENSE), which allows hosting a modified copy with attribution to UPF/MTG, a note
 of what changed, the same licence, and no commercial use. That was already true of the `.pb` Coral downloads today.
@@ -148,7 +150,7 @@ the same `.onnx`, same CPU speed; cosine 1.000000).
 `tests/lib/Coral.Inference.Tests` (30 tests). Fixtures: three synthetic, licence-free clips (stereo 44.1 kHz with
 drums, mono 48 kHz, stereo 22.05 kHz with 3 s of digital silence) and Essentia's outputs for them, built by
 `Fixtures/generate.py` with Essentia's Linux release wheel in Docker (6.2 MB). Tests that need the model read its
-path from `CORAL_EMBEDDING_MODEL` and skip without it; CI downloads the release asset (phase 2).
+path from `CORAL_EMBEDDING_MODEL` and skip without it; CI downloads it from the CDN (phase 2).
 
 | Test | Bar |
 |---|---|
@@ -167,7 +169,7 @@ same patches.
 1. **Coral.Inference on CPU**: done (`feat/inference-onnx-csharp`, 2957cdb).
 2. **Wire in**: `InferenceService` delegates to the pipeline (done: model download with SHA-256 check,
    `EmbeddingException` → `InferenceException`, `Inference:CpuMemoryArena` setting, NumSharp dropped); CI downloads
-   the model for the tests (done; needs the `embedding-model-1` release asset published first). Benchmark by timing Coral.Cli's `embeddings` command
+   the model for the tests (done, from the CDN). Benchmark by timing Coral.Cli's `embeddings` command
    (`EmbeddingsCommand`; `BenchmarkCommand` is the search benchmark).
    **Full library re-scan** (~28k tracks on saturn): run with the arena off, logging throughput and process memory
    every few minutes; then the same library with the arena on. The arena default is whichever holds memory flat

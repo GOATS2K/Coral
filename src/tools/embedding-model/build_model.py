@@ -9,7 +9,8 @@ Weights and every other node are untouched. Its correctness against Essentia is 
 
   uv run --with onnx --with onnxruntime python src/tools/embedding-model/build_model.py <output.onnx>
 
-The result is published as a Coral release asset under the upstream licence (CC BY-NC-SA 4.0); see LICENSE.md.
+The result is published at https://cdn.nectarine.sh/models/ under the upstream licence (CC BY-NC-SA 4.0); see
+LICENSE.md. Never overwrite a published file: a changed model gets a new name (…-coral-2.onnx) and a new pinned hash.
 """
 import hashlib
 import sys

@@ -27,6 +27,7 @@ targets:
       - path: Shared
     dependencies:
       - target: CoralWidgets
+      - target: CoralIntents
       - package: MPVKit
         product: MPVKit
       - package: OpenAPIRuntime
@@ -51,6 +52,9 @@ targets:
     sources:
       - path: CoralWidgets
       - path: Shared
+    dependencies:
+      - target: CoralIntents
+        embed: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.coral.ios.widgets
@@ -59,6 +63,20 @@ targets:
         CURRENT_PROJECT_VERSION: "2"
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_FILE: CoralWidgets/Info.plist
+        SKIP_INSTALL: YES
+  # StopDownloadsIntent, one type for the app and the widget (so iOS runs it in the app).
+  CoralIntents:
+    type: framework
+    platform: iOS
+    sources:
+      - path: CoralIntents
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.coral.ios.intents
+        DEVELOPMENT_TEAM: R4VYPXZC7T
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "2"
+        GENERATE_INFOPLIST_FILE: YES
         SKIP_INSTALL: YES
   CoralUITests:
     type: bundle.ui-testing

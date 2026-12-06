@@ -1,3 +1,4 @@
+import CoralIntents
 import Foundation
 import Observation
 
@@ -71,6 +72,11 @@ final class Downloads {
 
     init() {
         if let d = try? Data(contentsOf: Self.index), let saved = try? JSONDecoder().decode([Item].self, from: d) { items = saved }
+        // Set at launch: iOS may start Coral in the background just to run Stop (before any download started here).
+        StopDownloadsIntent.stop = { [weak self] in
+            self?.stopQueue()
+            await self?.live.endNow()
+        }
     }
 
     private func save() {

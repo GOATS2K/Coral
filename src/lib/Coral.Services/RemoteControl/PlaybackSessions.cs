@@ -56,7 +56,7 @@ public class PlaybackSessions
         public List<QueueItemDto>? PendingQueue { get; set; }
     }
 
-    private record PendingTransfer(Guid TargetId, DateTimeOffset StartedAt);
+    private record PendingTransfer(Guid Id, Guid TargetId, DateTimeOffset StartedAt);
 
     private class UserSession
     {
@@ -125,11 +125,11 @@ public class PlaybackSessions
 
         session.Live.Remove(deviceId);
         var messages = new List<PlaybackMessage>();
-        if (session.Transfer?.TargetId == deviceId)
+        if (session.Transfer is { } transfer && transfer.TargetId == deviceId)
         {
             session.Transfer = null;
             messages.Add(new(userId, null, PlaybackHubMethods.TransferFailed,
-                new TransferFailedDto(deviceId, TransferFailureReason.DeviceOffline)));
+                new TransferFailedDto(deviceId, TransferFailureReason.DeviceOffline, transfer.Id)));
         }
         if (session.ActiveId == deviceId)
             session.ActiveOfflineSince = now;   // a reconnect within the grace keeps it active
@@ -169,6 +169,11 @@ public class PlaybackSessions
         var messages = new List<PlaybackMessage>();
         if (session.ActiveId != deviceId)
         {
+            // Playing for a transfer that has ended (timed out, declined, replaced): the device woke up late, and the
+            // user was already told the music stayed where it was. It stops; nothing changes.
+            if (report.TransferId is { } transferId && session.Transfer?.Id != transferId)
+                return [new(userId, deviceId, PlaybackHubMethods.Stop, null)];
+
             var isTransferTarget = session.Transfer?.TargetId == deviceId;
             if (!isTransferTarget && !report.IsPlaying)
                 return [];
@@ -231,21 +236,22 @@ public class PlaybackSessions
                 : [];
         }
 
-        session.Transfer = new PendingTransfer(targetId, now);
+        session.Transfer = new PendingTransfer(Guid.NewGuid(), targetId, now);
         var state = Stamp(session.State, now);
-        return [new(userId, targetId, PlaybackHubMethods.TakeOver, new TakeOverDto(state, QueueOf(session), play))];
+        return [new(userId, targetId, PlaybackHubMethods.TakeOver,
+            new TakeOverDto(state, QueueOf(session), play, session.Transfer.Id))];
     }
 
     public List<PlaybackMessage> DeclineTakeOver(Guid userId, Guid deviceId, PlaybackProblemReason reason, DateTimeOffset now)
     {
         var session = Session(userId, now);
-        if (session.Transfer?.TargetId != deviceId)
+        if (session.Transfer is not { } transfer || transfer.TargetId != deviceId)
             return [];
         session.Transfer = null;
         var failure = reason == PlaybackProblemReason.NeedsUserGesture
             ? TransferFailureReason.NeedsUserGesture
             : TransferFailureReason.Declined;
-        return [new(userId, null, PlaybackHubMethods.TransferFailed, new TransferFailedDto(deviceId, failure))];
+        return [new(userId, null, PlaybackHubMethods.TransferFailed, new TransferFailedDto(deviceId, failure, transfer.Id))];
     }
 
     public List<PlaybackMessage> ReportProblem(Guid userId, Guid deviceId, PlaybackProblemDto problem) =>
@@ -261,7 +267,7 @@ public class PlaybackSessions
             {
                 session.Transfer = null;
                 messages.Add(new(userId, null, PlaybackHubMethods.TransferFailed,
-                    new TransferFailedDto(transfer.TargetId, TransferFailureReason.Timeout)));
+                    new TransferFailedDto(transfer.TargetId, TransferFailureReason.Timeout, transfer.Id)));
             }
 
             if (session.ActiveOfflineSince is { } since && now - since >= OfflineGrace)

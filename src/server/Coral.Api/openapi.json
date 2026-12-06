@@ -5725,6 +5725,11 @@
           },
           "context": {
             "$ref": "#/components/schemas/PlaybackContextDto"
+          },
+          "transferId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         }
       },
@@ -6736,7 +6741,8 @@
         "required": [
           "play",
           "queue",
-          "state"
+          "state",
+          "transferId"
         ],
         "type": "object",
         "properties": {
@@ -6748,6 +6754,10 @@
           },
           "play": {
             "type": "boolean"
+          },
+          "transferId": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -6907,7 +6917,8 @@
       "TransferFailedDto": {
         "required": [
           "deviceId",
-          "reason"
+          "reason",
+          "transferId"
         ],
         "type": "object",
         "properties": {
@@ -6917,6 +6928,10 @@
           },
           "reason": {
             "$ref": "#/components/schemas/TransferFailureReason"
+          },
+          "transferId": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

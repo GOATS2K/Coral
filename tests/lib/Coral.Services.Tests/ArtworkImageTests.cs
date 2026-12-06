@@ -91,4 +91,20 @@ public class ArtworkImageTests
         Assert.Throws<InvalidDataException>(() => ArtworkImage.Dimensions(path));
         Assert.Throws<InvalidDataException>(() => ArtworkImage.ProminentColors(path));
     }
+
+    [Fact]
+    public void JunkPictureBytes_ThrowInvalidData_NotArgumentNull()
+    {
+        var junk = new byte[3000];
+        new Random(7).NextBytes(junk);
+
+        Assert.Throws<InvalidDataException>(() =>
+            ArtworkImage.SaveAsJpeg(junk, Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.jpg")));
+    }
+
+    [Fact]
+    public void NativeLibrary_LoadsHere()
+    {
+        Assert.Null(ArtworkImage.Unavailable);
+    }
 }

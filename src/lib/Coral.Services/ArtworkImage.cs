@@ -11,10 +11,34 @@ public static class ArtworkImage
     // The JPEG quality artwork was written with before (ImageSharp's default)
     private const int JpegQuality = 75;
 
+    private static readonly Lazy<string?> NativeLibraryProblem = new(() =>
+    {
+        try
+        {
+            using var probe = new SKBitmap(1, 1);
+            return null;
+        }
+        catch (Exception ex) when (ex is TypeInitializationException or DllNotFoundException
+                                       or EntryPointNotFoundException or BadImageFormatException)
+        {
+            var inner = ex;
+            while (inner.InnerException != null)
+                inner = inner.InnerException;
+            return inner.Message;
+        }
+    });
+
+    /// <summary>
+    /// Null when SkiaSharp's native library loads; otherwise why not (on Linux most often a missing libfontconfig.so.1).
+    /// Checked once: without it no artwork can be read, and nothing else in Coral depends on it.
+    /// </summary>
+    public static string? Unavailable => NativeLibraryProblem.Value;
+
     /// <summary>The image's width and height, read from its header without decoding it.</summary>
     public static (int Width, int Height) Dimensions(string path)
     {
-        var info = SKBitmap.DecodeBounds(path);
+        using var codec = OpenCodec(SKCodec.Create(path), path);
+        var info = codec.Info;
         if (info.Width <= 0 || info.Height <= 0)
             throw new InvalidDataException($"Not an image Coral can read: {path}");
         return (info.Width, info.Height);
@@ -32,7 +56,8 @@ public static class ArtworkImage
     /// <summary>An encoded picture (embedded artwork), written as a JPEG.</summary>
     public static void SaveAsJpeg(byte[] picture, string target)
     {
-        using var bitmap = Flatten(SKBitmap.Decode(picture) ?? throw new InvalidDataException("Not an image Coral can read"));
+        using var data = SKData.CreateCopy(picture);
+        using var bitmap = Decode(SKCodec.Create(data), "the embedded picture");
         SaveJpeg(bitmap, target);
     }
 
@@ -121,8 +146,19 @@ public static class ArtworkImage
     // https://www.nbdtech.com/Blog/archive/2008/04/27/Calculating-the-Perceived-Brightness-of-a-Color.aspx
     private static int Brightness(Rgb c) => (int)Math.Sqrt(c.R * c.R * .241 + c.G * c.G * .691 + c.B * c.B * .068);
 
-    private static SKBitmap Load(string path) =>
-        Flatten(SKBitmap.Decode(path) ?? throw new InvalidDataException($"Not an image Coral can read: {path}"));
+    private static SKBitmap Load(string path) => Decode(SKCodec.Create(path), path);
+
+    // SKBitmap.Decode throws ArgumentNullException when no codec recognises the bytes (Overseer QA: a FLAC with a junk
+    // embedded picture failed the whole scan); the codec is opened and checked here instead.
+    private static SKCodec OpenCodec(SKCodec? codec, string what) =>
+        codec ?? throw new InvalidDataException($"Not an image Coral can read: {what}");
+
+    private static SKBitmap Decode(SKCodec? codec, string what)
+    {
+        using var opened = OpenCodec(codec, what);
+        var bitmap = SKBitmap.Decode(opened) ?? throw new InvalidDataException($"Couldn't decode {what}");
+        return Flatten(bitmap);
+    }
 
     /// <summary>
     /// An opaque copy of an image with transparency, laid on white (JPEG has no alpha, and Skia's encoder would

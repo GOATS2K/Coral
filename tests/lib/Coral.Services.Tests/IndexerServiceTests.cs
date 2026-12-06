@@ -1462,6 +1462,29 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task ScanLibrary_JunkEmbeddedPicture_TracksStillIndex_WithoutArtwork()
+    {
+        // Overseer QA: one FLAC with a corrupt embedded picture failed the whole scan (0 tracks)
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var folder = Path.Combine(testFolder, "Junk Picture");
+        var one = CopyTestFile(folder, 0, "1.flac");
+        var two = CopyTestFile(folder, 1, "2.flac");
+        var junk = new byte[3000];
+        new Random(7).NextBytes(junk);
+        junk[0] = 0xFF; junk[1] = 0xD8;   // a JPEG start, so the tag keeps it as image/jpeg
+        await Tag(one, "Junk Picture", "J", "J", "One", junk);
+        await Tag(two, "Junk Picture", "J", "J", "Two");
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        Assert.Equal(2, await TestDatabase.Context.Tracks.CountAsync(t => t.AudioFile.FilePath.StartsWith(testFolder)));
+        Assert.Null(await ArtworkColourOf(await AlbumIdOf(one)));
+    }
+
+    [Fact]
     public async Task ScanLibrary_UnreadableFolderImage_NoArtwork_AndItsCopyIsRemoved()
     {
         // Overseer QA: a corrupt cover.jpg left its copy in Extracted Artwork, which nothing points at

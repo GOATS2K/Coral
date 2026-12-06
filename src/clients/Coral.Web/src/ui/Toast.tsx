@@ -3,15 +3,25 @@ import { useEffect, useState } from 'react'
 import { toastAtom } from '../state/toast'
 import { Cover } from './Cover'
 
-/** "Playing next" / "Added to queue" with Undo: 4 seconds, or longer while hovered (Round W4). */
+/**
+ * Toasts (Round W4; timing spec f945cd5): 8 s with Undo, 4 s without. Held while hovered or while its button has
+ * keyboard focus; the full time starts again when the pointer or focus leaves.
+ */
 export function ToastHost() {
   const [toast, setToast] = useAtom(toastAtom)
-  const [hover, setHover] = useState(false)
+  // Held state belongs to the toast on screen: when it closes (Undo, Esc, timer) its pointer and focus go with it,
+  // so the next toast starts its own timer.
+  const [held, setHeld] = useState<{ id: number; hover: boolean; focus: boolean } | null>(null)
+  const hover = !!toast && held?.id === toast.id && held.hover
+  const focus = !!toast && held?.id === toast.id && held.focus
+  const hold = (patch: { hover?: boolean; focus?: boolean }) => {
+    if (toast) setHeld((h) => ({ id: toast.id, hover: false, focus: false, ...(h?.id === toast.id ? h : {}), ...patch }))
+  }
   useEffect(() => {
-    if (!toast || hover || toast.sticky) return
-    const t = setTimeout(() => setToast((cur) => cur?.id === toast.id ? null : cur), 4000)
+    if (!toast || hover || focus || toast.sticky) return
+    const t = setTimeout(() => setToast((cur) => cur?.id === toast.id ? null : cur), toast.undo ? 8000 : 4000)
     return () => clearTimeout(t)
-  }, [toast, hover, setToast])
+  }, [toast, hover, focus, setToast])
   // Esc dismisses a sticky banner, unless a menu or dialog is open to take it first (README acaf816).
   useEffect(() => {
     if (!toast?.sticky) return
@@ -26,7 +36,8 @@ export function ToastHost() {
   if (!toast) return null
   return (
     <div className="toast-lane">
-      <div className={`toast${toast.detail ? ' banner' : ''}`} role="status" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+      <div className={`toast${toast.detail ? ' banner' : ''}`} role="status" onMouseEnter={() => hold({ hover: true })} onMouseLeave={() => hold({ hover: false })}
+        onFocus={() => hold({ focus: true })} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) hold({ focus: false }) }}>
         {toast.artwork !== undefined && <Cover artwork={toast.artwork} alt="" size="small" className="toast-art" />}
         {toast.icon && <span className="toast-icon">{toast.icon}</span>}
         {toast.detail ? <span className="lines">{toast.title !== undefined ? <b className="wrap"><span className="ttl">“{toast.title}”</span> {toast.text}</b> : <b>{toast.text}</b>}<span>{toast.detail}</span></span> : <b>{toast.text}</b>}

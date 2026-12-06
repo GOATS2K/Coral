@@ -1,9 +1,10 @@
 import { useAtom } from 'jotai'
 import { useEffect, useState } from 'react'
-import { api, APIError, get } from '../api/client'
+import { api, APIError, get, type Schemas } from '../api/client'
 import { plural } from '../lib/format'
+import { useLoad } from '../lib/hooks'
 import { splitAgain, unmerge } from '../lib/artistNames'
-import { artistNamesChanged, mergeRequestAtom, openMerge, type ArtistListItem, type CoCredit } from '../state/artistNames'
+import { artistNamesChanged, mergeRequestAtom, type ArtistListItem, type CoCredit } from '../state/artistNames'
 import { showToast } from '../state/toast'
 import { Dialog } from './Dialog'
 import * as I from './icons'
@@ -14,7 +15,7 @@ export function ArtistMergeDialogs() {
   if (!r) return null
   const close = () => setR(null)
   // Keyed so a new request starts with fresh state.
-  if (r.kind === 'pick') return <PickDialog key={r.artist.id} artist={r.artist} onClose={close} />
+  if (r.kind === 'pick') return <MergeWizard key={r.artist?.id ?? 'new'} artist={r.artist} onClose={close} />
   if (r.kind === 'merge') return <MergeDialog key={r.artists.map((a) => a.id).join()} artists={r.artists} onClose={close} />
   return <JoinDialog key={r.suggestion?.id ?? 'add'} suggestion={r.suggestion} onClose={close} />
 }
@@ -57,62 +58,106 @@ function MergeDialog({ artists, onClose }: { artists: ArtistListItem[]; onClose:
           </label>
         ))}
       </div>
-      <p className="dlg-body">All {plural(total, 'release')} will be under {kept.name}. Your music files aren’t changed, and you can unmerge in Settings.</p>
+      <p className="dlg-body">All {plural(total, 'release')} will be under {kept.name}.</p>
       {error && <p className="dlg-note error" role="alert">{error}</p>}
     </Dialog>
   )
 }
 
-/** "Merge <artist> with…": up to 8 matches (name or a merged-away spelling); Next opens the merge dialog for the two. */
-function PickDialog({ artist, onClose }: { artist: { id: string; name: string }; onClose: () => void }) {
-  const [query, setQuery] = useState('')
-  const [picked, setPicked] = useState<ArtistListItem | null>(null)
-  const [busy, setBusy] = useState(false)
+/**
+ * The merge wizard (Round W19, spec b4f24cd, boards WebMergeWizard1–3): tick artists, choose the name to keep,
+ * review the releases that change, then Merge. Opened from Merge with… with that artist ticked, or from Manage artists'
+ * "+ Merge other artists…" with nothing ticked.
+ */
+function MergeWizard({ artist, onClose }: { artist?: { id: string; name: string }; onClose: () => void }) {
+  const [step, setStep] = useState<1 | 2 | 3>(1)
+  const [query, setQuery] = useState(artist?.name ?? '')
   const [results, setResults] = useState<ArtistListItem[]>([])
+  // Ticked artists, in the order ticked; they stay ticked when the search changes.
+  const [ticked, setTicked] = useState<ArtistListItem[]>(artist ? [{ id: artist.id, name: artist.name, favorited: false, releaseCount: 0 }] : [])
+  const [keep, setKeep] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
   useEffect(() => {
     const q = query.trim()
     if (!q) return
     const ctrl = new AbortController()
     const t = setTimeout(() => {
-      get(api.GET('/api/artists', { params: { query: { search: q, limit: 9 } }, signal: ctrl.signal }))
-        .then((r) => setResults(r.data.filter((a) => a.id !== artist.id).slice(0, 8)))
-        .catch((e) => { if (!ctrl.signal.aborted) console.warn('[artist names] search', e) })
+      get(api.GET('/api/artists', { params: { query: { search: q, limit: 8 } }, signal: ctrl.signal }))
+        .then((r) => {
+          setResults(r.data)
+          // The menu's artist has no release count; take it from the list when it shows up.
+          setTicked((cur) => cur.map((a) => r.data.find((f) => f.id === a.id) ?? a))
+        })
+        .catch((e) => { if (!ctrl.signal.aborted) console.warn('[artist merge] search', e) })
     }, 150)
     return () => { clearTimeout(t); ctrl.abort() }
-  }, [query, artist.id])
+  }, [query])
   const shown = query.trim() ? results : []
 
-  const next = async () => {
-    if (!picked) return
+  const toggle = (a: ArtistListItem) =>
+    setTicked((cur) => cur.some((t) => t.id === a.id) ? cur.filter((t) => t.id !== a.id) : [...cur, a])
+  const byReleases = [...ticked].sort((a, b) => b.releaseCount - a.releaseCount)
+  const kept = byReleases.find((a) => a.id === keep) ?? byReleases[0]
+
+  const merge = async () => {
     setBusy(true)
-    // The menu's artist has no release count; the list endpoint gives it.
-    let self: ArtistListItem = { id: artist.id, name: artist.name, favorited: false, releaseCount: 0 }
+    setError(null)
     try {
-      const found = await get(api.GET('/api/artists', { params: { query: { search: artist.name, limit: 50 } } }))
-      self = found.data.find((a) => a.id === artist.id) ?? self
+      const res = await get(api.POST('/api/artists/merge', { body: { keepId: kept.id, mergeIds: ticked.filter((a) => a.id !== kept.id).map((a) => a.id) } }))
+      artistNamesChanged()
+      onClose()
+      showToast({ text: `Merged into ${res.artist.name}`, undo: undoing(() => unmerge(res.mergeId)) })
     } catch (e) {
-      console.warn('[artist names] look up', e)
+      console.warn('[artist merge] merge', e)
+      setError(e instanceof APIError ? e.message : 'Couldn’t merge these artists.')
+      setBusy(false)
     }
-    openMerge({ kind: 'merge', artists: [self, picked] })
   }
 
-  return (
-    <Dialog title={`Merge ${artist.name} with…`} confirm="Next" confirmDisabled={!picked} busy={busy} onCancel={onClose} onConfirm={() => void next()}>
-      <p className="dlg-body">Choose the artist that’s the same as {artist.name}. You pick the name to keep next.</p>
+  if (step === 1) return (
+    <Dialog className="wizard" step="Step 1 of 3" title="Choose artists to merge" confirm="Next" confirmDisabled={ticked.length < 2}
+      aside={`${plural(ticked.length, 'artist')} chosen`} onCancel={onClose} onConfirm={() => { setKeep(byReleases[0]?.id ?? null); setStep(2) }}>
+      <p className="dlg-body">Search for artists. Tick the ones to merge.</p>
       <input className="field dlg-search" type="search" aria-label="Search artists" placeholder="Search artists" value={query}
-        onChange={(e) => { setQuery(e.target.value); setPicked(null) }} />
+        onChange={(e) => setQuery(e.target.value)} />
       {shown.length > 0 && (
-        <div role="listbox" aria-label="Artists" className="dlg-choices picks">
+        <div className="dlg-choices picks" role="group" aria-label="Artists">
           {shown.map((a) => (
-            <button type="button" role="option" aria-selected={picked?.id === a.id} key={a.id} className={`dlg-choice${picked?.id === a.id ? ' on' : ''}`}
-              onClick={() => setPicked(a)}>
+            <label key={a.id} className="dlg-choice">
+              <input type="checkbox" checked={ticked.some((t) => t.id === a.id)} onChange={() => toggle(a)} />
               <span className="person" aria-hidden="true"><I.Person size={14} /></span>
               <span className="ell">{a.name}</span>
               <span className="rel num">{plural(a.releaseCount, 'release')}</span>
-            </button>
+            </label>
           ))}
         </div>
       )}
+    </Dialog>
+  )
+
+  if (step === 2) return (
+    <Dialog className="wizard" step="Step 2 of 3" title="Choose the name to keep" confirm="Next"
+      onCancel={onClose} onBack={() => setStep(1)} onConfirm={() => setStep(3)}>
+      <p className="dlg-body">The merged artist gets this name.</p>
+      <div role="radiogroup" aria-label="Name to keep" className="dlg-choices wiz-names">
+        {byReleases.map((a) => (
+          <label key={a.id} className={`dlg-choice${a.id === kept.id ? ' on' : ''}`}>
+            <input type="radio" name="keep" checked={a.id === kept.id} onChange={() => setKeep(a.id)} />
+            <span className="ell">{a.name}</span>
+            <span className="rel num">{plural(a.releaseCount, 'release')}</span>
+          </label>
+        ))}
+      </div>
+    </Dialog>
+  )
+
+  return (
+    <Dialog className="wizard" step="Step 3 of 3" title={`Merge into ${kept.name}`} confirm="Merge" busy={busy}
+      onCancel={onClose} onBack={() => setStep(2)} onConfirm={() => void merge()}>
+      <MergePreview keep={kept} merge={ticked.filter((a) => a.id !== kept.id)} />
+      {error && <p className="dlg-note error" role="alert">{error}</p>}
     </Dialog>
   )
 }
@@ -149,11 +194,11 @@ function JoinDialog({ suggestion, onClose }: { suggestion?: CoCredit; onClose: (
     }
   }
 
-  const files = 'Your music files aren’t changed.'
-  const body = !n ? files
+  // Copy per 978b2c4 (the user's copy rule): brief, no reassurance lines; hidden while the name is empty.
+  const body = !n ? null
     : suggestion
-      ? `${plural(suggestion.sharedTrackCount, 'track')} move to ${n}, and tags reading “${n}” stay one artist on every rescan.${solo.length ? ` ${andList(solo)} keep their solo tracks.` : ''} ${files}`
-      : `Tags reading “${n}” stay one artist on every rescan. ${files}`
+      ? `${plural(suggestion.sharedTrackCount, 'track')} move to ${n}.${solo.length ? ` ${andList(solo)} keep their solo tracks.` : ''}`
+      : `Tracks tagged “${n}” will show as one artist.`
 
   return (
     <Dialog title={n ? `Make ${n} one artist` : 'Make one artist'} confirm="Make one artist" confirmDisabled={!n} busy={busy} onCancel={onClose} onConfirm={() => void save()}>
@@ -167,8 +212,34 @@ function JoinDialog({ suggestion, onClose }: { suggestion?: CoCredit; onClose: (
           <span><b>Also merge “{other.name}”</b><span>Same duo, spelled differently · {plural(other.releaseCount, 'release')}</span></span>
         </label>
       )}
-      <p className="dlg-body join-body">{body}</p>
+      {body && <p className="dlg-body join-body">{body}</p>}
       {error && <p className="dlg-note error" role="alert">{error}</p>}
     </Dialog>
+  )
+}
+
+const releaseTypeName: Record<Schemas['AlbumType'], string> = { Album: 'Album', EP: 'EP', Single: 'Single', Compilation: 'Compilation', MiniAlbum: 'Mini album' }
+
+/** Wizard step 3: "M of N releases will change artist." and every release, newest first, "<old> → <kept>" or "No change". */
+function MergePreview({ keep, merge }: { keep: ArtistListItem; merge: ArtistListItem[] }) {
+  const mergeIds = merge.map((a) => a.id)
+  const key = [keep.id, ...mergeIds].join()
+  const preview = useLoad(() => get(api.POST('/api/artists/merge/preview', { body: { keepId: keep.id, mergeIds } })), [key])
+  const p = preview.data
+  if (preview.error) return <p className="dlg-note error" role="alert">{preview.error instanceof APIError ? preview.error.message : 'Couldn’t load the releases.'}</p>
+  if (!p) return <p className="dlg-body">Loading releases…</p>
+  return (
+    <>
+      <p className="dlg-body">{p.changingCount} of {plural(p.totalCount, 'release')} will change artist.</p>
+      <ul className="wiz-rels" aria-label="Releases">
+        {p.releases.map((r) => (
+          <li key={r.id} className="wiz-rel">
+            <span><b className="ell">{r.name}</b>
+              <small>{[r.releaseYear, r.type && releaseTypeName[r.type], plural(r.trackCount, 'track')].filter(Boolean).join(' · ')}</small></span>
+            <span className="change">{r.changes ? `${r.currentArtistName} → ${p.keptName}` : 'No change'}</span>
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }

@@ -255,6 +255,29 @@ public class ArtistNamesTests
         await _api.Received(1).RemoveArtistNameRule(ArtistNameRuleKind.Merge, rule, Arg.Any<CancellationToken>());
     }
 
+    /// <summary>Windows QA: after a merge the open artist page loads again; a page for an artist merged away opens the kept one.</summary>
+    [Fact]
+    public async Task MergingRefreshesTheOpenArtistPage()
+    {
+        NamedArtist kept = A("KAYTRANADA", 8), gone = A("Kaytranada", 1);
+        _api.Artist(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(c => new ArtistDto
+        {
+            Id = c.Arg<Guid>(), Name = "x", Favorited = false, Releases = [], FeaturedIn = [], RemixerIn = [], InCompilation = [],
+        });
+        _api.MostPlayedArtistTracks(Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns<Task<PlayedTrackDtoPaginatedQuery>>(_ => throw new CoralApiException(new ApiError { Error = "none" }, System.Net.HttpStatusCode.NotFound));
+
+        _shell.OpenArtist(kept.Id, kept.Name);
+        await _shell.CurrentPage!.EnsureLoaded();
+        await _shell.ArtistsChanged(kept, [gone]);
+        await _api.Received(2).Artist(kept.Id, Arg.Any<CancellationToken>());
+
+        _shell.OpenArtist(gone.Id, gone.Name);
+        await _shell.CurrentPage!.EnsureLoaded();
+        await _shell.ArtistsChanged(kept, [gone]);
+        Assert.Equal(kept.Id, Assert.IsType<ArtistPageViewModel>(_shell.CurrentPage).Id);
+    }
+
     /// <summary>Spec f945cd5: 8 s with Undo, 4 without.</summary>
     [Fact]
     public void AToastWithUndoLastsEightSecondsOthersFour()

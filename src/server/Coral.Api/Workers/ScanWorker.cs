@@ -1,6 +1,7 @@
 using Coral.Database;
 using Coral.Services;
 using Coral.Services.ChannelWrappers;
+using Coral.Services.DataMigrations;
 using Coral.Services.Indexer;
 using Microsoft.EntityFrameworkCore;
 
@@ -9,15 +10,18 @@ namespace Coral.Api.Workers;
 public class ScanWorker : BackgroundService
 {
     private readonly IScanChannel _scanChannel;
+    private readonly DataMigrationStatus _migrations;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<ScanWorker> _logger;
 
     public ScanWorker(
         IScanChannel scanChannel,
+        DataMigrationStatus migrations,
         IServiceScopeFactory scopeFactory,
         ILogger<ScanWorker> logger)
     {
         _scanChannel = scanChannel;
+        _migrations = migrations;
         _scopeFactory = scopeFactory;
         _logger = logger;
     }
@@ -25,6 +29,11 @@ public class ScanWorker : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         _logger.LogInformation("ScanWorker started!");
+
+        // Data migrations change what scans read and write: scans queued meanwhile wait in the channel
+        if (!_migrations.Completed.IsCompleted)
+            _logger.LogInformation("Scans wait for the data migrations");
+        await _migrations.Completed.WaitAsync(stoppingToken);
 
         // Before the first scan, never beside one: both write albums' artwork, and a cover the scan created between
         // the repair's read and its write failed the repair (2f5bb03 QA: UNIQUE constraint failed: Artworks.AlbumId),

@@ -62,6 +62,7 @@ public static class CoralServer
         builder.Services.AddHostedService<PluginInitializer>();
         builder.Services.AddSingleton<EmbeddingWorker>();
         builder.Services.AddHostedService<EmbeddingWorker>(sp => sp.GetRequiredService<EmbeddingWorker>());
+        builder.Services.AddHostedService<DataMigrationWorker>();
         builder.Services.AddHostedService<ScanWorker>();
         builder.Services.AddHostedService<FileSystemWatcherWorker>();
         builder.Services.AddHostedService<ScheduledTasksWorker>();
@@ -92,7 +93,8 @@ public static class CoralServer
             // Degraded, not Unhealthy: music still indexes and plays without artwork
             .AddCheck("artwork", () => Coral.Services.ArtworkImage.Unavailable is { } problem
                 ? Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Degraded(problem)
-                : Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy());
+                : Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy())
+            .AddCheck<DataMigrationHealthCheck>("data-migrations");
         // Web sessions are signed with these keys; the default (the user profile, /root in Docker) is lost on every
         // container recreate and missing for service accounts. Native clients use the JWT secret in config.json.
         var keysDirectory = Directory.CreateDirectory(ApplicationConfiguration.DataProtectionKeys);

@@ -84,8 +84,9 @@ public sealed class LinuxMediaSession : IMediaSession, IMethodHandler
         env ??= Environment.GetEnvironmentVariable;
         exists ??= File.Exists;
         if (env("DBUS_SESSION_BUS_ADDRESS") is { Length: > 0 } address) return address;
-        if (env("XDG_RUNTIME_DIR") is { Length: > 0 } runtime && exists(System.IO.Path.Combine(runtime, "bus")))
-            return $"unix:path={System.IO.Path.Combine(runtime, "bus")}";
+        // A Linux path: "/" on any system (Path.Combine gave "\bus" when the tests ran on Windows).
+        if (env("XDG_RUNTIME_DIR") is { Length: > 0 } runtime && exists($"{runtime.TrimEnd('/')}/bus"))
+            return $"unix:path={runtime.TrimEnd('/')}/bus";
         return null;
     }
 

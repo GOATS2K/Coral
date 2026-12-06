@@ -2,7 +2,7 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { api, APIError, get, type Schemas } from '../api/client'
-import { splitAgain, unmerge } from '../lib/artistNames'
+import { keepApart as keepApartRule, splitAgain, suggestAgain, unmerge } from '../lib/artistNames'
 import { signedOutKey } from '../lib/device'
 import { plural } from '../lib/format'
 import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/folders'
@@ -107,10 +107,7 @@ export function Settings() {
               <Row to="/settings/folders" icon={<I.Folder size={22} />} title="Music folders" value={folders.data?.length} />
               <Row to="/settings/sound-analysis" icon={<I.Waveform size={22} />} title="Sound analysis"
                 value={analysis.data ? `${analysis.data.maxConcurrentInstances} at once` : undefined} />
-              {/* Round W19: hidden when there's nothing to suggest and nothing done. */}
-              {names.data && (names.data.suggestions.count > 0 || names.data.done.length > 0) && (
-                <Row to="/settings/artist-names" icon={<I.Person size={22} />} title="Artist names" value={names.data.suggestions.count} />
-              )}
+              <Row to="/settings/artists" icon={<I.Person size={22} />} title="Manage artists" value={names.data?.suggestions.count || undefined} />
             </Card>
           </Group>
         )}
@@ -347,8 +344,11 @@ function shortDate(iso: string) {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) })
 }
 
-/** Settings › Server › Artist names (Round W19, admin only). Nothing changes until the admin chooses. */
-export function ArtistNames() {
+const andNames = (names: string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+const undoRule: Record<Schemas['ArtistNameRuleDto']['kind'], (id: string) => Promise<void>> = { Merge: unmerge, NoSplit: splitAgain, KeptApart: suggestAgain }
+
+/** Settings › Server › Manage artists (Round W19, spec 05aabd0, board WebManageArtists; admin only). Nothing changes until the admin chooses. */
+export function ManageArtists() {
   const names = useArtistNames()
   const [busy, setBusy] = useState<string | null>(null)
   const act = async (id: string, work: () => Promise<unknown>) => {
@@ -356,73 +356,94 @@ export function ArtistNames() {
     try {
       await work()
     } catch (e) {
-      console.warn('[artist names]', e)
+      console.warn('[manage artists]', e)
     }
     setBusy(null)
   }
-  const keepApart = (id: string) => act(id, async () => {
-    await get(api.POST('/api/artists/duplicates/keep-apart', { body: { id } }))
-    names.reload()
-  })
+  const keepApart = (id: string, label: string) => act(id, () => keepApartRule(id, label))
   const spellings = names.data?.suggestions.spellings ?? []
   const together = names.data?.suggestions.creditedTogether ?? []
-  const done = names.data?.done ?? []
+  const rules = names.data?.done ?? []
+  const merged = rules.filter((r) => r.kind !== 'KeptApart')
+  const keptApart = rules.filter((r) => r.kind === 'KeptApart')
+  const none = names.data && !spellings.length && !together.length
+  // Spec 483eb5f: both links expand in place (Show → Hide, Show all N → Show fewer).
+  const [allMerged, setAllMerged] = useState(false)
+  const [showKept, setShowKept] = useState(false)
   const releases = (artists: ArtistListItem[]) => artists.reduce((s, a) => s + a.releaseCount, 0)
 
   return (
-    <Page title="Artist names">
+    <Page title="Manage artists">
       <div className="set-col names">
-        <h1 className="page-title">Artist names</h1>
-        <p className="set-lede">Coral suggests artists that may be one artist. Nothing changes until you choose.</p>
-        {names.error && <p className="set-footer" role="alert">Couldn’t load artist names.</p>}
-        {spellings.length > 0 && (
+        <h1 className="page-title">Manage artists</h1>
+        <p className="set-lede">{none ? 'Coral checks your library for artists you can merge.' : 'Coral found artists you can merge.'}</p>
+        {names.error && <p className="set-footer" role="alert">Couldn’t load artists.</p>}
+        {names.data && (
           <section className="set-group">
-            <h2>Same name, different spelling · {spellings.length}</h2>
-            <p className="set-sub">Merge the spellings that are the same artist.</p>
+            <h2>Different spellings for the same artist</h2>
             <Card>
               {spellings.map((g) => (
                 <div key={g.id} className="set-row suggest">
                   <span className="title"><span className="name">{g.artists.map((a) => a.name).join(' · ')}</span>
-                    <span>{plural(g.artists.length, 'name')} · {plural(g.releaseCount || releases(g.artists), 'release')}</span></span>
-                  <button className="quiet" disabled={busy === g.id} onClick={() => void keepApart(g.id)}>Keep apart</button>
-                  <button className="pill small" aria-haspopup="dialog" onClick={() => openMerge({ kind: 'merge', artists: g.artists })}>Merge…</button>
+                    <span>{plural(g.releaseCount || releases(g.artists), 'release')}</span></span>
+                  <button className="quiet" disabled={busy === g.id} onClick={() => void keepApart(g.id, g.artists.map((a) => a.name).join(' · '))}>Keep apart</button>
+                  <button className="pill small" aria-haspopup="dialog" onClick={() => openMerge({ kind: 'merge', artists: g.artists })}>Merge</button>
                 </div>
               ))}
+              <button className="set-row merge-other" aria-haspopup="dialog" onClick={() => openMerge({ kind: 'pick' })}>
+                <I.Plus size={16} /><span>Merge other artists…</span>
+              </button>
             </Card>
           </section>
         )}
         {names.data && (
           <section className="set-group">
-            <h2>Often credited together{together.length > 0 && ` · ${together.length}`}</h2>
-            <p className="set-sub">Make a duo or group one artist. Tags with that name are never split into separate artists again.</p>
-            {together.length > 0 && (
-              <Card>
-                {together.map((c) => (
-                  <div key={c.id} className="set-row suggest">
-                    <span className="title"><span className="name">{c.name}</span>
-                      <span>Credited together on {plural(c.sharedTrackCount, 'track')}{c.otherSpelling && ` · Also tagged ${c.otherSpelling.name}`}</span></span>
-                    <button className="quiet" disabled={busy === c.id} onClick={() => void keepApart(c.id)}>Keep apart</button>
-                    <button className="pill small" aria-haspopup="dialog" onClick={() => openMerge({ kind: 'join', suggestion: c })}>Make one artist…</button>
-                  </div>
-                ))}
-              </Card>
-            )}
-            <div className="set-actions names-add">
-              <button className="pill small" aria-haspopup="dialog" onClick={() => openMerge({ kind: 'join' })}>Add a name…</button>
-            </div>
+            <h2>Frequent collaborators</h2>
+            <Card>
+              {together.map((c) => (
+                <div key={c.id} className="set-row suggest">
+                  <span className="title"><span className="name">{c.name}</span>
+                    <span>Credited together on {plural(c.sharedTrackCount, 'track')}</span></span>
+                  <button className="quiet" disabled={busy === c.id} onClick={() => void keepApart(c.id, c.name)}>Keep apart</button>
+                  <button className="pill small" aria-haspopup="dialog" onClick={() => openMerge({ kind: 'join', suggestion: c })}>Merge</button>
+                </div>
+              ))}
+              <button className="set-row merge-other" aria-haspopup="dialog" onClick={() => openMerge({ kind: 'join' })}>
+                <I.Plus size={16} /><span>Make one artist…</span>
+              </button>
+            </Card>
           </section>
         )}
-        {done.length > 0 && (
+        {merged.length > 0 && (
           <section className="set-group">
-            <h2>Done</h2>
+            <h2>Merged artists</h2>
             <Card>
-              {done.map((d) => (
+              {(allMerged ? merged : merged.slice(0, 3)).map((d) => (
                 <div key={d.id} className="set-row suggest">
                   <span className="title"><span className="name">{d.name}</span>
-                    <span>{d.kind === 'Merge' ? `Merged · Also: ${d.mergedNames.join(', ')}` : 'One artist, never split'} · {shortDate(d.createdAt)}</span></span>
-                  <button className="pill small" disabled={busy === d.id}
-                    onClick={() => void act(d.id, () => d.kind === 'Merge' ? unmerge(d.id) : splitAgain(d.id))}>
-                    {d.kind === 'Merge' ? 'Unmerge' : 'Split again'}</button>
+                    <span>{d.mergedNames.length ? `From ${andNames(d.mergedNames)} · ` : ''}{shortDate(d.createdAt)}</span></span>
+                  <button className="quiet accent" disabled={busy === d.id} onClick={() => void act(d.id, () => undoRule[d.kind](d.id))}>Undo</button>
+                </div>
+              ))}
+            </Card>
+          </section>
+        )}
+        {(keptApart.length > 0 || merged.length > 3) && (
+          <div className="names-foot">
+            {keptApart.length > 0 && <span>{plural(keptApart.length, 'pair')} kept apart · <button className="link" aria-expanded={showKept}
+              onClick={() => setShowKept((v) => !v)}>{showKept ? 'Hide' : 'Show'}</button></span>}
+            {merged.length > 3 && <button className="link end" aria-expanded={allMerged}
+              onClick={() => setAllMerged((v) => !v)}>{allMerged ? 'Show fewer' : `Show all ${merged.length}`}</button>}
+          </div>
+        )}
+        {showKept && keptApart.length > 0 && (
+          <section className="set-group kept" aria-label="Kept apart">
+            <Card>
+              {keptApart.map((d) => (
+                <div key={d.id} className="set-row suggest">
+                  <span className="title"><span className="name">{[d.name, ...d.mergedNames].join(' · ')}</span>
+                    <span>{shortDate(d.createdAt)}</span></span>
+                  <button className="quiet accent" disabled={busy === d.id} onClick={() => void act(d.id, () => suggestAgain(d.id))}>Undo</button>
                 </div>
               ))}
             </Card>

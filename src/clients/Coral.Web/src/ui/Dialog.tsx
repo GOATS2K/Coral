@@ -4,9 +4,11 @@ import { useEffect, useRef, type ReactNode } from 'react'
  * The shared dialog (Round W5): 420px, r16, title 22/700, body, pill buttons on the right. A native modal <dialog>,
  * so focus is trapped and Esc cancels; Enter confirms through the form. Focus goes to the field, or to Cancel.
  */
-export function Dialog({ title, children, onCancel, onConfirm, confirm, confirmDisabled, destructive, busy }: {
+export function Dialog({ title, children, onCancel, onConfirm, confirm, confirmDisabled, destructive, busy, step, onBack, aside, className }: {
   title: string; children?: ReactNode; onCancel: () => void; onConfirm: () => void
   confirm: string; confirmDisabled?: boolean; destructive?: boolean; busy?: boolean
+  /** Wizards: "Step N of 3" above the title, Back in place of Cancel (Esc still cancels), and a note left of the buttons. */
+  step?: string; onBack?: () => void; aside?: ReactNode; className?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -17,13 +19,15 @@ export function Dialog({ title, children, onCancel, onConfirm, confirm, confirmD
     if (field) { field.focus(); field.select() } else d.querySelector<HTMLButtonElement>('.dlg-cancel')?.focus()
   }, [])
   return (
-    <dialog ref={ref} className="dlg" aria-labelledby="dlg-title" onCancel={(e) => { e.preventDefault(); onCancel() }}
+    <dialog ref={ref} className={`dlg${className ? ` ${className}` : ''}`} aria-labelledby="dlg-title" onCancel={(e) => { e.preventDefault(); onCancel() }}
       onClick={(e) => { if (e.target === e.currentTarget) onCancel() }}>
       <form method="dialog" onSubmit={(e) => { e.preventDefault(); if (!confirmDisabled && !busy) onConfirm() }}>
+        {step && <p className="dlg-step">{step}</p>}
         <h2 id="dlg-title">{title}</h2>
         {children}
         <div className="dlg-buttons">
-          <button type="button" className="pill text dlg-cancel" onClick={onCancel}>Cancel</button>
+          {aside && <span className="dlg-aside">{aside}</span>}
+          <button type="button" className="pill text dlg-cancel" onClick={onBack ?? onCancel}>{onBack ? 'Back' : 'Cancel'}</button>
           <button type="submit" className={`pill text ${destructive ? 'danger' : 'accent'}`} disabled={confirmDisabled || busy}>{confirm}</button>
         </div>
       </form>

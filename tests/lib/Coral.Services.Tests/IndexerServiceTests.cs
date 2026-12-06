@@ -638,56 +638,6 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     }
 
     [Fact]
-    public async Task AudioFormatBackfill_FillsCodecAndFormat_ForFilesIndexedWithoutThem()
-    {
-        var services = CreateServices();
-        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
-        var discovery = TestDataRepository.NeptuneDiscovery.LibraryPath;
-        CopyDirectory(discovery, Path.Combine(testFolder.FullName, Path.GetFileName(discovery)));
-
-        var library = new MusicLibrary
-        {
-            LibraryPath = testFolder.FullName,
-            LastScan = DateTime.UtcNow,
-            AudioFiles = new List<AudioFile>()
-        };
-        services.TestDatabase.Context.MusicLibraries.Add(library);
-        await services.TestDatabase.Context.SaveChangesAsync();
-        await ScanLibrary(services, library);
-
-        // as an older indexer left it: no codec, and a format without bit depth
-        var context = services.TestDatabase.Context;
-        var stale = new AudioMetadata { Id = Guid.NewGuid(), Codec = "FLAC", Bitrate = 1, SampleRate = 1, CreatedAt = DateTime.UtcNow };
-        context.AudioMetadata.Add(stale);
-        var files = await context.AudioFiles.Where(af => af.Library.Id == library.Id).ToListAsync();
-        foreach (var file in files)
-        {
-            file.Codec = null;
-            file.AudioMetadataId = stale.Id;
-        }
-        await context.SaveChangesAsync();
-        context.ChangeTracker.Clear();
-
-        var backfill = new AudioFormatBackfill(context, Substitute.For<ILogger<AudioFormatBackfill>>());
-        var filled = await backfill.Run(CancellationToken.None);
-        var again = await backfill.Run(CancellationToken.None);
-
-        Assert.Equal(files.Count, filled);
-        Assert.Equal(0, again);
-        var refreshed = await context.AudioFiles.AsNoTracking()
-            .Include(af => af.AudioMetadata)
-            .Where(af => af.Library.Id == library.Id)
-            .ToListAsync();
-        Assert.All(refreshed, af =>
-        {
-            Assert.Equal("flac", af.Codec);
-            Assert.NotEqual(stale.Id, af.AudioMetadataId);
-            Assert.NotNull(af.AudioMetadata.BitDepth);
-            Assert.True(af.AudioMetadata.SampleRate >= 44100);
-        });
-    }
-
-    [Fact]
     public async Task ScanLibrary_RecordsWhenTheLibraryWasScanned()
     {
         var services = CreateServices();
@@ -801,49 +751,6 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         var album = await AlbumOf(library);
         Assert.All(album.Tracks.Where(t => !t.Title.StartsWith("Opener")),
             t => Assert.Equal(["Alpha", "Zed"], t.Artists.Select(a => a.Name)));
-    }
-
-    [Fact]
-    public async Task ArtistOrderBackfill_OrdersCreditsOfLibrariesIndexedWithoutAnOrder()
-    {
-        var services = CreateServices();
-        var library = await CreateTaggedLibrary(services, "Zed & Alpha", "Zed & Alpha");
-        await ScanLibrary(services, library);
-        var albumId = (await AlbumOf(library)).Id;
-
-        // As an older library: no tags stored, and an order that contradicts the tags
-        var context = TestDatabase.Context;
-        await context.Tracks.Where(t => t.AlbumId == albumId)
-            .ExecuteUpdateAsync(set => set.SetProperty(t => t.ArtistTag, (string?)null));
-        await context.Albums.Where(a => a.Id == albumId)
-            .ExecuteUpdateAsync(set => set.SetProperty(a => a.AlbumArtistTag, (string?)null));
-        foreach (var link in await context.Set<TrackArtist>().Include(l => l.ArtistWithRole.Artist)
-                     .Where(l => l.Track.AlbumId == albumId).ToListAsync())
-        {
-            link.AppearanceOrder = link.ArtistWithRole.Artist.Name == "Alpha" ? 0 : 1;
-        }
-        foreach (var link in await context.Set<AlbumArtist>().Include(l => l.ArtistWithRole.Artist)
-                     .Where(l => l.AlbumsId == albumId).ToListAsync())
-        {
-            link.AppearanceOrder = link.ArtistWithRole.Artist.Name == "Alpha" ? 0 : 1;
-        }
-        await context.SaveChangesAsync();
-        Assert.Equal(["Alpha", "Zed"], (await AlbumOf(library)).Artists.Select(a => a.Name));
-
-        var read = await new ArtistOrderBackfill(context, Substitute.For<ILogger<ArtistOrderBackfill>>())
-            .Run(CancellationToken.None);
-
-        var album = await AlbumOf(library);
-        Assert.Equal(album.Tracks.Count, read);
-        Assert.Equal(["Zed", "Alpha"], album.Artists.Select(a => a.Name));
-        Assert.Equal(["Zed", "Alpha", "Mid", "Beta"],
-            album.Tracks.Single(t => t.Title.StartsWith("Opener")).Artists.Select(a => a.Name));
-        var stored = await context.Albums.AsNoTracking().SingleAsync(a => a.Id == albumId);
-        Assert.Equal("Zed & Alpha", stored.AlbumArtistTag);
-
-        // Nothing left to read
-        Assert.Equal(0, await new ArtistOrderBackfill(context, Substitute.For<ILogger<ArtistOrderBackfill>>())
-            .Run(CancellationToken.None));
     }
 
     [Fact]
@@ -1245,57 +1152,6 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         Assert.Null(await ArtworkColour(library, "Gamma"));   // no art of its own, and the folder isn't its album
     }
 
-    [Fact]
-    public async Task ArtworkRepair_GivesBackTheTracksOwnArt_WhereTheOldPickUsedTheStrayFolderImage()
-    {
-        var services = CreateServices();
-        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
-        var downloads = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "Downloads")).FullName;
-        var source = Directory.GetFiles(TestDataRepository.NeptuneDiscovery.LibraryPath, "*.flac").Order().ToList();
-        var red = Path.Combine(downloads, "a.flac");
-        var plain = Path.Combine(downloads, "c.flac");
-        File.Copy(source[0], red);
-        File.Copy(source[1], plain);
-        await Tag(red, "Alpha EP", "A", SolidPng(SkiaSharp.SKColors.Red));
-        await Tag(plain, "Gamma", "C", null);
-        var cover = Path.Combine(downloads, "cover.jpg");
-        await File.WriteAllBytesAsync(cover, SolidPng(SkiaSharp.SKColors.Yellow));
-        // And a proper album folder, whose folder image stays (the user's choice)
-        var deltaFolder = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "Delta")).FullName;
-        var deltaTrack = Path.Combine(deltaFolder, "d.flac");
-        File.Copy(source[0], deltaTrack);
-        await Tag(deltaTrack, "Delta", "D", SolidPng(SkiaSharp.SKColors.Red));
-        var deltaCover = Path.Combine(deltaFolder, "folder.jpg");
-        await File.WriteAllBytesAsync(deltaCover, SolidPng(SkiaSharp.SKColors.Lime));
-        var library = new MusicLibrary { LibraryPath = testFolder.FullName, AudioFiles = new List<AudioFile>() };
-        await ScanLibrary(services, library);
-
-        // What the old indexer stored: both albums on the folder's cover.jpg, original size pointing at it
-        var context = TestDatabase.Context;
-        var artworkService = new ArtworkService(context, Substitute.For<ILogger<ArtworkService>>());
-        var albumIds = await context.Tracks.Where(t => t.AudioFile.FilePath.StartsWith(downloads))
-            .Select(t => t.AlbumId).Distinct().ToListAsync();
-        await context.Artworks.Where(a => albumIds.Contains(a.AlbumId)).ExecuteDeleteAsync();
-        context.Artworks.AddRange(await artworkService.ProcessArtworksParallel(albumIds.ToDictionary(id => id, _ => cover)));
-        var deltaId = await context.Tracks.Where(t => t.AudioFile.FilePath == deltaTrack).Select(t => t.AlbumId).SingleAsync();
-        await context.Artworks.Where(a => a.AlbumId == deltaId).ExecuteDeleteAsync();
-        context.Artworks.AddRange(await artworkService.ProcessArtworksParallel(new() { [deltaId] = deltaCover }));
-        await context.SaveChangesAsync();
-        context.ChangeTracker.Clear();
-
-        var repair = new ArtworkRepair(context, artworkService, Substitute.For<ILogger<ArtworkRepair>>());
-        Assert.Equal(2, await repair.Run(CancellationToken.None));
-
-        var alpha = await ArtworkColour(library, "Alpha EP");
-        Assert.True(alpha is { R: > 200, G: < 50, B: < 50 }, $"Alpha EP: {alpha}");
-        Assert.Null(await ArtworkColour(library, "Gamma"));
-        Assert.Equal(0, await repair.Run(CancellationToken.None));   // nothing left to repair
-        // Delta (2 of the 3 albums were repaired, not it) still shows its folder image, from a copy that outlives it
-        File.Delete(deltaCover);
-        var delta = await ArtworkColour(library, "Delta");
-        Assert.True(delta is { G: > 200, R: < 50, B: < 50 }, $"Delta: {delta}");
-    }
-
     private static async Task Tag(string file, string album, string artist, string albumArtist, string title,
         byte[]? picture = null, bool compilation = false)
     {
@@ -1623,18 +1479,6 @@ public class IndexerServiceTests(DatabaseFixture fixture)
             var colour = await ArtworkColourOf(album);
             Assert.True(colour is { G: > 200, R: < 50, B: < 50 }, $"{album}: {colour}");
         }
-
-        // What the first regrouping left: the split-off piece without artwork. The repair gives it the folder's image.
-        var context = TestDatabase.Context;
-        await context.Artworks.Where(w => w.AlbumId == b).ExecuteDeleteAsync();
-        context.ChangeTracker.Clear();
-        var repair = new ArtworkRepair(context, new ArtworkService(context, Substitute.For<ILogger<ArtworkService>>()),
-            Substitute.For<ILogger<ArtworkRepair>>());
-        Assert.True(await repair.Run(CancellationToken.None) >= 1);
-        context.ChangeTracker.Clear();
-        var repaired = await ArtworkColourOf(b);
-        Assert.True(repaired is { G: > 200, R: < 50, B: < 50 }, $"repaired: {repaired}");
-        Assert.NotNull(await ArtworkColourOf(a));   // the piece that kept its cover still has it
     }
 
     [Fact]
@@ -1956,45 +1800,4 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         Assert.False(await TestDatabase.Context.Genres.AnyAsync(g => g.Name == "Zouk"));
     }
 
-    [Fact]
-    public async Task GenreSplitBackfill_SplitsGenresOfLibrariesIndexedWhole()
-    {
-        var services = CreateServices();
-        var library = await CreateTaggedLibrary(services, "Zed", "Zed");
-        await SetGenreTags(library, _ => "Funk");
-        await ScanLibrary(services, library);
-        var albumId = (await AlbumOf(library)).Id;
-
-        // As an older library: each track's whole tag as one genre, and no genre links
-        var context = TestDatabase.Context;
-        var whole = new Genre { Name = "Dancehall; Disco; Dub ", CreatedAt = DateTime.UtcNow };
-        var untrimmed = new Genre { Name = "Funk ", CreatedAt = DateTime.UtcNow };
-        context.Genres.AddRange(whole, untrimmed);
-        await context.SaveChangesAsync();
-        var trackIds = await context.Tracks.Where(t => t.AlbumId == albumId).OrderBy(t => t.Title).Select(t => t.Id).ToListAsync();
-        await context.Set<TrackGenre>().Where(l => trackIds.Contains(l.TrackId)).ExecuteDeleteAsync();
-        await context.Tracks.Where(t => t.Id == trackIds[0])
-            .ExecuteUpdateAsync(set => set.SetProperty(t => t.GenreId, whole.Id));
-        await context.Tracks.Where(t => trackIds.Skip(1).Contains(t.Id))
-            .ExecuteUpdateAsync(set => set.SetProperty(t => t.GenreId, untrimmed.Id));
-        context.ChangeTracker.Clear();
-
-        var backfill = new GenreSplitBackfill(context, Substitute.For<ILogger<GenreSplitBackfill>>());
-        var split = await backfill.Run();
-
-        Assert.True(split >= trackIds.Count); // the fixture's own tracks get split too
-        var album = await AlbumOf(library);
-        var first = album.Tracks.Single(t => t.Id == trackIds[0]);
-        Assert.Equal(["Dancehall", "Disco", "Dub"], first.Genres.Select(g => g.Name));
-        Assert.Equal("Dancehall", first.Genre!.Name);
-        Assert.All(album.Tracks.Where(t => t != first), t =>
-        {
-            Assert.Equal(["Funk"], t.Genres.Select(g => g.Name));
-            Assert.Equal("Funk", t.Genre!.Name);
-        });
-        // The whole-tag genres are gone; "Funk" was reused, not duplicated
-        Assert.False(await context.Genres.AnyAsync(g => g.Name == "Dancehall; Disco; Dub " || g.Name == "Funk "));
-        Assert.Equal(1, await context.Genres.CountAsync(g => g.Name == "Funk"));
-        Assert.Equal(0, await backfill.Run());
-    }
 }

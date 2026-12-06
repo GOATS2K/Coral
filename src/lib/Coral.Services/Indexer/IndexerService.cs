@@ -1109,7 +1109,7 @@ public class IndexerService : IIndexerService
             _logger.LogInformation("Deleted {DeletedArtists} orphaned artists", deletedArtists);
         }
 
-        var deletedGenres = await GenreSplitBackfill.DeleteUnusedGenres(_context);
+        var deletedGenres = await UnusedGenres.Delete(_context);
         if (deletedGenres > 0)
         {
             _logger.LogInformation("Deleted {DeletedGenres} genres no track uses", deletedGenres);

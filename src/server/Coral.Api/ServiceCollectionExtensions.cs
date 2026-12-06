@@ -35,10 +35,6 @@ namespace Coral.Api
                 sp.GetRequiredService<Coral.Database.CoralDbContext>(),
                 sp.GetRequiredService<Coral.Services.DataMigrations.DataMigrationStatus>(),
                 sp.GetRequiredService<ILogger<Coral.Services.DataMigrations.DataMigrationRunner>>()));
-            services.AddScoped<IAudioFormatBackfill, AudioFormatBackfill>();
-            services.AddScoped<IArtworkRepair, ArtworkRepair>();
-            services.AddScoped<IArtistOrderBackfill, ArtistOrderBackfill>();
-            services.AddScoped<IGenreSplitBackfill, GenreSplitBackfill>();
             services.AddScoped<ISearchService, SearchService>();
             services.AddScoped<IArtworkService, ArtworkService>();
             services.AddScoped<IPaginationService, PaginationService>();

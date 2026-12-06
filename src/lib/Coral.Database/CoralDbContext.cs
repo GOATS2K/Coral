@@ -38,6 +38,9 @@ public class CoralDbContext : DbContext
     // Files a scan skipped (no audio), so later scans don't read them again until they change
     public DbSet<SkippedFile> SkippedFiles { get; set; } = null!;
 
+    // One-time data migrations this install has had applied
+    public DbSet<DataMigration> DataMigrations { get; set; } = null!;
+
     public CoralDbContext(DbContextOptions<CoralDbContext> options)
         : base(options)
     {
@@ -60,6 +63,7 @@ public class CoralDbContext : DbContext
             .HasOne(e => e.Rule).WithMany(r => r.Entries).HasForeignKey(e => e.RuleId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<ArtistSuggestionDismissal>().HasIndex(d => d.Key).IsUnique();
         modelBuilder.Entity<SkippedFile>().HasIndex(f => new { f.LibraryId, f.FilePath }).IsUnique();
+        modelBuilder.Entity<DataMigration>().HasKey(m => m.Id);
 
         // Configure CURRENT_TIMESTAMP defaults for all BaseTable entities
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())

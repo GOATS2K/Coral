@@ -420,7 +420,8 @@ public sealed partial class Player : ObservableObject
         if (Current is null) return;
         if (Send(Command(Paused ? Coral.Desktop.Api.PlaybackCommandKind.Play : Coral.Desktop.Api.PlaybackCommandKind.Pause))) return;
         // Linux QA: Play on a computer that can't play says so, as playing anything else does.
-        if (Paused && Blocked()) return;
+        // A blocked resume remembers it: the device picked from the banner plays this queue (Linux QA).
+        if (Paused && Blocked(Command(Coral.Desktop.Api.PlaybackCommandKind.Play))) return;
         if (_idle && Index is { } i)
         {
             Load(i, Position);
@@ -434,7 +435,7 @@ public sealed partial class Player : ObservableObject
     {
         if (Current is null) return;
         if (Send(Command(paused ? Coral.Desktop.Api.PlaybackCommandKind.Pause : Coral.Desktop.Api.PlaybackCommandKind.Play))) return;
-        if (!paused && Blocked()) return;
+        if (!paused && Blocked(Command(Coral.Desktop.Api.PlaybackCommandKind.Play))) return;
         if (!paused && _idle && Index is { } i)
         {
             Load(i, Position);

@@ -100,6 +100,7 @@ public partial class MainWindow : Window
     private ShellViewModel? Shell => DataContext as ShellViewModel;
 
     private Flyout? _bannerMenu;
+    private bool _bannerMenuByKeyboard;
 
     /// <summary>Keyboard focus is in the toast: a focused control there showing its focus ring (:focus-visible).</summary>
     private bool KeyboardInToast() =>
@@ -119,12 +120,25 @@ public partial class MainWindow : Window
             _bannerMenu.FlyoutPresenterClasses.Add("coral");
             // Closed by the mouse, focus comes back to the pill without a ring: that doesn't hold it (Linux QA: the
             // banner stayed for good); a keyboard user's focus does.
-            _bannerMenu.Closed += (_, _) => shell.HoverToast(ToastPill.IsPointerOver || KeyboardInToast());
+            // A menu used from the keyboard (Escape, the arrows) gives focus back to the pill with its ring, so the
+            // banner holds while the user is still on it (Linux QA: after Escape it timed out).
+            menu.AddHandler(KeyDownEvent, (_, _) => _bannerMenuByKeyboard = true, RoutingStrategies.Tunnel, handledEventsToo: true);
+            _bannerMenu.Closed += (_, _) =>
+            {
+                if (_bannerMenuByKeyboard && shell.Toast is { OpensMenu: true })
+                {
+                    // Focus back on the focused pill is ignored (no ring): let go first.
+                    if (BannerPill.IsFocused) FocusManager?.ClearFocus();
+                    BannerPill.Focus(NavigationMethod.Tab);
+                }
+                shell.HoverToast(ToastPill.IsPointerOver || KeyboardInToast());
+            };
         }
         // The pill sits inside the banner: lift the menu by the gap between the banner's top and the pill's.
         var lift = BannerPill.TranslatePoint(default, ToastPill) is { } p ? p.Y : 0;
         ((Control)_bannerMenu.Content!).Margin = new Thickness(24, 40, 0, 8 + lift);
         shell.HoverToast(true);
+        _bannerMenuByKeyboard = false;
         _bannerMenu.ShowAt(BannerPill);
     }
 

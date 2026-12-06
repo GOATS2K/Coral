@@ -60,7 +60,9 @@ public partial class MainWindow : Window
             e.Handled = true;
         }, RoutingStrategies.Tunnel);
         // Spec f945cd5: a toast stays while hovered or while its button has keyboard focus.
-        void Held() => Shell?.HoverToast(ToastPill.IsPointerOver || ToastPill.IsKeyboardFocusWithin);
+        // Its open menu holds it too: focus moving into the menu (another popup) leaves the banner (Linux QA: it closed
+        // the banner and its menu 4 s later).
+        void Held() => Shell?.HoverToast(ToastPill.IsPointerOver || ToastPill.IsKeyboardFocusWithin || _bannerMenu is { IsOpen: true });
         ToastPill.PointerEntered += (_, _) => Shell?.HoverToast(true);
         ToastPill.PointerExited += (_, _) => Held();
         ToastPill.PropertyChanged += (_, e) =>
@@ -111,7 +113,7 @@ public partial class MainWindow : Window
             var menu = new PlayOnMenu { DataContext = shell.PlayOn };
             _bannerMenu = new Flyout { Placement = PlacementMode.TopEdgeAlignedRight, Content = menu };
             _bannerMenu.FlyoutPresenterClasses.Add("coral");
-            _bannerMenu.Closed += (_, _) => shell.HoverToast(ToastPill.IsPointerOver);
+            _bannerMenu.Closed += (_, _) => shell.HoverToast(ToastPill.IsPointerOver || ToastPill.IsKeyboardFocusWithin);
         }
         // The pill sits inside the banner: lift the menu by the gap between the banner's top and the pill's.
         var lift = BannerPill.TranslatePoint(default, ToastPill) is { } p ? p.Y : 0;

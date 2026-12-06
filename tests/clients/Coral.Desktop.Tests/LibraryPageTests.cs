@@ -92,7 +92,7 @@ public class LibraryPageTests
         var api = Make.Api();
         api.Artist(artist.Id, Arg.Any<CancellationToken>()).Returns(artist);
         var shell = new ShellViewModel(new Coral.Desktop.Playback.Player(new FakeEngine(), () => null) { Autoplay = false },
-            new Coral.Desktop.Services.SessionStore(Path.Combine(Path.GetTempPath(), "coral-disc-tests", Guid.NewGuid().ToString("N"))), null) { Api = api };
+            new Coral.Desktop.Services.SessionStore(Path.Combine(TestTemp.Root, "coral-disc-tests", Guid.NewGuid().ToString("N"))), null) { Api = api };
         var page = new DiscographyPageViewModel(shell, artist.Id, "X");
         await page.EnsureLoaded();
 

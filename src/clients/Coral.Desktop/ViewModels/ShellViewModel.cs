@@ -51,7 +51,8 @@ public sealed partial class ShellViewModel : ObservableObject
         _cacheRoot = cacheRoot;
         Prefs = preferences?.Load() ?? new Preferences();
         Player.Bitrate = Prefs.Bitrate;
-        var scratch = Path.Combine(Path.GetTempPath(), "coral-downloads", Guid.NewGuid().ToString("N"));
+        // No download store given (tests): one beside the session, so it goes wherever the session's folder goes.
+        var scratch = Path.Combine(sessions.Folder, "downloads");
         Downloads = downloads ?? new DownloadStore(() => Api, scratch, scratch);
         DownloadStore.Current = Downloads;
         Player.LocalFile = Downloads.Local;

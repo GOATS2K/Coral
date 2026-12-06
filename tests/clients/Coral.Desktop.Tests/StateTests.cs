@@ -17,7 +17,7 @@ public class StateTests
     public StateTests()
     {
         _player = new Player(new FakeEngine(), () => _shell?.Api) { Autoplay = false };
-        _shell = new ShellViewModel(_player, new SessionStore(Path.Combine(Path.GetTempPath(), "coral-state-tests", Guid.NewGuid().ToString("N"))), null)
+        _shell = new ShellViewModel(_player, new SessionStore(Path.Combine(TestTemp.Root, "coral-state-tests", Guid.NewGuid().ToString("N"))), null)
         {
             Api = _api,
         };

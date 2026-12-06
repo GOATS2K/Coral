@@ -31,7 +31,7 @@ public class SingleInstanceTests
     [Fact]
     public void ALaunchThatDoesntRunLeavesALineInTheLaunchesLog()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "coral-launch-tests", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(TestTemp.Root, "coral-launch-tests", Guid.NewGuid().ToString("N"));
         Services.LogFile.Launch("first", dir);
         Services.LogFile.Launch("second", dir);
         var lines = File.ReadAllLines(Path.Combine(dir, "coral-desktop.launches.log"));
@@ -42,7 +42,7 @@ public class SingleInstanceTests
     [Fact]
     public void ADataFolderOverrideGetsItsOwnFolderAndItsOwnInstance()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "coral-data-" + Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(TestTemp.Root, "coral-data-" + Guid.NewGuid().ToString("N"));
         var over = AppData.Parse(dir);
         Assert.Equal(dir, AppData.RootFor(over));
         Assert.Null(AppData.Parse(""));
@@ -68,7 +68,7 @@ public class SingleInstanceTests
     [Fact]
     public void AnOldCacheMovesOnceAndANewOneIsKept()
     {
-        var root = Path.Combine(Path.GetTempPath(), "coral-cache-move-" + Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(TestTemp.Root, "coral-cache-move-" + Guid.NewGuid().ToString("N"));
         var old = Path.Combine(root, "data", "cache");
         var cache = Path.Combine(root, "caches", "Coral Desktop");
         Directory.CreateDirectory(old);

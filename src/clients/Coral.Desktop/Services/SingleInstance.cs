@@ -3,7 +3,7 @@ using System.IO.Pipes;
 namespace Coral.Desktop.Services;
 
 /// <summary>
-/// One Coral per user: the first launch owns a named mutex and listens on a named pipe; a later launch only asks it, over
+/// One Coral per user (and data folder), across login sessions: the first launch owns a global named mutex and listens on a named pipe; a later launch only asks it, over
 /// the pipe, to bring its window forward, then exits. One process owns the app's data (and, later, the embedded server).
 /// </summary>
 public sealed class SingleInstance : IDisposable
@@ -30,7 +30,10 @@ public sealed class SingleInstance : IDisposable
     public static SingleInstance? TryAcquire(string name = DefaultName)
     {
         var scoped = Scoped(name);
-        var mutex = new Mutex(initiallyOwned: true, scoped, out var created);
+        // Global\: one Coral across all of the user's login sessions (a second terminal, setsid, RDP). Without it .NET
+        // scopes the mutex to the session on Unix; it stays per user there (CoreCLR's user-scoped named mutexes), and
+        // the name itself is per user and per data folder.
+        var mutex = new Mutex(initiallyOwned: true, @"Global\" + scoped, out var created);
         if (created) return new SingleInstance(mutex, scoped);
         mutex.Dispose();
         return null;

@@ -18,7 +18,7 @@ public class OfflineViewTests
     [AvaloniaFact]
     public async Task PlayStaysEnabledOfflineWhenTracksAreDownloaded()
     {
-        var root = Path.Combine(Path.GetTempPath(), "coral-offline-view", Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(TestTemp.Root, "coral-offline-view", Guid.NewGuid().ToString("N"));
         var api = Make.Api();
         var store = new DownloadStore(() => api, Path.Combine(root, "music"), root, new FakeFiles());
         var shell = new ShellViewModel(new Player(new FakeEngine(), () => api), new SessionStore(Path.Combine(root, "s")), null,
@@ -69,7 +69,7 @@ public class OfflineViewTests
     [AvaloniaFact]
     public async Task AnOpenPageGoesOfflineAndComesBackInPlace()
     {
-        var root = Path.Combine(Path.GetTempPath(), "coral-offline-view", Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(TestTemp.Root, "coral-offline-view", Guid.NewGuid().ToString("N"));
         var api = Make.Api();
         var store = new DownloadStore(() => api, Path.Combine(root, "music"), root, new FakeFiles());
         var shell = new ShellViewModel(new Player(new FakeEngine(), () => api), new SessionStore(Path.Combine(root, "s")), null,

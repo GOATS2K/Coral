@@ -7,6 +7,13 @@
              xmlns:v="using:Coral.Desktop.Views"
              x:Class="Coral.Desktop.Views.PlayerBar"
              x:DataType="vm:ShellViewModel">
+  <UserControl.Styles>
+    <!-- At the window's bottom edge: tooltips open above the buttons, clear of the cursor (Linux QA). -->
+    <Style Selector="Button">
+      <Setter Property="ToolTip.Placement" Value="Top" />
+      <Setter Property="ToolTip.VerticalOffset" Value="-8" />
+    </Style>
+  </UserControl.Styles>
   <!-- 88px, glass with a top hairline. Left 300 / centre 520 / right 300; below 1184 wide the centre gives way (Linux QA:
        at 1024 the volume and mini player were cut off), staying centred. -->
   <Border Name="Bar" Background="{DynamicResource Glass}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0" Padding="16,0">

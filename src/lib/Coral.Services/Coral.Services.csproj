@@ -14,7 +14,6 @@
 		<PackageReference Include="LinqKit.Microsoft.EntityFrameworkCore" Version="11.0.2" />
 		<PackageReference Include="Microsoft.Extensions.Identity.Core" Version="11.0.0" />
 		<PackageReference Include="Microsoft.IdentityModel.Tokens" Version="8.25.0" />
-		<PackageReference Include="NumSharp" Version="0.30.0" />
 		<PackageReference Include="RestSharp" Version="113.1.0" />
 		<!-- The desktop app's version (through Avalonia): one image engine in the process that embeds the server -->
 		<PackageReference Include="SkiaSharp" Version="2.88.9" />
@@ -24,9 +23,14 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<InternalsVisibleTo Include="Coral.Services.Tests" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<ProjectReference Include="..\Coral.BulkExtensions\Coral.BulkExtensions.csproj" />
 		<ProjectReference Include="..\Coral.Configuration\Coral.Configuration.csproj" />
 		<ProjectReference Include="..\Coral.Database\Coral.Database.csproj" />
+		<ProjectReference Include="..\Coral.Inference\Coral.Inference.csproj" />
 		<ProjectReference Include="..\Coral.Dto\Coral.Dto.csproj" />
 		<ProjectReference Include="..\Coral.Encoders\Coral.Encoders.csproj" />
 		<ProjectReference Include="..\Coral.Events\Coral.Events.csproj" />

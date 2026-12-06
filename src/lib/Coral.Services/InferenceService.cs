@@ -1,129 +1,97 @@
-﻿using System.Text;
-using CliWrap;
+﻿using System.Security.Cryptography;
 using Coral.Configuration;
-using NumSharp;
+using Coral.Inference;
 
 namespace Coral.Services;
 
 public class InferenceException : Exception
 {
     public string FilePath { get; }
-    public int ExitCode { get; }
 
-    public InferenceException(string message, string filePath, int exitCode)
-        : base(message)
+    public InferenceException(string message, string filePath, Exception? innerException = null)
+        : base(message, innerException)
     {
         FilePath = filePath;
-        ExitCode = exitCode;
     }
 }
 
-internal class Embeddings
+/// <summary>
+/// Track embeddings for recommendations: Coral.Inference's pipeline (ffmpeg decode, Essentia-identical
+/// preprocessing, Discogs-EffNet on ONNX Runtime), with the model downloaded on first use.
+/// </summary>
+public sealed class InferenceService : IDisposable
 {
-    public required float[] FlattenedEmbeddings { get; set; }
-    public int Size { get; set; }
-    public int Count { get; set; }
-}
+    /// <summary>Coral's build of the model (src/tools/embedding-model), published as a release asset.</summary>
+    private const string ModelUrl =
+        "https://github.com/GOATS2K/Coral/releases/download/embedding-model-1/" + EmbeddingModel.FileName;
 
-public class InferenceService
-{
-    private const string Executable = "Coral.Essentia.Cli";
-    private const string ModelUrl = "https://essentia.upf.edu/models/feature-extractors/discogs-effnet/discogs_track_embeddings-effnet-bs64-1.pb";
-    private const string ModelFileName = "discogs_track_embeddings-effnet-bs64-1.pb";
+    private const string ModelSha256 = "87026dec9a824a241b4eb5b7ca24e101b39759cf50aa59b6b8b071446ccfd54d";
+
     private readonly HttpClient _httpClient;
     private readonly string _modelPath;
+    private readonly Lazy<EmbeddingPipeline> _pipeline;
 
     public InferenceService(HttpClient httpClient)
     {
         _httpClient = httpClient;
-        _modelPath = Path.Combine(ApplicationConfiguration.Models, ModelFileName);
+        _modelPath = Path.Combine(ApplicationConfiguration.Models, EmbeddingModel.FileName);
+        _pipeline = new Lazy<EmbeddingPipeline>(CreatePipeline);
     }
 
-    public async Task EnsureModelExists()
+    /// <summary>Downloads the model if it is missing or does not match its checksum.</summary>
+    public async Task EnsureModelExists(CancellationToken cancellationToken = default)
     {
-        if (File.Exists(_modelPath))
-        {
+        if (File.Exists(_modelPath) && await Sha256Async(_modelPath, cancellationToken) == ModelSha256)
             return;
+
+        Console.WriteLine($"Downloading the embedding model from {ModelUrl} to {_modelPath}...");
+        Directory.CreateDirectory(Path.GetDirectoryName(_modelPath)!);
+        var partial = _modelPath + ".partial";
+        await using (var target = File.Create(partial))
+        await using (var source = await _httpClient.GetStreamAsync(ModelUrl, cancellationToken))
+            await source.CopyToAsync(target, cancellationToken);
+
+        var hash = await Sha256Async(partial, cancellationToken);
+        if (hash != ModelSha256)
+        {
+            File.Delete(partial);
+            throw new InvalidOperationException(
+                $"The downloaded embedding model has SHA-256 {hash}, expected {ModelSha256}.");
         }
 
-        Console.WriteLine($"Model not found at {_modelPath}, downloading from {ModelUrl}...");
-
-        var modelFile = File.Create(_modelPath);
-        var response = await _httpClient.GetStreamAsync(ModelUrl);
-        await response.CopyToAsync(modelFile);
-        await modelFile.DisposeAsync();
-
-        Console.WriteLine($"Model downloaded successfully to {_modelPath}");
+        File.Move(partial, _modelPath, overwrite: true);
+        Console.WriteLine("Embedding model downloaded.");
     }
 
-    private string GetExecutableName()
+    /// <summary>Returns the track's 1280-float embedding.</summary>
+    /// <exception cref="InferenceException">The file could not be decoded, or is too short.</exception>
+    public async Task<float[]> RunInference(string filePath, CancellationToken cancellationToken = default)
     {
-        return OperatingSystem.IsWindows() ? $"{Executable}.exe" : Executable;
-    }
-
-    public async Task<float[]> RunInference(string filePath)
-    {
-        var outputFile = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
-        var stdOut = new StringBuilder();
-        var stdErr = new StringBuilder();
-        var cmd = Cli.Wrap(GetExecutableName())
-            .WithArguments([filePath, _modelPath, outputFile], escape: true)
-            .WithValidation(CommandResultValidation.None)
-            .WithStandardOutputPipe(PipeTarget.ToStringBuilder(stdOut))
-            .WithStandardErrorPipe(PipeTarget.ToStringBuilder(stdErr));
-
-        var result = await cmd.ExecuteAsync();
-        if (result.ExitCode != 0)
+        try
         {
-            var errorMessage = stdErr.Length > 0 ? stdErr.ToString().Trim() : $"Exit code {result.ExitCode}";
-            throw new InferenceException(errorMessage, filePath, result.ExitCode);
+            return await _pipeline.Value.EmbedAsync(filePath, cancellationToken);
         }
-
-        var embeddings = await File.ReadAllLinesAsync(outputFile);
-        File.Delete(outputFile);
-
-        var results = ParseEmbeddings(embeddings.ToList());
-        return results.FlattenedEmbeddings;
-    }
-
-    private static float[] ExtractEmbeddings(List<string> data)
-    {
-        List<float> results = [];
-        var beginMarker = "-- Inference Result --";
-        var resultMarker = "-- Inference Data --";
-
-        var beginPosition = data.IndexOf(beginMarker);
-        var endPosition = data.IndexOf(resultMarker);
-        var embeddings = data.Skip(beginPosition + 1).Take(endPosition - beginPosition).ToArray();
-        foreach (var embedding in embeddings)
+        catch (EmbeddingException ex)
         {
-            if (float.TryParse(embedding, out var value))
-            {
-                results.Add(value);
-            }
+            throw new InferenceException(ex.Message, filePath, ex);
         }
-
-        return results.ToArray();
     }
 
-    private static Embeddings ParseEmbeddings(List<string> data)
+    public void Dispose()
     {
-        var resultMarker = "-- Inference Data --";
+        if (_pipeline.IsValueCreated) _pipeline.Value.Dispose();
+    }
 
-        var indexOfEndMarker = data.IndexOf(resultMarker);
-        var lines = data.Skip(indexOfEndMarker).ToList();
-        var rowCount = int.Parse(lines.First(s => s.StartsWith("Row count")).Split(':')[1]);
-        var size = int.Parse(lines.First(s => s.StartsWith("Embedding size")).Split(':')[1]);
+    private EmbeddingPipeline CreatePipeline()
+    {
+        var backend = new OnnxCpuBackend(_modelPath, ApplicationConfiguration.Inference.CpuMemoryArena);
+        Console.WriteLine($"Embeddings run on {backend.Name} with ONNX Runtime.");
+        return new EmbeddingPipeline(backend);
+    }
 
-        var ndArray = np.array(ExtractEmbeddings(data));
-        var reshaped = ndArray.reshape(rowCount, size);
-        var results = reshaped.mean(axis: 0).ToArray<float>();
-
-        return new Embeddings()
-        {
-            FlattenedEmbeddings = results,
-            Size = size,
-            Count = rowCount,
-        };
+    private static async Task<string> Sha256Async(string path, CancellationToken cancellationToken)
+    {
+        await using var stream = File.OpenRead(path);
+        return Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, cancellationToken));
     }
 }

@@ -29,6 +29,13 @@ jobs:
     - name: Install ffmpeg
       # AtlCodecTests make real files with ffmpeg and read them with ffprobe; ubuntu-latest doesn't ship either
       run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+    - name: Download the embedding model
+      # Coral.Inference.Tests check the model against Essentia's output; built by src/tools/embedding-model
+      run: |
+        model="$RUNNER_TEMP/discogs-track-embeddings-effnet-coral-1.onnx"
+        curl -fsSL -o "$model" https://github.com/GOATS2K/Coral/releases/download/embedding-model-1/discogs-track-embeddings-effnet-coral-1.onnx
+        echo "87026dec9a824a241b4eb5b7ca24e101b39759cf50aa59b6b8b071446ccfd54d  $model" | sha256sum -c -
+        echo "CORAL_EMBEDDING_MODEL=$model" >> "$GITHUB_ENV"
     - name: Restore dependencies
       run: dotnet restore
     - name: Build

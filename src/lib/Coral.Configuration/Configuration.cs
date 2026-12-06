@@ -82,6 +82,7 @@ public static class ApplicationConfiguration
     public static string ExtractedArtwork => Config.Paths.ExtractedArtwork;
     public static string Plugins => Config.Paths.Plugins;
     public static string Models => Config.Paths.Models;
+    public static InferenceSettings Inference => Config.Inference;
 
     // Database properties
     public static string SqliteDbPath => Config.Paths.SqliteDbPath;

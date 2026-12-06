@@ -280,7 +280,7 @@ The user: "You may re-introduce the concept of remote control again." The contra
   - **No other devices online:** after "This browser" / "This computer" (checked, with its volume row) comes the W4 menu separator hairline, then "Open Coral on another device to play there." It is 13/18 secondary text, not interactive, inset to line up with the device names, with 8px above and 10px below. This matches iOS R84PlayOnMenuAlone (84f121f) at desktop scale.
   - **Connecting:** clicking a row transfers playback (`Transfer(id, play: isPlaying)`). A ring replaces the ✓ position on the target row for up to 10 s.
 - **While another device plays:**
-  - The player bar's second line (the artist line) shows the device glyph and name in accent, 13/600, instead of the artist.
+  - The player bar's artist line always stays the artist (revised 2026-12-06; the user: "Aha, then I missed that when I approved the design. This design is a regression."). The device shows only in the Play on pill on the right (glyph and name in accent), never in place of the artist.
   - The controls drive that device, and seek and progress follow the pushed state.
   - The bar's volume control shows only if the device supports volume.
   - Track lists, the Now playing panel and Up next show the remote state as usual.
@@ -304,7 +304,7 @@ The user: "You may re-introduce the concept of remote control again." The contra
 - **Remote-only devices** (`canPlay` false) are left out of the menu.
 - **Device order in the menu:** this device first, then the active device, then the other online devices by `lastActiveAt`, newest first. Offline devices aren't listed.
 - **Narrow (<768, web touch layouts):** Play on opens as a bottom sheet (the house rule for touch, as on iOS R84), not the 280px anchored menu. It has the same rows, the volume row under the active device, and a grabber, and it scrolls inside the sheet up to 70% of the height.
-- **Mini player (desktop):** no Play on control. While another device plays, its artist line shows the device glyph and name in accent, as the player bar does.
+- **Mini player (desktop):** no Play on control. Its artist line always stays the artist, also while another device plays (revised 2026-12-06; the user: "Aha, then I missed that when I approved the design. This design is a regression.").
 
 ## Round W9: this computer can't play audio (2026-12-04, desktop; boards `AvaCantPlay`, `AvaCantPlayMenu`)
 
@@ -367,7 +367,7 @@ The user asked (relayed by the Overseer): "Clicking on the artwork should take y
 
 - **Artwork** opens the track's album.
 - **Title** opens where playback started (`context` in the playback state): the album, playlist, artist, Favourites, Tracks, discography, or search (with the query restored). A tooltip names it, e.g. "Playing from Late night rollers". If that place has no page or is gone (a deleted playlist, recommendations, `None`), the title opens the album and has no tooltip.
-- **Artist line:** each artist name is its own link to that artist, so no chooser is needed. When another device is playing, the line shows the device as before, and the artists stay reachable from ···.
+- **Artist line:** each artist name is its own link to that artist, so no chooser is needed. It stays the artist line while another device plays (W8, revised 2026-12-06).
 - **Hover and keyboard:** the title and artist names underline on hover, and the artwork darkens slightly. Each has a focus ring. Tab order: artwork, title, artists, ···.
 - **The heart becomes ···** ("More options for <title>"). It opens the W4 menu (300px, anchored above the button), with these rows:
   - Find similar tracks (sparkle glyph)

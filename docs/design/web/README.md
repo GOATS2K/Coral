@@ -305,7 +305,7 @@ The user: "You may re-introduce the concept of remote control again." The contra
 - **Device order in the menu:** this device first, then the active device, then the other online devices by `lastActiveAt`, newest first. Offline devices aren't listed.
 - **Narrow (<768, web touch layouts):** Play on opens as a bottom sheet (the house rule for touch, as on iOS R84), not the 280px anchored menu. It has the same rows, the volume row under the active device, and a grabber, and it scrolls inside the sheet up to 70% of the height.
 - **Mini player (desktop):** no Play on control. Its artist line always stays the artist, also while another device plays (revised 2026-12-06; the user: "Aha, then I missed that when I approved the design. This design is a regression.").
-- **Narrow web mini player (<768):** unchanged from iOS R84MiniPlayerElsewhere: while another device plays, it shows the device glyph and name in accent in place of the artist. The ruling covered the desktop player bar and the desktop mini player, which have the Play on pill; the narrow mini player has no pill, so the device would otherwise appear nowhere on the page.
+- **Narrow web mini player (<768):** the artist line stays the artist too, as on desktop (the user, 2026-12-06, choosing between the device line and the artist: "3. Right, same as desktop."). The device shows in Now playing's Play on pill.
 
 ## Round W9: this computer can't play audio (2026-12-04, desktop; boards `AvaCantPlay`, `AvaCantPlayMenu`)
 

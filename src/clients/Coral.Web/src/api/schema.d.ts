@@ -1967,6 +1967,8 @@ export interface components {
             /** Format: double */
             volume?: number | null;
             context?: components["schemas"]["PlaybackContextDto"];
+            /** Format: uuid */
+            transferId?: string | null;
         };
         PlayedTrackDto: {
             track: components["schemas"]["TrackDto"];
@@ -2278,6 +2280,8 @@ export interface components {
             state: components["schemas"]["PlaybackStateDto"];
             queue: components["schemas"]["PlaybackQueueDto"];
             play: boolean;
+            /** Format: uuid */
+            transferId: string;
         };
         TrackDto: {
             /** Format: uuid */
@@ -2330,6 +2334,8 @@ export interface components {
             /** Format: uuid */
             deviceId: string;
             reason: components["schemas"]["TransferFailureReason"];
+            /** Format: uuid */
+            transferId: string;
         };
         /** @enum {string} */
         TransferFailureReason: "Timeout" | "Declined" | "NeedsUserGesture" | "DeviceOffline";

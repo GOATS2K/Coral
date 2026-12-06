@@ -34,6 +34,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
                 if (!IsSeeking) OnPropertyChanged(nameof(Progress));
                 OnPropertyChanged(nameof(Elapsed));
                 OnPropertyChanged(nameof(Remaining));
+                OnPropertyChanged(nameof(TimeWidth));
                 break;
             case nameof(Player.Shuffle):
                 OnPropertyChanged(nameof(Shuffle));
@@ -120,8 +121,11 @@ public sealed partial class NowPlayingViewModel : ObservableObject
         }
     }
 
-    public string Elapsed => ModelExtensions.Time(Player.Position);
-    public string Remaining => "-" + ModelExtensions.Time(Math.Max(0, Player.Duration - Player.Position));
+    /// <summary>Both read h:mm:ss for a track an hour or longer ("0:05:12" then), so the bar stays still.</summary>
+    public string Elapsed => ModelExtensions.Time(Player.Position, Long);
+    private bool Long => Player.Duration >= 3600;
+    public double TimeWidth => Long ? 52 : 36;
+    public string Remaining => "-" + ModelExtensions.Time(Math.Max(0, Player.Duration - Player.Position), Long);
 
     public bool Shuffle => Player.Shuffle;
     public bool RepeatOn => Player.Repeat != RepeatMode.Off;

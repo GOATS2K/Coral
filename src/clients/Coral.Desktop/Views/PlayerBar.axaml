@@ -81,10 +81,11 @@
             </Panel>
           </Button>
         </StackPanel>
-        <Grid ColumnDefinitions="36,*,36" ColumnSpacing="12">
-          <TextBlock Grid.Column="0" Classes="num dim" FontSize="12" Text="{Binding Elapsed}" TextAlignment="Right" />
+        <!-- Wider for an hour or more ("1:02:03", "-0:58:01"), so long mixes aren't cut off (the user). -->
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+          <TextBlock Grid.Column="0" Classes="num dim" FontSize="12" Text="{Binding Elapsed}" TextAlignment="Right" Width="{Binding TimeWidth}" />
           <c:Bar Grid.Column="1" Height="12" Value="{Binding Progress}" Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Now.AccentFill}" />
-          <TextBlock Grid.Column="2" Classes="num dim" FontSize="12" Text="{Binding Remaining}" />
+          <TextBlock Grid.Column="2" Classes="num dim" FontSize="12" Text="{Binding Remaining}" Width="{Binding TimeWidth}" />
         </Grid>
       </StackPanel>
 

@@ -154,7 +154,11 @@ public sealed partial class Player : ObservableObject
     [ObservableProperty] private bool _shuffle;
     [ObservableProperty] private RepeatMode _repeat = RepeatMode.Off;
     [ObservableProperty] private bool _autoplay = true;
-    [ObservableProperty] private double _volume = 70;
+    /// <summary>0...100: full on a first start (the user: it never started at 100%); then the saved volume.</summary>
+    [ObservableProperty] private double _volume = 100;
+
+    /// <summary>The volume was set here, on this computer's playback (not mirrored from another device): save it.</summary>
+    public Action<double>? VolumeSet { get; set; }
     [ObservableProperty] private IReadOnlyList<SimpleTrackDto> _recommendations = [];
     [ObservableProperty] private int _recommendationsShown = 10;
     [ObservableProperty] private bool _recommendationsLoaded;
@@ -450,6 +454,7 @@ public sealed partial class Player : ObservableObject
         if (Mirroring) return;
         if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.SetVolume, Volume: Math.Clamp(value / 100, 0, 1)))) return;
         _engine.SetVolume(value);
+        VolumeSet?.Invoke(value);
     }
 
     partial void OnRepeatChanged(RepeatMode value)

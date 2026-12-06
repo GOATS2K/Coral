@@ -75,11 +75,11 @@ public static class ModelExtensions
         return a.ReleaseYear > 0 ? $"{type} · {a.ReleaseYear}" : type;
     }
 
-    /// <summary>"4:14", or "1:02:03" past an hour.</summary>
-    public static string Time(double seconds)
+    /// <summary>"4:14", or "1:02:03" past an hour; <paramref name="hours"/> gives "0:04:14" (a long track's clock).</summary>
+    public static string Time(double seconds, bool hours = false)
     {
         var t = TimeSpan.FromSeconds(Math.Max(0, Math.Floor(seconds)));
-        return t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes}:{t.Seconds:00}";
+        return t.TotalHours >= 1 || hours ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes}:{t.Seconds:00}";
     }
 
     /// <summary>

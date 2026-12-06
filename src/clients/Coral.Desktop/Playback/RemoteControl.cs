@@ -323,6 +323,8 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         if (state.Revision <= _revision) return;
         _revision = state.Revision;
         _state = state;
+        // The active player now: reports stop carrying the transfer (another device stays active until then).
+        if (state.ActiveDeviceId == ThisDevice) _transferId = null;
         if (_afterTransfer is { } after && state.ActiveDeviceId == after.Device)
         {
             _afterTransfer = null;
@@ -406,9 +408,24 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
 
     // MARK: Being the player
 
+    /// <summary>
+    /// The transfer this computer is playing for until the server makes it the active player: every report carries it,
+    /// so a report for a transfer that already failed (this computer woke up late) is refused and the server says Stop.
+    /// </summary>
+    private Guid? _transferId;
+
+    /// <summary>Transfers the server has failed: their TakeOver, if it comes late, is dropped.</summary>
+    private readonly HashSet<Guid> _failedTransfers = [];
+
     public void TakeOver(TakeOverDto takeOver) => OnUi(() =>
     {
-        Log($"TakeOver play={takeOver.Play} q{takeOver.Queue.QueueRevision}");
+        if (takeOver.TransferId != default && _failedTransfers.Contains(takeOver.TransferId))
+        {
+            Console.Error.WriteLine($"[PlayOn] TakeOver for failed transfer {takeOver.TransferId.ToString()[..8]}: dropped");
+            return;
+        }
+        _transferId = takeOver.TransferId == default ? null : takeOver.TransferId;
+        Log($"TakeOver play={takeOver.Play} q{takeOver.Queue.QueueRevision} transfer={_transferId?.ToString()[..8]}");
         _queue = takeOver.Queue;
         _state = takeOver.State;
         _revision = Math.Max(_revision, takeOver.State.Revision);
@@ -445,6 +462,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     public void Stop() => OnUi(() =>
     {
         Log("Stop");
+        _transferId = null;
         EnterRemote();
         if (_state?.ActiveDeviceId is { } active && active != ThisDevice)
             PlayingOn = Devices.FirstOrDefault(d => d.Id == active) ?? PlayingOn;
@@ -540,7 +558,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         Log($"report playing={playing} starting={p.Starting} item={p.Current?.Id.ToString()[..4]}");
         // Until libmpv actually plays (Starting), say paused: mirrors extrapolate from this report's time.
         var report = new PlaybackStateReportDto(p.Current?.Id, null, playing, (int)(p.Position * 1000), p.Shuffle,
-            p.UnshuffledOrder, Player.Hub(p.Repeat), p.Autoplay, p.Volume / 100, Player.Hub(p.Context));
+            p.UnshuffledOrder, Player.Hub(p.Repeat), p.Autoplay, p.Volume / 100, Player.Hub(p.Context), _transferId);
         await Send(() => _hub.ReportState(report));
         if (playing && !_heartbeat) _ = Beat();
     }
@@ -608,7 +626,12 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         }
     }
 
-    public void TransferFailed(TransferFailedDto failure) => OnUi(() => Failed(failure.DeviceId, failure.Reason));
+    public void TransferFailed(TransferFailedDto failure) => OnUi(() =>
+    {
+        Console.Error.WriteLine($"[PlayOn] transfer to {failure.DeviceId.ToString()[..8]} failed: {failure.Reason}");
+        if (failure.TransferId != default) _failedTransfers.Add(failure.TransferId);
+        Failed(failure.DeviceId, failure.Reason);
+    });
 
     private void Failed(Guid deviceId, TransferFailureReason reason)
     {

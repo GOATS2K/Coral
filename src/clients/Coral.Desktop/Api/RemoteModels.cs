@@ -41,7 +41,8 @@ public sealed record PlaybackQueueDto(long QueueRevision, IReadOnlyList<QueueIte
 
 public sealed record PlaybackStateReportDto(
     Guid? CurrentItemId, QueueItemReportDto? Interlude, bool IsPlaying, int PositionMs, bool Shuffle,
-    IReadOnlyList<Guid>? UnshuffledOrder, HubRepeatMode Repeat, bool Autoplay, double? Volume, PlaybackContextDto? Context);
+    IReadOnlyList<Guid>? UnshuffledOrder, HubRepeatMode Repeat, bool Autoplay, double? Volume, PlaybackContextDto? Context,
+    Guid? TransferId = null);
 
 public sealed record PlaybackStateDto(
     long Revision, Guid? ActiveDeviceId, long QueueRevision, Guid? CurrentItemId, QueueItemDto? Interlude, bool IsPlaying,
@@ -65,9 +66,10 @@ public sealed record PlaybackCommandDto(
     double? Volume = null,
     IReadOnlyList<SimpleTrackDto>? Tracks = null);
 
-public sealed record TakeOverDto(PlaybackStateDto State, PlaybackQueueDto Queue, bool Play);
+/// <param name="TransferId">Sent back in <see cref="PlaybackStateReportDto.TransferId"/> until this device is the active player.</param>
+public sealed record TakeOverDto(PlaybackStateDto State, PlaybackQueueDto Queue, bool Play, Guid TransferId = default);
 
-public sealed record TransferFailedDto(Guid DeviceId, TransferFailureReason Reason);
+public sealed record TransferFailedDto(Guid DeviceId, TransferFailureReason Reason, Guid TransferId = default);
 
 public sealed record PlaybackProblemDto(Guid DeviceId, Guid? TrackId, PlaybackProblemReason Reason, string? Message);
 

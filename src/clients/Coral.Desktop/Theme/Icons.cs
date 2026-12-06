@@ -49,6 +49,8 @@ public static class Icons
     public const string Server = "M6,4.5 h12 a2,2 0 0 1 2,2 v2 a2,2 0 0 1 -2,2 h-12 a2,2 0 0 1 -2,-2 v-2 a2,2 0 0 1 2,-2 z M6,13.5 h12 a2,2 0 0 1 2,2 v2 a2,2 0 0 1 -2,2 h-12 a2,2 0 0 1 -2,-2 v-2 a2,2 0 0 1 2,-2 z M7.5 7.5h.01M7.5 16.5h.01";
     /// <summary>Stroked.</summary>
     public const string Warning = "M12 4l9 16H3z M12 10v4.5M12 17.5h.01";
+    /// <summary>Stroked: W7 Downloads paused notice.</summary>
+    public const string AlertCircle = "M12,3 a9,9 0 1 0 0.01,0 z M12 7.5v5.5M12 16.5h.01";
     /// <summary>Stroked.</summary>
     public const string Lock = "M7,10.5 h10 a2,2 0 0 1 2,2 v5.5 a2,2 0 0 1 -2,2 h-10 a2,2 0 0 1 -2,-2 v-5.5 a2,2 0 0 1 2,-2 z M8 10.5V8a4 4 0 0 1 8 0v2.5";
     /// <summary>Stroked.</summary>

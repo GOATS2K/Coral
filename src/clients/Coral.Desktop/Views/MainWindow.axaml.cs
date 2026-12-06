@@ -22,6 +22,10 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+#if DEBUG
+        // Avalonia DevTools on F12 (Debug builds only; Release has no Avalonia.Diagnostics).
+        this.AttachDevTools();
+#endif
         ConfigureChrome();
         FitToScreen();
         SortButton.Click += (_, _) => ShowSortMenu();

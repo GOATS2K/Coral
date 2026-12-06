@@ -82,6 +82,13 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     /// <summary>A failed transfer closes the Play on menu (player bar or banner) before its banner shows.</summary>
     public event Action? MenuClosing;
 
+    /// <summary>
+    /// A row was picked: the menu (and the banner it came from) closes now, after the pick has run. Closing it from the
+    /// row's Click instead dropped the pick (Linux QA): Button raises Click before running its Command, and the closed
+    /// popup's Command binding had gone by then.
+    /// </summary>
+    public event Action? RowPicked;
+
     /// <summary>The device whose "went offline" banner is up: it goes when the device comes back.</summary>
     private Guid? _offlineBanner;
 
@@ -133,11 +140,16 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
 
     /// <summary>Clicking a menu row.</summary>
     [CommunityToolkit.Mvvm.Input.RelayCommand]
-    private Task Pick(DeviceRow row) =>
-        row.IsActive || row.CantPlay ? Task.CompletedTask
-        // W9: this computer can't play, so the device plays what was just tried here.
-        : !_player.CanPlayHere && PlayingOn is null && _player.Attempted is { } attempted ? PlayOn(row.Id, attempted)
-        : PlayOn(row.Id);
+    private Task Pick(DeviceRow row)
+    {
+        Console.Error.WriteLine($"[PlayOn] pick {row.Name} ({row.Id.ToString()[..8]}){(row.IsActive ? ", already playing" : row.CantPlay ? ", can't play" : "")}");
+        var picked = row.IsActive || row.CantPlay ? Task.CompletedTask
+            // W9: this computer can't play, so the device plays what was just tried here.
+            : !_player.CanPlayHere && PlayingOn is null && _player.Attempted is { } attempted ? PlayOn(row.Id, attempted)
+            : PlayOn(row.Id);
+        RowPicked?.Invoke();
+        return picked;
+    }
 
     /// <summary>W9: the commands to send once the device picked from the banner's menu has taken over.</summary>
     private PlayAfterTransfer? _afterTransfer;
@@ -562,11 +574,13 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         _ = Expire();
         try
         {
+            Console.Error.WriteLine($"[PlayOn] transfer to {deviceId.ToString()[..8]} play={playing}");
             await _hub.Transfer(deviceId, playing);
+            Console.Error.WriteLine($"[PlayOn] transfer to {deviceId.ToString()[..8]} sent");
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            Console.Error.WriteLine($"[Coral] transfer: {e.Message}");
+            Console.Error.WriteLine($"[PlayOn] transfer to {deviceId.ToString()[..8]} failed: {e.Message}");
             OnUi(() => Failed(deviceId, TransferFailureReason.Declined));
         }
         return;

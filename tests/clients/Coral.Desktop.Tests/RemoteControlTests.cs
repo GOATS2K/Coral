@@ -430,6 +430,47 @@ public class RemoteControlTests
         }
     }
 
+    /// <summary>
+    /// Linux QA (blocker): a click on a real Play on menu row sends the transfer. Button raises Click before running its
+    /// Command, and the menu used to close on Click, which dropped the pick. Clicks "This computer" while the phone plays.
+    /// </summary>
+    [AvaloniaFact]
+    public void ClickingAMenuRowTransfersAndClosesTheMenu()
+    {
+        var engine = new FakeEngine { LoadsFiles = true };
+        var player = new Player(engine, Make.Api) { Autoplay = false };
+        _ = player.Run();
+        var items = new[] { "One", "Two" }.Select(t => new QueueItem(Make.Track(t), null)).ToList();
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(Phone), State(5, Phone, items[1].Id, playing: true, positionMs: 30_000), Queue(items)) };
+        var shell = new Coral.Desktop.ViewModels.ShellViewModel(player,
+            new Coral.Desktop.Services.SessionStore(Path.Combine(Path.GetTempPath(), "coral-pick-" + Guid.NewGuid())), null);
+        Run(shell.PlayOn.Connect(hub, Me));
+        var bar = new Coral.Desktop.Views.PlayerBar { DataContext = shell };
+        var window = new Avalonia.Controls.Window { Content = bar, Width = 1440, Height = 120 };
+        window.Show();
+        try
+        {
+            var button = Avalonia.Controls.ControlExtensions.FindControl<Avalonia.Controls.Button>(bar, "PlayOnButton")!;
+            var flyout = (Avalonia.Controls.Flyout)button.Flyout!;
+            flyout.ShowAt(button);
+            Dispatcher.UIThread.RunJobs();
+            var row = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants((Avalonia.Controls.Control)flyout.Content!)
+                .OfType<Avalonia.Controls.Button>()
+                .Single(b => b.DataContext is DeviceRow { Id: var id } && id == Me);
+            // Button.OnClick: what a pointer release or Enter runs (Click, then Command).
+            typeof(Avalonia.Controls.Button).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(row, null);
+            Until(() => hub.Transfers.Count > 0);
+            Assert.Equal(Me, hub.Transfers.Single().Device);
+            Assert.False(flyout.IsOpen);
+        }
+        finally
+        {
+            window.Close();
+            Run(shell.PlayOn.Disconnect());
+        }
+    }
+
     [AvaloniaFact]
     public void TakeOverCarriesOnHereAndReports()
     {

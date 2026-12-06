@@ -17,10 +17,12 @@ public partial class PlayerBar : UserControl
         var playOn = this.FindControl<Button>("PlayOnButton")!;
         if (playOn.Flyout is Flyout { Content: Control menu } flyout)
         {
-            menu.AddHandler(Button.ClickEvent, (_, _) => flyout.Hide());
+            // Closed by the pick itself, after it ran (RemoteControl.RowPicked), not on the row's Click.
             DataContextChanged += (_, _) =>
             {
-                if (shell() is { } s) s.PlayOn.MenuClosing += flyout.Hide;
+                if (shell() is not { } s) return;
+                s.PlayOn.MenuClosing += flyout.Hide;
+                s.PlayOn.RowPicked += flyout.Hide;
             };
         }
         this.FindControl<Button>("UpNextButton")!.Click += (_, _) => shell()?.ToggleNowPlayingCommand.Execute(null);

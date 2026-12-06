@@ -292,13 +292,19 @@ public sealed partial class ShellViewModel
         if (moving is { } id) Player.Remove(id);
         var started = Player.Current is null;
         var items = tracks.Select(t => new QueueItem(t, null)).ToList();
+        var remote = Player.Remote is not null;
         var ids = next ? Player.PlayNext(items) : Player.Enqueue(items);
         if (started) return;
-        ShowToast(new ToastViewModel(cover, next ? "Playing next" : "Added to queue", () =>
-        {
-            Player.Remove(ids.ToHashSet());
-            return Task.CompletedTask;
-        }));
+        var text = next ? "Playing next" : "Added to queue";
+        // Linux QA: nothing added (this computer can't play) shows no toast, so the banner saying so stays; another
+        // device's queue gets the toast without Undo (the ids are that device's, unknown here).
+        if (remote) ShowToast(new ToastViewModel(cover, text, null));
+        else if (ids.Count > 0)
+            ShowToast(new ToastViewModel(cover, text, () =>
+            {
+                Player.Remove(ids.ToHashSet());
+                return Task.CompletedTask;
+            }));
     }
 
     private async Task QueueAlbum(Guid id, bool next, Uri? cover) =>

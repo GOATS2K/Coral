@@ -7,9 +7,17 @@
              xmlns:v="using:Coral.Desktop.Views"
              x:Class="Coral.Desktop.Views.PlayerBar"
              x:DataType="vm:ShellViewModel">
-  <!-- 88px, glass with a top hairline. Left 300 / centre 520 / right 300. -->
+  <!-- 88px, glass with a top hairline. Left 300 / centre 520 / right 300; below 1184 wide the centre gives way (Linux QA:
+       at 1024 the volume and mini player were cut off), staying centred. -->
   <Border Name="Bar" Background="{DynamicResource Glass}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0" Padding="16,0">
-    <Grid ColumnDefinitions="300,*,520,*,300" DataContext="{Binding NowPlaying}" x:DataType="vm:NowPlayingViewModel">
+    <Grid DataContext="{Binding NowPlaying}" x:DataType="vm:NowPlayingViewModel">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="300" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="1000*" MaxWidth="520" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="300" />
+      </Grid.ColumnDefinitions>
       <!-- W12 track: artwork → album, title → where playback started, each artist → that artist, then ···. 56px art r6,
            12 to the text (title 15/600, artist line 13 secondary), 12 to the ···. -->
       <Grid Grid.Column="0" ColumnDefinitions="Auto,*" IsVisible="{Binding HasTrack}" VerticalAlignment="Center" Classes="menuSource" Background="Transparent">

@@ -1014,7 +1014,7 @@ public class Snapshots
 
     private static MainWindow Window(ShellViewModel shell)
     {
-        var w = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+        var w = new MainWindow { DataContext = shell, Width = int.TryParse(Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_WIDTH"), out var sw) ? sw : 1440, Height = 900 };
         w.Show();
         return w;
     }

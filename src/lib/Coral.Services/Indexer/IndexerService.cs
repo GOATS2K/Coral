@@ -111,7 +111,9 @@ public class IndexerService : IIndexerService
         {
             return skipEvents;
         }
-        AdoptUntaggedFiles(analyzedTracks, await StoredSiblings(analyzedTracks));
+        var storedSiblings = await StoredSiblings(analyzedTracks);
+        FillMissingReleaseFields(analyzedTracks, storedSiblings);
+        AdoptUntaggedFiles(analyzedTracks, storedSiblings);
         // One album name and one album artist (or, untagged, one artist): see AlbumIdentity
         bool folderIsAlbum = analyzedTracks
             .Select(x => new { x.Album, GroupKey = AlbumIdentity.GroupKey(x) })
@@ -310,6 +312,50 @@ public class IndexerService : IIndexerService
             // Its place in the release from the file name ("06 - Mixed wav.wav" is track 6)
             if (track.TrackNumber is null or 0 && LeadingNumberRegex.Match(Path.GetFileName(track.Path)) is { Success: true } number)
                 track.TrackNumber = int.Parse(number.Groups[1].Value);
+        }
+    }
+
+    /// <summary>
+    /// A tagged file missing its year, disc total or track total (null or 0) takes the value its siblings in the folder
+    /// with the same album and album artist tags have (the most common), stored or read now. These are part of the
+    /// album key (see GetAlbumBulk), so without this a release whose wav and alac files carry no date splits into a
+    /// dated album and a year-0 one. A value a file has is never changed.
+    /// </summary>
+    internal static void FillMissingReleaseFields(List<ATL.Track> tracks, IReadOnlyList<FolderSibling> stored)
+    {
+        static bool Missing(int? value) => value is null or 0;
+        static string Key(string? album, string? albumArtist) => $"{album?.Trim()}\u0001{albumArtist?.Trim()}";
+
+        var incomplete = tracks
+            .Where(t => !string.IsNullOrWhiteSpace(t.Album) && (Missing(t.Year) || Missing(t.DiscTotal) || Missing(t.TrackTotal)))
+            .ToList();
+        if (incomplete.Count == 0)
+            return;
+
+        var releases = tracks
+            .Where(t => !string.IsNullOrWhiteSpace(t.Album))
+            .Select(t => new FolderSibling(t.Album, t.AlbumArtist, t.Artist, t.Year, t.DiscTotal, t.TrackTotal))
+            .Concat(stored.Where(s => !string.IsNullOrWhiteSpace(s.Album)))
+            .GroupBy(s => Key(s.Album, s.AlbumArtist))
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        static int? MostCommon(IEnumerable<int?> values) => values
+            .Where(v => !Missing(v))
+            .GroupBy(v => v)
+            .OrderByDescending(g => g.Count())
+            .ThenBy(g => g.Key)
+            .Select(g => g.Key)
+            .FirstOrDefault();
+
+        foreach (var track in incomplete)
+        {
+            var siblings = releases[Key(track.Album, track.AlbumArtist)];
+            if (Missing(track.Year) && MostCommon(siblings.Select(s => s.Year)) is { } year)
+                track.Year = year;
+            if (Missing(track.DiscTotal) && MostCommon(siblings.Select(s => s.DiscTotal)) is { } discTotal)
+                track.DiscTotal = discTotal;
+            if (Missing(track.TrackTotal) && MostCommon(siblings.Select(s => s.TrackTotal)) is { } trackTotal)
+                track.TrackTotal = trackTotal;
         }
     }
 

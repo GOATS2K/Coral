@@ -479,6 +479,50 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task ScanLibrary_TracksWithoutADate_JoinTheDatedRelease_AlsoWhenReadAgainAlone()
+    {
+        // Overseer QA (Linux): the flac/mp3 files carry date=2024, the others none; it made a 2024 album and a year-0 one
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var release = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "Partly Dated Album"));
+        var source = Directory.GetFiles(TestDataRepository.MarsWhoDiscoveredMe.LibraryPath, "*.flac").Order().First();
+        async Task Make(string name, params string[] tags) => await CliWrap.Cli.Wrap("ffmpeg")
+            .WithArguments(["-hide_banner", "-loglevel", "error", "-i", source, "-map", "0:a:0", "-map_metadata", "-1",
+                "-t", "2", "-metadata", "album=Partly Dated", "-metadata", "artist=QA Artist",
+                .. tags.SelectMany(t => new[] { "-metadata", t }), "-c:a", "flac", "-y", Path.Combine(release.FullName, name)])
+            .ExecuteAsync();
+        for (var i = 1; i <= 4; i++)
+            await Make($"0{i} dated.flac", $"title=Dated {i}", $"track={i}", "date=2024");
+        await Make("05 undated.flac", "title=Undated 5", "track=5");
+        await Make("06 undated.flac", "title=Undated 6", "track=6");
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            LastScan = DateTime.UtcNow,
+            AudioFiles = new List<AudioFile>()
+        };
+        services.TestDatabase.Context.MusicLibraries.Add(library);
+        await services.TestDatabase.Context.SaveChangesAsync();
+
+        async Task<List<(string Name, int? Year, int Tracks)>> Albums() =>
+            (await services.TestDatabase.Context.Albums.AsNoTracking()
+                .Where(a => a.Name == "Partly Dated")
+                .Select(a => new { a.Name, a.ReleaseYear, Tracks = a.Tracks.Count })
+                .ToListAsync())
+            .Select(a => (a.Name, a.ReleaseYear, a.Tracks)).ToList();
+
+        await ScanLibrary(services, library);
+        Assert.Equal([("Partly Dated", (int?)2024, 6)], await Albums());
+
+        // Read again alone (a rescan reads changed files only): the stored dated tracks still count
+        foreach (var undated in Directory.GetFiles(release.FullName, "*undated.flac"))
+            File.SetLastWriteTimeUtc(undated, DateTime.UtcNow.AddMinutes(5));
+        services.TestDatabase.Context.ChangeTracker.Clear();
+        await ScanLibrary(services, library);
+        Assert.Equal([("Partly Dated", (int?)2024, 6)], await Albums());
+    }
+
+    [Fact]
     public async Task ScanLibrary_UntaggedFileReadAgain_JoinsTheReleaseItsStoredSiblingsMake()
     {
         // The upgrade path (Overseer QA on existing data): the untagged file was indexed as an album of its own, the

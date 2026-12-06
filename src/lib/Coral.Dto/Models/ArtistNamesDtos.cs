@@ -35,6 +35,25 @@ public record ArtistNameSuggestionsDto(
 /// <param name="MergeIds">The artists credited as it from now on.</param>
 public record MergeArtistsRequest(Guid KeepId, List<Guid> MergeIds);
 
+/// <summary>What a merge would change (merge wizard, step 3): nothing is saved.</summary>
+/// <param name="KeptName">The name every release will show.</param>
+/// <param name="ChangingCount">Releases whose artist name changes.</param>
+/// <param name="TotalCount">Every release of the chosen artists.</param>
+/// <param name="Releases">Newest first.</param>
+public record MergePreviewDto(string KeptName, int ChangingCount, int TotalCount, List<MergePreviewReleaseDto> Releases);
+
+/// <summary>A release of one of the chosen artists.</summary>
+/// <param name="CurrentArtistName">The chosen artist it credits today (a merged spelling when it credits one).</param>
+/// <param name="Changes">Whether it credits a merged spelling, so its artist name becomes the kept one.</param>
+public record MergePreviewReleaseDto(
+    Guid Id,
+    string Name,
+    AlbumType? Type,
+    int? ReleaseYear,
+    int TrackCount,
+    string CurrentArtistName,
+    bool Changes);
+
 /// <summary>Make a name one artist that is never split.</summary>
 /// <param name="Name">The name, such as "Pola &amp; Bryson".</param>
 /// <param name="MergeIds">Other artists credited as it from now on (another spelling, such as "Pola and Bryson").</param>

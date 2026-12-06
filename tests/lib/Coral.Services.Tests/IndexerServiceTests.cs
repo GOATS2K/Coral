@@ -1274,45 +1274,6 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         Assert.Equal(AlbumType.Compilation, album.Type);
         var cover = await ArtworkColour(library, "BOOTLEGGERS-DELIGHT-VOL-5");
         Assert.True(cover is { G: > 200, R: < 50, B: < 50 }, $"cover: {cover}");
-
-        // As 5a59f62 left it: one album per artist, keyed "artist:". The upgrade and a rescan put it back together.
-        var context = TestDatabase.Context;
-        var splitIds = new List<Guid>();
-        for (var i = 1; i < files.Count; i++)
-        {
-            var split = new Album
-            {
-                Name = "BOOTLEGGERS-DELIGHT-VOL-5", GroupKey = $"artist:artist {i}", Artists = [], SearchText = "",
-                CreatedAt = DateTime.UtcNow,
-            };
-            context.Albums.Add(split);
-            await context.SaveChangesAsync();
-            await context.Tracks.Where(t => t.AudioFile.FilePath == files[i])
-                .ExecuteUpdateAsync(set => set.SetProperty(t => t.AlbumId, split.Id));
-            splitIds.Add(split.Id);
-        }
-        await context.Albums.Where(a => a.Id == albumId)
-            .ExecuteUpdateAsync(set => set.SetProperty(a => a.GroupKey, "artist:artist 0"));
-        // Each piece showed its file's embedded art (red), as 5a59f62 left them
-        var artworkService = new ArtworkService(context, Substitute.For<ILogger<ArtworkService>>());
-        await context.Artworks.Where(a => a.AlbumId == albumId).ExecuteDeleteAsync();
-        var embedded = await artworkService.ExtractEmbeddedArtwork(new ATL.Track(files[0]));
-        context.Artworks.AddRange(await artworkService.ProcessArtworksParallel(new() { [albumId] = embedded! }));
-        await context.SaveChangesAsync();
-        context.ChangeTracker.Clear();
-
-        Assert.True(await AlbumGroupingUpgrade.Run(context) >= files.Count);
-        await ScanLibrary(services, library);
-        context.ChangeTracker.Clear();
-
-        var regrouped = await AlbumIdOf(files[0]);
-        foreach (var file in files)
-            Assert.Equal(regrouped, await AlbumIdOf(file));
-        Assert.Equal(new AlbumCredit("Various Artists", ArtistRole.Main), (await AlbumCreditsOf(files[0]))[0]);
-        await AssertNoOrphans();
-        // And the folder image again, not the embedded art a split piece had
-        cover = await ArtworkColour(library, "BOOTLEGGERS-DELIGHT-VOL-5");
-        Assert.True(cover is { G: > 200, R: < 50, B: < 50 }, $"cover after regrouping: {cover}");
     }
 
     [Fact]
@@ -1764,46 +1725,6 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         Assert.Equal([newAlbum], await TestDatabase.Context.FavoriteAlbums.Select(f => f.AlbumId).ToListAsync());
         // Tracks are updated in place: playlists, plays and favourite tracks still point at them
         Assert.Equal(trackIds, await TestDatabase.Context.Tracks.OrderBy(t => t.Title).Select(t => t.Id).ToListAsync());
-        await AssertNoOrphans();
-    }
-
-    [Fact]
-    public async Task AlbumGroupingUpgrade_SplitsAnAlbumMergedByTheOldKey_OnTheNextScan()
-    {
-        var services = CreateServices();
-        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
-        var x = CopyTestFile(Path.Combine(testFolder, "X"), 0, "x.flac");
-        var y = CopyTestFile(Path.Combine(testFolder, "Y"), 1, "y.flac");
-        await Tag(x, "Greatest Hits", "X", "X", "Song X");
-        await Tag(y, "Greatest Hits", "Y", "Y", "Song Y");
-        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
-        await ScanLibrary(services, library);
-
-        // What the old indexer stored: one "Greatest Hits" for both, no group key, a favourite on it
-        var context = TestDatabase.Context;
-        var merged = await AlbumIdOf(x);
-        var other = await AlbumIdOf(y);
-        await context.Tracks.Where(t => t.AlbumId == other).ExecuteUpdateAsync(set => set.SetProperty(t => t.AlbumId, merged));
-        await context.Albums.Where(a => a.Id == other).ExecuteDeleteAsync();
-        await context.Albums.Where(a => a.Id == merged).ExecuteUpdateAsync(set => set.SetProperty(a => a.GroupKey, (string?)null));
-        context.FavoriteAlbums.Add(new FavoriteAlbum { AlbumId = merged, CreatedAt = DateTime.UtcNow });
-        await context.SaveChangesAsync();
-        context.ChangeTracker.Clear();
-        var trackIds = await context.Tracks.OrderBy(t => t.Title).Select(t => t.Id).ToListAsync();
-
-        Assert.True(await AlbumGroupingUpgrade.Run(context) >= 1);
-        Assert.Equal(0, await AlbumGroupingUpgrade.Run(context));
-        await ScanLibrary(services, library);
-        context.ChangeTracker.Clear();
-
-        Assert.NotEqual(await AlbumIdOf(x), await AlbumIdOf(y));
-        Assert.Equal([new AlbumCredit("X", ArtistRole.Main)], await AlbumCreditsOf(x));
-        Assert.Equal([new AlbumCredit("Y", ArtistRole.Main)], await AlbumCreditsOf(y));
-        // The favourite stays on the album that kept its id (its key matched), which still exists
-        var favourite = await context.FavoriteAlbums.Select(f => f.AlbumId).SingleAsync();
-        Assert.Contains(favourite, new[] { await AlbumIdOf(x), await AlbumIdOf(y) });
-        Assert.Equal(merged, favourite);
-        Assert.Equal(trackIds, await context.Tracks.OrderBy(t => t.Title).Select(t => t.Id).ToListAsync());
         await AssertNoOrphans();
     }
 

@@ -121,9 +121,8 @@ public class ArtistListServiceTests(DatabaseFixture fixture) : TransactionTestBa
         }
         Assert.DoesNotContain(await Service.GetFavoriteArtists(), a => a.Id == va.Id);
 
-        // Startup removes the old favourite, and it can't be favourited again
-        Assert.Equal(1, await FavoritesService.RemoveVariousArtistsFavorites(context));
-        Assert.False(await context.FavoriteArtists.AnyAsync(f => f.ArtistId == va.Id));
+        // It can't be favourited (the favourite above is one from before that rule)
+        await context.FavoriteArtists.Where(f => f.ArtistId == va.Id).ExecuteDeleteAsync();
         var favorites = new FavoritesService(context,
             NSubstitute.Substitute.For<Coral.Services.Helpers.IArtworkMappingHelper>(),
             NSubstitute.Substitute.For<IPlaylistService>());

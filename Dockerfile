@@ -45,7 +45,7 @@ RUN make configure && make build
 
 # Stage 3: Backend Build (.NET SDK)
 # amd64 too: the published Coral.Api launcher is native to the stage's platform
-FROM --platform=linux/amd64 mcr.microsoft.com/dotnet/sdk:9.0 AS backend-build
+FROM --platform=linux/amd64 mcr.microsoft.com/dotnet/sdk:11.0 AS backend-build
 # For the tests: ffmpeg/ffprobe (AtlCodecTests make real audio files) and fontconfig, which SkiaSharp's native
 # library needs (Coral.Desktop.Tests render covers)
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libfontconfig1 && \
@@ -54,19 +54,22 @@ WORKDIR /src
 # Copy everything and restore
 COPY . .
 RUN dotnet restore
-# Run tests to ensure build quality
-RUN dotnet test --no-restore --verbosity normal
+# Run the server's tests (Coral.Desktop.Tests run in CI: the desktop app isn't part of this image)
+RUN for project in tests/lib/*.Tests/*.csproj; do dotnet test "$project" --no-restore --verbosity normal || exit 1; done
 # Copy frontend build to wwwroot
 COPY --from=frontend-build /app/coral-web/dist/ src/server/Coral.Api/wwwroot/
-# Publish with skip flags (frontend/essentia built in dedicated Docker stages)
+# Publish self-contained with skip flags (frontend/essentia built in dedicated Docker stages): the runtime stage has
+# no .NET, since .NET 11 images are Ubuntu 26.04 only and the prebuilt Essentia needs 24.04's FFmpeg 6
 RUN dotnet publish src/server/Coral.Api/Coral.Api.csproj -c Release -o /app/publish \
-    -p:SkipFrontendBuild=true -p:SkipEssentiaBuild=true -p:SkipSwaggerGen=true --no-restore
+    -r linux-x64 --self-contained \
+    -p:SkipFrontendBuild=true -p:SkipEssentiaBuild=true -p:SkipSwaggerGen=true
 
 # Stage 4: Runtime Image
-# Using Ubuntu Noble (24.04) for FFmpeg 6.x compatibility with pre-built Essentia
-FROM --platform=linux/amd64 mcr.microsoft.com/dotnet/aspnet:9.0-noble AS runtime
-# Install runtime dependencies for Essentia CLI (Ubuntu Noble / FFmpeg 6.x versions)
+# Ubuntu Noble (24.04) for the pre-built Essentia's FFmpeg 6.x; Coral.Api is self-contained, so no .NET image
+FROM --platform=linux/amd64 ubuntu:noble AS runtime
+# .NET's own dependencies (ICU for globalization, OpenSSL, zlib, time zones), then the Essentia CLI's (FFmpeg 6.x)
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    libicu74 libssl3t64 zlib1g libstdc++6 libgcc-s1 tzdata \
     libfftw3-double3 libfftw3-single3 libavcodec60 libavformat60 libavutil58 libswresample4 \
     libsamplerate0 libtag1v5 libchromaprint1 libyaml-0-2 wget ca-certificates ffmpeg \
     libfontconfig1 && \
@@ -94,6 +97,7 @@ RUN mkdir -p /config /data /music && touch /.dockerenv
 # config.json and the data (databases, keys, artwork, embeddings): mount both, or a recreated container starts empty
 VOLUME ["/config", "/data"]
 ENV ASPNETCORE_URLS=http://+:5000
+ENV DOTNET_RUNNING_IN_CONTAINER=true
 ENV ASPNETCORE_ENVIRONMENT=Production
 EXPOSE 5000
 ENTRYPOINT ["./Coral.Api"]

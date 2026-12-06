@@ -523,6 +523,46 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task ScanLibrary_UndatedDiscFolder_JoinsTheDatedRelease_AndTakesItsDiscNumber()
+    {
+        // Overseer QA (Linux): "Two Disc Album" has its dated files in CD1/ and undated ones, without a disc tag, in CD2/
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var release = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "Two Disc Album"));
+        var cd1 = Directory.CreateDirectory(Path.Combine(release.FullName, "CD1"));
+        var cd2 = Directory.CreateDirectory(Path.Combine(release.FullName, "CD2"));
+        var source = Directory.GetFiles(TestDataRepository.MarsWhoDiscoveredMe.LibraryPath, "*.flac").Order().First();
+        async Task Make(DirectoryInfo folder, string name, params string[] tags) => await CliWrap.Cli.Wrap("ffmpeg")
+            .WithArguments(["-hide_banner", "-loglevel", "error", "-i", source, "-map", "0:a:0", "-map_metadata", "-1",
+                "-t", "2", "-metadata", "album=Two Disc Album", "-metadata", "artist=QA Artist",
+                .. tags.SelectMany(t => new[] { "-metadata", t }), "-c:a", "flac", "-y", Path.Combine(folder.FullName, name)])
+            .ExecuteAsync();
+        await Make(cd1, "01 dated.flac", "title=One", "track=1", "disc=1", "date=2024");
+        await Make(cd1, "02 dated.flac", "title=Two", "track=2", "disc=1", "date=2024");
+        await Make(cd2, "01 undated.flac", "title=Three", "track=1");
+        await Make(cd2, "02 undated.flac", "title=Four", "track=2");
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            LastScan = DateTime.UtcNow,
+            AudioFiles = new List<AudioFile>()
+        };
+        services.TestDatabase.Context.MusicLibraries.Add(library);
+        await services.TestDatabase.Context.SaveChangesAsync();
+
+        await ScanLibrary(services, library);
+
+        var albums = await services.TestDatabase.Context.Albums.AsNoTracking()
+            .Where(a => a.Name == "Two Disc Album")
+            .Select(a => new { a.ReleaseYear, Discs = a.Tracks.OrderBy(t => t.Title).Select(t => t.DiscNumber).ToList() })
+            .ToListAsync();
+        var album = Assert.Single(albums);
+        Assert.Equal(2024, album.ReleaseYear);
+        // Four, One, Three, Two
+        Assert.Equal([2, 1, 2, 1], album.Discs);
+    }
+
+    [Fact]
     public async Task ScanLibrary_UntaggedFileReadAgain_JoinsTheReleaseItsStoredSiblingsMake()
     {
         // The upgrade path (Overseer QA on existing data): the untagged file was indexed as an album of its own, the

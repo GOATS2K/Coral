@@ -21,7 +21,7 @@ public class DirectoryScanner : IDirectoryScanner
     private readonly CoralDbContext _context;
     private readonly ILogger<DirectoryScanner> _logger;
 
-    private static readonly string[] AudioFileFormats =
+    internal static readonly string[] AudioFileFormats =
         [".flac", ".mp3", ".mp2", ".wav", ".m4a", ".ogg", ".alac", ".aif", ".opus", ".aiff"];
 
     public DirectoryScanner(
@@ -57,6 +57,8 @@ public class DirectoryScanner : IDirectoryScanner
     }
 
     private static bool IsAudioFile(FileInfo file) => AudioFileFormats.Contains(file.Extension);
+
+    internal static bool IsAudioPath(string path) => AudioFileFormats.Contains(Path.GetExtension(path));
 
     /// <summary>
     /// The library's indexed files, and the files it skipped (no audio): path → the write time stored when it was

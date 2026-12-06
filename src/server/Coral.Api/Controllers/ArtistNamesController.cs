@@ -42,14 +42,26 @@ public class ArtistNamesController : ControllerBase
     public async Task<ActionResult<List<ArtistCoCreditDto>>> ArtistCoCredits() =>
         Ok(await _artistNames.GetCoCredits());
 
-    /// <summary>Keep apart: stop suggesting a spelling group or a name credited together (either kind of id).</summary>
+    /// <summary>
+    /// Keep apart: stop suggesting a spelling group or a name credited together (either kind of id). Returns the rule's
+    /// id for Undo; the same id when it's already kept apart.
+    /// </summary>
     [HttpPost("duplicates/keep-apart")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<KeepApartResultDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
-    public async Task<ActionResult> KeepArtistsApart([FromBody] KeepApartRequest request) =>
-        await _artistNames.KeepApart(request.Id)
-            ? NoContent()
+    public async Task<ActionResult<KeepApartResultDto>> KeepArtistsApart([FromBody] KeepApartRequest request) =>
+        await _artistNames.KeepApart(request.Id) is { } ruleId
+            ? Ok(new KeepApartResultDto(ruleId))
             : BadRequest(new ApiError("Unknown suggestion id."));
+
+    /// <summary>Undo Keep apart: the suggestion comes back (when the library still has it).</summary>
+    [HttpDelete("duplicates/keep-apart/{ruleId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> UndoKeepArtistsApart(Guid ruleId) =>
+        await _artistNames.UndoKeepApart(ruleId)
+            ? NoContent()
+            : NotFound(new ApiError("Keep apart not found."));
 
     /// <summary>Merge artists: the merged ones are credited as the kept one, on this and every later scan.</summary>
     [HttpPost("merge")]
@@ -80,7 +92,7 @@ public class ArtistNamesController : ControllerBase
             : Failure(result);
     }
 
-    /// <summary>The Done list: merges and never-split names, newest first.</summary>
+    /// <summary>The Done list: merges, never-split names and kept-apart suggestions, newest first.</summary>
     [HttpGet("merges")]
     public async Task<ActionResult<List<ArtistNameRuleDto>>> ArtistMerges() =>
         Ok(await _artistNames.GetRules());

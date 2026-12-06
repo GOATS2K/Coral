@@ -17,7 +17,7 @@ public class PlayerBarTests
     public PlayerBarTests()
     {
         _player = new Player(_engine, () => _shell?.Api) { Autoplay = false };
-        _shell = new ShellViewModel(_player, new SessionStore(Path.Combine(Path.GetTempPath(), "coral-playerbar-tests", Guid.NewGuid().ToString("N"))), null)
+        _shell = new ShellViewModel(_player, new SessionStore(Path.Combine(TestTemp.Root, "coral-playerbar-tests", Guid.NewGuid().ToString("N"))), null)
         {
             Api = Make.Api(),
         };

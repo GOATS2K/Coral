@@ -30,7 +30,7 @@ public class StartupTests
     [Fact]
     public void StderrGoesToTheLogFileTimestampedFromManyThreads()
     {
-        var dir = Directory.CreateTempSubdirectory("coral-log");
+        var dir = TestTemp.Dir("coral-log");
         var echo = new StringWriter();
         try
         {
@@ -57,7 +57,7 @@ public class StartupTests
     [Fact]
     public void PastItsCapTheLogStartsOverKeepingOnePreviousFile()
     {
-        var dir = Directory.CreateTempSubdirectory("coral-log");
+        var dir = TestTemp.Dir("coral-log");
         try
         {
             using (var log = LogFile.Open(dir.FullName, maxBytes: 4096, echo: TextWriter.Null))
@@ -111,7 +111,7 @@ public class RenameDeviceTests
     {
         var player = new Player(new NoAudioEngine(), () => null) { Autoplay = false };
         var shell = new Coral.Desktop.ViewModels.ShellViewModel(player,
-            new SessionStore(Path.Combine(Path.GetTempPath(), "coral-startup-tests", Guid.NewGuid().ToString("N"))), null);
+            new SessionStore(Path.Combine(TestTemp.Root, "coral-startup-tests", Guid.NewGuid().ToString("N"))), null);
         shell.WarnIfNoAudio();
         Assert.IsType<Coral.Desktop.ViewModels.AudioEngineDialog>(shell.Modal);
 
@@ -125,7 +125,7 @@ public class RenameDeviceTests
     {
         var player = new Player(new FakeEngine(), () => null) { Autoplay = false };
         var shell = new Coral.Desktop.ViewModels.ShellViewModel(player,
-            new SessionStore(Path.Combine(Path.GetTempPath(), "coral-startup-tests", Guid.NewGuid().ToString("N"))), null);
+            new SessionStore(Path.Combine(TestTemp.Root, "coral-startup-tests", Guid.NewGuid().ToString("N"))), null);
         shell.WarnIfNoAudio();
         Assert.Null(shell.Modal);
     }
@@ -133,7 +133,7 @@ public class RenameDeviceTests
     [Fact]
     public void ShowLogSelectsTheLogFile()
     {
-        var file = Path.Combine(Directory.CreateTempSubdirectory("coral-reveal").FullName, "coral-desktop.log");
+        var file = Path.Combine(TestTemp.Dir("coral-reveal").FullName, "coral-desktop.log");
         File.WriteAllText(file, "");
         var start = FileReveal.Command(file);
         if (OperatingSystem.IsWindows())
@@ -161,7 +161,7 @@ public class RenameDeviceTests
         Assert.InRange(Coral.Desktop.Views.PlayingBars.EaseInOut(0.25), 0.12, 0.14); // cubic-bezier(.42,0,.58,1) at .25 ≈ .129
     }
 
-    private static readonly string Folder = Path.Combine(Path.GetTempPath(), "coral-app");
+    private static readonly string Folder = Path.Combine(TestTemp.Root, "coral-app");
     private static string In(string name) => Path.Combine(Folder, name);
 
     [Fact]

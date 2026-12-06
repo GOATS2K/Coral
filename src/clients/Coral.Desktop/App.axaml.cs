@@ -29,7 +29,7 @@ public partial class App : Application
             ShellViewModel? shell = null;
             Startup("Avalonia ready");
             _engine = CreateEngine();
-            Startup("audio engine loaded");
+            Startup(_engine is NoAudioEngine ? "audio engine skipped (unavailable)" : "audio engine loaded");
             var player = new Player(_engine, () => shell?.Api);
             var preferences = new PreferencesStore();
             var downloads = new DownloadStore(() => shell?.Api, preferences.Load().DownloadLocation);

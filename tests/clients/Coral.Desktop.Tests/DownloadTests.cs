@@ -28,7 +28,7 @@ internal sealed class FakeFiles : HttpMessageHandler
 [Collection(nameof(Snapshots))]
 public class DownloadTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "coral-download-tests", Guid.NewGuid().ToString("N"));
+    private readonly string _root = Path.Combine(TestTemp.Root, "coral-download-tests", Guid.NewGuid().ToString("N"));
     private readonly FakeFiles _files = new();
     private readonly ICoralApi _api = Make.Api();
     private readonly DownloadStore _store;

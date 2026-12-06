@@ -16,7 +16,7 @@ public class RulingsTests
     public RulingsTests()
     {
         _player = new Player(new FakeEngine(), () => _shell?.Api) { Autoplay = false };
-        _shell = new ShellViewModel(_player, new SessionStore(Path.Combine(Path.GetTempPath(), "coral-rulings-tests", Guid.NewGuid().ToString("N"))), null)
+        _shell = new ShellViewModel(_player, new SessionStore(Path.Combine(TestTemp.Root, "coral-rulings-tests", Guid.NewGuid().ToString("N"))), null)
         {
             Api = _api,
         };

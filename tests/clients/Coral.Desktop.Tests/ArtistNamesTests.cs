@@ -15,7 +15,7 @@ public class ArtistNamesTests
     public ArtistNamesTests()
     {
         var player = new Player(new FakeEngine(), () => _shell?.Api) { Autoplay = false };
-        _shell = new ShellViewModel(player, new SessionStore(Path.Combine(Path.GetTempPath(), "coral-names-tests", Guid.NewGuid().ToString("N"))), null)
+        _shell = new ShellViewModel(player, new SessionStore(Path.Combine(TestTemp.Root, "coral-names-tests", Guid.NewGuid().ToString("N"))), null)
         {
             Api = _api,
         };

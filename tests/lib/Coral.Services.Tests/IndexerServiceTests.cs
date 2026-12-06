@@ -1644,7 +1644,8 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         await ScanLibrary(services, library);
         var oldAlbum = await AlbumIdOf(one);
         var trackIds = await TestDatabase.Context.Tracks.OrderBy(t => t.Title).Select(t => t.Id).ToListAsync();
-        TestDatabase.Context.FavoriteAlbums.Add(new FavoriteAlbum { AlbumId = oldAlbum, CreatedAt = DateTime.UtcNow });
+        var me = TestDatabase.SignIn();
+        TestDatabase.Context.FavoriteAlbums.Add(new FavoriteAlbum { AlbumId = oldAlbum, UserId = me, CreatedAt = DateTime.UtcNow });
         await TestDatabase.Context.SaveChangesAsync();
         TestDatabase.Context.ChangeTracker.Clear();
 

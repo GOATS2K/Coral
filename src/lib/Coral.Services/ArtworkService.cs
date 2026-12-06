@@ -60,9 +60,11 @@ public class ArtworkService : IArtworkService
     {
         try
         {
-            _context.DataMigrations
+            var scheduled = _context.DataMigrations
                 .Where(m => m.Id == DataMigrations.Migrations.MissingArtwork.MigrationId)
                 .ExecuteDelete();
+            if (scheduled > 0)
+                _logger.LogInformation("Missing-artwork pass scheduled for the next start");
         }
         catch (Exception ex)
         {

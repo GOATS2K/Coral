@@ -80,7 +80,7 @@ public class ArtistListService : IArtistListService
 
     public async Task<List<ArtistListItemDto>> GetFavoriteArtists()
     {
-        var page = await Rows(Listed.Where(a => a.Favorite != null))
+        var page = await Rows(Listed.Where(a => a.Favorites.Any()))
             .OrderBy(r => r.Name)
             .ToListAsync();
         return await ToDtos(page);
@@ -93,7 +93,7 @@ public class ArtistListService : IArtistListService
         {
             Id = a.Id,
             Name = a.Name,
-            Favorited = a.Favorite != null,
+            Favorited = a.Favorites.Any(),
             ReleaseCount = a.Roles.SelectMany(r => r.Albums).Select(al => al.Id).Distinct().Count(),
             ArtworkId = a.Roles.SelectMany(r => r.Albums)
                 .Where(al => al.Artwork != null)

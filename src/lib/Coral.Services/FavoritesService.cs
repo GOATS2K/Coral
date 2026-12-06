@@ -44,6 +44,9 @@ public class FavoritesService : IFavoritesService
         _playlistService = playlistService;
     }
 
+    /// <summary>The signed-in user, whose favourites these are (every endpoint here requires one).</summary>
+    private Guid UserId => _context.CurrentUserId ?? throw new InvalidOperationException("Favourites need a signed-in user.");
+
     public async Task<FavoriteResult> AddAlbum(Guid albumId)
     {
         if (!await _context.Albums.AnyAsync(a => a.Id == albumId))
@@ -51,7 +54,7 @@ public class FavoritesService : IFavoritesService
         if (await _context.FavoriteAlbums.AnyAsync(a => a.AlbumId == albumId))
             return FavoriteResult.Added;
 
-        await _context.FavoriteAlbums.AddAsync(new FavoriteAlbum {AlbumId = albumId});
+        await _context.FavoriteAlbums.AddAsync(new FavoriteAlbum {AlbumId = albumId, UserId = UserId});
         await _context.SaveChangesAsync();
         return FavoriteResult.Added;
     }
@@ -69,7 +72,7 @@ public class FavoritesService : IFavoritesService
         if (await _context.FavoriteArtists.AnyAsync(a => a.ArtistId == artistId))
             return FavoriteResult.Added;
 
-        await _context.FavoriteArtists.AddAsync(new FavoriteArtist {ArtistId = artistId});
+        await _context.FavoriteArtists.AddAsync(new FavoriteArtist {ArtistId = artistId, UserId = UserId});
         await _context.SaveChangesAsync();
         return FavoriteResult.Added;
     }
@@ -111,7 +114,9 @@ public class FavoritesService : IFavoritesService
 
     public async Task<FavoritesSummaryDto> GetSummary()
     {
-        var tracks = await _context.PlaylistTracks.CountAsync(pt => pt.Playlist.Type == PlaylistType.LikedSongs);
+        var userId = UserId;
+        var tracks = await _context.PlaylistTracks
+            .CountAsync(pt => pt.Playlist.Type == PlaylistType.LikedSongs && pt.Playlist.UserId == userId);
         var albums = await _context.FavoriteAlbums.CountAsync();
         var artists = await _context.FavoriteArtists.CountAsync();
         return new FavoritesSummaryDto(tracks, albums, artists);

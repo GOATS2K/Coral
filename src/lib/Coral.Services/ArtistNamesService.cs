@@ -332,7 +332,7 @@ public class ArtistNamesService : IArtistNamesService
 
         var artists = await _context.Artists.AsNoTracking()
             .Where(a => a.Id == keepId || ids.Contains(a.Id))
-            .Select(a => new { a.Id, a.Name, Favorite = a.Favorite != null })
+            .Select(a => new { a.Id, a.Name })
             .ToListAsync();
         var kept = artists.SingleOrDefault(a => a.Id == keepId);
         if (kept == null || artists.Count != ids.Count + 1)
@@ -340,18 +340,19 @@ public class ArtistNamesService : IArtistNamesService
         if (artists.Any(a => string.Equals(a.Name, AlbumIdentity.VariousArtists, StringComparison.OrdinalIgnoreCase)))
             return ArtistNamesResult.Fail(ArtistNamesOutcome.Invalid, "Various Artists can't be merged.");
 
+        var favorites = await FavoritedBy(artists.Select(a => a.Id));
         var rule = new ArtistNameRule
         {
             Id = Guid.NewGuid(),
             Kind = ArtistNameRuleKind.Merge,
             Name = kept.Name,
             ArtistId = kept.Id,
-            ArtistWasFavorite = kept.Favorite,
+            ArtistFavoritedBy = favorites[kept.Id],
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,
             Entries = artists.Where(a => a.Id != keepId).Select(a => new ArtistNameRuleEntry
             {
-                Id = Guid.NewGuid(), ArtistId = a.Id, Name = a.Name, WasFavorite = a.Favorite, Alias = true,
+                Id = Guid.NewGuid(), ArtistId = a.Id, Name = a.Name, FavoritedBy = favorites[a.Id], Alias = true,
             }).ToList(),
         };
 
@@ -361,10 +362,7 @@ public class ArtistNamesService : IArtistNamesService
         await _context.SaveChangesAsync();
 
         await Recredit(tracks);
-        if (!kept.Favorite && artists.Any(a => a.Favorite))
-            _context.FavoriteArtists.Add(NewFavorite(kept.Id));
-        await _context.FavoriteArtists.Where(f => ids.Contains(f.ArtistId)).ExecuteDeleteAsync();
-        await _context.SaveChangesAsync();
+        await MoveFavorites(ids, kept.Id);
         await Finish([kept.Name]);
         await transaction.CommitAsync();
 
@@ -384,7 +382,7 @@ public class ArtistNamesService : IArtistNamesService
         var ids = mergeIds.Distinct().ToList();
         var merged = await _context.Artists.AsNoTracking()
             .Where(a => ids.Contains(a.Id))
-            .Select(a => new { a.Id, a.Name, Favorite = a.Favorite != null })
+            .Select(a => new { a.Id, a.Name })
             .ToListAsync();
         if (merged.Count != ids.Count)
             return ArtistNamesResult.Fail(ArtistNamesOutcome.NotFound, "Artist not found.");
@@ -401,14 +399,16 @@ public class ArtistNamesService : IArtistNamesService
 
         var existing = await _context.Artists.AsNoTracking()
             .Where(a => a.Name == name)
-            .Select(a => new { a.Id, Favorite = a.Favorite != null })
+            .Select(a => new { a.Id })
             .FirstOrDefaultAsync();
         // The separate artists the name was split into keep their solo tracks; kept here so Split again restores them
         var partNames = ArtistCredits.SplitNames(name);
         var parts = await _context.Artists.AsNoTracking()
             .Where(a => partNames.Contains(a.Name) && a.Name != name && !ids.Contains(a.Id))
-            .Select(a => new { a.Id, a.Name, Favorite = a.Favorite != null })
+            .Select(a => new { a.Id, a.Name })
             .ToListAsync();
+        var favorites = await FavoritedBy(merged.Select(a => a.Id).Concat(parts.Select(a => a.Id))
+            .Concat(existing == null ? [] : [existing.Id]));
 
         var rule = new ArtistNameRule
         {
@@ -416,17 +416,17 @@ public class ArtistNamesService : IArtistNamesService
             Kind = ArtistNameRuleKind.NoSplit,
             Name = name,
             ArtistId = existing?.Id ?? Guid.NewGuid(),
-            ArtistWasFavorite = existing?.Favorite ?? false,
+            ArtistFavoritedBy = existing == null ? [] : favorites[existing.Id],
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,
             Entries = merged.Where(a => a.Name != name)
                 .Select(a => new ArtistNameRuleEntry
                 {
-                    Id = Guid.NewGuid(), ArtistId = a.Id, Name = a.Name, WasFavorite = a.Favorite, Alias = true,
+                    Id = Guid.NewGuid(), ArtistId = a.Id, Name = a.Name, FavoritedBy = favorites[a.Id], Alias = true,
                 })
                 .Concat(parts.Select(a => new ArtistNameRuleEntry
                 {
-                    Id = Guid.NewGuid(), ArtistId = a.Id, Name = a.Name, WasFavorite = a.Favorite, Alias = false,
+                    Id = Guid.NewGuid(), ArtistId = a.Id, Name = a.Name, FavoritedBy = favorites[a.Id], Alias = false,
                 }))
                 .ToList(),
         };
@@ -440,10 +440,7 @@ public class ArtistNamesService : IArtistNamesService
 
         await Recredit(tracks);
         var mergedIds = merged.Where(a => a.Name != name).Select(a => a.Id).ToList();
-        if (!rule.ArtistWasFavorite && merged.Any(a => a.Favorite))
-            _context.FavoriteArtists.Add(NewFavorite(rule.ArtistId));
-        await _context.FavoriteArtists.Where(f => mergedIds.Contains(f.ArtistId)).ExecuteDeleteAsync();
-        await _context.SaveChangesAsync();
+        await MoveFavorites(mergedIds, rule.ArtistId);
         await Finish([name]);
         await transaction.CommitAsync();
 
@@ -502,6 +499,7 @@ public class ArtistNamesService : IArtistNamesService
         // The rule's artist under its name now (its id if it was merged on into another artist since)
         var artistId = await _context.Artists.Where(a => a.Name == rule.Name).Select(a => (Guid?)a.Id).FirstOrDefaultAsync();
         var tracks = artistId is { } id ? await TracksCrediting([id]) : [];
+        var users = (await _context.Users.Select(u => u.Id).ToListAsync()).ToHashSet();
 
         // The replaced artists come back first, with their ids, so re-crediting finds them by name
         foreach (var entry in rule.Entries)
@@ -514,13 +512,19 @@ public class ArtistNamesService : IArtistNamesService
                 _context.Artists.Add(NewArtist(current.Value, entry.Name));
             }
 
-            if (entry.WasFavorite && !await _context.FavoriteArtists.AnyAsync(f => f.ArtistId == current))
-                _context.FavoriteArtists.Add(NewFavorite(current.Value));
+            // Each user's favourite comes back (users deleted since are left out)
+            var has = await AllFavorites.Where(f => f.ArtistId == current).Select(f => f.UserId).ToListAsync();
+            foreach (var user in entry.FavoritedBy.Where(users.Contains).Except(has))
+                _context.FavoriteArtists.Add(NewFavorite(current.Value, user));
         }
 
-        if (artistId is { } kept && rule.Kind == ArtistNameRuleKind.Merge && !rule.ArtistWasFavorite
-            && rule.Entries.Any(e => e.WasFavorite))
-            await _context.FavoriteArtists.Where(f => f.ArtistId == kept).ExecuteDeleteAsync();
+        // A favourite the kept artist got only from the merge goes again
+        if (artistId is { } kept && rule.Kind == ArtistNameRuleKind.Merge)
+        {
+            var gained = rule.Entries.SelectMany(e => e.FavoritedBy).Distinct().Except(rule.ArtistFavoritedBy).ToList();
+            if (gained.Count > 0)
+                await AllFavorites.Where(f => f.ArtistId == kept && gained.Contains(f.UserId)).ExecuteDeleteAsync();
+        }
 
         _context.ArtistNameRules.Remove(rule);
         await _context.SaveChangesAsync();
@@ -615,7 +619,7 @@ public class ArtistNamesService : IArtistNamesService
     {
         await AlbumCredits.Refresh(_context);
         await _context.ArtistsWithRoles.Where(r => !r.Tracks.Any() && !r.Albums.Any()).ExecuteDeleteAsync();
-        await _context.FavoriteArtists
+        await AllFavorites
             .Where(f => !_context.ArtistsWithRoles.Any(r => r.ArtistId == f.ArtistId))
             .ExecuteDeleteAsync();
         await _context.Artists.Where(a => !_context.ArtistsWithRoles.Any(r => r.ArtistId == a.Id)).ExecuteDeleteAsync();
@@ -642,10 +646,35 @@ public class ArtistNamesService : IArtistNamesService
         Id = id, Name = name, SearchText = SearchText([name]), CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
     };
 
-    private static FavoriteArtist NewFavorite(Guid artistId) => new()
+    private static FavoriteArtist NewFavorite(Guid artistId, Guid userId) => new()
     {
-        Id = Guid.NewGuid(), ArtistId = artistId, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+        Id = Guid.NewGuid(), ArtistId = artistId, UserId = userId, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
     };
+
+    /// <summary>Every user's artist favourites: rules apply to everyone, not just the admin making them.</summary>
+    private IQueryable<FavoriteArtist> AllFavorites => _context.FavoriteArtists.IgnoreQueryFilters();
+
+    /// <summary>The users whose favourite each artist is.</summary>
+    private async Task<Dictionary<Guid, List<Guid>>> FavoritedBy(IEnumerable<Guid> artistIds)
+    {
+        var ids = artistIds.Distinct().ToList();
+        var rows = await AllFavorites.Where(f => ids.Contains(f.ArtistId)).Select(f => new { f.ArtistId, f.UserId }).ToListAsync();
+        return ids.ToDictionary(id => id, id => rows.Where(r => r.ArtistId == id).Select(r => r.UserId).ToList());
+    }
+
+    /// <summary>
+    /// Each user who favourited any of the replaced artists gets a favourite of the artist they're credited as now;
+    /// the replaced artists' favourites go.
+    /// </summary>
+    private async Task MoveFavorites(IReadOnlyCollection<Guid> fromIds, Guid toId)
+    {
+        var users = await AllFavorites.Where(f => fromIds.Contains(f.ArtistId)).Select(f => f.UserId).Distinct().ToListAsync();
+        var have = await AllFavorites.Where(f => f.ArtistId == toId).Select(f => f.UserId).ToListAsync();
+        foreach (var user in users.Except(have))
+            _context.FavoriteArtists.Add(NewFavorite(toId, user));
+        await AllFavorites.Where(f => fromIds.Contains(f.ArtistId)).ExecuteDeleteAsync();
+        await _context.SaveChangesAsync();
+    }
 
     private async Task<ArtistListItemDto?> ListItem(Guid artistId) =>
         (await _artistList.GetArtistsByIds([artistId])).SingleOrDefault();

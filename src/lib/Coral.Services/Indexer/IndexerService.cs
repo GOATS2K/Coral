@@ -1127,10 +1127,10 @@ public class IndexerService : IIndexerService
             if (await _context.Tracks.AnyAsync(t => t.AlbumId == oldAlbumId))
                 continue;
             var target = targets.MaxBy(t => t.Value).Key;
-            if (await _context.FavoriteAlbums.AnyAsync(f => f.AlbumId == target))
-                continue;
-            var moved = await _context.FavoriteAlbums
-                .Where(f => f.AlbumId == oldAlbumId)
+            // Every user's (the scan has no signed-in user), except users who have the target already
+            var moved = await _context.FavoriteAlbums.IgnoreQueryFilters()
+                .Where(f => f.AlbumId == oldAlbumId
+                            && !_context.FavoriteAlbums.IgnoreQueryFilters().Any(o => o.AlbumId == target && o.UserId == f.UserId))
                 .ExecuteUpdateAsync(set => set.SetProperty(f => f.AlbumId, target));
             if (moved > 0)
                 _logger.LogInformation("Moved the favourite on album {Old} to {New}", oldAlbumId, target);

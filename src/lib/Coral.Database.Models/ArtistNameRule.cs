@@ -27,8 +27,8 @@ public class ArtistNameRule : BaseTable
     /// <summary>The artist the rule credits: the kept artist, or the never-split artist.</summary>
     public Guid ArtistId { get; set; }
 
-    /// <summary>Whether that artist was a favourite before the rule, so undoing a merge restores it exactly.</summary>
-    public bool ArtistWasFavorite { get; set; }
+    /// <summary>The users whose favourite that artist was before the rule, so undoing a merge restores it exactly.</summary>
+    public List<Guid> ArtistFavoritedBy { get; set; } = [];
 
     public List<ArtistNameRuleEntry> Entries { get; set; } = null!;
 }
@@ -42,7 +42,8 @@ public class ArtistNameRuleEntry
 
     public Guid ArtistId { get; set; }
     public string Name { get; set; } = null!;
-    public bool WasFavorite { get; set; }
+    /// <summary>The users whose favourite the artist was.</summary>
+    public List<Guid> FavoritedBy { get; set; } = [];
 
     /// <summary>
     /// True: a spelling now credited as the rule's name ("Dj Marky" for DJ Marky). False: an artist a never-split

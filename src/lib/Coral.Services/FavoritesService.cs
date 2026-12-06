@@ -1,5 +1,4 @@
-using AutoMapper;
-using AutoMapper.QueryableExtensions;
+using Coral.Dto.Mapping;
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Dto.Models;
@@ -35,14 +34,12 @@ public enum FavoriteResult
 public class FavoritesService : IFavoritesService
 {
     private readonly CoralDbContext _context;
-    private readonly IMapper _mapper;
     private readonly IArtworkMappingHelper _artworkMappingHelper;
     private readonly IPlaylistService _playlistService;
 
-    public FavoritesService(CoralDbContext context, IMapper mapper, IArtworkMappingHelper artworkMappingHelper, IPlaylistService playlistService)
+    public FavoritesService(CoralDbContext context, IArtworkMappingHelper artworkMappingHelper, IPlaylistService playlistService)
     {
         _context = context;
-        _mapper = mapper;
         _artworkMappingHelper = artworkMappingHelper;
         _playlistService = playlistService;
     }
@@ -112,7 +109,7 @@ public class FavoritesService : IFavoritesService
         var albums = await _context
             .Albums
             .Where(c => albumIds.Contains(c.Id))
-            .ProjectTo<SimpleAlbumDto>(_mapper.ConfigurationProvider)
+            .ProjectToSimpleAlbumDto()
             .ToListAsync();
 
         await _artworkMappingHelper.MapArtworksToAlbums(albums);

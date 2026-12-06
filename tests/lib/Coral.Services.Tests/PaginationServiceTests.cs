@@ -1,4 +1,5 @@
-﻿using Coral.Database.Models;
+﻿using Coral.Dto.Mapping;
+using Coral.Database.Models;
 using Coral.Dto.Models;
 using Coral.TestProviders;
 using Xunit;
@@ -7,7 +8,7 @@ namespace Coral.Services.Tests
 {
     public class PaginationServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixture)
     {
-        private IPaginationService PaginationService => new PaginationService(TestDatabase.Mapper, TestDatabase.Context);
+        private IPaginationService PaginationService => new PaginationService(TestDatabase.Context);
 
         [Fact]
         public async Task PaginatedQueryable_FiveTracksFromLenzman_GetsAsPaginatedData()
@@ -20,7 +21,7 @@ namespace Coral.Services.Tests
             var results = await PaginationService.PaginateQuery<Track, TrackDto>(query =>
             {
                 return query.Where(t => t.Artists.Any(t => t.Artist.Name == TestDatabase.Lenzman.Name));
-            }, skip, take);
+            }, DtoMapper.ProjectToTrackDto, skip, take);
             // assert
             var selfQuery = TestDatabase.Context.Tracks.Where(t => t.Artists.Any(a => a.Artist.Name == TestDatabase.Lenzman.Name)).ToList();
 
@@ -39,7 +40,7 @@ namespace Coral.Services.Tests
             var take = 1;
             var skip = 0;
             // act
-            var results = await PaginationService.PaginateQuery<Album, SimpleAlbumDto>(skip, take);
+            var results = await PaginationService.PaginateQuery<Album, SimpleAlbumDto>(DtoMapper.ProjectToSimpleAlbumDto, skip, take);
             // assert
             Assert.Single(results.Data);
             Assert.Equal(TestDatabase.Context.Albums.Count(), results.TotalRecords);

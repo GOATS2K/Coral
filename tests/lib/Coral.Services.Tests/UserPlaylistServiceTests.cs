@@ -13,7 +13,6 @@ public class UserPlaylistServiceTests(DatabaseFixture fixture) : TransactionTest
 
     private IUserPlaylistService Service => new UserPlaylistService(
         TestDatabase.Context,
-        TestDatabase.Mapper,
         _libraryService,
         Substitute.For<IFavoritedMappingHelper>());
 

@@ -1,3 +1,4 @@
+using Coral.Dto.Mapping;
 using Coral.Dto;
 using Coral.Database.Models;
 using Coral.Dto.Models;
@@ -37,7 +38,7 @@ public class AlbumsController : ControllerBase
         [FromQuery] int limit = 10,
         [FromQuery] int offset = 0)
     {
-        var result = await _paginationService.PaginateQuery<Album, SimpleAlbumDto>(offset, limit);
+        var result = await _paginationService.PaginateQuery<Album, SimpleAlbumDto>(DtoMapper.ProjectToSimpleAlbumDto, offset, limit);
         await _artworkMappingHelper.MapArtworksToAlbums(result.Data);
         return Ok(result);
     }

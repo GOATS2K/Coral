@@ -1,4 +1,4 @@
-using AutoMapper;
+using Coral.Dto.Mapping;
 using Coral.Database.Models;
 using Coral.Dto;
 using Coral.Dto.Auth;
@@ -24,12 +24,10 @@ public record SetUserRoleRequest(UserRole Role);
 public class UsersController : ControllerBase
 {
     private readonly IUserService _userService;
-    private readonly IMapper _mapper;
 
-    public UsersController(IUserService userService, IMapper mapper)
+    public UsersController(IUserService userService)
     {
         _userService = userService;
-        _mapper = mapper;
     }
 
     [HttpGet]
@@ -38,7 +36,7 @@ public class UsersController : ControllerBase
     public async Task<ActionResult<List<UserDto>>> GetUsers()
     {
         var users = await _userService.GetUsersAsync();
-        return Ok(_mapper.Map<List<UserDto>>(users));
+        return Ok(DtoMapper.ToUserDtos(users));
     }
 
     [HttpPost]
@@ -61,7 +59,7 @@ public class UsersController : ControllerBase
         try
         {
             var user = await _userService.CreateUserAsync(request.Username, request.Password, request.Role);
-            return StatusCode(StatusCodes.Status201Created, _mapper.Map<UserDto>(user));
+            return StatusCode(StatusCodes.Status201Created, DtoMapper.ToUserDto(user));
         }
         catch (InvalidUsernameException)
         {
@@ -82,7 +80,7 @@ public class UsersController : ControllerBase
         {
             SetRoleOutcome.NotFound => NotFound(new ApiError("User not found.")),
             SetRoleOutcome.LastAdmin => Conflict(new ApiError("There must be at least one admin.")),
-            _ => Ok(_mapper.Map<UserDto>(await _userService.GetUserByIdAsync(userId))),
+            _ => Ok(DtoMapper.ToUserDto(await _userService.GetUserByIdAsync(userId))),
         };
     }
 }

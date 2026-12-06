@@ -8,7 +8,7 @@ namespace Coral.Services.Tests;
 
 public class ArtistListServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixture)
 {
-    private IArtistListService Service => new ArtistListService(TestDatabase.Context, TestDatabase.Mapper);
+    private IArtistListService Service => new ArtistListService(TestDatabase.Context);
 
     /// <summary>Distinct albums over all of each artist's roles, worked out in memory.</summary>
     private async Task<Dictionary<Guid, int>> ExpectedCounts() =>
@@ -124,7 +124,7 @@ public class ArtistListServiceTests(DatabaseFixture fixture) : TransactionTestBa
         // Startup removes the old favourite, and it can't be favourited again
         Assert.Equal(1, await FavoritesService.RemoveVariousArtistsFavorites(context));
         Assert.False(await context.FavoriteArtists.AnyAsync(f => f.ArtistId == va.Id));
-        var favorites = new FavoritesService(context, TestDatabase.Mapper,
+        var favorites = new FavoritesService(context,
             NSubstitute.Substitute.For<Coral.Services.Helpers.IArtworkMappingHelper>(),
             NSubstitute.Substitute.For<IPlaylistService>());
         Assert.Equal(FavoriteResult.NotAllowed, await favorites.AddArtist(va.Id));
@@ -138,8 +138,8 @@ public class ArtistListServiceTests(DatabaseFixture fixture) : TransactionTestBa
     public async Task Favouriting_AnUnknownId_IsNotFound_AndSavesNothing()
     {
         var context = TestDatabase.Context;
-        var playlists = new PlaylistService(context, TestDatabase.Mapper);
-        var favorites = new FavoritesService(context, TestDatabase.Mapper,
+        var playlists = new PlaylistService(context);
+        var favorites = new FavoritesService(context,
             NSubstitute.Substitute.For<Coral.Services.Helpers.IArtworkMappingHelper>(), playlists);
         var albumFavourites = await context.FavoriteAlbums.CountAsync();
         var likedEntries = await context.PlaylistTracks.CountAsync();

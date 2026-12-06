@@ -1,5 +1,4 @@
-﻿using AutoMapper;
-using AutoMapper.QueryableExtensions;
+﻿using Coral.Dto.Mapping;
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Services.Models;
@@ -9,44 +8,48 @@ namespace Coral.Services
 {
     public interface IPaginationService
     {
-        public Task<PaginatedQuery<TDtoType>> PaginateQuery<TSourceType, TDtoType>(int offset = 0, int limit = 10)
+        /// <summary>A page of <typeparamref name="TSourceType"/>, newest id first, projected by <paramref name="project"/>
+        /// (one of DtoMapper's ProjectTo… methods).</summary>
+        public Task<PaginatedQuery<TDtoType>> PaginateQuery<TSourceType, TDtoType>(
+            Func<IQueryable<TSourceType>, IQueryable<TDtoType>> project, int offset = 0, int limit = 10)
             where TSourceType : BaseTable
             where TDtoType : class;
 
-        public Task<PaginatedQuery<TDtoType>> PaginateQuery<TSourceType, TDtoType>(Func<DbSet<TSourceType>, IQueryable<TSourceType>> sourceQuery, int offset = 0, int limit = 10)
+        public Task<PaginatedQuery<TDtoType>> PaginateQuery<TSourceType, TDtoType>(
+            Func<DbSet<TSourceType>, IQueryable<TSourceType>> sourceQuery,
+            Func<IQueryable<TSourceType>, IQueryable<TDtoType>> project, int offset = 0, int limit = 10)
             where TSourceType : BaseTable
             where TDtoType : class;
     }
 
     public class PaginationService : IPaginationService
     {
-        private readonly IMapper _mapper;
         private readonly CoralDbContext _context;
 
-        public PaginationService(IMapper mapper, CoralDbContext context)
+        public PaginationService(CoralDbContext context)
         {
-            _mapper = mapper;
             _context = context;
         }
 
-        public async Task<PaginatedQuery<TDtoType>> PaginateQuery<TSourceType, TDtoType>(Func<DbSet<TSourceType>, IQueryable<TSourceType>> sourceQuery, int offset = 0, int limit = 10)
+        public async Task<PaginatedQuery<TDtoType>> PaginateQuery<TSourceType, TDtoType>(
+            Func<DbSet<TSourceType>, IQueryable<TSourceType>> sourceQuery,
+            Func<IQueryable<TSourceType>, IQueryable<TDtoType>> project, int offset = 0, int limit = 10)
             where TSourceType : BaseTable
             where TDtoType : class
         {
-            var dbSet = _context.Set<TSourceType>();
-            var queryable = sourceQuery(dbSet);
-            return await PaginateQueryable<TSourceType, TDtoType>(queryable, offset, limit);
+            return await PaginateQueryable(sourceQuery(_context.Set<TSourceType>()), project, offset, limit);
         }
 
-        public async Task<PaginatedQuery<TDtoType>> PaginateQuery<TSourceType, TDtoType>(int offset = 0, int limit = 10)
+        public async Task<PaginatedQuery<TDtoType>> PaginateQuery<TSourceType, TDtoType>(
+            Func<IQueryable<TSourceType>, IQueryable<TDtoType>> project, int offset = 0, int limit = 10)
             where TSourceType : BaseTable
             where TDtoType : class
         {
-            var contextSet = _context.Set<TSourceType>();
-            return await PaginateQueryable<TSourceType, TDtoType>(contextSet, offset, limit);
+            return await PaginateQueryable(_context.Set<TSourceType>(), project, offset, limit);
         }
 
-        private async Task<PaginatedQuery<TDtoType>> PaginateQueryable<TSourceType, TDtoType>(IQueryable<TSourceType> queryable, int offset = 0, int limit = 10)
+        private async Task<PaginatedQuery<TDtoType>> PaginateQueryable<TSourceType, TDtoType>(IQueryable<TSourceType> queryable,
+            Func<IQueryable<TSourceType>, IQueryable<TDtoType>> project, int offset, int limit)
             where TSourceType : BaseTable
             where TDtoType : class
         {
@@ -57,9 +60,7 @@ namespace Coral.Services
                 .Take(limit);
             var availableRecords = Math.Max(0, totalItemCount - (offset + limit));
             var querySize = await query.CountAsync();
-            var data = await query
-                .ProjectTo<TDtoType>(_mapper.ConfigurationProvider)
-                .ToListAsync();
+            var data = await project(query).ToListAsync();
 
             return new PaginatedQuery<TDtoType>()
             {

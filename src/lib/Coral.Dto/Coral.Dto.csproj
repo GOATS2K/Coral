@@ -4,11 +4,13 @@
 		<TargetFramework>net9.0</TargetFramework>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
+		<!-- A DTO member left unmapped, or a projection helper that can't become SQL, fails the build -->
+		<WarningsAsErrors>$(WarningsAsErrors);RMG012;RMG068</WarningsAsErrors>
+		<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
 	</PropertyGroup>
 
 	<ItemGroup>
-		<PackageReference Include="AutoMapper" Version="14.0.0" />
-		<PackageReference Include="AutoMapper.Collection.EntityFrameworkCore" Version="11.0.0" />
+		<PackageReference Include="Riok.Mapperly" Version="4.3.1" />
 	</ItemGroup>
 
 	<ItemGroup>

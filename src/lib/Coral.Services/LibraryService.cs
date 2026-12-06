@@ -1,5 +1,4 @@
-﻿using AutoMapper;
-using AutoMapper.QueryableExtensions;
+﻿using Coral.Dto.Mapping;
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Dto.Models;
@@ -37,17 +36,15 @@ namespace Coral.Services
     public class LibraryService : ILibraryService
     {
         private readonly CoralDbContext _context;
-        private readonly IMapper _mapper;
         private readonly IScanChannel _scanChannel;
         private readonly ILogger<LibraryService> _logger;
         private readonly IEmbeddingService _embeddingService;
         private readonly IArtworkMappingHelper _artworkMappingHelper;
         private readonly IFavoritedMappingHelper _favoritedMappingHelper;
 
-        public LibraryService(CoralDbContext context, IMapper mapper, IScanChannel scanChannel, ILogger<LibraryService> logger, IEmbeddingService embeddingService, IArtworkMappingHelper artworkMappingHelper, IFavoritedMappingHelper favoritedMappingHelper)
+        public LibraryService(CoralDbContext context, IScanChannel scanChannel, ILogger<LibraryService> logger, IEmbeddingService embeddingService, IArtworkMappingHelper artworkMappingHelper, IFavoritedMappingHelper favoritedMappingHelper)
         {
             _context = context;
-            _mapper = mapper;
             _scanChannel = scanChannel;
             _logger = logger;
             _embeddingService = embeddingService;
@@ -61,7 +58,7 @@ namespace Coral.Services
                 .Albums
                 .OrderByDescending(a => a.CreatedAt)
                 .Take(20)
-                .ProjectTo<SimpleAlbumDto>(_mapper.ConfigurationProvider)
+                .ProjectToSimpleAlbumDto()
                 .ToListAsync();
             await _artworkMappingHelper.MapArtworksToAlbums(albums);
             return albums;
@@ -78,7 +75,7 @@ namespace Coral.Services
         public async Task<TrackDto?> GetTrackDto(Guid trackId)
         {
             var track = await _context.Tracks.Where(t => t.Id == trackId)
-                .ProjectTo<TrackDto>(_mapper.ConfigurationProvider)
+                .ProjectToTrackDto()
                 .FirstOrDefaultAsync();
 
             if (track != null)
@@ -113,7 +110,7 @@ namespace Coral.Services
         {
             return _context
                 .Tracks
-                .ProjectTo<TrackDto>(_mapper.ConfigurationProvider)
+                .ProjectToTrackDto()
                 .AsAsyncEnumerable();
         }
 
@@ -121,7 +118,7 @@ namespace Coral.Services
         {
             var albums = await _context
                 .Albums
-                .ProjectTo<SimpleAlbumDto>(_mapper.ConfigurationProvider)
+                .ProjectToSimpleAlbumDto()
                 .ToListAsync();
 
             await _artworkMappingHelper.MapArtworksToAlbums(albums);
@@ -137,37 +134,37 @@ namespace Coral.Services
             //return await _context
             //    .Artists
             //    .Where(a => a.Id == artistId)
-            //    .ProjectTo<ArtistDto>(_mapper.ConfigurationProvider)
+            //    .ProjectToArtistDto()
             //    .FirstOrDefaultAsync();
 
             var artist = await _context.Artists.Where(a => a.Id == artistId)
-                .ProjectTo<SimpleArtistDto>(_mapper.ConfigurationProvider)
+                .ProjectToSimpleArtistDto()
                 .FirstOrDefaultAsync();
 
             if (artist == null) return null;
 
             var mainReleases = await _context.Albums
                 .Where(a => a.Artists.Any(albumArtist => albumArtist.ArtistId == artist.Id && albumArtist.Role == ArtistRole.Main) && a.Type != AlbumType.Compilation && !a.IsCompilation)
-                .ProjectTo<SimpleAlbumDto>(_mapper.ConfigurationProvider)
+                .ProjectToSimpleAlbumDto()
                 .ToListAsync();
             await _artworkMappingHelper.MapArtworksToAlbums(mainReleases);
 
             var featured = await _context.Albums
                 .Where(a => a.Artists.Any(albumArtist => albumArtist.ArtistId == artist.Id && albumArtist.Role == ArtistRole.Guest) && a.Type != AlbumType.Compilation && !a.IsCompilation)
-                .ProjectTo<SimpleAlbumDto>(_mapper.ConfigurationProvider)
+                .ProjectToSimpleAlbumDto()
                 .ToListAsync();
             await _artworkMappingHelper.MapArtworksToAlbums(featured);
 
             var remixer = await _context.Albums
                 .Where(a => a.Artists.Any(albumArtist => albumArtist.ArtistId == artist.Id && albumArtist.Role == ArtistRole.Remixer))
-                .ProjectTo<SimpleAlbumDto>(_mapper.ConfigurationProvider)
+                .ProjectToSimpleAlbumDto()
                 .ToListAsync();
             await _artworkMappingHelper.MapArtworksToAlbums(remixer);
 
             var compilations = await _context.Albums
                 // "Appears on": compilations crediting the artist on any track (or by it, for Various Artists)
                 .Where(a => a.Artists.Any(albumArtist => albumArtist.ArtistId == artist.Id && albumArtist.Role != ArtistRole.Remixer) && (a.Type == AlbumType.Compilation || a.IsCompilation))
-                .ProjectTo<SimpleAlbumDto>(_mapper.ConfigurationProvider)
+                .ProjectToSimpleAlbumDto()
                 .ToListAsync();
             await _artworkMappingHelper.MapArtworksToAlbums(compilations);
 
@@ -206,7 +203,7 @@ namespace Coral.Services
             {
                 tracks.AddRange(await _context.Tracks
                     .Where(t => chunk.Contains(t.Id))
-                    .ProjectTo<SimpleTrackDto>(_mapper.ConfigurationProvider)
+                    .ProjectToSimpleTrackDto()
                     .ToListAsync());
             }
             await _favoritedMappingHelper.MapFavoritedToTracks(tracks);
@@ -216,7 +213,7 @@ namespace Coral.Services
         public async Task<AlbumDto?> GetAlbum(Guid albumId)
         {
             var album = await _context.Albums
-                .ProjectTo<AlbumDto>(_mapper.ConfigurationProvider)
+                .ProjectToAlbumDto()
                 .FirstOrDefaultAsync(a => a.Id == albumId);
 
             if (album == null)
@@ -255,7 +252,7 @@ namespace Coral.Services
             // Fetch full track info from SQLite, the seed included
             var tracks = await _context.Tracks
                 .Where(t => trackIds.Contains(t.Id) || t.Id == trackId)
-                .ProjectTo<SimpleTrackDto>(_mapper.ConfigurationProvider)
+                .ProjectToSimpleTrackDto()
                 .ToListAsync();
 
             var trackDict = tracks.ToDictionary(t => t.Id);
@@ -413,7 +410,7 @@ namespace Coral.Services
             var albumIds = topAlbums.Select(kvp => kvp.Key).ToList();
             var albums = await _context.Albums
                 .Where(a => albumIds.Contains(a.Id))
-                .ProjectTo<SimpleAlbumDto>(_mapper.ConfigurationProvider)
+                .ProjectToSimpleAlbumDto()
                 .ToListAsync();
 
             // Get track counts for target albums to normalize scores
@@ -498,7 +495,7 @@ namespace Coral.Services
         {
             return await _context
                 .MusicLibraries
-                .ProjectTo<MusicLibraryDto>(_mapper.ConfigurationProvider)
+                .ProjectToMusicLibraryDto()
                 .ToListAsync();
         }
 

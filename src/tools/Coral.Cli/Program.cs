@@ -100,7 +100,7 @@ async Task RunCommandLineApp(ServiceCollection services, string[] args)
 
         // Debug playlist command
         opt.AddCommand<DebugPlaylistCommand>("debug-playlist")
-            .WithDescription("Debug playlist migration and AutoMapper projection")
+            .WithDescription("Debug playlist migration and DTO projection")
             .WithExample("debug-playlist");
 
         // Rebuild search text command

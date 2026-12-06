@@ -1,5 +1,4 @@
-using AutoMapper;
-using AutoMapper.QueryableExtensions;
+using Coral.Dto.Mapping;
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Dto.Models;
@@ -22,12 +21,10 @@ public interface IPlaylistService
 public class PlaylistService : IPlaylistService
 {
     private readonly CoralDbContext _context;
-    private readonly IMapper _mapper;
 
-    public PlaylistService(CoralDbContext context, IMapper mapper)
+    public PlaylistService(CoralDbContext context)
     {
         _context = context;
-        _mapper = mapper;
     }
 
     private async Task<Playlist> GetOrCreateLikedSongsPlaylist()
@@ -56,7 +53,7 @@ public class PlaylistService : IPlaylistService
         var playlist = await GetOrCreateLikedSongsPlaylist();
         var dto = await _context.Playlists
             .Where(p => p.Id == playlist.Id)
-            .ProjectTo<PlaylistDto>(_mapper.ConfigurationProvider)
+            .ProjectToPlaylistDto()
             .FirstOrDefaultAsync();
 
         if (dto == null)
@@ -84,7 +81,7 @@ public class PlaylistService : IPlaylistService
     {
         return await _context.Playlists
             .Where(p => p.Id == playlistId)
-            .ProjectTo<PlaylistDto>(_mapper.ConfigurationProvider)
+            .ProjectToPlaylistDto()
             .FirstOrDefaultAsync();
     }
 

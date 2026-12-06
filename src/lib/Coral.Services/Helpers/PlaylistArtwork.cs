@@ -1,4 +1,4 @@
-using AutoMapper;
+using Coral.Dto.Mapping;
 using Coral.Database;
 using Coral.Dto.Models;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +15,7 @@ public static class PlaylistArtwork
     /// Playlists without any are left out.
     /// </summary>
     public static async Task<Dictionary<Guid, List<ArtworkDto>>> Mosaics(
-        CoralDbContext context, IMapper mapper, IReadOnlyCollection<Guid> playlistIds)
+        CoralDbContext context, IReadOnlyCollection<Guid> playlistIds)
     {
         var albumsInOrder = await context.PlaylistTracks
             .Where(pt => playlistIds.Contains(pt.PlaylistId) && pt.Track.Album.Artwork != null)
@@ -26,13 +26,13 @@ public static class PlaylistArtwork
             .GroupBy(a => a.PlaylistId)
             .ToDictionary(g => g.Key, g => g.Select(a => a.AlbumId).Distinct().Take(MosaicSize).ToList());
 
-        var artworks = await ByAlbum(context, mapper, mosaicAlbums.Values.SelectMany(a => a));
+        var artworks = await ByAlbum(context, mosaicAlbums.Values.SelectMany(a => a));
         return mosaicAlbums.ToDictionary(m => m.Key, m => m.Value.Select(albumId => artworks[albumId]).ToList());
     }
 
     /// <summary>The artwork of each album that has one.</summary>
     public static async Task<Dictionary<Guid, ArtworkDto>> ByAlbum(
-        CoralDbContext context, IMapper mapper, IEnumerable<Guid> albumIds)
+        CoralDbContext context, IEnumerable<Guid> albumIds)
     {
         var ids = albumIds.Distinct().ToList();
         var artworks = await context.Artworks
@@ -40,6 +40,6 @@ public static class PlaylistArtwork
             .ToListAsync();
         return artworks
             .GroupBy(a => a.AlbumId)
-            .ToDictionary(g => g.Key, g => mapper.Map<ArtworkDto>(g.First()));
+            .ToDictionary(g => g.Key, g => DtoMapper.ToArtworkDto(g.First()));
     }
 }

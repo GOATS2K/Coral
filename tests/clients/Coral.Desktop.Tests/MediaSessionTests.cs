@@ -4,6 +4,7 @@ using Coral.Desktop.Playback;
 namespace Coral.Desktop.Tests;
 
 /// <summary>The OS media controls (SMTC, macOS Now Playing) show the Player's track and drive the Player.</summary>
+[Collection(nameof(ConsoleError))]
 public class MediaSessionTests
 {
     private sealed record Shown(NowPlayingInfo? Track, byte[]? Art);
@@ -55,6 +56,43 @@ public class MediaSessionTests
         Assert.Equal([1, 2, 3], _session.Tracks[^1].Art);
         Assert.Equal("Various Artists", _session.Tracks[^1].Track?.AlbumArtist);
         Assert.True(_session.States[^1].Playing);
+    }
+
+    /// <summary>Linux QA (189656f): with no system controls, the cover and album artist aren't fetched for each track.</summary>
+    [Fact]
+    public void WithoutSystemControlsNothingIsFetched()
+    {
+        var fetched = 0;
+        var player = new Player(new FakeEngine(), () => Make.Api()) { Autoplay = false };
+        _ = new MediaSessionBridge(player, new NoMediaSession(), _ => new Uri("http://127.0.0.1/art.jpg"),
+            _ => { fetched++; return Task.FromResult<byte[]>([1]); }, _ => { fetched++; return Task.FromResult<string?>("X"); });
+        player.Play([new QueueItem(Make.Track("A"), null)]);
+        Assert.Equal(0, fetched);
+    }
+
+    /// <summary>An album without artwork answers 404: no cover, nothing logged, and the album artist still shows.</summary>
+    [Fact]
+    public void AMissingCoverIsNoCoverNotAnError()
+    {
+        var session = new FakeSession();
+        var player = new Player(new FakeEngine(), () => Make.Api()) { Autoplay = false };
+        _ = new MediaSessionBridge(player, session, _ => new Uri("http://127.0.0.1/art.jpg"),
+            _ => Task.FromException<byte[]>(new HttpRequestException("Not found", null, System.Net.HttpStatusCode.NotFound)),
+            _ => Task.FromResult<string?>("Various Artists"));
+        var log = new StringWriter();
+        var stderr = Console.Error;
+        Console.SetError(log);
+        try
+        {
+            player.Play([new QueueItem(Make.Track("A"), null)]);
+        }
+        finally
+        {
+            Console.SetError(stderr);
+        }
+        Assert.Equal("Various Artists", session.Tracks[^1].Track?.AlbumArtist);
+        Assert.Null(session.Tracks[^1].Art);
+        Assert.DoesNotContain("artwork", log.ToString());
     }
 
     [Fact]

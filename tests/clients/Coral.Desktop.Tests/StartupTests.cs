@@ -4,6 +4,7 @@ using Xunit;
 
 namespace Coral.Desktop.Tests;
 
+[Collection(nameof(ConsoleError))]
 public class StartupTests
 {
     [Fact]

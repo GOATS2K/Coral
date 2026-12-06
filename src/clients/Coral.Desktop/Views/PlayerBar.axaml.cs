@@ -17,6 +17,9 @@ public partial class PlayerBar : UserControl
         var playOn = this.FindControl<Button>("PlayOnButton")!;
         if (playOn.Flyout is Flyout { Content: Control menu } flyout)
         {
+            // A click on the button while its menu is open reaches the button (Avalonia's Button closes its open flyout on
+            // press), not the light-dismiss layer, which swallowed it and left the next click dead (Linux QA).
+            flyout.OverlayInputPassThroughElement = playOn;
             // Closed by the pick itself, after it ran (RemoteControl.RowPicked), not on the row's Click.
             DataContextChanged += (_, _) =>
             {

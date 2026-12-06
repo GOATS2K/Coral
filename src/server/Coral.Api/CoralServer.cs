@@ -84,6 +84,9 @@ public static class CoralServer
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<Coral.Api.RemoteControl.PlaybackCoordinator>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<Coral.Api.RemoteControl.PlaybackCoordinator>());
+        // ASP.NET warns on every request that finds a check Degraded; a monitor polling /api/health would flood the log.
+        // The artwork service logs its reason once instead.
+        builder.Logging.AddFilter("Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService", LogLevel.Error);
         builder.Services.AddHealthChecks()
             // Degraded, not Unhealthy: music still indexes and plays without artwork
             .AddCheck("artwork", () => Coral.Services.ArtworkImage.Unavailable is { } problem
@@ -243,7 +246,19 @@ public static class CoralServer
         app.UseSessionValidation();
         app.UseAuthorization();
 
-        app.MapHealthChecks("/api/health").AllowAnonymous();
+        app.MapHealthChecks("/api/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+        {
+            // The status, then each check's own description: only fixed, friendly lines (the endpoint is anonymous, so
+            // no paths or exception text)
+            ResponseWriter = async (context, report) =>
+            {
+                context.Response.ContentType = "text/plain; charset=utf-8";
+                var reasons = report.Entries.Values
+                    .Where(e => e.Status != Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Healthy && e.Description != null)
+                    .Select(e => e.Description);
+                await context.Response.WriteAsync(string.Join("\n", reasons.Prepend(report.Status.ToString())));
+            },
+        }).AllowAnonymous();
         app.MapControllers();
         app.MapHub<LibraryHub>("/hubs/library");
         app.MapHub<Coral.Api.RemoteControl.PlaybackHub>("/hubs/playback");

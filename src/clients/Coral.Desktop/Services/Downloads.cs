@@ -462,8 +462,6 @@ public sealed partial class DownloadStore : ObservableObject
     /// </summary>
     public string? LocationProblem { get; private set; }
 
-    private bool IsDefault => string.Equals(Path.GetFullPath(Location).TrimEnd(Path.DirectorySeparatorChar),
-        Path.GetFullPath(DefaultLocation).TrimEnd(Path.DirectorySeparatorChar), StringComparison.Ordinal);
 
     private bool HoldsDownloads => _items.Any(i => i.Entries.Any(e => e.Status == Downloaded));
 
@@ -493,8 +491,8 @@ public sealed partial class DownloadStore : ObservableObject
     /// <summary>Checks the folder, and tells the page when that changes.</summary>
     internal bool CheckLocation()
     {
-        // A chosen folder that held downloads and is gone isn't made again, empty: it says so (Linux QA).
-        var problem = Unwritable(Location, create: IsDefault || !HoldsDownloads);
+        // A folder that held downloads and is gone (the default too) isn't made again, empty: it says so (Linux QA).
+        var problem = Unwritable(Location, create: !HoldsDownloads);
         if (problem != LocationProblem)
         {
             if (problem is not null) Console.Error.WriteLine($"[Downloads] can't save to {Location}: {problem}");
@@ -534,7 +532,7 @@ public sealed partial class DownloadStore : ObservableObject
         var clock = Stopwatch.StartNew();
         try
         {
-            if (IsDefault || !HoldsDownloads) Directory.CreateDirectory(Location);
+            if (!HoldsDownloads) Directory.CreateDirectory(Location);
             using var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token);
             if (!response.IsSuccessStatusCode)
             {

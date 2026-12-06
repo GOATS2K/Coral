@@ -264,6 +264,11 @@ public class Snapshots
         await Pump(TimeSpan.FromSeconds(10), () => ((DownloadsPageViewModel)shell.CurrentPage!).Current is not null);
         await Pump(TimeSpan.FromSeconds(0.5));
         Snap(window, $"{t}-101-downloads-location-missing");
+        // Nothing queued: the notice still shows (Linux QA).
+        foreach (var item in store.Downloading.ToList()) store.Stop(item.Key);
+        store.CheckLocation();
+        await Pump(TimeSpan.FromSeconds(0.5));
+        Snap(window, $"{t}-101b-downloads-location-missing-idle");
 
         // Back, then Change… to a folder Coral can't write.
         File.Delete(folder);
@@ -276,6 +281,7 @@ public class Snapshots
         await Pump(TimeSpan.FromSeconds(0.5));
         Snap(window, $"{t}-102-downloads-location-unwritable");
         File.Delete(blocker);
+        store.MoveTo(store.Location); // the next Change clears the line (it outlives the page)
         store.RemoveAll();
         await Pump(TimeSpan.FromSeconds(0.5));
     }

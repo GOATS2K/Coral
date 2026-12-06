@@ -164,6 +164,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/artists/duplicates/keep-apart/{ruleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["UndoKeepArtistsApart"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/artists/merge": {
         parameters: {
             query?: never;
@@ -1528,14 +1544,14 @@ export interface components {
             id: string;
             kind: components["schemas"]["ArtistNameRuleKind"];
             /** Format: uuid */
-            artistId: string;
+            artistId?: string | null;
             name: string;
             mergedNames: string[];
             /** Format: date-time */
             createdAt: string;
         };
         /** @enum {string} */
-        ArtistNameRuleKind: "Merge" | "NoSplit";
+        ArtistNameRuleKind: "Merge" | "NoSplit" | "KeptApart";
         ArtistNameSuggestionsDto: {
             /** Format: int32 */
             count: number;
@@ -1710,6 +1726,10 @@ export interface components {
         };
         KeepApartRequest: {
             id: string;
+        };
+        KeepApartResultDto: {
+            /** Format: uuid */
+            ruleId: string;
         };
         LastFmConfigRequest: {
             apiKey: string;
@@ -2532,6 +2552,37 @@ export interface operations {
             };
         };
         responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeepApartResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    UndoKeepArtistsApart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
             /** @description No Content */
             204: {
                 headers: {
@@ -2539,8 +2590,8 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

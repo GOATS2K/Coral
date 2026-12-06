@@ -164,6 +164,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/artists/merge/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PreviewMergeArtists"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/artists/duplicates/keep-apart/{ruleId}": {
         parameters: {
             query?: never;
@@ -1464,22 +1480,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/artists/merge/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["PreviewMergeArtists"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1792,6 +1792,26 @@ export interface components {
             /** Format: uuid */
             mergeId: string;
             artist: components["schemas"]["ArtistListItemDto"];
+        };
+        MergePreviewDto: {
+            keptName: string;
+            /** Format: int32 */
+            changingCount: number;
+            /** Format: int32 */
+            totalCount: number;
+            releases: components["schemas"]["MergePreviewReleaseDto"][];
+        };
+        MergePreviewReleaseDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            type?: components["schemas"]["AlbumType"];
+            /** Format: int32 */
+            releaseYear?: number | null;
+            /** Format: int32 */
+            trackCount: number;
+            currentArtistName: string;
+            changes: boolean;
         };
         MusicFolderDto: {
             /** Format: uuid */
@@ -2330,26 +2350,6 @@ export interface components {
         };
         /** @enum {string} */
         UserRole: "User" | "Admin";
-        MergePreviewDto: {
-            keptName: string;
-            /** Format: int32 */
-            changingCount: number;
-            /** Format: int32 */
-            totalCount: number;
-            releases: components["schemas"]["MergePreviewReleaseDto"][];
-        };
-        MergePreviewReleaseDto: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            type?: components["schemas"]["AlbumType"];
-            /** Format: int32 */
-            releaseYear?: number | null;
-            /** Format: int32 */
-            trackCount: number;
-            currentArtistName: string;
-            changes: boolean;
-        };
     };
     responses: never;
     parameters: never;
@@ -2599,6 +2599,48 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PreviewMergeArtists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeArtistsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergePreviewDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5503,48 +5545,6 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    PreviewMergeArtists: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MergeArtistsRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MergePreviewDto"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Not Found */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,21 +1,17 @@
+using System.Collections.Concurrent;
 using Coral.BulkExtensions;
 using Coral.Configuration;
 using Coral.Database;
 using Coral.Database.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
-using SixLabors.ImageSharp.Processing.Processors.Dithering;
-using SixLabors.ImageSharp.Processing.Processors.Quantization;
-using SixLabors.ImageSharp.Processing.Processors.Transforms;
 
 namespace Coral.Services;
 
 public interface IArtworkService
 {
+    /// <summary>Whether artwork can be read here; when not, says why once per process and callers skip artwork.</summary>
+    bool CanReadImages();
     Task ProcessArtwork(Album album, string artworkPath);
     Task ProcessArtworksBulk(Dictionary<Album, string> albumsWithArtwork);
     Task<List<Artwork>> ProcessArtworksParallel(Dictionary<Guid, string> albumArtworkPaths);
@@ -27,13 +23,33 @@ public interface IArtworkService
     Task<string?> GetAlbumArtwork(Guid albumId, ArtworkSize size);
 }
 
-internal record PixelColor(Rgba32 Color, int Brightness);
-
 public class ArtworkService : IArtworkService
 {
     private readonly CoralDbContext _context;
     private readonly ILogger<ArtworkService> _logger;
     private readonly SemaphoreSlim _semaphore;
+
+    // The music file or folder image each copy in Extracted Artwork came from, until it is processed: a failure names
+    // the file the user can fix, not the copy
+    private static readonly ConcurrentDictionary<string, string> CopySources = new();
+
+    private static int _reportedUnavailable;
+
+    /// <summary>
+    /// Whether artwork can be read at all; when SkiaSharp's native library doesn't load, says so once (per process)
+    /// and artwork is skipped, so tracks still index.
+    /// </summary>
+    public bool CanReadImages()
+    {
+        if (ArtworkImage.Unavailable is not { } problem)
+            return true;
+        if (Interlocked.Exchange(ref _reportedUnavailable, 1) == 0)
+        {
+            _logger.LogError("{Problem}", problem);
+            _logger.LogDebug("Image library load failure: {Detail}", ArtworkImage.UnavailableDetail);
+        }
+        return false;
+    }
 
     public ArtworkService(CoralDbContext context, ILogger<ArtworkService> logger)
     {
@@ -62,6 +78,8 @@ public class ArtworkService : IArtworkService
         var guid = Guid.NewGuid();
         var outputFile = Path.Join(outputDir, $"{guid}.jpg");
 
+        if (!CanReadImages())
+            return null;
         var artwork = Indexer.AlbumArtworkSource.Picture(track);
         if (artwork == null)
         {
@@ -69,8 +87,18 @@ public class ArtworkService : IArtworkService
         }
 
         _logger.LogDebug("Found embedded artwork in file {Track}", track.Path);
-        var image = await Image.LoadAsync(new MemoryStream(artwork.PictureData));
-        await image.SaveAsJpegAsync(outputFile);
+        try
+        {
+            await Task.Run(() => ArtworkImage.SaveAsJpeg(artwork.PictureData, outputFile));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning("Couldn't read the picture embedded in {Track}: {Reason}", track.Path, ex.Message);
+            if (File.Exists(outputFile))
+                File.Delete(outputFile);
+            return null;
+        }
+        CopySources[outputFile] = track.Path;
         return outputFile;
     }
 
@@ -89,11 +117,14 @@ public class ArtworkService : IArtworkService
             await source.CopyToAsync(target);
         }
         _logger.LogDebug("Copied folder artwork {Image}", imagePath);
+        CopySources[outputFile] = imagePath;
         return outputFile;
     }
 
     public async Task ProcessArtwork(Album album, string artworkPath)
     {
+        if (!CanReadImages())
+            return;
         var guid = Guid.NewGuid();
         var outputDir = Path.Join(ApplicationConfiguration.Thumbnails, guid.ToString());
         Directory.CreateDirectory(outputDir);
@@ -103,43 +134,8 @@ public class ArtworkService : IArtworkService
         // Extract prominent colors
         var prominentColors = await GetProminentColorsForImage(artworkPath);
 
-        // Process all sizes and collect paths
-        var sizes = new Dictionary<ArtworkSize, Size>()
-        {
-            {ArtworkSize.Small, new Size(100, 100)},
-            {ArtworkSize.Medium, new Size(300, 300)}
-        };
 
-        var artworkPaths = new List<ArtworkPath>();
-
-        // Add original artwork with its dimensions
-        using (var originalImage = await Image.LoadAsync(artworkPath))
-        {
-            artworkPaths.Add(new ArtworkPath
-            {
-                Size = ArtworkSize.Original,
-                Height = originalImage.Height,
-                Width = originalImage.Width,
-                Path = artworkPath
-            });
-        }
-
-        // Process and add resized versions
-        foreach (var (artworkSize, size) in sizes)
-        {
-            using var imageToResize = await Image.LoadAsync(artworkPath);
-            var outputFile = Path.Join(outputDir, $"{artworkSize.ToString()}.jpg");
-            imageToResize.Mutate(i => i.Resize(size.Width, size.Height, KnownResamplers.Lanczos3));
-            await imageToResize.SaveAsJpegAsync(outputFile);
-
-            artworkPaths.Add(new ArtworkPath
-            {
-                Size = artworkSize,
-                Height = size.Height,
-                Width = size.Width,
-                Path = outputFile
-            });
-        }
+        var artworkPaths = await Task.Run(() => RenderSizes(artworkPath, outputDir));
 
         // Create single artwork with all paths in JSON
         album.Artwork = new Artwork
@@ -154,26 +150,20 @@ public class ArtworkService : IArtworkService
 
     public async Task ProcessArtworksBulk(Dictionary<Album, string> albumsWithArtwork)
     {
-        if (!albumsWithArtwork.Any())
+        if (!albumsWithArtwork.Any() || !CanReadImages())
             return;
 
         _logger.LogInformation("Starting bulk artwork processing for {AlbumCount} albums", albumsWithArtwork.Count);
 
-        var sizes = new Dictionary<ArtworkSize, Size>()
-        {
-            {ArtworkSize.Small, new Size(100, 100)},
-            {ArtworkSize.Medium, new Size(300, 300)}
-        };
 
         var artworksToInsert = new List<Artwork>();
 
         // Process each album's artwork and create Artwork entities
         foreach (var (album, artworkPath) in albumsWithArtwork)
         {
+            var outputDir = Path.Join(ApplicationConfiguration.Thumbnails, Guid.NewGuid().ToString());
             try
             {
-                var guid = Guid.NewGuid();
-                var outputDir = Path.Join(ApplicationConfiguration.Thumbnails, guid.ToString());
                 Directory.CreateDirectory(outputDir);
 
                 _logger.LogDebug("Processing artwork for album {AlbumName}", album.Name);
@@ -181,37 +171,7 @@ public class ArtworkService : IArtworkService
                 // Extract prominent colors once
                 var prominentColors = await GetProminentColorsForImage(artworkPath);
 
-                // Process all sizes
-                var artworkPaths = new List<ArtworkPath>();
-
-                // Add original artwork with its dimensions
-                using (var originalImage = await Image.LoadAsync(artworkPath))
-                {
-                    artworkPaths.Add(new ArtworkPath
-                    {
-                        Size = ArtworkSize.Original,
-                        Height = originalImage.Height,
-                        Width = originalImage.Width,
-                        Path = artworkPath
-                    });
-                }
-
-                // Process and add resized versions
-                foreach (var (artworkSize, size) in sizes)
-                {
-                    using var imageToResize = await Image.LoadAsync(artworkPath);
-                    var outputFile = Path.Join(outputDir, $"{artworkSize.ToString()}.jpg");
-                    imageToResize.Mutate(i => i.Resize(size.Width, size.Height, KnownResamplers.Lanczos3));
-                    await imageToResize.SaveAsJpegAsync(outputFile);
-
-                    artworkPaths.Add(new ArtworkPath
-                    {
-                        Size = artworkSize,
-                        Height = size.Height,
-                        Width = size.Width,
-                        Path = outputFile
-                    });
-                }
+                var artworkPaths = await Task.Run(() => RenderSizes(artworkPath, outputDir));
 
                 // Create single artwork entity with JSON paths
                 artworksToInsert.Add(new Artwork
@@ -227,8 +187,13 @@ public class ArtworkService : IArtworkService
             }
             catch (Exception ex)
             {
-                _logger.LogError("Failed to process artwork for album {AlbumName}: {Exception}",
-                    album.Name, ex.ToString());
+                _logger.LogWarning("Couldn't read the cover {ArtworkPath} for album {AlbumName}: {Reason}",
+                    SourceOf(artworkPath), album.Name, Reason(ex, artworkPath));
+                Discard(artworkPath, outputDir);
+            }
+            finally
+            {
+                CopySources.TryRemove(artworkPath, out _);
             }
         }
 
@@ -246,16 +211,11 @@ public class ArtworkService : IArtworkService
 
     public async Task<List<Artwork>> ProcessArtworksParallel(Dictionary<Guid, string> albumArtworkPaths)
     {
-        if (!albumArtworkPaths.Any())
+        if (!albumArtworkPaths.Any() || !CanReadImages())
             return new List<Artwork>();
 
         _logger.LogInformation("Starting parallel artwork processing for {AlbumCount} albums", albumArtworkPaths.Count);
 
-        var sizes = new Dictionary<ArtworkSize, Size>()
-        {
-            {ArtworkSize.Small, new Size(100, 100)},
-            {ArtworkSize.Medium, new Size(300, 300)}
-        };
 
         // Use ConcurrentBag for thread-safe collection
         var artworkResults = new System.Collections.Concurrent.ConcurrentBag<Artwork>();
@@ -263,14 +223,12 @@ public class ArtworkService : IArtworkService
         // Process albums in parallel with bounded parallelism
         var processingTasks = albumArtworkPaths.Select(async kvp =>
         {
+            var outputDir = Path.Join(ApplicationConfiguration.Thumbnails, Guid.NewGuid().ToString());
             await _semaphore.WaitAsync();
             try
             {
                 var albumId = kvp.Key;
                 var artworkPath = kvp.Value;
-
-                var guid = Guid.NewGuid();
-                var outputDir = Path.Join(ApplicationConfiguration.Thumbnails, guid.ToString());
                 Directory.CreateDirectory(outputDir);
 
                 _logger.LogDebug("Processing artwork for album {AlbumId}", albumId);
@@ -278,37 +236,7 @@ public class ArtworkService : IArtworkService
                 // Extract prominent colors once
                 var prominentColors = await GetProminentColorsForImage(artworkPath);
 
-                // Process all sizes
-                var artworkPaths = new List<ArtworkPath>();
-
-                // Add original artwork with its dimensions
-                using (var originalImage = await Image.LoadAsync(artworkPath))
-                {
-                    artworkPaths.Add(new ArtworkPath
-                    {
-                        Size = ArtworkSize.Original,
-                        Height = originalImage.Height,
-                        Width = originalImage.Width,
-                        Path = artworkPath
-                    });
-                }
-
-                // Process and add resized versions
-                foreach (var (artworkSize, size) in sizes)
-                {
-                    using var imageToResize = await Image.LoadAsync(artworkPath);
-                    var outputFile = Path.Join(outputDir, $"{artworkSize.ToString()}.jpg");
-                    imageToResize.Mutate(i => i.Resize(size.Width, size.Height, KnownResamplers.Lanczos3));
-                    await imageToResize.SaveAsJpegAsync(outputFile);
-
-                    artworkPaths.Add(new ArtworkPath
-                    {
-                        Size = artworkSize,
-                        Height = size.Height,
-                        Width = size.Width,
-                        Path = outputFile
-                    });
-                }
+                var artworkPaths = await Task.Run(() => RenderSizes(artworkPath, outputDir));
 
                 // Create single artwork entity
                 var artwork = new Artwork
@@ -325,10 +253,14 @@ public class ArtworkService : IArtworkService
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Failed to process artwork for album {AlbumId}", kvp.Key);
+                // The source's path names the album's folder or track; the album ID is for the database
+                _logger.LogWarning("Couldn't read the cover {ArtworkPath}: {Reason} (album {AlbumId})",
+                    SourceOf(kvp.Value), Reason(ex, kvp.Value), kvp.Key);
+                Discard(kvp.Value, outputDir);
             }
             finally
             {
+                CopySources.TryRemove(kvp.Value, out _);
                 _semaphore.Release();
             }
         });
@@ -343,15 +275,6 @@ public class ArtworkService : IArtworkService
             allArtworks.Count, albumArtworkPaths.Count);
 
         return allArtworks;
-    }
-
-    // https://www.nbdtech.com/Blog/archive/2008/04/27/Calculating-the-Perceived-Brightness-of-a-Color.aspx
-    private static int GetBrightness(Rgba32 c)
-    {
-        return (int)Math.Sqrt(
-            c.R * c.R * .241 +
-            c.G * c.G * .691 +
-            c.B * c.B * .068);
     }
 
     public async Task<string[]> GetProminentColors(Guid artworkId)
@@ -376,46 +299,55 @@ public class ArtworkService : IArtworkService
 
     private async Task<string[]> GetProminentColorsForImage(string filePath)
     {
-        using var image = await Image.LoadAsync<Rgba32>(filePath);
-
-        image.Mutate(x => x
-            // Scale the image down preserving the aspect ratio. This will speed up quantization.
-            // We use nearest neighbor as it will be the fastest approach.
-            .Resize(150, 0, new NearestNeighborResampler())
-            .Quantize(new OctreeQuantizer(new QuantizerOptions()
-            {
-                ColorMatchingMode = ColorMatchingMode.Exact,
-                MaxColors = 6
-            })));
-
-        var pixels = new List<PixelColor>();
-        for (var i = 0; i < image.Width; i++)
-        {
-            for (var j = 0; j < image.Height; j++)
-            {
-                try
-                {
-                    var color = image[i, j];
-                    pixels.Add(new PixelColor(color, GetBrightness(color)));
-                }
-                catch (ArgumentOutOfRangeException ex)
-                {
-                    _logger.LogError(ex, "Failed to get colors for artwork: {FilePath}", filePath);
-                    _logger.LogInformation("I: {IValue}, J: {JValue} - Dimensions: {ImageDimensions}", i, j, $"{image.Width}x{image.Height}");
-                }
-            }
-        }
-
-        var colors = pixels
-            .DistinctBy(c => c.Color)
-            .OrderByDescending(c => c.Brightness)
-            .Select(c => $"#{c.Color.ToHex().Substring(0, 6)}")
-            .Take(3)
-            .ToArray();
-
+        var colors = await Task.Run(() => ArtworkImage.ProminentColors(filePath));
         _logger.LogDebug("Successfully got artwork colors for {FilePath}", filePath);
-
         return colors;
+    }
+
+    /// <summary>The exception's message with the internal copy's path replaced by its source.</summary>
+    private static string Reason(Exception ex, string artworkPath) =>
+        ex.Message.Replace(artworkPath, SourceOf(artworkPath));
+
+    /// <summary>The music file or folder image a copy came from, or the path itself when it is no copy.</summary>
+    private static string SourceOf(string artworkPath) => CopySources.GetValueOrDefault(artworkPath, artworkPath);
+
+    /// <summary>
+    /// After a failure: removes the thumbnails folder, and the copy in Extracted Artwork, which nothing will point at.
+    /// A path outside the data directory (an image in the music folder) is left alone.
+    /// </summary>
+    private void Discard(string artworkPath, string thumbnailDir)
+    {
+        try
+        {
+            if (Directory.Exists(thumbnailDir))
+                Directory.Delete(thumbnailDir, recursive: true);
+            if (artworkPath.StartsWith(ApplicationConfiguration.ExtractedArtwork) && File.Exists(artworkPath))
+                File.Delete(artworkPath);
+        }
+        catch (IOException ex)
+        {
+            _logger.LogWarning("Couldn't remove the leftovers of {ArtworkPath}: {Reason}", artworkPath, ex.Message);
+        }
+    }
+
+    // Thumbnails written next to the original (which stays where it is)
+    private static readonly (ArtworkSize Size, int Pixels)[] Thumbnails = [(ArtworkSize.Small, 100), (ArtworkSize.Medium, 300)];
+
+    /// <summary>The original's path and size, and square JPEG thumbnails written to <paramref name="outputDir"/>.</summary>
+    private static List<ArtworkPath> RenderSizes(string artworkPath, string outputDir)
+    {
+        var (width, height) = ArtworkImage.Dimensions(artworkPath);
+        var paths = new List<ArtworkPath>
+        {
+            new() { Size = ArtworkSize.Original, Width = width, Height = height, Path = artworkPath },
+        };
+        foreach (var (size, pixels) in Thumbnails)
+        {
+            var outputFile = Path.Join(outputDir, $"{size}.jpg");
+            ArtworkImage.SaveResizedJpeg(artworkPath, outputFile, pixels, pixels);
+            paths.Add(new ArtworkPath { Size = size, Width = pixels, Height = pixels, Path = outputFile });
+        }
+        return paths;
     }
 
     public async Task DeleteArtwork(Artwork artwork)

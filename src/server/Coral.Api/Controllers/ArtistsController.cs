@@ -15,23 +15,30 @@ public class ArtistsController : ControllerBase
 {
     private readonly ILibraryService _libraryService;
     private readonly IArtistListService _artistListService;
+    private readonly IArtistNamesService _artistNames;
 
     public ArtistsController(
         ILibraryService libraryService,
-        IArtistListService artistListService)
+        IArtistListService artistListService,
+        IArtistNamesService artistNames)
     {
         _libraryService = libraryService;
         _artistListService = artistListService;
+        _artistNames = artistNames;
     }
 
-    /// <summary>The library's artists, each with its release count and artwork. A large limit returns them all.</summary>
+    /// <summary>
+    /// The library's artists, each with its release count and artwork. A large limit returns them all. With search,
+    /// only artists whose name (or a spelling merged into them) contains it, as the Merge with… picker uses.
+    /// </summary>
     [HttpGet]
     public async Task<ActionResult<PaginatedQuery<ArtistListItemDto>>> Artists(
         [FromQuery] int limit = 10,
         [FromQuery] int offset = 0,
-        [FromQuery] ArtistSort sort = ArtistSort.Default)
+        [FromQuery] ArtistSort sort = ArtistSort.Default,
+        [FromQuery] string? search = null)
     {
-        var result = await _artistListService.GetArtists(offset, limit, sort);
+        var result = await _artistListService.GetArtists(offset, limit, sort, search);
         return Ok(result);
     }
 
@@ -41,7 +48,8 @@ public class ArtistsController : ControllerBase
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ArtistDto>> Artist(Guid artistId)
     {
-        var artist = await _libraryService.GetArtist(artistId);
+        // A merged-away artist's id opens the artist it was merged into
+        var artist = await _libraryService.GetArtist(await _artistNames.ResolveArtistId(artistId) ?? artistId);
         return artist != null ? Ok(artist) : NotFound(new ApiError("Artist not found."));
     }
 }

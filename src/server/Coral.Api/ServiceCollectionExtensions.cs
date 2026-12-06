@@ -44,6 +44,7 @@ namespace Coral.Api
             services.AddScoped<IFileSystemService, FileSystemService>();
             services.AddScoped<IFavoritesService, FavoritesService>();
             services.AddScoped<IArtistListService, ArtistListService>();
+            services.AddScoped<IArtistNamesService, ArtistNamesService>();
             services.AddScoped<IHistoryService, HistoryService>();
             services.AddSingleton<IHostServiceProxy, HostServiceProxy>();
             services.AddSingleton<IPluginContext, PluginContext>();

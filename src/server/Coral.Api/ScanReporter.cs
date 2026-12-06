@@ -10,6 +10,10 @@ public interface IScanReporter
 {
     void RegisterScan(Guid? requestId, int expectedTracks, MusicLibrary library);
     void AddExpectedEmbeddings(Guid? requestId, int count);
+    /// <summary>One embedding job queued for a track the scan created.</summary>
+    void EmbeddingQueued(Guid? requestId);
+    /// <summary>Indexing is over: the scan completes now, or when its queued embeddings are done.</summary>
+    Task IndexingFinished(Guid? requestId);
     Task ReportIndexOperation(Guid? requestId, IndexEvent indexEvent);
     Task ReportEmbeddingCompleted(Guid? requestId);
     Task CompleteScan(Guid? requestId);
@@ -54,8 +58,46 @@ public class ScanReporter : IScanReporter
 
         if (_scanJobs.TryGetValue(requestId.Value, out var progress))
         {
-            progress.ExpectedTracks += count;
+            lock (progress)
+            {
+                progress.ExpectedTracks += count;
+                progress.EmbeddingsQueued += count;
+            }
         }
+    }
+
+    public void EmbeddingQueued(Guid? requestId)
+    {
+        if (requestId != null && _scanJobs.TryGetValue(requestId.Value, out var progress))
+        {
+            lock (progress)
+            {
+                progress.EmbeddingsQueued += 1;
+            }
+        }
+    }
+
+    public async Task IndexingFinished(Guid? requestId)
+    {
+        if (requestId == null || !_scanJobs.TryGetValue(requestId.Value, out var progress)) return;
+
+        lock (progress)
+        {
+            progress.IndexingDone = true;
+        }
+        await CompleteWhenDone(requestId.Value, progress);
+    }
+
+    /// <summary>Completes the scan once, when indexing is done and every queued embedding is.</summary>
+    private async Task CompleteWhenDone(Guid requestId, ScanJobProgress progress)
+    {
+        lock (progress)
+        {
+            if (progress.Completing || !progress.IndexingDone || progress.EmbeddingsCompleted < progress.EmbeddingsQueued)
+                return;
+            progress.Completing = true;
+        }
+        await CompleteScan(requestId);
     }
 
     public async Task ReportIndexOperation(Guid? requestId, IndexEvent indexEvent)
@@ -75,6 +117,13 @@ public class ScanReporter : IScanReporter
             case IndexerOperation.Delete:
                 progress.TracksDeleted += 1;
                 break;
+            case IndexerOperation.Skip:
+                lock (progress)
+                {
+                    progress.TracksSkipped += 1;
+                    progress.ExpectedTracks -= 1;   // counted by CountFiles, never indexed
+                }
+                break;
         }
 
         await EmitProgress(requestId.Value, progress);
@@ -86,15 +135,12 @@ public class ScanReporter : IScanReporter
 
         if (_scanJobs.TryGetValue(requestId.Value, out var progress))
         {
-            progress.EmbeddingsCompleted += 1;
-            var completed = progress.EmbeddingsCompleted;
-            await EmitProgress(requestId.Value, progress);
-
-            // If all expected tracks have been processed for embeddings, complete the scan
-            if (completed >= progress.ExpectedTracks)
+            lock (progress)
             {
-                await CompleteScan(requestId);
+                progress.EmbeddingsCompleted += 1;
             }
+            await EmitProgress(requestId.Value, progress);
+            await CompleteWhenDone(requestId.Value, progress);
         }
     }
 

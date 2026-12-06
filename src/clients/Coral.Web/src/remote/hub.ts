@@ -38,6 +38,13 @@ let queue: PlaybackQueue | null = null
 let clockOffset = 0
 /** A TakeOver that asked to play: don't report until audio has really started, or the old player stops for nothing. */
 let pendingTakeOver = false
+/**
+ * The TakeOver this tab is playing for, echoed in every report until the server shows this device as the player.
+ * The server stops a device reporting for a transfer that has ended (a tab that woke up after its transfer timed out).
+ * Null for playback started here.
+ */
+let transferId: string | null = null
+const noTransfer = '00000000-0000-0000-0000-000000000000'
 let lastActive: string | null = null
 
 const log = (...a: unknown[]) => console.info('[play on]', ...a)
@@ -64,6 +71,8 @@ channel?.addEventListener('message', (e: MessageEvent<TabMessage>) => {
 })
 
 engine.setClaimListener(() => {
+  // Playing started here (a TakeOver sets its id after the engine claims).
+  transferId = null
   channel?.postMessage({ type: 'claim', tab: tabId })
   setWentOffline(null)
   store.set(remoteAtom, false)
@@ -229,6 +238,7 @@ function onState(s: PlaybackState) {
   const before = lastActive
   state = s
   lastActive = s.activeDeviceId
+  if (transferId && s.activeDeviceId === store.get(meAtom)) transferId = null
   const pending = store.get(transferringAtom)
   if (pending && s.activeDeviceId === pending) store.set(transferringAtom, null)
   // The player went away (the server waited 20 s for it): the strip offers to play here.
@@ -247,6 +257,18 @@ function setWentOffline(d: PlaybackDevice | null) {
 }
 
 function onTransferFailed(f: TransferFailed) {
+  // Our own TakeOver failed before the server made us the player (e.g. it timed out while this tab was asleep):
+  // drop it, playing or paused, and mirror whoever still plays.
+  if (transferId && f.transferId === transferId && f.deviceId === store.get(meAtom)) {
+    transferId = null
+    if (engine.isLocalPlayer() && state?.activeDeviceId !== store.get(meAtom)) {
+      log('take over dropped: its transfer failed', f.reason)
+      pendingTakeOver = false
+      window.clearTimeout(reportTimer)
+      engine.release()
+      mirror()
+    }
+  }
   if (store.get(transferringAtom) === f.deviceId) store.set(transferringAtom, null)
   store.set(transferFailedAtom, (n) => n + 1)
   failureToast(store.get(devicesAtom).find((d) => d.id === f.deviceId), f.reason, stayedOn(f.deviceId))
@@ -345,6 +367,8 @@ function takeOver(t: TakeOver) {
   const elapsed = s.isPlaying ? Date.now() + clockOffset - Date.parse(s.updatedAt) : 0
   engine.takeOver(items, items.findIndex((i) => i.key === s.currentItemId), s.interlude ? toItem(s.interlude) : null,
     (s.positionMs + Math.max(0, elapsed)) / 1000, t.play, s.unshuffledOrder)
+  // After engine.takeOver: its claim clears the id for playback started here.
+  transferId = t.transferId && t.transferId !== noTransfer ? t.transferId : null
   // Picked up paused, or with nothing queued (1779eef): active and idle, reported now; no audio will start.
   if (!t.play) reportSoon()
 }
@@ -372,6 +396,7 @@ function reportState() {
     autoplay: store.get(autoplayAtom),
     volume: store.get(volumeAtom),
     context: contextDto(store.get(contextAtom)),
+    transferId,
   }
   lastReport = { at: Date.now(), position: store.get(positionAtom), playing: report.isPlaying }
   void invoke('ReportState', report)

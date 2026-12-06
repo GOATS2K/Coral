@@ -149,7 +149,14 @@ public class ArtistNamesTests
         await picker.Searched();
         Assert.Equal(["KAYTRANADA", "Kaytranada & Craig David"], picker.Matches.Select(m => m.Name));
         Assert.Contains("kay", queries);
-        Assert.True(picker.Matches[0].Selected);
+        // Nothing preselected: Next waits for a pick (Web design, 2026-12-06), and the pick survives more typing.
+        Assert.DoesNotContain(picker.Matches, m => m.Selected);
+        Assert.False(picker.NextCommand.CanExecute(null));
+        picker.ChooseCommand.Execute(picker.Matches[0]);
+        Assert.True(picker.NextCommand.CanExecute(null));
+        picker.Query = "kayt";
+        await picker.Searched();
+        Assert.True(picker.Matches.Single(m => m.Selected).Artist == other);
         picker.NextCommand.Execute(null);
         var merge = Assert.IsType<MergeArtistsDialog>(_shell.Modal);
         Assert.Equal("Merge 2 artists", merge.Title);

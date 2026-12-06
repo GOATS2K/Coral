@@ -41,7 +41,8 @@ public class ArtworkMissingTests
         Assert.Equal(3, handler.Requests);
     }
 
-    [Theory]
+    // LinuxMediaSession runs only on Linux (MediaSessions.cs).
+    [LinuxTheory]
     [InlineData("unix:path=/run/user/1000/bus", null, false, "unix:path=/run/user/1000/bus")]
     [InlineData(null, "/run/user/1000", true, "unix:path=/run/user/1000/bus")]
     [InlineData(null, "/run/user/1000", false, null)]

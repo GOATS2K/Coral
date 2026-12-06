@@ -137,6 +137,12 @@ public class Snapshots
                     home.Sections.SelectMany(c => c.Cards).Where(c => !c.IsPerson).Skip(1).First(), t);
                 continue;
             }
+            // CORAL_SNAPSHOT_ONLY=w19: Manage artists and the merge wizard (47–59).
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w19")
+            {
+                await SnapArtistNames(window, shell, t);
+                continue;
+            }
             // CORAL_SNAPSHOT_ONLY=w12: only the player bar frames (95–96).
             if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w12")
             {
@@ -518,9 +524,9 @@ public class Snapshots
     }
 
     /// <summary>
-    /// W19 Artist names, with the board's suggestions put in place (the test server has no merge API yet): the Settings
-    /// row (47), the page (48), Merge (49), Make one artist (56), an artist's Merge with… (57), the picker over the real
-    /// artists (58) and the merged toast (59).
+    /// Manage artists, with the board's suggestions put in place: the Settings row (47), the page (48; 48b with Show all
+    /// and kept apart open; 48c with nothing to suggest), Merge (49), Make one artist (56), an artist's Merge with… (57),
+    /// the merge wizard over the server's artists (58–58c; step 3 needs a server with the preview) and the toast (59).
     /// </summary>
     private async Task SnapArtistNames(MainWindow window, ShellViewModel shell, string t)
     {
@@ -545,8 +551,11 @@ public class Snapshots
                 new TogetherSuggestion("together:" + Guid.NewGuid(), "Dogger & Mindstate", 20, [A("Dogger", 2), A("Mindstate", 1)], null),
             ],
             [
-                new ArtistNameRule(Guid.NewGuid(), ArtistNameRuleKind.Merge, "DJ Marky", ["Dj Marky"], date),
-                new ArtistNameRule(Guid.NewGuid(), ArtistNameRuleKind.NeverSplit, "Chase & Status", [], date.AddMinutes(-1)),
+                new ArtistNameRule(Guid.NewGuid(), ArtistNameRuleKind.NeverSplit, "Chase & Status", ["Chase", "Status"], date),
+                new ArtistNameRule(Guid.NewGuid(), ArtistNameRuleKind.Merge, "DJ Marky", ["Dj Marky"], date.AddMinutes(-1)),
+                new ArtistNameRule(Guid.NewGuid(), ArtistNameRuleKind.Merge, "SCAR", ["Scar"], date.AddDays(-1)),
+                .. Enumerable.Range(0, 4).Select(i => new ArtistNameRule(Guid.NewGuid(), ArtistNameRuleKind.Merge, $"Older {i}", ["older"], date.AddDays(-2 - i))),
+                new ArtistNameRule(Guid.NewGuid(), ArtistNameRuleKind.KeptApart, "Kano", ["KANO"], date.AddDays(-1)),
             ]);
 
         shell.GoSettingsCommand.Execute(null);
@@ -555,15 +564,25 @@ public class Snapshots
         settings.ArtistNames = names.Suggestions.ToString();
         settings.HasArtistNames = true;
         await Pump(TimeSpan.FromSeconds(0.3));
-        Snap(window, $"{t}-47-settings-artist-names");
+        Snap(window, $"{t}-47-settings-manage-artists");
 
         var page = new ArtistNamesPageViewModel(shell);
         shell.Navigate(page);
         await Settle(shell);
-        page.Show(names);
-        page.Error = null; // the test server has no merge API: its 404 is not what the board shows
+        page.Show(names with { Spellings = names.Spellings.Take(5).ToList(), Together = names.Together.Take(3).ToList() });
+        page.Error = null; // a server without the merge API: its 404 is not what the board shows
         await Pump(TimeSpan.FromSeconds(0.4));
-        Snap(window, $"{t}-48-artist-names");
+        Snap(window, $"{t}-48-manage-artists");
+        page.ToggleKeptApartCommand.Execute(null);
+        page.ToggleMergedCommand.Execute(null);
+        await Pump(TimeSpan.FromSeconds(0.4));
+        ScrollToEnd(window);
+        Snap(window, $"{t}-48b-manage-artists-expanded");
+        page.Show(new ArtistNames([], [], []));
+        page.ToggleKeptApartCommand.Execute(null);
+        await Pump(TimeSpan.FromSeconds(0.4));
+        Snap(window, $"{t}-48c-manage-artists-empty");
+        page.Show(names);
 
         shell.OpenMergeDialog(lside);
         await Pump(TimeSpan.FromSeconds(0.5));
@@ -584,16 +603,31 @@ public class Snapshots
         Snap(window, $"{t}-57-artist-menu-merge");
         CloseMenus(window);
 
+        // The wizard over the server's artists: Merge with… on the first, a second ticked, then the server's preview.
         var target = (ArtistCellViewModel)cell.DataContext!;
         await shell.MergeWith(new ArtistTarget(target.Id!.Value, target.Name));
-        await Pump(TimeSpan.FromSeconds(0.4));
-        if (shell.Modal is MergePickerDialog picker)
+        if (shell.Modal is MergeWizardDialog wizard)
         {
-            picker.Query = target.Name.Length > 3 ? target.Name[..3] : target.Name;
-            await picker.Searched();
+            await wizard.Searched();
+            if (wizard.Matches.FirstOrDefault(m => !m.Selected) is null)
+            {
+                wizard.Query = target.Name.Length > 2 ? target.Name[..2] : target.Name;
+                await wizard.Searched();
+            }
+            if (wizard.Matches.FirstOrDefault(m => !m.Selected) is { } second) wizard.TickCommand.Execute(second);
             await Pump(TimeSpan.FromSeconds(0.5));
+            Snap(window, $"{t}-58-merge-wizard-1");
+            if (wizard.NextCommand.CanExecute(null))
+            {
+                await wizard.NextCommand.ExecuteAsync(null);
+                await Pump(TimeSpan.FromSeconds(0.4));
+                Snap(window, $"{t}-58b-merge-wizard-2");
+                await wizard.NextCommand.ExecuteAsync(null);
+                await Pump(TimeSpan.FromSeconds(0.6));
+                Snap(window, $"{t}-58c-merge-wizard-3");
+                _report.Add($"merge preview: {wizard.Lead} {wizard.Error}");
+            }
         }
-        Snap(window, $"{t}-58-merge-picker");
         shell.Modal = null;
         shell.IsAdmin = wasAdmin;
 
@@ -951,6 +985,13 @@ public class Snapshots
 
     private static MiniPlayerWindow? MiniOf(MainWindow w) =>
         typeof(MainWindow).GetField("_mini", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(w) as MiniPlayerWindow;
+
+    /// <summary>The page's scroller (the tallest one) to its end.</summary>
+    private static void ScrollToEnd(MainWindow w)
+    {
+        if (w.GetVisualDescendants().OfType<ScrollViewer>().Where(v => v.IsEffectivelyVisible).MaxBy(v => v.Extent.Height) is { } v)
+            v.Offset = new Vector(0, Math.Max(0, v.Extent.Height - v.Viewport.Height));
+    }
 
     private static string Name(ThemeVariant t) => t == ThemeVariant.Light ? "light" : "dark";
 

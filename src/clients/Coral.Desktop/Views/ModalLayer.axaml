@@ -229,25 +229,51 @@
           </Border>
         </DataTemplate>
 
-        <!-- W19 Merge with…: 440px; the lead, a focused search field, up to 8 52px rows (32px person tile, name, releases), Cancel / Next. -->
-        <DataTemplate DataType="vm:MergePickerDialog">
-          <Border Classes="dialog" Width="440" Margin="0,200,0,0" Padding="24">
+        <!-- Merge wizard (spec b4f24cd, boards WebMergeWizard1–3): 520px; "Step N of 3" 13/600 secondary over the title and lead.
+             1: the search field, up to 8 52px rows (tick, 32px person tile, name, releases), "N artists chosen" · Cancel / Next.
+             2: Keep the name radios · Back / Next. 3: the releases (max 400px, scrolls) · Back / Merge. -->
+        <DataTemplate DataType="vm:MergeWizardDialog">
+          <Border Classes="dialog" Width="520" Margin="0,120,0,0" Padding="24">
             <StackPanel>
-              <TextBlock Classes="h2" Text="{Binding Title}" Margin="0,0,0,8" TextWrapping="Wrap" />
+              <TextBlock Classes="t13 dim" FontWeight="SemiBold" Text="{Binding StepLabel}" Margin="0,0,0,4" />
+              <TextBlock Classes="h2" Text="{Binding Title}" Margin="0,0,0,6" TextWrapping="Wrap" />
               <TextBlock Text="{Binding Lead}" FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,0,0,16" />
-              <TextBox Name="MergeSearch" Classes="field" Text="{Binding Query}" Watermark="Search artists" AutomationProperties.Name="Search artists" />
-              <ItemsControl ItemsSource="{Binding Matches}" Margin="0,8,0,0">
+
+              <StackPanel IsVisible="{Binding IsChoose}">
+                <TextBox Name="MergeSearch" Classes="field" Text="{Binding Query}" Watermark="Search artists" AutomationProperties.Name="Search artists" />
+                <ItemsControl ItemsSource="{Binding Matches}" Margin="0,8,0,0">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Spacing="2" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:PickerArtist">
+                      <Button Classes="plain choiceRow picker"
+                              Command="{Binding $parent[ItemsControl].((vm:MergeWizardDialog)DataContext).TickCommand}" CommandParameter="{Binding}"
+                              AutomationProperties.Name="{Binding Name}">
+                        <DockPanel>
+                          <c:Check DockPanel.Dock="Left" On="{Binding Selected}" Margin="0,0,12,0" VerticalAlignment="Center" />
+                          <Border DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="16" Background="{DynamicResource DialogTile}" Margin="0,0,12,0">
+                            <c:Icon Data="{x:Static t:Icons.Person}" Size="14" StrokeWidth="1.5" Foreground="{DynamicResource Secondary}" />
+                          </Border>
+                          <TextBlock DockPanel.Dock="Right" Classes="num t13 dim" Text="{Binding Releases}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                          <TextBlock Text="{Binding Name}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+
+              <ItemsControl IsVisible="{Binding IsKeep}" ItemsSource="{Binding Options}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate><StackPanel Spacing="4" /></ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
-                  <DataTemplate DataType="vm:PickerArtist">
-                    <Button Classes="plain choiceRow picker" Classes.selected="{Binding Selected}"
-                            Command="{Binding $parent[ItemsControl].((vm:MergePickerDialog)DataContext).ChooseCommand}" CommandParameter="{Binding}">
+                  <DataTemplate DataType="vm:KeepNameOption">
+                    <Button Classes="plain choiceRow" Classes.selected="{Binding Selected}"
+                            Command="{Binding $parent[ItemsControl].((vm:MergeWizardDialog)DataContext).ChooseCommand}" CommandParameter="{Binding}">
                       <DockPanel>
-                        <Border DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="16" Background="{DynamicResource DialogTile}" Margin="0,0,12,0">
-                          <c:Icon Data="{x:Static t:Icons.Person}" Size="14" StrokeWidth="1.5" Foreground="{DynamicResource Secondary}" />
-                        </Border>
+                        <c:Radio DockPanel.Dock="Left" On="{Binding Selected}" Margin="0,0,12,0" />
                         <TextBlock DockPanel.Dock="Right" Classes="num t13 dim" Text="{Binding Releases}" VerticalAlignment="Center" Margin="12,0,0,0" />
                         <TextBlock Text="{Binding Name}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                       </DockPanel>
@@ -255,11 +281,37 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" Margin="0,24,0,0">
-                <Button Classes="plain dlgButton cancel" Content="Cancel"
-                        Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
-                <Button Classes="plain dlgButton primary" Content="Next" Command="{Binding NextCommand}" />
-              </StackPanel>
+
+              <ScrollViewer IsVisible="{Binding IsReview}" MaxHeight="400" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding Releases}" Margin="0,0,14,0">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:PreviewRow">
+                      <Border Classes="nameRow" Padding="4,10">
+                        <DockPanel>
+                          <TextBlock DockPanel.Dock="Right" Classes="t13 dim" Text="{Binding Change}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                          <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Name}" FontSize="15" LineHeight="20" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Classes="num t13 dim" Text="{Binding Detail}" />
+                          </StackPanel>
+                        </DockPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+
+              <TextBlock Classes="t13" Foreground="{DynamicResource Error}" Text="{Binding Error}" Margin="0,12,0,0" TextWrapping="Wrap"
+                         IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <DockPanel Margin="0,24,0,0">
+                <TextBlock DockPanel.Dock="Left" Classes="t13 dim" Text="{Binding Chosen}" IsVisible="{Binding IsChoose}" VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+                  <Button Classes="plain dlgButton cancel" Content="Cancel" IsVisible="{Binding IsChoose}"
+                          Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+                  <Button Classes="plain dlgButton cancel" Content="Back" IsVisible="{Binding !IsChoose}" Command="{Binding BackCommand}" />
+                  <Button Classes="plain dlgButton primary" Content="Next" IsVisible="{Binding !IsReview}" Command="{Binding NextCommand}" />
+                  <Button Classes="plain dlgButton primary" Content="Merge" IsVisible="{Binding IsReview}" Command="{Binding MergeCommand}" />
+                </StackPanel>
+              </DockPanel>
             </StackPanel>
           </Border>
         </DataTemplate>

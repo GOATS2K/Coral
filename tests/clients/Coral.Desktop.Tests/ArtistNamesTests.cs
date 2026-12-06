@@ -28,30 +28,75 @@ public class ArtistNamesTests
 
     private static TogetherSuggestion Duo(NamedArtist? other = null) => new("together:" + Guid.NewGuid(), "Pola & Bryson", 84, [Pola, Bryson], other);
 
+    private static ArtistNameRule Rule(ArtistNameRuleKind kind, string name, IReadOnlyList<string> also, int day) =>
+        new(Guid.NewGuid(), kind, name, also, new DateTimeOffset(2026, 12, day, 12, 0, 0, TimeSpan.Zero));
+
     [Fact]
-    public async Task ThePageListsSuggestionsAndWhatsDoneNewestFirst()
+    public async Task ThePageListsSuggestionsTheLatestThreeMergesAndKeptApartBehindShow()
     {
         _api.ArtistNames(Arg.Any<CancellationToken>()).Returns(new ArtistNames(
             [Spelling([A("L-side", 1), A("L-Side", 3), A("L-Side ", 1)])],
             [Duo(PolaAnd), new TogetherSuggestion("together:" + Guid.NewGuid(), "Madlib & Freddie Gibbs", 32, [], null)],
             [
-                new ArtistNameRule(Guid.NewGuid(), ArtistNameRuleKind.NeverSplit, "Chase & Status", [], new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero)),
-                new ArtistNameRule(Guid.NewGuid(), ArtistNameRuleKind.Merge, "DJ Marky", ["Dj Marky"], new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero)),
+                Rule(ArtistNameRuleKind.NeverSplit, "Chase & Status", ["Chase", "Status"], 4),
+                Rule(ArtistNameRuleKind.Merge, "DJ Marky", ["Dj Marky"], 5),
+                Rule(ArtistNameRuleKind.Merge, "SCAR", ["Scar"], 3),
+                Rule(ArtistNameRuleKind.Merge, "Old", ["old"], 1),
+                Rule(ArtistNameRuleKind.KeptApart, "Kano", ["KANO"], 2),
             ]));
         var page = new ArtistNamesPageViewModel(_shell);
         await page.EnsureLoaded();
 
-        Assert.Equal("Same name, different spelling · 1", page.SpellingsHeader);
+        Assert.Equal("Manage artists", page.Heading);
+        Assert.Equal("Coral found artists you can merge.", page.Intro);
         Assert.Equal("L-Side · L-side · L-Side ", page.Spellings[0].Names);
-        Assert.Equal("3 names · 5 releases", page.Spellings[0].Detail);
-        Assert.Equal("Often credited together · 2", page.TogetherHeader);
-        Assert.Equal("Credited together on 84 tracks · Also tagged Pola and Bryson", page.Together[0].Detail);
-        Assert.Equal("Credited together on 32 tracks", page.Together[1].Detail);
-        Assert.Equal(["DJ Marky", "Chase & Status"], page.Done.Select(d => d.Name));
-        Assert.Equal("Merged · Also: Dj Marky · 5 Dec", page.Done[0].Detail);
-        Assert.Equal("Unmerge", page.Done[0].Action);
-        Assert.Equal("One artist, never split · 4 Dec", page.Done[1].Detail);
-        Assert.Equal("Split again", page.Done[1].Action);
+        Assert.Equal("5 releases", page.Spellings[0].Detail);
+        Assert.Equal("Credited together on 84 tracks", page.Together[0].Detail);
+        Assert.Equal(["DJ Marky", "Chase & Status", "SCAR"], page.Merged.Select(d => d.Name));
+        Assert.Equal("From Dj Marky · 5 Dec", page.Merged[0].Detail);
+        Assert.Equal("From Chase and Status · 4 Dec", page.Merged[1].Detail);
+        Assert.Equal("Show all 4", page.MergedToggle);
+        page.ToggleMergedCommand.Execute(null);
+        Assert.Equal(4, page.Merged.Count);
+        Assert.Equal("Show fewer", page.MergedToggle);
+
+        Assert.Equal("1 pair kept apart ·", page.KeptApartLine);
+        Assert.Empty(page.KeptApart);
+        page.ToggleKeptApartCommand.Execute(null);
+        Assert.Equal("Hide", page.KeptApartToggle);
+        Assert.Equal("Kano · KANO", page.KeptApart.Single().Name);
+        Assert.Equal("2 Dec", page.KeptApart.Single().Detail);
+    }
+
+    [Fact]
+    public async Task WithNoSuggestionsOnlyTheMergeOthersRowShows()
+    {
+        _api.ArtistNames(Arg.Any<CancellationToken>()).Returns(new ArtistNames([], [], []));
+        var page = new ArtistNamesPageViewModel(_shell);
+        await page.EnsureLoaded();
+        Assert.Equal("Coral checks your library for artists you can merge.", page.Intro);
+        Assert.False(page.HasSuggestions);
+        Assert.False(page.HasMergedSection);
+        page.MergeOthersCommand.Execute(null);
+        var w = Assert.IsType<MergeWizardDialog>(_shell.Modal);
+        Assert.Empty(w.Ticked);
+        page.MakeOneByNameCommand.Execute(null);
+        Assert.Equal("", Assert.IsType<MakeOneArtistDialog>(_shell.Modal).Name);
+    }
+
+    [Fact]
+    public async Task KeepApartToastsWithUndoAndKeptApartRowsUndoToo()
+    {
+        var rule = Guid.NewGuid();
+        _api.ArtistNames(Arg.Any<CancellationToken>()).Returns(new ArtistNames([], [], []));
+        _api.KeepApart(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(rule);
+        var page = new ArtistNamesPageViewModel(_shell);
+        var s = Spelling([A("DJ Marky", 5), A("Dj Marky", 1)]);
+        await new SpellingRow(s, page).KeepApartCommand.ExecuteAsync(null);
+        await _api.Received(1).KeepApart(s.Id, Arg.Any<CancellationToken>());
+        Assert.Equal("Kept apart: DJ Marky · Dj Marky", _shell.Toast?.Text);
+        await _shell.Toast!.UndoAction!();
+        await _api.Received(1).RemoveArtistNameRule(ArtistNameRuleKind.KeptApart, rule, Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -102,10 +147,10 @@ public class ArtistNamesTests
     }
 
     [Fact]
-    public void AddANameOpensTheDialogEmptyAndNeedsAName()
+    public void MakeOneArtistByNameOpensEmptyAndNeedsAName()
     {
         var page = new ArtistNamesPageViewModel(_shell);
-        page.AddNameCommand.Execute(null);
+        page.MakeOne(null);
         var d = Assert.IsType<MakeOneArtistDialog>(_shell.Modal);
         Assert.Equal("", d.Name);
         Assert.False(d.HasOtherSpelling);
@@ -121,7 +166,7 @@ public class ArtistNamesTests
         var page = new ArtistNamesPageViewModel(_shell);
         _api.MakeOneArtist(Arg.Any<string>(), Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<CancellationToken>())
             .Returns<Task<Guid>>(_ => throw new CoralApiException(new ApiError { Error = "none" }, System.Net.HttpStatusCode.NotFound));
-        page.AddNameCommand.Execute(null);
+        page.MakeOne(null);
         var d = (MakeOneArtistDialog)_shell.Modal!;
         d.Name = "Zed & Q";
         await d.ConfirmCommand.ExecuteAsync(null);
@@ -132,51 +177,81 @@ public class ArtistNamesTests
         Assert.Null(d.Error);
     }
 
+    private static MergePreviewDto Preview(string kept) => new(kept, 1, 2,
+    [
+        new MergePreviewReleaseDto(Guid.NewGuid(), "Iced Tea", AlbumType.Single, 2022, 1, "KAYTRANADA", true),
+        new MergePreviewReleaseDto(Guid.NewGuid(), "All Along", AlbumType.EP, 2022, 3, kept, false),
+    ]);
+
     [Fact]
-    public async Task ThePickerShowsTheServersMatchesWithoutTheArtistItselfAndNextOpensTheMergeDialog()
+    public async Task TheWizardTicksSearchesKeepsTheNameAndReviewsBeforeMerging()
     {
         NamedArtist source = A("Kaytranada", 1), other = A("KAYTRANADA", 8), duo = A("Kaytranada & Craig David", 1);
-        var queries = new List<string>();
-        _shell.Modal = new MergePickerDialog(source, q =>
-        {
-            queries.Add(q);
-            return Task.FromResult<IReadOnlyList<NamedArtist>>([source, other, duo]);
-        }, (s, o) => _shell.OpenMergeDialog([s, o]));
-        var picker = (MergePickerDialog)_shell.Modal;
-        Assert.Equal("Merge Kaytranada with…", picker.Title);
-        Assert.False(picker.NextCommand.CanExecute(null));
-        picker.Query = "kay";
-        await picker.Searched();
-        Assert.Equal(["KAYTRANADA", "Kaytranada & Craig David"], picker.Matches.Select(m => m.Name));
-        Assert.Contains("kay", queries);
-        // Nothing preselected: Next waits for a pick (Web design, 2026-12-06), and the pick survives more typing.
-        Assert.DoesNotContain(picker.Matches, m => m.Selected);
-        Assert.False(picker.NextCommand.CanExecute(null));
-        picker.ChooseCommand.Execute(picker.Matches[0]);
-        Assert.True(picker.NextCommand.CanExecute(null));
-        picker.Query = "kayt";
-        await picker.Searched();
-        Assert.True(picker.Matches.Single(m => m.Selected).Artist == other);
-        picker.NextCommand.Execute(null);
-        var merge = Assert.IsType<MergeArtistsDialog>(_shell.Modal);
-        Assert.Equal("Merge 2 artists", merge.Title);
-        Assert.Same(other, merge.Kept.Artist);
+        IReadOnlyList<NamedArtist> results = [source, other, duo];
+        var merged = new List<(NamedArtist Keep, IReadOnlyList<NamedArtist> Others)>();
+        var w = new MergeWizardDialog(source, q => Task.FromResult(results), (k, o) => Task.FromResult(Preview(k.Name)),
+            (k, o) => { merged.Add((k, o)); return Task.CompletedTask; });
+        await w.Searched();
+
+        // Step 1: the launching artist is ticked; Next needs two.
+        Assert.Equal("Step 1 of 3", w.StepLabel);
+        Assert.Equal("Choose artists to merge", w.Title);
+        Assert.Equal(["Kaytranada"], w.Matches.Where(m => m.Selected).Select(m => m.Name));
+        Assert.Equal("1 artist chosen", w.Chosen);
+        Assert.False(w.NextCommand.CanExecute(null));
+        w.TickCommand.Execute(w.Matches.Single(m => m.Artist == other));
+        Assert.Equal("2 artists chosen", w.Chosen);
+        Assert.True(w.NextCommand.CanExecute(null));
+        // Ticks survive a new search.
+        results = [duo];
+        w.Query = "craig";
+        await w.Searched();
+        Assert.False(w.Matches.Single().Selected);
+        Assert.Equal("2 artists chosen", w.Chosen);
+
+        // Step 2: the most releases first, and chosen.
+        await w.NextCommand.ExecuteAsync(null);
+        Assert.Equal("Choose the name to keep", w.Title);
+        Assert.Same(other, w.Kept);
+        w.ChooseCommand.Execute(w.Options.Single(o => o.Artist == source));
+        Assert.Same(source, w.Kept);
+
+        // Step 3: the server's preview.
+        await w.NextCommand.ExecuteAsync(null);
+        Assert.Equal("Merge into Kaytranada", w.Title);
+        Assert.Equal("1 of 2 releases will change artist.", w.Lead);
+        Assert.Equal(new PreviewRow("Iced Tea", "2022 · Single · 1 track", "KAYTRANADA → Kaytranada"), w.Releases[0]);
+        Assert.Equal(new PreviewRow("All Along", "2022 · EP · 3 tracks", "No change"), w.Releases[1]);
+        w.BackCommand.Execute(null);
+        Assert.Equal(2, w.Step);
+        await w.NextCommand.ExecuteAsync(null);
+        await w.MergeCommand.ExecuteAsync(null);
+        Assert.Same(source, merged.Single().Keep);
+        Assert.Equal([other], merged.Single().Others);
     }
 
     [Fact]
-    public async Task TypingQuicklyShowsOnlyTheNewestQuerysResultsOnce()
+    public async Task MergeWithOpensTheWizardWithThatArtistTickedAndMergingToastsWithUndo()
     {
-        var source = A("Kaytranada", 1);
-        var slow = new TaskCompletionSource<IReadOnlyList<NamedArtist>>();
-        var newest = A("KAYTRANADA", 8);
-        var picker = new MergePickerDialog(source, q => q == "k" ? slow.Task : Task.FromResult<IReadOnlyList<NamedArtist>>([newest, newest]), (_, _) => { });
-        picker.Query = "k";
-        await Task.Delay(200); // the first search is waiting on the server
-        picker.Query = "kay";
-        await picker.Searched();
-        slow.SetResult([A("Kano", 3)]); // the older answer arrives last
-        await Task.Delay(50);
-        Assert.Equal(["KAYTRANADA"], picker.Matches.Select(m => m.Name));
+        NamedArtist source = A("Kaytranada", 1), other = A("KAYTRANADA", 8);
+        var rule = Guid.NewGuid();
+        ArtistListItemDto Dto(NamedArtist a) => new() { Id = a.Id, Name = a.Name, ReleaseCount = a.ReleaseCount, Favorited = false };
+        _api.SearchArtists(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns([Dto(source), Dto(other)]);
+        _api.MergePreview(Arg.Any<Guid>(), Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<CancellationToken>()).Returns(Preview("KAYTRANADA"));
+        _api.MergeArtists(Arg.Any<Guid>(), Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<CancellationToken>()).Returns(rule);
+        await _shell.MergeWith(new ArtistTarget(source.Id, source.Name));
+        var w = Assert.IsType<MergeWizardDialog>(_shell.Modal);
+        await w.Searched();
+        Assert.Equal([source.Id], w.Ticked.Select(t => t.Id));
+        w.TickCommand.Execute(w.Matches.Single(m => m.Artist.Id == other.Id));
+        await w.NextCommand.ExecuteAsync(null);
+        await w.NextCommand.ExecuteAsync(null);
+        await w.MergeCommand.ExecuteAsync(null);
+        await _api.Received(1).MergeArtists(other.Id, Arg.Is<IReadOnlyList<Guid>>(o => o.Single() == source.Id), Arg.Any<CancellationToken>());
+        Assert.Null(_shell.Modal);
+        Assert.Equal("Merged into KAYTRANADA", _shell.Toast?.Text);
+        await _shell.Toast!.UndoAction!();
+        await _api.Received(1).RemoveArtistNameRule(ArtistNameRuleKind.Merge, rule, Arg.Any<CancellationToken>());
     }
 
     [Fact]

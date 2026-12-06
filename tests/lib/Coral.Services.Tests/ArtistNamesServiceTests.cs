@@ -145,6 +145,7 @@ public class ArtistNamesServiceTests(DatabaseFixture fixture) : TransactionTestB
         Assert.Equal(spellingRule, await Service().KeepApart(spelling.Id));   // again: the same rule
         Assert.NotNull(await Service().KeepApart(together.Id));
         Assert.Null(await Service().KeepApart("nonsense"));
+        Assert.Null(await Service().KeepApart("spelling:nosuchartist"));   // no two spellings to keep apart
         Assert.Equal(0, (await Service().GetSuggestions()).Count);
 
         // In the Done list, with their names

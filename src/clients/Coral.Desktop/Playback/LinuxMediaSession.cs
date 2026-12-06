@@ -37,7 +37,8 @@ public sealed class LinuxMediaSession : IMediaSession, IMethodHandler
     public LinuxMediaSession(string artFolder)
     {
         _artFolder = artFolder;
-        _ = Connect();
+        // Off the UI thread: without DBUS_SESSION_BUS_ADDRESS, finding the bus asks the X server (XOpenDisplay).
+        _ = Task.Run(Connect);
     }
 
     private async Task Connect()

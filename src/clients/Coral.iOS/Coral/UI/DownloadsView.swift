@@ -467,10 +467,11 @@ struct DownloadPill: View {
             let p = d.progress(cur)
             Button { app.settingsOpensDownloads = true; app.accountOpen = true } label: {
                 HStack(spacing: 5) {
-                    DownloadRing(fraction: p.fraction, track: StorageColor.ringTrack, glyph: Theme.fg)
+                    // Dark as R22LiveInApp (track white .22, text #C9D0D8); light: ink .126 and the cover-tinted secondary.
+                    DownloadRing(fraction: p.fraction, track: scheme == .light ? StorageColor.ringTrack : DownloadInk.track, glyph: Theme.fg)
                     if d.speed > 0 { Text(downloadSpeed(d.speed)).monospacedDigit() }
                 }
-                .font(.footnote.weight(.semibold)).foregroundStyle(accent.secondary)
+                .font(.footnote.weight(.semibold)).foregroundStyle(scheme == .light ? accent.secondary : DownloadInk.dim)
                 .padding(.leading, 4).padding(.trailing, 10).frame(minHeight: 28)
                 .background(Capsule().fill(.ultraThinMaterial))
                 .overlay(Capsule().strokeBorder(PagePill.glassEdge(scheme == .light), lineWidth: 1))

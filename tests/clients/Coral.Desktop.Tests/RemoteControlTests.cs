@@ -658,6 +658,35 @@ public class RemoteControlTests
         Run(remote.Disconnect());
     }
 
+    /// <summary>A crash left this device playing with a queue on the server: it comes back paused at that point, the queue kept, and Play resumes there.</summary>
+    [AvaloniaFact]
+    public void TheLastRunsQueueIsKeptPausedAndPlayResumesIt()
+    {
+        var engine = new FakeEngine();
+        var player = new Player(engine, Make.Api) { Autoplay = false };
+        var remote = new RemoteControl(player);
+        var items = new[] { "One", "Two" }.Select(t => new QueueItem(Make.Track(t), null)).ToList();
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(Me), State(7, Me, items[1].Id, playing: true, positionMs: 42_000), Queue(items)) };
+        Run(remote.Connect(hub, Me));
+        Until(() => hub.States.Count > 0);
+        Assert.Equal(items.Select(i => i.Id), player.Queue.Select(q => q.Id));
+        Assert.Equal(items[1].Id, player.Current!.Id);
+        Assert.True(player.Paused);
+        Assert.InRange(player.Position, 42, 42.5);
+        Assert.False(remote.IsElsewhere);
+        // Says paused, keeps the item, and doesn't replace the server's queue.
+        Assert.False(hub.States[^1].IsPlaying);
+        Assert.Equal(items[1].Id, hub.States[^1].CurrentItemId);
+        Assert.Empty(hub.Queues);
+
+        player.Toggle();
+        Assert.Equal(items[1].Id, player.Current!.Id);
+        Until(() => engine.Calls.Any(c => c.StartsWith("replace")));
+        player.Handle(new EngineEvent.FileLoaded());
+        Assert.Contains("seek 42", engine.Calls.Select(c => c.Split('.')[0]));
+        Run(remote.Disconnect());
+    }
+
     private static void PlayFromHere(Player player, FakeHub hub)
     {
         player.Play([new QueueItem(Make.Track("One"), null)]);

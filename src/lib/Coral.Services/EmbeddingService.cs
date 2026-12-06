@@ -24,6 +24,12 @@ public class EmbeddingService : IEmbeddingService
     private readonly string _connectionString;
     private readonly ILogger<EmbeddingService> _logger;
 
+    /// <summary>
+    /// Why the embeddings database can't be used (read by the health check), or null when it works. Set by
+    /// <see cref="InitializeAsync"/>; while set, no track is analysed, so no inference runs only to be lost.
+    /// </summary>
+    public static string? Unavailable { get; private set; }
+
     public EmbeddingService(ILogger<EmbeddingService> logger)
     {
         _connectionString = $"Data Source={ApplicationConfiguration.DuckDbEmbeddingsPath}";
@@ -32,15 +38,26 @@ public class EmbeddingService : IEmbeddingService
 
     public async Task InitializeAsync()
     {
+        try
+        {
+            await CreateTables();
+            Unavailable = null;
+        }
+        catch (Exception ex)
+        {
+            Unavailable = $"Recommendations are unavailable: the embeddings database can't be opened ({ex.Message}).";
+            _logger.LogError(ex, "The embeddings database can't be opened; no tracks will be analysed");
+        }
+    }
+
+    // No extension is loaded: array_cosine_distance is built in. The vss extension only adds HNSW indexes, which
+    // aren't made; loading it meant a download into ~/.duckdb, which a read-only container can't write.
+    private async Task CreateTables()
+    {
         using var connection = new DuckDBConnection(_connectionString);
         await connection.OpenAsync();
 
         using var command = connection.CreateCommand();
-
-        // Install and load VSS extension
-        _logger.LogInformation("Loading DuckDB VSS extension...");
-        command.CommandText = "INSTALL vss; LOAD vss;";
-        await command.ExecuteNonQueryAsync();
 
         // Create embeddings table
         command.CommandText = @"

@@ -92,7 +92,11 @@ public static class CoralServer
             .AddCheck("artwork", () => Coral.Services.ArtworkImage.Unavailable is { } problem
                 ? Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Degraded(problem)
                 : Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy())
-            .AddCheck<DataMigrationHealthCheck>("data-migrations");
+            .AddCheck<DataMigrationHealthCheck>("data-migrations")
+            // Degraded: everything but recommendations works
+            .AddCheck("embeddings", () => Coral.Services.EmbeddingService.Unavailable is { } problem
+                ? Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Degraded(problem)
+                : Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy());
         // Web sessions are signed with these keys; the default (the user profile, /root in Docker) is lost on every
         // container recreate and missing for service accounts. Native clients use the JWT secret in config.json.
         var keysDirectory = Directory.CreateDirectory(ApplicationConfiguration.DataProtectionKeys);
@@ -289,16 +293,15 @@ public static class CoralServer
             await db.Database.MigrateAsync();
 
             WarnAboutMissingTools(app.Logger);
-
-            // Initialize DuckDB embeddings database
-            var embeddingService = scope.ServiceProvider.GetRequiredService<Coral.Services.IEmbeddingService>();
-            await embeddingService.InitializeAsync();
         }
         catch (Exception ex)
         {
             Console.WriteLine("Failed to run migrations or initialize databases.");
             Console.WriteLine(ex.Message);
         }
+
+        // Logs and records its own failure (EmbeddingService.Unavailable, shown by /api/health)
+        await app.Services.GetRequiredService<Coral.Services.IEmbeddingService>().InitializeAsync();
     }
 
     /// <summary>One warning at startup naming the external programs that aren't on PATH, and what goes without them.</summary>

@@ -66,8 +66,13 @@ public class EmbeddingWorker : BackgroundService
 
         try
         {
+            if (EmbeddingService.Unavailable != null)
+                _logger.LogWarning("Tracks won't be analysed: {Problem}", EmbeddingService.Unavailable);
             await foreach (var job in _channel.GetReader().ReadAllAsync(stoppingToken))
             {
+                // Its result couldn't be stored, so the analysis would only be repeated after a fix
+                if (EmbeddingService.Unavailable != null)
+                    continue;
                 _ = Task.Run(async () => await GetEmbeddings(stoppingToken, job), stoppingToken);
             }
         }

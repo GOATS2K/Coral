@@ -249,7 +249,8 @@ public class RemoteControlTests
             Assert.Equal(5, banners.Count); // on each attempt
             var banner = banners[0];
             Assert.Equal("This computer can’t play audio", banner.Title);
-            Assert.Equal("Coral can’t find libmpv. Reinstall Coral to fix it.", banner.Detail);
+            Assert.Equal(OperatingSystem.IsLinux() ? "Coral can’t find libmpv. Install it with your package manager." : "Coral can’t find libmpv. Reinstall Coral to fix it.",
+                banner.Detail);
             Assert.Equal("Play on…", banner.Pill);
             Assert.False(banner.Sticky);
             banner.PillAction!();

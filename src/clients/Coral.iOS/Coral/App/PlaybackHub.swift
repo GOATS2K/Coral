@@ -63,6 +63,9 @@ struct HubStateReport: Codable {
     let autoplay: Bool
     let volume: Double?
     let context: HubContext?
+    /// The TakeOver's transferId, sent until this device is the active player: the server answers Stop if that
+    /// transfer already failed (timed out while this iPhone was asleep). Nil means playback started here.
+    var transferId: String?
 }
 
 struct HubState: Codable {
@@ -109,11 +112,13 @@ struct HubTakeOver: Codable {
     let state: HubState
     let queue: HubQueue
     let play: Bool
+    let transferId: String?
 }
 
 struct HubTransferFailed: Codable {
     let deviceId: String
     let reason: HubTransferFailure
+    let transferId: String?
 }
 
 struct HubProblem: Codable {

@@ -249,11 +249,16 @@ public class ArtistNamesService : IArtistNamesService
                 name = group.Artists[0].Name;
                 otherNames = group.Artists.Skip(1).Select(a => a.Name).ToList();
             }
-            else if (SpellingNames(key, await CreditedArtists()) is [var first, .. var rest])
+            else if (SpellingNames(key, await CreditedArtists()) is [var first, .. var rest] && rest.Count > 0)
             {
                 // Not among the suggestions right now: the names come from the artists themselves
                 name = first;
                 otherNames = rest;
+            }
+            else
+            {
+                // Fewer than two credited spellings (merged, or gone): nothing to keep apart
+                return null;
             }
         }
         else if ((await GetCoCredits()).FirstOrDefault(c => c.Id == key) is { } together)

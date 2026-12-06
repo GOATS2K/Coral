@@ -430,7 +430,7 @@ export function ManageArtists() {
         )}
         {(keptApart.length > 0 || merged.length > 3) && (
           <div className="names-foot">
-            {keptApart.length > 0 && <span>{plural(keptApart.length, 'pair')} kept apart · <button className="link" aria-expanded={showKept}
+            {keptApart.length > 0 && <span>{plural(keptApart.length, 'group')} kept apart · <button className="link" aria-expanded={showKept}
               onClick={() => setShowKept((v) => !v)}>{showKept ? 'Hide' : 'Show'}</button></span>}
             {merged.length > 3 && <button className="link end" aria-expanded={allMerged}
               onClick={() => setAllMerged((v) => !v)}>{allMerged ? 'Show fewer' : `Show all ${merged.length}`}</button>}

@@ -81,7 +81,9 @@ public class ArtworkRepair : IArtworkRepair
 
     /// <summary>
     /// Albums without artwork whose folder is their release's (one album name in it) and holds an image get that
-    /// image: the pieces a release was split into by album artist, which the first regrouping left bare.
+    /// image: the pieces a release was split into by album artist, which the first regrouping left bare. Others get
+    /// the picture embedded in their first track, if it has one: art a scan couldn't read then (the image library
+    /// missing, as on Linux without fontconfig) is filled in once it can, without the file having to change.
     /// </summary>
     private async Task<int> GiveFolderImages(CancellationToken cancellationToken)
     {
@@ -94,17 +96,21 @@ public class ArtworkRepair : IArtworkRepair
         var images = new Dictionary<Guid, string>();
         foreach (var album in bare)
         {
-            if (IndexerService.AlbumFolderImage(album.FirstTrack!) is not { } image
-                || !await FolderIsOneRelease(Path.GetDirectoryName(album.FirstTrack!)!, cancellationToken))
+            if (IndexerService.AlbumFolderImage(album.FirstTrack!) is { } image
+                && await FolderIsOneRelease(Path.GetDirectoryName(album.FirstTrack!)!, cancellationToken))
+            {
+                try
+                {
+                    images[album.Id] = await _artworkService.CopyFolderArtwork(image);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogError(ex, "Couldn't copy the folder image {Image} for album {AlbumId}", image, album.Id);
+                }
                 continue;
-            try
-            {
-                images[album.Id] = await _artworkService.CopyFolderArtwork(image);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogError(ex, "Couldn't copy the folder image {Image} for album {AlbumId}", image, album.Id);
-            }
+            if (await EmbeddedPicture(album.FirstTrack!) is { } extracted)
+                images[album.Id] = extracted;
         }
         if (images.Count == 0)
             return 0;
@@ -114,6 +120,23 @@ public class ArtworkRepair : IArtworkRepair
         await _context.SaveChangesAsync(cancellationToken);
         _logger.LogInformation("Gave {Count} albums without artwork the image in their release's folder", artworks.Count);
         return artworks.Count;
+    }
+
+    /// <summary>The track's embedded picture as a JPEG in the data directory, or null (no file, no picture, unreadable).</summary>
+    private async Task<string?> EmbeddedPicture(string trackPath)
+    {
+        if (!File.Exists(trackPath))
+            return null;
+        try
+        {
+            var track = new ATL.Track(trackPath);
+            return AlbumArtworkSource.Picture(track) == null ? null : await _artworkService.ExtractEmbeddedArtwork(track);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning("Couldn't read the tags of {Track}: {Reason}", trackPath, ex.Message);
+            return null;
+        }
     }
 
     private async Task Repair(Artwork artwork, CancellationToken cancellationToken)

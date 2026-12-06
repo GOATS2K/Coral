@@ -1638,6 +1638,35 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task ArtworkRepair_AlbumWithoutArtwork_GetsItsEmbeddedPicture_WithoutTheFileChanging()
+    {
+        // Overseer Linux QA: art a scan couldn't read (no fontconfig) wasn't filled in after the library came back,
+        // because the unchanged track isn't read again
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var folder = Path.Combine(testFolder, "Embedded Only");
+        var one = CopyTestFile(folder, 0, "1.flac");
+        await Tag(one, "Embedded Only", "C", "C", "One", SolidPng(SkiaSharp.SKColors.Lime));
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+        await ScanLibrary(services, library);
+
+        // What a scan without the image library left: the album, no artwork
+        var context = TestDatabase.Context;
+        context.ChangeTracker.Clear();
+        var album = await AlbumIdOf(one);
+        await context.Artworks.Where(w => w.AlbumId == album).ExecuteDeleteAsync();
+        context.ChangeTracker.Clear();
+
+        var repair = new ArtworkRepair(context, new ArtworkService(context, Substitute.For<ILogger<ArtworkService>>()),
+            Substitute.For<ILogger<ArtworkRepair>>());
+        Assert.True(await repair.Run(CancellationToken.None) >= 1);
+        context.ChangeTracker.Clear();
+
+        var colour = await ArtworkColourOf(album);
+        Assert.True(colour is { G: > 200, R: < 50, B: < 50 }, $"repaired: {colour}");
+    }
+
+    [Fact]
     public async Task ScanLibrary_ReleaseFolder_WithAnUntaggedBonusFile_KeepsTheFolderImage_AMixesFolderDoesNot()
     {
         // Saturn: "Adam F - Colors" (tagged tracks plus an untagged bonus file) lost its cover.jpg in the regrouping

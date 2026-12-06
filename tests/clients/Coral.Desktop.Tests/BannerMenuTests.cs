@@ -1,0 +1,68 @@
+using System.Reflection;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Coral.Desktop.Playback;
+using Coral.Desktop.Services;
+using Coral.Desktop.ViewModels;
+using Coral.Desktop.Views;
+using static Coral.Desktop.Tests.FakeHubData;
+
+namespace Coral.Desktop.Tests;
+
+/// <summary>The "can't play audio" banner and its Play on… menu, in a real window.</summary>
+[Collection(nameof(Snapshots))]
+public class BannerMenuTests
+{
+    /// <summary>
+    /// Linux QA (21557f7a): opened and closed by the mouse, the menu gave focus back to the pill, and that held the banner
+    /// for good. Focus without a ring isn't the keyboard: the banner times out as usual.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task TheBannerTimesOutAfterItsMenuIsOpenedAndClosedByMouse()
+    {
+        var player = new Player(new NoAudioEngine(), Make.Api) { Autoplay = false };
+        var shell = new ShellViewModel(player, new SessionStore(Path.Combine(Path.GetTempPath(), "coral-banner-" + Guid.NewGuid())), null) { Api = Make.Api() };
+        var hub = new FakeHub { Snapshot = Snapshot([Device(Guid.NewGuid(), "Phone", Coral.Desktop.Api.PlaybackDeviceKind.Phone)], null) };
+        var me = Guid.NewGuid();
+        await shell.PlayOn.Connect(hub, me);
+        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+        window.Show();
+        window.Activate();
+        try
+        {
+            player.Play([new QueueItem(Make.Track("A"), null)]);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(shell.Toast is { OpensMenu: true });
+
+            window.FindControl<Button>("BannerPill")!.Focus(NavigationMethod.Pointer);
+            shell.ToastPillCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            var menu = (Flyout)typeof(MainWindow).GetField("_bannerMenu", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!;
+            Assert.True(menu.IsOpen);
+            menu.Hide(); // a click outside
+            Dispatcher.UIThread.RunJobs();
+            // The closing flyout gives focus back to where it was (the pill), without a ring.
+            var pill = window.FindControl<Button>("BannerPill")!;
+            pill.Focus(NavigationMethod.Pointer);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(pill.IsFocused, $"pill focus: visible={pill.IsEffectivelyVisible} focusable={pill.Focusable} enabled={pill.IsEffectivelyEnabled} focused={window.FocusManager?.GetFocusedElement()}");
+            Assert.True(window.FindControl<Border>("ToastPill")!.IsKeyboardFocusWithin);
+            Assert.NotNull(shell.Toast);
+
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (shell.Toast is not null && clock.Elapsed < TimeSpan.FromSeconds(7))
+            {
+                Dispatcher.UIThread.RunJobs();
+                await Task.Delay(50);
+            }
+            Assert.Null(shell.Toast);
+        }
+        finally
+        {
+            window.Close();
+            await shell.PlayOn.Disconnect();
+        }
+    }
+}

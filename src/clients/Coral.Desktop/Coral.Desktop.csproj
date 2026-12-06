@@ -37,6 +37,8 @@
 		<PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.23" />
 		<PackageReference Include="Avalonia.Diagnostics" Version="11.3.23" Condition="'$(Configuration)' == 'Debug'" />
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+		<!-- MPRIS (Linux media controls); the version Avalonia.FreeDesktop already brings. -->
+		<PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
 		<PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="9.0.23" />
 	</ItemGroup>
 

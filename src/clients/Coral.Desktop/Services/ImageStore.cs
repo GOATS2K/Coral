@@ -14,7 +14,12 @@ public sealed class ImageStore
 {
     public static ImageStore Shared { get; } = new();
 
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(30) };
+    private readonly HttpClient _http;
+
+    public ImageStore() : this(new HttpClientHandler()) { }
+
+    /// <summary>Tests: answers from <paramref name="handler"/>.</summary>
+    internal ImageStore(HttpMessageHandler handler) => _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
     private readonly Dictionary<string, Task<Bitmap?>> _bitmaps = [];
     private readonly Dictionary<Uri, Task<CoverColors>> _colors = [];
     private readonly LinkedList<string> _order = [];
@@ -59,12 +64,30 @@ public sealed class ImageStore
     /// <summary>The encoded image at <paramref name="url"/> (cached briefly), e.g. for the OS media controls.</summary>
     public Task<byte[]> Bytes(Uri url)
     {
+        // An album without artwork answers 404: asked once a session, not on every track change (Linux QA).
+        if (_missing.Contains(url))
+            return Task.FromException<byte[]>(new HttpRequestException("Not found (remembered)", null, System.Net.HttpStatusCode.NotFound));
         if (_bytes.TryGetValue(url, out var t) && !t.IsFaulted) return t;
-        t = _http.GetByteArrayAsync(url);
+        t = Fetch(url);
         _bytes[url] = t;
         // Keep only a few raw files around; decoded bitmaps are what's reused.
         if (_bytes.Count > 64) _bytes.Remove(_bytes.Keys.First());
         return t;
+    }
+
+    private readonly HashSet<Uri> _missing = [];
+
+    private async Task<byte[]> Fetch(Uri url)
+    {
+        try
+        {
+            return await _http.GetByteArrayAsync(url);
+        }
+        catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            _missing.Add(url);
+            throw;
+        }
     }
 
     /// <summary>The cover's colours (hue picked from 80×80 pixels), or coral when it can't be read.</summary>

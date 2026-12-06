@@ -126,21 +126,19 @@ public class FormattingTests
     [Fact]
     public async Task VolumeStartsFullThenRemembersTheLastOne()
     {
-        var root = Path.Combine(Path.GetTempPath(), "coral-vol-" + Guid.NewGuid());
-        try
-        {
-            ShellViewModel Start() => new(new Coral.Desktop.Playback.Player(new FakeEngine(), () => null),
-                new SessionStore(Path.Combine(root, "s")), null, new PreferencesStore(Path.Combine(root, "p")));
-            var first = Start();
-            Assert.Equal(100, first.Player.Volume);
-            first.Player.Volume = 35;
-            await Task.Delay(700);
-            Assert.Equal(35, Start().Player.Volume);
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
+        // Under the per-run test folder, which the run cleans up.
+        var root = Path.Combine(TestTemp.Root, "coral-vol-" + Guid.NewGuid());
+        ShellViewModel Start() => new(new Coral.Desktop.Playback.Player(new FakeEngine(), () => null),
+            new SessionStore(Path.Combine(root, "s")), null, new PreferencesStore(Path.Combine(root, "p")));
+        var first = Start();
+        Assert.Equal(100, first.Player.Volume);
+        first.Player.Volume = 35;
+        // Saved once the slider rests (400 ms): wait for the file itself rather than a fixed time (CI runners are slower,
+        // and Prefs changes before the file is written).
+        var saved = new PreferencesStore(Path.Combine(root, "p"));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (saved.Load().Volume != 35 && clock.Elapsed < TimeSpan.FromSeconds(5)) await Task.Delay(50);
+        Assert.Equal(35, Start().Player.Volume);
     }
 
     [Theory]

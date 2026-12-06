@@ -1944,3 +1944,35 @@ extension CoralUITests {
         app.buttons["Reset"].firstMatch.tap()
     }
 }
+
+extension CoralUITests {
+    /// Design review (R22Live*, R89): the download Live Activity in a fixed state (-uitest-live-demo, or
+    /// CORAL_TEST_LIVE_WAITING for R89LiveWaiting), on the Home Screen's Dynamic Island and the Lock Screen.
+    func testLiveActivityShots() throws {
+        let waiting = env["CORAL_TEST_LIVE_WAITING"] == "1"
+        let tag = waiting ? "live-waiting" : "live"
+        app.terminate()
+        app.launchArguments = [waiting ? "-uitest-live-waiting" : "-uitest-live-demo"]
+        app.launch()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10))
+        let compact = springboard.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Coral downloading'")).firstMatch
+        XCTAssertTrue(compact.waitForExistence(timeout: 15), "no compact Island")
+        wait(for: [expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: compact)], timeout: 10)
+        shot("\(tag)-island")
+        // Long-press the Island (top centre) to expand it.
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.2)
+        _ = springboard.buttons["Stop downloads"].waitForExistence(timeout: 5)
+        shot("\(tag)-island-expanded")
+        XCUIDevice.shared.press(.home)
+        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+        let card = springboard.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Coral is downloading'")).firstMatch
+        _ = card.waitForExistence(timeout: 10)
+        for b in ["Allow", "Always Allow"] where springboard.buttons[b].exists { springboard.buttons[b].tap() }
+        _ = card.waitForExistence(timeout: 5)
+        shot("\(tag)-lock")
+    }
+}

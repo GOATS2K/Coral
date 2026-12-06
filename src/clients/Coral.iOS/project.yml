@@ -24,7 +24,9 @@ targets:
     platform: iOS
     sources:
       - path: Coral
+      - path: Shared
     dependencies:
+      - target: CoralWidgets
       - package: MPVKit
         product: MPVKit
       - package: OpenAPIRuntime
@@ -42,6 +44,22 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         OTHER_LDFLAGS: ["-ObjC"]
+  # The download Live Activity (R22Live*, R89).
+  CoralWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: CoralWidgets
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.coral.ios.widgets
+        DEVELOPMENT_TEAM: R4VYPXZC7T
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "2"
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_FILE: CoralWidgets/Info.plist
+        SKIP_INSTALL: YES
   CoralUITests:
     type: bundle.ui-testing
     platform: iOS

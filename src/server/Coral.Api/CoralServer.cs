@@ -205,6 +205,13 @@ public static class CoralServer
         app.UseExceptionHandler(handler => handler.Run(async context =>
         {
             var exception = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
+            // Recommendations while the embeddings database can't be used (health says why; the cause is logged once)
+            if (exception is Coral.Services.EmbeddingsUnavailableException unavailable)
+            {
+                context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                await context.Response.WriteAsJsonAsync(new Coral.Dto.ApiError(unavailable.Message));
+                return;
+            }
             context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Coral.Api.UnhandledException")
                 .LogError(exception, "Unhandled exception on {Method} {Path}", context.Request.Method, context.Request.Path);
             context.Response.StatusCode = StatusCodes.Status500InternalServerError;

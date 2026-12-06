@@ -112,6 +112,14 @@ public class ArtistNamesService : IArtistNamesService
         return key.ToString();
     }
 
+    /// <summary>The credited names a spelling key ("spelling:djmarky") stands for, in name order.</summary>
+    private static List<string> SpellingNames(string key, IEnumerable<(Guid Id, string Name)> credited)
+    {
+        var spelling = key[SpellingPrefix.Length..];
+        return credited.Where(a => SpellingKey(a.Name) == spelling).Select(a => a.Name)
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+    }
+
     private async Task<HashSet<string>> Dismissed() =>
         (await _context.ArtistSuggestionDismissals.Select(d => d.Key).ToListAsync()).ToHashSet(StringComparer.Ordinal);
 
@@ -241,6 +249,12 @@ public class ArtistNamesService : IArtistNamesService
                 name = group.Artists[0].Name;
                 otherNames = group.Artists.Skip(1).Select(a => a.Name).ToList();
             }
+            else if (SpellingNames(key, await CreditedArtists()) is [var first, .. var rest])
+            {
+                // Not among the suggestions right now: the names come from the artists themselves
+                name = first;
+                otherNames = rest;
+            }
         }
         else if ((await GetCoCredits()).FirstOrDefault(c => c.Id == key) is { } together)
         {
@@ -250,7 +264,7 @@ public class ArtistNamesService : IArtistNamesService
 
         var dismissal = new ArtistSuggestionDismissal
         {
-            Id = Guid.NewGuid(), Key = key, Name = name ?? key[(key.IndexOf(':') + 1)..], OtherNames = otherNames,
+            Id = Guid.NewGuid(), Key = key, Name = name, OtherNames = otherNames,
             CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
         };
         _context.ArtistSuggestionDismissals.Add(dismissal);
@@ -450,13 +464,25 @@ public class ArtistNamesService : IArtistNamesService
         }
 
         var keptApart = await _context.ArtistSuggestionDismissals.AsNoTracking().ToListAsync();
-        result.AddRange(keptApart.Select(d => new ArtistNameRuleDto(
-            d.Id,
-            ArtistNameRuleKind.KeptApart,
-            null,
-            d.Name ?? d.Key[(d.Key.IndexOf(':') + 1)..],
-            d.OtherNames,
-            DateTime.SpecifyKind(d.CreatedAt, DateTimeKind.Utc))));
+        // A kept-apart group has at least two names; a row without the others (kept apart before names were stored,
+        // or while the group wasn't suggested) takes them from today's artists, so it never shows a bare key
+        var credited = keptApart.Any(d => d.OtherNames.Count == 0 && d.Key.StartsWith(SpellingPrefix))
+            ? await CreditedArtists()
+            : [];
+        result.AddRange(keptApart.Select(d =>
+        {
+            var (name, others) = (d.Name, d.OtherNames);
+            if (others.Count == 0 && d.Key.StartsWith(SpellingPrefix)
+                && SpellingNames(d.Key, credited) is [var first, .. var rest])
+                (name, others) = (first, rest);
+            return new ArtistNameRuleDto(
+                d.Id,
+                ArtistNameRuleKind.KeptApart,
+                null,
+                name ?? d.Key[(d.Key.IndexOf(':') + 1)..],
+                others,
+                DateTime.SpecifyKind(d.CreatedAt, DateTimeKind.Utc));
+        }));
         return result.OrderByDescending(r => r.CreatedAt).ToList();
     }
 

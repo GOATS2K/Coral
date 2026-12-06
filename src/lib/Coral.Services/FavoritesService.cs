@@ -74,18 +74,6 @@ public class FavoritesService : IFavoritesService
         return FavoriteResult.Added;
     }
 
-    /// <summary>
-    /// Removes favourites of "Various Artists" (the user: "VA is not a valid artist"; the artist lists leave it out).
-    /// Run at startup; returns how many went.
-    /// </summary>
-    public static Task<int> RemoveVariousArtistsFavorites(CoralDbContext context)
-    {
-        var variousArtists = Indexer.AlbumIdentity.VariousArtists.ToLower();
-        return context.FavoriteArtists
-            .Where(f => f.Artist.Name.ToLower() == variousArtists)
-            .ExecuteDeleteAsync();
-    }
-
     public async Task RemoveAlbum(Guid albumId)
     {
         await _context.FavoriteAlbums.Where(t => t.AlbumId == albumId).ExecuteDeleteAsync();

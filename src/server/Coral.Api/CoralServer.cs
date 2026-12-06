@@ -62,11 +62,10 @@ public static class CoralServer
         builder.Services.AddHostedService<PluginInitializer>();
         builder.Services.AddSingleton<EmbeddingWorker>();
         builder.Services.AddHostedService<EmbeddingWorker>(sp => sp.GetRequiredService<EmbeddingWorker>());
+        builder.Services.AddHostedService<DataMigrationWorker>();
         builder.Services.AddHostedService<ScanWorker>();
         builder.Services.AddHostedService<FileSystemWatcherWorker>();
         builder.Services.AddHostedService<ScheduledTasksWorker>();
-        builder.Services.AddHostedService<AudioFormatBackfillWorker>();
-        builder.Services.AddHostedService<ArtistOrderBackfillWorker>();
         builder.Services.AddHttpContextAccessor();
 
         builder.Services.AddControllers().ConfigureApiBehaviorOptions(api =>
@@ -92,7 +91,8 @@ public static class CoralServer
             // Degraded, not Unhealthy: music still indexes and plays without artwork
             .AddCheck("artwork", () => Coral.Services.ArtworkImage.Unavailable is { } problem
                 ? Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Degraded(problem)
-                : Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy());
+                : Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy())
+            .AddCheck<DataMigrationHealthCheck>("data-migrations");
         // Web sessions are signed with these keys; the default (the user profile, /root in Docker) is lost on every
         // container recreate and missing for service accounts. Native clients use the JWT secret in config.json.
         var keysDirectory = Directory.CreateDirectory(ApplicationConfiguration.DataProtectionKeys);
@@ -287,15 +287,6 @@ public static class CoralServer
             using var scope = app.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
             await db.Database.MigrateAsync();
-
-            // Before any scan: albums from before album artists grouped them are read again by the next one
-            var regrouped = await Coral.Services.Indexer.AlbumGroupingUpgrade.Run(db);
-            if (regrouped > 0)
-                app.Logger.LogInformation("{Count} albums will be regrouped by album artist on the next scan", regrouped);
-
-            var unfavorited = await Coral.Services.FavoritesService.RemoveVariousArtistsFavorites(db);
-            if (unfavorited > 0)
-                app.Logger.LogInformation("Removed {Count} favourites of Various Artists", unfavorited);
 
             WarnAboutMissingTools(app.Logger);
 

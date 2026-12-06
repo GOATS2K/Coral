@@ -396,7 +396,7 @@ struct DownloadsPage: View {
                 HStack {
                     Text("\(p.done) / \(p.total) downloaded\(d.speed > 0 ? " • \(byteSize(Int64(d.speed)))/s" : "")")
                     Spacer()
-                    if d.speed > 0, p.bytesTotal > p.bytesDone { Text(timeLeft(Double(p.bytesTotal - p.bytesDone) / d.speed)) }
+                    if d.speed > 0, p.bytesTotal > p.bytesDone { Text(downloadTimeLeft(Double(p.bytesTotal - p.bytesDone) / d.speed)) }
                 }
                 .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
                 .padding(.trailing, 16).padding(.top, 10)
@@ -438,11 +438,6 @@ struct DownloadsPage: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func timeLeft(_ s: Double) -> String {
-        if s < 60 { return "\(Int(s.rounded())) s left" }
-        if s < 3600 { return "\(Int((s / 60).rounded())) min left" }
-        return String(format: "%.0f h left", s / 3600)
-    }
 }
 
 /// R21Downloads' storage bar: Other is white .42 on dark, ink .42 on light.
@@ -457,4 +452,34 @@ enum StorageColor {
 /// The quality sheet's card: #1A1F26 on dark (R21DownloadQuality); the light ground on light.
 enum SheetColor {
     static let card = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0xECF1F6) : UIColor(hex: 0x1A1F26) })
+}
+
+/// R22LiveInApp: while something downloads, a glass pill at the top of the library pages with the progress ring
+/// and the speed; it opens Settings › Downloads.
+struct DownloadPill: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let d = app.downloads
+        if let cur = d.queue.first, cur.entries.contains(where: { d.written[$0.track.id] != nil }) {
+            let p = d.progress(cur)
+            Button { app.settingsOpensDownloads = true; app.accountOpen = true } label: {
+                HStack(spacing: 5) {
+                    DownloadRing(fraction: p.fraction, track: StorageColor.ringTrack, glyph: Theme.fg)
+                    if d.speed > 0 { Text(downloadSpeed(d.speed)).monospacedDigit() }
+                }
+                .font(.footnote.weight(.semibold)).foregroundStyle(accent.secondary)
+                .padding(.leading, 4).padding(.trailing, 10).frame(minHeight: 28)
+                .background(Capsule().fill(.ultraThinMaterial))
+                .overlay(Capsule().strokeBorder(PagePill.glassEdge(scheme == .light), lineWidth: 1))
+                .frame(height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel("Downloading \(p.done) of \(p.total) tracks" + (d.speed > 0 ? ", \(downloadSpeed(d.speed))" : ""))
+            .accessibilityHint("Open downloads")
+            .transition(.opacity)
+        }
+    }
 }

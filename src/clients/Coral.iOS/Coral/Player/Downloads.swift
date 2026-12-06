@@ -55,6 +55,7 @@ final class Downloads {
 
     @ObservationIgnored weak var app: AppModel?
     @ObservationIgnored private var runner: Task<Void, Never>?
+    @ObservationIgnored private lazy var live = LiveDownloads(self)
 
     static let dir: URL = {
         let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -134,6 +135,17 @@ final class Downloads {
     }
 
     var downloading: [Item] { items.filter { !progress($0).complete } }
+
+    /// The Live Activity's queue, oldest first: items with a file still to fetch (or no job yet). One whose tracks
+    /// the server couldn't prepare stays in Downloading with Retry, but isn't waited on.
+    var queue: [Item] {
+        items.reversed().filter { i in
+            i.jobId == nil || i.entries.contains { !isOnDisk($0) && $0.status != "Failed" && $0.status != "Unavailable" && $0.error == nil }
+        }
+    }
+
+    /// Stop in the Live Activity: cancels the item downloading now and everything queued after it.
+    func stopQueue() { for i in queue { remove(i) } }
     var done: [Item] { items.filter { progress($0).complete } }
 
     /// Bytes this app's downloads take on disk.
@@ -250,6 +262,7 @@ final class Downloads {
 
     /// Downloads every missing file, one at a time, oldest download first.
     func run() {
+        live.wake()
         guard runner == nil else { return }
         runner = Task { [weak self] in
             while let self, let next = self.nextEntry() {
@@ -315,6 +328,10 @@ final class Downloads {
     }
 
     /// Picks up where the app left off (called once signed in).
+    #if DEBUG
+    func liveDemo(waiting: Bool) { live.demo(waiting: waiting) }
+    #endif
+
     func resume() {
         failed.removeAll()
         for i in items where i.jobId == nil || !progress(i).complete {
@@ -351,12 +368,3 @@ extension Downloads {
 }
 
 private final class ObservationBox: @unchecked Sendable { var observation: NSKeyValueObservation? }
-
-/// "412 MB", "4.2 MB", "1.9 GB": one decimal for GB, and for MB under 10.
-func byteSize(_ b: Int64) -> String {
-    let gb = Double(b) / 1e9, mb = Double(b) / 1e6
-    if gb >= 1 { return String(format: "%.1f GB", gb) }
-    if mb >= 10 { return String(format: "%.0f MB", mb) }
-    if mb >= 1 { return String(format: "%.1f MB", mb) }
-    return String(format: "%.0f KB", Double(b) / 1e3)
-}

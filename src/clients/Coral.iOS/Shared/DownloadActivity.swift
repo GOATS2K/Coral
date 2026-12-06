@@ -1,0 +1,106 @@
+import ActivityKit
+import AppIntents
+import SwiftUI
+
+// The download Live Activity (R22LiveLockScreen, R22LiveIsland, R22LiveIslandExpanded; R89 for the queue, waiting and
+// minimal states) and the in-app pill (R22LiveInApp). Built into the app and the CoralWidgets extension.
+
+struct DownloadActivityAttributes: ActivityAttributes {
+    struct ContentState: Codable, Hashable {
+        /// The item downloading now (the oldest in the queue).
+        var title: String
+        /// Its artist line, or its kind ("Artist", "Playlist") when it has none.
+        var artist: String
+        /// Items queued after this one (R89LiveQueue).
+        var more: Int
+        var done: Int
+        var total: Int
+        var fraction: Double
+        /// Bytes per second; 0 when not known yet.
+        var speed: Double
+        var secondsLeft: Double?
+        /// Why it isn't downloading, e.g. "Waiting for Wi-Fi" (R89LiveWaiting).
+        var waiting: String?
+        /// A small JPEG of the cover (a Live Activity can't load from the network).
+        var art: Data?
+
+        var subtitle: String { more > 0 ? "\(artist) · \(more) more after this" : artist }
+        var percent: Int { Int((fraction * 100).rounded(.down)) }
+        /// "5 / 8 downloaded • 4.2 MB/s", or the waiting reason.
+        var stats: String {
+            if let waiting { return waiting }
+            return "\(done) / \(total) downloaded" + (speed > 0 ? " • \(downloadSpeed(speed))" : "")
+        }
+        /// "40 s left", or "5 / 8" while waiting.
+        var trailing: String? { waiting != nil ? "\(done) / \(total)" : secondsLeft.map(downloadTimeLeft) }
+        /// VoiceOver for the lock card and the expanded Island: tracks, never songs (R89).
+        var spoken: String {
+            if let waiting { return "Coral is downloading \(title). \(waiting). \(done) of \(total) tracks downloaded" }
+            var s = "Coral is downloading \(title), \(done) of \(total) tracks downloaded"
+            if speed > 0 { s += ", \(downloadSpeed(speed))" }
+            if let secondsLeft { s += ", \(downloadTimeLeft(secondsLeft))" }
+            return s
+        }
+    }
+}
+
+/// Stop in the expanded Island: cancels the item downloading now and everything queued after it. Runs in the app.
+struct StopDownloadsIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Stop downloads"
+    /// Set by the app; the extension never runs perform().
+    @MainActor static var stop: (() -> Void)?
+    func perform() async throws -> some IntentResult {
+        await MainActor.run { Self.stop?() }
+        return .result()
+    }
+}
+
+/// The colours the boards draw the Live Activity in (always dark).
+enum DownloadInk {
+    static let coral = Color(red: 1, green: 0x6B / 255, blue: 0x5E / 255)          // #FF6B5E
+    static let percent = Color(red: 1, green: 0x8A / 255, blue: 0x80 / 255)        // #FF8A80
+    static let dim = Color(red: 0xC9 / 255, green: 0xD0 / 255, blue: 0xD8 / 255)   // #C9D0D8
+    static let fg = Color(red: 0xEE / 255, green: 0xF2 / 255, blue: 0xF6 / 255)    // #EEF2F6
+    static let track = Color.white.opacity(0.22)
+    static let waiting = Color.white.opacity(0.55)
+}
+
+/// R22LiveIsland's 20pt ring: a 2.2pt track and coral arc with a down arrow; R89LiveIslandWaiting: the arc grey with
+/// a pause glyph.
+struct DownloadRing: View {
+    var fraction: Double
+    var waiting = false
+    var track: Color = DownloadInk.track
+    var glyph: Color = DownloadInk.fg
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(track, lineWidth: 2.2)
+            Circle().trim(from: 0, to: max(0.001, fraction))
+                .stroke(waiting ? DownloadInk.waiting : DownloadInk.coral, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Image(systemName: waiting ? "pause.fill" : "arrow.down")
+                .font(.system(size: waiting ? 7 : 8, weight: .bold)).foregroundStyle(glyph)
+        }
+        .padding(1.1)
+        .frame(width: 20, height: 20)
+        .accessibilityHidden(true)
+    }
+}
+
+/// "412 MB", "4.2 MB", "1.9 GB": one decimal for GB, and for MB under 10.
+func byteSize(_ b: Int64) -> String {
+    let gb = Double(b) / 1e9, mb = Double(b) / 1e6
+    if gb >= 1 { return String(format: "%.1f GB", gb) }
+    if mb >= 10 { return String(format: "%.0f MB", mb) }
+    if mb >= 1 { return String(format: "%.1f MB", mb) }
+    return String(format: "%.0f KB", Double(b) / 1e3)
+}
+
+func downloadSpeed(_ bytesPerSecond: Double) -> String { "\(byteSize(Int64(bytesPerSecond)))/s" }
+
+func downloadTimeLeft(_ s: Double) -> String {
+    if s < 60 { return "\(Int(s.rounded())) s left" }
+    if s < 3600 { return "\(Int((s / 60).rounded())) min left" }
+    return String(format: "%.0f h left", s / 3600)
+}

@@ -46,6 +46,7 @@ struct HubView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
                 OfflinePill().padding(.leading, -4)
+                if !app.offline { DownloadPill().padding(.leading, -4) }
                 Spacer()
                 switch s {
                 case .artists: ArtistsSortButton()

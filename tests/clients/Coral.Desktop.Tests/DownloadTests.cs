@@ -245,8 +245,9 @@ public class DownloadTests : IDisposable
         Plans(DownloadScope.Album, id, a, b);
         _store.Download(Album(id, a, b));
         await Until(() => page.IsPaused);
-        Assert.Equal("Can’t save to this folder. Connect the drive or choose another folder.", page.LocationError);
+        Assert.Null(page.LocationError); // the notice says it once (spec 5b206ef)
         Assert.StartsWith("Downloads paused. Coral can’t save to ", page.PausedNotice);
+        Assert.EndsWith(". Connect the drive or choose another folder.", page.PausedNotice);
         Assert.Equal("Paused · 0 of 2 downloaded", page.Current!.Status);
         Assert.Equal("", page.Current.TimeLeft);
 
@@ -307,6 +308,12 @@ public class DownloadTests : IDisposable
         await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
         Assert.Equal(4, _store.Size(_store.Find(DownloadScope.Album, id)!));
     }
+
+    [Theory]
+    [InlineData("/Volumes/Archive/Coral", "/Volumes/Archive/Coral")]
+    [InlineData("/private/tmp/claude-501/s/958599320595/scratchpad/downloads", "/private/…/downloads")]
+    [InlineData(@"D:\Music\Somewhere\Very\Deep\Inside\The\Drive\Coral", @"D:\…\Coral")]
+    public void ThePausedNoticeShortensLongPaths(string path, string shown) => Assert.Equal(shown, DownloadsPageViewModel.ShortPath(path));
 
     // MARK: Quality dialog
 

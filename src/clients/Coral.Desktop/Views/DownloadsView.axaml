@@ -95,13 +95,8 @@
         <DockPanel>
           <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.AlertCircle}" Size="16" StrokeWidth="2" Foreground="{DynamicResource Error}"
                   Margin="0,0,10,0" VerticalAlignment="Center" />
-          <!-- One line: the path is middle-truncated like the Location row (Web design review of e110b5e). -->
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" AutomationProperties.Name="{Binding PausedNotice}"
-                      ToolTip.Tip="{Binding PausedNotice}" TextElement.FontSize="13">
-            <TextBlock Text="Downloads paused. Coral can’t save to " />
-            <TextBlock Text="{Binding Location}" TextTrimming="PathSegmentEllipsis" MaxWidth="300" />
-            <TextBlock Text="." />
-          </StackPanel>
+          <!-- Spec 5b206ef: one message with the action; the path shortened (Web design review of e110b5e). -->
+          <TextBlock Text="{Binding PausedNotice}" FontSize="13" LineHeight="18" TextWrapping="Wrap" VerticalAlignment="Center" />
         </DockPanel>
       </Border>
       <Border Classes="setCard">

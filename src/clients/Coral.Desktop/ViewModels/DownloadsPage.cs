@@ -113,13 +113,22 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
     /// <summary>Downloading waits: the folder is unavailable (an unplugged drive, no permission).</summary>
     public bool IsPaused => Store.LocationProblem is not null;
 
-    public string PausedNotice => $"Downloads paused. Coral can’t save to {Location}.";
+    /// <summary>Spec 5b206ef: the notice says it once, with the action; the path shortened to its first and last folders.</summary>
+    public string PausedNotice => $"Downloads paused. Coral can’t save to {ShortPath(Location)}. Connect the drive or choose another folder.";
 
-    /// <summary>The error line under Location, or null.</summary>
-    public string? LocationError =>
-        _unwritable is { } folder ? $"Coral can’t write to “{FolderName(folder)}”. Choose another folder."
-        : IsPaused ? "Can’t save to this folder. Connect the drive or choose another folder."
-        : null;
+    /// <summary>"/Volumes/Archive/Coral" as is; longer ones as "/private/…/downloads".</summary>
+    internal static string ShortPath(string path)
+    {
+        if (path.Length <= 40) return path;
+        var sep = path.Contains('\\') ? '\\' : '/';
+        var parts = path.Split(sep, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 3) return path;
+        var lead = path.StartsWith(sep) ? sep.ToString() : "";
+        return $"{lead}{parts[0]}{sep}…{sep}{parts[^1]}";
+    }
+
+    /// <summary>The line under Location: only for a Change Coral couldn't write (a missing folder has the notice).</summary>
+    public string? LocationError => _unwritable is { } folder ? $"Coral can’t write to “{FolderName(folder)}”. Choose another folder." : null;
 
     public bool HasLocationError => LocationError is not null;
 

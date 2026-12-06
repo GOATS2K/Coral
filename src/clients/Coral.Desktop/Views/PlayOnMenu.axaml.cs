@@ -25,12 +25,21 @@ public partial class PlayOnMenu : UserControl
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key is not (Key.Up or Key.Down)) return;
         var rows = Rows();
         if (rows.Count == 0) return;
         var at = rows.FindIndex(r => r.IsFocused);
-        var next = at < 0 ? 0 : (at + (e.Key == Key.Down ? 1 : -1) + rows.Count) % rows.Count;
-        rows[next].Focus(NavigationMethod.Directional);
+        var next = e.Key switch
+        {
+            Key.Up or Key.Down => at < 0 ? 0 : (at + (e.Key == Key.Down ? 1 : -1) + rows.Count) % rows.Count,
+            Key.Tab when rows.Count == 1 => 0, // one row: Tab cycles back to it
+            _ => -1,
+        };
+        if (next < 0) return;
+        var row = rows[next];
+        // Focus on the focused row is ignored, so its ring wouldn't show (Linux QA: the one-row banner menu had none):
+        // let go of it first.
+        if (row.IsFocused) TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
+        row.Focus(e.Key == Key.Tab ? NavigationMethod.Tab : NavigationMethod.Directional);
         e.Handled = true;
     }
 }

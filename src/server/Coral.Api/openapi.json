@@ -319,6 +319,56 @@
         }
       }
     },
+    "/api/artists/merge/preview": {
+      "post": {
+        "tags": [
+          "ArtistNames"
+        ],
+        "operationId": "PreviewMergeArtists",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeArtistsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergePreviewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/artists/merge": {
       "post": {
         "tags": [
@@ -4998,6 +5048,71 @@
           },
           "artist": {
             "$ref": "#/components/schemas/ArtistListItemDto"
+          }
+        }
+      },
+      "MergePreviewDto": {
+        "required": [
+          "changingCount",
+          "keptName",
+          "releases",
+          "totalCount"
+        ],
+        "type": "object",
+        "properties": {
+          "keptName": {
+            "type": "string"
+          },
+          "changingCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "releases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MergePreviewReleaseDto"
+            }
+          }
+        }
+      },
+      "MergePreviewReleaseDto": {
+        "required": [
+          "changes",
+          "currentArtistName",
+          "id",
+          "name",
+          "trackCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AlbumType"
+          },
+          "releaseYear": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "trackCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "currentArtistName": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "boolean"
           }
         }
       },

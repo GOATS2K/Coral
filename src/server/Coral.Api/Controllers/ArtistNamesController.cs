@@ -51,6 +51,20 @@ public class ArtistNamesController : ControllerBase
             ? NoContent()
             : BadRequest(new ApiError("Unknown suggestion id."));
 
+    /// <summary>
+    /// Preview a merge (wizard step 3): every release of the chosen artists, newest first, with the artist name it shows
+    /// today and whether that changes. Saves nothing; fails as the merge would.
+    /// </summary>
+    [HttpPost("merge/preview")]
+    [ProducesResponseType<MergePreviewDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<MergePreviewDto>> PreviewMergeArtists([FromBody] MergeArtistsRequest request)
+    {
+        var result = await _artistNames.PreviewMerge(request.KeepId, request.MergeIds);
+        return result.Outcome == ArtistNamesOutcome.Done ? Ok(result.Preview) : Failure(result);
+    }
+
     /// <summary>Merge artists: the merged ones are credited as the kept one, on this and every later scan.</summary>
     [HttpPost("merge")]
     [ProducesResponseType<MergeArtistsResultDto>(StatusCodes.Status200OK)]

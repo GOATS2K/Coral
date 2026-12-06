@@ -22,7 +22,8 @@ public enum ArtistNamesOutcome
 }
 
 /// <summary>The result of a change: the rule made, the artist it credits, or why nothing changed.</summary>
-public record ArtistNamesResult(ArtistNamesOutcome Outcome, Guid RuleId = default, ArtistListItemDto? Artist = null, string? Error = null)
+public record ArtistNamesResult(ArtistNamesOutcome Outcome, Guid RuleId = default, ArtistListItemDto? Artist = null, string? Error = null,
+    MergePreviewDto? Preview = null)
 {
     public static ArtistNamesResult Fail(ArtistNamesOutcome outcome, string error) => new(outcome, Error: error);
 }
@@ -42,6 +43,9 @@ public interface IArtistNamesService
     Task<bool> KeepApart(string suggestionId);
 
     Task<ArtistNamesResult> Merge(Guid keepId, IReadOnlyCollection<Guid> mergeIds);
+
+    /// <summary>What <see cref="Merge"/> would change, without saving anything (the same checks and failures).</summary>
+    Task<ArtistNamesResult> PreviewMerge(Guid keepId, IReadOnlyCollection<Guid> mergeIds);
     Task<ArtistNamesResult> NeverSplit(string name, IReadOnlyCollection<Guid> mergeIds);
 
     /// <summary>Merges and never-split names, newest first.</summary>
@@ -226,6 +230,50 @@ public class ArtistNamesService : IArtistNamesService
         }
 
         return true;
+    }
+
+    public async Task<ArtistNamesResult> PreviewMerge(Guid keepId, IReadOnlyCollection<Guid> mergeIds)
+    {
+        var ids = mergeIds.Where(id => id != keepId).Distinct().ToList();
+        if (ids.Count == 0)
+            return ArtistNamesResult.Fail(ArtistNamesOutcome.Invalid, "Choose at least one other artist to merge.");
+        var names = await _context.Artists.AsNoTracking()
+            .Where(a => a.Id == keepId || ids.Contains(a.Id))
+            .ToDictionaryAsync(a => a.Id, a => a.Name);
+        if (!names.ContainsKey(keepId) || names.Count != ids.Count + 1)
+            return ArtistNamesResult.Fail(ArtistNamesOutcome.NotFound, "Artist not found.");
+        if (names.Values.Any(n => string.Equals(n, AlbumIdentity.VariousArtists, StringComparison.OrdinalIgnoreCase)))
+            return ArtistNamesResult.Fail(ArtistNamesOutcome.Invalid, "Various Artists can't be merged.");
+
+        // Releases as the artist list counts them: albums crediting the artist in any role
+        var chosen = names.Keys.ToList();
+        var releases = await _context.Albums.AsNoTracking()
+            .Where(al => al.ArtistLinks.Any(l => chosen.Contains(l.ArtistWithRole.ArtistId)))
+            .Select(al => new
+            {
+                al.Id,
+                al.Name,
+                al.Type,
+                al.ReleaseYear,
+                TrackCount = al.Tracks.Count,
+                Credited = al.ArtistLinks.Where(l => chosen.Contains(l.ArtistWithRole.ArtistId))
+                    .Select(l => l.ArtistWithRole.ArtistId).ToList(),
+            })
+            .ToListAsync();
+
+        var items = releases
+            .Select(r =>
+            {
+                var merged = r.Credited.FirstOrDefault(ids.Contains);
+                var current = merged != Guid.Empty ? names[merged] : names[keepId];
+                return new MergePreviewReleaseDto(r.Id, r.Name, r.Type, r.ReleaseYear, r.TrackCount, current,
+                    merged != Guid.Empty);
+            })
+            .OrderByDescending(r => r.ReleaseYear ?? int.MinValue)
+            .ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return new ArtistNamesResult(ArtistNamesOutcome.Done,
+            Preview: new MergePreviewDto(names[keepId], items.Count(r => r.Changes), items.Count, items));
     }
 
     public async Task<ArtistNamesResult> Merge(Guid keepId, IReadOnlyCollection<Guid> mergeIds)

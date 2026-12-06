@@ -147,6 +147,36 @@ public class ArtistNamesServiceTests(DatabaseFixture fixture) : TransactionTestB
     }
 
     [Fact]
+    public async Task PreviewMerge_ListsEveryRelease_WithTheNameThatChanges_AndSavesNothing()
+    {
+        await MakeLibrary();
+        var kept = await IdOf("DJ Marky");
+        var merged = await IdOf("Dj Marky");
+        var tracks = await TracksOf("Dj Marky");
+
+        var result = await Service().PreviewMerge(kept, [merged]);
+
+        Assert.Equal(ArtistNamesOutcome.Done, result.Outcome);
+        var preview = result.Preview!;
+        Assert.Equal("DJ Marky", preview.KeptName);
+        Assert.Equal(preview.Releases.Count, preview.TotalCount);
+        Assert.Equal(preview.Releases.Count(r => r.Changes), preview.ChangingCount);
+        Assert.True(preview.ChangingCount >= 1);
+        Assert.All(preview.Releases.Where(r => r.Changes), r => Assert.Equal("Dj Marky", r.CurrentArtistName));
+        Assert.All(preview.Releases.Where(r => !r.Changes), r => Assert.Equal("DJ Marky", r.CurrentArtistName));
+        Assert.All(preview.Releases, r => Assert.True(r.TrackCount > 0));
+        Assert.Equal(preview.Releases.OrderByDescending(r => r.ReleaseYear ?? int.MinValue).Select(r => r.Id),
+            preview.Releases.Select(r => r.Id));
+        // Nothing saved
+        Assert.True(await Exists("Dj Marky"));
+        Assert.Equal(tracks, await TracksOf("Dj Marky"));
+        Assert.Empty(await Service().GetRules());
+
+        Assert.Equal(ArtistNamesOutcome.Invalid, (await Service().PreviewMerge(kept, [kept])).Outcome);
+        Assert.Equal(ArtistNamesOutcome.NotFound, (await Service().PreviewMerge(kept, [Guid.NewGuid()])).Outcome);
+    }
+
+    [Fact]
     public async Task Merge_CreditsTheKeptArtist_SurvivesRescans_UndoRestoresExactly()
     {
         var library = await MakeLibrary();

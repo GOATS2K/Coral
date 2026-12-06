@@ -41,6 +41,8 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
     {
         Store = shell.Downloads;
         Store.PropertyChanged += OnStoreChanged;
+        // A folder deleted or unplugged while nothing downloads says so as soon as the page opens (Linux QA).
+        Store.CheckLocation();
         Rebuild();
     }
 
@@ -107,9 +109,6 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
         string.Equals(Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar),
             OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The folder Change… last picked that Coral couldn't write; shown until the next Change….</summary>
-    private string? _unwritable;
-
     /// <summary>Downloading waits: the folder is unavailable (an unplugged drive, no permission).</summary>
     public bool IsPaused => Store.LocationProblem is not null;
 
@@ -128,7 +127,7 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
     }
 
     /// <summary>The line under Location: only for a Change Coral couldn't write (a missing folder has the notice).</summary>
-    public string? LocationError => _unwritable is { } folder ? $"Coral can’t write to “{FolderName(folder)}”. Choose another folder." : null;
+    public string? LocationError => Store.Refused is { } folder ? $"Coral can’t write to “{FolderName(folder)}”. Choose another folder." : null;
 
     public bool HasLocationError => LocationError is not null;
 
@@ -138,8 +137,7 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
     /// <summary>Change… (or Use default): the files move to the folder; one Coral can't write changes nothing.</summary>
     public void ChangeLocation(string folder)
     {
-        _unwritable = Store.MoveTo(folder) is null ? null : folder;
-        if (_unwritable is null) Shell.SavePrefs(Shell.Prefs with { DownloadLocation = Store.Location });
+        if (Store.MoveTo(folder) is null) Shell.SavePrefs(Shell.Prefs with { DownloadLocation = Store.Location });
         _shape = null;
         Rebuild();
     }

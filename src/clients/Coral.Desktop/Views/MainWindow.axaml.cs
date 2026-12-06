@@ -85,6 +85,13 @@ public partial class MainWindow : Window
             };
             shell.PlayOn.MenuRequested += ShowBannerMenu;
             shell.PlayOn.MenuClosing += () => _bannerMenu?.Hide();
+            // A pick from the banner's menu closes both, once the pick has run.
+            shell.PlayOn.RowPicked += () =>
+            {
+                if (_bannerMenu is not { IsOpen: true }) return;
+                _bannerMenu.Hide();
+                shell.Toast = null;
+            };
         };
     }
 
@@ -104,11 +111,6 @@ public partial class MainWindow : Window
             var menu = new PlayOnMenu { DataContext = shell.PlayOn };
             _bannerMenu = new Flyout { Placement = PlacementMode.TopEdgeAlignedRight, Content = menu };
             _bannerMenu.FlyoutPresenterClasses.Add("coral");
-            menu.AddHandler(Button.ClickEvent, (_, _) =>
-            {
-                _bannerMenu.Hide();
-                shell.Toast = null;
-            });
             _bannerMenu.Closed += (_, _) => shell.HoverToast(ToastPill.IsPointerOver);
         }
         // The pill sits inside the banner: lift the menu by the gap between the banner's top and the pill's.

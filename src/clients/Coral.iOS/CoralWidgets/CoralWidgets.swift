@@ -24,6 +24,7 @@ struct DownloadLiveActivity: Widget {
                 // stats and bar. Anywhere else opens Downloads (the widget URL).
                 DynamicIslandExpandedRegion(.leading) {
                     DownloadCard.Cover(art: s.art).frame(width: 52, height: 52)
+                        .padding(.leading, 8)   // clears the Island's corner: 20pt from its edge, as drawn
                 }
                 DynamicIslandExpandedRegion(.center) {
                     DownloadCard.Titles(state: s).frame(maxWidth: .infinity, alignment: .leading)
@@ -36,9 +37,11 @@ struct DownloadLiveActivity: Widget {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Stop downloads")
                     .frame(maxHeight: .infinity)
+                    .padding(.trailing, 8)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     DownloadCard.Stats(state: s)
+                        .padding(.horizontal, 8).padding(.bottom, 6)   // 20pt sides and 18pt below, inside the corners
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(s.spoken + ". Opens Downloads.")
                 }

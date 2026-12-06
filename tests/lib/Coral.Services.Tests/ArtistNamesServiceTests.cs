@@ -152,7 +152,8 @@ public class ArtistNamesServiceTests(DatabaseFixture fixture) : TransactionTestB
         var library = await MakeLibrary();
         var kept = await IdOf("DJ Marky");
         var merged = await IdOf("Dj Marky");
-        TestDatabase.Context.FavoriteArtists.Add(new FavoriteArtist { Id = Guid.NewGuid(), ArtistId = merged });
+        var me = TestDatabase.SignIn();
+        TestDatabase.Context.FavoriteArtists.Add(new FavoriteArtist { Id = Guid.NewGuid(), ArtistId = merged, UserId = me });
         await TestDatabase.Context.SaveChangesAsync();
         TestDatabase.Context.ChangeTracker.Clear();
 

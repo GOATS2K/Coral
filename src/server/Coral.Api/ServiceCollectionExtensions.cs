@@ -26,6 +26,7 @@ namespace Coral.Api
             });
 
             services.AddScoped<IArtworkMappingHelper, ArtworkMappingHelper>();
+            services.AddScoped<Coral.Database.ICurrentUser, HttpCurrentUser>();
             services.AddScoped<IFavoritedMappingHelper, FavoritedMappingHelper>();
             services.AddScoped<ILibraryService, LibraryService>();
             services.AddScoped<IIndexerService, IndexerService>();

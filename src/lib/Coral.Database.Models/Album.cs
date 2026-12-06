@@ -47,7 +47,8 @@ public class Album : BaseTable
 
     public Artwork? Artwork { get; set; }
 
-    public FavoriteAlbum? Favorite { get; set; }
+    /// <summary>Every user's favourite of the album; queries see only the signed-in user's (a query filter).</summary>
+    public List<FavoriteAlbum> Favorites { get; set; } = new();
 
     public string SearchText { get; set; } = string.Empty;
 }

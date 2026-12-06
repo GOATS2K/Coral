@@ -262,7 +262,7 @@ namespace Coral.Services
             var artists = await _context.Artists
                 .AsNoTracking()
                 .Where(a => ids.Contains(a.Id))
-                .Select(a => new SimpleArtistDto { Id = a.Id, Name = a.Name, Favorited = a.Favorite != null })
+                .Select(a => new SimpleArtistDto { Id = a.Id, Name = a.Name, Favorited = a.Favorites.Any() })
                 .ToListAsync();
             return artists.OrderBy(a => ids.IndexOf(a.Id)).ToList();
         }
@@ -284,7 +284,7 @@ namespace Coral.Services
                     ReleaseYear = a.ReleaseYear ?? 0,
                     Type = a.Type,
                     CreatedAt = a.CreatedAt,
-                    Favorited = a.Favorite != null,
+                    Favorited = a.Favorites.Any(),
                     Artists = a.ArtistLinks
                         .Where(l => l.ArtistWithRole.Role == ArtistRole.Main)
                         .OrderBy(l => l.AppearanceOrder)
@@ -337,7 +337,7 @@ namespace Coral.Services
                         ReleaseYear = t.Album.ReleaseYear ?? 0,
                         Type = t.Album.Type,
                         CreatedAt = t.Album.CreatedAt,
-                        Favorited = t.Album.Favorite != null,
+                        Favorited = t.Album.Favorites.Any(),
                         Artists = t.Album.ArtistLinks
                             .Where(l => l.ArtistWithRole.Role == ArtistRole.Main)
                             .OrderBy(l => l.AppearanceOrder)

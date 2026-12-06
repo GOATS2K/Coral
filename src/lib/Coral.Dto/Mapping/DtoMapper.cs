@@ -45,7 +45,8 @@ public static partial class DtoMapper
         .OrderBy(l => l.AppearanceOrder)
         .Select(l => ToSimpleArtistDto(l.ArtistWithRole));
 
-    private static bool IsFavorite(Album album) => album.Favorite != null;
+    // The signed-in user's: CoralDbContext filters favourites to them
+    private static bool IsFavorite(Album album) => album.Favorites.Any();
 
     // ---- artists ----
 
@@ -62,7 +63,7 @@ public static partial class DtoMapper
     [MapPropertyFromSource(nameof(SimpleArtistDto.Favorited), Use = nameof(IsFavoriteArtist))]
     public static partial SimpleArtistDto ToSimpleArtistDto(Artist artist);
 
-    private static bool IsFavoriteArtist(Artist artist) => artist.Favorite != null;
+    private static bool IsFavoriteArtist(Artist artist) => artist.Favorites.Any();
 
     // ---- tracks ----
 

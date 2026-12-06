@@ -1,0 +1,35 @@
+diff --git a/src/clients/Coral.iOS/Coral/UI/NowPlayingView.swift b/src/clients/Coral.iOS/Coral/UI/NowPlayingView.swift
+index 26edb32..f97dc13 100644
+--- a/src/clients/Coral.iOS/Coral/UI/NowPlayingView.swift
++++ b/src/clients/Coral.iOS/Coral/UI/NowPlayingView.swift
+@@ -859,17 +859,10 @@ struct MiniPlayer: View {
+                         .grayscale(failed ? 1 : 0).opacity(failed ? 0.5 : 1)
+                     VStack(alignment: .leading, spacing: 0) {
+                         Text(item?.track.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
+-                        if let on = remote.playingOn, !failed {
+-                            // R84MiniPlayerElsewhere: the device playing, in the accent.
+-                            HStack(spacing: 4) {
+-                                Image(systemName: deviceSymbol(on.kind)).font(.system(size: 10))
+-                                Text(on.name).lineLimit(1)
+-                            }
+-                            .font(.caption).foregroundStyle(elsewhereInk)
+-                        } else {
+-                            Text(failed ? "Can’t play this track · skipping" : item?.track.artistLine ?? "").font(.caption)
+-                                .foregroundStyle(failed ? coral : Theme.accessoryDim).lineLimit(1)
+-                        }
++                        // final51 (replaces R84MiniPlayerElsewhere): the artist line as R31 even while another device
++                        // plays; the device shows only in Now Playing's Play on pill and menu (and VoiceOver).
++                        Text(failed ? "Can’t play this track · skipping" : item?.track.artistLine ?? "").font(.caption)
++                            .foregroundStyle(failed ? coral : Theme.accessoryDim).lineLimit(1)
+                     }
+                     Spacer(minLength: 0)
+                 }
+@@ -915,8 +908,6 @@ struct MiniPlayer: View {
+ 
+     /// R31: #FF8A7F on dark; on light the cover's accent (35% saturation, 1796343978-2806). The track is white .2 / ink .2.
+     private var coral: Color { Color(UIColor { $0.userInterfaceStyle == .light ? accent.colors.accent(light: true) : UIColor(hex: 0xFF8A7F) }) }
+-    /// R84MiniPlayerElsewhere: #FF6B5E on dark, the cover's accent on light.
+-    private var elsewhereInk: Color { Color(UIColor { $0.userInterfaceStyle == .light ? accent.colors.accent(light: true) : UIColor(hex: 0xFF6B5E) }) }
+     static let track = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.2) : UIColor(white: 1, alpha: 0.2) })
+ }
+ 

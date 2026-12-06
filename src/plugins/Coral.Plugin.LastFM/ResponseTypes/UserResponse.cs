@@ -1,4 +1,4 @@
-﻿using Newtonsoft.Json;
+﻿using System.Text.Json.Serialization;
 
 namespace Coral.Plugin.LastFM.ResponseTypes
 {
@@ -6,7 +6,7 @@ namespace Coral.Plugin.LastFM.ResponseTypes
     {
         public string Size { get; set; } = default!;
 
-        [JsonProperty("#text")]
+        [JsonPropertyName("#text")]
         public string Text { get; set; } = default!;
     }
 
@@ -14,7 +14,7 @@ namespace Coral.Plugin.LastFM.ResponseTypes
     {
         public string Unixtime { get; set; } = default!;
 
-        [JsonProperty("#text")]
+        [JsonPropertyName("#text")]
         public int? Text { get; set; } = default!;
     }
 

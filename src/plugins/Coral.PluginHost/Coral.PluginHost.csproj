@@ -6,11 +6,10 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
-	<ItemGroup>
-		<PackageReference Include="Microsoft.AspNetCore.Mvc.Core" Version="2.2.5" />
-		<PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.0" />
-		<PackageReference Include="Microsoft.Extensions.Logging.Console" Version="11.0.0" />
-	</ItemGroup>
+  <!-- ASP.NET Core (MVC, configuration, DI, logging) from the shared framework the server runs on -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
 
 	<ItemGroup>
 		<ProjectReference Include="..\..\lib\Coral.Configuration\Coral.Configuration.csproj" />

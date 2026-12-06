@@ -315,6 +315,63 @@ public class DownloadTests : IDisposable
     [InlineData(@"D:\Music\Somewhere\Very\Deep\Inside\The\Drive\Coral", @"D:\…\Coral")]
     public void ThePausedNoticeShortensLongPaths(string path, string shown) => Assert.Equal(shown, DownloadsPageViewModel.ShortPath(path));
 
+    /// <summary>Linux QA (212ee13): a saved file is recorded with its size and a Downloaded status, and a restart with the
+    /// folder away keeps it downloaded (no fetching again once it's back).</summary>
+    [AvaloniaFact]
+    public async Task ARestartWithTheFolderAwayKeepsFinishedDownloads()
+    {
+        _planSize = null; // a transcode: the size is known only once saved
+        var id = Guid.NewGuid();
+        var t = Make.Track("A", id);
+        Plans(DownloadScope.Album, id, t);
+        _store.Download(Album(id, t));
+        await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
+        var entry = _store.Find(DownloadScope.Album, id)!.Entries.Single();
+        Assert.Equal(DownloadStore.Downloaded, entry.Status);
+        Assert.Equal(4, entry.Size);
+
+        var music = _store.Location;
+        Directory.Move(music, music + ".away"); // unplugged
+        var files = new FakeFiles();
+        var restarted = new DownloadStore(() => _api, music, Path.Combine(_root, "index"), files);
+        Assert.Equal(DownloadState.Downloaded, restarted.State(DownloadScope.Album, id));
+        Assert.Equal(4, restarted.Size(restarted.Find(DownloadScope.Album, id)!));
+        Assert.Equal(4, restarted.BytesOnDisk);
+        Directory.Move(music + ".away", music);
+        restarted.Resume();
+        await Task.Delay(200);
+        Assert.Equal(0, files.Requests);
+    }
+
+    /// <summary>Linux QA: a chosen folder that held downloads and was deleted isn't made again empty; opening Downloads says so.</summary>
+    [AvaloniaFact]
+    public async Task ADeletedFolderIsntMadeAgainAndOpeningDownloadsSaysSo()
+    {
+        var id = Guid.NewGuid();
+        var t = Make.Track("A", id);
+        Plans(DownloadScope.Album, id, t);
+        _store.Download(Album(id, t));
+        await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
+        Directory.Delete(_store.Location, recursive: true);
+
+        var page = new DownloadsPageViewModel(_shell);
+        Assert.True(page.IsPaused);
+        Assert.False(Directory.Exists(_store.Location));
+    }
+
+    /// <summary>Linux QA: the line for a folder Coral can't write stays until the next Change, across pages.</summary>
+    [AvaloniaFact]
+    public void TheUnwritableLineOutlivesThePage()
+    {
+        Directory.CreateDirectory(_root);
+        var blocker = Path.Combine(_root, "Shared");
+        File.WriteAllText(blocker, "");
+        new DownloadsPageViewModel(_shell).ChangeLocation(Path.Combine(blocker, "x"));
+        Assert.Equal("Coral can’t write to “x”. Choose another folder.", new DownloadsPageViewModel(_shell).LocationError);
+        new DownloadsPageViewModel(_shell).ChangeLocation(Path.Combine(_root, "fine"));
+        Assert.Null(new DownloadsPageViewModel(_shell).LocationError);
+    }
+
     // MARK: Quality dialog
 
     private static SimpleTrackDto Flac(string title) =>

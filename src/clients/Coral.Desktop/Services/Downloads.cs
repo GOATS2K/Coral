@@ -149,7 +149,14 @@ public sealed partial class DownloadStore : ObservableObject
             {
                 Console.Error.WriteLine($"[Downloads] can't read {Location}: {e.Message}");
             }
-            if (files is null && _known is not null) _local = _known;
+            if (files is null)
+            {
+                // The folder is away: what downloads.json records as saved, and what was last seen there.
+                var index = new Dictionary<Guid, string>(_known ?? []);
+                foreach (var e in _items.SelectMany(i => i.Entries).Where(e => e.Status == Downloaded))
+                    index.TryAdd(e.Track.Id, FileOf(e));
+                _local = index;
+            }
             else
             {
                 var index = new Dictionary<Guid, string>();
@@ -318,12 +325,20 @@ public sealed partial class DownloadStore : ObservableObject
     /// <returns>Why the folder can't be used (nothing changes then), or null once moved.</returns>
     public string? MoveTo(string folder)
     {
-        if (Path.GetFullPath(folder) == Path.GetFullPath(Location)) return null;
+        if (Path.GetFullPath(folder) == Path.GetFullPath(Location))
+        {
+            Refused = null;
+            Changed(save: false);
+            return null;
+        }
         if (Unwritable(folder) is { } problem)
         {
             Console.Error.WriteLine($"[Downloads] can't use {folder}: {problem}");
+            Refused = folder;
+            Changed(save: false);
             return problem;
         }
+        Refused = null;
         _current?.Cancel();
         foreach (var e in _items.SelectMany(i => i.Entries).Where(IsOnDisk).DistinctBy(e => e.Track.Id).ToList())
         {
@@ -387,7 +402,14 @@ public sealed partial class DownloadStore : ObservableObject
                 _items[k] = _items[k] with
                 {
                     JobId = job.Id,
-                    Entries = job.Tracks.Select(t => new DownloadEntry(t.Track.Simple(), t.Container, t.FileSizeInBytes, t.Status.ToString(), t.Link, t.Error)).ToList(),
+                    Entries = job.Tracks.Select(t =>
+                    {
+                        var e = new DownloadEntry(t.Track.Simple(), t.Container, t.FileSizeInBytes, t.Status.ToString(), t.Link, t.Error);
+                        // What's on this computer stays recorded as such (its size and status), with the fresh link.
+                        return _items[k].Entries.FirstOrDefault(o => o.Track.Id == e.Track.Id && o.Status == Downloaded && o.Container == e.Container) is { } kept
+                            ? e with { Size = kept.Size, Status = Downloaded, Error = null }
+                            : e;
+                    }).ToList(),
                 };
                 _failed.Remove(key);
                 Changed();
@@ -440,11 +462,22 @@ public sealed partial class DownloadStore : ObservableObject
     /// </summary>
     public string? LocationProblem { get; private set; }
 
+    private bool IsDefault => string.Equals(Path.GetFullPath(Location).TrimEnd(Path.DirectorySeparatorChar),
+        Path.GetFullPath(DefaultLocation).TrimEnd(Path.DirectorySeparatorChar), StringComparison.Ordinal);
+
+    private bool HoldsDownloads => _items.Any(i => i.Entries.Any(e => e.Status == Downloaded));
+
+    /// <summary>The folder a Change couldn't use, until the next Change (kept here, so it outlives the page).</summary>
+    public string? Refused { get; private set; }
+
     /// <summary>Whether <paramref name="folder"/> exists (or can be made) and takes a file; the reason when not.</summary>
-    internal static string? Unwritable(string folder)
+    /// <param name="create">Make the folder when it isn't there: the default, or a folder being moved to; never a chosen
+    /// folder that has gone (a deleted folder or an unplugged drive says so instead of turning up again empty).</param>
+    internal static string? Unwritable(string folder, bool create = true)
     {
         try
         {
+            if (!create && !Directory.Exists(folder)) return "The folder isn’t there.";
             Directory.CreateDirectory(folder);
             var probe = Path.Combine(folder, $".coral-{Guid.NewGuid():N}.tmp");
             File.WriteAllBytes(probe, []);
@@ -460,7 +493,8 @@ public sealed partial class DownloadStore : ObservableObject
     /// <summary>Checks the folder, and tells the page when that changes.</summary>
     internal bool CheckLocation()
     {
-        var problem = Unwritable(Location);
+        // A chosen folder that held downloads and is gone isn't made again, empty: it says so (Linux QA).
+        var problem = Unwritable(Location, create: IsDefault || !HoldsDownloads);
         if (problem != LocationProblem)
         {
             if (problem is not null) Console.Error.WriteLine($"[Downloads] can't save to {Location}: {problem}");
@@ -500,7 +534,7 @@ public sealed partial class DownloadStore : ObservableObject
         var clock = Stopwatch.StartNew();
         try
         {
-            Directory.CreateDirectory(Location);
+            if (IsDefault || !HoldsDownloads) Directory.CreateDirectory(Location);
             using var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token);
             if (!response.IsSuccessStatusCode)
             {
@@ -530,6 +564,7 @@ public sealed partial class DownloadStore : ObservableObject
             }
             File.Move(part, dest, overwrite: true);
             Console.Error.WriteLine($"[Downloads] saved {Path.GetFileName(dest)}");
+            Saved(e.Track.Id, e.Container, FileLength(dest));
         }
         catch (OperationCanceledException)
         {
@@ -558,6 +593,23 @@ public sealed partial class DownloadStore : ObservableObject
             Written = 0;
             Changed();
         }
+    }
+
+    /// <summary>
+    /// The entry's status once its file is saved: downloads.json then says what's on disk, with the file's size, which is
+    /// the truth while the folder can't be read (Linux QA: a restart with the drive away turned them back into downloads).
+    /// </summary>
+    public const string Downloaded = "Downloaded";
+
+    private void Saved(Guid trackId, string? container, long size)
+    {
+        for (var k = 0; k < _items.Count; k++)
+            if (_items[k].Entries.Any(x => x.Track.Id == trackId && x.Container == container))
+                _items[k] = _items[k] with
+                {
+                    Entries = _items[k].Entries.Select(x => x.Track.Id == trackId && x.Container == container
+                        ? x with { Status = Downloaded, Size = size > 0 ? size : x.Size, Error = null } : x).ToList(),
+                };
     }
 
     private void Mark(string key, Guid trackId, string error)

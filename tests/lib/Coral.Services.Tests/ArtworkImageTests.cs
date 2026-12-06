@@ -68,6 +68,21 @@ public class ArtworkImageTests
     }
 
     [Fact]
+    public void TransparentPng_IsLaidOnWhite_NotBlack()
+    {
+        // Overseer QA: red at 30% alpha gave a near-black thumbnail
+        var path = WriteImage(40, 40, c => c.Clear(new SKColor(255, 0, 0, 77)), SKEncodedImageFormat.Png);
+        var target = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.jpg");
+
+        ArtworkImage.SaveResizedJpeg(path, target, 20, 20);
+
+        using var thumbnail = SKBitmap.Decode(target);
+        var centre = thumbnail.GetPixel(10, 10);
+        Assert.True(centre.Red > 240 && centre.Green is > 160 and < 200, centre.ToString());   // light red, 30% red on white
+        Assert.Single(ArtworkImage.ProminentColors(path), c => c is "#FFB2B2" or "#FFB3B3");
+    }
+
+    [Fact]
     public void NotAnImage_Throws()
     {
         var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.jpg");

@@ -23,7 +23,7 @@ The user approved this for the proof of concept on 2026-12-04: "All boards are a
 Breakpoints:
 - **Desktop (≥1024):** the layout above.
 - **Tablet (768–1023):** a 76px icon rail replaces the sidebar, and the player bar drops volume.
-- **Narrow (<768):** the iOS layout: floating glass tab bar plus a search circle, and a 56px mini player pill with a 2px progress line.
+- **Narrow (<768):** the iOS layout: floating glass tab bar plus a search circle, and a 56px mini player pill with a 2px progress line. The mini player's artwork matches iOS: 34px, radius 8, with 14px from the pill's left end, 10px between art and text, and 10px on the right (the user: "Artwork looks weird in the mini player compared to iOS").
 
 ## Tokens
 

@@ -164,8 +164,16 @@ public static class ApplicationConfiguration
         };
 
         var json = JsonSerializer.Serialize(config, options);
-        File.WriteAllText(ConfigurationFile, json);
+        WriteOwnerOnly(ConfigurationFile, json);
         Console.WriteLine($"Configuration saved to: {ConfigurationFile}");
+    }
+
+    /// <summary>Writes the file readable by its owner only (0600) where the system has Unix permissions: it holds secrets.</summary>
+    public static void WriteOwnerOnly(string path, string contents)
+    {
+        File.WriteAllText(path, contents);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
     }
 
     public static void EnsureDirectoriesAreCreated()

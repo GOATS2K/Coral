@@ -398,6 +398,8 @@ public sealed partial class Player : ObservableObject
     {
         if (Current is null) return;
         if (Send(Command(Paused ? Coral.Desktop.Api.PlaybackCommandKind.Play : Coral.Desktop.Api.PlaybackCommandKind.Pause))) return;
+        // Linux QA: Play on a computer that can't play says so, as playing anything else does.
+        if (Paused && Blocked()) return;
         if (_idle && Index is { } i)
         {
             Load(i, Position);
@@ -812,6 +814,8 @@ public sealed partial class Player : ObservableObject
         }
         _engine.SetLoopFile(Repeat == RepeatMode.One);
         _engine.SetVolume(Volume);
+        // Playing here at the other device's volume: that's this computer's volume now, saved (Linux QA).
+        VolumeSet?.Invoke(Volume);
         Context = state.Context;
         if (state.Index is { } i && i >= 0 && i < _queue.Count) Load(i, state.Position, state.Playing);
         else

@@ -165,6 +165,30 @@ public class MenuTests
         Assert.Equal(["B"], _player.UpNext.Select(q => q.Track.Title));
     }
 
+    /// <summary>Linux QA: a computer that can't play adds nothing, so no "Playing next" toast replaces the banner;
+    /// Play says it can't too; another device's queue gets the toast without Undo.</summary>
+    [Fact]
+    public void ACantPlayComputerShowsNoQueuedToastAndPlaySaysItCant()
+    {
+        _player.Play([new QueueItem(Make.Track("A"), null)]);
+        _player.Paused = true; // the engine's word, as mpv's pause event
+        var blocked = 0;
+        _player.CantPlayHere = () => blocked++;
+        _player.CanPlayHere = false;
+        _shell.TrackMenu(new TrackTarget(Make.Track("X")))[0].Pick!();
+        Assert.Null(_shell.Toast);
+        Assert.Equal(1, blocked);
+        _player.Toggle();
+        Assert.Equal(2, blocked);
+
+        var sent = new List<Coral.Desktop.Api.PlaybackCommandDto>();
+        _player.Remote = sent.Add;
+        _shell.TrackMenu(new TrackTarget(Make.Track("Y")))[0].Pick!();
+        Assert.Equal("Playing next", _shell.Toast?.Line);
+        Assert.False(_shell.Toast!.HasUndo);
+        Assert.Single(sent);
+    }
+
     [Fact]
     public void UpNextPanelRowsHaveTheQueueMenuAndPlayNextMovesThem()
     {

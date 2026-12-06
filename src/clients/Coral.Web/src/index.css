@@ -893,7 +893,10 @@ dialog.dlg.wizard { width: 520px; margin-top: 120px; }
 .dlg-aside { margin-right: auto; align-self: center; font-size: 13px; line-height: 18px; color: var(--secondary); }
 .dlg-choice input[type='checkbox'] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
 .dlg-choices.wiz-names { margin: 16px 0 0; }
-.wiz-rels { max-height: 400px; overflow-y: auto; margin: 16px 0 0; padding: 0; list-style: none; }
+.wiz-rels { max-height: 400px; overflow-y: auto; margin: 16px 0 0; }
+.wiz-rels ul { margin: 0; padding: 0; list-style: none; }
+.wiz-group { margin: 0; padding: 0 4px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--secondary); }
+.wiz-rels ul + .wiz-group { margin-top: 16px; }
 .wiz-rel { display: flex; align-items: center; gap: 16px; min-height: 68px; padding: 0 4px; border-bottom: 1px solid var(--hairline); }
 .wiz-rel:last-child { border-bottom: 0; }
 .wiz-rel > span:first-child { flex: 1; min-width: 0; display: flex; flex-direction: column; }

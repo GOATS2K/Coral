@@ -20,7 +20,19 @@ public static class TestTemp
     internal static void Init()
     {
         Sweep();
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => Delete(Root);
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            Delete(Root);
+            // The parent too, once no other run is using it.
+            try
+            {
+                if (Directory.Exists(Parent) && !Directory.EnumerateFileSystemEntries(Parent).Any()) Directory.Delete(Parent);
+            }
+            catch (IOException)
+            {
+                // Another run just made its folder.
+            }
+        };
     }
 
     private static void Sweep()

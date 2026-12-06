@@ -1,6 +1,6 @@
 # Coral embedding model: licence and attribution
 
-`discogs-track-embeddings-effnet-coral-1.onnx`, published as a Coral release asset, is a modified version of
+`discogs-track-embeddings-effnet-coral-1.onnx`, published at <https://cdn.nectarine.sh/models/>, is a modified version of
 **discogs_track_embeddings-effnet-bs64-1** by the Music Technology Group, Universitat Pompeu Fabra
 (Pablo Alonso, 2022): <https://essentia.upf.edu/models/feature-extractors/discogs-effnet/>.
 

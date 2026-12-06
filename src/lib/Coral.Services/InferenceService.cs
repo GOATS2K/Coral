@@ -21,9 +21,9 @@ public class InferenceException : Exception
 /// </summary>
 public sealed class InferenceService : IDisposable
 {
-    /// <summary>Coral's build of the model (src/tools/embedding-model), published as a release asset.</summary>
+    /// <summary>Coral's build of the model (src/tools/embedding-model), on Coral's CDN (a Cloudflare R2 bucket).</summary>
     private const string ModelUrl =
-        "https://github.com/GOATS2K/Coral/releases/download/embedding-model-1/" + EmbeddingModel.FileName;
+        "https://cdn.nectarine.sh/models/" + EmbeddingModel.FileName;
 
     private const string ModelSha256 = "87026dec9a824a241b4eb5b7ca24e101b39759cf50aa59b6b8b071446ccfd54d";
 

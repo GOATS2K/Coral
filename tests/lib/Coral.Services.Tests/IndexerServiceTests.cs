@@ -1,4 +1,4 @@
-using Coral.Database.Models;
+﻿using Coral.Database.Models;
 using Coral.Dto.Models;
 using Coral.Events;
 using Coral.Services.ChannelWrappers;
@@ -1173,12 +1173,23 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     }
 
     /// <summary>A solid-colour PNG, to tell pictures apart by colour.</summary>
-    private static byte[] SolidPng(SixLabors.ImageSharp.Color colour)
+    private static byte[] SolidPng(SkiaSharp.SKColor colour)
     {
-        using var image = new SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgba32>(40, 40, colour);
-        using var stream = new MemoryStream();
-        SixLabors.ImageSharp.ImageExtensions.SaveAsPng(image, stream);
-        return stream.ToArray();
+        using var bitmap = new SkiaSharp.SKBitmap(40, 40);
+        bitmap.Erase(colour);
+        using var data = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
+    }
+
+    /// <summary>A pixel's colour, for asserting which picture an album got.</summary>
+    private record Pixel(byte R, byte G, byte B);
+
+    /// <summary>The colour in the middle of an image file.</summary>
+    private static Pixel CentreColour(string path)
+    {
+        using var bitmap = SkiaSharp.SKBitmap.Decode(path);
+        var c = bitmap.GetPixel(bitmap.Width / 2, bitmap.Height / 2);
+        return new Pixel(c.Red, c.Green, c.Blue);
     }
 
     private static async Task Tag(string file, string album, string artist, byte[]? picture)
@@ -1191,7 +1202,7 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     }
 
     /// <summary>The colour in the middle of the album's original-size artwork, or null when it has none.</summary>
-    private async Task<SixLabors.ImageSharp.PixelFormats.Rgba32?> ArtworkColour(MusicLibrary library, string albumName)
+    private async Task<Pixel?> ArtworkColour(MusicLibrary library, string albumName)
     {
         var albumId = await TestDatabase.Context.Tracks
             .Where(t => t.AudioFile.FilePath.StartsWith(library.LibraryPath) && t.Album.Name == albumName)
@@ -1202,8 +1213,7 @@ public class IndexerServiceTests(DatabaseFixture fixture)
             return null;
         var original = artwork.GetPath(ArtworkSize.Original)!;
         Assert.StartsWith(Coral.Configuration.ApplicationConfiguration.AppData, original);   // a copy, not the music folder's file
-        using var image = await SixLabors.ImageSharp.Image.LoadAsync<SixLabors.ImageSharp.PixelFormats.Rgba32>(original);
-        return image[image.Width / 2, image.Height / 2];
+        return CentreColour(original);
     }
 
     [Fact]
@@ -1219,11 +1229,11 @@ public class IndexerServiceTests(DatabaseFixture fixture)
             File.Copy(source[i % source.Count], copy);
             return copy;
         }
-        await Tag(Copy(0, "a1.flac"), "Alpha EP", "A", SolidPng(SixLabors.ImageSharp.Color.Red));
+        await Tag(Copy(0, "a1.flac"), "Alpha EP", "A", SolidPng(SkiaSharp.SKColors.Red));
         await Tag(Copy(1, "a2.flac"), "Alpha EP", "A", null);
-        await Tag(Copy(0, "b.flac"), "Beta Single", "B", SolidPng(SixLabors.ImageSharp.Color.Blue));
+        await Tag(Copy(0, "b.flac"), "Beta Single", "B", SolidPng(SkiaSharp.SKColors.Blue));
         await Tag(Copy(1, "c.flac"), "Gamma", "C", null);
-        await File.WriteAllBytesAsync(Path.Combine(downloads, "cover.jpg"), SolidPng(SixLabors.ImageSharp.Color.Yellow));
+        await File.WriteAllBytesAsync(Path.Combine(downloads, "cover.jpg"), SolidPng(SkiaSharp.SKColors.Yellow));
         var library = new MusicLibrary { LibraryPath = testFolder.FullName, AudioFiles = new List<AudioFile>() };
 
         await ScanLibrary(services, library);
@@ -1246,17 +1256,17 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         var plain = Path.Combine(downloads, "c.flac");
         File.Copy(source[0], red);
         File.Copy(source[1], plain);
-        await Tag(red, "Alpha EP", "A", SolidPng(SixLabors.ImageSharp.Color.Red));
+        await Tag(red, "Alpha EP", "A", SolidPng(SkiaSharp.SKColors.Red));
         await Tag(plain, "Gamma", "C", null);
         var cover = Path.Combine(downloads, "cover.jpg");
-        await File.WriteAllBytesAsync(cover, SolidPng(SixLabors.ImageSharp.Color.Yellow));
+        await File.WriteAllBytesAsync(cover, SolidPng(SkiaSharp.SKColors.Yellow));
         // And a proper album folder, whose folder image stays (the user's choice)
         var deltaFolder = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "Delta")).FullName;
         var deltaTrack = Path.Combine(deltaFolder, "d.flac");
         File.Copy(source[0], deltaTrack);
-        await Tag(deltaTrack, "Delta", "D", SolidPng(SixLabors.ImageSharp.Color.Red));
+        await Tag(deltaTrack, "Delta", "D", SolidPng(SkiaSharp.SKColors.Red));
         var deltaCover = Path.Combine(deltaFolder, "folder.jpg");
-        await File.WriteAllBytesAsync(deltaCover, SolidPng(SixLabors.ImageSharp.Color.Lime));
+        await File.WriteAllBytesAsync(deltaCover, SolidPng(SkiaSharp.SKColors.Lime));
         var library = new MusicLibrary { LibraryPath = testFolder.FullName, AudioFiles = new List<AudioFile>() };
         await ScanLibrary(services, library);
 
@@ -1389,10 +1399,10 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         for (var i = 0; i < 5; i++)
         {
             var file = CopyTestFile(folder, i, $"{i}.flac");
-            await Tag(file, "", $"Artist {i}", "", $"Bootleg {i}", SolidPng(SixLabors.ImageSharp.Color.Red));
+            await Tag(file, "", $"Artist {i}", "", $"Bootleg {i}", SolidPng(SkiaSharp.SKColors.Red));
             files.Add(file);
         }
-        await File.WriteAllBytesAsync(Path.Combine(folder, "BOOTLEGGERS DELIGHT VOL 5.jpg"), SolidPng(SixLabors.ImageSharp.Color.Lime));
+        await File.WriteAllBytesAsync(Path.Combine(folder, "BOOTLEGGERS DELIGHT VOL 5.jpg"), SolidPng(SkiaSharp.SKColors.Lime));
         var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
 
         await ScanLibrary(services, library);
@@ -1516,9 +1526,9 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         var services = CreateServices();
         var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
         var folder = Path.Combine(testFolder, "Epsilon");
-        await Tag(CopyTestFile(folder, 0, "1.flac"), "Epsilon", "E", "E", "One", SolidPng(SixLabors.ImageSharp.Color.Red));
-        await Tag(CopyTestFile(folder, 1, "2.flac"), "Epsilon", "E", "E", "Two", SolidPng(SixLabors.ImageSharp.Color.Red));
-        await File.WriteAllBytesAsync(Path.Combine(folder, "folder.jpg"), SolidPng(SixLabors.ImageSharp.Color.Lime));
+        await Tag(CopyTestFile(folder, 0, "1.flac"), "Epsilon", "E", "E", "One", SolidPng(SkiaSharp.SKColors.Red));
+        await Tag(CopyTestFile(folder, 1, "2.flac"), "Epsilon", "E", "E", "Two", SolidPng(SkiaSharp.SKColors.Red));
+        await File.WriteAllBytesAsync(Path.Combine(folder, "folder.jpg"), SolidPng(SkiaSharp.SKColors.Lime));
         var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
 
         await ScanLibrary(services, library);
@@ -1527,14 +1537,62 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         Assert.True(epsilon is { G: > 200, R: < 50, B: < 50 }, $"Epsilon: {epsilon}");
     }
 
-    private async Task<SixLabors.ImageSharp.PixelFormats.Rgba32?> ArtworkColourOf(Guid albumId)
+    private async Task<Pixel?> ArtworkColourOf(Guid albumId)
     {
         var artwork = await TestDatabase.Context.Artworks.AsNoTracking().FirstOrDefaultAsync(a => a.AlbumId == albumId);
         if (artwork == null)
             return null;
-        using var image = await SixLabors.ImageSharp.Image.LoadAsync<SixLabors.ImageSharp.PixelFormats.Rgba32>(
-            artwork.GetPath(ArtworkSize.Original)!);
-        return image[image.Width / 2, image.Height / 2];
+        return CentreColour(artwork.GetPath(ArtworkSize.Original)!);
+    }
+
+    [Fact]
+    public async Task ScanLibrary_JunkEmbeddedPicture_TracksStillIndex_WithoutArtwork()
+    {
+        // Overseer QA: one FLAC with a corrupt embedded picture failed the whole scan (0 tracks)
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var folder = Path.Combine(testFolder, "Junk Picture");
+        var one = CopyTestFile(folder, 0, "1.flac");
+        var two = CopyTestFile(folder, 1, "2.flac");
+        var junk = new byte[3000];
+        new Random(7).NextBytes(junk);
+        junk[0] = 0xFF; junk[1] = 0xD8;   // a JPEG start, so the tag keeps it as image/jpeg
+        await Tag(one, "Junk Picture", "J", "J", "One", junk);
+        await Tag(two, "Junk Picture", "J", "J", "Two");
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        Assert.Equal(2, await TestDatabase.Context.Tracks.CountAsync(t => t.AudioFile.FilePath.StartsWith(testFolder)));
+        Assert.Null(await ArtworkColourOf(await AlbumIdOf(one)));
+        // A half-built SK object's finalizer killed the process on Linux without fontconfig (Overseer QA)
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+    }
+
+    [Fact]
+    public async Task ScanLibrary_UnreadableFolderImage_NoArtwork_AndItsCopyIsRemoved()
+    {
+        // Overseer QA: a corrupt cover.jpg left its copy in Extracted Artwork, which nothing points at
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var folder = Path.Combine(testFolder, "Corrupt");
+        var one = CopyTestFile(folder, 0, "1.flac");
+        await Tag(one, "Corrupt", "A", "A", "One");
+        var marker = $"not an image {Guid.NewGuid()}";
+        await File.WriteAllTextAsync(Path.Combine(folder, "cover.jpg"), marker);
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        Assert.Null(await ArtworkColourOf(await AlbumIdOf(one)));
+        var extracted = Coral.Configuration.ApplicationConfiguration.ExtractedArtwork;
+        var copies = Directory.Exists(extracted)
+            ? Directory.GetFiles(extracted).Where(f => new FileInfo(f).Length == marker.Length && File.ReadAllText(f) == marker)
+            : [];
+        Assert.Empty(copies);
     }
 
     [Fact]
@@ -1551,7 +1609,7 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         await Tag(one, "Integral / Guest Mix", "A", "A", "One");
         await Tag(two, "Integral / Guest Mix", "A", "A", "Two");
         await Tag(three, "Integral / Guest Mix", "B", "B", "Three");
-        await File.WriteAllBytesAsync(Path.Combine(folder, "folder.jpg"), SolidPng(SixLabors.ImageSharp.Color.Lime));
+        await File.WriteAllBytesAsync(Path.Combine(folder, "folder.jpg"), SolidPng(SkiaSharp.SKColors.Lime));
         var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
 
         await ScanLibrary(services, library);
@@ -1591,14 +1649,14 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         await Tag(CopyTestFile(release, 1, "2.flac"), "Colours", "Adam F", "Adam F", "Circles");
         var bonus = CopyTestFile(release, 0, "bonus.flac");
         await Tag(bonus, "", "Adam F", "", "Circles (175bpm)");
-        await File.WriteAllBytesAsync(Path.Combine(release, "cover.jpg"), SolidPng(SixLabors.ImageSharp.Color.Lime));
+        await File.WriteAllBytesAsync(Path.Combine(release, "cover.jpg"), SolidPng(SkiaSharp.SKColors.Lime));
 
         var mixes = Path.Combine(testFolder, "Mixes");
         var tagged = CopyTestFile(mixes, 0, "tagged.flac");
         await Tag(tagged, "Sundays 2015", "S", "S", "Roundup");
         await Tag(CopyTestFile(mixes, 1, "a.flac"), "", "X", "", "A");
         await Tag(CopyTestFile(mixes, 0, "b.flac"), "", "Y", "", "B");
-        await File.WriteAllBytesAsync(Path.Combine(mixes, "stray.png"), SolidPng(SixLabors.ImageSharp.Color.Yellow));
+        await File.WriteAllBytesAsync(Path.Combine(mixes, "stray.png"), SolidPng(SkiaSharp.SKColors.Yellow));
         var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
 
         await ScanLibrary(services, library);
@@ -1851,8 +1909,8 @@ public class IndexerServiceTests(DatabaseFixture fixture)
             await Tag(copy, "Delta", "D", null);
         }
         var cover = Path.Combine(albumFolder, "cover.jpg");
-        await File.WriteAllBytesAsync(Path.Combine(albumFolder, "back.png"), SolidPng(SixLabors.ImageSharp.Color.Blue));
-        await File.WriteAllBytesAsync(cover, SolidPng(SixLabors.ImageSharp.Color.Lime));
+        await File.WriteAllBytesAsync(Path.Combine(albumFolder, "back.png"), SolidPng(SkiaSharp.SKColors.Blue));
+        await File.WriteAllBytesAsync(cover, SolidPng(SkiaSharp.SKColors.Lime));
         var library = new MusicLibrary { LibraryPath = testFolder.FullName, AudioFiles = new List<AudioFile>() };
 
         await ScanLibrary(services, library);

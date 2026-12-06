@@ -242,7 +242,7 @@ public sealed partial class DownloadStore : ObservableObject
 
     /// <summary>Bytes the music takes on disk (the storage card's Coral).</summary>
     public long BytesOnDisk => _items.SelectMany(i => i.Entries).Where(IsOnDisk).DistinctBy(e => e.Track.Id)
-        .Sum(e => FileLength(FileOf(e)));
+        .Sum(e => FileLength(FileOf(e)) is > 0 and var n ? n : e.Size ?? 0); // the server's size while the folder is away
 
     /// <summary>Seconds left for one download at the current speed; null until there's a speed.</summary>
     public double? SecondsLeft(DownloadItem item)

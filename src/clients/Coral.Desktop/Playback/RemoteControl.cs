@@ -67,13 +67,8 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     /// </summary>
     private void CantPlayHere() =>
         Notify?.Invoke(new Banner(Glyph(PlaybackDeviceKind.Desktop), "This computer can’t play audio",
-            (_player.EngineFailure?.Kind ?? AudioEngineProblem.NotFound) switch
-            {
-                // W11 (4e7e4b2): the banner names libmpv and what went wrong.
-                AudioEngineProblem.LoadFailed => "Coral can’t load libmpv. Reinstall Coral to fix it.",
-                AudioEngineProblem.StartFailed => "Coral can’t start libmpv. Reinstall Coral to fix it.",
-                _ => "Coral can’t find libmpv. Reinstall Coral to fix it.",
-            },
+            // W11 (4e7e4b2): the banner names libmpv and what went wrong; on Linux, the package manager (8168e05).
+            ViewModels.AudioEngineDialog.BannerFor(_player.EngineFailure, OperatingSystem.IsLinux()),
             NoOtherDevices ? null : "Play on…", NoOtherDevices ? null : () => MenuRequested?.Invoke(), OpensMenu: true));
 
     /// <summary>The banner's "Play on…" pill: the window opens the Play on menu from it.</summary>

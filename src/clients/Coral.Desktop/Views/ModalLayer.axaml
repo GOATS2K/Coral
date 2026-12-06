@@ -107,7 +107,7 @@
         </DataTemplate>
         <!-- W11 libmpv (4e7e4b2): the W5 dialog at 440px; a 32px warning glyph in the error colour, the title in the
              text colour, 15/21 secondary body, a hairline detail box (13/18, first line 600 in the text colour, wrapping
-             anywhere), "Reinstall Coral to fix it.", Show log (glass) and Continue (accent). -->
+             anywhere), "Reinstall Coral to fix it." (on Linux, the package manager: 8168e05), Show log (glass) and Continue (accent). -->
         <DataTemplate DataType="vm:AudioEngineDialog">
           <Border Classes="dialog" Width="440" Margin="0,240,0,0" Padding="24">
             <StackPanel>
@@ -122,7 +122,7 @@
                              IsVisible="{Binding HasDetailBody}" />
                 </StackPanel>
               </Border>
-              <TextBlock Text="Reinstall Coral to fix it." FontSize="15" LineHeight="21" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,12,0,0" />
+              <TextBlock Text="{Binding Fix}" FontSize="15" LineHeight="21" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,12,0,0" />
               <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" Margin="0,24,0,0">
                 <Button Classes="plain dlgButton" Content="Show log" Command="{Binding ShowLogCommand}" />
                 <Button Classes="plain dlgButton primary continue" Content="Continue"

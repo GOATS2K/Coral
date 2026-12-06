@@ -246,4 +246,27 @@ public class RenameDeviceTests
         Assert.Same(failure, App.FailureOf(wrapped));
         Assert.Equal(AudioEngineProblem.StartFailed, App.FailureOf(new InvalidOperationException("?")).Kind);
     }
+
+    [Fact]
+    public void OnLinuxTheFixPointsToThePackageManager()
+    {
+        AudioEngineFailure missing = new(AudioEngineProblem.NotFound, "libmpv.so.2", []),
+            broken = new(AudioEngineProblem.LoadFailed, "libmpv.so.2", [], Reason: LoadFailureReason.MissingDependency),
+            older = new(AudioEngineProblem.LoadFailed, "libmpv.so.2", [], Reason: LoadFailureReason.OlderVersion),
+            start = new(AudioEngineProblem.StartFailed, "libmpv.so.2", []);
+        static string Fix(AudioEngineFailure f, bool linux) => Coral.Desktop.ViewModels.AudioEngineDialog.FixFor(f, linux);
+        static string Banner(AudioEngineFailure? f, bool linux) => Coral.Desktop.ViewModels.AudioEngineDialog.BannerFor(f, linux);
+
+        Assert.Equal("Install libmpv with your package manager, then reopen Coral.", Fix(missing, linux: true));
+        Assert.Equal("Install libmpv with your package manager, then reopen Coral.", Fix(broken, linux: true));
+        Assert.Equal("Update libmpv with your package manager, then reopen Coral.", Fix(older, linux: true));
+        Assert.Equal("Reinstall Coral to fix it.", Fix(start, linux: true));
+        Assert.All(new[] { missing, broken, older, start }, f => Assert.Equal("Reinstall Coral to fix it.", Fix(f, linux: false)));
+
+        Assert.Equal("Coral can’t find libmpv. Install it with your package manager.", Banner(missing, linux: true));
+        Assert.Equal("Coral can’t find libmpv. Install it with your package manager.", Banner(null, linux: true));
+        Assert.Equal("Coral can’t load libmpv. Update it with your package manager.", Banner(older, linux: true));
+        Assert.Equal("Coral can’t start libmpv. Reinstall Coral to fix it.", Banner(start, linux: true));
+        Assert.Equal("Coral can’t find libmpv. Reinstall Coral to fix it.", Banner(missing, linux: false));
+    }
 }

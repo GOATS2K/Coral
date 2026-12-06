@@ -274,18 +274,20 @@ final class Downloads {
         let dest = file(e)
         let started = Date.now
         let track = e.track.id
-        let watcher = ProgressDelegate { [weak self] bytes in
-            Task { @MainActor in
-                guard let self else { return }
-                self.written[track] = bytes
-                let s = Date.now.timeIntervalSince(started)
-                if s > 0.5 { self.speed = Double(bytes) / s }
-            }
-        }
+        // Active from the start: the server can hold the request while it transcodes, before any byte arrives.
+        written[track] = 0
         do {
-            let (tmp, resp) = try await URLSession.shared.download(from: url, delegate: watcher)
+            let resp = try await Self.download(url, to: dest) { [weak self] bytes in
+                Task { @MainActor in
+                    guard let self, self.written[track] != nil else { return }
+                    self.written[track] = bytes
+                    let s = Date.now.timeIntervalSince(started)
+                    if s > 0.5 { self.speed = Double(bytes) / s }
+                }
+            }
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             guard code == 200 else {
+                try? FileManager.default.removeItem(at: dest)
                 console("\(e.track.title): HTTP \(code)")
                 PlayLog.add("download \(e.track.id) “\(e.track.title)” from \(PlayLog.strip(url)): HTTP \(code)")
                 // An expired link, or a job the server forgot: plan again.
@@ -293,8 +295,6 @@ final class Downloads {
                 written[track] = nil
                 return
             }
-            try? FileManager.default.removeItem(at: dest)
-            try FileManager.default.moveItem(at: tmp, to: dest)
             onDisk += 1
             console("saved \(dest.lastPathComponent)")
             written[track] = nil
@@ -326,14 +326,31 @@ final class Downloads {
     private func console(_ s: String) { NSLog("[Downloads] %@", s) }
 }
 
-/// Reports bytes written for one download task.
-private final class ProgressDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-    let onBytes: (Int64) -> Void
-    init(_ onBytes: @escaping (Int64) -> Void) { self.onBytes = onBytes }
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
-                    totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) { onBytes(totalBytesWritten) }
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
+extension Downloads {
+    /// Downloads to `dest`, reporting bytes received as they come. URLSession's async download(from:delegate:)
+    /// never calls the delegate's didWriteData (checked: 0 calls on a 40 MB file), which left every row at
+    /// "Waiting" with no progress; a download task's countOfBytesReceived does report (238 updates).
+    nonisolated static func download(_ url: URL, to dest: URL, onBytes: @escaping @Sendable (Int64) -> Void) async throws -> URLResponse {
+        let box = ObservationBox()
+        defer { box.observation?.invalidate() }
+        return try await withCheckedThrowingContinuation { c in
+            let task = URLSession.shared.downloadTask(with: url) { tmp, resp, err in
+                // The temporary file is deleted when this handler returns: move it first.
+                if let err { c.resume(throwing: err); return }
+                guard let tmp, let resp else { c.resume(throwing: URLError(.badServerResponse)); return }
+                do {
+                    try? FileManager.default.removeItem(at: dest)
+                    try FileManager.default.moveItem(at: tmp, to: dest)
+                    c.resume(returning: resp)
+                } catch { c.resume(throwing: error) }
+            }
+            box.observation = task.observe(\.countOfBytesReceived) { t, _ in onBytes(t.countOfBytesReceived) }
+            task.resume()
+        }
+    }
 }
+
+private final class ObservationBox: @unchecked Sendable { var observation: NSKeyValueObservation? }
 
 /// "412 MB", "4.2 MB", "1.9 GB": one decimal for GB, and for MB under 10.
 func byteSize(_ b: Int64) -> String {

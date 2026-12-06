@@ -4,6 +4,12 @@
         xmlns:t="using:Coral.Desktop.Theme"
         xmlns:v="using:Coral.Desktop.Views">
 
+  <!-- No tooltip ever takes a click (Linux QA): overlay popups put a bottom-row tooltip over the cursor, and the press
+       went to the tooltip, not the Play on or Up next button under it. -->
+  <Style Selector="ToolTip">
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
+
   <Style Selector="Window">
     <Setter Property="FontFamily" Value="{StaticResource Inter}" />
     <Setter Property="FontSize" Value="15" />

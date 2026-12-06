@@ -152,4 +152,37 @@ public class BannerMenuTests
             await shell.PlayOn.Disconnect();
         }
     }
+
+    /// <summary>
+    /// Linux QA: with overlay popups a bottom-row tooltip lands on the cursor and took the click meant for the button.
+    /// A tooltip shown over a button lets the click through.
+    /// </summary>
+    [AvaloniaFact]
+    public void AClickThroughATooltipReachesTheButton()
+    {
+        var clicks = 0;
+        var button = new Button { Content = "Up next", Width = 120, Height = 40 };
+        button.Click += (_, _) => clicks++;
+        var tip = new ToolTip { Content = "Up next", Width = 200, Height = 60 };
+        ToolTip.SetTip(button, tip);
+        var window = new Window { Width = 400, Height = 200, Content = new Panel { Children = { button } } };
+        window.Styles.Add((Avalonia.Styling.IStyle)Avalonia.Markup.Xaml.AvaloniaXamlLoader.Load(new Uri("avares://Coral.Desktop/Views/Styles.axaml")));
+        window.Show();
+        try
+        {
+            ToolTip.SetIsOpen(button, true);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(tip.IsEffectivelyVisible);
+            Assert.False(tip.IsHitTestVisible);
+            var at = button.TranslatePoint(new Point(60, 20), window)!.Value;
+            window.MouseDown(at, MouseButton.Left);
+            window.MouseUp(at, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(1, clicks);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
 }

@@ -4,13 +4,6 @@ using Coral.Database;
 using Coral.Database.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
-using SixLabors.ImageSharp.Processing.Processors.Dithering;
-using SixLabors.ImageSharp.Processing.Processors.Quantization;
-using SixLabors.ImageSharp.Processing.Processors.Transforms;
 
 namespace Coral.Services;
 
@@ -26,8 +19,6 @@ public interface IArtworkService
     Task<string[]> GetProminentColors(Guid artworkId);
     Task<string?> GetAlbumArtwork(Guid albumId, ArtworkSize size);
 }
-
-internal record PixelColor(Rgba32 Color, int Brightness);
 
 public class ArtworkService : IArtworkService
 {
@@ -69,8 +60,7 @@ public class ArtworkService : IArtworkService
         }
 
         _logger.LogDebug("Found embedded artwork in file {Track}", track.Path);
-        var image = await Image.LoadAsync(new MemoryStream(artwork.PictureData));
-        await image.SaveAsJpegAsync(outputFile);
+        await Task.Run(() => ArtworkImage.SaveAsJpeg(artwork.PictureData, outputFile));
         return outputFile;
     }
 
@@ -103,43 +93,8 @@ public class ArtworkService : IArtworkService
         // Extract prominent colors
         var prominentColors = await GetProminentColorsForImage(artworkPath);
 
-        // Process all sizes and collect paths
-        var sizes = new Dictionary<ArtworkSize, Size>()
-        {
-            {ArtworkSize.Small, new Size(100, 100)},
-            {ArtworkSize.Medium, new Size(300, 300)}
-        };
 
-        var artworkPaths = new List<ArtworkPath>();
-
-        // Add original artwork with its dimensions
-        using (var originalImage = await Image.LoadAsync(artworkPath))
-        {
-            artworkPaths.Add(new ArtworkPath
-            {
-                Size = ArtworkSize.Original,
-                Height = originalImage.Height,
-                Width = originalImage.Width,
-                Path = artworkPath
-            });
-        }
-
-        // Process and add resized versions
-        foreach (var (artworkSize, size) in sizes)
-        {
-            using var imageToResize = await Image.LoadAsync(artworkPath);
-            var outputFile = Path.Join(outputDir, $"{artworkSize.ToString()}.jpg");
-            imageToResize.Mutate(i => i.Resize(size.Width, size.Height, KnownResamplers.Lanczos3));
-            await imageToResize.SaveAsJpegAsync(outputFile);
-
-            artworkPaths.Add(new ArtworkPath
-            {
-                Size = artworkSize,
-                Height = size.Height,
-                Width = size.Width,
-                Path = outputFile
-            });
-        }
+        var artworkPaths = await Task.Run(() => RenderSizes(artworkPath, outputDir));
 
         // Create single artwork with all paths in JSON
         album.Artwork = new Artwork
@@ -159,11 +114,6 @@ public class ArtworkService : IArtworkService
 
         _logger.LogInformation("Starting bulk artwork processing for {AlbumCount} albums", albumsWithArtwork.Count);
 
-        var sizes = new Dictionary<ArtworkSize, Size>()
-        {
-            {ArtworkSize.Small, new Size(100, 100)},
-            {ArtworkSize.Medium, new Size(300, 300)}
-        };
 
         var artworksToInsert = new List<Artwork>();
 
@@ -181,37 +131,7 @@ public class ArtworkService : IArtworkService
                 // Extract prominent colors once
                 var prominentColors = await GetProminentColorsForImage(artworkPath);
 
-                // Process all sizes
-                var artworkPaths = new List<ArtworkPath>();
-
-                // Add original artwork with its dimensions
-                using (var originalImage = await Image.LoadAsync(artworkPath))
-                {
-                    artworkPaths.Add(new ArtworkPath
-                    {
-                        Size = ArtworkSize.Original,
-                        Height = originalImage.Height,
-                        Width = originalImage.Width,
-                        Path = artworkPath
-                    });
-                }
-
-                // Process and add resized versions
-                foreach (var (artworkSize, size) in sizes)
-                {
-                    using var imageToResize = await Image.LoadAsync(artworkPath);
-                    var outputFile = Path.Join(outputDir, $"{artworkSize.ToString()}.jpg");
-                    imageToResize.Mutate(i => i.Resize(size.Width, size.Height, KnownResamplers.Lanczos3));
-                    await imageToResize.SaveAsJpegAsync(outputFile);
-
-                    artworkPaths.Add(new ArtworkPath
-                    {
-                        Size = artworkSize,
-                        Height = size.Height,
-                        Width = size.Width,
-                        Path = outputFile
-                    });
-                }
+                var artworkPaths = await Task.Run(() => RenderSizes(artworkPath, outputDir));
 
                 // Create single artwork entity with JSON paths
                 artworksToInsert.Add(new Artwork
@@ -251,11 +171,6 @@ public class ArtworkService : IArtworkService
 
         _logger.LogInformation("Starting parallel artwork processing for {AlbumCount} albums", albumArtworkPaths.Count);
 
-        var sizes = new Dictionary<ArtworkSize, Size>()
-        {
-            {ArtworkSize.Small, new Size(100, 100)},
-            {ArtworkSize.Medium, new Size(300, 300)}
-        };
 
         // Use ConcurrentBag for thread-safe collection
         var artworkResults = new System.Collections.Concurrent.ConcurrentBag<Artwork>();
@@ -278,37 +193,7 @@ public class ArtworkService : IArtworkService
                 // Extract prominent colors once
                 var prominentColors = await GetProminentColorsForImage(artworkPath);
 
-                // Process all sizes
-                var artworkPaths = new List<ArtworkPath>();
-
-                // Add original artwork with its dimensions
-                using (var originalImage = await Image.LoadAsync(artworkPath))
-                {
-                    artworkPaths.Add(new ArtworkPath
-                    {
-                        Size = ArtworkSize.Original,
-                        Height = originalImage.Height,
-                        Width = originalImage.Width,
-                        Path = artworkPath
-                    });
-                }
-
-                // Process and add resized versions
-                foreach (var (artworkSize, size) in sizes)
-                {
-                    using var imageToResize = await Image.LoadAsync(artworkPath);
-                    var outputFile = Path.Join(outputDir, $"{artworkSize.ToString()}.jpg");
-                    imageToResize.Mutate(i => i.Resize(size.Width, size.Height, KnownResamplers.Lanczos3));
-                    await imageToResize.SaveAsJpegAsync(outputFile);
-
-                    artworkPaths.Add(new ArtworkPath
-                    {
-                        Size = artworkSize,
-                        Height = size.Height,
-                        Width = size.Width,
-                        Path = outputFile
-                    });
-                }
+                var artworkPaths = await Task.Run(() => RenderSizes(artworkPath, outputDir));
 
                 // Create single artwork entity
                 var artwork = new Artwork
@@ -345,15 +230,6 @@ public class ArtworkService : IArtworkService
         return allArtworks;
     }
 
-    // https://www.nbdtech.com/Blog/archive/2008/04/27/Calculating-the-Perceived-Brightness-of-a-Color.aspx
-    private static int GetBrightness(Rgba32 c)
-    {
-        return (int)Math.Sqrt(
-            c.R * c.R * .241 +
-            c.G * c.G * .691 +
-            c.B * c.B * .068);
-    }
-
     public async Task<string[]> GetProminentColors(Guid artworkId)
     {
         var artwork = await _context.Artworks
@@ -376,46 +252,29 @@ public class ArtworkService : IArtworkService
 
     private async Task<string[]> GetProminentColorsForImage(string filePath)
     {
-        using var image = await Image.LoadAsync<Rgba32>(filePath);
-
-        image.Mutate(x => x
-            // Scale the image down preserving the aspect ratio. This will speed up quantization.
-            // We use nearest neighbor as it will be the fastest approach.
-            .Resize(150, 0, new NearestNeighborResampler())
-            .Quantize(new OctreeQuantizer(new QuantizerOptions()
-            {
-                ColorMatchingMode = ColorMatchingMode.Exact,
-                MaxColors = 6
-            })));
-
-        var pixels = new List<PixelColor>();
-        for (var i = 0; i < image.Width; i++)
-        {
-            for (var j = 0; j < image.Height; j++)
-            {
-                try
-                {
-                    var color = image[i, j];
-                    pixels.Add(new PixelColor(color, GetBrightness(color)));
-                }
-                catch (ArgumentOutOfRangeException ex)
-                {
-                    _logger.LogError(ex, "Failed to get colors for artwork: {FilePath}", filePath);
-                    _logger.LogInformation("I: {IValue}, J: {JValue} - Dimensions: {ImageDimensions}", i, j, $"{image.Width}x{image.Height}");
-                }
-            }
-        }
-
-        var colors = pixels
-            .DistinctBy(c => c.Color)
-            .OrderByDescending(c => c.Brightness)
-            .Select(c => $"#{c.Color.ToHex().Substring(0, 6)}")
-            .Take(3)
-            .ToArray();
-
+        var colors = await Task.Run(() => ArtworkImage.ProminentColors(filePath));
         _logger.LogDebug("Successfully got artwork colors for {FilePath}", filePath);
-
         return colors;
+    }
+
+    // Thumbnails written next to the original (which stays where it is)
+    private static readonly (ArtworkSize Size, int Pixels)[] Thumbnails = [(ArtworkSize.Small, 100), (ArtworkSize.Medium, 300)];
+
+    /// <summary>The original's path and size, and square JPEG thumbnails written to <paramref name="outputDir"/>.</summary>
+    private static List<ArtworkPath> RenderSizes(string artworkPath, string outputDir)
+    {
+        var (width, height) = ArtworkImage.Dimensions(artworkPath);
+        var paths = new List<ArtworkPath>
+        {
+            new() { Size = ArtworkSize.Original, Width = width, Height = height, Path = artworkPath },
+        };
+        foreach (var (size, pixels) in Thumbnails)
+        {
+            var outputFile = Path.Join(outputDir, $"{size}.jpg");
+            ArtworkImage.SaveResizedJpeg(artworkPath, outputFile, pixels, pixels);
+            paths.Add(new ArtworkPath { Size = size, Width = pixels, Height = pixels, Path = outputFile });
+        }
+        return paths;
     }
 
     public async Task DeleteArtwork(Artwork artwork)

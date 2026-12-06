@@ -36,6 +36,17 @@ actor ImageStore {
         return pinned.appending(path: hash)
     }
 
+    /// The cover is kept on the phone (a download's).
+    nonisolated static func isPinned(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: pinnedFile(url).path) }
+
+    /// A full-size surface's cover (album hero, Now Playing, lock screen): the original. Offline, the original if the
+    /// phone kept it (downloads pin it), otherwise the medium one cards have cached (finding 56).
+    static func fullSize(_ a: Artwork?, api: CoralAPI?, offline: Bool) -> URL? {
+        guard let api, let a else { return nil }
+        if offline, let o = api.url(a.original), !isPinned(o) { return api.url(a.medium) }
+        return api.url(a.original)
+    }
+
     /// Saves a cover for offline use (a download's), fetching it if it isn't saved yet.
     func pin(_ url: URL) async {
         let f = Self.pinnedFile(url)

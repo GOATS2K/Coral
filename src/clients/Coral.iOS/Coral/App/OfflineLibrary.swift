@@ -117,6 +117,13 @@ final class OfflineLibrary {
     /// An album's downloaded tracks, in album order.
     func tracks(album id: String) -> [Track] { Track.albumOrder(tracks.filter { $0.album.id == id }) }
 
+    /// Downloaded albums with a track crediting the artist, the same test offline search uses (finding 59): a
+    /// featured artist, or one on a compilation, has music on the phone even with no album of their own.
+    func albums(crediting artist: String) -> [Album] {
+        let ids = Set(tracks.filter { $0.artists.contains { $0.id == artist } }.map(\.album.id))
+        return ids.compactMap { app?.albumsById[$0] }
+    }
+
     // MARK: Search (R82SearchOffline)
 
     /// Searches the saved library by name (R82SearchOffline: everything, greyed where nothing is on the phone), as the

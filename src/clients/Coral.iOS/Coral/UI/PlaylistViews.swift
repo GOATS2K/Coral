@@ -17,7 +17,7 @@ struct PlaylistsPage: View {
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
     @State private var deleting: PlaylistSummary?
-    @AppStorage("playlistsDownloadedOnly") private var downloadedOnly = false
+    @DownloadedOnly("playlistsDownloadedOnly") private var downloadedOnly
 
     var body: some View {
         let store = app.playlists
@@ -157,7 +157,7 @@ struct PlaylistsControls: View {
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
     @State private var sorting = false
-    @AppStorage("playlistsDownloadedOnly") private var downloadedOnly = false
+    @DownloadedOnly("playlistsDownloadedOnly") private var downloadedOnly
 
     var body: some View {
         @Bindable var app = app

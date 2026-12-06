@@ -16,17 +16,16 @@ final class LiveDownloads {
         self.downloads = downloads
         // One from an earlier run can't be updated any more (the app was killed): end it.
         for a in Activity<DownloadActivityAttributes>.activities { Task { await a.end(nil, dismissalPolicy: .immediate) } }
-        StopDownloadsIntent.stop = { [weak downloads, weak self] in
-            downloads?.stopQueue()
-            self?.endNow()
-        }
     }
 
     /// Stop: the activity goes at once (Overseer QA: the expanded Island stayed about 4 s).
-    func endNow() {
+    func endNow() async {
         ticker?.cancel(); ticker = nil
         activity = nil; last = nil; art = nil
-        for a in Activity<DownloadActivityAttributes>.activities { Task { await a.end(nil, dismissalPolicy: .immediate) } }
+        let all = Activity<DownloadActivityAttributes>.activities
+        NSLog("[Downloads] Stop: ending %d Live Activities", all.count)
+        for a in all { await a.end(nil, dismissalPolicy: .immediate) }
+        NSLog("[Downloads] Stop: ended; %d left active", Activity<DownloadActivityAttributes>.activities.filter { $0.activityState == .active }.count)
     }
 
     /// Starts the once-a-second updates if they aren't running.

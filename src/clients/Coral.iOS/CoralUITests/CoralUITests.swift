@@ -1975,4 +1975,50 @@ extension CoralUITests {
         _ = card.waitForExistence(timeout: 5)
         shot("\(tag)-lock")
     }
+
+    /// The width in pixels of the black Island across the screen's centre, on the row through its middle.
+    private func islandWidth(_ image: UIImage) -> Int {
+        guard let cg = image.cgImage, let data = cg.dataProvider?.data, let p = CFDataGetBytePtr(data) else { return .max }
+        let y = Int(Double(cg.height) * 0.035), mid = cg.width / 2, bpp = cg.bitsPerPixel / 8
+        func dark(_ x: Int) -> Bool {
+            let o = y * cg.bytesPerRow + x * bpp
+            return Int(p[o]) + Int(p[o + 1]) + Int(p[o + 2]) < 40
+        }
+        guard dark(mid) else { return 0 }
+        var l = mid, r = mid
+        while l > 0, dark(l - 1) { l -= 1 }
+        while r < cg.width - 1, dark(r + 1) { r += 1 }
+        return r - l + 1
+    }
+
+    /// Overseer QA: Stop in the expanded Island must work while Coral is in the background, and end the activity.
+    func testLiveActivityStopInBackground() throws {
+        app.terminate()
+        app.launchArguments = ["-uitest-live-demo"]
+        app.launch()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10))
+        let compact = springboard.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Coral download'")).firstMatch
+        XCTAssertTrue(compact.waitForExistence(timeout: 15), "no compact Island")
+        wait(for: [expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: compact)], timeout: 10)
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.2)
+        let stop = springboard.buttons["Stop downloads"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 5), "no Stop in the expanded Island")
+        stop.tap()
+        // SpringBoard's accessibility tree keeps the ended activity's elements, so look at the pixels: the Island
+        // with no activity is about 408 px wide at 3x; with the compact activity about 556.
+        let tapped = Date(), deadline = tapped.addingTimeInterval(10)   // SpringBoard keeps the expanded view 6.5–8.3 s
+        var width = Int.max
+        while Date() < deadline {
+            width = islandWidth(XCUIScreen.main.screenshot().image)
+            if width < 480 { break }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        print("Island collapsed after \(Date().timeIntervalSince(tapped)) s (width \(width))")
+        shot("live-after-stop")
+        XCTAssertLessThan(width, 480, "the Island still shows the activity 10 s after Stop")
+        XCTAssertNotEqual(app.state, .runningForeground, "Stop opened Coral")
+    }
 }

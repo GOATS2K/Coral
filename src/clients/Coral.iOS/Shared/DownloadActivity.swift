@@ -52,17 +52,6 @@ struct DownloadActivityAttributes: ActivityAttributes {
     }
 }
 
-/// Stop in the expanded Island: cancels the item downloading now and everything queued after it. Runs in the app.
-struct StopDownloadsIntent: LiveActivityIntent {
-    static let title: LocalizedStringResource = "Stop downloads"
-    /// Set by the app; the extension never runs perform().
-    @MainActor static var stop: (() -> Void)?
-    func perform() async throws -> some IntentResult {
-        await MainActor.run { Self.stop?() }
-        return .result()
-    }
-}
-
 /// The colours the boards draw the Live Activity in (always dark).
 enum DownloadInk {
     static let coral = Color(red: 1, green: 0x6B / 255, blue: 0x5E / 255)          // #FF6B5E

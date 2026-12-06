@@ -50,7 +50,10 @@ public class StateTests
         var done = new TaskCompletionSource();
         var page = new TestPage(_shell, () => done.Task);
         var load = page.EnsureLoaded();
-        await Task.Delay(500);
+        // Polls rather than one check at 500 ms: on a busy CI runner the 300 ms continuation can run late.
+        // AFastLoadShowsNoSpinner covers "not before 300 ms".
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!page.ShowLoading && DateTime.UtcNow < deadline) await Task.Delay(20);
         Assert.True(page.ShowLoading);
         Assert.False(page.ShowContent);
         done.SetResult();

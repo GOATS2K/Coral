@@ -124,6 +124,12 @@ public class Snapshots
                 await SnapPlayOn(window, shell, player, firstAlbum, t);
                 continue;
             }
+            // CORAL_SNAPSHOT_ONLY=sign-out: sign out while playing and back in (98–99).
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "sign-out")
+            {
+                await SnapSignOutAndIn(window, shell, t);
+                continue;
+            }
             // CORAL_SNAPSHOT_ONLY=w12: only the player bar frames (95–96).
             if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w12")
             {
@@ -193,14 +199,38 @@ public class Snapshots
             await Pump(TimeSpan.FromSeconds(0.3));
         }
 
-        player.Next();
-        await Pump(TimeSpan.FromSeconds(6), () => player.Position > 1);
-        _report.Add($"next: {player.Current!.Track.Title} at {player.Position:0.0}s, error={player.Error ?? "none"}");
+        // Nothing queued after the sign-out frames: Next has nowhere to go.
+        if (player.Current is not null)
+        {
+            player.Next();
+            await Pump(TimeSpan.FromSeconds(6), () => player.Position > 1);
+            _report.Add($"next: {player.Current!.Track.Title} at {player.Position:0.0}s, error={player.Error ?? "none"}");
+        }
         player.SetPaused(true);
         await Pump(TimeSpan.FromSeconds(0.5));
         File.WriteAllLines(Path.Combine(Out, "contrast.txt"), _report);
         await shell.PlayOn.Disconnect();
         window.Close();
+    }
+
+    /// <summary>
+    /// Sign-out while a track plays (98, the sign-in screen), then signing in again (99): the bar shows nothing of the
+    /// last session's listening (Windows QA, 189656f).
+    /// </summary>
+    private async Task SnapSignOutAndIn(MainWindow window, ShellViewModel shell, string t)
+    {
+        shell.SignOut();
+        await Pump(TimeSpan.FromSeconds(1));
+        Snap(window, $"{t}-98-signed-out");
+        shell.SignIn.Server = Server;
+        shell.SignIn.Username = Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_USER") ?? "";
+        shell.SignIn.Password = Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_PASSWORD") ?? "";
+        await shell.SignIn.SubmitCommand.ExecuteAsync(null);
+        Assert.True(shell.IsSignedIn, shell.SignIn.Message);
+        if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_NO_HUB") is { Length: > 0 }) await shell.PlayOn.Disconnect();
+        await Settle(shell);
+        await Pump(TimeSpan.FromSeconds(1.5));
+        Snap(window, $"{t}-99-signed-in-again");
     }
 
     /// <summary>The W3 library pages: Playlist, Favourites (three tabs), Recently played, Tracks, Artists, Albums (grid, list, sort menu), Discography.</summary>

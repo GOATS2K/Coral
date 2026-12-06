@@ -28,6 +28,8 @@ case "${1:-hook}" in
     if [[ -f "$STAMP" && "$(cat "$STAMP")" == "$(fingerprint)" ]]; then echo reviewed; else echo "not reviewed"; fi
     ;;
   hook)
+    # The gate runs only on the Mac that builds the iOS app; Windows, Linux and cloud sessions are never gated.
+    if [[ "$(uname -s)" != "Darwin" ]]; then exit 0; fi
     input="$(cat)"
     # Only the iOS implementation session is gated. Other sessions in this checkout (the Overseer, which builds the
     # app for QA, and the design, backend and client sessions) are never blocked. The gated session ids are listed,

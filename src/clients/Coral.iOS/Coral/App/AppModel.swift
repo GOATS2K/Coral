@@ -79,6 +79,10 @@ final class AppModel {
     var offlineInfo = false
     @ObservationIgnored private var probing: Task<Void, Never>?
     @ObservationIgnored private var probeFailures = 0
+    /// The phone has no network path (NWPath not satisfied).
+    @ObservationIgnored private var noNetwork = false
+    /// Told when the network path comes and goes, so the playback hub drops or reconnects at once.
+    @ObservationIgnored weak var remote: RemoteControl?
 
     /// Asks the server every 30 seconds while online, every 8 while not, and whenever the network changes.
     func watchServer() {
@@ -99,6 +103,12 @@ final class AppModel {
         if CommandLine.arguments.contains("-uitest-offline") { offline = true; return }
         #endif
         guard let api else { return }
+        // No network path at all (Airplane Mode without Wi-Fi): nothing remote can answer, whatever the hub last said.
+        if noNetwork {
+            if !offline { PlayLog.add("offline: no network path") }
+            offline = true
+            return
+        }
         // Real traffic wins: while the playback hub is connected the server is reachable, whatever a side request says.
         if hubConnected { return reachable() }
         // The API's own client (session, 15 s timeout) on an /api path: a HEAD to the server root on its own session
@@ -131,6 +141,11 @@ final class AppModel {
 
     /// Any successful request (or the playback hub connecting) shows the server is there.
     func reachable() {
+        guard !noNetwork else { return }
+        #if DEBUG
+        // Forced offline for UI tests stays offline, whatever answers.
+        if CommandLine.arguments.contains("-uitest-offline") { return }
+        #endif
         probeFailures = 0
         if offline { offline = false }
     }
@@ -240,10 +255,16 @@ final class AppModel {
         library.app = self
         offlineLibrary.app = self
         network.pathUpdateHandler = { [weak self] path in
-            let mobile = path.isExpensive || path.isConstrained
+            let mobile = path.isExpensive || path.isConstrained, up = path.status == .satisfied
             Task { @MainActor in
-                if self?.onMobile != mobile { self?.onMobile = mobile }
-                await self?.checkServer()
+                guard let self else { return }
+                if self.onMobile != mobile { self.onMobile = mobile }
+                if up == self.noNetwork {
+                    self.noNetwork = !up
+                    console("network path \(up ? "back" : "lost")")
+                    self.remote?.networkChanged(available: up)
+                }
+                await self.checkServer()
             }
         }
         network.start(queue: .global(qos: .utility))
@@ -253,9 +274,10 @@ final class AppModel {
             UserDefaults.standard.removeObject(forKey: "history")
             UserDefaults.standard.removeObject(forKey: "server")
             UserDefaults.standard.removeObject(forKey: "username")
-            // R83: every test starts with Downloaded only off.
+            // R83: every test starts with Downloaded only off online, and (final49) on offline.
             for k in ["albumsDownloadedOnly", "artistsDownloadedOnly", "playlistsDownloadedOnly", "searchDownloadedOnly"] {
                 UserDefaults.standard.removeObject(forKey: k)
+                UserDefaults.standard.removeObject(forKey: k + "Offline")
             }
             server = ""; username = ""
             history = History()

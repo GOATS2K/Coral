@@ -31,8 +31,8 @@ struct AlbumView: View {
                 // The glow sits under the art (330) and rides up with the panel (R17AlbumSimilar: -120).
                 OffsetReader(scroll: pageScroll) { y in Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + top + geo.safeAreaInsets.bottom, glowY: max(-120, 330 - y), page: true) }
                     .ignoresSafeArea()
-                // Finding 56: offline, the medium cover, which cards have cached (or the download kept).
-                Cover(url: app.api?.url(app.offline ? album?.artworks?.medium : album?.artworks?.original), radius: 0)
+                // Offline, the original when the download kept it, else the medium cover cards have cached (finding 56).
+                Cover(url: ImageStore.fullSize(album?.artworks, api: app.api, offline: app.offline), radius: 0)
                     .frame(width: w, height: w)
                     .clipped()
                     .overlay(alignment: .top) { ArtScrim() }
@@ -374,9 +374,16 @@ struct ArtistView: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
-    let id: String
-    let name: String
+    /// The id and name the page was opened with (a saved or queued id may name an artist since merged away).
+    let requestedId: String
+    let requestedName: String
     @State private var detail: ArtistDetail?
+    /// final48: the server answers a merged-away id with the kept artist; once it has, the page is that artist
+    /// (title, favourite, download, Discography), corrected without animation.
+    private var id: String { detail.map { $0.id.caseInsensitiveCompare(requestedId) == .orderedSame ? requestedId : $0.id } ?? requestedId }
+    private var name: String { detail?.name ?? requestedName }
+
+    init(id: String, name: String) { requestedId = id; requestedName = name }
     @State private var error: String?
     @State private var scrolled = false
     @State private var reload = 0
@@ -387,8 +394,12 @@ struct ArtistView: View {
         // R82 (revised): offline everything stays, greyed where nothing is on the phone.
         let offline = app.offline
         let releases = detail?.releases ?? app.artists.first { $0.id == id }?.albums ?? []
+        // Online the server's Featured in / Remixer in / Appears in; offline (final50) the same groups built from the
+        // downloads, so an artist offline search finds also has a page with their music.
+        let others = detail.map { ReleaseGroup.others($0) }
+            ?? (offline ? ReleaseGroup.others(offline: id, own: releases, library: app.offlineLibrary) : [])
         let mostPlayed = app.mostPlayed(artist: id)
-        let playable = !offline || releases.contains { app.downloads.hasAlbum($0.id) }
+        let playable = !offline || releases.contains { app.downloads.hasAlbum($0.id) } || !others.isEmpty
         GeometryReader { geo in
             ZStack(alignment: .top) {
                 Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom, glowY: -200, page: true)
@@ -413,7 +424,7 @@ struct ArtistView: View {
                             }
                         }
                         .padding(.top, 17)
-                        if offline, releases.isEmpty {
+                        if offline, releases.isEmpty, others.isEmpty {
                             NotDownloaded(noun: "artist") { reload += 1 }.padding(.top, 20)
                         }
                         if !releases.isEmpty {
@@ -425,7 +436,7 @@ struct ArtistView: View {
                                 .frame(maxWidth: .infinity).padding(.top, 12)
                         }
                         if !mostPlayed.isEmpty {
-                            PageSectionHeader(title: "Your most played").padding(.top, 32)
+                            PageSectionHeader(title: "Your most played").padding(.top, releases.isEmpty ? 13 : 32)
                             ForEach(Array(mostPlayed.prefix(mostPlayedShown).enumerated()), id: \.element.id) { i, t in
                                 MostPlayedRow(rank: i + 1, track: t) { if !app.explainGreyed(t) { start(mostPlayed, at: i) } }
                             }
@@ -434,16 +445,15 @@ struct ArtistView: View {
                                     .frame(maxWidth: .infinity).padding(.top, 12)
                             }
                         }
-                        if let detail {
-                            ForEach(ReleaseGroup.others(detail), id: \.title) { g in
-                                VStack(alignment: .leading, spacing: 0) {
-                                    PageSectionHeader(title: g.title) { app.path.append(.discography(id, name, filter: g.title)) }
-                                    AlbumRail(albums: g.albums, small: true, margin: 16, tinted: true, subtitle: { a in
-                                        [a.artistLine, yearText(a)].filter { !$0.isEmpty }.joined(separator: " · ")
-                                    })
-                                }
-                                .padding(.top, 32)
+                        ForEach(Array(others.enumerated()), id: \.element.title) { i, g in
+                            VStack(alignment: .leading, spacing: 0) {
+                                PageSectionHeader(title: g.title) { app.path.append(.discography(id, name, filter: g.title)) }
+                                AlbumRail(albums: g.albums, small: true, margin: 16, tinted: true, subtitle: { a in
+                                    [a.artistLine, yearText(a)].filter { !$0.isEmpty }.joined(separator: " · ")
+                                })
                             }
+                            // final50: the first section under Play/Shuffle sits 13pt down, as Releases; 32 between.
+                            .padding(.top, i == 0 && releases.isEmpty && mostPlayed.isEmpty ? 13 : 32)
                         }
                         if let error, !offline { PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20) }
                         if releases.isEmpty, detail == nil, error == nil, !offline {
@@ -457,7 +467,7 @@ struct ArtistView: View {
                     withAnimation(.easeOut(duration: 0.18)) { scrolled = v }
                 }
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    PageBar(back: app.backTitle(.artist(id, name)), title: scrolled ? name : nil, frosted: scrolled, menu: { menu(releases) })
+                    PageBar(back: app.backTitle(.artist(requestedId, requestedName)), title: scrolled ? name : nil, frosted: scrolled, menu: { menu(releases) })
                 }
             }
         }
@@ -469,7 +479,7 @@ struct ArtistView: View {
         .onAppear { accent.lightPage(app.api?.url(Self.cover(releases)?.medium)) }
         .task(id: "\(reload) \(app.offline)") {
             guard !app.offline else { return }
-            do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: id)).ok.body.json }; error = nil } catch { self.error = error.localizedDescription }
+            do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: requestedId)).ok.body.json }; error = nil } catch { self.error = error.localizedDescription }
             if let d = detail { accent.lightPage(app.api?.url(Self.cover(d.releases)?.medium)) }
         }
     }
@@ -496,11 +506,14 @@ struct ArtistView: View {
     }
 
     private func play(_ releases: [Album], shuffled: Bool, enqueue: Bool = false) async {
-        guard let api = app.api, !releases.isEmpty else { return }
+        guard let api = app.api, !releases.isEmpty || app.offline else { return }
         let ordered = ReleaseGroup.newest(releases)
         if app.offline {
             // R82: the downloaded tracks of each release, newest release first.
+            // Then the artist's own downloaded tracks on albums they only appear in.
+            let elsewhere = ReleaseGroup.others(offline: id, own: ordered, library: app.offlineLibrary).flatMap(\.albums)
             let tracks = ordered.flatMap { app.offlineLibrary.tracks(album: $0.id) }
+                + elsewhere.flatMap { a in app.offlineLibrary.tracks(album: a.id).filter { $0.artists.contains { $0.id == id } } }
             guard !tracks.isEmpty else { return }
             if enqueue { return tracks.forEach { player.enqueue($0) } }
             player.shuffle = shuffled
@@ -597,6 +610,26 @@ struct ReleaseGroup {
                 ReleaseGroup(title: "Singles", albums: sorted.filter { kindOrder($0) == 2 })].filter { !$0.albums.isEmpty }
     }
 
+    /// Offline (final50): downloaded albums the artist is credited on but isn't the album artist of, in the section
+    /// the server would put them in (LibraryService.GetArtist, deduplicated as `others`), so an album is never in
+    /// different sections online and offline. The server keeps Main for the album artist and makes any other track
+    /// credit Guest: a non-compilation is Featured in (or Remixer in for a remix credit only); a compilation is
+    /// Remixer in when the artist remixed on it, else Appears in.
+    @MainActor static func others(offline artist: String, own: [Album], library: OfflineLibrary) -> [ReleaseGroup] {
+        var seen = Set(own.map(\.id))
+        var featured: [Album] = [], remixer: [Album] = [], appears: [Album] = []
+        for a in newest(library.albums(crediting: artist)) where seen.insert(a.id).inserted {
+            let roles = Set(library.tracks(album: a.id).flatMap { $0.artists.filter { $0.id == artist }.map(\.role) })
+            let credited = roles.contains(.main) || roles.contains(.guest)
+            // The server's test (type Compilation or the tag flag), not final45's display rule of 4+ artists.
+            if a.type == .compilation { if roles.contains(.remixer) { remixer.append(a) } else { appears.append(a) } }
+            else if credited { featured.append(a) }
+            else { remixer.append(a) }
+        }
+        return [ReleaseGroup(title: "Featured in", albums: featured), ReleaseGroup(title: "Remixer in", albums: remixer),
+                ReleaseGroup(title: "Appears in", albums: appears)].filter { !$0.albums.isEmpty }
+    }
+
     static func others(_ d: ArtistDetail) -> [ReleaseGroup] {
         var seen = Set(d.releases.map(\.id))
         func fresh(_ a: [Album]) -> [Album] { newest(a).filter { seen.insert($0.id).inserted } }
@@ -650,7 +683,8 @@ struct DiscographyView: View {
         // R82 (revised): offline, the library's releases (greyed where nothing is on the phone).
         let offline = app.offline
         let own = detail.map { ReleaseGroup.own($0.releases) } ?? ReleaseGroup.own(app.artists.first { $0.id == id }?.albums ?? [])
-        let groups = own + (detail.map { ReleaseGroup.others($0) } ?? [])
+        let groups = own + (detail.map { ReleaseGroup.others($0) }
+            ?? (offline ? ReleaseGroup.others(offline: id, own: app.artists.first { $0.id == id }?.albums ?? [], library: app.offlineLibrary) : []))
         let shown = (filter == "All" ? groups : groups.filter { $0.title == filter })
             .map { g in ReleaseGroup(title: g.title, albums: oldestFirst ? g.albums.reversed() : g.albums) }
         let isOwn = Set(own.flatMap(\.albums).map(\.id))
@@ -696,7 +730,7 @@ struct DiscographyView: View {
                             }
                             .padding(.top, 24)
                         }
-                        if offline, own.isEmpty { NotDownloaded(noun: "artist") { reload += 1 }.padding(.top, 20) }
+                        if offline, groups.isEmpty { NotDownloaded(noun: "artist") { reload += 1 }.padding(.top, 20) }
                         if let error, !offline { PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20) }
                         if detail == nil, error == nil, !offline { Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30) }
                     }
@@ -980,6 +1014,9 @@ struct PageSectionHeader: View {
                     .frame(minHeight: 44).padding(.leading, 12).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                // R33ArtistScrolled: the 44pt target overflows the 28pt header row, so the title sits where it would
+                // without the link (guardian on final50).
+                .padding(.vertical, -8)
                 .accessibilityLabel("See all \(title)")
             }
         }

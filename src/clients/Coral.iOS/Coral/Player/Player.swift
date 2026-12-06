@@ -845,7 +845,7 @@ final class Player {
     /// While a cover loads the previous one stays up (no placeholder flash); no cover, or one that won't load,
     /// gets the no-cover tile.
     private func loadArtwork(_ item: QueueItem) {
-        guard let url = app?.api?.url(item.artwork?.original) else { artworkImage = NoCoverArt.image; return updateNowPlaying() }
+        guard let url = ImageStore.fullSize(item.artwork, api: app?.api, offline: app?.offline ?? false) else { artworkImage = NoCoverArt.image; return updateNowPlaying() }
         let id = item.id
         Task {
             let img = await ImageStore.shared.image(url)

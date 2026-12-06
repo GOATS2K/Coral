@@ -86,8 +86,5 @@
 	<Target Name="SwaggerDocumentGeneration" AfterTargets="PostBuildEvent" Condition="'$(SkipSwaggerGen)' != 'true'">
 		<Exec Command="dotnet tool restore" WorkingDirectory="$(ProjectDir)" />
 		<Exec Command="dotnet tool run swagger tofile --output openapi.json $(OutputPath)\$(AssemblyName).dll v1" WorkingDirectory="$(ProjectDir)" />
-		<!-- The web types need the web client's packages: without them (a fresh checkout, a CI job), say so and go on -->
-		<Warning Condition="!Exists('..\..\clients\Coral.Web\node_modules')" Text="Skipped the web client's generate-client: run 'bun install' in src/clients/Coral.Web, then build again or run 'bun generate-client' there." />
-		<Exec Condition="Exists('..\..\clients\Coral.Web\node_modules')" Command="bun run generate-client" WorkingDirectory="..\..\clients\Coral.Web" />
 	</Target>
 </Project>

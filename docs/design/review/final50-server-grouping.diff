@@ -1,0 +1,32 @@
+diff --git a/src/clients/Coral.iOS/Coral/UI/LibraryPages.swift b/src/clients/Coral.iOS/Coral/UI/LibraryPages.swift
+index 97e5409..abab48e 100644
+--- a/src/clients/Coral.iOS/Coral/UI/LibraryPages.swift
++++ b/src/clients/Coral.iOS/Coral/UI/LibraryPages.swift
+@@ -610,17 +610,21 @@ struct ReleaseGroup {
+                 ReleaseGroup(title: "Singles", albums: sorted.filter { kindOrder($0) == 2 })].filter { !$0.albums.isEmpty }
+     }
+ 
+-    /// Offline (final50): downloaded albums the artist is credited on but isn't the album artist of, grouped by the
+-    /// artist's role on the downloaded tracks as online: Guest is Featured in, Remixer is Remixer in, and only a Main
+-    /// (track artist) credit is Appears in, so an album is never in different sections online and offline.
++    /// Offline (final50): downloaded albums the artist is credited on but isn't the album artist of, in the section
++    /// the server would put them in (LibraryService.GetArtist, deduplicated as `others`), so an album is never in
++    /// different sections online and offline. The server keeps Main for the album artist and makes any other track
++    /// credit Guest: a non-compilation is Featured in (or Remixer in for a remix credit only); a compilation is
++    /// Remixer in when the artist remixed on it, else Appears in.
+     @MainActor static func others(offline artist: String, own: [Album], library: OfflineLibrary) -> [ReleaseGroup] {
+         var seen = Set(own.map(\.id))
+         var featured: [Album] = [], remixer: [Album] = [], appears: [Album] = []
+         for a in newest(library.albums(crediting: artist)) where seen.insert(a.id).inserted {
+             let roles = Set(library.tracks(album: a.id).flatMap { $0.artists.filter { $0.id == artist }.map(\.role) })
+-            if roles.contains(.guest) { featured.append(a) }
+-            else if roles.contains(.remixer) { remixer.append(a) }
+-            else { appears.append(a) }
++            let credited = roles.contains(.main) || roles.contains(.guest)
++            // The server's test (type Compilation or the tag flag), not final45's display rule of 4+ artists.
++            if a.type == .compilation { if roles.contains(.remixer) { remixer.append(a) } else { appears.append(a) } }
++            else if credited { featured.append(a) }
++            else { remixer.append(a) }
+         }
+         return [ReleaseGroup(title: "Featured in", albums: featured), ReleaseGroup(title: "Remixer in", albums: remixer),
+                 ReleaseGroup(title: "Appears in", albums: appears)].filter { !$0.albums.isEmpty }

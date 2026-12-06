@@ -14,7 +14,7 @@ struct SearchView: View {
     @State private var filter = Filter.all
     @State private var page = SearchPage()
     /// R83SearchFilter: remembered on its own, like each library tab's.
-    @AppStorage("searchDownloadedOnly") private var downloadedOnly = false
+    @DownloadedOnly("searchDownloadedOnly") private var downloadedOnly
     @State private var recent = RecentSearches.load()
     @FocusState private var focused: Bool
 

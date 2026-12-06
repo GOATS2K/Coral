@@ -12,7 +12,7 @@ struct LetterJump: Equatable {
 struct ArtistsPage: View {
     @Environment(AppModel.self) private var app
     @AppStorage("artistsZToA") private var zToA = false
-    @AppStorage("artistsDownloadedOnly") private var downloadedOnly = false
+    @DownloadedOnly("artistsDownloadedOnly") private var downloadedOnly
     let jump: LetterJump?
 
     var body: some View {
@@ -133,7 +133,7 @@ struct LetterIndex: View {
 
 struct ArtistsSortButton: View {
     @AppStorage("artistsZToA") private var zToA = false
-    @AppStorage("artistsDownloadedOnly") private var downloadedOnly = false
+    @DownloadedOnly("artistsDownloadedOnly") private var downloadedOnly
     @State private var open = false
     var body: some View {
         SortButton(label: zToA ? "Sort: name, Z to A" : "Sort: name, A to Z", filtered: downloadedOnly) { open = true }
@@ -163,7 +163,7 @@ struct AlbumsPage: View {
     @Environment(AppModel.self) private var app
     @AppStorage("libraryLayout") private var layout = "list"
     @AppStorage("albumsSort") private var sort = AlbumSort.added
-    @AppStorage("albumsDownloadedOnly") private var downloadedOnly = false
+    @DownloadedOnly("albumsDownloadedOnly") private var downloadedOnly
 
     var body: some View {
         // R83AlbumsDownloadedOnly: only albums with something on the phone.
@@ -237,7 +237,7 @@ struct AlbumsControls: View {
     @State private var sortOpen = false
     @AppStorage("libraryLayout") private var layout = "list"
     @AppStorage("albumsSort") private var sort = AlbumSort.added
-    @AppStorage("albumsDownloadedOnly") private var downloadedOnly = false
+    @DownloadedOnly("albumsDownloadedOnly") private var downloadedOnly
 
     var body: some View {
         HStack(spacing: 8) {

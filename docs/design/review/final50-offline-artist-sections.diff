@@ -1,0 +1,148 @@
+diff --git a/src/coral-ios/Coral/UI/LibraryPages.swift b/src/coral-ios/Coral/UI/LibraryPages.swift
+index a0c0b8b..f6c6d7f 100644
+--- a/src/coral-ios/Coral/UI/LibraryPages.swift
++++ b/src/coral-ios/Coral/UI/LibraryPages.swift
+@@ -387,12 +387,12 @@ struct ArtistView: View {
+         // R82 (revised): offline everything stays, greyed where nothing is on the phone.
+         let offline = app.offline
+         let releases = detail?.releases ?? app.artists.first { $0.id == id }?.albums ?? []
+-        // Offline: downloaded albums the artist is credited on without being the album artist, as the online page's
+-        // "Appears in", so an artist search finds offline also has a page with their music.
+-        let mine = Set(releases.map(\.id))
+-        let appearsIn = offline && detail == nil ? ReleaseGroup.newest(app.offlineLibrary.albums(crediting: id).filter { !mine.contains($0.id) }) : []
++        // Online the server's Featured in / Remixer in / Appears in; offline (final50) the same groups built from the
++        // downloads, so an artist offline search finds also has a page with their music.
++        let others = detail.map { ReleaseGroup.others($0) }
++            ?? (offline ? ReleaseGroup.others(offline: id, own: releases, library: app.offlineLibrary) : [])
+         let mostPlayed = app.mostPlayed(artist: id)
+-        let playable = !offline || releases.contains { app.downloads.hasAlbum($0.id) } || !appearsIn.isEmpty
++        let playable = !offline || releases.contains { app.downloads.hasAlbum($0.id) } || !others.isEmpty
+         GeometryReader { geo in
+             ZStack(alignment: .top) {
+                 Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom, glowY: -200, page: true)
+@@ -417,7 +417,7 @@ struct ArtistView: View {
+                             }
+                         }
+                         .padding(.top, 17)
+-                        if offline, releases.isEmpty, appearsIn.isEmpty {
++                        if offline, releases.isEmpty, others.isEmpty {
+                             NotDownloaded(noun: "artist") { reload += 1 }.padding(.top, 20)
+                         }
+                         if !releases.isEmpty {
+@@ -429,7 +429,7 @@ struct ArtistView: View {
+                                 .frame(maxWidth: .infinity).padding(.top, 12)
+                         }
+                         if !mostPlayed.isEmpty {
+-                            PageSectionHeader(title: "Your most played").padding(.top, 32)
++                            PageSectionHeader(title: "Your most played").padding(.top, releases.isEmpty ? 13 : 32)
+                             ForEach(Array(mostPlayed.prefix(mostPlayedShown).enumerated()), id: \.element.id) { i, t in
+                                 MostPlayedRow(rank: i + 1, track: t) { if !app.explainGreyed(t) { start(mostPlayed, at: i) } }
+                             }
+@@ -438,25 +438,15 @@ struct ArtistView: View {
+                                     .frame(maxWidth: .infinity).padding(.top, 12)
+                             }
+                         }
+-                        if !appearsIn.isEmpty {
++                        ForEach(Array(others.enumerated()), id: \.element.title) { i, g in
+                             VStack(alignment: .leading, spacing: 0) {
+-                                PageSectionHeader(title: "Appears in")
+-                                AlbumRail(albums: appearsIn, small: true, margin: 16, tinted: true, subtitle: { a in
++                                PageSectionHeader(title: g.title) { app.path.append(.discography(id, name, filter: g.title)) }
++                                AlbumRail(albums: g.albums, small: true, margin: 16, tinted: true, subtitle: { a in
+                                     [a.artistLine, yearText(a)].filter { !$0.isEmpty }.joined(separator: " · ")
+                                 })
+                             }
+-                            .padding(.top, 32)
+-                        }
+-                        if let detail {
+-                            ForEach(ReleaseGroup.others(detail), id: \.title) { g in
+-                                VStack(alignment: .leading, spacing: 0) {
+-                                    PageSectionHeader(title: g.title) { app.path.append(.discography(id, name, filter: g.title)) }
+-                                    AlbumRail(albums: g.albums, small: true, margin: 16, tinted: true, subtitle: { a in
+-                                        [a.artistLine, yearText(a)].filter { !$0.isEmpty }.joined(separator: " · ")
+-                                    })
+-                                }
+-                                .padding(.top, 32)
+-                            }
++                            // final50: the first section under Play/Shuffle sits 13pt down, as Releases; 32 between.
++                            .padding(.top, i == 0 && releases.isEmpty && mostPlayed.isEmpty ? 13 : 32)
+                         }
+                         if let error, !offline { PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20) }
+                         if releases.isEmpty, detail == nil, error == nil, !offline {
+@@ -514,8 +504,7 @@ struct ArtistView: View {
+         if app.offline {
+             // R82: the downloaded tracks of each release, newest release first.
+             // Then the artist's own downloaded tracks on albums they only appear in.
+-            let mine = Set(ordered.map(\.id))
+-            let elsewhere = ReleaseGroup.newest(app.offlineLibrary.albums(crediting: id).filter { !mine.contains($0.id) })
++            let elsewhere = ReleaseGroup.others(offline: id, own: ordered, library: app.offlineLibrary).flatMap(\.albums)
+             let tracks = ordered.flatMap { app.offlineLibrary.tracks(album: $0.id) }
+                 + elsewhere.flatMap { a in app.offlineLibrary.tracks(album: a.id).filter { $0.artists.contains { $0.id == id } } }
+             guard !tracks.isEmpty else { return }
+@@ -614,6 +603,21 @@ struct ReleaseGroup {
+                 ReleaseGroup(title: "Singles", albums: sorted.filter { kindOrder($0) == 2 })].filter { !$0.albums.isEmpty }
+     }
+ 
++    /// Offline (final50): downloaded albums the artist is credited on but isn't the album artist of, grouped as the
++    /// server groups them, by the artist's role on the downloaded tracks (a compilation is always Appears in).
++    @MainActor static func others(offline artist: String, own: [Album], library: OfflineLibrary) -> [ReleaseGroup] {
++        var seen = Set(own.map(\.id))
++        var featured: [Album] = [], remixer: [Album] = [], appears: [Album] = []
++        for a in newest(library.albums(crediting: artist)) where seen.insert(a.id).inserted {
++            let roles = Set(library.tracks(album: a.id).flatMap { $0.artists.filter { $0.id == artist }.map(\.role) })
++            if a.isCompilation || roles.contains(.main) { appears.append(a) }
++            else if roles.contains(.guest) { featured.append(a) }
++            else { remixer.append(a) }
++        }
++        return [ReleaseGroup(title: "Featured in", albums: featured), ReleaseGroup(title: "Remixer in", albums: remixer),
++                ReleaseGroup(title: "Appears in", albums: appears)].filter { !$0.albums.isEmpty }
++    }
++
+     static func others(_ d: ArtistDetail) -> [ReleaseGroup] {
+         var seen = Set(d.releases.map(\.id))
+         func fresh(_ a: [Album]) -> [Album] { newest(a).filter { seen.insert($0.id).inserted } }
+@@ -667,7 +671,8 @@ struct DiscographyView: View {
+         // R82 (revised): offline, the library's releases (greyed where nothing is on the phone).
+         let offline = app.offline
+         let own = detail.map { ReleaseGroup.own($0.releases) } ?? ReleaseGroup.own(app.artists.first { $0.id == id }?.albums ?? [])
+-        let groups = own + (detail.map { ReleaseGroup.others($0) } ?? [])
++        let groups = own + (detail.map { ReleaseGroup.others($0) }
++            ?? (offline ? ReleaseGroup.others(offline: id, own: app.artists.first { $0.id == id }?.albums ?? [], library: app.offlineLibrary) : []))
+         let shown = (filter == "All" ? groups : groups.filter { $0.title == filter })
+             .map { g in ReleaseGroup(title: g.title, albums: oldestFirst ? g.albums.reversed() : g.albums) }
+         let isOwn = Set(own.flatMap(\.albums).map(\.id))
+@@ -713,7 +718,7 @@ struct DiscographyView: View {
+                             }
+                             .padding(.top, 24)
+                         }
+-                        if offline, own.isEmpty { NotDownloaded(noun: "artist") { reload += 1 }.padding(.top, 20) }
++                        if offline, groups.isEmpty { NotDownloaded(noun: "artist") { reload += 1 }.padding(.top, 20) }
+                         if let error, !offline { PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20) }
+                         if detail == nil, error == nil, !offline { Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30) }
+                     }
+diff --git a/src/coral-ios/CoralUITests/CoralUITests.swift b/src/coral-ios/CoralUITests/CoralUITests.swift
+index eb68957..38933ab 100644
+--- a/src/coral-ios/CoralUITests/CoralUITests.swift
++++ b/src/coral-ios/CoralUITests/CoralUITests.swift
+@@ -341,7 +341,7 @@ final class CoralUITests: XCTestCase {
+         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+         func launch(offline: Bool) {
+             app.terminate()
+-            app.launchArguments = offline ? ["-uitest-offline"] : []
++            app.launchArguments = (offline ? ["-uitest-offline"] : []) + (env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? [])
+             app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+             app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+             app.launch()
+@@ -388,6 +388,12 @@ final class CoralUITests: XCTestCase {
+         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This artist isn’t downloaded'")).firstMatch.exists, "the page says the artist isn't downloaded")
+         shot("offline-artist-appears-in")
+         XCTAssertTrue(app.buttons["Play Juno Park"].firstMatch.isEnabled, "Play is off for a track-only artist")
++        // final50: See all works offline and opens the Discography on Appears in.
++        app.buttons["See all Appears in"].firstMatch.tap()
++        XCTAssertTrue(app.staticTexts["Discography"].waitForExistence(timeout: 5), "See all didn't open the Discography offline")
++        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Summer Sampler'")).firstMatch.waitForExistence(timeout: 5), "the offline Discography doesn't list the compilation")
++        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This artist isn’t downloaded'")).firstMatch.exists, "the Discography says the artist isn't downloaded")
++        shot("offline-artist-discography")
+ 
+         search("Charli Brix", prefix: "Charli Brix").tap()
+         XCTAssertTrue(app.staticTexts["Releases"].waitForExistence(timeout: 10), "the album artist has no Releases offline")

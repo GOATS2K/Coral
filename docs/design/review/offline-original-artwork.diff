@@ -1,0 +1,63 @@
+diff --git a/src/coral-ios/Coral/Player/Player.swift b/src/coral-ios/Coral/Player/Player.swift
+index fe4a9a7..963c3e3 100644
+--- a/src/coral-ios/Coral/Player/Player.swift
++++ b/src/coral-ios/Coral/Player/Player.swift
+@@ -845,7 +845,7 @@ final class Player {
+     /// While a cover loads the previous one stays up (no placeholder flash); no cover, or one that won't load,
+     /// gets the no-cover tile.
+     private func loadArtwork(_ item: QueueItem) {
+-        guard let url = app?.api?.url(item.artwork?.original) else { artworkImage = NoCoverArt.image; return updateNowPlaying() }
++        guard let url = ImageStore.fullSize(item.artwork, api: app?.api, offline: app?.offline ?? false) else { artworkImage = NoCoverArt.image; return updateNowPlaying() }
+         let id = item.id
+         Task {
+             let img = await ImageStore.shared.image(url)
+diff --git a/src/coral-ios/Coral/UI/Images.swift b/src/coral-ios/Coral/UI/Images.swift
+index d12744c..d6448a8 100644
+--- a/src/coral-ios/Coral/UI/Images.swift
++++ b/src/coral-ios/Coral/UI/Images.swift
+@@ -36,6 +36,17 @@ actor ImageStore {
+         return pinned.appending(path: hash)
+     }
+ 
++    /// The cover is kept on the phone (a download's).
++    nonisolated static func isPinned(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: pinnedFile(url).path) }
++
++    /// A full-size surface's cover (album hero, Now Playing, lock screen): the original. Offline, the original if the
++    /// phone kept it (downloads pin it), otherwise the medium one cards have cached (finding 56).
++    static func fullSize(_ a: Artwork?, api: CoralAPI?, offline: Bool) -> URL? {
++        guard let api, let a else { return nil }
++        if offline, let o = api.url(a.original), !isPinned(o) { return api.url(a.medium) }
++        return api.url(a.original)
++    }
++
+     /// Saves a cover for offline use (a download's), fetching it if it isn't saved yet.
+     func pin(_ url: URL) async {
+         let f = Self.pinnedFile(url)
+diff --git a/src/coral-ios/Coral/UI/LibraryPages.swift b/src/coral-ios/Coral/UI/LibraryPages.swift
+index 6427587..5fe2ddf 100644
+--- a/src/coral-ios/Coral/UI/LibraryPages.swift
++++ b/src/coral-ios/Coral/UI/LibraryPages.swift
+@@ -31,8 +31,8 @@ struct AlbumView: View {
+                 // The glow sits under the art (330) and rides up with the panel (R17AlbumSimilar: -120).
+                 OffsetReader(scroll: pageScroll) { y in Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + top + geo.safeAreaInsets.bottom, glowY: max(-120, 330 - y), page: true) }
+                     .ignoresSafeArea()
+-                // Finding 56: offline, the medium cover, which cards have cached (or the download kept).
+-                Cover(url: app.api?.url(app.offline ? album?.artworks?.medium : album?.artworks?.original), radius: 0)
++                // Offline, the original when the download kept it, else the medium cover cards have cached (finding 56).
++                Cover(url: ImageStore.fullSize(album?.artworks, api: app.api, offline: app.offline), radius: 0)
+                     .frame(width: w, height: w)
+                     .clipped()
+                     .overlay(alignment: .top) { ArtScrim() }
+diff --git a/src/coral-ios/Coral/UI/NowPlayingView.swift b/src/coral-ios/Coral/UI/NowPlayingView.swift
+index fd37f24..26edb32 100644
+--- a/src/coral-ios/Coral/UI/NowPlayingView.swift
++++ b/src/coral-ios/Coral/UI/NowPlayingView.swift
+@@ -114,7 +114,7 @@ struct NowPlayingView: View {
+ 
+     private func art(_ w: CGFloat) -> some View {
+         let item = player.current
+-        return Cover(url: app.api?.url(item?.artwork?.original), radius: 0, crossfade: reduceMotion ? 0.2 : 0.24)
++        return Cover(url: ImageStore.fullSize(item?.artwork, api: app.api, offline: app.offline), radius: 0, crossfade: reduceMotion ? 0.2 : 0.24)
+             .scaleEffect(player.paused ? 1.04 : 1)
+             .saturation(player.paused ? 0.55 : 1)
+             .colorMultiply(Color(white: player.paused ? 0.82 : 1))

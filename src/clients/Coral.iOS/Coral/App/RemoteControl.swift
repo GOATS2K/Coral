@@ -136,6 +136,10 @@ final class RemoteControl {
     /// Back in the foreground: a suspended socket is gone, so reconnect now.
     func foreground() { hub?.nudge() }
 
+    /// The phone lost every network path (Airplane Mode): drop the hub now rather than after its ~45 s silence check.
+    /// Back on a network: reconnect now rather than after the backoff.
+    func networkChanged(available: Bool) { if available { hub?.nudge() } else { hub?.restart() } }
+
     /// This session's device. False when the server can't be reached.
     private func findThisDevice(_ api: CoralAPI) async -> Bool {
         guard let all = try? await api.run({ try await $0.getDevices().ok.body.json }) else { return false }

@@ -257,6 +257,26 @@ struct FittedTitle: View {
     }
 }
 
+/// final49: "Downloaded only" keeps two settings per tab, one for online (default off) and one for offline (default
+/// on, key + "Offline"). The toggle reads and writes whichever is in effect, so neither changes the other.
+@MainActor @propertyWrapper struct DownloadedOnly: DynamicProperty {
+    @Environment(AppModel.self) private var app
+    @AppStorage private var online: Bool
+    @AppStorage private var offline: Bool
+
+    init(_ key: String) {
+        _online = AppStorage(wrappedValue: false, key)
+        _offline = AppStorage(wrappedValue: true, key + "Offline")
+    }
+
+    var wrappedValue: Bool {
+        get { app.offline ? offline : online }
+        nonmutating set { if app.offline { offline = newValue } else { online = newValue } }
+    }
+
+    var projectedValue: Binding<Bool> { Binding(get: { wrappedValue }, set: { wrappedValue = $0 }) }
+}
+
 /// R83SearchNoneDownloaded / R83AlbumsNoneDownloaded: "Downloaded only" left nothing. R28SearchNothing's centred block
 /// with a 44pt download glyph, a 22/28 title and, 20pt under it, a pill (R63's Try again) that turns the filter off.
 /// No body text (the user: "Remove the subtitle copy. The button is enough.").

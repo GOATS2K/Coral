@@ -87,10 +87,19 @@
       </StackPanel>
     </Border>
 
+    <!-- Spec 8675823: the folder is unavailable; clears by itself when it's back. Shown with nothing downloading too (Linux QA). -->
+    <Border Classes="setCard" IsVisible="{Binding IsPausedIdle}" Padding="16,12" Margin="0,0,0,32">
+      <DockPanel>
+        <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.AlertCircle}" Size="16" StrokeWidth="2" Foreground="{DynamicResource Error}"
+                Margin="0,0,10,0" VerticalAlignment="Center" />
+        <!-- Spec 5b206ef: one message with the action; the path shortened (Web design review of e110b5e). -->
+        <TextBlock Text="{Binding PausedNotice}" FontSize="13" LineHeight="18" TextWrapping="Wrap" VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
     <!-- Downloading: the current one (ring with a stop square, progress line, 4px bar), then the waiting ones (×). -->
     <StackPanel IsVisible="{Binding HasDownloading}">
       <TextBlock Classes="setHeader" Text="Downloading" />
-      <!-- Spec 8675823: the folder is unavailable; clears by itself when it's back. -->
+      <!-- Spec 8675823: the folder is unavailable; clears by itself when it's back. Shown with nothing downloading too (Linux QA). -->
       <Border Classes="setCard" IsVisible="{Binding IsPaused}" Padding="16,12" Margin="0,0,0,12">
         <DockPanel>
           <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.AlertCircle}" Size="16" StrokeWidth="2" Foreground="{DynamicResource Error}"

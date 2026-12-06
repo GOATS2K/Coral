@@ -112,6 +112,9 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
     /// <summary>Downloading waits: the folder is unavailable (an unplugged drive, no permission).</summary>
     public bool IsPaused => Store.LocationProblem is not null;
 
+    /// <summary>Paused with nothing downloading: the notice sits above On this Mac instead (Linux QA).</summary>
+    public bool IsPausedIdle => IsPaused && !HasDownloading;
+
     /// <summary>Spec 5b206ef: the notice says it once, with the action; the path shortened to its first and last folders.</summary>
     public string PausedNotice => $"Downloads paused. Coral can’t save to {ShortPath(Location)}. Connect the drive or choose another folder.";
 
@@ -207,6 +210,7 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
         OnPropertyChanged(nameof(Location));
         OnPropertyChanged(nameof(HasUseDefault));
         OnPropertyChanged(nameof(IsPaused));
+        OnPropertyChanged(nameof(IsPausedIdle));
         OnPropertyChanged(nameof(PausedNotice));
         OnPropertyChanged(nameof(LocationError));
         OnPropertyChanged(nameof(HasLocationError));

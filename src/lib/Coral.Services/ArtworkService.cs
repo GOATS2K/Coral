@@ -31,6 +31,21 @@ public class ArtworkService : IArtworkService
     // the file the user can fix, not the copy
     private static readonly ConcurrentDictionary<string, string> CopySources = new();
 
+    private static int _reportedUnavailable;
+
+    /// <summary>
+    /// Whether artwork can be read at all; when SkiaSharp's native library doesn't load, says so once (per process)
+    /// and artwork is skipped, so tracks still index.
+    /// </summary>
+    private bool CanReadImages()
+    {
+        if (ArtworkImage.Unavailable is not { } problem)
+            return true;
+        if (Interlocked.Exchange(ref _reportedUnavailable, 1) == 0)
+            _logger.LogError("Artwork is skipped: the image library couldn't load ({Problem}). On Linux, install libfontconfig1.", problem);
+        return false;
+    }
+
     public ArtworkService(CoralDbContext context, ILogger<ArtworkService> logger)
     {
         _context = context;
@@ -58,6 +73,8 @@ public class ArtworkService : IArtworkService
         var guid = Guid.NewGuid();
         var outputFile = Path.Join(outputDir, $"{guid}.jpg");
 
+        if (!CanReadImages())
+            return null;
         var artwork = Indexer.AlbumArtworkSource.Picture(track);
         if (artwork == null)
         {
@@ -69,10 +86,11 @@ public class ArtworkService : IArtworkService
         {
             await Task.Run(() => ArtworkImage.SaveAsJpeg(artwork.PictureData, outputFile));
         }
-        catch (InvalidDataException ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning("Couldn't read the picture embedded in {Track}: {Reason}", track.Path, ex.Message);
-            File.Delete(outputFile);
+            if (File.Exists(outputFile))
+                File.Delete(outputFile);
             return null;
         }
         CopySources[outputFile] = track.Path;
@@ -125,7 +143,7 @@ public class ArtworkService : IArtworkService
 
     public async Task ProcessArtworksBulk(Dictionary<Album, string> albumsWithArtwork)
     {
-        if (!albumsWithArtwork.Any())
+        if (!albumsWithArtwork.Any() || !CanReadImages())
             return;
 
         _logger.LogInformation("Starting bulk artwork processing for {AlbumCount} albums", albumsWithArtwork.Count);
@@ -186,7 +204,7 @@ public class ArtworkService : IArtworkService
 
     public async Task<List<Artwork>> ProcessArtworksParallel(Dictionary<Guid, string> albumArtworkPaths)
     {
-        if (!albumArtworkPaths.Any())
+        if (!albumArtworkPaths.Any() || !CanReadImages())
             return new List<Artwork>();
 
         _logger.LogInformation("Starting parallel artwork processing for {AlbumCount} albums", albumArtworkPaths.Count);

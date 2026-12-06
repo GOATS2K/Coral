@@ -1958,7 +1958,7 @@ extension CoralUITests {
         XCUIDevice.shared.press(.home)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10))
-        let compact = springboard.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Coral downloading'")).firstMatch
+        let compact = springboard.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Coral download'")).firstMatch
         XCTAssertTrue(compact.waitForExistence(timeout: 15), "no compact Island")
         wait(for: [expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: compact)], timeout: 10)
         shot("\(tag)-island")
@@ -1969,7 +1969,7 @@ extension CoralUITests {
         XCUIDevice.shared.press(.home)
         XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
         XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
-        let card = springboard.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Coral is downloading'")).firstMatch
+        let card = springboard.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Coral is downloading' OR label BEGINSWITH 'Coral download of'")).firstMatch
         _ = card.waitForExistence(timeout: 10)
         for b in ["Allow", "Always Allow"] where springboard.buttons[b].exists { springboard.buttons[b].tap() }
         _ = card.waitForExistence(timeout: 5)

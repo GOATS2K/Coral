@@ -33,13 +33,21 @@ struct DownloadActivityAttributes: ActivityAttributes {
         }
         /// "40 s left", or "5 / 8" while waiting.
         var trailing: String? { waiting != nil ? "\(done) / \(total)" : secondsLeft.map(downloadTimeLeft) }
-        /// VoiceOver for the lock card and the expanded Island: tracks, never songs (R89).
+        /// VoiceOver for the lock card (R89LiveQueue, R89LiveWaiting): tracks, never songs.
         var spoken: String {
-            if let waiting { return "Coral is downloading \(title). \(waiting). \(done) of \(total) tracks downloaded" }
+            if let waiting {
+                return "Coral download of \(title) is \(waiting.prefix(1).lowercased() + waiting.dropFirst()), \(done) of \(total) tracks downloaded"
+            }
             var s = "Coral is downloading \(title), \(done) of \(total) tracks downloaded"
+            if more > 0 { s += ", \(more) more after this" }
             if speed > 0 { s += ", \(downloadSpeed(speed))" }
             if let secondsLeft { s += ", \(downloadTimeLeft(secondsLeft))" }
             return s
+        }
+        /// The compact and minimal Island (R22LiveIsland, R89LiveIslandWaiting).
+        var spokenShort: String {
+            if let waiting { return "Coral download \(waiting.prefix(1).lowercased() + waiting.dropFirst()), \(percent) percent" }
+            return "Coral downloading, \(percent) percent"
         }
     }
 }

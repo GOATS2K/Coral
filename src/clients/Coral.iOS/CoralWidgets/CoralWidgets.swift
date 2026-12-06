@@ -14,7 +14,7 @@ struct DownloadLiveActivity: Widget {
         ActivityConfiguration(for: DownloadActivityAttributes.self) { context in
             DownloadCard(state: context.state, art: 48)
                 .padding(16)
-                .activityBackgroundTint(Color(red: 18 / 255, green: 20 / 255, blue: 24 / 255).opacity(0.58))
+                .activityBackgroundTint(Color(red: 18 / 255, green: 20 / 255, blue: 24 / 255).opacity(0.75))
                 .activitySystemActionForegroundColor(DownloadInk.fg)
                 .widgetURL(DownloadCard.downloadsURL)
         } dynamicIsland: { context in
@@ -22,35 +22,36 @@ struct DownloadLiveActivity: Widget {
             return DynamicIsland {
                 // R89LiveIslandExpanded: the lock card's cover row with a 36pt Stop circle at its end, then the
                 // stats and bar. Anywhere else opens Downloads (the widget URL).
-                DynamicIslandExpandedRegion(.bottom) {
-                    VStack(spacing: 0) {
-                        HStack(spacing: 12) {
-                            DownloadCard.Cover(art: s.art).frame(width: 52, height: 52)
-                            DownloadCard.Titles(state: s)
-                            Spacer(minLength: 8)
-                            Button(intent: StopDownloadsIntent()) {
-                                Image(systemName: "stop.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(DownloadInk.fg)
-                                    .frame(width: 36, height: 36).background(Circle().fill(Color.white.opacity(0.14)))
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Stop downloads")
-                        }
-                        DownloadCard.Stats(state: s)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(s.spoken)
+                DynamicIslandExpandedRegion(.leading) {
+                    DownloadCard.Cover(art: s.art).frame(width: 52, height: 52)
+                }
+                DynamicIslandExpandedRegion(.center) {
+                    DownloadCard.Titles(state: s).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    Button(intent: StopDownloadsIntent()) {
+                        Image(systemName: "stop.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(DownloadInk.fg)
+                            .frame(width: 36, height: 36).background(Circle().fill(Color.white.opacity(0.14)))
                     }
-                    .padding(.horizontal, 6).padding(.bottom, 4)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Stop downloads")
+                    .frame(maxHeight: .infinity)
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    DownloadCard.Stats(state: s)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(s.spoken + ". Opens Downloads.")
                 }
             } compactLeading: {
                 DownloadRing(fraction: s.fraction, waiting: s.waiting != nil)
-                    .accessibilityHidden(false).accessibilityLabel("Coral downloading, \(s.percent) percent")
+                    .accessibilityHidden(false).accessibilityLabel(s.spokenShort)
             } compactTrailing: {
                 Text("\(s.percent)%").font(.system(size: 13, weight: .semibold)).monospacedDigit()
                     .foregroundStyle(s.waiting != nil ? DownloadInk.dim : DownloadInk.percent)
                     .accessibilityHidden(true)
             } minimal: {
                 DownloadRing(fraction: s.fraction, waiting: s.waiting != nil)
-                    .accessibilityHidden(false).accessibilityLabel("Coral downloading, \(s.percent) percent")
+                    .accessibilityHidden(false).accessibilityLabel(s.spokenShort)
             }
             .widgetURL(DownloadCard.downloadsURL)
         }
@@ -76,13 +77,19 @@ struct DownloadCard: View {
         .accessibilityLabel(state.spoken)
     }
 
+    /// Title, then artist and (R89LiveQueue) " · N more after this": the artist truncates, the count stays whole.
     struct Titles: View {
         let state: DownloadActivityAttributes.ContentState
         var body: some View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(state.title).font(.system(size: 17, weight: .semibold)).lineLimit(1).foregroundStyle(DownloadInk.fg)
-                Text(state.subtitle).font(.system(size: 15)).lineLimit(1).foregroundStyle(DownloadInk.dim)
+                HStack(spacing: 0) {
+                    Text(state.artist).lineLimit(1)
+                    if state.more > 0 { Text(" · \(state.more) more after this").lineLimit(1).fixedSize().layoutPriority(1) }
+                }
+                .font(.system(size: 15)).foregroundStyle(DownloadInk.dim)
             }
+            .accessibilityElement(children: .combine)
         }
     }
 

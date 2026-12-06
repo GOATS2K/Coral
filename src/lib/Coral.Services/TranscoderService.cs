@@ -86,7 +86,7 @@ public class TranscoderService : ITranscoderService, IDisposable
         var encoder = _encoderFactory.GetEncoder(request.Format);
         if (encoder == null || !encoder.EnsureEncoderExists())
         {
-            throw new EncoderUnavailableException(request.Format, encoder?.ExecutableName);
+            throw new EncoderUnavailableException(request.Format, _encoderFactory.GetPrograms(request.Format));
         }
 
         var key = new JobKey(
@@ -341,7 +341,12 @@ public class TranscoderService : ITranscoderService, IDisposable
                 .ExecuteAsync(job.Cancellation.Token);
             if (result.ExitCode != 0)
             {
-                throw new ApplicationException($"Transcoder exited with code {result.ExitCode}: {errors}");
+                // FFmpeg's output is for the log; clients get the exit code only
+                _logger.LogError("Transcode {JobId} of {FilePath} exited with code {ExitCode}: {Output}",
+                    job.Id, job.Request.SourceTrack.AudioFile.FilePath, result.ExitCode, errors.ToString().Trim());
+                // Controllers prefix it ("Couldn't start the stream: …")
+                throw new ApplicationException(
+                    $"the transcoder exited with code {result.ExitCode}; the server log has details.");
             }
 
             if (job.Request.Output == TranscodeOutput.File)
@@ -425,7 +430,9 @@ public class TranscoderService : ITranscoderService, IDisposable
         {
             if (job.Status is TranscodeStatus.Failed or TranscodeStatus.Cancelled)
             {
-                throw new ApplicationException($"Transcode {job.Id} {job.Status.ToString().ToLowerInvariant()}: {job.Error}");
+                throw new ApplicationException(job.Status == TranscodeStatus.Failed
+                    ? job.Error ?? "the transcode failed."
+                    : $"the transcode was stopped ({job.Error ?? "no reason given"}).");
             }
 
             if (File.Exists(job.ResultPath))

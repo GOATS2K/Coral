@@ -126,13 +126,12 @@ public class ScanWorker : BackgroundService
         var directoryGroups = scanner.ScanLibrary(library, job.Incremental);
         var indexEvents = indexer.IndexDirectoryGroups(directoryGroups, library, cancellationToken);
 
-        var hasCreateEvents = false;
         await foreach (var indexEvent in indexEvents)
         {
             await reporter.ReportIndexOperation(job.RequestId, indexEvent);
             if (indexEvent is { Operation: IndexerOperation.Create, Track: not null})
             {
-                hasCreateEvents = true;
+                reporter.EmbeddingQueued(job.RequestId);
                 await embeddingChannel.GetWriter().WriteAsync(new EmbeddingJob(indexEvent.Track, job.RequestId), cancellationToken);
             }
         }
@@ -151,19 +150,14 @@ public class ScanWorker : BackgroundService
 
             if (missingEmbeddingCount > 0)
             {
-                hasCreateEvents = true;
                 reporter.AddExpectedEmbeddings(job.RequestId, missingEmbeddingCount);
                 _logger.LogInformation("Queued {Count} existing tracks missing embeddings", missingEmbeddingCount);
             }
         }
 
-        // If no Create events occurred and no missing embeddings, complete immediately
-        if (!hasCreateEvents)
-        {
-            _logger.LogInformation("No new tracks created for {Directory}, completing scan immediately", library.LibraryPath);
-            await reporter.CompleteScan(job.RequestId);
-        }
-        // Otherwise, scan will auto-complete when all embeddings are processed (EmbeddingsCompleted == ExpectedTracks)
+        // Completes now if nothing was queued for embeddings, else when the last queued embedding is done. Files that
+        // were updated or skipped queue none, so counting files (ExpectedTracks) would never complete such a scan.
+        await reporter.IndexingFinished(job.RequestId);
     }
 
     private async Task ProcessRenameScan(ScanJob job, CancellationToken cancellationToken)

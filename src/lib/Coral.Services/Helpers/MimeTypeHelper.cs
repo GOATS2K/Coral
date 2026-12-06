@@ -15,8 +15,9 @@ public static class MimeTypeHelper
             ".aif" or ".aiff" => "audio/aiff",
             ".ogg" or ".oga" => "audio/ogg",
             ".opus" => "audio/opus",
-            ".jpg" => "image/jpeg",
+            ".jpg" or ".jpeg" => "image/jpeg",
             ".png" => "image/png",
+            ".webp" => "image/webp",
             _ => "application/octet-stream"
         };
     }

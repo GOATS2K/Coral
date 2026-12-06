@@ -36,6 +36,15 @@ public sealed partial class ShellViewModel : ObservableObject
         Prefs = prefs;
         _preferences?.Save(prefs);
     }
+    private int _volumeVersion;
+
+    private async void SaveVolume(double volume)
+    {
+        var version = ++_volumeVersion;
+        await Task.Delay(400);
+        if (version == _volumeVersion && Prefs.Volume != volume) SavePrefs(Prefs with { Volume = volume });
+    }
+
     private readonly List<PageViewModel> _history = [];
     private int _at = -1;
 
@@ -51,6 +60,9 @@ public sealed partial class ShellViewModel : ObservableObject
         _cacheRoot = cacheRoot;
         Prefs = preferences?.Load() ?? new Preferences();
         Player.Bitrate = Prefs.Bitrate;
+        // The saved volume, else full; a change here is saved once the slider rests.
+        Player.Volume = Prefs.Volume ?? 100;
+        Player.VolumeSet = SaveVolume;
         // No download store given (tests): one beside the session, so it goes wherever the session's folder goes.
         var scratch = Path.Combine(sessions.Folder, "downloads");
         Downloads = downloads ?? new DownloadStore(() => Api, scratch, scratch);

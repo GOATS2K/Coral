@@ -7,17 +7,22 @@ COPY src/clients/Coral.Web/ ./
 RUN bun run build
 
 # Stage 2: Essentia CLI Build
-# Using Ubuntu Noble (24.04) because the pre-built Essentia library requires FFmpeg 6.x
-FROM ubuntu:noble AS essentia-build
+# Using Ubuntu Noble (24.04) because the pre-built Essentia library requires FFmpeg 6.x.
+# The native stages are linux/amd64 only: Essentia and TensorFlow have no linux-arm64 builds yet, so on arm64 hosts
+# (Apple Silicon, Raspberry Pi) the image builds through emulation instead of failing to link.
+FROM --platform=linux/amd64 ubuntu:noble AS essentia-build
 # Install build dependencies (same as Makefile but without sudo)
 RUN apt-get update && apt-get install -y \
-    build-essential cmake wget pkg-config curl unzip \
+    build-essential cmake wget ca-certificates pkg-config curl unzip \
     libeigen3-dev libyaml-dev libfftw3-dev \
     libavcodec-dev libavformat-dev libavutil-dev libswresample-dev \
     libsamplerate0-dev libtag1-dev libchromaprint-dev
 
 # Install TensorFlow C library
-RUN wget -q --no-check-certificate https://storage.googleapis.com/tensorflow/versions/2.18.0/libtensorflow-cpu-linux-x86_64.tar.gz && \
+# TensorFlow C library 2.18.0 (CPU, x86_64); Google publishes no checksum, this is the archive's as downloaded
+ARG TENSORFLOW_SHA256=605bfcb370c7e7ec981eabada880f60784e3de018395be95c95c3e5592c3d9a2
+RUN wget -q https://storage.googleapis.com/tensorflow/versions/2.18.0/libtensorflow-cpu-linux-x86_64.tar.gz && \
+    echo "${TENSORFLOW_SHA256}  libtensorflow-cpu-linux-x86_64.tar.gz" | sha256sum -c - && \
     tar -C /usr/local -xzf libtensorflow-cpu-linux-x86_64.tar.gz && \
     ldconfig /usr/local/lib && \
     rm libtensorflow-cpu-linux-x86_64.tar.gz
@@ -25,8 +30,11 @@ RUN wget -q --no-check-certificate https://storage.googleapis.com/tensorflow/ver
 WORKDIR /app
 # Copy entire Essentia CLI directory
 COPY src/inference/Coral.Essentia.Cli/ ./
-# Download Essentia release (Makefile uses sudo which isn't available in Docker)
-RUN wget -q --no-check-certificate https://github.com/GOATS2K/essentia-builds/releases/latest/download/essentia-ubuntu-amd64.zip -O /tmp/essentia.zip && \
+# Download Essentia release (Makefile uses sudo which isn't available in Docker): a pinned release and its checksum
+ARG ESSENTIA_RELEASE=2.1-beta6-dev-1
+ARG ESSENTIA_SHA256=9931f62ec012129616ff5e7ce42ad031c9cc4a2ea63c3125f9917a7dd984a2fa
+RUN wget -q https://github.com/GOATS2K/essentia-builds/releases/download/${ESSENTIA_RELEASE}/essentia-ubuntu-amd64.zip -O /tmp/essentia.zip && \
+    echo "${ESSENTIA_SHA256}  /tmp/essentia.zip" | sha256sum -c - && \
     mkdir -p lib include && \
     unzip -o /tmp/essentia.zip -d /tmp/essentia-extract && \
     cp -r /tmp/essentia-extract/lib/* lib/ && \
@@ -36,7 +44,8 @@ RUN wget -q --no-check-certificate https://github.com/GOATS2K/essentia-builds/re
 RUN make configure && make build
 
 # Stage 3: Backend Build (.NET SDK)
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS backend-build
+# amd64 too: the published Coral.Api launcher is native to the stage's platform
+FROM --platform=linux/amd64 mcr.microsoft.com/dotnet/sdk:9.0 AS backend-build
 # For the tests: ffmpeg/ffprobe (AtlCodecTests make real audio files) and fontconfig, which SkiaSharp's native
 # library needs (Coral.Desktop.Tests render covers)
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libfontconfig1 && \
@@ -55,15 +64,18 @@ RUN dotnet publish src/server/Coral.Api/Coral.Api.csproj -c Release -o /app/publ
 
 # Stage 4: Runtime Image
 # Using Ubuntu Noble (24.04) for FFmpeg 6.x compatibility with pre-built Essentia
-FROM mcr.microsoft.com/dotnet/aspnet:9.0-noble AS runtime
+FROM --platform=linux/amd64 mcr.microsoft.com/dotnet/aspnet:9.0-noble AS runtime
 # Install runtime dependencies for Essentia CLI (Ubuntu Noble / FFmpeg 6.x versions)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libfftw3-double3 libfftw3-single3 libavcodec60 libavformat60 libavutil58 libswresample4 \
-    libsamplerate0 libtag1v5 libchromaprint1 libyaml-0-2 wget ffmpeg && \
+    libsamplerate0 libtag1v5 libchromaprint1 libyaml-0-2 wget ca-certificates ffmpeg && \
     rm -rf /var/lib/apt/lists/*
 
 # Install TensorFlow C library (same as build stage)
-RUN wget -q --no-check-certificate https://storage.googleapis.com/tensorflow/versions/2.18.0/libtensorflow-cpu-linux-x86_64.tar.gz && \
+# TensorFlow C library 2.18.0 (CPU, x86_64); Google publishes no checksum, this is the archive's as downloaded
+ARG TENSORFLOW_SHA256=605bfcb370c7e7ec981eabada880f60784e3de018395be95c95c3e5592c3d9a2
+RUN wget -q https://storage.googleapis.com/tensorflow/versions/2.18.0/libtensorflow-cpu-linux-x86_64.tar.gz && \
+    echo "${TENSORFLOW_SHA256}  libtensorflow-cpu-linux-x86_64.tar.gz" | sha256sum -c - && \
     tar -C /usr/local -xzf libtensorflow-cpu-linux-x86_64.tar.gz && \
     ldconfig /usr/local/lib && \
     rm libtensorflow-cpu-linux-x86_64.tar.gz
@@ -78,6 +90,8 @@ RUN ldconfig
 # - /data: default data directory (configurable in config.json:Paths.Data)
 # - /music: mount point for music library
 RUN mkdir -p /config /data /music && touch /.dockerenv
+# config.json and the data (databases, keys, artwork, embeddings): mount both, or a recreated container starts empty
+VOLUME ["/config", "/data"]
 ENV ASPNETCORE_URLS=http://+:5000
 ENV ASPNETCORE_ENVIRONMENT=Production
 EXPOSE 5000

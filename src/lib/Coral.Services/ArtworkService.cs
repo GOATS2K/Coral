@@ -10,6 +10,8 @@ namespace Coral.Services;
 
 public interface IArtworkService
 {
+    /// <summary>Whether artwork can be read here; when not, says why once per process and callers skip artwork.</summary>
+    bool CanReadImages();
     Task ProcessArtwork(Album album, string artworkPath);
     Task ProcessArtworksBulk(Dictionary<Album, string> albumsWithArtwork);
     Task<List<Artwork>> ProcessArtworksParallel(Dictionary<Guid, string> albumArtworkPaths);
@@ -37,12 +39,15 @@ public class ArtworkService : IArtworkService
     /// Whether artwork can be read at all; when SkiaSharp's native library doesn't load, says so once (per process)
     /// and artwork is skipped, so tracks still index.
     /// </summary>
-    private bool CanReadImages()
+    public bool CanReadImages()
     {
         if (ArtworkImage.Unavailable is not { } problem)
             return true;
         if (Interlocked.Exchange(ref _reportedUnavailable, 1) == 0)
-            _logger.LogError("Artwork is skipped: the image library couldn't load ({Problem}). On Linux, install libfontconfig1.", problem);
+        {
+            _logger.LogError("{Problem}", problem);
+            _logger.LogDebug("Image library load failure: {Detail}", ArtworkImage.UnavailableDetail);
+        }
         return false;
     }
 
@@ -118,6 +123,8 @@ public class ArtworkService : IArtworkService
 
     public async Task ProcessArtwork(Album album, string artworkPath)
     {
+        if (!CanReadImages())
+            return;
         var guid = Guid.NewGuid();
         var outputDir = Path.Join(ApplicationConfiguration.Thumbnails, guid.ToString());
         Directory.CreateDirectory(outputDir);

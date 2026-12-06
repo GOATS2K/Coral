@@ -37,6 +37,9 @@ public class ArtworkRepair : IArtworkRepair
 
     public async Task<int> Run(CancellationToken cancellationToken)
     {
+        // A repair replaces artwork; without the image library it would only remove it
+        if (!_artworkService.CanReadImages())
+            return 0;
         var dataDirectory = ApplicationConfiguration.AppData;
         var stale = new List<Artwork>();
         var copied = 0;

@@ -1,4 +1,4 @@
-using Coral.Database.Models;
+﻿using Coral.Database.Models;
 using Coral.Dto.Models;
 using Coral.Events;
 using Coral.Services.ChannelWrappers;
@@ -1482,6 +1482,9 @@ public class IndexerServiceTests(DatabaseFixture fixture)
 
         Assert.Equal(2, await TestDatabase.Context.Tracks.CountAsync(t => t.AudioFile.FilePath.StartsWith(testFolder)));
         Assert.Null(await ArtworkColourOf(await AlbumIdOf(one)));
+        // A half-built SK object's finalizer killed the process on Linux without fontconfig (Overseer QA)
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
     }
 
     [Fact]

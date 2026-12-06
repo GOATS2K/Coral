@@ -1,4 +1,4 @@
-using Coral.Services;
+﻿using Coral.Services;
 using SkiaSharp;
 using Xunit;
 
@@ -6,6 +6,9 @@ namespace Coral.Services.Tests;
 
 public class ArtworkImageTests
 {
+    private static void SkipUnlessSkiaLoads() =>
+        Skip.If(ArtworkImage.Unavailable != null, $"SkiaSharp can't load here: {ArtworkImage.Unavailable}");
+
     private static string WriteImage(int width, int height, Action<SKCanvas> draw, SKEncodedImageFormat format)
     {
         using var bitmap = new SKBitmap(width, height);
@@ -17,9 +20,10 @@ public class ArtworkImageTests
         return path;
     }
 
-    [Fact]
+    [SkippableFact]
     public void ProminentColors_ThreeBands_BrightestFirst_AsUppercaseHex()
     {
+        SkipUnlessSkiaLoads();
         var path = WriteImage(300, 300, c =>
         {
             c.DrawRect(0, 0, 300, 100, new SKPaint { Color = new SKColor(0x10, 0x20, 0x30) });
@@ -32,17 +36,19 @@ public class ArtworkImageTests
         Assert.Equal(["#FFEE00", "#C01010", "#102030"], colors);
     }
 
-    [Fact]
+    [SkippableFact]
     public void ProminentColors_OneColour_GivesOne()
     {
+        SkipUnlessSkiaLoads();
         var path = WriteImage(64, 32, c => c.Clear(SKColors.Teal), SKEncodedImageFormat.Png);
 
         Assert.Equal(["#008080"], ArtworkImage.ProminentColors(path));
     }
 
-    [Fact]
+    [SkippableFact]
     public void SaveResizedJpeg_WritesExactSize_AndDimensionsReadTheOriginal()
     {
+        SkipUnlessSkiaLoads();
         var path = WriteImage(640, 480, c => c.Clear(SKColors.Red), SKEncodedImageFormat.Jpeg);
         var target = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.jpg");
 
@@ -55,9 +61,10 @@ public class ArtworkImageTests
         Assert.True(centre.Red > 240 && centre.Green < 20 && centre.Blue < 20, centre.ToString());
     }
 
-    [Fact]
+    [SkippableFact]
     public void SaveAsJpeg_ConvertsAnEmbeddedPng()
     {
+        SkipUnlessSkiaLoads();
         var png = File.ReadAllBytes(WriteImage(20, 20, c => c.Clear(SKColors.Blue), SKEncodedImageFormat.Png));
         var target = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.jpg");
 
@@ -67,9 +74,10 @@ public class ArtworkImageTests
         Assert.Equal(SKEncodedImageFormat.Jpeg, codec.EncodedFormat);
     }
 
-    [Fact]
+    [SkippableFact]
     public void TransparentPng_IsLaidOnWhite_NotBlack()
     {
+        SkipUnlessSkiaLoads();
         // Overseer QA: red at 30% alpha gave a near-black thumbnail
         var path = WriteImage(40, 40, c => c.Clear(new SKColor(255, 0, 0, 77)), SKEncodedImageFormat.Png);
         var target = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.jpg");
@@ -82,9 +90,10 @@ public class ArtworkImageTests
         Assert.Single(ArtworkImage.ProminentColors(path), c => c is "#FFB2B2" or "#FFB3B3");
     }
 
-    [Fact]
+    [SkippableFact]
     public void NotAnImage_Throws()
     {
+        SkipUnlessSkiaLoads();
         var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.jpg");
         File.WriteAllText(path, "not an image");
 
@@ -92,9 +101,10 @@ public class ArtworkImageTests
         Assert.Throws<InvalidDataException>(() => ArtworkImage.ProminentColors(path));
     }
 
-    [Fact]
+    [SkippableFact]
     public void JunkPictureBytes_ThrowInvalidData_NotArgumentNull()
     {
+        SkipUnlessSkiaLoads();
         var junk = new byte[3000];
         new Random(7).NextBytes(junk);
 
@@ -103,8 +113,18 @@ public class ArtworkImageTests
     }
 
     [Fact]
-    public void NativeLibrary_LoadsHere()
+    public void NativeLibrary_LoadsOrGivesTheFriendlyReason()
     {
-        Assert.Null(ArtworkImage.Unavailable);
+        // Allocates nothing: safe where the library is missing
+        if (ArtworkImage.Unavailable is { } reason)
+            Assert.StartsWith("Cover art is off:", reason);
+    }
+
+    [Fact]
+    public void UnavailableReason_NamesFontconfig()
+    {
+        Assert.Equal("Cover art is off: libfontconfig1 is missing (install it with your package manager)",
+            ArtworkImage.UnavailableReason(
+                "Unable to load shared library 'libSkiaSharp' or one of its dependencies. libfontconfig.so.1: cannot open shared object file"));
     }
 }

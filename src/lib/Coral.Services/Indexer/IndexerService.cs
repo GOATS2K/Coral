@@ -219,7 +219,8 @@ public class IndexerService : IIndexerService
     /// </summary>
     private async Task PickArtwork(Album album, List<ATL.Track> tracksInAlbumOrder, bool folderIsAlbum)
     {
-        if (_albumsPickedThisScan.Contains(album.Id))
+        // Without the image library nothing is copied or extracted, so no copy is left without artwork
+        if (_albumsPickedThisScan.Contains(album.Id) || !_artworkService.CanReadImages())
             return;
 
         string? artworkPath = null;

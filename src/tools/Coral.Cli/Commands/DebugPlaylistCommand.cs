@@ -1,5 +1,4 @@
-using AutoMapper;
-using AutoMapper.QueryableExtensions;
+using Coral.Dto.Mapping;
 using Coral.Configuration;
 using Coral.Database;
 using Coral.Database.Models;
@@ -13,16 +12,13 @@ namespace Coral.Cli.Commands;
 internal class DebugPlaylistCommand : AsyncCommand
 {
     private readonly CoralDbContext _dbContext;
-    private readonly IMapper _mapper;
     private readonly IAnsiConsole _console;
 
     public DebugPlaylistCommand(
         CoralDbContext dbContext,
-        IMapper mapper,
         IAnsiConsole console)
     {
         _dbContext = dbContext;
-        _mapper = mapper;
         _console = console;
     }
 
@@ -116,7 +112,7 @@ internal class DebugPlaylistCommand : AsyncCommand
                 .Where(pt => pt.PlaylistId == playlist.Id)
                 .OrderBy(pt => pt.Position)
                 .Take(3)
-                .ProjectTo<PlaylistTrackDto>(_mapper.ConfigurationProvider)
+                .ProjectToPlaylistTrackDto()
                 .ToListAsync();
 
             _console.MarkupLine($"[green]ProjectTo<PlaylistTrackDto> returned {playlistTrackDtos.Count} items[/]");
@@ -138,7 +134,7 @@ internal class DebugPlaylistCommand : AsyncCommand
         {
             var playlistDto = await _dbContext.Playlists
                 .Where(p => p.Id == playlist.Id)
-                .ProjectTo<PlaylistDto>(_mapper.ConfigurationProvider)
+                .ProjectToPlaylistDto()
                 .FirstOrDefaultAsync();
 
             if (playlistDto == null)

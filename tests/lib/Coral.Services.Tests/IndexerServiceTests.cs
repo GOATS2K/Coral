@@ -629,7 +629,6 @@ public class IndexerServiceTests(DatabaseFixture fixture)
 
     private ILibraryService CreateLibraryService() => new LibraryService(
         TestDatabase.Context,
-        TestDatabase.Mapper,
         new ScanChannel(),
         Substitute.For<ILogger<LibraryService>>(),
         Substitute.For<IEmbeddingService>(),
@@ -1417,7 +1416,7 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         Assert.Equal(AlbumType.Compilation, album.Type);
 
         // A's page: the compilation under "Appears on", not among A's releases
-        var libraryService = new LibraryService(TestDatabase.Context, TestDatabase.Mapper, Substitute.For<IScanChannel>(),
+        var libraryService = new LibraryService(TestDatabase.Context, Substitute.For<IScanChannel>(),
             Substitute.For<ILogger<LibraryService>>(), Substitute.For<IEmbeddingService>(),
             Substitute.For<IArtworkMappingHelper>(), Substitute.For<IFavoritedMappingHelper>());
         var artistA = await TestDatabase.Context.Artists.SingleAsync(x => x.Name == "A");

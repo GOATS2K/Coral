@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+﻿using Coral.Dto.Mapping;
 using Coral.Database.Models;
 using Coral.Dto.Models;
 using Coral.TestProviders;
@@ -15,7 +15,7 @@ namespace Coral.Dto.Tests
             var album = TestDatabase.ALittleWhileLonger;
 
             // act
-            var result = TestDatabase.Mapper.Map<AlbumDto>(album);
+            var result = TestDatabase.Context.Albums.Where(a => a.Id == album.Id).ProjectToAlbumDto().Single();
 
             // assert
             Assert.Equal(album.Name, result.Name);
@@ -42,7 +42,7 @@ namespace Coral.Dto.Tests
             var album = TestDatabase.ALittleWhileLonger;
 
             // act
-            var result = TestDatabase.Mapper.Map<AlbumDto>(album);
+            var result = TestDatabase.Context.Albums.Where(a => a.Id == album.Id).ProjectToAlbumDto().Single();
 
             // assert
             Assert.Equal(AlbumType.MiniAlbum, result.Type);
@@ -55,7 +55,7 @@ namespace Coral.Dto.Tests
             var album = TestDatabase.ALittleWhileLonger;
 
             // act
-            var result = TestDatabase.Mapper.Map<AlbumDto>(album);
+            var result = TestDatabase.Context.Albums.Where(a => a.Id == album.Id).ProjectToAlbumDto().Single();
 
             // assert
             Assert.Equal(album.Name, result.Name);

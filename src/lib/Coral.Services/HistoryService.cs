@@ -1,5 +1,4 @@
-using AutoMapper;
-using AutoMapper.QueryableExtensions;
+using Coral.Dto.Mapping;
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Dto.History;
@@ -68,7 +67,6 @@ public class HistoryService : IHistoryService
     private readonly IPlaybackService _playbackService;
     private readonly IMemoryCache _memoryCache;
     private readonly TimeProvider _timeProvider;
-    private readonly IMapper _mapper;
     private readonly IArtworkMappingHelper _artworkMappingHelper;
     private readonly IFavoritedMappingHelper _favoritedMappingHelper;
 
@@ -78,7 +76,6 @@ public class HistoryService : IHistoryService
         IPlaybackService playbackService,
         IMemoryCache memoryCache,
         TimeProvider timeProvider,
-        IMapper mapper,
         IArtworkMappingHelper artworkMappingHelper,
         IFavoritedMappingHelper favoritedMappingHelper)
     {
@@ -87,7 +84,6 @@ public class HistoryService : IHistoryService
         _playbackService = playbackService;
         _memoryCache = memoryCache;
         _timeProvider = timeProvider;
-        _mapper = mapper;
         _artworkMappingHelper = artworkMappingHelper;
         _favoritedMappingHelper = favoritedMappingHelper;
     }
@@ -238,7 +234,7 @@ public class HistoryService : IHistoryService
         var trackIds = page.Select(t => t.TrackId).ToList();
         var tracks = await _context.Tracks
             .Where(t => trackIds.Contains(t.Id))
-            .ProjectTo<TrackDto>(_mapper.ConfigurationProvider)
+            .ProjectToTrackDto()
             .ToDictionaryAsync(t => t.Id);
 
         await _artworkMappingHelper.MapArtworksToAlbums(tracks.Values.Select(t => t.Album));
@@ -303,7 +299,7 @@ public class HistoryService : IHistoryService
         var albumIds = ranked.Select(a => a.AlbumId).ToList();
         var albums = await _context.Albums
             .Where(a => albumIds.Contains(a.Id))
-            .ProjectTo<SimpleAlbumDto>(_mapper.ConfigurationProvider)
+            .ProjectToSimpleAlbumDto()
             .ToDictionaryAsync(a => a.Id);
         var ordered = albumIds.Where(albums.ContainsKey).Select(id => albums[id]).ToList();
         await _artworkMappingHelper.MapArtworksToAlbums(ordered);
@@ -344,13 +340,13 @@ public class HistoryService : IHistoryService
                     .ToList(),
             })
             .ToDictionaryAsync(a => a.Id);
-        var albumArtworks = await PlaylistArtwork.ByAlbum(_context, _mapper, albumIds);
+        var albumArtworks = await PlaylistArtwork.ByAlbum(_context, albumIds);
 
         var playlistIds = entries.Where(e => e.PlaylistId != null).Select(e => e.PlaylistId!.Value).ToList();
         var playlistNames = await _context.Playlists
             .Where(p => playlistIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, p => p.Name);
-        var mosaics = await PlaylistArtwork.Mosaics(_context, _mapper, playlistIds);
+        var mosaics = await PlaylistArtwork.Mosaics(_context, playlistIds);
 
         var recent = new List<RecentlyPlayedDto>();
         foreach (var entry in entries)

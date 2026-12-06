@@ -406,7 +406,7 @@ public class AuthServiceTests(DatabaseFixture fixture) : TransactionTestBase(fix
     {
         await UserService.CreateUserAsync("removeduser", "password123");
         var login = await AuthService.LoginAsync(new LoginRequest("removeduser", "password123", NativeDevice()));
-        var deviceService = new DeviceService(TestDatabase.Context, Substitute.For<AutoMapper.IMapper>(), _sessionCache);
+        var deviceService = new DeviceService(TestDatabase.Context, _sessionCache);
 
         await deviceService.DeleteDeviceAsync(login!.User.Id, login.Device.Id);
 

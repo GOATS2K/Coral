@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
-using AutoMapper;
-using AutoMapper.QueryableExtensions;
+using Coral.Dto.Mapping;
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Dto.EncodingModels;
@@ -48,7 +47,6 @@ public interface ITrackDeliveryService
 public class TrackDeliveryService : ITrackDeliveryService
 {
     private readonly CoralDbContext _context;
-    private readonly IMapper _mapper;
     private readonly ITranscoderService _transcoderService;
     private readonly IFavoritedMappingHelper _favoritedMappingHelper;
     private readonly ISyncJobStore _syncJobs;
@@ -58,13 +56,11 @@ public class TrackDeliveryService : ITrackDeliveryService
 
     public TrackDeliveryService(
         CoralDbContext context,
-        IMapper mapper,
         ITranscoderService transcoderService,
         IFavoritedMappingHelper favoritedMappingHelper,
         ISyncJobStore syncJobs)
     {
         _context = context;
-        _mapper = mapper;
         _transcoderService = transcoderService;
         _favoritedMappingHelper = favoritedMappingHelper;
         _syncJobs = syncJobs;
@@ -187,7 +183,7 @@ public class TrackDeliveryService : ITrackDeliveryService
             .ToDictionaryAsync(t => t.Id);
         var dtos = await _context.Tracks
             .Where(t => trackIds.Contains(t.Id))
-            .ProjectTo<TrackDto>(_mapper.ConfigurationProvider)
+            .ProjectToTrackDto()
             .ToDictionaryAsync(t => t.Id);
         await _favoritedMappingHelper.MapFavoritedToTracks(dtos.Values);
 

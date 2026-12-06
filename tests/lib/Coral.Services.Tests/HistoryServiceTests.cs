@@ -31,8 +31,7 @@ public class HistoryServiceTests : TransactionTestBase
         _playbackService,
         new MemoryCache(new MemoryCacheOptions()),
         _time,
-        TestDatabase.Mapper,
-        new ArtworkMappingHelper(TestDatabase.Context, TestDatabase.Mapper),
+        new ArtworkMappingHelper(TestDatabase.Context),
         new FavoritedMappingHelper(TestDatabase.Context));
 
     private async Task<User> CreateUser(string username)

@@ -1,6 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using AutoMapper;
+using Coral.Dto.Mapping;
 using Coral.Dto;
 using Coral.Dto.Auth;
 using Coral.Services;
@@ -23,17 +23,15 @@ public class AuthController : ControllerBase
     private readonly IAuthService _authService;
     private readonly IUserService _userService;
     private readonly IDeviceService _deviceService;
-    private readonly IMapper _mapper;
     private readonly IOptions<ServerConfiguration> _serverConfiguration;
 
-    public AuthController(IAuthService authService, IUserService userService, IDeviceService deviceService, IMapper mapper,
+    public AuthController(IAuthService authService, IUserService userService, IDeviceService deviceService,
         IOptions<ServerConfiguration> serverConfiguration)
     {
         _serverConfiguration = serverConfiguration;
         _authService = authService;
         _userService = userService;
         _deviceService = deviceService;
-        _mapper = mapper;
     }
 
     [HttpGet("status")]
@@ -86,7 +84,7 @@ public class AuthController : ControllerBase
         if (result == null)
             return Conflict(new ApiError("Set up Coral first"));
 
-        var userDto = _mapper.Map<UserDto>(result.User);
+        var userDto = DtoMapper.ToUserDto(result.User);
         if (IsWebClient(request.Device))
         {
             await SignInWithCookieAsync(result);
@@ -131,7 +129,7 @@ public class AuthController : ControllerBase
             return BadRequest(new ApiError("Username already exists"));
         }
 
-        var userDto = _mapper.Map<UserDto>(result.User);
+        var userDto = DtoMapper.ToUserDto(result.User);
 
         // For web clients, use cookie authentication
         if (IsWebClient(request.Device))
@@ -154,7 +152,7 @@ public class AuthController : ControllerBase
             return Unauthorized(new ApiError("Invalid username or password"));
         }
 
-        var userDto = _mapper.Map<UserDto>(result.User);
+        var userDto = DtoMapper.ToUserDto(result.User);
 
         // For web clients, use cookie authentication
         if (IsWebClient(request.Device))
@@ -221,7 +219,7 @@ public class AuthController : ControllerBase
             return NotFound(new ApiError("User not found."));
         }
 
-        return Ok(_mapper.Map<UserDto>(user));
+        return Ok(DtoMapper.ToUserDto(user));
     }
 
     [HttpPost("changePassword")]

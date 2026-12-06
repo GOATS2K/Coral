@@ -11,7 +11,6 @@ namespace Coral.Services.Tests
     {
         private ILibraryService LibraryService => new LibraryService(
             TestDatabase.Context,
-            TestDatabase.Mapper,
             new ScanChannel(),
             Substitute.For<ILogger<LibraryService>>(),
             Substitute.For<IEmbeddingService>(),
@@ -119,7 +118,6 @@ namespace Coral.Services.Tests
             });
             var service = new LibraryService(
                 TestDatabase.Context,
-                TestDatabase.Mapper,
                 new ScanChannel(),
                 Substitute.For<ILogger<LibraryService>>(),
                 embeddings,

@@ -28,11 +28,6 @@ public static class ServiceCollectionExtensions
         // Database
         services.AddDbContext<CoralDbContext>(ServiceLifetime.Scoped);
 
-        // AutoMapper
-        services.AddAutoMapper(opt =>
-        {
-            opt.AddMaps("Coral.Dto");
-        });
 
         // Services from Coral.Api
         services.AddScoped<IArtworkMappingHelper, ArtworkMappingHelper>();

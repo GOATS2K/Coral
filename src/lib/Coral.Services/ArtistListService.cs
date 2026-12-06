@@ -1,4 +1,4 @@
-using AutoMapper;
+using Coral.Dto.Mapping;
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Dto.Models;
@@ -27,12 +27,10 @@ public interface IArtistListService
 public class ArtistListService : IArtistListService
 {
     private readonly CoralDbContext _context;
-    private readonly IMapper _mapper;
 
-    public ArtistListService(CoralDbContext context, IMapper mapper)
+    public ArtistListService(CoralDbContext context)
     {
         _context = context;
-        _mapper = mapper;
     }
 
     /// <summary>
@@ -118,7 +116,7 @@ public class ArtistListService : IArtistListService
     {
         var artworkIds = rows.Where(r => r.ArtworkId != null).Select(r => r.ArtworkId!.Value).Distinct().ToList();
         var artworks = (await _context.Artworks.AsNoTracking().Where(a => artworkIds.Contains(a.Id)).ToListAsync())
-            .ToDictionary(a => a.Id, a => _mapper.Map<ArtworkDto>(a));
+            .ToDictionary(a => a.Id, a => DtoMapper.ToArtworkDto(a));
         return rows.Select(r => new ArtistListItemDto
         {
             Id = r.Id,

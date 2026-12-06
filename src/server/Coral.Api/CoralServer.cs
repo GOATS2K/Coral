@@ -6,7 +6,6 @@ using Coral.Configuration;
 using Coral.Configuration.Models;
 using Coral.Database;
 using Coral.Dto.Auth;
-using Coral.Dto.Profiles;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.TestHost;
@@ -68,10 +67,6 @@ public static class CoralServer
         builder.Services.AddHostedService<AudioFormatBackfillWorker>();
         builder.Services.AddHostedService<ArtistOrderBackfillWorker>();
         builder.Services.AddHttpContextAccessor();
-        builder.Services.AddAutoMapper(opt =>
-        {
-            opt.AddMaps(typeof(TrackProfile));
-        });
 
         builder.Services.AddControllers().ConfigureApiBehaviorOptions(api =>
         {

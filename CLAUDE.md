@@ -84,7 +84,7 @@ Tests use xUnit with NSubstitute for mocking. The test projects include a Coral.
 - `Coral.Services`: Business logic layer (IndexerService, LibraryService, PlaybackService, TranscoderService, InferenceService, SearchService)
 - `Coral.Database`: Entity Framework Core DbContext and migrations
 - `Coral.Database.Models`: Database entity models
-- `Coral.Dto`: Data transfer objects and AutoMapper profiles
+- `Coral.Dto`: Data transfer objects and their Mapperly mappings (`Mapping/DtoMapper.cs`, generated at compile time)
 - `Coral.Encoders`: Audio encoding/transcoding implementations with platform-specific encoder selection
 - `Coral.Configuration`: Application configuration and directory management
 

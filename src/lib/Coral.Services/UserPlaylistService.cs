@@ -1,5 +1,4 @@
-using AutoMapper;
-using AutoMapper.QueryableExtensions;
+using Coral.Dto.Mapping;
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Dto.Models;
@@ -49,18 +48,15 @@ public class UserPlaylistService : IUserPlaylistService
     private const int RecommendationLimit = 50;
 
     private readonly CoralDbContext _context;
-    private readonly IMapper _mapper;
     private readonly ILibraryService _libraryService;
     private readonly IFavoritedMappingHelper _favoritedMappingHelper;
 
     public UserPlaylistService(
         CoralDbContext context,
-        IMapper mapper,
         ILibraryService libraryService,
         IFavoritedMappingHelper favoritedMappingHelper)
     {
         _context = context;
-        _mapper = mapper;
         _libraryService = libraryService;
         _favoritedMappingHelper = favoritedMappingHelper;
     }
@@ -72,7 +68,7 @@ public class UserPlaylistService : IUserPlaylistService
     {
         var playlists = await Owned(userId)
             .OrderByDescending(p => p.UpdatedAt)
-            .ProjectTo<PlaylistSummaryDto>(_mapper.ConfigurationProvider)
+            .ProjectToPlaylistSummaryDto()
             .ToListAsync();
         await FillMosaics(playlists);
         return playlists;
@@ -82,7 +78,7 @@ public class UserPlaylistService : IUserPlaylistService
     {
         var playlist = await Owned(userId)
             .Where(p => p.Id == playlistId)
-            .ProjectTo<PlaylistDto>(_mapper.ConfigurationProvider)
+            .ProjectToPlaylistDto()
             .FirstOrDefaultAsync();
         if (playlist == null)
         {
@@ -335,7 +331,7 @@ public class UserPlaylistService : IUserPlaylistService
 
     private async Task FillMosaics(IReadOnlyCollection<PlaylistSummaryDto> playlists)
     {
-        var mosaics = await PlaylistArtwork.Mosaics(_context, _mapper, playlists.Select(p => p.Id).ToList());
+        var mosaics = await PlaylistArtwork.Mosaics(_context, playlists.Select(p => p.Id).ToList());
         foreach (var playlist in playlists)
         {
             playlist.Artworks = mosaics.GetValueOrDefault(playlist.Id, []);
@@ -343,5 +339,5 @@ public class UserPlaylistService : IUserPlaylistService
     }
 
     private Task<Dictionary<Guid, ArtworkDto>> ArtworksByAlbum(IEnumerable<Guid> albumIds) =>
-        PlaylistArtwork.ByAlbum(_context, _mapper, albumIds);
+        PlaylistArtwork.ByAlbum(_context, albumIds);
 }

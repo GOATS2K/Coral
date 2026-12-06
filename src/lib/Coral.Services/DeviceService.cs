@@ -1,4 +1,4 @@
-using AutoMapper;
+using Coral.Dto.Mapping;
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Dto.Auth;
@@ -21,13 +21,11 @@ public interface IDeviceService
 public class DeviceService : IDeviceService
 {
     private readonly CoralDbContext _context;
-    private readonly IMapper _mapper;
     private readonly ISessionCacheService _sessionCache;
 
-    public DeviceService(CoralDbContext context, IMapper mapper, ISessionCacheService sessionCache)
+    public DeviceService(CoralDbContext context, ISessionCacheService sessionCache)
     {
         _context = context;
-        _mapper = mapper;
         _sessionCache = sessionCache;
     }
 
@@ -40,7 +38,7 @@ public class DeviceService : IDeviceService
 
         return devices.Select(d =>
         {
-            var dto = _mapper.Map<DeviceDto>(d);
+            var dto = DtoMapper.ToDeviceDto(d);
             return dto with { IsCurrent = d.Id == currentDeviceId };
         }).ToList();
     }

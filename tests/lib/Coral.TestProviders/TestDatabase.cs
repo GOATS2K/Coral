@@ -1,7 +1,6 @@
-using AutoMapper;
+using Coral.Dto.Mapping;
 using Coral.Database;
 using Coral.Database.Models;
-using Coral.Dto.Profiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -10,7 +9,6 @@ namespace Coral.TestProviders;
 public class TestDatabase
 {
     public CoralDbContext Context;
-    public IMapper Mapper;
     private IServiceProvider _serviceProvider;
 
     // a simple single with 2 tracks and a single artist
@@ -57,10 +55,8 @@ public class TestDatabase
     {
         var serviceCollection = new ServiceCollection();
         serviceCollection.AddDbContext<CoralDbContext>(optionsAction);
-        serviceCollection.AddAutoMapper(opt => { opt.AddMaps(typeof(TrackProfile)); });
         _serviceProvider = serviceCollection.BuildServiceProvider();
         Context = _serviceProvider.GetRequiredService<CoralDbContext>();
-        Mapper = _serviceProvider.GetRequiredService<IMapper>();
         Context.Database.EnsureCreated();
 
         // Create FTS5 virtual tables for search

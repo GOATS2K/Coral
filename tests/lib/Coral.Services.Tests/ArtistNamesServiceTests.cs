@@ -25,7 +25,7 @@ public class ArtistNamesServiceTests(DatabaseFixture fixture) : TransactionTestB
 
     private IArtistNamesService Service() => new ArtistNamesService(
         TestDatabase.Context,
-        new ArtistListService(TestDatabase.Context, TestDatabase.Mapper),
+        new ArtistListService(TestDatabase.Context),
         Substitute.For<ILogger<ArtistNamesService>>());
 
     private async Task Scan(Library library)
@@ -168,7 +168,7 @@ public class ArtistNamesServiceTests(DatabaseFixture fixture) : TransactionTestB
         Assert.Equal((ArtistNameRuleKind.Merge, "DJ Marky", kept), (rule.Kind, rule.Name, rule.ArtistId));
         Assert.Equal(["Dj Marky"], rule.MergedNames);
         // The merged-away spelling still finds the kept artist
-        var found = await new ArtistListService(TestDatabase.Context, TestDatabase.Mapper)
+        var found = await new ArtistListService(TestDatabase.Context)
             .GetArtists(0, 10, Dto.Models.ArtistSort.Default, "dj mark");
         Assert.Equal([kept], found.Data.Select(a => a.Id));
 

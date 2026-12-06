@@ -1,4 +1,4 @@
-using AutoMapper;
+using Coral.Dto.Mapping;
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Dto.Models;
@@ -15,12 +15,10 @@ public interface IArtworkMappingHelper
 public class ArtworkMappingHelper : IArtworkMappingHelper
 {
     private readonly CoralDbContext _context;
-    private readonly IMapper _mapper;
 
-    public ArtworkMappingHelper(CoralDbContext context, IMapper mapper)
+    public ArtworkMappingHelper(CoralDbContext context)
     {
         _context = context;
-        _mapper = mapper;
     }
 
     public async Task MapArtworksToAlbums<T>(IEnumerable<T> albums) where T : SimpleAlbumDto
@@ -39,7 +37,7 @@ public class ArtworkMappingHelper : IArtworkMappingHelper
         {
             if (artworkDict.TryGetValue(album.Id, out var artwork))
             {
-                album.Artworks = _mapper.Map<ArtworkDto>(artwork);
+                album.Artworks = DtoMapper.ToArtworkDto(artwork);
             }
         }
     }

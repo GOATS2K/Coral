@@ -7,6 +7,9 @@ using Coral.Desktop.Playback;
 using Coral.Desktop.Services;
 using Coral.Desktop.ViewModels;
 using Coral.Desktop.Views;
+using Avalonia.Headless;
+using Avalonia.VisualTree;
+using Avalonia;
 using static Coral.Desktop.Tests.FakeHubData;
 
 namespace Coral.Desktop.Tests;
@@ -100,6 +103,48 @@ public class BannerMenuTests
                 await Task.Delay(50);
             }
             Assert.NotNull(shell.Toast);
+        }
+        finally
+        {
+            window.Close();
+            await shell.PlayOn.Disconnect();
+        }
+    }
+
+    /// <summary>
+    /// Linux QA: clicking the Play on icon to close its menu left the next click dead (the light-dismiss layer took the
+    /// press). Open, close and open again with the mouse.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task ThePlayOnIconOpensClosesAndOpensItsMenuAgain()
+    {
+        var player = new Player(new FakeEngine(), Make.Api) { Autoplay = false };
+        var shell = new ShellViewModel(player, new SessionStore(Path.Combine(Path.GetTempPath(), "coral-icon-" + Guid.NewGuid())), null) { Api = Make.Api() };
+        var hub = new FakeHub { Snapshot = Snapshot([Device(Guid.NewGuid(), "Phone", Coral.Desktop.Api.PlaybackDeviceKind.Phone)], null) };
+        await shell.PlayOn.Connect(hub, Guid.NewGuid());
+        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+        window.Show();
+        window.Activate();
+        try
+        {
+            player.Play([new QueueItem(Make.Track("A"), null)]);
+            Dispatcher.UIThread.RunJobs();
+            var button = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "PlayOnButton");
+            var flyout = (Flyout)button.Flyout!;
+            var at = button.TranslatePoint(new Avalonia.Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+            void Click()
+            {
+                window.MouseDown(at, Avalonia.Input.MouseButton.Left);
+                window.MouseUp(at, Avalonia.Input.MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+            }
+            window.MouseMove(at);
+            Click();
+            Assert.True(flyout.IsOpen, "the first click opens");
+            Click();
+            Assert.False(flyout.IsOpen, "the second closes");
+            Click();
+            Assert.True(flyout.IsOpen, "the third opens again");
         }
         finally
         {

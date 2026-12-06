@@ -11,8 +11,11 @@ namespace Coral.Desktop.Services;
 /// </summary>
 public static class LocalServer
 {
-    /// <summary>The snapshot harness signs in to a server on this Mac but draws the boards' remote-server case.</summary>
-    internal static bool AssumeRemote { get; set; }
+    /// <summary>
+    /// The snapshot harness signs in to a server on this Mac but draws the boards' remote-server case; QA sets
+    /// CORAL_DESKTOP_ASSUME_REMOTE=1 to test Downloads against a server on the same machine.
+    /// </summary>
+    internal static bool AssumeRemote { get; set; } = Environment.GetEnvironmentVariable("CORAL_DESKTOP_ASSUME_REMOTE") == "1";
 
     /// <summary>Answers from the URL alone; a host name other than localhost or this machine's needs <see cref="IsLocalAsync"/>.</summary>
     public static bool IsLocal(Uri server, IReadOnlyCollection<IPAddress>? own = null)

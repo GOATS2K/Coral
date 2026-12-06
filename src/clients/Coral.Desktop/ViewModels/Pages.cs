@@ -304,6 +304,11 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     protected override async Task Load()
     {
         var artist = await Api.Artist(Id);
+        // Loads again after a merge: the new lists replace the old.
+        Releases.Clear();
+        AppearsOn.Clear();
+        MostPlayedLeft.Clear();
+        MostPlayedRight.Clear();
         _artist = artist;
         Name = artist.Name;
         Favorited = Shell.IsFavourite(Id, artist.Favorited);

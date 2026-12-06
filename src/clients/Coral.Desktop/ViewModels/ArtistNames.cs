@@ -491,8 +491,26 @@ public sealed partial class ShellViewModel
     internal Task UndoArtistNameRule(ArtistNameRuleKind kind, Guid rule, Func<Task>? after) => Guarded(async () =>
     {
         await Api!.RemoveArtistNameRule(kind, rule);
+        await ArtistsChanged(null, []);
         if (after is not null) await after();
     });
+
+    /// <summary>
+    /// After a merge or an undo, the open artist page shows the new releases (Windows QA: it kept "1 release" until reopened).
+    /// A page for an artist merged away opens the kept artist instead; Artists reloads.
+    /// </summary>
+    internal async Task ArtistsChanged(NamedArtist? keep, IReadOnlyList<NamedArtist> gone)
+    {
+        switch (CurrentPage)
+        {
+            case ArtistPageViewModel p when keep is not null && gone.Any(g => g.Id == p.Id):
+                OpenArtist(keep.Id, keep.Name);
+                break;
+            case ArtistPageViewModel or ArtistsPageViewModel or DiscographyPageViewModel:
+                await CurrentPage.Reload();
+                break;
+        }
+    }
 
     /// <summary>The merge wizard, with <paramref name="ticked"/> ticked (Merge with…) or nothing (Manage artists).</summary>
     public void OpenMergeWizard(NamedArtist? ticked, Func<Task>? merged) =>
@@ -503,6 +521,7 @@ public sealed partial class ShellViewModel
             {
                 var rule = await Api!.MergeArtists(keep.Id, others.Select(o => o.Id).ToList());
                 Modal = null;
+                await ArtistsChanged(keep, others);
                 if (merged is not null) await merged();
                 ShowToast(new ToastViewModel(null, $"Merged into {keep.Name}", () => UndoArtistNameRule(ArtistNameRuleKind.Merge, rule, merged)));
             });
@@ -513,7 +532,7 @@ public sealed partial class ShellViewModel
         // Its release count, for step 2's radios.
         var found = await Api!.SearchArtists(a.Name, MergeWizardDialog.Limit);
         var source = found.FirstOrDefault(x => x.Id == a.Id) is { } s ? NamedArtist.From(s) : new NamedArtist(a.Id, a.Name, 0);
-        OpenMergeWizard(source, () => CurrentPage is ArtistsPageViewModel p ? p.Reload() : Task.CompletedTask);
+        OpenMergeWizard(source, null);
     });
 
     internal MenuEntry MergeWithEntry(ArtistTarget a) => new("Merge with…", Icons.Merge, () => _ = MergeWith(a));

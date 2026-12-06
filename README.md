@@ -9,6 +9,22 @@ A brand new take on a self-hosted music streaming platform.
 - A recommendation system powered by [Essentia's](https://essentia.upf.edu/) ML models.
 - On-demand, on-the-fly audio transcoding
 
+## Run with Docker
+
+```bash
+$ docker build -t coral .
+$ docker run -d -p 5000:5000 \
+    -v coral-config:/config \
+    -v coral-data:/data \
+    -v /path/to/music:/music:ro \
+    coral
+```
+
+`/config` holds `config.json`. `/data` holds the databases, the web sign-in keys, artwork and the recommendation
+data: keep both on volumes, or updating the image starts a fresh server. The image is linux/amd64 only for now
+(Essentia and TensorFlow have no linux-arm64 builds); on Apple Silicon or a Raspberry Pi it builds and runs through
+emulation.
+
 ## Build
 
 - .NET 9

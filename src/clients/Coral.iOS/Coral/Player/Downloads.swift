@@ -55,6 +55,8 @@ final class Downloads {
 
     @ObservationIgnored weak var app: AppModel?
     @ObservationIgnored private var runner: Task<Void, Never>?
+    /// The file transfer running now, so Stop and Cancel can end it (it doesn't follow Task cancellation).
+    @ObservationIgnored private var current: (track: String, task: URLSessionTask)?
     @ObservationIgnored private lazy var live = LiveDownloads(self)
 
     static let dir: URL = {
@@ -144,8 +146,19 @@ final class Downloads {
         }
     }
 
-    /// Stop in the Live Activity: cancels the item downloading now and everything queued after it.
-    func stopQueue() { for i in queue { remove(i) } }
+    /// Stop in the Live Activity: cancels what is left of the item downloading now and of everything queued after
+    /// it. Tracks already on the phone stay (Overseer QA: Stop deleted a finished album); an item with none is removed.
+    func stopQueue() {
+        for i in queue {
+            let kept = i.entries.filter { isOnDisk($0) }
+            guard !kept.isEmpty, let k = items.firstIndex(where: { $0.id == i.id }) else { remove(i); continue }
+            cancelTransfer(of: i)
+            cancelJob(i)
+            items[k].entries = kept
+            failed.remove(i.id)
+        }
+        save()
+    }
     var done: [Item] { items.filter { progress($0).complete } }
 
     /// Bytes this app's downloads take on disk.
@@ -202,12 +215,25 @@ final class Downloads {
     func remove(_ i: Item) {
         let others = Set(items.filter { $0.id != i.id }.flatMap { $0.entries.map(\.track.id) })
         for e in i.entries where !others.contains(e.track.id) { try? FileManager.default.removeItem(at: file(e)) }
+        cancelTransfer(of: i)
         items.removeAll { $0.id == i.id }
         failed.remove(i.id)
         save()
+        cancelJob(i)
+    }
+
+    private func cancelJob(_ i: Item) {
         if let job = i.jobId, let api = app?.api {
             Task { _ = try? await api.run { try await $0.cancelSyncJob(path: .init(syncJobId: job)) } }
         }
+    }
+
+    /// Ends the file transfer if it belongs to the item (else it would finish and leave a file nothing lists).
+    private func cancelTransfer(of i: Item) {
+        guard let c = current, i.entries.contains(where: { $0.track.id == c.track }) else { return }
+        c.task.cancel()
+        written[c.track] = nil
+        current = nil
     }
 
     /// Remove download (R62TrackMenuDownloaded): one track off the phone, from every download that has it.
@@ -290,7 +316,9 @@ final class Downloads {
         // Active from the start: the server can hold the request while it transcodes, before any byte arrives.
         written[track] = 0
         do {
-            let resp = try await Self.download(url, to: dest) { [weak self] bytes in
+            let resp = try await Self.download(url, to: dest, onStart: { [weak self] task in
+                Task { @MainActor in if self?.written[track] != nil { self?.current = (track, task) } }
+            }) { [weak self] bytes in
                 Task { @MainActor in
                     guard let self, self.written[track] != nil else { return }
                     self.written[track] = bytes
@@ -308,12 +336,16 @@ final class Downloads {
                 written[track] = nil
                 return
             }
+            if current?.track == track { current = nil }
             onDisk += 1
             console("saved \(dest.lastPathComponent)")
             written[track] = nil
             save()
         } catch {
+            if current?.track == track { current = nil }
             written[track] = nil
+            // Stop or Cancel ended it: nothing to retry.
+            if (error as? URLError)?.code == .cancelled { console("\(e.track.title): cancelled"); return }
             console("\(e.track.title): \(error.localizedDescription)")
             // Offline or the server went away: stop and try again later.
             failed.insert(itemId)
@@ -347,7 +379,8 @@ extension Downloads {
     /// Downloads to `dest`, reporting bytes received as they come. URLSession's async download(from:delegate:)
     /// never calls the delegate's didWriteData (checked: 0 calls on a 40 MB file), which left every row at
     /// "Waiting" with no progress; a download task's countOfBytesReceived does report (238 updates).
-    nonisolated static func download(_ url: URL, to dest: URL, onBytes: @escaping @Sendable (Int64) -> Void) async throws -> URLResponse {
+    nonisolated static func download(_ url: URL, to dest: URL, onStart: @escaping @Sendable (URLSessionTask) -> Void,
+                                     onBytes: @escaping @Sendable (Int64) -> Void) async throws -> URLResponse {
         let box = ObservationBox()
         defer { box.observation?.invalidate() }
         return try await withCheckedThrowingContinuation { c in
@@ -362,6 +395,7 @@ extension Downloads {
                 } catch { c.resume(throwing: error) }
             }
             box.observation = task.observe(\.countOfBytesReceived) { t, _ in onBytes(t.countOfBytesReceived) }
+            onStart(task)
             task.resume()
         }
     }

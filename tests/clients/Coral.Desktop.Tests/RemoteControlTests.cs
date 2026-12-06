@@ -226,6 +226,39 @@ public class RemoteControlTests
         }
     }
 
+    /// <summary>
+    /// Linux QA: Play on a queue this computer can't play shows the banner; the device picked there plays that queue
+    /// (the transfer, then Play), instead of taking it over paused.
+    /// </summary>
+    [AvaloniaFact]
+    public void ABlockedResumePlaysOnTheDevicePickedFromTheBanner()
+    {
+        var player = new Player(new NoAudioEngine(), Make.Api) { Autoplay = false };
+        var remote = new RemoteControl(player);
+        var items = new[] { "One", "Two" }.Select(t => new QueueItem(Make.Track(t), null)).ToList();
+        // The phone played this queue and went offline: it stays here, paused.
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(Phone), State(5, Phone, items[0].Id, playing: true), Queue(items)) };
+        Run(remote.Connect(hub, Me));
+        try
+        {
+            hub.Events!.StateChanged(State(6, null, items[0].Id, playing: false));
+            Dispatcher.UIThread.RunJobs();
+            Assert.NotNull(player.Current);
+            Assert.Null(player.Remote);
+            player.Toggle();
+            Assert.Null(remote.PlayingOn);
+            var phone = remote.Rows.Single(r => r.Id == Browser);
+            Run(remote.PickCommand.ExecuteAsync(phone));
+            Assert.Equal((Browser, false), hub.Transfers.Single());
+            hub.Events!.StateChanged(State(7, Browser, items[0].Id, playing: false));
+            Until(() => hub.Commands.Any(c => c.Kind == PlaybackCommandKind.Play));
+        }
+        finally
+        {
+            Run(remote.Disconnect());
+        }
+    }
+
     [AvaloniaFact]
     public void WithoutAnAudioEngineNothingStartsHereAndTheBannerOffersPlayOn()
     {

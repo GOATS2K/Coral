@@ -65,4 +65,46 @@ public class BannerMenuTests
             await shell.PlayOn.Disconnect();
         }
     }
+
+    /// <summary>Linux QA: Escape from the banner's menu gives focus back to the pill with its ring, and the banner holds.</summary>
+    [AvaloniaFact]
+    public async Task EscapeFromTheBannerMenuKeepsTheBannerForTheKeyboard()
+    {
+        var player = new Player(new NoAudioEngine(), Make.Api) { Autoplay = false };
+        var shell = new ShellViewModel(player, new SessionStore(Path.Combine(Path.GetTempPath(), "coral-banner-" + Guid.NewGuid())), null) { Api = Make.Api() };
+        var hub = new FakeHub { Snapshot = Snapshot([Device(Guid.NewGuid(), "Phone", Coral.Desktop.Api.PlaybackDeviceKind.Phone)], null) };
+        await shell.PlayOn.Connect(hub, Guid.NewGuid());
+        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+        window.Show();
+        window.Activate();
+        try
+        {
+            player.Play([new QueueItem(Make.Track("A"), null)]);
+            Dispatcher.UIThread.RunJobs();
+            var pill = window.FindControl<Button>("BannerPill")!;
+            pill.Focus(NavigationMethod.Tab);
+            shell.ToastPillCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            var menu = (Flyout)typeof(MainWindow).GetField("_bannerMenu", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!;
+            var content = (Control)menu.Content!;
+            content.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+            menu.Hide();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(pill.IsFocused);
+            Assert.Contains(":focus-visible", pill.Classes);
+
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (clock.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                Dispatcher.UIThread.RunJobs();
+                await Task.Delay(50);
+            }
+            Assert.NotNull(shell.Toast);
+        }
+        finally
+        {
+            window.Close();
+            await shell.PlayOn.Disconnect();
+        }
+    }
 }

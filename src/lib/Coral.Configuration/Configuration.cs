@@ -77,6 +77,7 @@ public static class ApplicationConfiguration
     public static string HLSDirectory => Config.Paths.HlsDirectory;
     public static string TranscodeDirectory => Config.Paths.TranscodeDirectory;
     public static string AppData => Config.Paths.Data;
+    public static string DataProtectionKeys => Config.Paths.DataProtectionKeys;
     public static string Thumbnails => Config.Paths.Thumbnails;
     public static string ExtractedArtwork => Config.Paths.ExtractedArtwork;
     public static string Plugins => Config.Paths.Plugins;

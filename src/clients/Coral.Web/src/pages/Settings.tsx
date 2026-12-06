@@ -396,21 +396,22 @@ export function ManageArtists() {
             </Card>
           </section>
         )}
-        {names.data && !none && (
+        {names.data && (
           <section className="set-group">
             <h2>Frequent collaborators</h2>
-            {together.length ? (
-              <Card>
-                {together.map((c) => (
-                  <div key={c.id} className="set-row suggest">
-                    <span className="title"><span className="name">{c.name}</span>
-                      <span>Credited together on {plural(c.sharedTrackCount, 'track')}</span></span>
-                    <button className="quiet" disabled={busy === c.id} onClick={() => void keepApart(c.id, c.name)}>Keep apart</button>
-                    <button className="pill small" aria-haspopup="dialog" onClick={() => openMerge({ kind: 'join', suggestion: c })}>Merge</button>
-                  </div>
-                ))}
-              </Card>
-            ) : <p className="set-sub none">None found.</p>}
+            <Card>
+              {together.map((c) => (
+                <div key={c.id} className="set-row suggest">
+                  <span className="title"><span className="name">{c.name}</span>
+                    <span>Credited together on {plural(c.sharedTrackCount, 'track')}</span></span>
+                  <button className="quiet" disabled={busy === c.id} onClick={() => void keepApart(c.id, c.name)}>Keep apart</button>
+                  <button className="pill small" aria-haspopup="dialog" onClick={() => openMerge({ kind: 'join', suggestion: c })}>Merge</button>
+                </div>
+              ))}
+              <button className="set-row merge-other" aria-haspopup="dialog" onClick={() => openMerge({ kind: 'join' })}>
+                <I.Plus size={16} /><span>Make one artist…</span>
+              </button>
+            </Card>
           </section>
         )}
         {merged.length > 0 && (

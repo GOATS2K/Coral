@@ -220,7 +220,10 @@ function JoinDialog({ suggestion, onClose }: { suggestion?: CoCredit; onClose: (
 
 const releaseTypeName: Record<Schemas['AlbumType'], string> = { Album: 'Album', EP: 'EP', Single: 'Single', Compilation: 'Compilation', MiniAlbum: 'Mini album' }
 
-/** Wizard step 3: "M of N releases will change artist." and every release, newest first, "<old> → <kept>" or "No change". */
+/**
+ * Wizard step 3 (board WebMergeWizard3Grouped, spec ff46920): "M of N releases will change artist.", then two groups,
+ * each newest first: "Changes artist" with "<old> → <kept>", and "No change · N" with nothing on the right.
+ */
 function MergePreview({ keep, merge }: { keep: ArtistListItem; merge: ArtistListItem[] }) {
   const mergeIds = merge.map((a) => a.id)
   const key = [keep.id, ...mergeIds].join()
@@ -228,18 +231,28 @@ function MergePreview({ keep, merge }: { keep: ArtistListItem; merge: ArtistList
   const p = preview.data
   if (preview.error) return <p className="dlg-note error" role="alert">{preview.error instanceof APIError ? preview.error.message : 'Couldn’t load the releases.'}</p>
   if (!p) return <p className="dlg-body">Loading releases…</p>
+  const changing = p.releases.filter((r) => r.changes)
+  const same = p.releases.filter((r) => !r.changes)
+  const row = (r: Schemas['MergePreviewReleaseDto']) => (
+    <li key={r.id} className="wiz-rel">
+      <span><b className="ell">{r.name}</b>
+        <small>{[r.releaseYear, r.type && releaseTypeName[r.type], plural(r.trackCount, 'track')].filter(Boolean).join(' · ')}</small></span>
+      {r.changes && <span className="change">{r.currentArtistName} → {p.keptName}</span>}
+    </li>
+  )
   return (
     <>
       <p className="dlg-body">{p.changingCount} of {plural(p.totalCount, 'release')} will change artist.</p>
-      <ul className="wiz-rels" aria-label="Releases">
-        {p.releases.map((r) => (
-          <li key={r.id} className="wiz-rel">
-            <span><b className="ell">{r.name}</b>
-              <small>{[r.releaseYear, r.type && releaseTypeName[r.type], plural(r.trackCount, 'track')].filter(Boolean).join(' · ')}</small></span>
-            <span className="change">{r.changes ? `${r.currentArtistName} → ${p.keptName}` : 'No change'}</span>
-          </li>
-        ))}
-      </ul>
+      <div className="wiz-rels">
+        {changing.length > 0 && <>
+          <h3 className="wiz-group" id="wiz-changes">Changes artist</h3>
+          <ul aria-labelledby="wiz-changes">{changing.map(row)}</ul>
+        </>}
+        {same.length > 0 && <>
+          <h3 className="wiz-group" id="wiz-same">No change · {same.length}</h3>
+          <ul aria-labelledby="wiz-same">{same.map(row)}</ul>
+        </>}
+      </div>
     </>
   )
 }

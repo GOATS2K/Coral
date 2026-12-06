@@ -619,4 +619,51 @@ public class RemoteControlTests
         Assert.True(hub.States[^1].IsPlaying);
         Assert.Equal(400, hub.States[^1].PositionMs);
     }
+
+    /// <summary>Idle mpv reports pause=no: with nothing loaded the player is paused and never claims to play.</summary>
+    [AvaloniaFact]
+    public void AnIdlePlayerReportsNothingPlayingAndPlayStartsIt()
+    {
+        var player = new Player(new FakeEngine(), Make.Api) { Autoplay = false };
+        var remote = new RemoteControl(player);
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(), null) };
+        Run(remote.Connect(hub, Me));
+        player.Handle(new EngineEvent.Idle(true));
+        player.Handle(new EngineEvent.Pause(false));
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(player.Paused);
+        Assert.False(player.Playing);
+        Assert.DoesNotContain(hub.States, st => st.IsPlaying);
+
+        PlayFromHere(player, hub);
+        Run(remote.Disconnect());
+    }
+
+    /// <summary>After a restart the server still has this device playing (nothing is loaded): the player corrects it and Play works.</summary>
+    [AvaloniaFact]
+    public void APhantomPlayingStateFromTheLastRunIsCorrectedAndPlayStartsIt()
+    {
+        var player = new Player(new FakeEngine(), Make.Api) { Autoplay = false };
+        var remote = new RemoteControl(player);
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(Me), State(7, Me, null, playing: true, positionMs: 10_000)) };
+        Run(remote.Connect(hub, Me));
+        Until(() => hub.States.Count > 0);
+        Assert.False(hub.States[^1].IsPlaying);
+        Assert.Null(hub.States[^1].CurrentItemId);
+        Assert.Null(player.Current);
+        Assert.True(player.Paused);
+        Assert.False(remote.IsElsewhere);
+
+        PlayFromHere(player, hub);
+        Run(remote.Disconnect());
+    }
+
+    private static void PlayFromHere(Player player, FakeHub hub)
+    {
+        player.Play([new QueueItem(Make.Track("One"), null)]);
+        player.Handle(new EngineEvent.FileLoaded());
+        player.Handle(new EngineEvent.TimePos(0.4));
+        Assert.True(player.Playing);
+        Until(() => hub.States.Count > 0 && hub.States[^1].IsPlaying && hub.States[^1].CurrentItemId == player.Current!.Id);
+    }
 }

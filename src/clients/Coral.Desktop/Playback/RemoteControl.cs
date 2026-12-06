@@ -258,7 +258,9 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
                 State(snapshot.State);
                 // Playing here already (before the hub came up): tell everyone.
                 _queueDirty = true;
-                if (_player.Remote is null && !_player.Paused) LocalChanged();
+                if (_player.Remote is null && _player.Playing) LocalChanged();
+                // The server still has this device playing from a previous run: say it isn't.
+                else if (_player.Remote is null && snapshot.State is { IsPlaying: true } st && st.ActiveDeviceId == ThisDevice) LocalChanged();
             });
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -340,7 +342,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         }
         DismissBanner?.Invoke();
         // Playing here and someone else is reported active: the server sends Stop when it means it.
-        if (_player.Remote is null && !_player.Paused && PlayingOn is null) return;
+        if (_player.Remote is null && _player.Playing && PlayingOn is null) return;
         EnterRemote();
         PlayingOn = Devices.FirstOrDefault(d => d.Id == active) ?? new PlaybackDeviceDto(active, "Another device", PlaybackDeviceKind.Web, true, true, true, false, null);
         MirrorNow();
@@ -524,12 +526,13 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             await Send(() => _hub.ReportQueue(items));
         }
         var p = _player;
-        Log($"report playing={!p.Paused} starting={p.Starting} item={p.Current?.Id.ToString()[..4]}");
+        var playing = p.Playing && !p.Starting;
+        Log($"report playing={playing} starting={p.Starting} item={p.Current?.Id.ToString()[..4]}");
         // Until libmpv actually plays (Starting), say paused: mirrors extrapolate from this report's time.
-        var report = new PlaybackStateReportDto(p.Current?.Id, null, !p.Paused && !p.Starting, (int)(p.Position * 1000), p.Shuffle,
+        var report = new PlaybackStateReportDto(p.Current?.Id, null, playing, (int)(p.Position * 1000), p.Shuffle,
             p.UnshuffledOrder, Player.Hub(p.Repeat), p.Autoplay, p.Volume / 100, Player.Hub(p.Context));
         await Send(() => _hub.ReportState(report));
-        if (!p.Paused && !p.Starting && !_heartbeat) _ = Beat();
+        if (playing && !_heartbeat) _ = Beat();
     }
 
     /// <summary>Every ~10 s while playing here, so remotes' seek bars stay in step.</summary>
@@ -538,10 +541,10 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         _heartbeat = true;
         try
         {
-            while (!_stop.IsCancellationRequested && _player.Remote is null && !_player.Paused && Connected)
+            while (!_stop.IsCancellationRequested && _player.Remote is null && _player.Playing && Connected)
             {
                 await Task.Delay(Heartbeat, _stop.Token);
-                if (_player.Remote is null && !_player.Paused) await Report();
+                if (_player.Remote is null && _player.Playing) await Report();
             }
         }
         catch (OperationCanceledException)
@@ -564,7 +567,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             if (_player.Current is not null && _player.Paused && _state?.ActiveDeviceId is null) _player.SetPaused(false);
             return;
         }
-        await PlayOn(deviceId, PlayingOn is not null ? _state?.IsPlaying ?? false : !_player.Paused);
+        await PlayOn(deviceId, PlayingOn is not null ? _state?.IsPlaying ?? false : _player.Playing);
     }
 
     private async Task PlayOn(Guid deviceId, bool playing)

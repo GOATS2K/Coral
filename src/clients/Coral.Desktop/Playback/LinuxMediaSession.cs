@@ -45,7 +45,11 @@ public sealed class LinuxMediaSession : IMediaSession, IMethodHandler
     {
         try
         {
-            if (Address.Session is not { } address) throw new InvalidOperationException("no session bus address");
+            if (SessionBus() is not { } address)
+            {
+                Console.Error.WriteLine("[Coral] system media controls unavailable (MPRIS): no session bus");
+                return;
+            }
             var connection = new Connection(address);
             await connection.ConnectAsync();
             connection.AddMethodHandler(this);
@@ -69,6 +73,20 @@ public sealed class LinuxMediaSession : IMediaSession, IMethodHandler
         {
             Console.Error.WriteLine($"[Coral] system media controls unavailable (MPRIS): {e.GetType().Name}: {e.Message}");
         }
+    }
+
+    /// <summary>
+    /// The session bus's address: DBUS_SESSION_BUS_ADDRESS, else systemd's socket in XDG_RUNTIME_DIR, else none. Not
+    /// the library's own lookup, which falls back to X11 autolaunch (and fails on libX11 where there's no X).
+    /// </summary>
+    internal static string? SessionBus(Func<string, string?>? env = null, Func<string, bool>? exists = null)
+    {
+        env ??= Environment.GetEnvironmentVariable;
+        exists ??= File.Exists;
+        if (env("DBUS_SESSION_BUS_ADDRESS") is { Length: > 0 } address) return address;
+        if (env("XDG_RUNTIME_DIR") is { Length: > 0 } runtime && exists(System.IO.Path.Combine(runtime, "bus")))
+            return $"unix:path={System.IO.Path.Combine(runtime, "bus")}";
+        return null;
     }
 
     /// <summary>True when the name is ours (primary owner).</summary>

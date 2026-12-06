@@ -222,7 +222,7 @@ public class Snapshots
         shell.SignOut();
         await Pump(TimeSpan.FromSeconds(1));
         Snap(window, $"{t}-98-signed-out");
-        shell.SignIn.Server = Server;
+        shell.SignIn.Server = Server!;
         shell.SignIn.Username = Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_USER") ?? "";
         shell.SignIn.Password = Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_PASSWORD") ?? "";
         await shell.SignIn.SubmitCommand.ExecuteAsync(null);

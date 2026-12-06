@@ -131,6 +131,9 @@ public sealed partial class Player : ObservableObject
     [ObservableProperty] private int? _index;
     [ObservableProperty] private PlaybackContext? _context;
     [ObservableProperty] private bool _paused = true;
+
+    /// <summary>Audio is (about to be) heard: a track is loaded and not paused.</summary>
+    public bool Playing => Current is not null && !Paused;
     [ObservableProperty] private bool _buffering;
 
     /// <summary>
@@ -659,7 +662,8 @@ public sealed partial class Player : ObservableObject
         switch (e)
         {
             case EngineEvent.Pause p:
-                Paused = p.Paused;
+                // Idle mpv starts with pause=no: with nothing loaded that isn't playing.
+                Paused = p.Paused || Current is null;
                 break;
             case EngineEvent.TimePos t:
                 if (_awaitingFile) break;

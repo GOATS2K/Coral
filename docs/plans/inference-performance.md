@@ -1,5 +1,9 @@
 # Inference Performance Optimization
 
+> **Superseded (2026-12-06)** by [inference-onnx-csharp.md](./inference-onnx-csharp.md): the whole pipeline moves
+> to C# (ffmpeg + mel + ONNX Runtime) instead of ONNX inside Coral.Essentia.Cli. The streaming-mode files listed
+> below never reached `main`. Kept for the January benchmarks.
+
 ## Executive Summary
 
 Investigation into audio embedding inference performance revealed that **model loading is not the bottleneck** - the TensorFlow inference computation itself dominates execution time. Cross-platform optimization via ONNX Runtime is the recommended path forward.

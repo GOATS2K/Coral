@@ -1,0 +1,26 @@
+{
+  "essentia": "2.1-beta6-dev",
+  "clips": {
+    "music_stereo_44k": {
+      "sourceRate": 44100,
+      "channels": 2,
+      "samples": 240001,
+      "frames": 939,
+      "patches": 14
+    },
+    "tone_mono_48k": {
+      "sourceRate": 48000,
+      "channels": 1,
+      "samples": 160001,
+      "frames": 627,
+      "patches": 9
+    },
+    "silent_lead_stereo_22k": {
+      "sourceRate": 22050,
+      "channels": 2,
+      "samples": 192001,
+      "frames": 752,
+      "patches": 11
+    }
+  }
+}

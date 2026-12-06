@@ -271,10 +271,12 @@ public sealed partial class MergePickerDialog(NamedArtist source, Func<string, T
             }
         }
         if (version != _version) return;
-        var rows = found.Where(a => a.Id != source.Id).DistinctBy(a => a.Id).Take(Limit).Select(a => new PickerArtist(a)).ToList();
+        // Nothing is chosen for the user (Web design, 2026-12-06): Next waits for a pick, which survives more typing.
+        var picked = Matches.FirstOrDefault(m => m.Selected)?.Artist.Id;
+        var rows = found.Where(a => a.Id != source.Id).DistinctBy(a => a.Id).Take(Limit)
+            .Select(a => new PickerArtist(a) { Selected = a.Id == picked }).ToList();
         Matches.Clear();
         foreach (var row in rows) Matches.Add(row);
-        if (Matches.Count > 0) Matches[0].Selected = true;
         NextCommand.NotifyCanExecuteChanged();
     }
 

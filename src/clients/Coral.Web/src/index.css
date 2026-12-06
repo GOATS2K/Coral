@@ -863,7 +863,6 @@ form .card-button { margin: 0; }
 .set-row.merge-other::before { left: 0 !important; }
 .set-row .quiet.accent { color: var(--brand-text); }
 .set-row .quiet.accent:hover:not(:disabled) { color: var(--brand-text); text-decoration: underline; }
-.names .set-sub.none { margin: 0; font-size: 15px; line-height: 22px; }
 .names .set-group:has(+ .names-foot) { margin-bottom: 12px; }
 .names-foot { display: flex; align-items: baseline; gap: 16px; margin: 0 0 48px; padding: 0 0 0 0; font-size: 13px; line-height: 18px; color: var(--secondary); }
 .names-foot .link { font: inherit; font-weight: 600; color: var(--brand-text); }

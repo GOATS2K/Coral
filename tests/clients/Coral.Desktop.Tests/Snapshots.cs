@@ -127,7 +127,7 @@ public class Snapshots
             // CORAL_SNAPSHOT_ONLY=w12: only the player bar frames (95–96).
             if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w12")
             {
-                await SnapPlayerBar(window, shell, t);
+                await SnapPlayerBar(window, shell, firstAlbum, t);
                 continue;
             }
 
@@ -183,7 +183,7 @@ public class Snapshots
             await SnapStates(window, shell, firstAlbum, t);
             await SnapDownloads(window, shell, firstAlbum, home.Sections.SelectMany(c => c.Cards).Where(c => !c.IsPerson).Skip(1).First(), t);
             await SnapPlayOn(window, shell, player, firstAlbum, t);
-            await SnapPlayerBar(window, shell, t);
+            await SnapPlayerBar(window, shell, firstAlbum, t);
 
             window.OpenMiniPlayer();
             await Pump(TimeSpan.FromSeconds(1.5));
@@ -810,16 +810,18 @@ public class Snapshots
 
     /// <summary>
     /// W12: the player bar's ··· menu, opened above the bar (95), and Find similar tracks opening Now playing at More
-    /// like this (96). Plays from CORAL_SNAPSHOT_ALBUM when set (the board's album), else from the open album.
+    /// like this (96). Plays from CORAL_SNAPSHOT_ALBUM when set (the board's album), else from the first album on Home.
     /// </summary>
-    private async Task SnapPlayerBar(MainWindow window, ShellViewModel shell, string t)
+    private async Task SnapPlayerBar(MainWindow window, ShellViewModel shell, CardViewModel firstAlbum, string t)
     {
         if (Guid.TryParse(Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ALBUM"), out var id))
-        {
             shell.OpenAlbum(id);
-            await Settle(shell);
-        }
-        var album = Assert.IsType<AlbumPageViewModel>(shell.CurrentPage);
+        else
+            firstAlbum.OpenCommand.Execute(null);
+        await Settle(shell);
+        if (shell.CurrentPage is not AlbumPageViewModel album)
+            throw new InvalidOperationException(
+                $"The player bar frames play from an album: CORAL_SNAPSHOT_ALBUM ({id}) or Home's first card must open one on this server, not {shell.CurrentPage?.GetType().Name}.");
         (album.Tracks.FirstOrDefault(r => r.Track.Artists.Count > 1) ?? album.Tracks[0]).PlayCommand.Execute(null);
         await Pump(TimeSpan.FromSeconds(2));
         Assert.Equal($"Playing from {album.Title}", shell.NowPlaying.PlayingFromTip);

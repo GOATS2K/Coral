@@ -778,8 +778,6 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .playon-menu .sep { height: 1px; background: var(--hairline); margin: 8px 12px; }
 .playon-menu .hint { padding: 8px 12px 12px 44px; font-size: 13px; line-height: 18px; color: var(--secondary); }
 .playon-menu .ring { width: 18px; height: 18px; }
-.player .now .on-device { display: flex; align-items: center; gap: 4px; color: var(--accent-text); font-weight: 600; }
-.mini .t .on-device { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-text); font-weight: 600; font-style: normal; }
 .dlg-note { margin: 8px 0 0; font-size: 13px; line-height: 18px; color: var(--secondary); }
 .dlg-note.error { color: var(--error); }
 /* Primary buttons take the playing cover's accent, coral when nothing plays (README 4f1682a). */

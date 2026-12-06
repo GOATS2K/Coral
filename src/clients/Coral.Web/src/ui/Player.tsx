@@ -60,7 +60,7 @@ export function PlayerBar() {
         <div style={{ minWidth: 0, position: 'relative' }}>
           <PlayingFromTitle track={track} from={playingFrom(track, context, albums, playlists)} />
           <div className="ell" style={{ fontSize: 13, lineHeight: '18px', color: 'var(--secondary)' }}>{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span>
-            : playingOn ? <span className="on-device"><I.DeviceGlyph kind={playingOn.kind} size={14} />{playingOn.name}</span> : <TrackSubtitle track={track} />}</div>
+            : <TrackSubtitle track={track} />}</div>
         </div>
         <button className="ib dim" aria-label={`More options for ${track.title}`} aria-haspopup="menu"
           onClick={(e) => openMenuAt(playerMenu(track), e.currentTarget, null, e.detail === 0)}><I.More size={18} /></button>
@@ -122,7 +122,6 @@ export function MiniPlayer() {
   const paused = useAtomValue(pausedAtom)
   const position = useAtomValue(positionAtom)
   const length = useAtomValue(durationAtom)
-  const playingOn = useAtomValue(playingOnAtom)
   if (!current) return null
   const t = current.track
   return (
@@ -132,7 +131,7 @@ export function MiniPlayer() {
       <Link to="/now-playing" className="t" style={{ textDecoration: 'none' }}>
         <b className="ell">{t.title}</b>
         <i className="ell">{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span>
-          : playingOn ? <span className="on-device"><I.DeviceGlyph kind={playingOn.kind} size={12} />{playingOn.name}</span> : t.artists.filter((a) => a.role === 'Main').map((a) => a.name).join(', ') || t.artists[0]?.name}</i>
+          : t.artists.filter((a) => a.role === 'Main').map((a) => a.name).join(', ') || t.artists[0]?.name}</i>
       </Link>
       <button className="ib lg" aria-label={paused ? 'Play' : 'Pause'} onClick={engine.toggle}>{paused ? <I.Play size={20} /> : <I.Pause size={20} />}</button>
       <button className="ib lg" aria-label="Next track" onClick={() => engine.next()}><I.Next size={20} /></button>

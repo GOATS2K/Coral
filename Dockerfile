@@ -93,7 +93,8 @@ RUN ldconfig
 # - /config: for config.json (detected via /.dockerenv)
 # - /data: default data directory (configurable in config.json:Paths.Data)
 # - /music: mount point for music library
-RUN mkdir -p /config /data /music && touch /.dockerenv
+# Owned by uid 1000 (the image's ubuntu user): a new named volume copies this, so --user 1000 can write to it
+RUN mkdir -p /config /data /music && chown 1000:1000 /config /data && touch /.dockerenv
 # config.json and the data (databases, keys, artwork, embeddings): mount both, or a recreated container starts empty
 VOLUME ["/config", "/data"]
 ENV ASPNETCORE_URLS=http://+:5000

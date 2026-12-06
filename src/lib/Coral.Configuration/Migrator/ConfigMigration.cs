@@ -45,7 +45,7 @@ public class ConfigMigration
                     WriteIndented = true
                 };
                 var json = JsonSerializer.Serialize(config, options);
-                File.WriteAllText(_configFilePath, json);
+                ApplicationConfiguration.WriteOwnerOnly(_configFilePath, json);
 
                 Console.WriteLine($"✓ Migration to v{migrator.DestinationVersion} completed");
             }

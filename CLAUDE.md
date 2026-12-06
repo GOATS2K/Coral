@@ -174,7 +174,7 @@ The backend uses custom operation IDs based on controller method names for clean
 
 - **Coral.Essentia.Cli**: C++ CLI tool for audio feature extraction, targeting cross-platform support (currently in development)
 - **macOS/Linux/Windows**: Encoder availability varies by platform (see EncoderFactory)
-- **.NET 9.0** required for backend
+- **.NET 11** required for backend
 - **Bun** recommended for Coral.Web development
 - **Python inference API**: Coral.Essentia.API is kept as the only GPU inference path
 

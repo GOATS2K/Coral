@@ -6,7 +6,7 @@ export type CoCredit = Schemas['ArtistCoCreditDto']
 
 /** Round W19 dialogs: Merge with… (pick), Merge N artists, and Make one artist (a suggestion, or Add a name… without one). */
 export type MergeRequest =
-  | { kind: 'pick'; artist: { id: string; name: string } }
+  | { kind: 'pick'; artist?: { id: string; name: string } }
   | { kind: 'merge'; artists: ArtistListItem[] }
   | { kind: 'join'; suggestion?: CoCredit }
 

@@ -104,8 +104,44 @@ public class PlaybackSessionsTests
         var failed = _sessions.Tick(T0.AddSeconds(10)).Single();
 
         Assert.Equal(PlaybackHubMethods.TransferFailed, failed.Method);
-        Assert.Equal(new TransferFailedDto(Phone, TransferFailureReason.Timeout), failed.Argument);
+        var dto = Assert.IsType<TransferFailedDto>(failed.Argument);
+        Assert.Equal((Phone, TransferFailureReason.Timeout), (dto.DeviceId, dto.Reason));
+        Assert.NotEqual(Guid.Empty, dto.TransferId);
         Assert.Equal(Desktop, _sessions.Snapshot(User, T0.AddSeconds(10))!.State.ActiveDeviceId);
+    }
+
+    [Fact]
+    public void TimedOutTransfer_TheTargetWakingUpLater_IsStopped_AndTheOldPlayerStaysActive()
+    {
+        // Linux QA: the target was frozen, B was told "didn't respond", then the target woke up and played
+        var queue = DesktopPlaying();
+        var takeOver = (TakeOverDto)_sessions.Transfer(User, Phone, play: true, T0).Single().Argument!;
+        Assert.NotEqual(Guid.Empty, takeOver.TransferId);
+        var failed = (TransferFailedDto)_sessions.Tick(T0.AddSeconds(10)).Single().Argument!;
+        Assert.Equal(takeOver.TransferId, failed.TransferId);
+
+        var late = _sessions.ReportState(User, Phone,
+            Report(queue[0].ItemId, playing: true) with { TransferId = takeOver.TransferId }, null, T0.AddSeconds(16));
+
+        var stop = Assert.Single(late);
+        Assert.Equal(PlaybackHubMethods.Stop, stop.Method);
+        Assert.Equal(Phone, stop.DeviceId);
+        var state = _sessions.Snapshot(User, T0.AddSeconds(16))!.State;
+        Assert.Equal(Desktop, state.ActiveDeviceId);
+        Assert.True(state.IsPlaying);
+    }
+
+    [Fact]
+    public void Transfer_TheTargetReportingItsTransferId_TakesOver()
+    {
+        var queue = DesktopPlaying();
+        var takeOver = (TakeOverDto)_sessions.Transfer(User, Phone, play: true, T0).Single().Argument!;
+
+        var started = _sessions.ReportState(User, Phone,
+            Report(queue[0].ItemId, playing: true) with { TransferId = takeOver.TransferId }, null, T0.AddSeconds(2));
+
+        Assert.Equal(Desktop, started.Single(m => m.Method == PlaybackHubMethods.Stop).DeviceId);
+        Assert.Equal(Phone, _sessions.Snapshot(User, T0.AddSeconds(2))!.State.ActiveDeviceId);
     }
 
     [Fact]
@@ -117,7 +153,8 @@ public class PlaybackSessionsTests
 
         var failed = _sessions.DeclineTakeOver(User, Web, PlaybackProblemReason.NeedsUserGesture, T0).Single();
 
-        Assert.Equal(new TransferFailedDto(Web, TransferFailureReason.NeedsUserGesture), failed.Argument);
+        var dto = Assert.IsType<TransferFailedDto>(failed.Argument);
+        Assert.Equal((Web, TransferFailureReason.NeedsUserGesture), (dto.DeviceId, dto.Reason));
     }
 
     [Fact]

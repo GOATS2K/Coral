@@ -101,6 +101,11 @@ public record PlaybackQueueDto(long QueueRevision, List<QueueItemDto> Items);
 /// <param name="PositionMs">The position now.</param>
 /// <param name="UnshuffledOrder">Item ids in their order before shuffling; null when shuffle is off.</param>
 /// <param name="Volume">0–1, when the device supports volume.</param>
+/// <param name="TransferId">
+/// While a device isn't the active player yet: the <see cref="TakeOverDto.TransferId"/> it is playing for. A report for
+/// a transfer that has ended (timed out, declined) is refused and the device is told to stop. Null for playback the
+/// user started on the device itself.
+/// </param>
 public record PlaybackStateReportDto(
     Guid? CurrentItemId,
     QueueItemReportDto? Interlude,
@@ -111,7 +116,8 @@ public record PlaybackStateReportDto(
     RepeatMode Repeat,
     bool Autoplay,
     double? Volume,
-    PlaybackContextDto? Context);
+    PlaybackContextDto? Context,
+    Guid? TransferId = null);
 
 /// <summary>
 /// The user's playback, as every device sees it. While playing, the position now is
@@ -163,9 +169,11 @@ public record PlaybackCommandDto(
     List<SimpleTrackDto>? Tracks = null);
 
 /// <summary>Sent to the transfer target: load this queue, item and position, and play if asked.</summary>
-public record TakeOverDto(PlaybackStateDto State, PlaybackQueueDto Queue, bool Play);
+/// <param name="TransferId">Send it back in <see cref="PlaybackStateReportDto.TransferId"/> until this device is the active player.</param>
+public record TakeOverDto(PlaybackStateDto State, PlaybackQueueDto Queue, bool Play, Guid TransferId = default);
 
-public record TransferFailedDto(Guid DeviceId, TransferFailureReason Reason);
+/// <param name="TransferId">The failed transfer's <see cref="TakeOverDto.TransferId"/>: its target drops that TakeOver if it hasn't started it.</param>
+public record TransferFailedDto(Guid DeviceId, TransferFailureReason Reason, Guid TransferId = default);
 
 /// <summary>A device couldn't play a track (TrackId set), or anything in a request (TrackId null).</summary>
 public record PlaybackProblemDto(Guid DeviceId, Guid? TrackId, PlaybackProblemReason Reason, string? Message);

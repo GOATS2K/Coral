@@ -59,8 +59,14 @@ public partial class MainWindow : Window
             _spaceTaken = false;
             e.Handled = true;
         }, RoutingStrategies.Tunnel);
+        // Spec f945cd5: a toast stays while hovered or while its button has keyboard focus.
+        void Held() => Shell?.HoverToast(ToastPill.IsPointerOver || ToastPill.IsKeyboardFocusWithin);
         ToastPill.PointerEntered += (_, _) => Shell?.HoverToast(true);
-        ToastPill.PointerExited += (_, _) => Shell?.HoverToast(false);
+        ToastPill.PointerExited += (_, _) => Held();
+        ToastPill.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsKeyboardFocusWithinProperty) Held();
+        };
         Scroller.ScrollChanged += (_, _) => UpdateTopBar();
         DragArea.PointerPressed += BeginDrag;
         TopBar.PointerPressed += BeginDrag;

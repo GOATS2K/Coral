@@ -220,8 +220,9 @@ public class ArtistNamesTests
         await w.NextCommand.ExecuteAsync(null);
         Assert.Equal("Merge into Kaytranada", w.Title);
         Assert.Equal("1 of 2 releases will change artist.", w.Lead);
-        Assert.Equal(new PreviewRow("Iced Tea", "2022 · Single · 1 track", "KAYTRANADA → Kaytranada"), w.Releases[0]);
-        Assert.Equal(new PreviewRow("All Along", "2022 · EP · 3 tracks", "No change"), w.Releases[1]);
+        Assert.Equal([new PreviewRow("Iced Tea", "2022 · Single · 1 track", "KAYTRANADA → Kaytranada")], w.Changing);
+        Assert.Equal([new PreviewRow("All Along", "2022 · EP · 3 tracks", "")], w.Unchanged);
+        Assert.Equal("No change · 1", w.UnchangedLabel);
         w.BackCommand.Execute(null);
         Assert.Equal(2, w.Step);
         await w.NextCommand.ExecuteAsync(null);
@@ -252,6 +253,29 @@ public class ArtistNamesTests
         Assert.Equal("Merged into KAYTRANADA", _shell.Toast?.Text);
         await _shell.Toast!.UndoAction!();
         await _api.Received(1).RemoveArtistNameRule(ArtistNameRuleKind.Merge, rule, Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>Spec f945cd5: 8 s with Undo, 4 without.</summary>
+    [Fact]
+    public void AToastWithUndoLastsEightSecondsOthersFour()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(8), ShellViewModel.Lifetime(new ToastViewModel(null, "Merged into X", () => Task.CompletedTask)));
+        Assert.Equal(TimeSpan.FromSeconds(4), ShellViewModel.Lifetime(new ToastViewModel(null, "Saved", null)));
+    }
+
+    /// <summary>Spec f945cd5: held (hover or focus), it stays; let go, its time starts again.</summary>
+    [Fact]
+    public async Task AHeldToastStaysAndItsTimeStartsAgainWhenLetGo()
+    {
+        _shell.ShowToast(new ToastViewModel(null, "Saved", null));
+        _shell.HoverToast(true);
+        await Task.Delay(TimeSpan.FromSeconds(4.3));
+        Assert.NotNull(_shell.Toast);
+        _shell.HoverToast(false);
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        Assert.NotNull(_shell.Toast);
+        await Task.Delay(TimeSpan.FromSeconds(2.5));
+        Assert.Null(_shell.Toast);
     }
 
     [Fact]

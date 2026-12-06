@@ -818,6 +818,33 @@ public sealed partial class Player : ObservableObject
     }
 
     /// <summary>Another device took over: stop playing here (W8 Stop) and leave the state as it was.</summary>
+    /// <summary>
+    /// Sign-out: stops playback and forgets the queue, the track, where it was played from, what was played and the
+    /// recommendations, so the next user to sign in sees none of it. Shuffle, repeat and volume are this computer's.
+    /// </summary>
+    public void Reset()
+    {
+        Remote = null;
+        _seeding?.Cancel();
+        _seeding = null;
+        _seed = null;
+        Halt();
+        _idle = true;
+        _awaitingFile = false;
+        _queue.Clear();
+        _unshuffled = [];
+        _played.Clear();
+        Index = null;
+        Context = null;
+        Position = 0;
+        Duration = 0;
+        Error = null;
+        Recommendations = [];
+        RecommendationsShown = 10;
+        RecommendationsLoaded = false;
+        Changed();
+    }
+
     public void Halt()
     {
         _generation++;

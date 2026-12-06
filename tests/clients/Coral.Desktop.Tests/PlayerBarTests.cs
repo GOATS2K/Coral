@@ -174,4 +174,29 @@ public class PlayerBarTests
         ];
         foreach (var c in contexts) Assert.Equal(c, Player.FromHub(Player.Hub(c)));
     }
+
+    /// <summary>Windows QA (189656f): after sign-out the next user saw the last track and queue in the bar.</summary>
+    [Fact]
+    public void SigningOutLeavesNothingOfTheLastUsersListening()
+    {
+        _player.Play([new QueueItem(Make.Track("Disc 2 Track 1"), null), new QueueItem(Make.Track("Next"), null)],
+            context: new PlaybackContext(PlaybackContextKind.Album, Guid.NewGuid()));
+        _player.Handle(new EngineEvent.FileLoaded());
+        _player.Handle(new EngineEvent.Pause(false));
+        _player.Handle(new EngineEvent.TimePos(42));
+        _shell.IsAdmin = true;
+
+        _shell.SignOut();
+
+        Assert.Null(_player.Current);
+        Assert.Empty(_player.Queue);
+        Assert.Null(_player.Context);
+        Assert.True(_player.Paused);
+        Assert.Equal(0, _player.Position);
+        Assert.Empty(_player.Recommendations);
+        Assert.Contains("stop", _engine.Calls);
+        Assert.False(_shell.NowPlaying.HasTrack);
+        Assert.False(_shell.IsAdmin);
+        Assert.Equal("", _shell.Username);
+    }
 }

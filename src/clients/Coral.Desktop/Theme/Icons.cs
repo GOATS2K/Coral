@@ -23,6 +23,8 @@ public static class Icons
     public const string Home = "M4 10.5L12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z";
     /// <summary>Stroked.</summary>
     public const string Person = "M8.2,8.5 a3.8,3.8 0 1 0 7.6,0 a3.8,3.8 0 1 0 -7.6,0 z M4.5 20c.8-3.6 3.8-5.5 7.5-5.5s6.7 1.9 7.5 5.5";
+    /// <summary>Stroked. W19 Merge with…: a line that bends into another.</summary>
+    public const string Merge = "M7 4v7a5 5 0 0 0 5 5h7 M15.5 12.5L19 16l-3.5 3.5";
     /// <summary>Stroked.</summary>
     public const string Albums = "M6,7 h9 a2,2 0 0 1 2,2 v9 a2,2 0 0 1 -2,2 h-9 a2,2 0 0 1 -2,-2 v-9 a2,2 0 0 1 2,-2 z M7 4h11a2 2 0 0 1 2 2v11 M8.3,13.5 a2.2,2.2 0 1 0 4.4,0 a2.2,2.2 0 1 0 -4.4,0 z";
     /// <summary>Stroked.</summary>
@@ -47,6 +49,8 @@ public static class Icons
     public const string Server = "M6,4.5 h12 a2,2 0 0 1 2,2 v2 a2,2 0 0 1 -2,2 h-12 a2,2 0 0 1 -2,-2 v-2 a2,2 0 0 1 2,-2 z M6,13.5 h12 a2,2 0 0 1 2,2 v2 a2,2 0 0 1 -2,2 h-12 a2,2 0 0 1 -2,-2 v-2 a2,2 0 0 1 2,-2 z M7.5 7.5h.01M7.5 16.5h.01";
     /// <summary>Stroked.</summary>
     public const string Warning = "M12 4l9 16H3z M12 10v4.5M12 17.5h.01";
+    /// <summary>Stroked: W7 Downloads paused notice.</summary>
+    public const string AlertCircle = "M12,3 a9,9 0 1 0 0.01,0 z M12 7.5v5.5M12 16.5h.01";
     /// <summary>Stroked.</summary>
     public const string Lock = "M7,10.5 h10 a2,2 0 0 1 2,2 v5.5 a2,2 0 0 1 -2,2 h-10 a2,2 0 0 1 -2,-2 v-5.5 a2,2 0 0 1 2,-2 z M8 10.5V8a4 4 0 0 1 8 0v2.5";
     /// <summary>Stroked.</summary>

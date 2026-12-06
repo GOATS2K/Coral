@@ -18,7 +18,7 @@ public class MpvSmoke
     {
         if (Environment.GetEnvironmentVariable("CORAL_MPV_SMOKE") != "1") return;
         using var engine = new MpvEngine();
-        var missing = new Uri(Path.Combine(Path.GetTempPath(), $"coral-missing-{Guid.NewGuid()}.flac"));
+        var missing = new Uri(Path.Combine(TestTemp.Root, $"coral-missing-{Guid.NewGuid()}.flac"));
         engine.Replace(missing);
         engine.Replace(missing); // the first entry is replaced: only the second one's error is news
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));

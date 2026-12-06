@@ -22,6 +22,10 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+#if DEBUG
+        // Avalonia DevTools on F12 (Debug builds only; Release has no Avalonia.Diagnostics).
+        this.AttachDevTools();
+#endif
         ConfigureChrome();
         FitToScreen();
         SortButton.Click += (_, _) => ShowSortMenu();
@@ -59,8 +63,16 @@ public partial class MainWindow : Window
             _spaceTaken = false;
             e.Handled = true;
         }, RoutingStrategies.Tunnel);
+        // Spec f945cd5: a toast stays while hovered or while its button has keyboard focus.
+        // Its open menu holds it too: focus moving into the menu (another popup) leaves the banner (Linux QA: it closed
+        // the banner and its menu 4 s later).
+        void Held() => Shell?.HoverToast(ToastPill.IsPointerOver || KeyboardInToast() || _bannerMenu is { IsOpen: true });
         ToastPill.PointerEntered += (_, _) => Shell?.HoverToast(true);
-        ToastPill.PointerExited += (_, _) => Shell?.HoverToast(false);
+        ToastPill.PointerExited += (_, _) => Held();
+        ToastPill.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsKeyboardFocusWithinProperty) Held();
+        };
         Scroller.ScrollChanged += (_, _) => UpdateTopBar();
         DragArea.PointerPressed += BeginDrag;
         TopBar.PointerPressed += BeginDrag;
@@ -79,12 +91,24 @@ public partial class MainWindow : Window
             };
             shell.PlayOn.MenuRequested += ShowBannerMenu;
             shell.PlayOn.MenuClosing += () => _bannerMenu?.Hide();
+            // A pick from the banner's menu closes both, once the pick has run.
+            shell.PlayOn.RowPicked += () =>
+            {
+                if (_bannerMenu is not { IsOpen: true }) return;
+                _bannerMenu.Hide();
+                shell.Toast = null;
+            };
         };
     }
 
     private ShellViewModel? Shell => DataContext as ShellViewModel;
 
     private Flyout? _bannerMenu;
+    private bool _bannerMenuByKeyboard;
+
+    /// <summary>Keyboard focus is in the toast: a focused control there showing its focus ring (:focus-visible).</summary>
+    private bool KeyboardInToast() =>
+        ToastPill.IsKeyboardFocusWithin && FocusManager?.GetFocusedElement() is Control c && c.Classes.Contains(":focus-visible");
 
     /// <summary>
     /// W9: the "can't play audio" banner's Play on… pill opens the device menu right-aligned with the pill, its bottom 8px
@@ -98,17 +122,27 @@ public partial class MainWindow : Window
             var menu = new PlayOnMenu { DataContext = shell.PlayOn };
             _bannerMenu = new Flyout { Placement = PlacementMode.TopEdgeAlignedRight, Content = menu };
             _bannerMenu.FlyoutPresenterClasses.Add("coral");
-            menu.AddHandler(Button.ClickEvent, (_, _) =>
+            // Closed by the mouse, focus comes back to the pill without a ring: that doesn't hold it (Linux QA: the
+            // banner stayed for good); a keyboard user's focus does.
+            // A menu used from the keyboard (Escape, the arrows) gives focus back to the pill with its ring, so the
+            // banner holds while the user is still on it (Linux QA: after Escape it timed out).
+            menu.AddHandler(KeyDownEvent, (_, _) => _bannerMenuByKeyboard = true, RoutingStrategies.Tunnel, handledEventsToo: true);
+            _bannerMenu.Closed += (_, _) =>
             {
-                _bannerMenu.Hide();
-                shell.Toast = null;
-            });
-            _bannerMenu.Closed += (_, _) => shell.HoverToast(ToastPill.IsPointerOver);
+                if (_bannerMenuByKeyboard && shell.Toast is { OpensMenu: true })
+                {
+                    // Focus back on the focused pill is ignored (no ring): let go first.
+                    if (BannerPill.IsFocused) FocusManager?.ClearFocus();
+                    BannerPill.Focus(NavigationMethod.Tab);
+                }
+                shell.HoverToast(ToastPill.IsPointerOver || KeyboardInToast());
+            };
         }
         // The pill sits inside the banner: lift the menu by the gap between the banner's top and the pill's.
         var lift = BannerPill.TranslatePoint(default, ToastPill) is { } p ? p.Y : 0;
         ((Control)_bannerMenu.Content!).Margin = new Thickness(24, 40, 0, 8 + lift);
         shell.HoverToast(true);
+        _bannerMenuByKeyboard = false;
         _bannerMenu.ShowAt(BannerPill);
     }
 

@@ -57,6 +57,15 @@
               <TextBlock Text="Sound analysis" VerticalAlignment="Center" />
             </DockPanel>
           </Button>
+          <Border Classes="setRule inset" IsVisible="{Binding HasArtistNames}" />
+          <Button Classes="plain setRow" Command="{Binding OpenArtistNamesCommand}" IsVisible="{Binding HasArtistNames}">
+            <DockPanel>
+              <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Person}" />
+              <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="18" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
+              <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding ArtistNames}" />
+              <TextBlock Text="Manage artists" VerticalAlignment="Center" />
+            </DockPanel>
+          </Button>
         </StackPanel>
       </Border>
     </StackPanel>

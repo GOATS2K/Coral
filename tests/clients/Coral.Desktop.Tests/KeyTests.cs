@@ -15,7 +15,7 @@ public class KeyTests
     public KeyTests()
     {
         _player = new Player(_engine, () => _shell?.Api) { Autoplay = false };
-        _shell = new ShellViewModel(_player, new SessionStore(Path.Combine(Path.GetTempPath(), "coral-key-tests", Guid.NewGuid().ToString("N"))), null)
+        _shell = new ShellViewModel(_player, new SessionStore(Path.Combine(TestTemp.Root, "coral-key-tests", Guid.NewGuid().ToString("N"))), null)
         {
             Api = Make.Api(),
         };

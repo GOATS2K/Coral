@@ -34,7 +34,7 @@ public partial class ModalLayer : UserControl
         {
             field.Focus();
             // W8 rename: the caret after the name, as the board shows; elsewhere the name is selected to type over.
-            if (Shell?.Modal is RenameDeviceDialog) field.CaretIndex = field.Text?.Length ?? 0;
+            if (Shell?.Modal is RenameDeviceDialog or MakeOneArtistDialog) field.CaretIndex = field.Text?.Length ?? 0;
             else field.SelectAll();
         }
         // W11 starts on Continue; the others on Cancel.
@@ -57,6 +57,10 @@ public partial class ModalLayer : UserControl
                 case ConfirmDialog d: d.ConfirmCommand.Execute(null); break;
                 case RenameDeviceDialog d: d.SaveCommand.Execute(null); break;
                 case AudioEngineDialog: Shell.CloseModalCommand.Execute(null); break;
+                case MergeArtistsDialog d: d.ConfirmCommand.Execute(null); break;
+                case MakeOneArtistDialog d when d.ConfirmCommand.CanExecute(null): d.ConfirmCommand.Execute(null); break;
+                case MergeWizardDialog d when d.NextCommand.CanExecute(null): d.NextCommand.Execute(null); break;
+                case MergeWizardDialog d when d.MergeCommand.CanExecute(null): d.MergeCommand.Execute(null); break;
             }
             e.Handled = true;
         }

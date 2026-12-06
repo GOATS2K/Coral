@@ -17,7 +17,7 @@ public class StateTests
     public StateTests()
     {
         _player = new Player(new FakeEngine(), () => _shell?.Api) { Autoplay = false };
-        _shell = new ShellViewModel(_player, new SessionStore(Path.Combine(Path.GetTempPath(), "coral-state-tests", Guid.NewGuid().ToString("N"))), null)
+        _shell = new ShellViewModel(_player, new SessionStore(Path.Combine(TestTemp.Root, "coral-state-tests", Guid.NewGuid().ToString("N"))), null)
         {
             Api = _api,
         };
@@ -234,6 +234,13 @@ public class StateTests
         var again = new PlaylistsPageViewModel(_shell);
         Assert.Equal("Name", again.CurrentSort);
         Assert.Equal("Name", _shell.Prefs.Sorts!["PlaylistsPageViewModel"]);
+    }
+
+    [Fact]
+    public void ARememberedMostAlbumsSortIsNowMostReleases()
+    {
+        _shell.SavePrefs(_shell.Prefs with { Sorts = new Dictionary<string, string> { ["ArtistsPageViewModel"] = "Most albums" } });
+        Assert.Equal("Most releases", new ArtistsPageViewModel(_shell).CurrentSort);
     }
 
     [Fact]

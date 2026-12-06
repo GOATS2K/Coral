@@ -38,7 +38,7 @@ public abstract record MenuTarget;
 /// <param name="PlaylistTrackId">Set on Playlist page rows: adds Remove from playlist.</param>
 public sealed record TrackTarget(SimpleTrackDto Track, Guid? QueueId = null, Guid? PlaylistId = null, Guid? PlaylistTrackId = null) : MenuTarget;
 
-public sealed record AlbumTarget(Guid Id, string Name, IReadOnlyList<SimpleArtistDto> Artists, ArtworkDto? Artwork, bool Favorited = false) : MenuTarget;
+public sealed record AlbumTarget(Guid Id, string Name, IReadOnlyList<SimpleArtistDto> Artists, ArtworkDto? Artwork, bool Favorited = false, AlbumType? Type = null) : MenuTarget;
 
 public sealed record ArtistTarget(Guid Id, string Name, bool Favorited = false) : MenuTarget;
 
@@ -99,7 +99,7 @@ public sealed partial class ShellViewModel
         AlbumTarget a => AlbumMenu(a),
         ArtistTarget a => ArtistMenu(a),
         PlaylistTarget p => PlaylistMenu(p),
-        AlbumPageViewModel { Album: { } a } p => AlbumMenu(new AlbumTarget(a.Id, a.Name, a.Artists, a.Artworks, p.Favorited)),
+        AlbumPageViewModel { Album: { } a } p => AlbumMenu(new AlbumTarget(a.Id, a.Name, a.Artists, a.Artworks, p.Favorited, a.Type)),
         ArtistPageViewModel p => ArtistMenu(new ArtistTarget(p.Id, p.Name, p.Favorited)),
         PlaylistPageViewModel p => PlaylistMenu(new PlaylistTarget(p.Id, p.Title)),
         Player { Current: { } q } => TrackMenu(new TrackTarget(q.Track)),
@@ -128,8 +128,11 @@ public sealed partial class ShellViewModel
         // Hidden on the album's own page, but a queue row (Queue page, Up next panel) always has it (README W4).
         if (inQueue || !(CurrentPage is AlbumPageViewModel page && page.Id == t.Album.Id))
             menu.Add(new("Go to Album", Icons.GoToAlbum, () => OpenAlbum(t.Album.Id)));
-        var main = t.Artists.Where(a => a.Role == ArtistRole.Main).ToList();
-        menu.Add(GoToArtist((main.Count > 0 ? main : t.Artists.Take(1)).Select(a => new ArtistTarget(a.Id, a.Name)).ToList()));
+        // The track's own artists (README cc765fb), never Various Artists (1b1a650).
+        var artists = t.Artists.Where(a => !a.IsVariousArtists()).ToList();
+        var main = artists.Where(a => a.Role == ArtistRole.Main).ToList();
+        if (artists.Count > 0) menu.Add(GoToArtist((main.Count > 0 ? main : artists.Take(1)).Select(a => new ArtistTarget(a.Id, a.Name)).ToList()));
+        if (menu[^1] == MenuEntry.Separator) menu.RemoveAt(menu.Count - 1); // neither Go to entry: no stray rule
         if (inQueue)
         {
             menu.Add(MenuEntry.Separator);
@@ -228,13 +231,16 @@ public sealed partial class ShellViewModel
             ..(HasDownloads ? [DownloadEntry(a)] : Array.Empty<MenuEntry>()),
             new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Album, a.Id, !fav)),
         ];
-        if (a.Artists.Count == 0) return menu;
+        // README 1b1a650/1e0920a: the album's artists minus Various Artists; a compilation, or none left: no Go to
+        // Artist and no separator (each track's own artist is in its track menu).
+        var artists = a.Artists.Where(x => !x.IsVariousArtists()).ToList();
+        if (artists.Count == 0 || ModelExtensions.IsCompilation(a.Type, a.Artists.Count)) return menu;
         menu.Add(MenuEntry.Separator);
-        menu.Add(GoToArtist(a.Artists.Select(x => new ArtistTarget(x.Id, x.Name)).ToList()));
+        menu.Add(GoToArtist(artists.Select(x => new ArtistTarget(x.Id, x.Name)).ToList()));
         return menu;
     }
 
-    /// <summary>Artist: Play next, Add to queue, favourite, then Discography.</summary>
+    /// <summary>Artist: Play next, Add to queue, favourite, then Discography, and for admins Merge with… (W19).</summary>
     public IReadOnlyList<MenuEntry> ArtistMenu(ArtistTarget a)
     {
         var fav = IsFavourite(a.Id, a.Favorited);
@@ -246,6 +252,7 @@ public sealed partial class ShellViewModel
             new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Artist, a.Id, !fav)),
             MenuEntry.Separator,
             new("Discography", Icons.GridView, () => OpenDiscography(a.Id, a.Name)),
+            ..(IsAdmin && !Offline ? [MergeWithEntry(a)] : Array.Empty<MenuEntry>()),
         ];
     }
 
@@ -285,13 +292,19 @@ public sealed partial class ShellViewModel
         if (moving is { } id) Player.Remove(id);
         var started = Player.Current is null;
         var items = tracks.Select(t => new QueueItem(t, null)).ToList();
+        var remote = Player.Remote is not null;
         var ids = next ? Player.PlayNext(items) : Player.Enqueue(items);
         if (started) return;
-        ShowToast(new ToastViewModel(cover, next ? "Playing next" : "Added to queue", () =>
-        {
-            Player.Remove(ids.ToHashSet());
-            return Task.CompletedTask;
-        }));
+        var text = next ? "Playing next" : "Added to queue";
+        // Linux QA: nothing added (this computer can't play) shows no toast, so the banner saying so stays; another
+        // device's queue gets the toast without Undo (the ids are that device's, unknown here).
+        if (remote) ShowToast(new ToastViewModel(cover, text, null));
+        else if (ids.Count > 0)
+            ShowToast(new ToastViewModel(cover, text, () =>
+            {
+                Player.Remove(ids.ToHashSet());
+                return Task.CompletedTask;
+            }));
     }
 
     private async Task QueueAlbum(Guid id, bool next, Uri? cover) =>
@@ -407,13 +420,19 @@ public sealed partial class ShellViewModel
     private int _toastVersion;
     private bool _toastHovered;
 
-    /// <summary>Shows a toast for 4 seconds (longer while hovered); a new one replaces the old.</summary>
+    /// <summary>
+    /// Shows a toast (spec f945cd5): 8 seconds with Undo, 4 without; it stays while hovered or while its button has
+    /// keyboard focus, and the time starts again when that ends. A new one replaces the old.
+    /// </summary>
     public void ShowToast(ToastViewModel toast)
     {
         Toast = toast;
         ++_toastVersion;
-        if (!toast.Sticky) _ = ExpireToast(_toastVersion);
+        if (!toast.Sticky && !_toastHovered) _ = ExpireToast(_toastVersion);
     }
+
+    /// <summary>How long a toast shows once nothing holds it.</summary>
+    internal static TimeSpan Lifetime(ToastViewModel toast) => TimeSpan.FromSeconds(toast.HasUndo ? 8 : 4);
 
     /// <summary>W8: a Play on banner as the W4 toast (two lines, the device glyph).</summary>
     public void ShowBanner(Coral.Desktop.Playback.Banner banner) =>
@@ -441,15 +460,18 @@ public sealed partial class ShellViewModel
         action?.Invoke();
     }
 
-    public void HoverToast(bool hovered)
+    /// <summary>The pointer is over the toast, or its button has keyboard focus: it stays; let go, its time starts again.</summary>
+    public void HoverToast(bool held)
     {
-        _toastHovered = hovered;
-        if (!hovered && Toast is { Sticky: false }) _ = ExpireToast(++_toastVersion);
+        _toastHovered = held;
+        ++_toastVersion;
+        if (!held && Toast is { Sticky: false }) _ = ExpireToast(_toastVersion);
     }
 
     private async Task ExpireToast(int version)
     {
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        if (Toast is not { } toast) return;
+        await Task.Delay(Lifetime(toast));
         if (version == _toastVersion && !_toastHovered) Toast = null;
     }
 

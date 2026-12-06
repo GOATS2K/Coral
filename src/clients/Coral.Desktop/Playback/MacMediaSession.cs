@@ -52,7 +52,8 @@ public sealed unsafe class MacMediaSession : IMediaSession
     private readonly Dictionary<IntPtr, MediaCommandKind> _actions = [];
     private sealed record Binding(string Property, MediaCommandKind Kind);
     private readonly List<IntPtr> _registered = [];
-    private readonly IntPtr _title, _artist, _album, _duration, _artwork, _elapsed, _rate, _mediaType;
+    private readonly IntPtr _title, _artist, _album, _albumArtist, _trackNumber, _duration, _artwork, _elapsed, _rate, _mediaType;
+    private IntPtr _nextCommand;
     private NowPlayingInfo? _track;
     private IntPtr _artworkObject;
     private bool _playing;
@@ -66,6 +67,8 @@ public sealed unsafe class MacMediaSession : IMediaSession
         _title = Key(mp, "MPMediaItemPropertyTitle");
         _artist = Key(mp, "MPMediaItemPropertyArtist");
         _album = Key(mp, "MPMediaItemPropertyAlbumTitle");
+        _albumArtist = Key(mp, "MPMediaItemPropertyAlbumArtist");
+        _trackNumber = Key(mp, "MPMediaItemPropertyAlbumTrackNumber");
         _duration = Key(mp, "MPMediaItemPropertyPlaybackDuration");
         _artwork = Key(mp, "MPMediaItemPropertyArtwork");
         _elapsed = Key(mp, "MPNowPlayingInfoPropertyElapsedPlaybackTime");
@@ -92,6 +95,7 @@ public sealed unsafe class MacMediaSession : IMediaSession
             ((delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr, void>)MsgSend)(command, Sel("addTarget:action:"), _target, action);
             VoidB(command, Sel("setEnabled:"), 1);
             _registered.Add(command);
+            if (b.Kind == MediaCommandKind.Next) _nextCommand = command;
         }
     }
 
@@ -170,8 +174,9 @@ public sealed unsafe class MacMediaSession : IMediaSession
             Id(objc_getClass("MPMediaItemArtwork"), Sel("alloc")), Sel("initWithBoundsSize:requestHandler:"), bounds, ArtworkBlock());
     }
 
-    public void SetState(bool playing, double position, double duration)
+    public void SetState(bool playing, double position, double duration, bool canNext)
     {
+        VoidB(_nextCommand, Sel("setEnabled:"), canNext ? (byte)1 : (byte)0);
         _playing = playing;
         _position = position;
         if (duration > 0) _length = duration;
@@ -183,6 +188,16 @@ public sealed unsafe class MacMediaSession : IMediaSession
         if (_track is not { } t) return;
         var keys = new List<IntPtr> { _title, _artist, _album, _duration, _elapsed, _rate, _mediaType };
         var values = new List<IntPtr> { Str(t.Title), Str(t.Artist), Str(t.Album), Num(_length), Num(_position), Num(_playing ? 1 : 0), Num(1) /* audio */ };
+        if (t.AlbumArtist is { } albumArtist)
+        {
+            keys.Add(_albumArtist);
+            values.Add(Str(albumArtist));
+        }
+        if (t.TrackNumber > 0)
+        {
+            keys.Add(_trackNumber);
+            values.Add(Num(t.TrackNumber));
+        }
         if (_artworkObject != IntPtr.Zero)
         {
             keys.Add(_artwork);
@@ -200,20 +215,23 @@ public sealed unsafe class MacMediaSession : IMediaSession
     }
 
     /// <summary>Tests: the title MPNowPlayingInfoCenter holds, whether artwork is set, and its playback state.</summary>
-    internal sealed record ShownInfo(string? Title, bool HasArtwork, nint State);
+    internal sealed record ShownInfo(string? Title, bool HasArtwork, nint State, string? AlbumArtist = null, bool NextEnabled = false);
 
     internal ShownInfo Shown()
     {
         var info = Id(_center, Sel("nowPlayingInfo"));
         var state = ((delegate* unmanaged<IntPtr, IntPtr, nint>)MsgSend)(_center, Sel("playbackState"));
-        if (info == IntPtr.Zero) return new ShownInfo(null, false, state);
+        var nextEnabled = ((delegate* unmanaged<IntPtr, IntPtr, byte>)MsgSend)(_nextCommand, Sel("isEnabled")) != 0;
+        if (info == IntPtr.Zero) return new ShownInfo(null, false, state, null, nextEnabled);
         var title = Id(info, Sel("objectForKey:"), _title);
         var utf8 = title == IntPtr.Zero ? IntPtr.Zero : Id(title, Sel("UTF8String"));
         var artwork = Id(info, Sel("objectForKey:"), _artwork);
         var image = artwork == IntPtr.Zero ? IntPtr.Zero
             : ((delegate* unmanaged<IntPtr, IntPtr, CGSize, IntPtr>)MsgSend)(artwork, Sel("imageWithSize:"), new CGSize { Width = 100, Height = 100 });
-        return new ShownInfo(Marshal.PtrToStringUTF8(utf8), image != IntPtr.Zero, state);
+        return new ShownInfo(Marshal.PtrToStringUTF8(utf8), image != IntPtr.Zero, state, Text(Id(info, Sel("objectForKey:"), _albumArtist)), nextEnabled);
     }
+
+    private static string? Text(IntPtr nsString) => nsString == IntPtr.Zero ? null : Marshal.PtrToStringUTF8(Id(nsString, Sel("UTF8String")));
 
     /// <summary>Tests: what the command centre does on a press, by sending the action to the registered target.</summary>
     internal nint Press(MediaCommandKind kind) => Id(_target, Sel($"coral{kind}:"), IntPtr.Zero);

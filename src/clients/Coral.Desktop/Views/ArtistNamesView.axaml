@@ -1,0 +1,111 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.ArtistNamesView"
+             x:DataType="vm:ArtistNamesPageViewModel">
+  <!-- Manage artists (spec 05aabd0, 483eb5f, 87deb81; board WebManageArtists): the intro, Different spellings for the same
+       artist (+ Merge other artists…), Frequent collaborators (+ Make one artist…; spec 5b206ef), Merged artists (latest 3) with the kept-apart line under it.
+       56px rows: name 15 over a 13 secondary line; Keep apart (quiet) and Merge (pill), or Undo (quiet accent). Sections 48px apart. -->
+  <UserControl.Resources>
+    <DataTemplate x:Key="DoneRowTemplate" DataType="vm:DoneRow">
+      <Border Classes="nameRow">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="plain accentText" Content="Undo" Command="{Binding UndoCommand}" Margin="0,0,8,0"
+                  AutomationProperties.Name="{Binding Name, StringFormat='Undo {0}'}" />
+          <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+            <TextBlock Text="{Binding Name}" FontSize="15" LineHeight="20" TextTrimming="CharacterEllipsis" />
+            <TextBlock Classes="t13 dim" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </DockPanel>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
+  <StackPanel Classes="settings">
+    <!-- Web design review of aae2c35: 16px title to intro, 40px intro to the first heading, as the board. -->
+    <TextBlock Classes="h1" Text="Manage artists" Margin="0,0,0,18" />
+    <TextBlock Text="{Binding Intro}" FontSize="15" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,0,0,44" />
+
+    <TextBlock Classes="setHeader" Text="Different spellings for the same artist" AutomationProperties.HeadingLevel="2" />
+    <Border Classes="setCard" Margin="0,0,0,48">
+      <StackPanel>
+        <ItemsControl ItemsSource="{Binding Spellings}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:SpellingRow">
+              <Border Classes="nameRow">
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Classes="plain smallPill" Content="Merge" Command="{Binding MergeCommand}" />
+                  <Button DockPanel.Dock="Right" Classes="plain quietText" Content="Keep apart" Command="{Binding KeepApartCommand}" />
+                  <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="{Binding Names}" FontSize="15" LineHeight="20" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="t13 dim" Text="{Binding Detail}" />
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Border Height="1" Background="{DynamicResource Hairline}" IsVisible="{Binding HasSpellings}" />
+        <Button Classes="plain mergeOthers"
+                Command="{Binding MergeOthersCommand}" AutomationProperties.Name="Merge other artists…">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <c:Icon Data="{x:Static t:Icons.Plus}" Size="16" StrokeWidth="2" Foreground="{DynamicResource BrandNav}" VerticalAlignment="Center" />
+            <TextBlock Text="Merge other artists…" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Border>
+
+    <TextBlock Classes="setHeader" Text="Frequent collaborators" AutomationProperties.HeadingLevel="2" />
+    <Border Classes="setCard" Margin="0,0,0,48">
+      <StackPanel>
+        <ItemsControl ItemsSource="{Binding Together}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:TogetherRow">
+              <Border Classes="nameRow">
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Classes="plain smallPill" Content="Merge" Command="{Binding MergeCommand}" />
+                  <Button DockPanel.Dock="Right" Classes="plain quietText" Content="Keep apart" Command="{Binding KeepApartCommand}" />
+                  <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="{Binding Name}" FontSize="15" LineHeight="20" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="t13 dim" Text="{Binding Detail}" />
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Border Height="1" Background="{DynamicResource Hairline}" IsVisible="{Binding HasTogether}" />
+        <Button Classes="plain mergeOthers" Command="{Binding MakeOneByNameCommand}" AutomationProperties.Name="Make one artist…">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <c:Icon Data="{x:Static t:Icons.Plus}" Size="16" StrokeWidth="2" Foreground="{DynamicResource BrandNav}" VerticalAlignment="Center" />
+            <TextBlock Text="Make one artist…" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Border>
+
+    <StackPanel IsVisible="{Binding HasMergedSection}" Margin="0,0,0,32">
+      <TextBlock Classes="setHeader" Text="Merged artists" AutomationProperties.HeadingLevel="2" IsVisible="{Binding HasMerged}" />
+      <Border Classes="setCard" IsVisible="{Binding HasMerged}">
+        <ItemsControl ItemsSource="{Binding Merged}" ItemTemplate="{StaticResource DoneRowTemplate}" />
+      </Border>
+      <DockPanel Margin="0,8,0,0">
+        <Button DockPanel.Dock="Right" Classes="plain accentText" Content="{Binding MergedToggle}" Command="{Binding ToggleMergedCommand}"
+                IsVisible="{Binding HasMoreMerged}" />
+        <StackPanel Orientation="Horizontal" IsVisible="{Binding HasKeptApart}" VerticalAlignment="Center">
+          <TextBlock Classes="t13 dim" Text="{Binding KeptApartLine}" VerticalAlignment="Center" />
+          <Button Classes="plain accentText" Content="{Binding KeptApartToggle}" Command="{Binding ToggleKeptApartCommand}" />
+        </StackPanel>
+      </DockPanel>
+      <StackPanel IsVisible="{Binding ShowKeptApart}" Margin="0,24,0,0">
+        <TextBlock Classes="setHeader" Text="Kept apart" AutomationProperties.HeadingLevel="2" />
+        <Border Classes="setCard">
+          <ItemsControl ItemsSource="{Binding KeptApart}" ItemTemplate="{StaticResource DoneRowTemplate}" />
+        </Border>
+      </StackPanel>
+    </StackPanel>
+  </StackPanel>
+
+</UserControl>

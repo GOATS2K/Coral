@@ -2,6 +2,7 @@ using System.Net;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
 using Coral.Desktop.Api;
+using Coral.Desktop.Services;
 using Coral.Desktop.Theme;
 using Coral.Desktop.ViewModels;
 
@@ -103,9 +104,54 @@ public class FormattingTests
     [InlineData(3723, "1:02:03")]
     public void Time_FormatsClock(double seconds, string expected) => Assert.Equal(expected, ModelExtensions.Time(seconds));
 
+    /// <summary>The user: long mixes were cut off in the player bar. A track an hour or longer reads h:mm:ss on both sides.</summary>
+    [Fact]
+    public void ALongTracksClockShowsHoursAndHasRoom()
+    {
+        Assert.Equal("0:05:12", ModelExtensions.Time(312, hours: true));
+        Assert.Equal("2:00:00", ModelExtensions.Time(7200));
+        var shell = new ShellViewModel(new Coral.Desktop.Playback.Player(new FakeEngine(), () => null),
+            new SessionStore(Path.Combine(Path.GetTempPath(), "coral-np-" + Guid.NewGuid())), null);
+        var player = shell.Player;
+        var np = shell.NowPlaying;
+        Assert.Equal(36, np.TimeWidth);
+        player.Duration = 7384;
+        player.Position = 312;
+        Assert.Equal("0:05:12", np.Elapsed);
+        Assert.Equal("-1:57:52", np.Remaining);
+        Assert.Equal(52, np.TimeWidth);
+    }
+
+    /// <summary>The user: the volume never started at 100%. Full on a first start; the saved volume after that.</summary>
+    [Fact]
+    public async Task VolumeStartsFullThenRemembersTheLastOne()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "coral-vol-" + Guid.NewGuid());
+        try
+        {
+            ShellViewModel Start() => new(new Coral.Desktop.Playback.Player(new FakeEngine(), () => null),
+                new SessionStore(Path.Combine(root, "s")), null, new PreferencesStore(Path.Combine(root, "p")));
+            var first = Start();
+            Assert.Equal(100, first.Player.Volume);
+            first.Player.Volume = 35;
+            await Task.Delay(700);
+            Assert.Equal(35, Start().Player.Volume);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Theory]
-    [InlineData(2340, "39 min")]
+    [InlineData(24, "24 sec")]
+    [InlineData(59, "59 sec")]
+    [InlineData(60, "1 min")]
+    [InlineData(2399, "39 min")]
     [InlineData(4320, "1 h 12 min")]
+    [InlineData(4559, "1 h 15 min")]
+    [InlineData(7200, "2 h")]
+    [InlineData(7259, "2 h")]
     public void Length_FormatsDuration(int seconds, string expected) => Assert.Equal(expected, ModelExtensions.Length(seconds));
 
     [Fact]

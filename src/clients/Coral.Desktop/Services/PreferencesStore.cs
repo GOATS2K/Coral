@@ -12,13 +12,13 @@ public enum Appearance { System, Light, Dark }
 /// </summary>
 public sealed record Preferences(string? Server = null, Appearance Appearance = Appearance.System, int? Bitrate = null,
     DownloadQuality NewDownloads = DownloadQuality.Ask, string? DownloadLocation = null,
-    IReadOnlyList<string>? DownloadedOnly = null, IReadOnlyDictionary<string, string>? Sorts = null);
+    IReadOnlyList<string>? DownloadedOnly = null, IReadOnlyDictionary<string, string>? Sorts = null, double? Volume = null);
 
 /// <summary>prefs.json next to session.json; unlike the session it survives Sign out.</summary>
 public sealed class PreferencesStore(string? directory = null)
 {
     private readonly string _path = Path.Combine(
-        directory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Coral Desktop"),
+        directory ?? AppData.Root,
         "prefs.json");
 
     public Preferences Load()

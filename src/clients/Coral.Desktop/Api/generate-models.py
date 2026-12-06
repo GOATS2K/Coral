@@ -15,8 +15,9 @@ OUT = HERE / "Models.g.cs"
 # Schema names that clash with System types the app uses.
 RENAME = {"OperatingSystem": "DeviceOs"}
 
-# Fields the spec requires that servers older than b3c97a9 don't send: generated nullable so those still decode.
-OPTIONAL = {("TrackDto", "sortIndex"), ("SimpleTrackDto", "sortIndex")}
+# Fields the spec requires that older servers don't send (sortIndex before b3c97a9, releaseCount before 5e43ad8):
+# generated nullable so those still decode.
+OPTIONAL = {("TrackDto", "sortIndex"), ("SimpleTrackDto", "sortIndex"), ("ArtistListItemDto", "releaseCount")}
 
 
 def name(n: str) -> str:

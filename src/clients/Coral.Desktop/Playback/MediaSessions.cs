@@ -10,6 +10,7 @@ public static class MediaSessions
         try
         {
             if (OperatingSystem.IsMacOS()) return new MacMediaSession();
+            if (OperatingSystem.IsLinux()) return new LinuxMediaSession(Path.Combine(Services.AppData.Cache, "media-controls"));
 #if WINDOWS
             if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763) && main.TryGetPlatformHandle()?.Handle is { } hwnd && hwnd != IntPtr.Zero)
                 return new WindowsMediaSession(hwnd);

@@ -42,10 +42,10 @@ public interface ICoralApi
     Task<PlaylistDto> Playlist(Guid id, CancellationToken ct = default);
     Task<PlaylistDto> FavoriteTracks(CancellationToken ct = default);
     Task<IReadOnlyList<SimpleAlbumDto>> FavoriteAlbums(CancellationToken ct = default);
-    Task<IReadOnlyList<SimpleArtistDto>> FavoriteArtists(CancellationToken ct = default);
+    Task<IReadOnlyList<ArtistListItemDto>> FavoriteArtists(CancellationToken ct = default);
     /// <summary>Every album at once (the Albums page sorts on the client, like iOS).</summary>
     Task<IReadOnlyList<SimpleAlbumDto>> AllAlbums(CancellationToken ct = default);
-    Task<SimpleArtistDtoPaginatedQuery> Artists(int limit, int offset, CancellationToken ct = default);
+    Task<ArtistListItemDtoPaginatedQuery> Artists(int limit, int offset, CancellationToken ct = default);
     /// <summary>Every track at once (the Tracks page filters and sorts on the client).</summary>
     Task<IReadOnlyList<TrackDto>> AllTracks(CancellationToken ct = default);
     Task<SearchResult> Search(string query, SearchType type, int limit, CancellationToken ct = default);
@@ -75,6 +75,21 @@ public interface ICoralApi
     Task AddMusicFolder(string path, CancellationToken ct = default);
     Task ScanAll(CancellationToken ct = default);
     Task<SoundAnalysisStatusDto> SoundAnalysis(CancellationToken ct = default);
+
+    // W19 Artist names (admins; others get 403).
+    Task<ArtistNames> ArtistNames(CancellationToken ct = default);
+    /// <summary>Keep apart: the suggestion (either kind, "spelling:…" or "together:…") stops being suggested; the rule's id, for Undo.</summary>
+    Task<Guid> KeepApart(string suggestion, CancellationToken ct = default);
+    /// <summary>Merge wizard step 3: the releases a merge would change; saves nothing.</summary>
+    Task<MergePreviewDto> MergePreview(Guid keep, IReadOnlyList<Guid> others, CancellationToken ct = default);
+    /// <summary>Merges <paramref name="others"/> into <paramref name="keep"/>; the merge's id, for Undo and Unmerge.</summary>
+    Task<Guid> MergeArtists(Guid keep, IReadOnlyList<Guid> others, CancellationToken ct = default);
+    /// <summary>Make one artist: tags reading <paramref name="name"/> are never split; the rule's id. 404 when no tag contains it.</summary>
+    Task<Guid> MakeOneArtist(string name, IReadOnlyList<Guid> alsoMerge, CancellationToken ct = default);
+    /// <summary>Undo: unmerge, split again, or suggest a kept-apart group again.</summary>
+    Task RemoveArtistNameRule(ArtistNameRuleKind kind, Guid rule, CancellationToken ct = default);
+    /// <summary>Merge with…: artists whose name or merged-away spelling matches, with their release counts.</summary>
+    Task<IReadOnlyList<ArtistListItemDto>> SearchArtists(string query, int limit, CancellationToken ct = default);
     /// <summary>Changes the server's config.json: only from the user's own action in Settings.</summary>
     Task SetSoundAnalysisConcurrency(int instances, CancellationToken ct = default);
 
@@ -266,14 +281,14 @@ public sealed class CoralApi : ICoralApi
     public Task<IReadOnlyList<SimpleAlbumDto>> FavoriteAlbums(CancellationToken ct = default) =>
         Get<IReadOnlyList<SimpleAlbumDto>>("api/favorites/albums", ct);
 
-    public Task<IReadOnlyList<SimpleArtistDto>> FavoriteArtists(CancellationToken ct = default) =>
-        Get<IReadOnlyList<SimpleArtistDto>>("api/favorites/artists", ct);
+    public Task<IReadOnlyList<ArtistListItemDto>> FavoriteArtists(CancellationToken ct = default) =>
+        Get<IReadOnlyList<ArtistListItemDto>>("api/favorites/artists", ct);
 
     public Task<IReadOnlyList<SimpleAlbumDto>> AllAlbums(CancellationToken ct = default) =>
         Get<IReadOnlyList<SimpleAlbumDto>>("api/albums/all", ct);
 
-    public Task<SimpleArtistDtoPaginatedQuery> Artists(int limit, int offset, CancellationToken ct = default) =>
-        Get<SimpleArtistDtoPaginatedQuery>($"api/artists?limit={limit}&offset={offset}", ct);
+    public Task<ArtistListItemDtoPaginatedQuery> Artists(int limit, int offset, CancellationToken ct = default) =>
+        Get<ArtistListItemDtoPaginatedQuery>($"api/artists?limit={limit}&offset={offset}", ct);
 
     public Task<IReadOnlyList<TrackDto>> AllTracks(CancellationToken ct = default) => Get<IReadOnlyList<TrackDto>>("api/tracks", ct);
 
@@ -361,6 +376,49 @@ public sealed class CoralApi : ICoralApi
 
     public Task SetSoundAnalysisConcurrency(int instances, CancellationToken ct = default) =>
         Send(() => Request(HttpMethod.Put, "api/sound-analysis/concurrency", new SetSoundAnalysisConcurrencyRequest { MaxConcurrentInstances = instances }), ct);
+
+    // W19 Artist names (backend 8e195c3).
+    public async Task<ArtistNames> ArtistNames(CancellationToken ct = default)
+    {
+        var suggestions = Get<ArtistNameSuggestionsDto>("api/artists/name-suggestions", ct);
+        var rules = Get<IReadOnlyList<ArtistNameRuleDto>>("api/artists/merges", ct);
+        await Task.WhenAll(suggestions, rules);
+        // The dialog names the artists who keep their solo tracks; a server that sends only ids gets asked for each.
+        var names = suggestions.Result.CreditedTogether.SelectMany(c => c.Artists ?? []).DistinctBy(a => a.Id).ToDictionary(a => a.Id, a => a.Name);
+        var missing = suggestions.Result.CreditedTogether.SelectMany(c => c.ArtistIds).Distinct().Where(id => !names.ContainsKey(id)).ToList();
+        foreach (var a in await Task.WhenAll(missing.Select(id => Artist(id, ct)))) names[a.Id] = a.Name;
+        return new ArtistNames(
+            suggestions.Result.Spellings.Select(g => new SpellingSuggestion(g.Id, g.Artists.Select(NamedArtist.From).ToList(), g.ReleaseCount)).ToList(),
+            suggestions.Result.CreditedTogether.Select(c => new TogetherSuggestion(c.Id, c.Name, c.SharedTrackCount,
+                c.ArtistIds.Select(id => new NamedArtist(id, names.GetValueOrDefault(id, ""), 0)).Where(a => a.Name.Length > 0).ToList(),
+                c.OtherSpelling is { } o ? NamedArtist.From(o) : null)).ToList(),
+            rules.Result.Select(r => new ArtistNameRule(r.Id,
+                r.Kind switch { "Merge" => ArtistNameRuleKind.Merge, "KeptApart" => ArtistNameRuleKind.KeptApart, _ => ArtistNameRuleKind.NeverSplit },
+                r.Name, r.MergedNames, r.CreatedAt)).ToList());
+    }
+
+    public async Task<Guid> KeepApart(string suggestion, CancellationToken ct = default) =>
+        (await Call<KeepApartResultDto>(HttpMethod.Post, "api/artists/duplicates/keep-apart", new { id = suggestion }, ct)).RuleId;
+
+    public Task<MergePreviewDto> MergePreview(Guid keep, IReadOnlyList<Guid> others, CancellationToken ct = default) =>
+        Call<MergePreviewDto>(HttpMethod.Post, "api/artists/merge/preview", new { keepId = keep, mergeIds = others }, ct);
+
+    public async Task<Guid> MergeArtists(Guid keep, IReadOnlyList<Guid> others, CancellationToken ct = default) =>
+        (await Call<MergeArtistsResultDto>(HttpMethod.Post, "api/artists/merge", new { keepId = keep, mergeIds = others }, ct)).MergeId;
+
+    public async Task<Guid> MakeOneArtist(string name, IReadOnlyList<Guid> alsoMerge, CancellationToken ct = default) =>
+        (await Call<NeverSplitResultDto>(HttpMethod.Post, "api/artists/no-split", new { name, mergeIds = alsoMerge }, ct)).RuleId;
+
+    public Task RemoveArtistNameRule(ArtistNameRuleKind kind, Guid rule, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Delete, kind switch
+        {
+            ArtistNameRuleKind.Merge => $"api/artists/merges/{rule}",
+            ArtistNameRuleKind.KeptApart => $"api/artists/duplicates/keep-apart/{rule}",
+            _ => $"api/artists/no-split/{rule}",
+        }), ct);
+
+    public async Task<IReadOnlyList<ArtistListItemDto>> SearchArtists(string query, int limit, CancellationToken ct = default) =>
+        (await Get<ArtistListItemDtoPaginatedQuery>($"api/artists?search={Uri.EscapeDataString(query)}&limit={limit}", ct)).Data;
 
     // MARK: Plumbing
 

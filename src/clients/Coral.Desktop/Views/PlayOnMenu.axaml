@@ -9,7 +9,8 @@
   <!-- The W8 device menu on the W4 menu surface, 280px: from the player bar's Play on button, and (W9) from the
        "can't play audio" banner's Play on… pill. -->
   <Border Classes="menuPanel" Background="{DynamicResource MenuBg}" Padding="8" Width="280">
-    <StackPanel>
+    <!-- Tab and Shift+Tab cycle through the rows and stay in the menu, so Escape still closes it (Linux QA). -->
+    <StackPanel KeyboardNavigation.TabNavigation="Cycle">
       <ItemsControl ItemsSource="{Binding Rows}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="pb:DeviceRow">

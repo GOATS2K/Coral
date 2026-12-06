@@ -58,7 +58,7 @@ public class CardHoverTests
         ShellViewModel? shell = null;
         var player = new Player(engine, () => shell?.Api) { Autoplay = false };
         var api = Make.Api();
-        shell = new ShellViewModel(player, new SessionStore(Path.Combine(Path.GetTempPath(), "coral-card-tests", Guid.NewGuid().ToString("N"))), null) { Api = api };
+        shell = new ShellViewModel(player, new SessionStore(Path.Combine(TestTemp.Root, "coral-card-tests", Guid.NewGuid().ToString("N"))), null) { Api = api };
         var id = Guid.NewGuid();
         var one = Make.Track("One", id) with { TrackNumber = 1 };
         var two = Make.Track("Two", id) with { TrackNumber = 2 };

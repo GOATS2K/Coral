@@ -7,6 +7,10 @@ public enum ArtistNameRuleKind
     Merge,
     /// <summary>A name such as "Pola &amp; Bryson" is never split into separate artists.</summary>
     NoSplit,
+    /// <summary>
+    /// Only in the Done list: a suggestion kept apart (stored as an <see cref="ArtistSuggestionDismissal"/>, not a rule).
+    /// </summary>
+    KeptApart,
 }
 
 /// <summary>
@@ -52,4 +56,10 @@ public class ArtistSuggestionDismissal : BaseTable
 {
     /// <summary>The suggestion's id, such as "spelling:ltside" or "together:pola & bryson".</summary>
     public string Key { get; set; } = null!;
+
+    /// <summary>For the Done list: the spelling group's first name, or the name credited together.</summary>
+    public string? Name { get; set; }
+
+    /// <summary>For the Done list: the group's other spellings, or the artists the name is split into.</summary>
+    public List<string> OtherNames { get; set; } = [];
 }

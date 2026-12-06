@@ -4,7 +4,8 @@ public class Artist : BaseTable
 {
     public string Name { get; set; } = null!;
     public List<ArtistWithRole> Roles { get; set; } = null!;
-    public FavoriteArtist? Favorite { get; set; }
+    /// <summary>Every user's favourite of the artist; queries see only the signed-in user's (a query filter).</summary>
+    public List<FavoriteArtist> Favorites { get; set; } = new();
 
     public string SearchText { get; set; } = string.Empty;
 }

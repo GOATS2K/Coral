@@ -9,11 +9,10 @@ namespace Coral.Services;
 public interface IPlaylistService
 {
     Task<PlaylistDto> GetLikedSongsPlaylist();
-    Task<PlaylistDto?> GetPlaylist(Guid playlistId);
     /// <summary>False when no track has the id.</summary>
     Task<bool> AddTrackToLikedSongs(Guid trackId);
     Task RemoveTrackFromLikedSongs(Guid trackId);
-    /// <summary>False when no playlist entry has the id.</summary>
+    /// <summary>False when the signed-in user's Liked Songs has no entry with the id.</summary>
     Task<bool> ReorderTrack(Guid playlistTrackId, int newPosition);
     Task<HashSet<Guid>> GetLikedTrackIds();
 }
@@ -27,10 +26,16 @@ public class PlaylistService : IPlaylistService
         _context = context;
     }
 
+    /// <summary>The signed-in user, whose Liked Songs this is (every endpoint using it requires one).</summary>
+    private Guid UserId => _context.CurrentUserId ?? throw new InvalidOperationException("Liked Songs needs a signed-in user.");
+
+    private IQueryable<Playlist> LikedSongs(Guid userId) =>
+        _context.Playlists.Where(p => p.Type == PlaylistType.LikedSongs && p.UserId == userId);
+
     private async Task<Playlist> GetOrCreateLikedSongsPlaylist()
     {
-        var playlist = await _context.Playlists
-            .FirstOrDefaultAsync(p => p.Type == PlaylistType.LikedSongs);
+        var userId = UserId;
+        var playlist = await LikedSongs(userId).FirstOrDefaultAsync();
 
         if (playlist == null)
         {
@@ -39,6 +44,7 @@ public class PlaylistService : IPlaylistService
                 Name = "Liked Songs",
                 Description = "Your favorite tracks",
                 Type = PlaylistType.LikedSongs,
+                UserId = userId,
                 Tracks = new List<PlaylistTrack>()
             };
             _context.Playlists.Add(playlist);
@@ -77,14 +83,6 @@ public class PlaylistService : IPlaylistService
         return dto;
     }
 
-    public async Task<PlaylistDto?> GetPlaylist(Guid playlistId)
-    {
-        return await _context.Playlists
-            .Where(p => p.Id == playlistId)
-            .ProjectToPlaylistDto()
-            .FirstOrDefaultAsync();
-    }
-
     public async Task<bool> AddTrackToLikedSongs(Guid trackId)
     {
         if (!await _context.Tracks.AnyAsync(t => t.Id == trackId))
@@ -111,8 +109,7 @@ public class PlaylistService : IPlaylistService
 
     public async Task RemoveTrackFromLikedSongs(Guid trackId)
     {
-        var playlist = await _context.Playlists
-            .FirstOrDefaultAsync(p => p.Type == PlaylistType.LikedSongs);
+        var playlist = await LikedSongs(UserId).FirstOrDefaultAsync();
 
         if (playlist == null)
             return;
@@ -135,8 +132,10 @@ public class PlaylistService : IPlaylistService
 
     public async Task<bool> ReorderTrack(Guid playlistTrackId, int newPosition)
     {
+        var userId = UserId;
         var playlistTrack = await _context.PlaylistTracks
-            .FirstOrDefaultAsync(pt => pt.Id == playlistTrackId);
+            .FirstOrDefaultAsync(pt => pt.Id == playlistTrackId
+                                       && pt.Playlist.Type == PlaylistType.LikedSongs && pt.Playlist.UserId == userId);
 
         if (playlistTrack == null)
             return false;
@@ -167,8 +166,10 @@ public class PlaylistService : IPlaylistService
 
     public async Task<HashSet<Guid>> GetLikedTrackIds()
     {
+        if (_context.CurrentUserId is not { } userId)
+            return [];
         var trackIds = await _context.PlaylistTracks
-            .Where(pt => pt.Playlist.Type == PlaylistType.LikedSongs)
+            .Where(pt => pt.Playlist.Type == PlaylistType.LikedSongs && pt.Playlist.UserId == userId)
             .Select(pt => pt.TrackId)
             .ToListAsync();
 

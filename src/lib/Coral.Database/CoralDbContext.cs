@@ -41,9 +41,28 @@ public class CoralDbContext : DbContext
     // One-time data migrations this install has had applied
     public DbSet<DataMigration> DataMigrations { get; set; } = null!;
 
+    private readonly ICurrentUser? _currentUser;
+    private Guid? _userId;
+
     public CoralDbContext(DbContextOptions<CoralDbContext> options)
         : base(options)
     {
+    }
+
+    public CoralDbContext(DbContextOptions<CoralDbContext> options, ICurrentUser currentUser)
+        : base(options)
+    {
+        _currentUser = currentUser;
+    }
+
+    /// <summary>
+    /// Whose favourites queries see (the request's user; settable for tests). Null: none. Work across users (artist
+    /// merges, regrouped albums) uses IgnoreQueryFilters.
+    /// </summary>
+    public Guid? CurrentUserId
+    {
+        get => _userId ?? _currentUser?.Id;
+        set => _userId = value;
     }
 
     protected override void OnConfiguring(DbContextOptionsBuilder options)
@@ -112,6 +131,13 @@ public class CoralDbContext : DbContext
 
         modelBuilder.Entity<Models.ArtistWithRole>()
             .HasIndex(a => new { a.ArtistId, a.Role });
+
+        // Favourites are per user: queries see only the signed-in user's, so every projection, include and count of
+        // Album.Favorites / Artist.Favorites is theirs. Deleting a user deletes their favourites.
+        modelBuilder.Entity<FavoriteAlbum>().HasQueryFilter(f => f.UserId == CurrentUserId);
+        modelBuilder.Entity<FavoriteArtist>().HasQueryFilter(f => f.UserId == CurrentUserId);
+        modelBuilder.Entity<FavoriteAlbum>().HasIndex(f => new { f.UserId, f.AlbumId }).IsUnique();
+        modelBuilder.Entity<FavoriteArtist>().HasIndex(f => new { f.UserId, f.ArtistId }).IsUnique();
 
         // Playlists belong to a user; deleting the user deletes their playlists
         modelBuilder.Entity<Models.Playlist>()

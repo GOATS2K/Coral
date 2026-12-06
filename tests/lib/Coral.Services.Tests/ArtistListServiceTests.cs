@@ -106,9 +106,10 @@ public class ArtistListServiceTests(DatabaseFixture fixture) : TransactionTestBa
     public async Task GetArtists_LeaveOutVariousArtists_InEveryOrder_AndFromFavourites()
     {
         var context = TestDatabase.Context;
+        var me = TestDatabase.SignIn();
         var va = new Artist { Id = Guid.NewGuid(), Name = "Various Artists", Roles = [] };
         context.Artists.Add(va);
-        context.FavoriteArtists.Add(new FavoriteArtist { Id = Guid.NewGuid(), ArtistId = va.Id });
+        context.FavoriteArtists.Add(new FavoriteArtist { Id = Guid.NewGuid(), ArtistId = va.Id, UserId = me });
         await context.SaveChangesAsync();
         context.ChangeTracker.Clear();
         var listed = await context.Artists.CountAsync() - 1;
@@ -136,6 +137,7 @@ public class ArtistListServiceTests(DatabaseFixture fixture) : TransactionTestBa
     [Fact]
     public async Task Favouriting_AnUnknownId_IsNotFound_AndSavesNothing()
     {
+        TestDatabase.SignIn();
         var context = TestDatabase.Context;
         var playlists = new PlaylistService(context);
         var favorites = new FavoritesService(context,
@@ -161,8 +163,9 @@ public class ArtistListServiceTests(DatabaseFixture fixture) : TransactionTestBa
     [Fact]
     public async Task GetFavoriteArtists_OnlyFavourites_WithTheirCounts()
     {
+        var me = TestDatabase.SignIn();
         var artist = await TestDatabase.Context.Artists.FirstAsync();
-        TestDatabase.Context.FavoriteArtists.Add(new FavoriteArtist { Id = Guid.NewGuid(), ArtistId = artist.Id });
+        TestDatabase.Context.FavoriteArtists.Add(new FavoriteArtist { Id = Guid.NewGuid(), ArtistId = artist.Id, UserId = me });
         await TestDatabase.Context.SaveChangesAsync();
 
         var favourites = await Service.GetFavoriteArtists();

@@ -51,6 +51,23 @@ public class TestDatabase
     public Genre Folk;
     public Album Radio;
     
+    /// <summary>
+    /// Adds a user and makes them the signed-in one, whose favourites queries see (as a request's user). Returns
+    /// their id.
+    /// </summary>
+    public Guid SignIn(string username = "owner", UserRole role = UserRole.Admin)
+    {
+        var user = new User
+        {
+            Id = Guid.NewGuid(), Username = username, PasswordHash = "-", Role = role,
+            CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+        };
+        Context.Users.Add(user);
+        Context.SaveChanges();
+        Context.CurrentUserId = user.Id;
+        return user.Id;
+    }
+
     public TestDatabase(Action<DbContextOptionsBuilder> optionsAction)
     {
         var serviceCollection = new ServiceCollection();

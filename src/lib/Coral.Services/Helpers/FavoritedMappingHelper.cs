@@ -52,10 +52,13 @@ public class FavoritedMappingHelper : IFavoritedMappingHelper
         return MapFavoritedToTracks((IEnumerable<TrackDto>)tracks);
     }
 
+    /// <summary>The signed-in user's Liked Songs (none outside a request).</summary>
     private async Task<HashSet<Guid>> GetLikedTrackIds()
     {
+        if (_context.CurrentUserId is not { } userId)
+            return [];
         var trackIds = await _context.PlaylistTracks
-            .Where(pt => pt.Playlist.Type == PlaylistType.LikedSongs)
+            .Where(pt => pt.Playlist.Type == PlaylistType.LikedSongs && pt.Playlist.UserId == userId)
             .Select(pt => pt.TrackId)
             .ToListAsync();
 

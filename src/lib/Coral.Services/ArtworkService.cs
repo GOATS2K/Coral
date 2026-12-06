@@ -47,8 +47,27 @@ public class ArtworkService : IArtworkService
         {
             _logger.LogError("{Problem}", problem);
             _logger.LogDebug("Image library load failure: {Detail}", ArtworkImage.UnavailableDetail);
+            ForgetMissingArtworkMigration();
         }
         return false;
+    }
+
+    /// <summary>
+    /// Artwork skipped now isn't picked again for unchanged files: the MissingArtwork data migration's record goes, so it
+    /// runs again on the next start, and fills it in once images can be read.
+    /// </summary>
+    private void ForgetMissingArtworkMigration()
+    {
+        try
+        {
+            _context.DataMigrations
+                .Where(m => m.Id == DataMigrations.Migrations.MissingArtwork.MigrationId)
+                .ExecuteDelete();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Couldn't schedule the missing-artwork pass for the next start: {Reason}", ex.Message);
+        }
     }
 
     public ArtworkService(CoralDbContext context, ILogger<ArtworkService> logger)

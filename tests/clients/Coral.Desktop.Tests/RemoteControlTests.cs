@@ -464,6 +464,15 @@ public class RemoteControlTests
             var flyout = (Avalonia.Controls.Flyout)button.Flyout!;
             flyout.ShowAt(button);
             Dispatcher.UIThread.RunJobs();
+            // Linux QA: opened by mouse, focus goes to the first enabled row; Up and Down wrap within the rows.
+            var menu = (Coral.Desktop.Views.PlayOnMenu)flyout.Content!;
+            var rows = menu.Rows();
+            Assert.True(rows.Count >= 2);
+            Until(() => rows[0].IsFocused);
+            rows[0].RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Up });
+            Assert.True(rows[^1].IsFocused);
+            rows[^1].RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Down });
+            Assert.True(rows[0].IsFocused);
             var row = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants((Avalonia.Controls.Control)flyout.Content!)
                 .OfType<Avalonia.Controls.Button>()
                 .Single(b => b.DataContext is DeviceRow { Id: var id } && id == Me);

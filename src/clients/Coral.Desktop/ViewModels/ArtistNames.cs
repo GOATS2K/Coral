@@ -38,7 +38,7 @@ public sealed partial class ArtistNamesPageViewModel(ShellViewModel shell) : Pag
     public bool HasKeptApart => _keptApart.Count > 0;
     public bool HasMergedSection => HasMerged || HasKeptApart;
     public bool HasMoreMerged => _merged.Count > MergedShown;
-    public string KeptApartLine => $"{ModelExtensions.Count(_keptApart.Count, "pair")} kept apart ·";
+    public string KeptApartLine => $"{ModelExtensions.Count(_keptApart.Count, "group")} kept apart ·";
     public string KeptApartToggle => ShowKeptApart ? "Hide" : "Show";
     public string MergedToggle => ShowAllMerged ? "Show fewer" : $"Show all {_merged.Count}";
 

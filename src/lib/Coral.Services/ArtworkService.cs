@@ -180,8 +180,8 @@ public class ArtworkService : IArtworkService
             }
             catch (Exception ex)
             {
-                _logger.LogWarning("Couldn't process the artwork {ArtworkPath} for album {AlbumName}: {Reason}",
-                    SourceOf(artworkPath), album.Name, ex.Message);
+                _logger.LogWarning("Couldn't read the cover {ArtworkPath} for album {AlbumName}: {Reason}",
+                    SourceOf(artworkPath), album.Name, Reason(ex, artworkPath));
                 Discard(artworkPath, outputDir);
             }
             finally
@@ -246,8 +246,9 @@ public class ArtworkService : IArtworkService
             }
             catch (Exception ex)
             {
-                _logger.LogWarning("Couldn't process the artwork {ArtworkPath} for album {AlbumId}: {Reason}",
-                    SourceOf(kvp.Value), kvp.Key, ex.Message);
+                // The source's path names the album's folder or track; the album ID is for the database
+                _logger.LogWarning("Couldn't read the cover {ArtworkPath}: {Reason} (album {AlbumId})",
+                    SourceOf(kvp.Value), Reason(ex, kvp.Value), kvp.Key);
                 Discard(kvp.Value, outputDir);
             }
             finally
@@ -295,6 +296,10 @@ public class ArtworkService : IArtworkService
         _logger.LogDebug("Successfully got artwork colors for {FilePath}", filePath);
         return colors;
     }
+
+    /// <summary>The exception's message with the internal copy's path replaced by its source.</summary>
+    private static string Reason(Exception ex, string artworkPath) =>
+        ex.Message.Replace(artworkPath, SourceOf(artworkPath));
 
     /// <summary>The music file or folder image a copy came from, or the path itself when it is no copy.</summary>
     private static string SourceOf(string artworkPath) => CopySources.GetValueOrDefault(artworkPath, artworkPath);

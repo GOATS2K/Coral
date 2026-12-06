@@ -7,25 +7,40 @@ using Coral.Desktop.Theme;
 namespace Coral.Desktop.ViewModels;
 
 /// <summary>
-/// W19 Settings › Server › Artist names (admins): Same name, different spelling (Keep apart / Merge…); Often credited
-/// together (Keep apart / Make one artist…, and Add a name…); Done (Unmerge / Split again). Nothing changes until the
-/// admin chooses.
+/// Settings › Server › Manage artists (admins; spec 05aabd0, 483eb5f, 87deb81): Different spellings for the same artist
+/// (Keep apart / Merge, then "+ Merge other artists…"); Frequent collaborators (Keep apart / Merge); Merged artists (the
+/// latest 3, Show all) with Undo; the kept-apart pairs behind Show. Nothing changes until the admin chooses.
 /// </summary>
 public sealed partial class ArtistNamesPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
-    public override string Heading => "Artist names";
+    public const int MergedShown = 3;
+
+    public override string Heading => "Manage artists";
     public override NavSection Section => NavSection.Settings;
     public override bool HasWash => false;
 
     public ObservableCollection<SpellingRow> Spellings { get; } = [];
     public ObservableCollection<TogetherRow> Together { get; } = [];
-    public ObservableCollection<DoneRow> Done { get; } = [];
+    public ObservableCollection<DoneRow> Merged { get; } = [];
+    public ObservableCollection<DoneRow> KeptApart { get; } = [];
 
-    public string SpellingsHeader => $"Same name, different spelling · {Spellings.Count}";
-    public string TogetherHeader => $"Often credited together · {Together.Count}";
+    private IReadOnlyList<ArtistNameRule> _merged = [];
+    private IReadOnlyList<ArtistNameRule> _keptApart = [];
+
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(MergedToggle))] private bool _showAllMerged;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(KeptApartToggle))] private bool _showKeptApart;
+
+    public bool HasSuggestions => Spellings.Count > 0 || Together.Count > 0;
+    public string Intro => HasSuggestions ? "Coral found artists you can merge." : "Coral checks your library for artists you can merge.";
     public bool HasSpellings => Spellings.Count > 0;
     public bool HasTogether => Together.Count > 0;
-    public bool HasDone => Done.Count > 0;
+    public bool HasMerged => _merged.Count > 0;
+    public bool HasKeptApart => _keptApart.Count > 0;
+    public bool HasMergedSection => HasMerged || HasKeptApart;
+    public bool HasMoreMerged => _merged.Count > MergedShown;
+    public string KeptApartLine => $"{ModelExtensions.Count(_keptApart.Count, "pair")} kept apart ·";
+    public string KeptApartToggle => ShowKeptApart ? "Hide" : "Show";
+    public string MergedToggle => ShowAllMerged ? "Show fewer" : $"Show all {_merged.Count}";
 
     protected override async Task Load() => Show(await Api.ArtistNames());
 
@@ -35,10 +50,36 @@ public sealed partial class ArtistNamesPageViewModel(ShellViewModel shell) : Pag
         foreach (var s in names.Spellings) Spellings.Add(new SpellingRow(s, this));
         Together.Clear();
         foreach (var t in names.Together) Together.Add(new TogetherRow(t, this));
-        Done.Clear();
-        foreach (var d in names.Done.OrderByDescending(d => d.At)) Done.Add(new DoneRow(d, this));
-        foreach (var p in new[] { nameof(SpellingsHeader), nameof(TogetherHeader), nameof(HasSpellings), nameof(HasTogether), nameof(HasDone) })
+        _merged = names.Done.Where(d => d.Kind != ArtistNameRuleKind.KeptApart).OrderByDescending(d => d.At).ToList();
+        _keptApart = names.Done.Where(d => d.Kind == ArtistNameRuleKind.KeptApart).OrderByDescending(d => d.At).ToList();
+        if (!HasMoreMerged) ShowAllMerged = false;
+        if (!HasKeptApart) ShowKeptApart = false;
+        Rows();
+        foreach (var p in new[] { nameof(HasSuggestions), nameof(Intro), nameof(HasSpellings), nameof(HasTogether), nameof(HasMerged), nameof(HasKeptApart),
+                     nameof(HasMergedSection), nameof(HasMoreMerged), nameof(KeptApartLine), nameof(KeptApartToggle), nameof(MergedToggle) })
             OnPropertyChanged(p);
+    }
+
+    private void Rows()
+    {
+        Merged.Clear();
+        foreach (var d in ShowAllMerged ? _merged : _merged.Take(MergedShown)) Merged.Add(new DoneRow(d, this));
+        KeptApart.Clear();
+        if (ShowKeptApart) foreach (var d in _keptApart) KeptApart.Add(new DoneRow(d, this));
+    }
+
+    [RelayCommand]
+    private void ToggleMerged()
+    {
+        ShowAllMerged = !ShowAllMerged;
+        Rows();
+    }
+
+    [RelayCommand]
+    private void ToggleKeptApart()
+    {
+        ShowKeptApart = !ShowKeptApart;
+        Rows();
     }
 
     internal async Task Refresh()
@@ -53,10 +94,12 @@ public sealed partial class ArtistNamesPageViewModel(ShellViewModel shell) : Pag
         }
     }
 
-    internal Task KeepApart(string suggestion) => Shell.Guarded(async () =>
+    internal Task KeepApart(string suggestion, IEnumerable<string> names) => Shell.Guarded(async () =>
     {
-        await Api.KeepApart(suggestion);
+        var rule = await Api.KeepApart(suggestion);
         await Refresh();
+        Shell.ShowToast(new ToastViewModel(null, $"Kept apart: {string.Join(" · ", names)}",
+            () => Shell.UndoArtistNameRule(ArtistNameRuleKind.KeptApart, rule, Refresh)));
     });
 
     internal void Merge(SpellingSuggestion s) => Shell.OpenMergeDialog(s.Artists, Refresh);
@@ -69,43 +112,51 @@ public sealed partial class ArtistNamesPageViewModel(ShellViewModel shell) : Pag
         Shell.ShowToast(new ToastViewModel(null, $"{name} is one artist", () => Shell.UndoArtistNameRule(ArtistNameRuleKind.NeverSplit, rule, Refresh)));
     });
 
-    [RelayCommand] private void AddName() => MakeOne(null);
+    /// <summary>"+ Merge other artists…": the wizard with nothing ticked.</summary>
+    [RelayCommand] private void MergeOthers() => Shell.OpenMergeWizard(null, Refresh);
 
-    internal Task Remove(ArtistNameRule rule) => Shell.Guarded(async () =>
+    /// <summary>"+ Make one artist…" (spec 5b206ef): the Make one artist dialog with an empty name.</summary>
+    [RelayCommand] private void MakeOneByName() => MakeOne(null);
+
+    internal Task Undo(ArtistNameRule rule) => Shell.Guarded(async () =>
     {
         await Api.RemoveArtistNameRule(rule.Kind, rule.Id);
         await Refresh();
     });
 }
 
-/// <summary>"L-Side · L-Side · L-side" over "3 names · 5 releases".</summary>
+/// <summary>"L-Side · L-Side · L-side" over "5 releases".</summary>
 public sealed partial class SpellingRow(SpellingSuggestion s, ArtistNamesPageViewModel page)
 {
-    public string Names { get; } = string.Join(" · ", s.Artists.OrderByDescending(a => a.ReleaseCount).Select(a => a.Name));
-    public string Detail { get; } = $"{ModelExtensions.Count(s.Artists.Count, "name")} · {ModelExtensions.Count(s.Releases, "release")}";
-    [RelayCommand] private Task KeepApart() => page.KeepApart(s.Id);
+    private readonly IReadOnlyList<string> _names = s.Artists.OrderByDescending(a => a.ReleaseCount).Select(a => a.Name).ToList();
+    public string Names => string.Join(" · ", _names);
+    public string Detail { get; } = ModelExtensions.Count(s.Releases, "release");
+    [RelayCommand] private Task KeepApart() => page.KeepApart(s.Id, _names);
     [RelayCommand] private void Merge() => page.Merge(s);
 }
 
-/// <summary>"Pola &amp; Bryson" over "Credited together on 84 tracks · Also tagged Pola and Bryson".</summary>
+/// <summary>"Pola &amp; Bryson" over "Credited together on 84 tracks".</summary>
 public sealed partial class TogetherRow(TogetherSuggestion t, ArtistNamesPageViewModel page)
 {
     public string Name { get; } = t.Name;
-    public string Detail { get; } = $"Credited together on {ModelExtensions.Count(t.Tracks, "track")}"
-        + (t.OtherSpelling is { } o ? $" · Also tagged {o.Name}" : "");
-    [RelayCommand] private Task KeepApart() => page.KeepApart(t.Id);
-    [RelayCommand] private void MakeOne() => page.MakeOne(t);
+    public string Detail { get; } = $"Credited together on {ModelExtensions.Count(t.Tracks, "track")}";
+    [RelayCommand] private Task KeepApart() => page.KeepApart(t.Id, [t.Name]);
+    [RelayCommand] private void Merge() => page.MakeOne(t);
 }
 
-/// <summary>"DJ Marky" over "Merged · Also: Dj Marky · 5 Dec" (Unmerge), or "One artist, never split · 5 Dec" (Split again).</summary>
+/// <summary>
+/// Merged artists: "DJ Marky" over "From Dj Marky · 5 Dec"; Kept apart: "DJ Marky · Dj Marky" over "5 Dec". Undo either way.
+/// </summary>
 public sealed partial class DoneRow(ArtistNameRule r, ArtistNamesPageViewModel page)
 {
-    public string Name { get; } = r.Name;
-    public string Detail { get; } = (r.Kind == ArtistNameRuleKind.Merge
-        ? $"Merged · Also: {string.Join(", ", r.Also)}"
-        : "One artist, never split") + $" · {r.At.ToLocalTime():d MMM}";
-    public string Action { get; } = r.Kind == ArtistNameRuleKind.Merge ? "Unmerge" : "Split again";
-    [RelayCommand] private Task Remove() => page.Remove(r);
+    public string Name { get; } = r.Kind == ArtistNameRuleKind.KeptApart ? string.Join(" · ", [r.Name, .. r.Also]) : r.Name;
+    public string Detail { get; } = (r.Kind != ArtistNameRuleKind.KeptApart && r.Also.Count > 0 ? $"From {And(r.Also)} · " : "")
+        + r.At.ToLocalTime().ToString("d MMM", System.Globalization.CultureInfo.GetCultureInfo("en-GB"));
+    [RelayCommand] private Task Undo() => page.Undo(r);
+
+    /// <summary>"A", "A and B", "A, B and C".</summary>
+    internal static string And(IReadOnlyList<string> names) =>
+        names.Count <= 1 ? string.Join("", names) : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";
 }
 
 /// <summary>A "Keep the name" radio row: the name and its release count.</summary>
@@ -224,7 +275,7 @@ public sealed partial class MakeOneArtistDialog(TogetherSuggestion? suggestion, 
     }
 }
 
-/// <summary>A picker result: a person tile, the name and its release count.</summary>
+/// <summary>A wizard search result: the tick, a person tile, the name and its release count.</summary>
 public sealed partial class PickerArtist(NamedArtist artist) : ObservableObject
 {
     public NamedArtist Artist { get; } = artist;
@@ -233,28 +284,65 @@ public sealed partial class PickerArtist(NamedArtist artist) : ObservableObject
     [ObservableProperty] private bool _selected;
 }
 
+/// <summary>Step 3: "Iced Tea" over "2022 · Single · 1 track"; "KAYTRANADA → Kaytranada" or "No change".</summary>
+public sealed record PreviewRow(string Name, string Detail, string Change);
+
 /// <summary>
-/// W19 Merge with…: "Merge Kaytranada with…", a search field and up to 8 matching artists from the server (a name or a
-/// merged-away spelling; the first selected); Next opens the merge dialog for the two.
+/// The merge wizard (spec b4f24cd, boards WebMergeWizard1–3), one 520px dialog in three steps: tick the artists (search;
+/// ticks survive new searches; Next needs two), choose the name to keep (most releases preselected), then review what
+/// changes (the server's preview) and Merge.
 /// </summary>
-public sealed partial class MergePickerDialog(NamedArtist source, Func<string, Task<IReadOnlyList<NamedArtist>>> search, Action<NamedArtist, NamedArtist> next)
-    : ObservableObject
+public sealed partial class MergeWizardDialog : ObservableObject
 {
     public const int Limit = 8;
-    private int _version;
 
-    public string Title => $"Merge {source.Name} with…";
-    public string Lead => $"Choose the artist that’s the same as {source.Name}. You pick the name to keep next.";
-    public ObservableCollection<PickerArtist> Matches { get; } = [];
+    private readonly Func<string, Task<IReadOnlyList<NamedArtist>>> _search;
+    private readonly Func<NamedArtist, IReadOnlyList<NamedArtist>, Task<MergePreviewDto>> _previewOf;
+    private readonly Func<NamedArtist, IReadOnlyList<NamedArtist>, Task> _merge;
+    /// <summary>Ticked artists in the order they were ticked; kept across searches.</summary>
+    private readonly List<NamedArtist> _ticked = [];
+    private int _version;
+    private Task _searching = Task.CompletedTask;
+
+    public MergeWizardDialog(NamedArtist? ticked, Func<string, Task<IReadOnlyList<NamedArtist>>> search,
+        Func<NamedArtist, IReadOnlyList<NamedArtist>, Task<MergePreviewDto>> preview, Func<NamedArtist, IReadOnlyList<NamedArtist>, Task> merge)
+    {
+        _search = search;
+        _previewOf = preview;
+        _merge = merge;
+        if (ticked is not null)
+        {
+            _ticked.Add(ticked);
+            Query = ticked.Name; // its spellings show at once, with it ticked
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChoose), nameof(IsKeep), nameof(IsReview), nameof(StepLabel), nameof(Title), nameof(Lead))]
+    private int _step = 1;
+
+    public bool IsChoose => Step == 1;
+    public bool IsKeep => Step == 2;
+    public bool IsReview => Step == 3;
+    public string StepLabel => $"Step {Step} of 3";
+    public string Title => Step switch { 1 => "Choose artists to merge", 2 => "Choose the name to keep", _ => $"Merge into {Kept?.Name}" };
+    public string Lead => Step switch
+    {
+        1 => "Search for artists. Tick the ones to merge.",
+        2 => "The merged artist gets this name.",
+        _ => Preview is { } p ? $"{p.ChangingCount} of {ModelExtensions.Count(p.TotalCount, "release")} will change artist." : "",
+    };
+
+    // MARK: Step 1
 
     [ObservableProperty] private string _query = "";
-
-    private Task _searching = Task.CompletedTask;
+    public ObservableCollection<PickerArtist> Matches { get; } = [];
+    public string Chosen => $"{ModelExtensions.Count(_ticked.Count, "artist")} chosen";
+    public IReadOnlyList<NamedArtist> Ticked => _ticked;
 
     partial void OnQueryChanged(string value) => _searching = Search(++_version, value.Trim());
 
-    /// <summary>The newest query's results only; the artist being merged is never among them.</summary>
-    internal async Task Search(int version, string query)
+    private async Task Search(int version, string query)
     {
         IReadOnlyList<NamedArtist> found = [];
         if (query.Length > 0)
@@ -263,7 +351,7 @@ public sealed partial class MergePickerDialog(NamedArtist source, Func<string, T
             if (version != _version) return;
             try
             {
-                found = await search(query);
+                found = await _search(query);
             }
             catch (CoralApiException e)
             {
@@ -271,29 +359,109 @@ public sealed partial class MergePickerDialog(NamedArtist source, Func<string, T
             }
         }
         if (version != _version) return;
-        // Nothing is chosen for the user (Web design, 2026-12-06): Next waits for a pick, which survives more typing.
-        var picked = Matches.FirstOrDefault(m => m.Selected)?.Artist.Id;
-        var rows = found.Where(a => a.Id != source.Id).DistinctBy(a => a.Id).Take(Limit)
-            .Select(a => new PickerArtist(a) { Selected = a.Id == picked }).ToList();
         Matches.Clear();
-        foreach (var row in rows) Matches.Add(row);
-        NextCommand.NotifyCanExecuteChanged();
+        foreach (var a in found.DistinctBy(a => a.Id).Take(Limit))
+            Matches.Add(new PickerArtist(a) { Selected = _ticked.Any(t => t.Id == a.Id) });
     }
 
-    /// <summary>Tests: wait for the newest query's results (not a second search of it).</summary>
+    /// <summary>Tests: wait for the newest query's results.</summary>
     internal Task Searched() => _searching;
 
     [RelayCommand]
-    private void Choose(PickerArtist artist)
+    private void Tick(PickerArtist artist)
     {
-        foreach (var m in Matches) m.Selected = m == artist;
+        artist.Selected = !artist.Selected;
+        _ticked.RemoveAll(t => t.Id == artist.Artist.Id);
+        if (artist.Selected) _ticked.Add(artist.Artist);
+        OnPropertyChanged(nameof(Chosen));
         NextCommand.NotifyCanExecuteChanged();
     }
 
-    private bool CanNext() => Matches.Any(m => m.Selected);
+    // MARK: Step 2
+
+    public IReadOnlyList<KeepNameOption> Options { get; private set; } = [];
+    public NamedArtist? Kept => Options.FirstOrDefault(o => o.Selected)?.Artist;
+
+    [RelayCommand]
+    private void Choose(KeepNameOption option)
+    {
+        foreach (var o in Options) o.Selected = o == option;
+        OnPropertyChanged(nameof(Kept));
+    }
+
+    // MARK: Step 3
+
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Lead))] private MergePreviewDto? _preview;
+    public ObservableCollection<PreviewRow> Releases { get; } = [];
+    [ObservableProperty] private string? _error;
+
+    private bool CanNext() => Step switch { 1 => _ticked.Count >= 2, 2 => Kept is not null, _ => false };
 
     [RelayCommand(CanExecute = nameof(CanNext))]
-    private void Next() => next(source, Matches.First(m => m.Selected).Artist);
+    private async Task Next()
+    {
+        Error = null;
+        if (Step == 1)
+        {
+            Options = _ticked.OrderByDescending(a => a.ReleaseCount).Select(a => new KeepNameOption(a)).ToList();
+            Options[0].Selected = true;
+            OnPropertyChanged(nameof(Options));
+            OnPropertyChanged(nameof(Kept));
+            Step = 2;
+        }
+        else if (Step == 2 && Kept is { } kept)
+        {
+            Preview = null;
+            Releases.Clear();
+            Step = 3;
+            try
+            {
+                var p = await _previewOf(kept, Others(kept));
+                foreach (var r in p.Releases) Releases.Add(Row(r, p.KeptName));
+                Preview = p;
+            }
+            catch (CoralApiException e)
+            {
+                Error = e.Message;
+            }
+        }
+        NextCommand.NotifyCanExecuteChanged();
+        MergeCommand.NotifyCanExecuteChanged();
+    }
+
+    private IReadOnlyList<NamedArtist> Others(NamedArtist kept) => _ticked.Where(t => t.Id != kept.Id).ToList();
+
+    internal static PreviewRow Row(MergePreviewReleaseDto r, string kept)
+    {
+        var type = r.Type switch { AlbumType.EP or AlbumType.MiniAlbum => "EP", AlbumType.Single => "Single", AlbumType.Compilation => "Compilation", _ => "Album" };
+        var detail = string.Join(" · ", new[] { r.ReleaseYear is > 0 ? r.ReleaseYear.ToString() : null, type, ModelExtensions.Count(r.TrackCount, "track") }.OfType<string>());
+        return new PreviewRow(r.Name, detail, r.Changes ? $"{r.CurrentArtistName} → {kept}" : "No change");
+    }
+
+    [RelayCommand]
+    private void Back()
+    {
+        Error = null;
+        if (Step > 1) Step--;
+        NextCommand.NotifyCanExecuteChanged();
+        MergeCommand.NotifyCanExecuteChanged();
+    }
+
+    private bool CanMerge() => Step == 3 && Preview is not null && Kept is not null;
+
+    [RelayCommand(CanExecute = nameof(CanMerge))]
+    private async Task Merge()
+    {
+        Error = null;
+        try
+        {
+            await _merge(Kept!, Others(Kept!));
+        }
+        catch (CoralApiException e)
+        {
+            Error = e.Message;
+        }
+    }
 }
 
 public sealed partial class ShellViewModel
@@ -317,15 +485,26 @@ public sealed partial class ShellViewModel
         if (after is not null) await after();
     });
 
-    /// <summary>W19 Merge with… (artist menus, admins): the picker, then the merge dialog.</summary>
+    /// <summary>The merge wizard, with <paramref name="ticked"/> ticked (Merge with…) or nothing (Manage artists).</summary>
+    public void OpenMergeWizard(NamedArtist? ticked, Func<Task>? merged) =>
+        Modal = new MergeWizardDialog(ticked,
+            async q => (await Api!.SearchArtists(q, MergeWizardDialog.Limit)).Select(NamedArtist.From).ToList(),
+            (keep, others) => Api!.MergePreview(keep.Id, others.Select(o => o.Id).ToList()),
+            async (keep, others) =>
+            {
+                var rule = await Api!.MergeArtists(keep.Id, others.Select(o => o.Id).ToList());
+                Modal = null;
+                if (merged is not null) await merged();
+                ShowToast(new ToastViewModel(null, $"Merged into {keep.Name}", () => UndoArtistNameRule(ArtistNameRuleKind.Merge, rule, merged)));
+            });
+
+    /// <summary>Merge with… (artist menus, admins): the wizard with that artist ticked.</summary>
     public Task MergeWith(ArtistTarget a) => Guarded(async () =>
     {
-        // The source's release count, for the merge dialog's radios.
-        var found = await Api!.SearchArtists(a.Name, MergePickerDialog.Limit + 1);
+        // Its release count, for step 2's radios.
+        var found = await Api!.SearchArtists(a.Name, MergeWizardDialog.Limit);
         var source = found.FirstOrDefault(x => x.Id == a.Id) is { } s ? NamedArtist.From(s) : new NamedArtist(a.Id, a.Name, 0);
-        Modal = new MergePickerDialog(source,
-            async q => (await Api!.SearchArtists(q, MergePickerDialog.Limit + 1)).Select(NamedArtist.From).ToList(),
-            (s, other) => OpenMergeDialog([s, other], () => CurrentPage is ArtistsPageViewModel p ? p.Reload() : Task.CompletedTask));
+        OpenMergeWizard(source, () => CurrentPage is ArtistsPageViewModel p ? p.Reload() : Task.CompletedTask);
     });
 
     internal MenuEntry MergeWithEntry(ArtistTarget a) => new("Merge with…", Icons.Merge, () => _ = MergeWith(a));

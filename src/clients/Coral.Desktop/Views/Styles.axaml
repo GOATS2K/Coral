@@ -721,10 +721,10 @@
     <Setter Property="Background" Value="{DynamicResource Pill}" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <!-- W19 Artist names: 64px rows (min; a long detail wraps) with a hairline between them. -->
+  <!-- Manage artists: 56px rows (min; a long detail wraps) with a hairline between them. -->
   <Style Selector="Border.nameRow">
-    <Setter Property="MinHeight" Value="64" />
-    <Setter Property="Padding" Value="16,10,8,10" />
+    <Setter Property="MinHeight" Value="56" />
+    <Setter Property="Padding" Value="16,8,8,8" />
     <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
     <Setter Property="BorderThickness" Value="0,0,0,1" />
   </Style>
@@ -775,6 +775,31 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Margin" Value="0,0,8,0" />
+  </Style>
+  <!-- Manage artists: Undo, Show, Show all, "+ Merge other artists…": quiet accent text, 13/600 (15/600 for the row). -->
+  <Style Selector="Button.accentText">
+    <Setter Property="Height" Value="34" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="CornerRadius" Value="17" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource BrandNav}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.mergeOthers">
+    <Setter Property="Height" Value="48" />
+    <Setter Property="Padding" Value="16,0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource BrandNav}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+    <Setter Property="CornerRadius" Value="0" />
+  </Style>
+  <Style Selector="Button.mergeOthers:pointerover">
+    <Setter Property="Background" Value="{DynamicResource RowHover}" />
   </Style>
   <!-- A borderless field inside a card row (the folders' add row). -->
   <Style Selector="TextBox.bare">

@@ -18,9 +18,12 @@ public sealed record SpellingSuggestion(string Id, IReadOnlyList<NamedArtist> Ar
 /// </summary>
 public sealed record TogetherSuggestion(string Id, string Name, int Tracks, IReadOnlyList<NamedArtist> Artists, NamedArtist? OtherSpelling);
 
-public enum ArtistNameRuleKind { Merge, NeverSplit }
+public enum ArtistNameRuleKind { Merge, NeverSplit, KeptApart }
 
-/// <summary>Done: a merge (<see cref="Also"/> are the merged-away names) or a never-split name.</summary>
+/// <summary>
+/// Done: a merge (<see cref="Also"/> are the merged-away names), a never-split name, or a suggestion kept apart (its
+/// first name, and <see cref="Also"/> the others).
+/// </summary>
 public sealed record ArtistNameRule(Guid Id, ArtistNameRuleKind Kind, string Name, IReadOnlyList<string> Also, DateTimeOffset At);
 
 public sealed record ArtistNames(IReadOnlyList<SpellingSuggestion> Spellings, IReadOnlyList<TogetherSuggestion> Together, IReadOnlyList<ArtistNameRule> Done)
@@ -38,9 +41,17 @@ public sealed record ArtistCoCreditDto(string Id, string Name, int SharedTrackCo
 
 public sealed record ArtistNameSuggestionsDto(int Count, IReadOnlyList<ArtistSpellingGroupDto> Spellings, IReadOnlyList<ArtistCoCreditDto> CreditedTogether);
 
-/// <summary><see cref="Kind"/> is "Merge" or "NoSplit".</summary>
-public sealed record ArtistNameRuleDto(Guid Id, string Kind, Guid ArtistId, string Name, IReadOnlyList<string> MergedNames, DateTimeOffset CreatedAt);
+/// <summary><see cref="Kind"/> is "Merge", "NoSplit" or "KeptApart" (no artist).</summary>
+public sealed record ArtistNameRuleDto(Guid Id, string Kind, Guid? ArtistId, string Name, IReadOnlyList<string> MergedNames, DateTimeOffset CreatedAt);
 
 public sealed record MergeArtistsResultDto(Guid MergeId, ArtistListItemDto Artist);
 
 public sealed record NeverSplitResultDto(Guid RuleId, ArtistListItemDto Artist);
+
+public sealed record KeepApartResultDto(Guid RuleId);
+
+/// <summary>Merge wizard step 3 (backend a4ef0f9): what a merge would change; nothing is saved.</summary>
+public sealed record MergePreviewDto(string KeptName, int ChangingCount, int TotalCount, IReadOnlyList<MergePreviewReleaseDto> Releases);
+
+/// <param name="CurrentArtistName">The merged spelling the release credits today, otherwise the kept name.</param>
+public sealed record MergePreviewReleaseDto(Guid Id, string Name, AlbumType? Type, int? ReleaseYear, int TrackCount, string CurrentArtistName, bool Changes);

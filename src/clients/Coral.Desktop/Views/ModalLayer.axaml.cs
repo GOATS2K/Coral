@@ -59,7 +59,8 @@ public partial class ModalLayer : UserControl
                 case AudioEngineDialog: Shell.CloseModalCommand.Execute(null); break;
                 case MergeArtistsDialog d: d.ConfirmCommand.Execute(null); break;
                 case MakeOneArtistDialog d when d.ConfirmCommand.CanExecute(null): d.ConfirmCommand.Execute(null); break;
-                case MergePickerDialog d when d.NextCommand.CanExecute(null): d.NextCommand.Execute(null); break;
+                case MergeWizardDialog d when d.NextCommand.CanExecute(null): d.NextCommand.Execute(null); break;
+                case MergeWizardDialog d when d.MergeCommand.CanExecute(null): d.MergeCommand.Execute(null); break;
             }
             e.Handled = true;
         }

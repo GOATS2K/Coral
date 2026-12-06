@@ -1,6 +1,6 @@
 import { getDefaultStore, useAtom, useAtomValue, useSetAtom } from 'jotai'
-import { useEffect, useState } from 'react'
-import { BrowserRouter, Route, Routes, useNavigate } from 'react-router'
+import { useEffect, useState, type ReactNode } from 'react'
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router'
 import { api, APIError, get, setUnauthorizedHandler, type User } from './api/client'
 import { loadAlbums } from './lib/albums'
 import { startHub, stopHub } from './remote/hub'
@@ -14,13 +14,14 @@ import { Albums, Artists, Discography, Favourites, Playlist, Recent, Tracks } fr
 import { Playlists } from './pages/Playlists'
 import { Queue } from './pages/Queue'
 import { Search } from './pages/Search'
-import { Account, Appearance, MusicFolders, Sessions, Settings, SoundAnalysis } from './pages/Settings'
+import { Account, Appearance, ArtistNames, MusicFolders, Sessions, Settings, SoundAnalysis } from './pages/Settings'
 import { currentAtom, isLightAtom, nowPlayingOpenAtom, playlistsAtom, systemDarkAtom, userAtom } from './state/atoms'
 import { NowPlayingPanel } from './ui/NowPlaying'
 import { PlayerBar } from './ui/Player'
 import { MenuHost } from './ui/MenuHost'
 import { ToastHost } from './ui/Toast'
 import { PlaylistDialogs } from './ui/PlaylistDialogs'
+import { ArtistMergeDialogs } from './ui/ArtistMerge'
 import { setNavigator } from './lib/nav'
 import { usePlayingStyle } from './lib/hooks'
 import { NarrowChrome, Page, Rail, Sidebar } from './ui/Shell'
@@ -79,8 +80,9 @@ function Shell() {
             <Route path="/settings/account" element={<Account />} />
             <Route path="/settings/appearance" element={<Appearance />} />
             <Route path="/settings/sessions" element={<Sessions />} />
-            <Route path="/settings/folders" element={<MusicFolders />} />
-            <Route path="/settings/sound-analysis" element={<SoundAnalysis />} />
+            <Route path="/settings/folders" element={<AdminOnly><MusicFolders /></AdminOnly>} />
+            <Route path="/settings/sound-analysis" element={<AdminOnly><SoundAnalysis /></AdminOnly>} />
+            <Route path="/settings/artist-names" element={<AdminOnly><ArtistNames /></AdminOnly>} />
             <Route path="/now-playing" element={<NowPlayingPage />} />
             <Route path="*" element={<Pending title="Not found" />} />
           </Routes>
@@ -92,6 +94,7 @@ function Shell() {
       <ToastHost />
       <MenuHost />
       <PlaylistDialogs />
+      <ArtistMergeDialogs />
     </div>
   )
 }
@@ -120,6 +123,12 @@ async function loadSession(): Promise<Session> {
 }
 
 // A 401 anywhere signs the app out.
+/** Server settings pages are admin only: anyone else opening one directly goes back to Settings (Overseer finding). */
+function AdminOnly({ children }: { children: ReactNode }) {
+  const user = useAtomValue(userAtom)
+  return user?.role === 'Admin' ? children : <Navigate to="/settings" replace />
+}
+
 setUnauthorizedHandler(() => getDefaultStore().set(userAtom, null))
 
 export default function App() {

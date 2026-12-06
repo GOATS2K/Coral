@@ -1,7 +1,8 @@
 import { getDefaultStore } from 'jotai'
 import { api, get, type Artwork, type PlaylistSummary, type SimpleAlbum, type Track } from '../api/client'
 import * as engine from '../player/engine'
-import { albumsAtom, indexAtom, nowPlayingOpenAtom, playlistsAtom, queueAtom, type QueueItem } from '../state/atoms'
+import { openMerge } from '../state/artistNames'
+import { albumsAtom, indexAtom, nowPlayingOpenAtom, playlistsAtom, queueAtom, userAtom, type QueueItem } from '../state/atoms'
 import type { MenuItem, MenuSpec } from '../state/menu'
 import { openDialog } from '../state/dialog'
 import { showToast } from '../state/toast'
@@ -209,7 +210,11 @@ export function artistMenu(a: { id: string; name: string; favorited: boolean }):
         { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue(load, false) },
         favouriteItem('artist', a.id, a.favorited),
       ],
-      [{ label: 'Discography', icon: <I.Grid />, onSelect: () => go(`/artists/${a.id}/discography`) }],
+      compact([
+        { label: 'Discography', icon: <I.Grid />, onSelect: () => go(`/artists/${a.id}/discography`) },
+        // Round W19: admins only, last.
+        store.get(userAtom)?.role === 'Admin' && { label: 'Merge with…', icon: <I.Merge />, onSelect: () => openMerge({ kind: 'pick', artist: { id: a.id, name: a.name } }) },
+      ]),
     ],
   }
 }

@@ -849,3 +849,33 @@ form .card-button { margin: 0; }
 
 /* Up next panel drag (README ac51782): the Queue page's drop line; an empty Up next shows it above "Nothing up next." */
 .np .drop-empty { box-shadow: inset 0 2px 0 var(--accent); }
+
+/* Round W19: Settings › Artist names and the merge dialogs (admin only). */
+.set-sub { margin: -8px 0 12px; font-size: 13px; line-height: 18px; color: var(--secondary); }
+.set-group > .set-sub + .set-card { margin-bottom: 16px; }
+.names .set-group { margin-bottom: 40px; }
+.names .set-group .set-card { margin-bottom: 0; }
+.set-row.suggest { min-height: 64px; padding: 10px 8px 10px 16px; gap: 12px; }
+.set-row.suggest .title > .name { font-size: 15px; line-height: 20px; color: var(--text); overflow-wrap: anywhere; }
+.set-row.suggest .pill { flex: none; }
+.set-row .quiet { flex: none; height: 32px; padding: 0 12px; font-size: 13px; font-weight: 600; color: var(--secondary); border-radius: 16px; }
+.set-row .quiet:hover:not(:disabled) { color: var(--text); }
+.names-add { margin: 12px 0 0; }
+.dlg-label { display: block; margin: 0 0 8px; font-size: 13px; line-height: 18px; font-weight: 600; }
+.dlg-choices { display: flex; flex-direction: column; gap: 4px; margin: 0 0 16px; }
+.dlg-choice { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; font-size: 15px; text-align: left; cursor: default; }
+.dlg-choice:hover, .dlg-choice.on { background: var(--row-hover); }
+.dlg-choice > .ell { flex: 1; min-width: 0; }
+.dlg-choice .rel { flex: none; font-size: 13px; color: var(--secondary); }
+.dlg-choice input[type='radio'], .dlg-check input[type='checkbox'] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
+.dlg-choices.picks { margin: 12px 0 0; }
+.dlg-choices.picks .dlg-choice { min-height: 52px; }
+.dlg-choice .person { width: 36px; height: 36px; border-radius: 50%; background: var(--tile); color: var(--secondary); display: flex; align-items: center; justify-content: center; flex: none; }
+.dlg-search { margin-top: 16px; }
+.dlg-check { display: flex; align-items: flex-start; gap: 12px; margin: 16px 0 0; }
+.dlg-check input { margin-top: 1px !important; }
+.dlg-check > span { display: flex; flex-direction: column; }
+.dlg-check b { font-size: 15px; line-height: 20px; font-weight: 400; }
+.dlg-check b + span { font-size: 13px; line-height: 18px; color: var(--secondary); }
+.dlg .field.bad { box-shadow: 0 0 0 1.5px var(--error); }
+.dlg .join-body { margin-top: 16px; }

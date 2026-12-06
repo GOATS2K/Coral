@@ -68,7 +68,8 @@ FROM --platform=linux/amd64 mcr.microsoft.com/dotnet/aspnet:9.0-noble AS runtime
 # Install runtime dependencies for Essentia CLI (Ubuntu Noble / FFmpeg 6.x versions)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libfftw3-double3 libfftw3-single3 libavcodec60 libavformat60 libavutil58 libswresample4 \
-    libsamplerate0 libtag1v5 libchromaprint1 libyaml-0-2 wget ca-certificates ffmpeg && \
+    libsamplerate0 libtag1v5 libchromaprint1 libyaml-0-2 wget ca-certificates ffmpeg \
+    libfontconfig1 && \
     rm -rf /var/lib/apt/lists/*
 
 # Install TensorFlow C library (same as build stage)

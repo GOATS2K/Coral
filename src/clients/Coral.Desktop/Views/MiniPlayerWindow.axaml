@@ -37,13 +37,7 @@
         <StackPanel Margin="0,0,8,0">
           <TextBlock Classes="t15 b" Text="{Binding Title}" />
           <Panel IsVisible="{Binding !HasError}">
-            <TextBlock Classes="t13" Text="{Binding Artist}" Foreground="{DynamicResource Now.Secondary}" IsVisible="{Binding !PlayOn.IsElsewhere}" />
-            <!-- W8: while another device plays, its glyph and name in accent, as in the player bar. -->
-            <StackPanel Orientation="Horizontal" Spacing="8" DataContext="{Binding PlayOn}" x:DataType="pb:RemoteControl" IsVisible="{Binding IsElsewhere}">
-              <c:Icon Data="{Binding PlayingGlyph}" Size="14" StrokeWidth="2" Foreground="{DynamicResource Now.AccentText}" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding PlayingOn.Name, FallbackValue=''}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Now.AccentText}"
-                         TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-            </StackPanel>
+            <TextBlock Classes="t13" Text="{Binding Artist}" Foreground="{DynamicResource Now.Secondary}" />
           </Panel>
           <TextBlock Classes="t13" Text="{Binding Error}" Foreground="{DynamicResource Error}" IsVisible="{Binding HasError}" TextTrimming="CharacterEllipsis" />
         </StackPanel>

@@ -704,6 +704,8 @@ public class Snapshots
         hub.Events!.StateChanged(FakeHubData.State(2, phone, player.Current?.Id, true, position, context: context));
         await Pump(TimeSpan.FromSeconds(1.5));
         Assert.True(shell.PlayOn.IsElsewhere);
+        // W8 ruling (2026-12-06): the artist line stays; the device shows only in the Play on pill.
+        Assert.True(window.GetVisualDescendants().OfType<ItemsControl>().First(c => c.Name == "ArtistLinks").IsEffectivelyVisible);
         Snap(window, $"{t}-81-playing-on-iphone");
         button.Flyout!.ShowAt(button);
         await Pump(TimeSpan.FromSeconds(0.6));

@@ -38,13 +38,19 @@ public interface IArtistNamesService
     Task<List<ArtistSpellingGroupDto>> GetSpellingGroups();
     Task<List<ArtistCoCreditDto>> GetCoCredits();
 
-    /// <summary>Stops suggesting a spelling group or a name credited together. False for an unknown id format.</summary>
-    Task<bool> KeepApart(string suggestionId);
+    /// <summary>
+    /// Stops suggesting a spelling group or a name credited together. Returns the rule's id (the same one when it's
+    /// already kept apart), or null for an unknown id format.
+    /// </summary>
+    Task<Guid?> KeepApart(string suggestionId);
+
+    /// <summary>Undoes Keep apart: the suggestion comes back. False when no such rule exists.</summary>
+    Task<bool> UndoKeepApart(Guid ruleId);
 
     Task<ArtistNamesResult> Merge(Guid keepId, IReadOnlyCollection<Guid> mergeIds);
     Task<ArtistNamesResult> NeverSplit(string name, IReadOnlyCollection<Guid> mergeIds);
 
-    /// <summary>Merges and never-split names, newest first.</summary>
+    /// <summary>Merges, never-split names and kept-apart suggestions, newest first.</summary>
     Task<List<ArtistNameRuleDto>> GetRules();
 
     /// <summary>
@@ -211,22 +217,45 @@ public class ArtistNamesService : IArtistNamesService
             .ToList();
     }
 
-    public async Task<bool> KeepApart(string suggestionId)
+    public async Task<Guid?> KeepApart(string suggestionId)
     {
         var key = suggestionId.Trim();
         if (!(key.StartsWith(SpellingPrefix) || key.StartsWith(TogetherPrefix)) || key.EndsWith(':'))
-            return false;
-        if (!await _context.ArtistSuggestionDismissals.AnyAsync(d => d.Key == key))
+            return null;
+        var existing = await _context.ArtistSuggestionDismissals
+            .Where(d => d.Key == key).Select(d => (Guid?)d.Id).FirstOrDefaultAsync();
+        if (existing != null)
+            return existing;
+
+        // The names, for the Done list: a dismissed suggestion isn't computed again
+        string? name = null;
+        List<string> otherNames = [];
+        if (key.StartsWith(SpellingPrefix))
         {
-            _context.ArtistSuggestionDismissals.Add(new ArtistSuggestionDismissal
+            if ((await GetSpellingGroups()).FirstOrDefault(g => g.Id == key) is { } group)
             {
-                Id = Guid.NewGuid(), Key = key, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
-            });
-            await _context.SaveChangesAsync();
+                name = group.Artists[0].Name;
+                otherNames = group.Artists.Skip(1).Select(a => a.Name).ToList();
+            }
+        }
+        else if ((await GetCoCredits()).FirstOrDefault(c => c.Id == key) is { } together)
+        {
+            name = together.Name;
+            otherNames = together.Artists.Select(a => a.Name).ToList();
         }
 
-        return true;
+        var dismissal = new ArtistSuggestionDismissal
+        {
+            Id = Guid.NewGuid(), Key = key, Name = name ?? key[(key.IndexOf(':') + 1)..], OtherNames = otherNames,
+            CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+        };
+        _context.ArtistSuggestionDismissals.Add(dismissal);
+        await _context.SaveChangesAsync();
+        return dismissal.Id;
     }
+
+    public async Task<bool> UndoKeepApart(Guid ruleId) =>
+        await _context.ArtistSuggestionDismissals.Where(d => d.Id == ruleId).ExecuteDeleteAsync() > 0;
 
     public async Task<ArtistNamesResult> Merge(Guid keepId, IReadOnlyCollection<Guid> mergeIds)
     {
@@ -372,7 +401,15 @@ public class ArtistNamesService : IArtistNamesService
                 DateTime.SpecifyKind(rule.CreatedAt, DateTimeKind.Utc)));
         }
 
-        return result;
+        var keptApart = await _context.ArtistSuggestionDismissals.AsNoTracking().ToListAsync();
+        result.AddRange(keptApart.Select(d => new ArtistNameRuleDto(
+            d.Id,
+            ArtistNameRuleKind.KeptApart,
+            null,
+            d.Name ?? d.Key[(d.Key.IndexOf(':') + 1)..],
+            d.OtherNames,
+            DateTime.SpecifyKind(d.CreatedAt, DateTimeKind.Utc))));
+        return result.OrderByDescending(r => r.CreatedAt).ToList();
     }
 
     public async Task<bool> Undo(Guid ruleId, ArtistNameRuleKind kind)

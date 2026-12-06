@@ -44,6 +44,10 @@ public record NeverSplitRequest(string Name, List<Guid>? MergeIds);
 /// <param name="Id">The suggestion's id.</param>
 public record KeepApartRequest(string Id);
 
+/// <summary>The result of Keep apart.</summary>
+/// <param name="RuleId">For Undo (DELETE /api/artists/duplicates/keep-apart/{ruleId}): the suggestion comes back.</param>
+public record KeepApartResultDto(Guid RuleId);
+
 /// <summary>The result of a merge.</summary>
 /// <param name="MergeId">For Undo / Unmerge (DELETE /api/artists/merges/{mergeId}).</param>
 /// <param name="Artist">The kept artist, its release count including the merged releases.</param>
@@ -54,17 +58,19 @@ public record MergeArtistsResultDto(Guid MergeId, ArtistListItemDto Artist);
 /// <param name="Artist">The artist the name is now.</param>
 public record NeverSplitResultDto(Guid RuleId, ArtistListItemDto Artist);
 
-/// <summary>A merge or never-split name, for the Done list.</summary>
-/// <param name="Id">The merge's or rule's id.</param>
-/// <param name="Kind">Merge or NoSplit.</param>
-/// <param name="ArtistId">The artist it credits now.</param>
-/// <param name="Name">The kept name, or the name never split.</param>
-/// <param name="MergedNames">The spellings merged away ("Dj Marky"); for a never-split name, any merged with it.</param>
+/// <summary>A merge, never-split name or kept-apart suggestion, for the Done list.</summary>
+/// <param name="Id">The merge's or rule's id: undo with DELETE merges/{id}, no-split/{id} or duplicates/keep-apart/{id}.</param>
+/// <param name="Kind">Merge, NoSplit or KeptApart.</param>
+/// <param name="ArtistId">The artist it credits now; null for KeptApart.</param>
+/// <param name="Name">The kept name, the name never split, or (KeptApart) the group's first name or the name credited
+/// together.</param>
+/// <param name="MergedNames">The spellings merged away ("Dj Marky"); for a never-split name, any merged with it; for
+/// KeptApart, the group's other spellings or the artists the name stays split into.</param>
 /// <param name="CreatedAt">When the admin chose it.</param>
 public record ArtistNameRuleDto(
     Guid Id,
     ArtistNameRuleKind Kind,
-    Guid ArtistId,
+    Guid? ArtistId,
     string Name,
     List<string> MergedNames,
     DateTime CreatedAt);

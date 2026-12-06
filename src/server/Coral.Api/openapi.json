@@ -303,11 +303,52 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "No Content"
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeepApartResultDto"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/artists/duplicates/keep-apart/{ruleId}": {
+      "delete": {
+        "tags": [
+          "ArtistNames"
+        ],
+        "operationId": "UndoKeepArtistsApart",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
@@ -4201,7 +4242,6 @@
       },
       "ArtistNameRuleDto": {
         "required": [
-          "artistId",
           "createdAt",
           "id",
           "kind",
@@ -4219,7 +4259,8 @@
           },
           "artistId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "name": {
             "type": "string"
@@ -4239,7 +4280,8 @@
       "ArtistNameRuleKind": {
         "enum": [
           "Merge",
-          "NoSplit"
+          "NoSplit",
+          "KeptApart"
         ],
         "type": "string"
       },
@@ -4842,6 +4884,18 @@
         "properties": {
           "id": {
             "type": "string"
+          }
+        }
+      },
+      "KeepApartResultDto": {
+        "required": [
+          "ruleId"
+        ],
+        "type": "object",
+        "properties": {
+          "ruleId": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

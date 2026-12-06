@@ -1734,6 +1734,7 @@ export interface components {
         InferenceSettings: {
             /** Format: int32 */
             maxConcurrentInstances: number;
+            cpuMemoryArena: boolean;
         };
         JwtSettings: {
             secret: string;

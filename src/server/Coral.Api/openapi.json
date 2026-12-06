@@ -4900,6 +4900,7 @@
       },
       "InferenceSettings": {
         "required": [
+          "cpuMemoryArena",
           "maxConcurrentInstances"
         ],
         "type": "object",
@@ -4907,6 +4908,9 @@
           "maxConcurrentInstances": {
             "type": "integer",
             "format": "int32"
+          },
+          "cpuMemoryArena": {
+            "type": "boolean"
           }
         }
       },

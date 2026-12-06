@@ -33,10 +33,33 @@ public class EmbeddingService : IEmbeddingService
     /// </summary>
     public static string? Unavailable { get; private set; }
 
+    /// <summary>
+    /// One write at a time. Two writes for the same track at once (the same track queued twice) made the second insert
+    /// fail with "duplicate key" after both had deleted nothing, and the track was then recorded as failed.
+    /// </summary>
+    private readonly SemaphoreSlim _writeLock = new(1, 1);
+
     public EmbeddingService(ILogger<EmbeddingService> logger)
+        : this(logger, ApplicationConfiguration.DuckDbEmbeddingsPath)
     {
-        _connectionString = $"Data Source={ApplicationConfiguration.DuckDbEmbeddingsPath}";
+    }
+
+    /// <summary>For tests: a database file of their own.</summary>
+    internal EmbeddingService(ILogger<EmbeddingService> logger, string databasePath)
+    {
+        _connectionString = $"Data Source={databasePath}";
         _logger = logger;
+    }
+
+    private async Task<WriteLock> LockWritesAsync()
+    {
+        await _writeLock.WaitAsync();
+        return new WriteLock(_writeLock);
+    }
+
+    private readonly struct WriteLock(SemaphoreSlim semaphore) : IDisposable
+    {
+        public void Dispose() => semaphore.Release();
     }
 
     public async Task InitializeAsync()
@@ -116,6 +139,7 @@ public class EmbeddingService : IEmbeddingService
             throw new ArgumentException(
                 $"Expected 1280-dimensional embedding, got {embedding.Length}");
 
+        using var writeLock = await LockWritesAsync();
         using var connection = Connection();
         await connection.OpenAsync();
 
@@ -175,6 +199,7 @@ public class EmbeddingService : IEmbeddingService
         var trackIdList = trackIds.ToList();
         if (!trackIdList.Any()) return;
 
+        using var writeLock = await LockWritesAsync();
         using var connection = Connection();
         await connection.OpenAsync();
 
@@ -213,6 +238,7 @@ public class EmbeddingService : IEmbeddingService
 
     public async Task RecordFailedEmbeddingAsync(Guid trackId, string errorMessage)
     {
+        using var writeLock = await LockWritesAsync();
         using var connection = Connection();
         await connection.OpenAsync();
 
@@ -248,6 +274,7 @@ public class EmbeddingService : IEmbeddingService
 
     public async Task ClearFailedEmbeddingsAsync(IEnumerable<Guid>? trackIds = null)
     {
+        using var writeLock = await LockWritesAsync();
         using var connection = Connection();
         await connection.OpenAsync();
 

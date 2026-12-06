@@ -164,9 +164,10 @@ same patches.
 
 ## Phases
 
-1. **Coral.Inference on CPU**: done on `feat/inference-onnx-csharp` (not yet committed).
-2. **Wire in**: `InferenceService` delegates to the pipeline; model download and release asset; CI fetches the
-   model for the tests. Benchmark by timing Coral.Cli's `embeddings` command
+1. **Coral.Inference on CPU**: done (`feat/inference-onnx-csharp`, 2957cdb).
+2. **Wire in**: `InferenceService` delegates to the pipeline (done: model download with SHA-256 check,
+   `EmbeddingException` → `InferenceException`, `Inference:CpuMemoryArena` setting, NumSharp dropped); CI downloads
+   the model for the tests (done; needs the `embedding-model-1` release asset published first). Benchmark by timing Coral.Cli's `embeddings` command
    (`EmbeddingsCommand`; `BenchmarkCommand` is the search benchmark).
    **Full library re-scan** (~28k tracks on saturn): run with the arena off, logging throughput and process memory
    every few minutes; then the same library with the arena on. The arena default is whichever holds memory flat
@@ -187,6 +188,20 @@ Remaining in-process CPU per track (~1.8 s) plus ffmpeg's decode:
 - Mel in float, 512-point real FFT as a 256-point complex one, `TensorPrimitives` for filterbank and log: ~2× on the
   mel stage (~0.23 s).
 - Int8 only with sensitive layers kept in float, and only if it passes the correctness bar.
+
+## Found along the way
+
+- **Duplicate-key failures** (fixed in phase 2): 76 of the 114 recorded failures on saturn were DuckDB "duplicate
+  key" errors, and 63 of those tracks had an embedding anyway. Cause: the same track queued twice, both jobs
+  inserting at once (reproduced on every such pair). `EmbeddingService` now serialises its writes; regression test
+  in `EmbeddingServiceTests`. The duplicate jobs themselves still waste one inference each; `EmbeddingWorker` could
+  skip a track that is already in flight.
+- **Hard disks pace a library scan, not the CPU.** On saturn's library disk (16 TB SATA HDD) a full scan ran at
+  ~1.3 tracks/s with the disk queue at ~13, 17 ms per read and ~30 MB/s delivered, while the CPU sat at ~45%; the
+  same pipeline does 3.5–3.9 tracks/s on files in the OS cache. Ten ffmpeg processes reading small interleaved
+  chunks make the head seek. To try: larger sequential reads per file, fewer concurrent readers on spinning disks.
+- **Coral.Desktop's generated API models are stale on main** (regenerating from main's own openapi.json changes
+  ~450 lines); left to the Desktop client's owner.
 
 ## Open risks
 

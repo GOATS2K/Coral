@@ -136,7 +136,7 @@ public class EmbeddingWorker : BackgroundService
                 return;
             }
 
-            var embeddings = await _inferenceService.RunInference(track.AudioFile.FilePath);
+            var embeddings = await _inferenceService.RunInference(track.AudioFile.FilePath, stoppingToken);
             await _embeddingService.InsertEmbeddingAsync(track.Id, embeddings);
 
             _logger.LogInformation("Stored embeddings for track {FilePath} in {Time:F2}s",

@@ -39,10 +39,18 @@ public class JwtSettings
 public class InferenceSettings
 {
     /// <summary>
-    /// Maximum number of concurrent Essentia CLI instances for audio embedding extraction.
-    /// Default: 4 (conservative to avoid memory issues)
+    /// How many tracks are analysed at once for embeddings. Each one keeps about one core busy and needs about
+    /// 1 MB of its own buffers, plus the model's working memory while it runs.
+    /// Default: 4.
     /// </summary>
     public int MaxConcurrentInstances { get; set; } = 4;
+
+    /// <summary>
+    /// ONNX Runtime's CPU memory arena. On, each concurrent analysis keeps the largest allocation it ever made
+    /// (about 1 GB committed after 10 at once); off, memory goes back after each model call.
+    /// Default: false, pending a full library re-scan with each setting.
+    /// </summary>
+    public bool CpuMemoryArena { get; set; }
 }
 
 public class TranscodingSettings

@@ -196,12 +196,17 @@ Remaining in-process CPU per track (~1.8 s) plus ffmpeg's decode:
 - **Duplicate-key failures** (fixed in phase 2): 76 of the 114 recorded failures on saturn were DuckDB "duplicate
   key" errors, and 63 of those tracks had an embedding anyway. Cause: the same track queued twice, both jobs
   inserting at once (reproduced on every such pair). `EmbeddingService` now serialises its writes; regression test
-  in `EmbeddingServiceTests`. The duplicate jobs themselves still waste one inference each; `EmbeddingWorker` could
-  skip a track that is already in flight.
+  in `EmbeddingServiceTests`. `EmbeddingWorker` also skips a track that is already in flight, so
+  a duplicate job no longer costs an inference.
 - **Hard disks pace a library scan, not the CPU.** On saturn's library disk (16 TB SATA HDD) a full scan ran at
   ~1.3 tracks/s with the disk queue at ~13, 17 ms per read and ~30 MB/s delivered, while the CPU sat at ~45%; the
   same pipeline does 3.5–3.9 tracks/s on files in the OS cache. Ten ffmpeg processes reading small interleaved
-  chunks make the head seek. To try: larger sequential reads per file, fewer concurrent readers on spinning disks.
+  chunks make the head seek. **Fixed** by `SequentialFilePrefetcher`: one reader pulls each file whole into the OS
+  cache (4 MB reads, without `FileOptions.SequentialScan`, which made Windows drop the pages before ffmpeg read
+  them), two files ahead of the workers. Measured 2026-12-12 on the same disk, ~145 uncached tracks per run,
+  10 workers: no read-ahead 0.61–0.67 tracks/s (22 MB/s); read-ahead 2 files 4.19, 4.61, 4.69 tracks/s
+  (~145 MB/s); read-ahead 6 files 2.65, 4.44, 2.68. The reader alone does ~195 MB/s, so the CPU paces the scan
+  again. Coral.Cli's `embeddings` also sorts tracks by path, so an album is read in order.
 - **Coral.Desktop's generated API models are stale on main** (regenerating from main's own openapi.json changes
   ~450 lines); left to the Desktop client's owner.
 

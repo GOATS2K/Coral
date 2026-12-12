@@ -126,7 +126,7 @@ internal class EmbeddingsCommand : AsyncCommand<EmbeddingsCommand.Settings>
         var prefetched = SequentialFilePrefetcher.Start(
             eligibleTracks,
             track => track.AudioFile.FilePath,
-            ahead: Math.Clamp(settings.Concurrency, 4, 8));
+            ahead: SequentialFilePrefetcher.DefaultAhead);
 
         await _console.Progress()
             .AutoClear(false)

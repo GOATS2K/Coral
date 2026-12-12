@@ -9,7 +9,7 @@ namespace Coral.Services;
 public static class SequentialFilePrefetcher
 {
     public const int DefaultBufferBytes = 4 * 1024 * 1024;
-    public const int DefaultAhead = 6;
+    public const int DefaultAhead = 2;
 
     /// <summary>Allocates a reusable read buffer for <see cref="WarmFile"/>.</summary>
     public static byte[] CreateBuffer() => new byte[DefaultBufferBytes];

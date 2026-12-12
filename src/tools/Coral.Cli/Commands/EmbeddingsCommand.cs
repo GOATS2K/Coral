@@ -116,11 +116,17 @@ internal class EmbeddingsCommand : AsyncCommand<EmbeddingsCommand.Settings>
 
         _console.WriteLine();
 
+        // Group files in the same album/directory together so the sequential reader seeks less on spinning disks.
+        eligibleTracks.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.AudioFile.FilePath, b.AudioFile.FilePath));
+
         // Process embeddings
         var embeddingsProcessed = 0;
         var embeddingsFailed = 0;
         var stopwatch = Stopwatch.StartNew();
-        var semaphore = new SemaphoreSlim(settings.Concurrency);
+        var prefetched = SequentialFilePrefetcher.Start(
+            eligibleTracks,
+            track => track.AudioFile.FilePath,
+            ahead: Math.Clamp(settings.Concurrency, 4, 8));
 
         await _console.Progress()
             .AutoClear(false)
@@ -136,38 +142,39 @@ internal class EmbeddingsCommand : AsyncCommand<EmbeddingsCommand.Settings>
             {
                 var task = ctx.AddTask("[yellow]Generating embeddings[/]", maxValue: eligibleTracks.Count);
 
-                var tasks = eligibleTracks.Select(async track =>
+                var workers = Enumerable.Range(0, settings.Concurrency).Select(_ => Task.Run(async () =>
                 {
-                    await semaphore.WaitAsync();
-                    try
+                    await foreach (var track in prefetched.ReadAllAsync())
                     {
-                        var embeddings = await _inferenceService.RunInference(track.AudioFile.FilePath);
-                        await _embeddingService.InsertEmbeddingAsync(track.Id, embeddings);
-                        Interlocked.Increment(ref embeddingsProcessed);
-                    }
-                    catch (Exception ex)
-                    {
-                        var fileName = Markup.Escape(Path.GetFileName(track.AudioFile.FilePath));
-                        var errorMsg = Markup.Escape(ex.Message);
-                        _console.MarkupLine($"[red]ERROR:[/] {fileName}: {errorMsg}");
-                        Interlocked.Increment(ref embeddingsFailed);
-                    }
-                    finally
-                    {
-                        semaphore.Release();
-                        task.Increment(1);
-
-                        var total = embeddingsProcessed + embeddingsFailed;
-                        if (total % 10 == 0)
+                        try
                         {
-                            var elapsed = stopwatch.Elapsed.TotalSeconds;
-                            var rate = embeddingsProcessed / elapsed;
-                            task.Description = $"[yellow]Generating embeddings[/] ({rate:F2} per sec)";
+                            var embeddings = await _inferenceService.RunInference(track.AudioFile.FilePath);
+                            await _embeddingService.InsertEmbeddingAsync(track.Id, embeddings);
+                            Interlocked.Increment(ref embeddingsProcessed);
+                        }
+                        catch (Exception ex)
+                        {
+                            var fileName = Markup.Escape(Path.GetFileName(track.AudioFile.FilePath));
+                            var errorMsg = Markup.Escape(ex.Message);
+                            _console.MarkupLine($"[red]ERROR:[/] {fileName}: {errorMsg}");
+                            Interlocked.Increment(ref embeddingsFailed);
+                        }
+                        finally
+                        {
+                            task.Increment(1);
+
+                            var total = embeddingsProcessed + embeddingsFailed;
+                            if (total % 10 == 0)
+                            {
+                                var elapsed = stopwatch.Elapsed.TotalSeconds;
+                                var rate = embeddingsProcessed / elapsed;
+                                task.Description = $"[yellow]Generating embeddings[/] ({rate:F2} per sec)";
+                            }
                         }
                     }
-                });
+                })).ToArray();
 
-                await Task.WhenAll(tasks);
+                await Task.WhenAll(workers);
                 task.StopTask();
             });
 

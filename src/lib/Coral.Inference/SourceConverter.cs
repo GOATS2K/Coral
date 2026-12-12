@@ -112,29 +112,51 @@ internal sealed class SourceConverter
 
         if (_inputBase == 0) _first = block[0];
         var end = _inputBase + block.Length; // one past the last available input index
+        var step = _step;
+        var inputBase = _inputBase;
+        var nextOutput = _nextOutput;
 
+        // Leading boundary samples (x[-1] or x[inputBase - 1] straddling the previous block).
         while (true)
         {
-            var position = _nextOutput * _step - 1.0;
+            var position = nextOutput * step - 1.0;
             var index = (long)Math.Floor(position);
-            if (index + 1 >= end) break;
+            if (index >= inputBase) break;
+            if (index + 1 >= end)
+            {
+                _nextOutput = nextOutput;
+                _previous = block[^1];
+                _inputBase = end;
+                return;
+            }
 
-            var a = Sample(index, block);
-            var b = Sample(index + 1, block);
+            var a = index < 0 ? _first : _previous;
+            var b = block[(int)(index + 1 - inputBase)];
             var fraction = position - index;
             Emit((float)(a + fraction * ((double)b - a)));
-            _nextOutput++;
+            nextOutput++;
         }
 
+        // Interior samples: position >= inputBase >= 0, so truncation equals Math.Floor and both taps live in block.
+        var lastInteriorInput = end - 2;
+        while (true)
+        {
+            var position = nextOutput * step - 1.0;
+            var index = (long)position;
+            if (index > lastInteriorInput) break;
+
+            var local = (int)(index - inputBase);
+            var a = block[local];
+            var b = block[local + 1];
+            var fraction = position - index;
+            _output[_outputCount++] = (float)(a + fraction * ((double)b - a));
+            if (_outputCount == _output.Length) Flush();
+            nextOutput++;
+        }
+
+        _nextOutput = nextOutput;
         _previous = block[^1];
         _inputBase = end;
-    }
-
-    private float Sample(long index, ReadOnlySpan<float> block)
-    {
-        if (index < 0) return _first;
-        if (index < _inputBase) return _previous; // only ever _inputBase - 1
-        return block[(int)(index - _inputBase)];
     }
 
     private void Emit(float sample)

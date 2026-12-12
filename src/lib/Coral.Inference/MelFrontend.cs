@@ -1,3 +1,4 @@
+using System.Numerics.Tensors;
 using static Coral.Inference.EmbeddingModel;
 
 namespace Coral.Inference;
@@ -10,42 +11,71 @@ namespace Coral.Inference;
 /// </summary>
 internal sealed class MelFrontend
 {
-    private const int Bins = FrameSize / 2 + 1;
+    private const int Half = FrameSize / 2;
+    private const int Bins = Half + 1;
 
     private static readonly float[] Window = Enumerable.Range(0, FrameSize)
         .Select(i => (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * i / (FrameSize - 1))))
         .ToArray();
 
     private static readonly MelFilter[] Filters = CreateFilters();
-    private static readonly Fft Fft = new(FrameSize);
+    private static readonly Fft HalfFft = new(Half);
+    private static readonly float[] UnpackCos = Enumerable.Range(0, Half / 2)
+        .Select(k => (float)Math.Cos(-2 * Math.PI * k / FrameSize))
+        .ToArray();
+    private static readonly float[] UnpackSin = Enumerable.Range(0, Half / 2)
+        .Select(k => (float)Math.Sin(-2 * Math.PI * k / FrameSize))
+        .ToArray();
 
-    private readonly double[] _re = new double[FrameSize];
-    private readonly double[] _im = new double[FrameSize];
-    private readonly double[] _power = new double[Bins];
+    private readonly float[] _re = new float[Half];
+    private readonly float[] _im = new float[Half];
+    private readonly float[] _power = new float[Bins];
 
     private sealed record MelFilter(int FirstBin, float[] Weights);
 
     /// <summary>Computes one mel frame from 512 samples (zero-padded by the caller where they overhang the signal).</summary>
     public void ComputeFrame(ReadOnlySpan<float> samples, Span<float> bands)
     {
-        for (var i = 0; i < FrameSize; i++)
+        // Pack the 512 real windowed samples into 256 complex entries (even -> re, odd -> im) for an N/2 real FFT.
+        for (var i = 0; i < Half; i++)
         {
-            _re[i] = samples[i] * Window[i];
-            _im[i] = 0.0;
+            var j = i * 2;
+            _re[i] = samples[j] * Window[j];
+            _im[i] = samples[j + 1] * Window[j + 1];
         }
 
         // Essentia windows with zero phase (rotates the frame); that does not change the magnitude spectrum.
-        Fft.Transform(_re, _im);
-        for (var k = 0; k < Bins; k++)
-            _power[k] = _re[k] * _re[k] + _im[k] * _im[k];
+        HalfFft.Transform(_re, _im);
 
+        var r0 = _re[0];
+        var i0 = _im[0];
+        _power[0] = (r0 + i0) * (r0 + i0);
+        _power[Half] = (r0 - i0) * (r0 - i0);
+        const int quarter = Half / 2;
+        _power[quarter] = _re[quarter] * _re[quarter] + _im[quarter] * _im[quarter];
+
+        for (var k = 1; k < quarter; k++)
+        {
+            var m = Half - k;
+            float ar = _re[k], ai = _im[k];
+            float br = _re[m], bi = _im[m];
+            float zer = 0.5f * (ar + br), zei = 0.5f * (ai - bi);
+            float zor = 0.5f * (ai + bi), zoi = 0.5f * (br - ar);
+            float wr = UnpackCos[k], wi = UnpackSin[k];
+            float tr = zor * wr - zoi * wi;
+            float ti = zor * wi + zoi * wr;
+            float xr0 = zer + tr, xi0 = zei + ti;
+            float xr1 = zer - tr, xi1 = zei - ti;
+            _power[k] = xr0 * xr0 + xi0 * xi0;
+            _power[m] = xr1 * xr1 + xi1 * xi1;
+        }
+
+        var power = _power.AsSpan();
         for (var b = 0; b < Bands; b++)
         {
             var filter = Filters[b];
-            var sum = 0.0;
-            for (var j = 0; j < filter.Weights.Length; j++)
-                sum += _power[filter.FirstBin + j] * filter.Weights[j];
-            bands[b] = (float)Math.Log10(1.0 + 10000.0 * sum);
+            var sum = TensorPrimitives.Dot(power.Slice(filter.FirstBin, filter.Weights.Length), filter.Weights);
+            bands[b] = MathF.Log10(1.0f + 10000.0f * sum);
         }
     }
 
@@ -91,19 +121,19 @@ internal sealed class Fft
 {
     private readonly int _size;
     private readonly int[] _bitReverse;
-    private readonly double[] _cos;
-    private readonly double[] _sin;
+    private readonly float[] _cos;
+    private readonly float[] _sin;
 
     public Fft(int size)
     {
         _size = size;
         var bits = (int)Math.Log2(size);
         _bitReverse = Enumerable.Range(0, size).Select(i => ReverseBits(i, bits)).ToArray();
-        _cos = Enumerable.Range(0, size / 2).Select(k => Math.Cos(-2 * Math.PI * k / size)).ToArray();
-        _sin = Enumerable.Range(0, size / 2).Select(k => Math.Sin(-2 * Math.PI * k / size)).ToArray();
+        _cos = Enumerable.Range(0, size / 2).Select(k => (float)Math.Cos(-2 * Math.PI * k / size)).ToArray();
+        _sin = Enumerable.Range(0, size / 2).Select(k => (float)Math.Sin(-2 * Math.PI * k / size)).ToArray();
     }
 
-    public void Transform(double[] re, double[] im)
+    public void Transform(float[] re, float[] im)
     {
         for (var i = 0; i < _size; i++)
         {

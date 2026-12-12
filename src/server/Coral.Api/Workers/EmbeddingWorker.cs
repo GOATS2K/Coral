@@ -1,4 +1,6 @@
-﻿using System.Diagnostics;
+﻿using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Threading.Channels;
 using Coral.Configuration.Models;
 using Coral.Database;
 using Coral.Services;
@@ -25,6 +27,7 @@ public class EmbeddingWorker : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly InferenceService _inferenceService;
     private readonly IEmbeddingService _embeddingService;
+    private readonly ConcurrentDictionary<Guid, byte> _activeTrackIds = new();
     private SemaphoreSlim _semaphore;
 
     public EmbeddingWorker(
@@ -62,19 +65,21 @@ public class EmbeddingWorker : BackgroundService
     {
         _logger.LogInformation("Embedding worker started!");
 
-        await _inferenceService.EnsureModelExists();
+        await _inferenceService.EnsureModelExists(stoppingToken);
+
+        var prefetched = Channel.CreateBounded<EmbeddingJob>(new BoundedChannelOptions(SequentialFilePrefetcher.DefaultAhead)
+        {
+            SingleWriter = true,
+            SingleReader = true,
+            FullMode = BoundedChannelFullMode.Wait,
+        });
+
+        var prefetcher = PrefetchLoopAsync(prefetched.Writer, stoppingToken);
+        var dispatcher = DispatchLoopAsync(prefetched.Reader, stoppingToken);
 
         try
         {
-            if (EmbeddingService.Unavailable != null)
-                _logger.LogWarning("Tracks won't be analysed: {Problem}", EmbeddingService.Unavailable);
-            await foreach (var job in _channel.GetReader().ReadAllAsync(stoppingToken))
-            {
-                // Its result couldn't be stored, so the analysis would only be repeated after a fix
-                if (EmbeddingService.Unavailable != null)
-                    continue;
-                _ = Task.Run(async () => await GetEmbeddings(stoppingToken, job), stoppingToken);
-            }
+            await Task.WhenAll(prefetcher, dispatcher);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -87,60 +92,121 @@ public class EmbeddingWorker : BackgroundService
             _logger.LogWarning("Embedding worker stopped: its queue was closed.");
     }
 
-    private async Task GetEmbeddings(CancellationToken stoppingToken, EmbeddingJob job)
+    private async Task PrefetchLoopAsync(ChannelWriter<EmbeddingJob> writer, CancellationToken stoppingToken)
     {
-        Interlocked.Increment(ref _inFlight);
+        var buffer = SequentialFilePrefetcher.CreateBuffer();
         try
         {
-            await GetEmbeddingsCore(stoppingToken, job);
+            if (EmbeddingService.Unavailable != null)
+                _logger.LogWarning("Tracks won't be analysed: {Problem}", EmbeddingService.Unavailable);
+
+            await foreach (var job in _channel.GetReader().ReadAllAsync(stoppingToken))
+            {
+                // Its result couldn't be stored, so the analysis would only be repeated after a fix.
+                if (EmbeddingService.Unavailable != null)
+                    continue;
+
+                Interlocked.Increment(ref _inFlight);
+                var queued = false;
+                var claimed = false;
+                try
+                {
+                    if (!await ShouldAnalyseAsync(job, () => claimed = true))
+                        continue;
+
+                    SequentialFilePrefetcher.WarmFile(job.Track.AudioFile.FilePath, buffer, stoppingToken);
+                    await writer.WriteAsync(job, stoppingToken);
+                    queued = true;
+                }
+                finally
+                {
+                    if (!queued)
+                    {
+                        if (claimed) _activeTrackIds.TryRemove(job.Track.Id, out _);
+                        if (!stoppingToken.IsCancellationRequested)
+                            await ReportCompletedAsync(job.RequestId);
+                        Interlocked.Decrement(ref _inFlight);
+                    }
+                }
+            }
         }
         finally
         {
-            Interlocked.Decrement(ref _inFlight);
+            writer.TryComplete();
         }
     }
 
-    private async Task GetEmbeddingsCore(CancellationToken stoppingToken, EmbeddingJob job)
+    private async Task DispatchLoopAsync(ChannelReader<EmbeddingJob> reader, CancellationToken stoppingToken)
+    {
+        await foreach (var job in reader.ReadAllAsync(stoppingToken))
+        {
+            var semaphore = _semaphore;
+            try
+            {
+                await semaphore.WaitAsync(stoppingToken);
+            }
+            catch
+            {
+                _activeTrackIds.TryRemove(job.Track.Id, out _);
+                Interlocked.Decrement(ref _inFlight);
+                throw;
+            }
+
+            _ = Task.Run(() => RunJobAsync(stoppingToken, job, semaphore), stoppingToken);
+        }
+    }
+
+    private async Task<bool> ShouldAnalyseAsync(EmbeddingJob job, Action onClaimed)
+    {
+        var track = job.Track;
+        switch (track.DurationInSeconds)
+        {
+            case < MinDurationSeconds:
+                _logger.LogWarning("Skipping getting embeddings for track: {FilePath}, track too short.",
+                    track.AudioFile.FilePath);
+                return false;
+            case > MaxDurationSeconds:
+                _logger.LogWarning("Skipping getting embeddings for track: {FilePath}, track too long.",
+                    track.AudioFile.FilePath);
+                return false;
+        }
+
+        if (!_activeTrackIds.TryAdd(track.Id, 0))
+        {
+            _logger.LogDebug("Embedding already in flight for track {FilePath}", track.AudioFile.FilePath);
+            return false;
+        }
+        onClaimed();
+
+        if (await _embeddingService.HasEmbeddingAsync(track.Id))
+        {
+            _logger.LogDebug("Embedding already exists for track {FilePath}", track.AudioFile.FilePath);
+            return false;
+        }
+
+        if (await _embeddingService.HasFailedEmbeddingAsync(track.Id))
+        {
+            _logger.LogDebug("Skipping previously failed embedding for track {FilePath}", track.AudioFile.FilePath);
+            return false;
+        }
+
+        return true;
+    }
+
+    private async Task RunJobAsync(CancellationToken stoppingToken, EmbeddingJob job, SemaphoreSlim semaphore)
     {
         var track = job.Track;
         var sw = Stopwatch.StartNew();
-
-        await using var scope = _scopeFactory.CreateAsyncScope();
-        var reporter = scope.ServiceProvider.GetRequiredService<IScanReporter>();
-
-        var semaphore = _semaphore;
-        await semaphore.WaitAsync(stoppingToken);
         try
         {
-            switch (track.DurationInSeconds)
-            {
-                case < MinDurationSeconds:
-                    _logger.LogWarning("Skipping getting embeddings for track: {FilePath}, track too short.",
-                        track.AudioFile.FilePath);
-                    return;
-                case > MaxDurationSeconds:
-                    _logger.LogWarning("Skipping getting embeddings for track: {FilePath}, track too long.",
-                        track.AudioFile.FilePath);
-                    return;
-            }
-
-            if (await _embeddingService.HasEmbeddingAsync(track.Id))
-            {
-                _logger.LogDebug("Embedding already exists for track {FilePath}", track.AudioFile.FilePath);
-                return;
-            }
-
-            if (await _embeddingService.HasFailedEmbeddingAsync(track.Id))
-            {
-                _logger.LogDebug("Skipping previously failed embedding for track {FilePath}", track.AudioFile.FilePath);
-                return;
-            }
-
             var embeddings = await _inferenceService.RunInference(track.AudioFile.FilePath, stoppingToken);
             await _embeddingService.InsertEmbeddingAsync(track.Id, embeddings);
 
             _logger.LogInformation("Stored embeddings for track {FilePath} in {Time:F2}s",
                 track.AudioFile.FilePath, sw.Elapsed.TotalSeconds);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
         }
         catch (Exception ex)
         {
@@ -157,8 +223,18 @@ public class EmbeddingWorker : BackgroundService
         }
         finally
         {
+            _activeTrackIds.TryRemove(track.Id, out _);
             semaphore.Release();
-            await reporter.ReportEmbeddingCompleted(job.RequestId);
+            if (!stoppingToken.IsCancellationRequested)
+                await ReportCompletedAsync(job.RequestId);
+            Interlocked.Decrement(ref _inFlight);
         }
+    }
+
+    private async Task ReportCompletedAsync(Guid? requestId)
+    {
+        await using var scope = _scopeFactory.CreateAsyncScope();
+        var reporter = scope.ServiceProvider.GetRequiredService<IScanReporter>();
+        await reporter.ReportEmbeddingCompleted(requestId);
     }
 }

@@ -9,6 +9,5 @@
 .vscode/
 *.md
 !CLAUDE.md
-# Exclude platform-specific Essentia builds (downloaded fresh in Docker)
-src/inference/Coral.Essentia.Cli/lib
-src/inference/Coral.Essentia.Cli/include
+# Not used by the image (embeddings run in Coral.Inference); kept in the repo for now
+src/inference

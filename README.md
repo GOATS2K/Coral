@@ -21,9 +21,8 @@ $ docker run -d -p 5000:5000 \
 ```
 
 `/config` holds `config.json`. `/data` holds the databases, the web sign-in keys, artwork and the recommendation
-data: keep both on volumes, or updating the image starts a fresh server. The image is linux/amd64 only for now
-(Essentia and TensorFlow have no linux-arm64 builds); on Apple Silicon or a Raspberry Pi it builds and runs through
-emulation.
+data: keep both on volumes, or updating the image starts a fresh server. The image builds for linux/amd64 and
+linux/arm64 (Apple Silicon, Raspberry Pi 4/5), natively for the machine it is built on.
 
 ## Build
 

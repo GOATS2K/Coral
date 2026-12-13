@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-# Plain bun install: a lockfile that drifted must not stop the agent that would fix it. CI checks --frozen-lockfile.
+# Frozen first, so setup leaves bun.lock as committed (a newer Bun rewrites it otherwise). Only when the lockfile
+# really drifted from package.json, a plain install, so the agent that would fix it can still start.
 echo "bun install (src/clients/Coral.Web)"
-(cd src/clients/Coral.Web && bun install)
+(cd src/clients/Coral.Web && { bun install --frozen-lockfile || bun install; })

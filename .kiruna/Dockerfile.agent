@@ -1,0 +1,16 @@
+# Coral's kiruna box: kiruna's .NET image plus the embedding model, so Coral.Inference.Tests run instead of skipping
+# (they read CORAL_EMBEDDING_MODEL). Built and pushed as ghcr.io/goats2k/coral-agent:latest by
+# .github/workflows/agent-image.yml. URL and SHA-256 match dotnet.yml and InferenceService.cs.
+FROM ghcr.io/goats2k/kiruna-agent:dotnet
+
+ARG MODEL=discogs-track-embeddings-effnet-coral-1.onnx
+ARG MODEL_SHA256=87026dec9a824a241b4eb5b7ca24e101b39759cf50aa59b6b8b071446ccfd54d
+
+USER root
+RUN mkdir -p /opt/coral/models \
+ && curl -fsSL -o "/opt/coral/models/$MODEL" "https://cdn.nectarine.sh/models/$MODEL" \
+ && echo "$MODEL_SHA256  /opt/coral/models/$MODEL" | sha256sum -c - \
+ && chmod 644 "/opt/coral/models/$MODEL"
+USER 1000
+
+ENV CORAL_EMBEDDING_MODEL=/opt/coral/models/${MODEL}

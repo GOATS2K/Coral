@@ -53,8 +53,11 @@ from the restore checks.
     `dotnet build`/`dotnet test` at the root working, as CLAUDE.md tells agents to run them).
   - `dotnet tool restore` in `src/server/Coral.Api` (the swagger CLI the build runs to write `openapi.json`;
     the build also restores it, but doing it here makes a network failure show up as a setup failure).
-  - `bun install --frozen-lockfile` in `src/clients/Coral.Web` (same as CI; for `bun generate-client` and eslint).
-- `.kiruna/setup-web.sh`: `bun install --frozen-lockfile` in `src/clients/Coral.Web`.
+  - `bun install` in `src/clients/Coral.Web` (for `bun generate-client` and eslint).
+- `.kiruna/setup-web.sh`: `bun install` in `src/clients/Coral.Web`.
+- Plain `bun install`, not `--frozen-lockfile`: setup also runs on follow-up and conflict runs, and a lockfile
+  that drifted from `package.json` (half-done dependency change, `bun.lock` conflict) must not stop the agent that
+  would fix it. CI's web job already checks with `--frozen-lockfile`.
 - `.kiruna/setup-desktop.sh`: `dotnet restore tests/clients/Coral.Desktop.Tests` (brings in Coral.Desktop).
 - `.kiruna/setup-ios.sh`: adds `/opt/homebrew/bin` and `/usr/local/bin` to `PATH` (the host runner's PATH may not
   have Homebrew), fails with a clear "install xcodegen: brew install xcodegen" when it's missing, then
@@ -78,5 +81,3 @@ Scripts are committed executable (`chmod +x`) though kiruna runs them with `bash
   setup to download it to a known path that the tests also look in (a code change, separate task).
 - **Root `dotnet restore` vs per-project** for server: I chose the whole sln for simplicity. Desktop restore on
   Linux pulls Avalonia packages (~extra time per run).
-- **`--frozen-lockfile`**: matches CI, but a task that adds a web dependency must commit `bun.lock` too, or the
-  next run's setup fails. I think that's the right strictness.

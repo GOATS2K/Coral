@@ -1,0 +1,34 @@
+# kiruna's areas for Coral. Format: src/coordinator/areas.ts in the kiruna repo.
+# paths is a hint for the agent (areas may overlap); setup runs from the repo root before every build,
+# follow-up and conflict run, and a failure stops the run.
+#
+# server and desktop stay on kiruna-agent:dotnet until ghcr.io/goats2k/coral-agent:latest (.kiruna/Dockerfile.agent,
+# the same image plus the embedding model) is published and pullable; then switch their image lines to it.
+areas:
+  server:
+    paths:
+      - src/server
+      - src/lib
+      - src/plugins
+      - src/inference
+      - src/tools/Coral.Cli
+      - src/tools/embedding-model
+      - tests/lib
+      - src/clients/Coral.Web/src/api # API changes need `bun generate-client` here
+    image: ghcr.io/goats2k/kiruna-agent:dotnet
+    setup: .kiruna/setup-server.sh
+  web:
+    paths: src/clients/Coral.Web
+    setup: .kiruna/setup-web.sh
+  ios:
+    paths: src/clients/Coral.iOS
+    runner: host
+    needs: [os:macos, xcode]
+    setup: .kiruna/setup-ios.sh
+  desktop:
+    paths:
+      - src/clients/Coral.Desktop
+      - tests/clients
+      - src/tools/libmpv-build
+    image: ghcr.io/goats2k/kiruna-agent:dotnet
+    setup: .kiruna/setup-desktop.sh

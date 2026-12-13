@@ -4,6 +4,8 @@
 Coral has no `.kiruna/areas.yml`, so kiruna treats the repo as one area and runs every task in the plain Bun
 image (`kiruna-agent:latest`), which has no .NET. Split the repo into areas, each with the right box image (or
 the Mac host for iOS) and a setup script that restores what that area needs before the agent starts.
+The .NET areas run in Coral's own box image, built on kiruna's dotnet image with the embedding model baked in,
+so `Coral.Inference.Tests` run instead of skipping.
 
 ## How kiruna uses the file (read from kiruna's source)
 - `src/coordinator/areas.ts` parses `areas.<name>.{paths, image, setup, runner, needs, prefers, preview, deploy, qa}`.
@@ -15,18 +17,23 @@ the Mac host for iOS) and a setup script that restores what that area needs befo
 - Setup runs on every build, follow-up and conflict run (not plans or reviews), so it must be idempotent.
 - On the host runner, setup runs under `sandbox-exec` and may only write inside the task folder (`/job`-like dir).
 - Images: `ghcr.io/goats2k/kiruna-agent:latest` (Bun, Python 3, Chromium) and `:dotnet` (the same plus the
-  .NET 11 SDK and ffmpeg), from kiruna's `Dockerfile.agent`.
+  .NET 11 SDK and ffmpeg), from kiruna's `Dockerfile.agent`. A repository may use its own image built
+  `FROM` one of them (kiruna plan 50). kiruna's `agent-images.yml` then sends a `repository_dispatch`
+  (`kiruna-agent-updated`) to the repos in its `KIRUNA_IMAGE_REPOS` variable so they rebuild when the runner changes.
 
 ## Areas
 
 | Area | Paths | Runner / image | Setup |
 |---|---|---|---|
-| server | `src/server`, `src/lib`, `src/plugins`, `src/inference`, `src/tools/Coral.Cli`, `src/tools/embedding-model`, `tests/lib`, `src/clients/Coral.Web/src/api` | docker, `kiruna-agent:dotnet` | `.kiruna/setup-server.sh` |
+| server | `src/server`, `src/lib`, `src/plugins`, `src/inference`, `src/tools/Coral.Cli`, `src/tools/embedding-model`, `tests/lib`, `src/clients/Coral.Web/src/api` | docker, `coral-agent:latest` | `.kiruna/setup-server.sh` |
 | web | `src/clients/Coral.Web` | docker, kiruna's default Bun image (no `image:`) | `.kiruna/setup-web.sh` |
 | ios | `src/clients/Coral.iOS` | `runner: host`, `needs: [os:macos, xcode]` | `.kiruna/setup-ios.sh` |
-| desktop | `src/clients/Coral.Desktop`, `tests/clients`, `src/tools/libmpv-build` | docker, `kiruna-agent:dotnet` | `.kiruna/setup-desktop.sh` |
+| desktop | `src/clients/Coral.Desktop`, `tests/clients`, `src/tools/libmpv-build` | docker, `coral-agent:latest` | `.kiruna/setup-desktop.sh` |
 
 Choices:
+- **The .NET areas use `ghcr.io/goats2k/coral-agent:latest`**, Coral's own image (below), not
+  `kiruna-agent:dotnet`. kiruna's image is shared with other repos, so Coral's model belongs in Coral's image.
+  The desktop area gets it too: it costs nothing extra and the sln's tests all pass in both areas.
 - **inference and tools fold into server.** `Coral.Inference` (C# ONNX) is in `src/lib` and its tests in
   `tests/lib`. `src/inference` (Essentia C++ CLI, Python FastAPI) is rarely touched and has no box that can build
   Essentia anyway; the dotnet image has Python 3 for the FastAPI side. `Coral.Cli` is in `Coral.sln`;
@@ -42,6 +49,26 @@ Choices:
 
 ### `.kiruna/areas.yml`
 The four areas above, with a short comment at the top pointing at kiruna's `src/coordinator/areas.ts`.
+
+### Box image with the embedding model
+- `.kiruna/Dockerfile.agent`:
+  ```dockerfile
+  FROM ghcr.io/goats2k/kiruna-agent:dotnet
+  ARG MODEL=discogs-track-embeddings-effnet-coral-1.onnx
+  ARG MODEL_SHA256=87026dec9a824a241b4eb5b7ca24e101b39759cf50aa59b6b8b071446ccfd54d
+  ADD --checksum=sha256:${MODEL_SHA256} https://cdn.nectarine.sh/models/${MODEL} /opt/coral/models/${MODEL}
+  ENV CORAL_EMBEDDING_MODEL=/opt/coral/models/${MODEL}
+  ```
+  `ADD --checksum` fails the build on a wrong file (same URL and SHA-256 as `dotnet.yml` and
+  `InferenceService.cs`). `CORAL_EMBEDDING_MODEL` is the variable `TestModel.Path()` in
+  `tests/lib/Coral.Inference.Tests/Fixture.cs` reads, so the tests find it with no code change. The file is
+  root-owned and read-only to the agent (user 1000), which is all the tests need. The app itself still downloads
+  its own copy to its data folder as today; nothing in `src` changes.
+- `.github/workflows/agent-image.yml`: builds and pushes `ghcr.io/goats2k/coral-agent:latest` for linux/amd64 and
+  linux/arm64 (buildx + QEMU, `GITHUB_TOKEN` with `packages: write`). Triggers:
+  - push to `main` touching `.kiruna/Dockerfile.agent` or the workflow,
+  - `repository_dispatch` type `kiruna-agent-updated` (kiruna's runner changed; rebuild on the new base),
+  - `workflow_dispatch` (manual).
 
 ### Setup scripts
 All start with `#!/usr/bin/env bash`, `set -euo pipefail` and `cd "$(git rev-parse --show-toplevel)"`, print
@@ -71,13 +98,17 @@ Scripts are committed executable (`chmod +x`) though kiruna runs them with `bash
 - Parse `areas.yml` with `Bun.YAML.parse` in a one-off check (not committed) and confirm four areas with the
   expected `paths`, `image`, `runner`, `needs`, `setup`, and that every `setup` file exists.
 - Run `.kiruna/setup-web.sh` here, twice (second run proves idempotence).
+- `.kiruna/Dockerfile.agent` and the workflow: not buildable here (no Docker). I'll check the workflow YAML parses
+  and download the model once with `curl` + `sha256sum` to confirm the URL and checksum match.
 - Not runnable here (no .NET, no macOS): `setup-server.sh`, `setup-desktop.sh`, `setup-ios.sh`. The PR says so.
   `setup-server.sh` would stop at `dotnet restore` here; I'll confirm it fails with a readable error rather than
   silently.
 
 ## Open questions
-- **Embedding model for `Coral.Inference.Tests`**: CI downloads the ONNX model and sets `CORAL_EMBEDDING_MODEL`;
-  without it those tests skip. Setup can't export env vars to the agent, so I'll leave it out. Say if you want
-  setup to download it to a known path that the tests also look in (a code change, separate task).
+- **First publish**: the image appears only after this PR merges and the workflow runs (a few minutes). A .NET
+  task started in that window fails to pull. Alternatively I can point the areas at `kiruna-agent:dotnet` in this
+  PR and switch them in a follow-up once the image exists.
+- **Outside this repo (you)**: make the `coral-agent` GHCR package public, or log the workers in to GHCR (new
+  packages are private); add `GOATS2K/Coral` to kiruna's `KIRUNA_IMAGE_REPOS` variable so runner updates rebuild it.
 - **Root `dotnet restore` vs per-project** for server: I chose the whole sln for simplicity. Desktop restore on
   Linux pulls Avalonia packages (~extra time per run).

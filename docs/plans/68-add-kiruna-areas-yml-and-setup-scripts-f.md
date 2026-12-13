@@ -58,9 +58,10 @@ The four areas above, with a short comment at the top pointing at kiruna's `src/
   FROM ghcr.io/goats2k/kiruna-agent:dotnet
   ARG MODEL=discogs-track-embeddings-effnet-coral-1.onnx
   ARG MODEL_SHA256=87026dec9a824a241b4eb5b7ca24e101b39759cf50aa59b6b8b071446ccfd54d
-  ADD --checksum=sha256:${MODEL_SHA256} https://cdn.nectarine.sh/models/${MODEL} /opt/coral/models/${MODEL}
+  ADD --chmod=644 --checksum=sha256:${MODEL_SHA256} https://cdn.nectarine.sh/models/${MODEL} /opt/coral/models/${MODEL}
   ENV CORAL_EMBEDDING_MODEL=/opt/coral/models/${MODEL}
   ```
+  `--chmod=644`: BuildKit writes a URL download as 0600 root (`source/http/source.go`), which the agent couldn't read.
   `ADD --checksum` fails the build on a wrong file (same URL and SHA-256 as `dotnet.yml` and
   `InferenceService.cs`). `CORAL_EMBEDDING_MODEL` is the variable `TestModel.Path()` in
   `tests/lib/Coral.Inference.Tests/Fixture.cs` reads, so the tests find it with no code change. The file is
@@ -82,11 +83,12 @@ from the restore checks.
     `dotnet build`/`dotnet test` at the root working, as CLAUDE.md tells agents to run them).
   - `dotnet tool restore` in `src/server/Coral.Api` (the swagger CLI the build runs to write `openapi.json`;
     the build also restores it, but doing it here makes a network failure show up as a setup failure).
-  - `bun install` in `src/clients/Coral.Web` (for `bun generate-client` and eslint).
-- `.kiruna/setup-web.sh`: `bun install` in `src/clients/Coral.Web`.
-- Plain `bun install`, not `--frozen-lockfile`: setup also runs on follow-up and conflict runs, and a lockfile
-  that drifted from `package.json` (half-done dependency change, `bun.lock` conflict) must not stop the agent that
-  would fix it. CI's web job already checks with `--frozen-lockfile`.
+  - `bun install --frozen-lockfile || bun install` in `src/clients/Coral.Web` (for `bun generate-client` and eslint).
+- `.kiruna/setup-web.sh`: `bun install --frozen-lockfile || bun install` in `src/clients/Coral.Web`.
+- Frozen first, plain only as a fallback: a plain `bun install` with Bun 1.4 rewrites `bun.lock` (adds
+  `"configVersion"`), which would leave a changed tracked file in every box; `--frozen-lockfile` doesn't write it.
+  When the lockfile really drifted from `package.json` (half-done dependency change, `bun.lock` conflict), the
+  frozen install fails and the plain one runs, so setup doesn't stop the agent that would fix it.
 - `.kiruna/setup-desktop.sh`: `dotnet restore tests/clients/Coral.Desktop.Tests` (brings in Coral.Desktop).
 - `.kiruna/setup-ios.sh`: adds `/opt/homebrew/bin` and `/usr/local/bin` to `PATH` (the host runner's PATH may not
   have Homebrew), fails with a clear "install xcodegen: brew install xcodegen" when it's missing, then

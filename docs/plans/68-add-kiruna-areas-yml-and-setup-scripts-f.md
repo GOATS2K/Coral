@@ -25,15 +25,17 @@ so `Coral.Inference.Tests` run instead of skipping.
 
 | Area | Paths | Runner / image | Setup |
 |---|---|---|---|
-| server | `src/server`, `src/lib`, `src/plugins`, `src/inference`, `src/tools/Coral.Cli`, `src/tools/embedding-model`, `tests/lib`, `src/clients/Coral.Web/src/api` | docker, `coral-agent:latest` | `.kiruna/setup-server.sh` |
+| server | `src/server`, `src/lib`, `src/plugins`, `src/inference`, `src/tools/Coral.Cli`, `src/tools/embedding-model`, `tests/lib`, `src/clients/Coral.Web/src/api` | docker, `kiruna-agent:dotnet` in this PR, then `coral-agent:latest` | `.kiruna/setup-server.sh` |
 | web | `src/clients/Coral.Web` | docker, kiruna's default Bun image (no `image:`) | `.kiruna/setup-web.sh` |
 | ios | `src/clients/Coral.iOS` | `runner: host`, `needs: [os:macos, xcode]` | `.kiruna/setup-ios.sh` |
-| desktop | `src/clients/Coral.Desktop`, `tests/clients`, `src/tools/libmpv-build` | docker, `coral-agent:latest` | `.kiruna/setup-desktop.sh` |
+| desktop | `src/clients/Coral.Desktop`, `tests/clients`, `src/tools/libmpv-build` | docker, `kiruna-agent:dotnet` in this PR, then `coral-agent:latest` | `.kiruna/setup-desktop.sh` |
 
 Choices:
-- **The .NET areas use `ghcr.io/goats2k/coral-agent:latest`**, Coral's own image (below), not
+- **The .NET areas end up on `ghcr.io/goats2k/coral-agent:latest`**, Coral's own image (below), not
   `kiruna-agent:dotnet`. kiruna's image is shared with other repos, so Coral's model belongs in Coral's image.
   The desktop area gets it too: it costs nothing extra and the sln's tests all pass in both areas.
+  This PR adds the image but keeps the areas on `kiruna-agent:dotnet` until it is published and pullable
+  (see "First publish" below).
 - **inference and tools fold into server.** `Coral.Inference` (C# ONNX) is in `src/lib` and its tests in
   `tests/lib`. `src/inference` (Essentia C++ CLI, Python FastAPI) is rarely touched and has no box that can build
   Essentia anyway; the dotnet image has Python 3 for the FastAPI side. `Coral.Cli` is in `Coral.sln`;
@@ -105,9 +107,11 @@ Scripts are committed executable (`chmod +x`) though kiruna runs them with `bash
   silently.
 
 ## Open questions
-- **First publish**: the image appears only after this PR merges and the workflow runs (a few minutes). A .NET
-  task started in that window fails to pull. Alternatively I can point the areas at `kiruna-agent:dotnet` in this
-  PR and switch them in a follow-up once the image exists.
+- **First publish (decided)**: this PR points server and desktop at `kiruna-agent:dotnet`. `coral-agent` only
+  exists after this PR merges and the workflow runs, and new GHCR packages are private, so pointing at it now
+  would break every .NET task until it is built and pullable. Once you've made it pullable, a follow-up task
+  changes the two `image:` lines to `ghcr.io/goats2k/coral-agent:latest`. Until then the inference tests skip in
+  boxes as they do today.
 - **Outside this repo (you)**: make the `coral-agent` GHCR package public, or log the workers in to GHCR (new
   packages are private); add `GOATS2K/Coral` to kiruna's `KIRUNA_IMAGE_REPOS` variable so runner updates rebuild it.
 - **Root `dotnet restore` vs per-project** for server: I chose the whole sln for simplicity. Desktop restore on

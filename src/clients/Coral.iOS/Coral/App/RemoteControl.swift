@@ -22,13 +22,16 @@ extension Player.RepeatMode {
 }
 
 extension Player {
-    /// "Playing from …" for the hub. Pages this app has no hub kind for go as Other with their name.
+    /// "Playing from …" for the hub. Pages this app has no hub kind for go as Other with their name; a radio as Other
+    /// with its seed track id.
     static func hubContext(_ c: PlaybackContext?, source: String, playlist: String?) -> HubContext? {
         if let c {
             switch c.kind {
             case .album: return HubContext(kind: .Album, id: c.id)
             case .playlist: return HubContext(kind: .Playlist, id: c.id)
             case .artist: return HubContext(kind: .Artist, id: c.id)
+            // The hub has no Radio kind: a radio goes as Other with its seed track, no name (as web and desktop).
+            case .radio: return HubContext(kind: .Other, id: c.id)
             }
         }
         if let playlist { return HubContext(kind: .Playlist, id: playlist) }

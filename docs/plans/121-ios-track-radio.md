@@ -10,7 +10,8 @@ Nothing is saved. No server change.
 ## What iOS has today
 
 - `TrackMenuItems` (`Coral/UI/LibraryPages.swift:877`, R34TrackMenu) is the one system `Menu` for a track row:
-  search, album, artist, playlist, Tracks, Favourites, Queue and More like this rows all use it.
+  search, album, artist, playlist, Tracks, Favourites and More like this rows (in Now Playing and the Queue page)
+  use it. The user's own Queue and Up next rows have no track menu at all.
   Now Playing's More options (`MoreOptionsMenu`, R86NowPlayingMenu) is a separate custom menu.
 - `Player.play(tracks:at:from:context:)` replaces the queue; it reshuffles when `shuffle` is on. While another
   device plays (R84), it sends `PlayTracks` with a `HubContext` instead.
@@ -28,8 +29,11 @@ Nothing is saved. No server change.
 
 ## Changes (src/clients/Coral.iOS)
 
-1. **API**: add `RadioForTrack` to `openapi/openapi-generator-config.yaml` and run `scripts/generate-client.sh`
-   (regenerates `Coral/API/Generated`).
+1. **API**: add `RadioForTrack` to `openapi/openapi-generator-config.yaml`. The checked-in `Coral/API/Generated`
+   doesn't match a regeneration from today's spec (other DTOs changed since, e.g. `AlbumDto.genres` became
+   required), so only the generated `RadioForTrack` pieces (operation, client method, protocol requirement and
+   overload) are added to it, taken verbatim from a run of the pinned generator on today's spec. A full
+   regeneration is its own task.
 2. **404**: `APIError` gains `case notFound(String)` (same text as `.server`); the middleware throws it on 404.
    Nobody matches `.server` today (checked), so other calls behave the same.
    This plan owns the 404 case: #119 (Recommend again drops the id locally on a 404) uses this
@@ -43,9 +47,8 @@ Nothing is saved. No server change.
    `HubContextKind` gets a tolerant `init(from:)`: an unknown value decodes as `.Other`, so a future Radio kind
    (or any other) can't break hub messages.
 5. **Track menu** (`TrackMenuItems`): "Start radio" after Add to queue, SF Symbol
-   `dot.radiowaves.left.and.right`. `TrackMenuItems` gets a `inQueue` flag; the Queue and Up next rows
-   (`QueueView`, Now Playing's Up next) set it and get no Start radio, as the web's `queueMenu` and #120's desktop
-   rows. More like this rows keep it.
+   `dot.radiowaves.left.and.right`. Queue and Up next rows have no track menu on iOS, so they get no Start radio
+   with no extra flag (as the web's `queueMenu` and #120's desktop rows). More like this rows keep it.
    Offline: #120's rule for both players (the user wants iOS and desktop the same, #98): a tap shows R24's banner
    (`app.toast`, `icloud.slash`) "You’re offline" / "You can start a radio when you’re back online.", with no
    request. This waits for the user's approval of that copy on #120; if it changes there, it changes here.
@@ -65,10 +68,12 @@ Nothing is saved. No server change.
    the cover's secondary colour, 44pt tap target. A radio has no page, so a tap closes Now Playing and opens the
    playing track's album (the same path as Go to Album). Other queues show no line, as today. VoiceOver:
    "Playing from <title> radio", button, hint "Opens the album". The title comes from `player.source`.
+   While another device plays (R84), the hub's Other context carries no name and maps to no context, so the line
+   doesn't show there, as the web shows no Playing from for Other.
 
 Files: `openapi/openapi-generator-config.yaml`, `Coral/API/Generated/*`, `Coral/API/CoralAPI.swift`,
 `Coral/Player/Player.swift`, `Coral/App/RemoteControl.swift`, `Coral/App/PlaybackHub.swift`,
-`Coral/UI/LibraryPages.swift`, `Coral/UI/NowPlayingView.swift`, `Coral/UI/QueueView.swift`, tests in `CoralTests/`.
+`Coral/UI/LibraryPages.swift`, `Coral/UI/NowPlayingView.swift`, tests in `CoralTests/`.
 
 ## Boards (docs/design/ios/boards, 402×874, as task 105's R90 boards; round R92, since #119 has R91)
 
@@ -98,8 +103,8 @@ Files: `openapi/openapi-generator-config.yaml`, `Coral/API/Generated/*`, `Coral/
 
 - `CoralTests`: `hubContext(.radio)` → `Other` with the seed id and no name; `HubContext` with an unknown
   kind ("Radio") decodes as `Other`; `startRadio` with a stub answer puts the seed first, shuffle off and the
-  radio context (if the Player can be driven without mpv in tests, as `PlayerQueueTests` does; else the
-  mapping tests only).
+  radio context (`Player.playRadio`, the part of `startRadio` after the fetch, driven as `PlayerQueueTests` does);
+  an empty radio leaves the queue as it was.
 - Build and unit tests with `kiruna-xcodebuild` on this task's simulator (`xcodegen generate` first).
 - Manual: a scratch Coral API on a free port with its own data folder (`CORAL_Paths__Data`), then in the
   simulator: Start radio from a search row and an album row (queue = seed + similar, shuffle off), a track with

@@ -9,13 +9,15 @@ enum APIError: LocalizedError {
     case unreachable
     case unauthorized
     case server(String)
+    /// A 404: the thing asked for isn't there (track radio: nothing similar yet). Same text as `.server`.
+    case notFound(String)
     case needsSetup
 
     var errorDescription: String? {
         switch self {
         case .unreachable: "Couldn’t reach the server. Check the address and that Coral is running."
         case .unauthorized: "Wrong username or password."
-        case .server(let m): m
+        case .server(let m), .notFound(let m): m
         case .needsSetup: "This server hasn’t been set up yet. Finish setup in Coral on the web first."
         }
     }
@@ -180,8 +182,8 @@ private struct Session: ClientMiddleware {
             throw APIError.unauthorized
         }
         guard response.status.kind == .successful else {
-            let message = await Self.message(responseBody)
-            throw APIError.server(message ?? "The server answered with an error (\(response.status.code)).")
+            let message = await Self.message(responseBody) ?? "The server answered with an error (\(response.status.code))."
+            throw response.status.code == 404 ? APIError.notFound(message) : APIError.server(message)
         }
         return (response, responseBody)
     }

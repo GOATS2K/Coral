@@ -27,6 +27,10 @@ network: `http://coral:5000`, also in the box as `$KIRUNA_SERVICE_CORAL_URL`. It
 - **Sign in without a password**: from the box, `POST /api/auth/local`. The run network is private, so it counts as
   the local network, and `CORAL_Auth__TrustedHostNames__0=coral` lets the `coral` host name sign in. No password is in
   the repo.
+- **Sign-in cookie over plain http**: the image runs as Production, where the web sign-in cookie is `Secure`. Browsers
+  drop a `Secure` cookie on `http://<host name>` (only localhost counts as secure), so kiruna-render through `bun dev`
+  would stay signed out. `CORAL_Auth__AllowHttpCookies=true` makes it `Secure` only for https requests. Real
+  deployments leave it off.
 
   ```bash
   TOKEN=$(curl -s -X POST "$KIRUNA_SERVICE_CORAL_URL/api/auth/local" -H 'Content-Type: application/json' \
@@ -48,7 +52,7 @@ RUN=$(mktemp -d) && cp -a "$LIB/config" "$LIB/data" "$RUN/"
 docker pull ghcr.io/goats2k/coral:latest
 docker run --rm -d --name coral-scratch -p 127.0.0.1:5098:5000 \
   -v "$LIB/music:/music:ro" -v "$RUN/config:/config" -v "$RUN/data:/data" \
-  -e CORAL_Auth__TrustedHostNames__0=coral ghcr.io/goats2k/coral:latest
+  -e CORAL_Auth__TrustedHostNames__0=coral -e CORAL_Auth__AllowHttpCookies=true ghcr.io/goats2k/coral:latest
 bun .kiruna/check-coral-service.ts http://127.0.0.1:5098
 docker rm -f coral-scratch && rm -rf "$RUN"
 ```

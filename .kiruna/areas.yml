@@ -24,6 +24,7 @@ x-coral-service: &coral
     /data: data                       # copied for each run
   env:
     CORAL_Auth__TrustedHostNames__0: coral
+    CORAL_Auth__AllowHttpCookies: "true" # kiruna-render reaches it over plain http by a host name
   ready: { http: /api/health }
   timeout: 300
 

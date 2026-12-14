@@ -131,11 +131,12 @@ struct QueueNoticeView: View {
                 Cover(url: app.api?.url(n.artwork?.small), radius: 16).frame(width: 32, height: 32).clipShape(Circle())
                 // R59AddedToPlaylist: long playlist names truncate past ~220pt.
                 Text(n.text).font(.subheadline.weight(.semibold)).lineLimit(1).frame(maxWidth: 220, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-                if n.undo != nil || n.undoPlaylist != nil {
+                if n.undo != nil || n.undoPlaylist != nil || n.undoRecommend != nil {
                     (scheme == .light ? Color(UIColor(hex: 0x111821)).opacity(0.2) : Color.white.opacity(0.25)).frame(width: 1, height: 18)
                     Button("Undo") {
                         if let undo = n.undo { player.removeItem(undo) }
                         if let add = n.undoPlaylist { Task { await app.playlists.undoAdd(add) } }
+                        if let r = n.undoRecommend { app.recommendations.undo(r, player: player) }
                         withAnimation(Theme.ease) { app.queueNotice = nil }
                     }
                     .font(.subheadline).foregroundStyle(accent.litText)

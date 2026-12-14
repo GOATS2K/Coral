@@ -551,6 +551,35 @@ extension Components {
                 case isCurrent
             }
         }
+        /// - Remark: Generated from `#/components/schemas/ExcludedTrackDto`.
+        internal struct ExcludedTrackDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ExcludedTrackDto/track`.
+            internal var track: Components.Schemas.SimpleTrackDto
+            /// - Remark: Generated from `#/components/schemas/ExcludedTrackDto/artworks`.
+            internal var artworks: Components.Schemas.ArtworkDto?
+            /// - Remark: Generated from `#/components/schemas/ExcludedTrackDto/excludedAt`.
+            internal var excludedAt: Foundation.Date
+            /// Creates a new `ExcludedTrackDto`.
+            ///
+            /// - Parameters:
+            ///   - track:
+            ///   - artworks:
+            ///   - excludedAt:
+            internal init(
+                track: Components.Schemas.SimpleTrackDto,
+                artworks: Components.Schemas.ArtworkDto? = nil,
+                excludedAt: Foundation.Date
+            ) {
+                self.track = track
+                self.artworks = artworks
+                self.excludedAt = excludedAt
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case track
+                case artworks
+                case excludedAt
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/DeviceInfo`.
         internal struct DeviceInfo: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/DeviceInfo/name`.

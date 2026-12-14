@@ -102,3 +102,20 @@ What the code says about it:
   warm-up requests.
 - Should a later PR also print the failing test's tree into the annotations, so the next flake can be read
   without a login? Not in this task unless you want it.
+
+## Results (implementation)
+
+- **The server isn't the slow part.** A local `ci-server.sh` run took 5 s, including the new warm-up. Once warm,
+  sign-in, the album list, artists, search and scan status each answer in under 10 ms. Inference skips the
+  20 s tones ("track too short"), so the server does no background work while the tests run. Downloading the
+  album at original quality takes 0.02 s per track. So the CI flakes come from the test side: a freshly booted
+  simulator and the first app launch, dropped keys, taps that land during transitions, and the Save Password
+  prompt. The tests now wait for all of those.
+- **No app bug found.** Home already shows the error and Try again when the first library load fails
+  (R16HomeLoadError). The search view showing the error until the query changes is how it's designed. The tests
+  now handle both.
+- **Not run on the simulator.** In this session `kiruna-xcodebuild` and `kiruna-simctl` ran inside the Claude
+  Code sandbox: CoreSimulatorService refused the connection, and SwiftPM couldn't write its manifest cache in
+  ~/Library/Caches. The UI test file was type-checked with `swiftc -typecheck` against the iOS 27.2 simulator
+  SDK instead. The repeated smoke runs still have to happen on a machine where the simulator is reachable, or
+  in CI.

@@ -594,7 +594,7 @@ The user, on the backend's automatic merge of spelling variants: "3. No, tell th
 - **Merges are per server**, so every client shows the result after a refresh. The merged-away spellings stay searchable: "Dj Marky" finds DJ Marky.
 - Desktop: the same screens in its Settings and menus. iOS: no merge controls; merged artists and never-split names show as one artist everywhere, and Undo/Unmerge/Split again happen on web/desktop. The kept artist's `releaseCount` counts the releases of all merged artists together, from the server.
 
-## Round W20: track radio (2026-12-14, web; boards `WebTrackMenuRadio`, `WebPlayingFromRadio`, with Light variants; draft for the user's approval)
+## Round W21: track radio (2026-12-14, web; boards `WebTrackMenuRadio`, `WebPlayingFromRadio`, with Light variants; draft for the user's approval)
 
 The user: "Missing ability to start 'track radio', an ephemeral playlist created from the track recommendations for a single track."
 - **Track menu:** "Start radio" (radio glyph) after Add to queue. It replaces the queue with the track, then up to 50 similar tracks, and plays the track. Nothing is saved.

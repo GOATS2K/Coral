@@ -1,8 +1,37 @@
-# Coral's kiruna box: kiruna's .NET image plus the embedding model, so Coral.Inference.Tests run instead of skipping
-# (they read CORAL_EMBEDDING_MODEL). Built and pushed as ghcr.io/goats2k/coral-agent:latest by
-# .github/workflows/agent-image.yml. URL and SHA-256 match dotnet.yml and InferenceService.cs.
-FROM ghcr.io/goats2k/kiruna-agent:dotnet
+# Coral's kiruna box, built from the public .NET SDK image (kiruna's own images are private). kiruna mounts its
+# runner and claude at /kiruna, appends /kiruna/bin to PATH and runs the box as uid 1000 with HOME=/job/home, so
+# the image needs no user or home of its own: everything here is root-owned and world-readable.
+# Built and pushed as ghcr.io/goats2k/coral-agent:latest (amd64, arm64) by .github/workflows/agent-image.yml.
+FROM mcr.microsoft.com/dotnet/sdk:11.0
 
+# git, ca-certificates: kiruna. curl, unzip: the Bun download below. ffmpeg: AtlCodecTests (ffmpeg and ffprobe).
+# fontconfig, freetype, X11 libs: SkiaSharp and Avalonia for the headless Coral.Desktop.Tests.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      git ca-certificates curl unzip ffmpeg \
+      libfontconfig1 libfreetype6 libx11-6 libice6 libsm6 \
+ && rm -rf /var/lib/apt/lists/*
+
+# Bun in /usr/local/bin, ahead of kiruna's /kiruna/bin on PATH. No ~/.bun, so it works for any user.
+ARG BUN_VERSION=1.4.5
+ARG TARGETARCH
+RUN case "$TARGETARCH" in \
+      amd64) bun_arch=x64 ;; \
+      arm64) bun_arch=aarch64 ;; \
+      *) echo "no Bun build for $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+ && tmp=$(mktemp -d) \
+ && curl -fsSL -o "$tmp/bun.zip" "https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}/bun-linux-${bun_arch}.zip" \
+ && unzip -q "$tmp/bun.zip" -d "$tmp" \
+ && install -m 755 "$tmp/bun-linux-${bun_arch}/bun" /usr/local/bin/bun \
+ && ln -s bun /usr/local/bin/bunx \
+ && rm -rf "$tmp"
+
+ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+    DOTNET_NOLOGO=1
+
+# The embedding model, so Coral.Inference.Tests run instead of skipping (they read CORAL_EMBEDDING_MODEL).
+# URL and SHA-256 match dotnet.yml and InferenceService.cs.
 ARG MODEL=discogs-track-embeddings-effnet-coral-1.onnx
 ARG MODEL_SHA256=87026dec9a824a241b4eb5b7ca24e101b39759cf50aa59b6b8b071446ccfd54d
 

@@ -54,7 +54,7 @@ its runner and claude at `/kiruna`, runs the box as uid 1000 with `HOME=/job/hom
   is the test; it must pass in CI.
 - The workflow also gets a second, amd64-only build loaded into the runner (`load: true`) and a step that
   runs, as `--user 1000:1000 -e HOME=/tmp/home`:
-  `dotnet --version`, `bun --version`, `ffmpeg -version`, `git --version`. That proves uid 1000 can run them
+  `dotnet --version`, `bun --version`, `ffmpeg -version`, `ffprobe -version`, `git --version`, and that `$CORAL_EMBEDDING_MODEL` is readable. That proves uid 1000 can run them
   with no home baked in. It reuses the buildx cache, so it costs little.
 - Review that setup-server.sh, setup-web.sh and setup-desktop.sh only call `dotnet`, `git` and `bun`.
 

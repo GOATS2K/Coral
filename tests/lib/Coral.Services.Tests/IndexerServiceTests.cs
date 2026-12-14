@@ -1490,7 +1490,8 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     {
         // Saturn: "(Raw Q remix).flac" renamed to "(Raw Q Remix).flac" became a second track, the old one kept
         var services = CreateServices();
-        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        // In the temp folder: some mounts (a Mac folder shared into a Linux VM, as in the agent box) refuse case-only renames
+        var testFolder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"coral-case-rename-{Guid.NewGuid():N}")).FullName;
         var folder = Path.Combine(testFolder, "Life in Remixes");
         var before = CopyTestFile(folder, 0, "01 - Glimmer (Raw Q remix).flac");
         await Tag(before, "Life in Remixes", "T", "T", "Glimmer");

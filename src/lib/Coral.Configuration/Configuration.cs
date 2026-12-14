@@ -12,17 +12,40 @@ public static class ApplicationConfiguration
 
     private static bool RunningInDocker => File.Exists("/.dockerenv");
 
+    /// <summary>The config volume of the Docker image (Dockerfile, docker-compose.yml).</summary>
+    private const string DockerConfigDirectory = "/config";
+
+    private static bool DockerConfigDirectoryExists => Directory.Exists(DockerConfigDirectory);
+
     /// <summary>
-    /// The data directory this instance was started with (CORAL_Paths__Data), if any. Not in Docker, where /config is
-    /// the mounted volume for config.json whatever the data directory.
+    /// The data directory this instance was started with (CORAL_Paths__Data), if any. Not in a Docker install with a
+    /// /config volume: config.json (and its JWT secret) stays there whatever the data directory.
     /// </summary>
-    private static string? DataDirectoryOverride =>
-        !RunningInDocker && Environment.GetEnvironmentVariable("CORAL_Paths__Data") is { Length: > 0 } data ? data : null;
+    private static string? DataDirectoryOverride => DataDirectoryOverrideFor(
+        Environment.GetEnvironmentVariable("CORAL_Paths__Data"), RunningInDocker, DockerConfigDirectoryExists);
+
+    /// <summary>
+    /// CORAL_Paths__Data gives an instance its own folder for config.json and data, except in a Docker install that has
+    /// a /config volume, which keeps its config there as before. A container without /config (a dev or agent box built
+    /// from an SDK image) uses the folder it was given, like a machine without Docker.
+    /// </summary>
+    public static string? DataDirectoryOverrideFor(string? dataDirectory, bool runningInDocker, bool dockerConfigDirectoryExists) =>
+        dataDirectory is { Length: > 0 } && !(runningInDocker && dockerConfigDirectoryExists) ? dataDirectory : null;
+
+    /// <summary>
+    /// False only in a container with no /config and no CORAL_Paths__Data: config.json would go to /config, which
+    /// usually can't be created there. Tools that don't need the real configuration (EF design time) skip it then.
+    /// </summary>
+    public static bool HasConfigurationLocation =>
+        HasConfigurationLocationFor(DataDirectoryOverride, RunningInDocker, DockerConfigDirectoryExists);
+
+    public static bool HasConfigurationLocationFor(string? dataDirectoryOverride, bool runningInDocker, bool dockerConfigDirectoryExists) =>
+        dataDirectoryOverride is not null || !runningInDocker || dockerConfigDirectoryExists;
 
     /// <summary>Where the installation's shared config.json lives: /config in Docker, else the user's config folder.</summary>
     private static string SharedConfigurationDirectory =>
         RunningInDocker
-            ? "/config"
+            ? DockerConfigDirectory
             : Path.Combine(GetConfigDirectory(), ApplicationName);
 
     private static string ConfigurationDirectory => ConfigurationDirectoryFor(DataDirectoryOverride, SharedConfigurationDirectory);

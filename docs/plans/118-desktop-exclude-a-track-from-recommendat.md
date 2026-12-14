@@ -38,23 +38,18 @@ have no ··· (rule "Track rows lose the ··· button"); the old `AvaTrackMenu
   It comes before the "Remove from playlist" / "Remove from queue" group. It shows wherever `TrackMenu` is used:
   album, playlist, search, favourites, recently played, Queue, Up next and More like this rows. The player bar ···
   (W12) does not get it, as on the web (`playerMenu` in `src/lib/menus.tsx` has no such item).
-- **One ruling for every player (web, desktop, iOS):** the item is in track menus only, never in the Now playing /
-  player bar menu. The web is the reference and has none, so iOS #119 should drop the Now playing item it plans
-  (its premise that the web's Now playing menu has it is wrong). Offline it is greyed the same way on every client.
 - **Hide:** `PUT`, then add the id to the set, then:
   - `Player.DropRecommendation(trackId)`: removes the track from `Recommendations` (Now playing's More like this),
     removes its autoplay (`Auto`) items after the playing one, and lines up the next autoplay item again. The playing
     track itself keeps playing. The autoplay items go through `Player.Remove(ids)`, so when this computer controls
-    another device it sends the hub `Remove` command for those item ids (as `Remove` already does, and as iOS #119
-    does): the other device doesn't know about the hide, so its queue must be told.
+    another device it sends the hub `Remove` command for those item ids (as `Remove` already does): the other device doesn't know about the hide, so its queue must be told.
   - the playlist page's More like this (W20) drops the row too, if it shows.
   - toast: the track's cover, "Hidden from recommendations", Undo (= recommend again, no second toast).
 - **Recommend again (menu or Settings):** `DELETE`, remove the id from the set, toast "Recommended again" with Undo
   (= hide again). The track is not put back into lists on screen; it comes back with the next refresh or reseed.
-- **Offline (W7):** the item stays in the menu, greyed at the one disabled opacity (.4), like Download. A click
-  shows the W7 offline toast "You’re offline" / "You can change recommendations when you’re back online." (the
-  Download line's pattern) and calls nothing. The Settings row and the page's "Recommend again" pills are greyed
-  and show the same toast. iOS #119 should use the same default and text.
+- **Offline:** no new offline UI (no board draws one, and the web has no offline copy for it). The item stays
+  as drawn; a click goes through `Shell.Guarded` like the other menu actions, which shows the existing W7 offline
+  state. A greyed item with its own toast is an open question; it would need a board first.
 - **Failures:** through `Shell.Guarded`, as the other menu actions: logged, or the W7 offline state when the server
   is unreachable. Nothing changes locally and no toast shows. A 404 on recommend again (already not hidden) just
   removes the id locally.
@@ -75,8 +70,7 @@ have no ··· (rule "Track rows lose the ··· button"); the old `AvaTrackMenu
   `ICoralApi` and `CoralApi`.
 - `src/clients/Coral.Desktop/ViewModels/Recommendations.cs` (new, `partial ShellViewModel`): the hidden set,
   `LoadExcludedTracks`, `IsExcluded`, `HideFromRecommendations`, `RecommendAgain`, the toasts.
-- `src/clients/Coral.Desktop/ViewModels/Menus.cs`: the last group in `TrackMenu`. `MenuEntry` gets a `Greyed` flag (.4 opacity in
-  `Views/MenuHost.cs`) for the offline item.
+- `src/clients/Coral.Desktop/ViewModels/Menus.cs`: the last group in `TrackMenu`.
 - `src/clients/Coral.Desktop/ViewModels/ShellViewModel.cs`: load the set after sign-in; clear it on sign-out.
 - `src/clients/Coral.Desktop/Playback/Player.cs`: `DropRecommendation(Guid trackId)`.
 - `src/clients/Coral.Desktop/ViewModels/LibraryPages.cs`: playlist page More like this drops a hidden track.
@@ -97,7 +91,7 @@ have no ··· (rule "Track rows lose the ··· button"); the old `AvaTrackMenu
   track and the user's own queued copies of it stay.
 - With `Player.Remote` set (controlling another device), hide sends one hub `Remove` with the ids of the unplayed
   autoplay items of that track.
-- Offline: the item is greyed, a click shows the offline toast and calls no endpoint.
+- Offline: a click on the item goes through `Guarded` and changes nothing locally.
 - Recommend again calls `IncludeTrack` and shows "Recommended again"; Undo calls `ExcludeTrack`.
 - A failed call (`CoralApiException`) leaves the set, the lists and the queue as they were, and shows no toast.
 - Settings: the count follows the set, empty shows none; the page lists the GET result in order, Recommend again
@@ -110,6 +104,8 @@ have no ··· (rule "Track rows lose the ··· button"); the old `AvaTrackMenu
 
 - **Queue rows:** the desktop uses one track menu for every row, so Queue and Up next rows get the item too (useful
   for an autoplay track you don't want). The web's queue menu doesn't have it. I keep it unless you say otherwise.
-- **Offline toast text:** "You can change recommendations when you’re back online." is new text in the existing
-  W7 toast. #119 should use the same line.
+- **Offline:** should the item, the Settings row and the pills be greyed with an offline toast, like Download? If
+  yes, I draw an offline board (menu plus toast) for W23 first; the text would be new.
+- **iOS (#119):** iOS decides its own Now playing item and offline state in #119. The web, the reference, has no
+  item in its player menu, and desktop follows that. Should iOS match?
 - Approval of the W23 boards.

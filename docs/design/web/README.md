@@ -625,5 +625,4 @@ The desktop counterpart of W22, with the same copy and API. Plan: `docs/plans/11
 - **Track menu:** the W4 right-click menu (272px) with the W22 last group: "Don’t recommend this track" (circle-slash), or "Recommend this track again" (sparkle) on a hidden track. It comes before "Remove from playlist" and "Remove from queue". Rows have no ··· (rule "Track rows lose the ··· button").
 - **Toast:** the W4 toast with the track's cover, as W22: "Hidden from recommendations" or "Recommended again", each with Undo.
 - **Settings:** the W22 row under Sessions, and the W22 page and empty state, unchanged. The account line keeps the desktop's `host · role`.
-- **Not in the player bar ···** (W12), as on the web. This holds for every player, iOS Now playing included.
-- **Offline (W7):** the item, the Settings row and the "Recommend again" pills are greyed (.4), like Download. A click shows the W7 offline toast "You’re offline" / "You can change recommendations when you’re back online."
+- **Not in the player bar ···** (W12), as on the web.

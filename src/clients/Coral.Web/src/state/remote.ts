@@ -1,4 +1,5 @@
 import { atom, getDefaultStore } from 'jotai'
+import type { RemoteClock } from '../player/mediaSessionMapping'
 import type { PlaybackCommand, PlaybackDevice } from '../remote/types'
 
 /** Play on (Round W8): who's playing, from the playback hub. */
@@ -20,6 +21,11 @@ export const wentOfflineAtom = atom<PlaybackDevice | null>(null)
 export const transferringAtom = atom<string | null>(null)
 /** Bumped when a transfer fails: an open Play on menu closes before the banner shows (README acaf816). */
 export const transferFailedAtom = atom(0)
+/**
+ * The remote device's reported position, for the OS media controls, while this tab controls another device (the hub's
+ * active device isn't this browser). Null otherwise, also while mirroring another tab of this browser.
+ */
+export const remoteClockAtom = atom<RemoteClock | null>(null)
 /** The hub has answered (or failed) once since sign-in: until then a missing track may still be on its way. */
 export const playerKnownAtom = atom(false)
 

@@ -1,14 +1,20 @@
 import { getDefaultStore } from 'jotai'
-import type { Artwork, Track } from '../api/client'
+import type { Track } from '../api/client'
 import { trackArtists, trackArtwork } from '../lib/albums'
 import { albumsAtom, currentAtom, durationAtom, pausedAtom } from '../state/atoms'
-import { isRemote, remoteAtom } from '../state/remote'
+import { isRemote, remoteAtom, remoteClockAtom, sendCommand } from '../state/remote'
+import * as keepAlive from './keepAlive'
+import { metadataInit, remoteCommand, remotePosition, remotePositionState, sessionMode } from './mediaSessionMapping'
 
 /**
  * The OS media controls (media keys, Now Playing, the browser's media controls) through navigator.mediaSession.
  *
- * Only the tab that plays audio owns them: the hub writes the same player atoms on a Play on mirror tab (or one that
- * controls another device), so every update checks owns() and clears the controls otherwise.
+ * Two tabs can show them (mode()):
+ * - 'local': the tab that plays audio, from its audio element;
+ * - 'remote': a tab that controls another device with Play on: the hub mirrors that device's state into the same player
+ *   atoms and remoteClockAtom, and the OS buttons send hub commands. Browsers only show a session for a page that plays,
+ *   so an inaudible keep-alive clip plays while the remote does.
+ * Every other tab (nothing playing, or a mirror of another tab of this browser, which shows them itself) clears them.
  */
 
 export interface MediaControls {
@@ -31,26 +37,12 @@ let controls: MediaControls | null = null
 let metadataKey: string | null = null
 let lastPosition: MediaPositionState | null = null
 
-const owns = () => !!controls?.isLocalPlayer() && !isRemote()
-
-/**
- * The sizes /api/artwork/{id} offers: small and medium are square JPEG thumbnails (ArtworkService.Thumbnails); the
- * original is the source file as found, so its size and type aren't known. The endpoint needs no sign-in, so the OS
- * can load the absolute links itself.
- */
-function artworkImages(a: Artwork | undefined): MediaImage[] {
-  if (!a) return []
-  const sizes: { link: string | undefined, sizes?: string, type?: string }[] = [
-    { link: a.small, sizes: '100x100', type: 'image/jpeg' },
-    { link: a.medium, sizes: '300x300', type: 'image/jpeg' },
-    { link: a.original },
-  ]
-  return sizes.filter((s) => s.link).map(({ link, sizes, type }) => ({
-    src: new URL(link!, location.origin).href,
-    ...(sizes ? { sizes } : {}),
-    ...(type ? { type } : {}),
-  }))
-}
+const mode = () => sessionMode({
+  localPlayer: !!controls?.isLocalPlayer(),
+  remote: isRemote(),
+  clock: store.get(remoteClockAtom),
+  hasTrack: !!store.get(currentAtom),
+})
 
 function setMetadata(track: Track | null) {
   if (!track) {
@@ -58,19 +50,15 @@ function setMetadata(track: Track | null) {
     metadataKey = null
     return
   }
-  const artwork = artworkImages(trackArtwork(track, store.get(albumsAtom)))
-  const key = `${track.id}|${artwork.map((i) => i.src).join(',')}`
+  const init = metadataInit(track, trackArtists(track), trackArtwork(track, store.get(albumsAtom)), location.origin)
+  const key = `${track.id}|${init.artwork!.map((i) => i.src).join(',')}`
   if (key === metadataKey) return
   metadataKey = key
-  navigator.mediaSession.metadata = new MediaMetadata({
-    title: track.title,
-    artist: trackArtists(track),
-    album: track.album.name,
-    artwork,
-  })
+  navigator.mediaSession.metadata = new MediaMetadata(init)
 }
 
 function clear() {
+  keepAlive.stop()
   setMetadata(null)
   navigator.mediaSession.playbackState = 'none'
   lastPosition = null
@@ -81,28 +69,23 @@ function clear() {
 
 function updatePlaybackState() {
   if (!supported) return
-  if (!owns() || !store.get(currentAtom)) return clear()
-  navigator.mediaSession.playbackState = store.get(pausedAtom) ? 'paused' : 'playing'
+  const m = mode()
+  if (m === 'none' || !store.get(currentAtom)) return clear()
+  const paused = store.get(pausedAtom)
+  // The keep-alive follows the remote, so the OS shows it playing or paused; never while this tab plays itself.
+  if (m === 'local') keepAlive.stop()
+  else if (paused) keepAlive.pause()
+  else keepAlive.start()
+  navigator.mediaSession.playbackState = paused ? 'paused' : 'playing'
 }
 
 function updateMetadata() {
   if (!supported) return
-  if (!owns()) return clear()
+  if (mode() === 'none') return clear()
   setMetadata(store.get(currentAtom)?.track ?? null)
 }
 
-/** The OS scrubber: the track's length (the growing HLS playlist's isn't it) and where the audio is. */
-export function updatePosition() {
-  if (!supported || !controls) return
-  if (!owns() || !store.get(currentAtom)) return clear()
-  const duration = store.get(durationAtom)
-  if (!(duration > 0)) return
-  const rate = controls.rate()
-  const state: MediaPositionState = {
-    duration,
-    position: Math.max(0, Math.min(controls.position() || 0, duration)),
-    playbackRate: rate > 0 ? rate : 1,
-  }
+function setPosition(state: MediaPositionState) {
   try {
     navigator.mediaSession.setPositionState(state)
     lastPosition = state
@@ -111,16 +94,46 @@ export function updatePosition() {
   }
 }
 
-/** Sets everything from the player atoms when this tab is the player, clears it otherwise. */
+/**
+ * The OS scrubber: the track's length (the growing HLS playlist's isn't it) and where the audio is, or for a remote,
+ * where its last report puts it (the OS extrapolates in between; each hub state corrects it).
+ */
+export function updatePosition() {
+  if (!supported || !controls) return
+  const m = mode()
+  if (m === 'none' || !store.get(currentAtom)) return clear()
+  const duration = store.get(durationAtom)
+  if (m === 'remote') {
+    const clock = store.get(remoteClockAtom)
+    const state = clock && remotePositionState(clock, duration, Date.now())
+    if (state) setPosition(state)
+    return
+  }
+  if (!(duration > 0)) return
+  const rate = controls.rate()
+  setPosition({
+    duration,
+    position: Math.max(0, Math.min(controls.position() || 0, duration)),
+    playbackRate: rate > 0 ? rate : 1,
+  })
+}
+
+/** Sets everything from the player atoms for this tab's mode (local, remote), clears it otherwise. */
 export function sync() {
   updateMetadata()
   updatePlaybackState()
   updatePosition()
 }
 
-function handle(action: MediaSessionAction, handler: MediaSessionActionHandler) {
+function handle(action: MediaSessionAction, local: MediaSessionActionHandler) {
   try {
-    navigator.mediaSession.setActionHandler(action, handler)
+    navigator.mediaSession.setActionHandler(action, (d) => {
+      if (mode() !== 'remote') return local(d)
+      const clock = store.get(remoteClockAtom)
+      const duration = store.get(durationAtom)
+      const c = remoteCommand(action, d, clock ? remotePosition(clock, duration, Date.now()) : 0, duration)
+      if (c) sendCommand(c)
+    })
   } catch {
     console.info('[mediaSession] this browser has no', action, 'action')
   }
@@ -148,6 +161,9 @@ export function setupMediaSession(c: MediaControls) {
   store.sub(albumsAtom, updateMetadata)
   store.sub(pausedAtom, updatePlaybackState)
   store.sub(remoteAtom, sync)
+  // Once per pushed hub state while controlling another device, and when control starts or ends.
+  store.sub(remoteClockAtom, sync)
+  store.sub(durationAtom, () => { if (mode() === 'remote') updatePosition() })
   sync()
 }
 
@@ -156,6 +172,8 @@ export function mediaSessionState() {
   if (!supported) return null
   const m = navigator.mediaSession.metadata
   return {
+    mode: mode(),
+    keepAlive: keepAlive.playing(),
     metadata: m && { title: m.title, artist: m.artist, album: m.album, artwork: m.artwork.map((i) => ({ ...i })) },
     playbackState: navigator.mediaSession.playbackState,
     position: lastPosition,

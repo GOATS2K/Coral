@@ -22,17 +22,23 @@ other More like this list (Now playing panel): 10 rows, then a "Show more" pill.
 
 ## Players stay consistent (the user, 2026-12-14)
 
-"I need the iOS and desktop players to behave consistently." iOS is the reference; Desktop follows it, and iOS
-does not change. I compared `Player.swift` and `Player.cs`:
+"I need the iOS and desktop players to behave consistently." The players do not all match yet. This task covers
+More like this; Up next belongs to task #99.
 - **More like this in the player:** both seed from the last 10 tracks the user queued (any context, playlists
   included), rank shared tracks first, drop queued and played tracks, show 10 then Show more (+10, up to 90), and
   autoplay from it. Already the same; tests pin it for a playlist start.
 - **A tapped More like this row in the player:** both use PlayRecommendation (plays now, never joins Up next).
   Already the same.
+- **Up next while playing from a playlist: different today, owned by #99.** Desktop's Up next
+  (`NowPlayingViewModel`) lists the tracks after the playing one. iOS shows the start of the playlist. Task #99
+  fixes iOS. Desktop already behaves the way #99 will make iOS behave, so this task does not touch Up next.
 - **A row in the playlist page's More like this:** iOS replaces the queue with that one track
-  (`player.play(tracks: [t], from: p.name)`, no playback context, not logged against the playlist). Desktop does
-  the same: `Player.Play([track])` with no context. So starting a track from a playlist's recommendations behaves
-  the same on both, and More like this in the player then reseeds from that track on both.
+  (`player.play(tracks: [t], from: p.name)`). It has no playback context and isn't logged against the playlist.
+  Its hub context is `Other` with the playlist name (`RemoteControl.hubContext`). Desktop does the same:
+  `Player.Play([track])` with a new `PlaybackContextKind.Other` that carries only the playlist name. `Player.Hub`
+  maps it to `HubContextKind.Other` with that name, and `FromHub` maps it back, so other devices see the same
+  context from both apps. Like iOS, the playlist page's Play does not turn into Pause for it. More like this in
+  the player then reseeds from that track on both.
 
 ## Board (approved)
 
@@ -49,8 +55,8 @@ does not change. I compared `Player.swift` and `Player.cs`:
 
 - Loads after the playlist itself (like the album page's similar albums), so the tracks show first.
 - Shows 10 rows, then the "Show more" pill: +10 each time, up to the server's 50. Refresh resets it to 10.
-- Click (or Enter) on a row: plays that one track as a new queue, with no playback context, as iOS does
-  (see "Players stay consistent"). The player's More like this then reseeds from it.
+- Click (or Enter) on a row: plays that one track as a new queue, with the `Other` context named after the
+  playlist, as iOS does (see "Players stay consistent"). The player's More like this then reseeds from it.
 - +: `AddToPlaylist(playlistId, [track])`. The row turns ✓ and the playlist's track list and details line update
   from the returned playlist. The ✓ rows stay until refresh. A failed add shows the error toast the menus use and
   keeps the +.
@@ -66,6 +72,8 @@ does not change. I compared `Player.swift` and `Player.cs`:
   `HasMoreLikeThis`, `NoMoreLikeThis`, `CanShowMore`, `ShowMoreCommand`, `RefreshRecommendationsCommand` and
   `Extras` (the album page's pattern). Add a small `PlaylistRecommendationViewModel` (the `TrackRowViewModel`,
   `Added`, `AddCommand`). The track-row building moves into one method, so Load and Add share it.
+- `src/clients/Coral.Desktop/Playback/Player.cs`: `PlaybackContextKind.Other` (name only), mapped to and from
+  `HubContextKind.Other` in `Hub` and `FromHub`.
 - `src/clients/Coral.Desktop/Views/PlaylistView.axaml`: the section under the track list (header, rows using
   `TrackCoverRow` plus the + circle, the empty line, Show more).
 - Possibly `Theme/Icons.cs`: a refresh glyph and a plus glyph, if they are missing.
@@ -79,7 +87,8 @@ does not change. I compared `Player.swift` and `Player.cs`:
 - + calls `AddToPlaylist` with that track, sets `Added`, and the page's `Tracks` and `Details` update.
   A failed add leaves `Added` false.
 - Refresh calls the endpoint again, clears ✓ and resets to 10.
-- Clicking a row makes a one-track queue with that track, and `Player.Context` is null (as iOS).
+- Clicking a row makes a one-track queue with that track. Its context is `Other` with the playlist name, and the
+  hub command carries `HubContextKind.Other` with that name (as iOS). `FromHub` turns it back into the same context.
 - Player parity with iOS, on the desktop `Player` with a fake API:
   - playing a playlist (context Playlist) seeds More like this from its last 10 tracks, and `Recommendations`
     is filled, without queued or played tracks;

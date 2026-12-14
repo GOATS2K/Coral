@@ -489,3 +489,16 @@ R90TracksLoadFailed
 R90TracksLoadFailedLight
 R90PlaylistOffline
 R90PlaylistOfflineLight
+# Round 92, track radio (task 121, from Coral.Web Round W21), approved by the user 2026-12-14 (plan docs/plans/121-ios-track-radio.md). Boards in docs/design/ios/boards; their glyphs are stand-ins for the real SF Symbols (icloud.slash, dot.radiowaves.left.and.right, rule final40). Offline item look follows #119.
+R92TrackMenuRadio.dc.html  2026-12-14  approved
+R92TrackMenuRadioLight.dc.html  2026-12-14  approved
+R92TrackMenuRadioOffline.dc.html  2026-12-14  approved
+R92TrackMenuRadioOfflineLight.dc.html  2026-12-14  approved
+R92NowPlayingRadio.dc.html  2026-12-14  approved
+R92NowPlayingRadioLight.dc.html  2026-12-14  approved
+R92RadioOffline.dc.html  2026-12-14  approved
+R92RadioOfflineLight.dc.html  2026-12-14  approved
+R92RadioNoSimilar.dc.html  2026-12-14  approved
+R92RadioNoSimilarLight.dc.html  2026-12-14  approved
+R92RadioUnavailable.dc.html  2026-12-14  approved
+R92RadioUnavailableLight.dc.html  2026-12-14  approved

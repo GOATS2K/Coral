@@ -80,6 +80,11 @@ Files (expected): `docs/design/approved-boards.txt` (conflict), possibly small f
   "You’re offline" / "You can start a radio when you’re back online." and the queue stays empty.
 - The CI fixture's tones are 20 s, too short for embeddings (60 s minimum), so every radio there is a 404.
   For the full radio the scratch server also got three albums of 70 s tones (made locally, not committed).
+- Second merge of main (#119, R91 hide a track from recommendations): the generated client keeps both
+  `RadioForTrack` and #119's `ExcludedTracks` / `ExcludeTrack` / `IncludeTrack` (main's files plus 121's radio
+  additions). `TrackMenuItems` has Start radio after Add to queue and #119's Don't recommend group last. #119's
+  Recommend again treats a 404 as "not hidden on the server"; with this branch's middleware a 404 arrives as
+  `APIError.notFound`, so it catches that too (on main the 404 arrived as `.server` and the branch was never hit).
 
 ## Delivery
 

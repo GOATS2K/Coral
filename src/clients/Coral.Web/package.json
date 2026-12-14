@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
+    "test": "bun test ../../../tests/clients/Coral.Web.Tests",
     "preview": "vite preview",
     "generate-client": "openapi-typescript ../../server/Coral.Api/openapi.json -o src/api/schema.d.ts"
   },

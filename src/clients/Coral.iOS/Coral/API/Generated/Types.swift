@@ -232,6 +232,21 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/tracks/{trackId}/radio`.
     /// - Remark: Generated from `#/paths//api/tracks/{trackId}/radio/get(RadioForTrack)`.
     func radioForTrack(_ input: Operations.RadioForTrack.Input) async throws -> Operations.RadioForTrack.Output
+    /// Tracks the user hid from recommendations, newest first.
+    ///
+    /// - Remark: HTTP `GET /api/recommendations/excluded-tracks`.
+    /// - Remark: Generated from `#/paths//api/recommendations/excluded-tracks/get(ExcludedTracks)`.
+    func excludedTracks(_ input: Operations.ExcludedTracks.Input) async throws -> Operations.ExcludedTracks.Output
+    /// Hides a track from the user's recommendations. Hiding it twice is fine.
+    ///
+    /// - Remark: HTTP `PUT /api/recommendations/excluded-tracks/{trackId}`.
+    /// - Remark: Generated from `#/paths//api/recommendations/excluded-tracks/{trackId}/put(ExcludeTrack)`.
+    func excludeTrack(_ input: Operations.ExcludeTrack.Input) async throws -> Operations.ExcludeTrack.Output
+    /// Lets a hidden track be recommended again.
+    ///
+    /// - Remark: HTTP `DELETE /api/recommendations/excluded-tracks/{trackId}`.
+    /// - Remark: Generated from `#/paths//api/recommendations/excluded-tracks/{trackId}/delete(IncludeTrack)`.
+    func includeTrack(_ input: Operations.IncludeTrack.Input) async throws -> Operations.IncludeTrack.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -766,6 +781,39 @@ extension APIProtocol {
         headers: Operations.RecommendationsForTrack.Input.Headers = .init()
     ) async throws -> Operations.RecommendationsForTrack.Output {
         try await recommendationsForTrack(Operations.RecommendationsForTrack.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Tracks the user hid from recommendations, newest first.
+    ///
+    /// - Remark: HTTP `GET /api/recommendations/excluded-tracks`.
+    /// - Remark: Generated from `#/paths//api/recommendations/excluded-tracks/get(ExcludedTracks)`.
+    internal func excludedTracks(headers: Operations.ExcludedTracks.Input.Headers = .init()) async throws -> Operations.ExcludedTracks.Output {
+        try await excludedTracks(Operations.ExcludedTracks.Input(headers: headers))
+    }
+    /// Hides a track from the user's recommendations. Hiding it twice is fine.
+    ///
+    /// - Remark: HTTP `PUT /api/recommendations/excluded-tracks/{trackId}`.
+    /// - Remark: Generated from `#/paths//api/recommendations/excluded-tracks/{trackId}/put(ExcludeTrack)`.
+    internal func excludeTrack(
+        path: Operations.ExcludeTrack.Input.Path,
+        headers: Operations.ExcludeTrack.Input.Headers = .init()
+    ) async throws -> Operations.ExcludeTrack.Output {
+        try await excludeTrack(Operations.ExcludeTrack.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Lets a hidden track be recommended again.
+    ///
+    /// - Remark: HTTP `DELETE /api/recommendations/excluded-tracks/{trackId}`.
+    /// - Remark: Generated from `#/paths//api/recommendations/excluded-tracks/{trackId}/delete(IncludeTrack)`.
+    internal func includeTrack(
+        path: Operations.IncludeTrack.Input.Path,
+        headers: Operations.IncludeTrack.Input.Headers = .init()
+    ) async throws -> Operations.IncludeTrack.Output {
+        try await includeTrack(Operations.IncludeTrack.Input(
             path: path,
             headers: headers
         ))

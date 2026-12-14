@@ -186,8 +186,6 @@ public class HiddenTracksTests
     [Fact]
     public async Task OfflineTheSettingsRowExplainsInsteadOfOpening()
     {
-        _api.Me(Arg.Any<CancellationToken>()).Returns(new UserDto { Id = Guid.NewGuid(), Username = "tester", Role = UserRole.User });
-        _api.Devices(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<DeviceDto>>([]));
         var settings = new SettingsPageViewModel(_shell);
         _shell.Navigate(settings);
         _shell.Offline = true;

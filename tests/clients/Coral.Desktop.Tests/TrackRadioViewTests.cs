@@ -8,7 +8,6 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
-using Coral.Desktop.Services;
 using Coral.Desktop.ViewModels;
 using Coral.Desktop.Views;
 using NSubstitute;
@@ -62,13 +61,10 @@ public class TrackRadioViewTests
             Tracks = tracks.Select((t, i) => new PlaylistTrackDto { Id = Guid.NewGuid(), Position = i, AddedAt = DateTimeOffset.UnixEpoch, Track = t }).ToList(),
         });
         api.RecommendationsForPlaylist(id, Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<SimpleTrackDto>>([]));
-        api.Playlists(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<PlaylistSummaryDto>>([]));
-        api.Me(Arg.Any<CancellationToken>()).Returns<Task<UserDto>>(_ => throw new CoralApiException(new ApiError { Error = "none" }, System.Net.HttpStatusCode.NotFound));
 
-        var player = new Player(new FakeEngine(), () => api) { Autoplay = false };
-        var shell = new ShellViewModel(player, new SessionStore(Path.Combine(TestTemp.Root, "coral-radio-view", Guid.NewGuid().ToString("N"))), new Coral.Desktop.Theme.Lighting(Application.Current!)) { Api = api };
-        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
-        window.Show();
+        var view = await ViewShell.Create(api, name: "radio-view");
+        var shell = view.Shell;
+        var window = view.Window();
         try
         {
             shell.OpenPlaylist(id, "Late night rollers");

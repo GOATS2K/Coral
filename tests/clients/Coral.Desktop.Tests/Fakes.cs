@@ -90,6 +90,8 @@ internal static class Make
             }));
         api.RecommendationsForTrack(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<SimpleTrackDto>>([]));
+        api.RadioForTrack(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<SimpleTrackDto>>([]));
         return api;
     }
 }

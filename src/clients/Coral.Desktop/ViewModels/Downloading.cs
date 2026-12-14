@@ -208,6 +208,9 @@ public sealed partial class ShellViewModel
     /// <summary>New playlist while offline.</summary>
     public void ShowOfflineNewPlaylist() => OfflineToast("You’re offline", "You can make playlists when you’re back online.");
 
+    /// <summary>Start radio while offline (#120).</summary>
+    public void ShowOfflineRadio() => OfflineToast("You’re offline", "You can start a radio when you’re back online.");
+
     /// <summary>The download circle (or a menu's Download) while offline.</summary>
     public void ShowOfflineDownload() => OfflineToast("You’re offline", "You can download music when you’re back online.");
 

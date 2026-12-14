@@ -88,6 +88,8 @@ public static class MenuHost
         };
         if (e.Mosaic is not null) item.Classes.Add("mosaic");
         if (e.Destructive) item.Classes.Add("destructive");
+        // W7: one disabled opacity (.4); the item stays enabled so its click can show the offline toast.
+        if (e.Greyed) item.Opacity = 0.4;
         if (e.Children is { } children) item.ItemsSource = children.Select(Item).ToList();
         else if (e.Pick is { } pick) item.Click += (_, _) => pick();
         return item;

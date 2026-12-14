@@ -593,3 +593,12 @@ The user, on the backend's automatic merge of spelling variants: "3. No, tell th
 - **After merging:** a toast "Merged into L-Side" with Undo (same as Unmerge). Links to a merged-away artist open the kept one.
 - **Merges are per server**, so every client shows the result after a refresh. The merged-away spellings stay searchable: "Dj Marky" finds DJ Marky.
 - Desktop: the same screens in its Settings and menus. iOS: no merge controls; merged artists and never-split names show as one artist everywhere, and Undo/Unmerge/Split again happen on web/desktop. The kept artist's `releaseCount` counts the releases of all merged artists together, from the server.
+
+## Round W22: hide a track from recommendations (2026-12-14, web; boards `WebTrackMenuDontRecommend`, `WebTrackMenuRecommendAgain`, `WebDontRecommendToast`, `WebSettingsHiddenRow`, `WebHiddenTracks`, `WebHiddenTracksEmpty`, with Light variants; draft for the user's approval)
+
+The user (QA): users want to exclude a track from recommendations, and manage the excluded tracks in Settings. Plan: `docs/plans/107-exclude-a-track-from-recommendations-ser.md`. Track radio (#97) is Round W21.
+- **Track menu:** a last group with "Don’t recommend this track" (circle-slash glyph). On a hidden track it reads "Recommend this track again" (sparkle glyph). In a playlist it comes before the "Remove from playlist" group. The track menu is 272px wide (was 248) so the label fits; its right edge stays on the button's.
+- **Toast:** the W4 toast with the track's cover. Hiding: "Hidden from recommendations" with Undo. Recommending again (menu or Settings): "Recommended again" with Undo. The track leaves More like this at once, and autoplay items of it that haven't played yet leave the queue.
+- **Settings:** a row "Hidden from recommendations" (circle-slash glyph, count, chevron) under Sessions in the account card. It opens a W5 Settings page with the h1, then 15/22 secondary "Coral leaves these tracks out of More like this, radio and playlist suggestions.", then a card of 64px rows, newest first: 40px cover (r4), title 15px, "Artist · Album" 13px secondary, and a glass 32px "Recommend again" pill. The row leaves the list at once and the toast shows.
+- **Empty:** the h1, then "To hide a track, open its menu and choose “Don’t recommend this track”." 15/22 secondary. The Settings row shows no count.
+- **Narrow:** the menu item is in the iOS bottom sheet at the same place; the Settings page follows the same column.

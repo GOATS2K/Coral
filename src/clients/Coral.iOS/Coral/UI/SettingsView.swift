@@ -570,7 +570,9 @@ private struct HiddenTracksPage: View {
     private func load() async {
         guard let api = app.api else { return }
         do {
-            items = try await api.run { try await $0.excludedTracks().ok.body.json }
+            let list = try await api.run { try await $0.excludedTracks().ok.body.json }
+            items = list
+            app.recommendations.sync(Set(list.map(\.track.id)))
             failed = false
         } catch {
             console("hidden tracks: \(error)")

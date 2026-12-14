@@ -411,6 +411,10 @@
   <Style Selector="ContextMenu.coral MenuItem:disabled">
     <Setter Property="Opacity" Value="0.4" />
   </Style>
+  <!-- Shared offline rulings: greyed but clickable, so the click shows the offline toast. -->
+  <Style Selector="ContextMenu.coral MenuItem.greyed">
+    <Setter Property="Opacity" Value="0.4" />
+  </Style>
   <Style Selector="ContextMenu.coral TextBlock.menuDetail">
     <Setter Property="FontSize" Value="13" />
     <Setter Property="Foreground" Value="{DynamicResource Secondary}" />

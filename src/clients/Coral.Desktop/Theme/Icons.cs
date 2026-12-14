@@ -127,6 +127,8 @@ public static class Icons
     /// <summary>W7 Download: ↓ onto a line.</summary>
     public const string Download = "M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14";
     /// <summary>W12 Find similar tracks: a four-point sparkle and a small one.</summary>
+    /// <summary>W22 Don’t recommend this track: a circle with a slash.</summary>
+    public const string NoRecommend = "M4,12 a8,8 0 1 0 16,0 a8,8 0 1 0 -16,0 z M6.4 6.4l11.2 11.2";
     public const string Sparkle = "M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z";
     /// <summary>W7 Offline pill: a cloud with a slash.</summary>
     public const string CloudOff = "M4 4l16 16M8.2 8.3A4.6 4.6 0 0 0 7 17.5h9.5M19.3 16.1A3.3 3.3 0 0 0 17 10.6h-.4A5 5 0 0 0 10.6 6.6";

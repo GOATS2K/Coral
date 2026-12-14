@@ -300,6 +300,19 @@ public sealed partial class Player : ObservableObject
         Load(i + 1);
     }
 
+    /// <summary>
+    /// W22: a track hidden from recommendations leaves More like this, and its autoplay items that haven't played yet leave
+    /// the queue (through <see cref="Remove(IReadOnlyCollection{Guid})"/>, so a device this computer controls is told too).
+    /// The playing track keeps playing.
+    /// </summary>
+    public void DropRecommendation(Guid trackId)
+    {
+        if (Recommendations.Any(r => r.Id == trackId)) Recommendations = Recommendations.Where(r => r.Id != trackId).ToList();
+        if (Index is not { } i) return;
+        var ids = _queue.Skip(i + 1).Where(q => q.Auto && q.Track.Id == trackId).Select(q => q.Id).ToList();
+        if (ids.Count > 0) Remove(ids);
+    }
+
     public void Jump(int queueIndex)
     {
         if (queueIndex < 0 || queueIndex >= _queue.Count) return;

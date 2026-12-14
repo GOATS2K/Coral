@@ -33,6 +33,17 @@
             <TextBlock Text="Sessions" VerticalAlignment="Center" />
           </DockPanel>
         </Button>
+        <Border Classes="setRule" />
+        <!-- W22: hidden tracks, with their count; greyed offline (W23), and the click says why. -->
+        <Button Classes="plain setRow" Command="{Binding OpenHiddenTracksCommand}"
+                Opacity="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Offline, Converter={x:Static c:Converters.DimWhen}, FallbackValue=1}">
+          <DockPanel>
+            <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.NoRecommend}" />
+            <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="18" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
+            <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding $parent[Window].((vm:ShellViewModel)DataContext).ExcludedCount, FallbackValue=''}" />
+            <TextBlock Text="Hidden from recommendations" VerticalAlignment="Center" />
+          </DockPanel>
+        </Button>
       </StackPanel>
     </Border>
 

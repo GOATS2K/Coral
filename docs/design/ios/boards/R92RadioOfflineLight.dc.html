@@ -1,7 +1,7 @@
-<!doctype html><html><head><meta charset="utf-8"><title>R91 Radio no similar light</title>
-<!-- R91: track radio (task 121), from Coral.Web Round W21. Start radio on Dragonforce, and the server answers 404 (nothing similar yet, for example before sound analysis has reached it):
-R23PlayingNextAdded's notice as is: 44pt glass pill centred above the mini player, the track's round 32pt cover, the line, no hairline and no Undo
-(there is nothing to undo). Gone after 4 seconds; VoiceOver announces the line. The queue and what plays stay as they were. -->
+<!doctype html><html><head><meta charset="utf-8"><title>R92 Radio offline light</title>
+<!-- R92: track radio (task 121), from Coral.Web Round W21. Offline (#120's rule and copy, shared with desktop): a tap on the greyed Start radio shows
+R24AlbumOfflineTap's banner as is (ToastView): icloud.slash, "You’re offline", "You can start a radio when you’re back online."
+16pt from the sides, radius 20 glass, above the mini player. Gone after 3 seconds or on a tap; VoiceOver reads both lines. No request is made. -->
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{width:402px;height:874px;overflow:hidden;background:#EEF1F4;font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;color:#111821;position:relative}
@@ -46,5 +46,5 @@ h1{font-size:28px;font-weight:700;letter-spacing:-.52px;line-height:34px}
 <div class="mini"><div class="c"></div><div class="x">Starlight<div>Lenzman</div></div><span>❚❚</span><span>▶▶</span></div>
 <div class="tabs"><span>Home</span><span>Artists</span><span>Albums</span><span>Playlists</span></div>
 <div class="srch">⌕</div><div class="home"></div>
-<div class="notice"><span class="c"></span>No similar tracks yet</div>
+<div style="position:absolute;left:16px;right:16px;bottom:156px;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:20px;background:rgba(250,250,252,.90);backdrop-filter:blur(20px);border:1px solid rgba(17,24,33,.10);box-shadow:0 6px 24px rgba(0,0,0,.25)"><span style="font-size:22px">☁̸</span><div><div style="font-size:15px;font-weight:600">You’re offline</div><div style="font-size:13px;color:rgba(17,24,33,.62)">You can start a radio when you’re back online.</div></div></div>
 </body></html>

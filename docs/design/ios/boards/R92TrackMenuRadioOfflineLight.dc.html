@@ -1,0 +1,59 @@
+<!doctype html><html><head><meta charset="utf-8"><title>R92 Track menu radio offline light</title>
+<!-- R92: track radio (task 121), from Coral.Web Round W21. R79SearchTrackMenu (R34TrackMenu) with "Start radio" after Add to queue,
+SF Symbol dot.radiowaves.left.and.right (Apple's radio glyph; rule final40 for the rest). Same system menu everywhere TrackMenuItems is used:
+search, album, artist, playlist, Tracks, Favourites and More like this rows; not on Queue and Up next rows (as web and desktop).
+It replaces the queue with GET /api/tracks/{id}/radio (the track, then up to 50 similar tracks), plays the track first and turns shuffle off.
+Nothing is saved. Offline (#120's rule for both players): Start radio is greyed (.4) and a tap shows R92RadioOffline; no request is made. -->
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:402px;height:874px;overflow:hidden;background:#EEF1F4;font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;color:#111821;position:relative}
+.wash{position:absolute;inset:0;background:radial-gradient(120% 60% at 30% 10%, rgba(236,150,140,.55), rgba(238,241,244,0) 70%)}
+.status{position:absolute;top:0;left:0;right:0;height:54px;display:flex;justify-content:space-between;align-items:center;padding:6px 32px 0 44px;font-weight:600;font-size:17px;color:#111821}
+.mini{position:absolute;left:16px;right:16px;bottom:96px;height:48px;border-radius:24px;background:rgba(255,255,255,.80);backdrop-filter:blur(20px);display:flex;align-items:center;padding:0 16px 0 8px;gap:10px}
+.mini .c{width:32px;height:32px;border-radius:6px;background:linear-gradient(135deg,#3A6EA5,#1b1b2a)}
+.mini .x{flex:1;font-size:14px;font-weight:600} .mini .x div{font-size:12px;font-weight:400;color:rgba(17,24,33,.62)}
+.tabs{position:absolute;left:16px;right:80px;bottom:28px;height:62px;border-radius:31px;background:rgba(255,255,255,.62);backdrop-filter:blur(20px);display:flex;justify-content:space-around;align-items:center;font-size:10px;font-weight:500}
+.tabs span.on{color:#D9615A}
+.srch{position:absolute;right:16px;bottom:28px;width:62px;height:62px;border-radius:31px;background:rgba(255,255,255,.62);display:flex;align-items:center;justify-content:center;font-size:20px}
+.home{position:absolute;bottom:8px;left:134px;width:134px;height:5px;border-radius:3px;background:#111821}
+
+.search{position:absolute;top:52px;left:16px;right:16px;display:flex;align-items:center;gap:12px}
+.field{flex:1;height:40px;border-radius:20px;background:rgba(255,255,255,.55);border:1px solid rgba(17,24,33,.10);display:flex;align-items:center;padding:0 14px;gap:8px;font-size:17px}
+.field .x{margin-left:auto;opacity:.7}
+.cancel{color:#B84A44;font-size:17px}
+.chips{position:absolute;top:108px;left:16px;display:flex;gap:8px}
+.chip{height:32px;padding:0 14px;border-radius:16px;background:rgba(17,24,33,.084);font-size:15px;display:flex;align-items:center}
+.chip.on{background:#D9615A;color:#fff;font-weight:600}
+h2{position:absolute;left:16px;font-size:22px;font-weight:700;letter-spacing:-.26px}
+.top{position:absolute;top:190px;left:16px;right:16px;height:96px;border-radius:16px;background:rgba(17,24,33,.084);display:flex;align-items:center;gap:14px;padding:0 12px}
+.top .a{width:72px;height:72px;border-radius:36px;background:linear-gradient(135deg,#E07A5F,#3a1520)}
+.top b{font-size:20px;color:#B84A44} .top div div{font-size:15px;color:#7A3F3A}
+.rows{position:absolute;top:340px;left:16px;right:16px}
+.row{display:flex;align-items:center;height:64px;gap:12px;border-bottom:.5px solid rgba(17,24,33,.10)}
+.row.sel{margin:0 -8px;padding:0 8px;border-radius:12px;background:#FFFFFF;border:0;position:relative;z-index:3}
+.cov{width:44px;height:44px;border-radius:6px}
+.tt{flex:1;min-width:0} .t1{font-size:17px} .t2{font-size:13px;color:#7A3F3A}
+.more{color:#7A3F3A;width:24px;text-align:center}
+.dim{position:absolute;inset:0;background:rgba(238,241,244,.35);z-index:2}
+.menu{position:absolute;top:470px;left:104px;width:270px;border-radius:14px;background:rgba(246,248,250,.94);backdrop-filter:blur(30px);box-shadow:0 12px 40px rgba(0,0,0,.28);z-index:4;overflow:hidden}
+.mi{height:46px;display:flex;align-items:center;gap:12px;padding:0 16px;font-size:17px;border-bottom:.5px solid rgba(17,24,33,.10)}
+.mi:last-child{border-bottom:0}
+.mi .g{width:22px;display:flex;justify-content:center;font-size:15px}
+.mi .chev{margin-left:auto;opacity:.5}
+.mi.on{background:rgba(17,24,33,.084)}
+.mi.off .g,.mi.off .l{opacity:.4}
+</style></head><body>
+<div class="wash"></div>
+<div class="status"><span>9:41</span><span>▂▄▆ ◔ ▭</span></div>
+<div class="search"><div class="field">⌕ halo<span class="x">✕</span></div><span class="cancel">Cancel</span></div>
+<div class="chips"><span class="chip on">All</span><span class="chip">Tracks</span><span class="chip">Albums</span><span class="chip">Artists</span></div>
+<h2 style="top:152px">Top result</h2>
+<div class="top"><div class="a"></div><div><b>Halogenix</b><div>Artist</div></div></div>
+<h2 style="top:302px">Tracks</h2>
+<div class="rows"><div class="row"><span class="cov" style="background:linear-gradient(135deg,#E07A5F,#3a1520)"></span><div class="tt"><div class="t1">Dragonforce</div><div class="t2">Halogenix</div></div><span class="more">···</span></div><div class="row sel"><span class="cov" style="background:linear-gradient(135deg,#3A6EA5,#1b1b2a)"></span><div class="tt"><div class="t1">All Blue</div><div class="t2">Halogenix, Cleveland Watkiss</div></div><span class="more">···</span></div><div class="row"><span class="cov" style="background:linear-gradient(135deg,#E07A5F,#3a1520)"></span><div class="tt"><div class="t1">Independent</div><div class="t2">Halogenix</div></div><span class="more">···</span></div></div>
+<div class="mini"><div class="c"></div><div class="x">Starlight<div>Lenzman</div></div><span>❚❚</span><span>▶▶</span></div>
+<div class="tabs"><span>Home</span><span>Artists</span><span>Albums</span><span>Playlists</span></div>
+<div class="srch">⌕</div><div class="home"></div>
+<div class="dim"></div>
+<div class="menu"><div class="mi"><span class="g">≡▸</span><span class="l">Play next</span></div><div class="mi"><span class="g">≡+</span><span class="l">Add to queue</span></div><div class="mi off"><span class="g"><svg width="22" height="18" viewBox="0 0 22 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="9" r="2" fill="currentColor" stroke="none"/><path d="M7.2 5.2a5.4 5.4 0 0 0 0 7.6M14.8 5.2a5.4 5.4 0 0 1 0 7.6M4.4 2.4a9.4 9.4 0 0 0 0 13.2M17.6 2.4a9.4 9.4 0 0 1 0 13.2"/></svg></span><span class="l">Start radio</span></div><div class="mi"><span class="g">≡+</span><span class="l">Add to playlist</span><span class="chev">›</span></div><div class="mi"><span class="g">↓</span><span class="l">Download</span></div><div class="mi"><span class="g">♡</span><span class="l">Add to favourites</span></div><div class="mi"><span class="g">▣</span><span class="l">Go to Album</span></div><div class="mi"><span class="g">⚇</span><span class="l">Go to Artist</span><span class="chev">›</span></div></div>
+</body></html>

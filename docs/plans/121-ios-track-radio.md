@@ -49,17 +49,13 @@ Nothing is saved. No server change.
    Offline: #120's rule for both players (the user wants iOS and desktop the same, #98): a tap shows R24's banner
    (`app.toast`, `icloud.slash`) "You’re offline" / "You can start a radio when you’re back online.", with no
    request. This waits for the user's approval of that copy on #120; if it changes there, it changes here.
-   One difference from desktop, drawn on `R92TrackMenuRadioOffline`: the item is not greyed. A system `Menu` item
-   (a `UIMenu` action) can only be dimmed by disabling it, and a disabled item takes no tap (HIG: disabled menu
-   items are dimmed and unavailable). So it looks like the other items and its tap shows the banner, as Download
-   in this same menu does offline today. The user approves or changes this with the boards.
-   **Shared rule for offline items in `TrackMenuItems`**: this plan owns it, and #119's offline item in the same
-   menu follows it, so both look and act alike. Whatever the user decides on these boards applies to both.
-   First step of the build, before any other code: check it on the simulator, not from memory. A throwaway
-   `Menu` with an item whose label has `.foregroundStyle(.secondary)` / `.opacity(0.4)`, and one with
-   `.disabled(true)`: does the label dim, and does the tap still run? If an enabled item can be dimmed, the rule
-   becomes "dimmed (.4) and tappable" (as #120 and #119 draw it) and I redraw `R92TrackMenuRadioOffline` to
-   match; if not, it stays undimmed as drawn. The result goes into this plan and to #119 either way.
+   Offline look: #119 owns the iOS offline look of `TrackMenuItems` items (it drew this menu first; #118/#120
+   own the cross-player rule). This plan follows it: Start radio greyed to .4 and still tappable, as drawn on
+   `R92TrackMenuRadioOffline`. If #119's look changes, this item changes with it.
+   Open risk, not decided here: a system `Menu` item may only dim when disabled, and then it takes no tap. Before
+   other code I check it on the simulator (a throwaway `Menu` with a label under `.foregroundStyle(.secondary)` /
+   `.opacity(0.4)`, and one with `.disabled(true)`: does it dim, does the tap still run?) and send the result to
+   #119 and #118. Their answer decides this item too.
    Online it runs `startRadio`. On failure the queue is unchanged and `app.queueNotice` shows
    `QueueNotice(artwork: track's cover, text: …)` with no Undo:
    - 404: "No similar tracks yet"
@@ -79,7 +75,7 @@ Files: `openapi/openapi-generator-config.yaml`, `Coral/API/Generated/*`, `Coral/
 - `R92TrackMenuRadio.dc.html`, `R92TrackMenuRadioLight.dc.html`: R79SearchTrackMenu with "Start radio"
   after Add to queue.
 - `R92TrackMenuRadioOffline.dc.html`, `R92TrackMenuRadioOfflineLight.dc.html`: the same menu offline; Start radio
-  looks like the other items (a system menu item can't be dimmed and still take a tap).
+  greyed (.4) and tappable, as #119 draws its item in this menu.
 - `R92NowPlayingRadio.dc.html`, `R92NowPlayingRadioLight.dc.html`: Now Playing during a radio, with the
   "Playing from Dragonforce radio ›" line under Up next.
 - `R92RadioOffline.dc.html`, `R92RadioOfflineLight.dc.html`: R24's banner "You’re offline" / "You can start a
@@ -99,15 +95,15 @@ Files: `openapi/openapi-generator-config.yaml`, `Coral/API/Generated/*`, `Coral/
 - Build and unit tests with `kiruna-xcodebuild` on this task's simulator (`xcodegen generate` first).
 - Manual: a scratch Coral API on a free port with its own data folder (`CORAL_Paths__Data`), then in the
   simulator: Start radio from a search row and an album row (queue = seed + similar, shuffle off), a track with
-  no embeddings (404 notice), the API without sound analysis (503 notice), offline (banner, no request), the Playing from line and its tap to the album,
+  no embeddings (404 notice), the API without sound analysis (503 notice), offline (greyed, banner, no request), the Playing from line and its tap to the album,
   and no Start radio on Queue and Up next rows. Screenshots for the design check.
 
 ## Open questions (my defaults)
 
 1. Also in Now Playing's More options? Default: no, the track menu only, as on the web (Find similar tracks
    is there already).
-2. Offline: #120's copy ("You’re offline" / "You can start a radio when you’re back online."), with the item not
-   greyed on iOS (see step 5). Default: this. The other choice is a disabled, dimmed item with no tap and no banner.
+2. Offline: #120's copy ("You’re offline" / "You can start a radio when you’re back online.") and #119's look
+   (greyed .4, tappable). Default: follow both; the simulator check goes to #119 and #118.
 3. Glyph: `dot.radiowaves.left.and.right` (Apple's radio symbol). Default: this.
 4. No loading indicator while the radio loads (the web has none); the request is one call.
 5. Playing from: a new line on Now Playing under Up next, only while a radio plays (`R92NowPlayingRadio`).

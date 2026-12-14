@@ -25,13 +25,12 @@ public class BannerMenuTests
     [AvaloniaFact]
     public async Task TheBannerTimesOutAfterItsMenuIsOpenedAndClosedByMouse()
     {
-        var player = new Player(new NoAudioEngine(), Make.Api) { Autoplay = false };
-        var shell = new ShellViewModel(player, new SessionStore(Path.Combine(Path.GetTempPath(), "coral-banner-" + Guid.NewGuid())), null) { Api = Make.Api() };
+        var ui = await ViewShell.Create(engine: new NoAudioEngine(), name: "banner");
+        var (shell, player) = (ui.Shell, ui.Player);
         var hub = new FakeHub { Snapshot = Snapshot([Device(Guid.NewGuid(), "Phone", Coral.Desktop.Api.PlaybackDeviceKind.Phone)], null) };
         var me = Guid.NewGuid();
         await shell.PlayOn.Connect(hub, me);
-        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
-        window.Show();
+        var window = ui.Window();
         window.Activate();
         try
         {
@@ -73,12 +72,11 @@ public class BannerMenuTests
     [AvaloniaFact]
     public async Task EscapeFromTheBannerMenuKeepsTheBannerForTheKeyboard()
     {
-        var player = new Player(new NoAudioEngine(), Make.Api) { Autoplay = false };
-        var shell = new ShellViewModel(player, new SessionStore(Path.Combine(Path.GetTempPath(), "coral-banner-" + Guid.NewGuid())), null) { Api = Make.Api() };
+        var ui = await ViewShell.Create(engine: new NoAudioEngine(), name: "banner");
+        var (shell, player) = (ui.Shell, ui.Player);
         var hub = new FakeHub { Snapshot = Snapshot([Device(Guid.NewGuid(), "Phone", Coral.Desktop.Api.PlaybackDeviceKind.Phone)], null) };
         await shell.PlayOn.Connect(hub, Guid.NewGuid());
-        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
-        window.Show();
+        var window = ui.Window();
         window.Activate();
         try
         {
@@ -118,12 +116,11 @@ public class BannerMenuTests
     [AvaloniaFact]
     public async Task ThePlayOnIconOpensClosesAndOpensItsMenuAgain()
     {
-        var player = new Player(new FakeEngine(), Make.Api) { Autoplay = false };
-        var shell = new ShellViewModel(player, new SessionStore(Path.Combine(Path.GetTempPath(), "coral-icon-" + Guid.NewGuid())), null) { Api = Make.Api() };
+        var ui = await ViewShell.Create(engine: new FakeEngine(), name: "icon");
+        var (shell, player) = (ui.Shell, ui.Player);
         var hub = new FakeHub { Snapshot = Snapshot([Device(Guid.NewGuid(), "Phone", Coral.Desktop.Api.PlaybackDeviceKind.Phone)], null) };
         await shell.PlayOn.Connect(hub, Guid.NewGuid());
-        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
-        window.Show();
+        var window = ui.Window();
         window.Activate();
         try
         {

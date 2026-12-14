@@ -618,3 +618,10 @@ The user (QA): users want to exclude a track from recommendations, and manage th
 - **Settings:** a row "Hidden from recommendations" (circle-slash glyph, count, chevron) under Sessions in the account card. It opens a W5 Settings page with the h1, then 15/22 secondary "Coral leaves these tracks out of More like this, radio and playlist suggestions.", then a card of 64px rows, newest first: 40px cover (r4), title 15px, "Artist · Album" 13px secondary, and a glass 32px "Recommend again" pill. The row leaves the list at once and the toast shows.
 - **Empty:** the h1, then "To hide a track, open its menu and choose “Don’t recommend this track”." 15/22 secondary. The Settings row shows no count.
 - **Narrow:** the menu item is in the iOS bottom sheet at the same place; the Settings page follows the same column.
+
+## Round W23: hide a track from recommendations on desktop (2026-12-14, desktop; boards `AvaTrackMenuDontRecommend`, `AvaTrackMenuRecommendAgain`, `AvaDontRecommendToast`, `AvaSettingsHiddenRow`, `AvaHiddenTracks`, `AvaHiddenTracksEmpty`, with Light variants; draft for the user's approval)
+
+The desktop counterpart of W22, with the same copy and API. Plan: `docs/plans/118-desktop-exclude-a-track-from-recommendat.md`. The boards are the W22 boards in the desktop window frame (macOS for the menu and toast, Windows for Settings).
+- **Track menu:** the W4 right-click menu (272px) with the W22 last group: "Don’t recommend this track" (circle-slash), or "Recommend this track again" (sparkle) on a hidden track. It comes before "Remove from playlist" and "Remove from queue". Rows have no ··· (rule "Track rows lose the ··· button").
+- **Toast:** the W4 toast with the track's cover, as W22: "Hidden from recommendations" or "Recommended again", each with Undo.
+- **Settings:** the W22 row under Sessions, and the W22 page and empty state, unchanged. The account line keeps the desktop's `host · role`.

@@ -76,8 +76,16 @@ internal static class Make
         Format = new AudioFormatDto { SampleRate = 44100, Bitrate = 1000 },
     };
 
-    /// <summary>An API whose stream links are /hls/{trackId}, and whose recommendations are empty.</summary>
-    public static ICoralApi Api()
+    /// <summary>
+    /// An API whose stream links are /hls/{trackId}, and whose recommendations are empty. Every call the shell makes on
+    /// its own (sign-in, sidebar, Settings) has a harmless default here, because an unstubbed NSubstitute Task comes back
+    /// null and throws past the shell's catch: <c>Me()</c> is "tester" (an admin with <paramref name="admin"/>), and
+    /// playlists, hidden tracks and devices are empty. Tests stub over these when they need other data.
+    /// </summary>
+    public static ICoralApi Api() => Api(admin: false);
+
+    /// <inheritdoc cref="Api()"/>
+    public static ICoralApi Api(bool admin)
     {
         var api = Substitute.For<ICoralApi>();
         // A server on another computer (TEST-NET-3), so downloads are offered (W7).
@@ -90,6 +98,11 @@ internal static class Make
             }));
         api.RecommendationsForTrack(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<SimpleTrackDto>>([]));
+        api.Me(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new UserDto { Id = Guid.NewGuid(), Username = "tester", Role = admin ? UserRole.Admin : UserRole.User }));
+        api.Playlists(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<PlaylistSummaryDto>>([]));
+        api.ExcludedTracks(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<ExcludedTrackDto>>([]));
+        api.Devices(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<DeviceDto>>([]));
         return api;
     }
 }

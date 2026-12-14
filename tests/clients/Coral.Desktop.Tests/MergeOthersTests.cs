@@ -26,7 +26,7 @@ public class MergeOthersTests
     [AvaloniaFact]
     public async Task MergeOtherArtistsWorksByMouseAndKeyboard()
     {
-        var api = Make.Api();
+        var api = Make.Api(admin: true);
         Guid kay = Guid.NewGuid(), kayUpper = Guid.NewGuid(), rule = Guid.NewGuid();
         api.ArtistNames(Arg.Any<CancellationToken>()).Returns(new ArtistNames([], [], []));
         api.SearchArtists(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
@@ -40,10 +40,9 @@ public class MergeOthersTests
         ]));
         api.MergeArtists(Arg.Any<Guid>(), Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<CancellationToken>()).Returns(rule);
 
-        var player = new Player(new FakeEngine(), () => api) { Autoplay = false };
-        var shell = new ShellViewModel(player, new SessionStore(Path.Combine(TestTemp.Root, "coral-merge-others", Guid.NewGuid().ToString("N"))), null) { Api = api };
-        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
-        window.Show();
+        var ui = await ViewShell.Create(api, name: "merge-others");
+        var shell = ui.Shell;
+        var window = ui.Window();
         window.Activate();
         try
         {
@@ -102,14 +101,13 @@ public class MergeOthersTests
     [AvaloniaFact]
     public async Task InASmallWindowTheWizardScrollsToNext()
     {
-        var api = Make.Api();
+        var api = Make.Api(admin: true);
         api.ArtistNames(Arg.Any<CancellationToken>()).Returns(new ArtistNames([], [], []));
         api.SearchArtists(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult<IReadOnlyList<ArtistListItemDto>>(
             Enumerable.Range(0, MergeWizardDialog.Limit).Select(i => Dto(Guid.NewGuid(), $"Artist {i}", i)).ToList()));
-        var player = new Player(new FakeEngine(), () => api) { Autoplay = false };
-        var shell = new ShellViewModel(player, new SessionStore(Path.Combine(TestTemp.Root, "coral-merge-others", Guid.NewGuid().ToString("N"))), null) { Api = api };
-        var window = new MainWindow { DataContext = shell, Width = 1024, Height = 640 };
-        window.Show();
+        var ui = await ViewShell.Create(api, name: "merge-others");
+        var shell = ui.Shell;
+        var window = ui.Window(1024, 640);
         window.Activate();
         try
         {
@@ -194,10 +192,9 @@ public class MergeOthersLiveTests
         var api = new CoralApi(uri, new Tokens(login.AccessToken!, login.RefreshToken), _ => { }, () => { });
         var queries = (Environment.GetEnvironmentVariable("CORAL_MERGE_QUERIES") ?? "ne,ma").Split(',');
 
-        var player = new Player(new FakeEngine(), () => api) { Autoplay = false };
-        var shell = new ShellViewModel(player, new SessionStore(Path.Combine(TestTemp.Root, "coral-merge-others-live", Guid.NewGuid().ToString("N"))), null) { Api = api };
-        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
-        window.Show();
+        var ui = await ViewShell.Create(api, name: "merge-others-live");
+        var shell = ui.Shell;
+        var window = ui.Window();
         window.Activate();
         try
         {

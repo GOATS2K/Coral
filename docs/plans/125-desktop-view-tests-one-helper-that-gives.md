@@ -75,7 +75,7 @@ One helper fixes both, and the view tests move onto it. Test-only change; no pro
   - after `ViewShell.Create()`, `Application.Current.Resources` has `Page.AccentFill` and `Now.AccentFill`, both
     equal to `CoverColors.None.AccentFill(light)` for the current theme;
   - `LoadSidebar()` completes without throwing and `IsAdmin` is false (true with `Make.Api(admin: true)`);
-  - in a shown `MainWindow`, the primary (`Button.pill.accent`) button of a `ConfirmDialog` shown as the modal has a non-transparent background
+  - in a shown `MainWindow`, the primary (`Button.dlgButton.primary`, `Now.AccentFill`) Save button of a `RenameDeviceDialog` shown as the modal (a `ConfirmDialog`'s button is destructive, so it can't show the accent) has a non-transparent background
     equal to the accent, the case the notes complained about.
 - `dotnet test tests/clients/Coral.Desktop.Tests` passes, the moved tests included, and is run twice in a row to make
   sure nothing depends on test order.

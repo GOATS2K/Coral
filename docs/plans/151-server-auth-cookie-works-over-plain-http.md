@@ -49,7 +49,7 @@
   retries: on failure it logs a warning with the reason and the next try time, waits
   30 s, 1 min, 2 min … capped at 1 h (`Task.Delay(delay, timeProvider, stoppingToken)`), and tries again. Shutdown
   during the wait returns quietly. Once the model is there the loops start and the queued jobs run.
-- Nothing else changes: tracks without embeddings already answer "not analysed yet". `EmbeddingService.Unavailable`
+- Nothing else changes, including `/api/health`: tracks without embeddings already answer "not analysed yet". `EmbeddingService.Unavailable`
   (storage problems) is not reused, because it makes the prefetcher drop jobs for good.
 
 ## Files
@@ -83,6 +83,7 @@
 ## Open questions
 
 - Name of the switch: `Auth:AllowHttpCookies` assumed. Production behaviour without it is unchanged.
-- Should the health check's `embeddings` entry turn Degraded ("embedding model not downloaded yet: …") while the
-  download fails? Assumed yes if it's a one-liner next to the existing check; it doesn't change any response codes.
+- Health check: no change. The task doesn't ask for one, and `/api/health` is anonymous, so it shows only fixed,
+  friendly lines (CoralServer.cs `MapHealthChecks`), never a path or exception text. The failure reason goes only to
+  the server log. A later task could add a fixed line such as "Embedding model not downloaded yet".
 - Backoff cap of 1 h assumed; a server restart retries at once anyway.

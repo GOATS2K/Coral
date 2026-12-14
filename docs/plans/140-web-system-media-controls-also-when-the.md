@@ -54,20 +54,19 @@ All in Coral.Web; no server, API or page UI change, so no board is needed.
 
 1. **Who owns the OS controls.** `owns()` becomes a `mode()`:
    - `'local'`: this tab is the player (`isLocalPlayer() && !isRemote()`), as today;
-   - `'remote'`: this tab controls another device: `isRemote()`, the hub state's `activeDeviceId` is set and is not
-     `meAtom` (this browser), and there is a current track. This does not use `playingOnAtom`: `updatePlayingOn()`
+   - `'remote'`: this tab controls another player: `isRemote()`, the hub state's `activeDeviceId` is set, and there
+     is a current track. This does not use `playingOnAtom`: `updatePlayingOn()`
      (`hub.ts:296`) leaves that null while the active device isn't in `devicesAtom` (before the list has loaded, or
      right after a new device registers), and those tabs still control the device;
    - `'none'`: anything else. The session is cleared (metadata `null`, `playbackState 'none'`, position cleared) and
      the keep-alive stops.
 
-   A mirror tab whose player is another tab **of this browser** (`activeDeviceId === me`) stays
-   `'none'`: the playing tab already shows the controls, and a second session would list the same playback twice and
-   fight it for the media keys. A tab that mirrors another device always can send commands, so it is `'remote'`.
+   A mirror tab whose player is another tab **of this browser** (`activeDeviceId === me`) is `'remote'` too (the
+   user's decision): it sends its commands through the hub like any controlling tab.
    The hub gives `mediaSession.ts` the active device through `remoteClockAtom` (point 4): `mirror()` sets it only
-   when this tab is remote and `activeDeviceId` is set and not `me`, and `null` otherwise, so the mode is
+   when this tab is remote and `activeDeviceId` is set, and `null` otherwise, so the mode is
    `isRemote() && remoteClockAtom !== null && current track`. `mediaSession.ts` subscribes to it, so the mode is
-   recomputed with every pushed state and when `meAtom` arrives.
+   recomputed with every pushed state.
 2. **Metadata** in remote mode comes from the same atoms (`currentAtom`, `albumsAtom`) the hub mirrors, with the same
    absolute `/api/artwork/{id}` links as #144 (unauthenticated, made absolute on this origin). Interludes come
    through `currentAtom` too.
@@ -118,8 +117,8 @@ All in Coral.Web; no server, API or page UI change, so no board is needed.
   - hub state → position state: paused (no extrapolation), playing (extrapolated from `at`), clamped to the duration,
     no position state when the duration is 0, rate always 1;
   - each action → its command, including seek offsets, the 10 s default and clamping at 0 and the duration;
-  - mode: local; remote (another device), also when that device isn't in the device list yet; none for a mirror of
-    another tab of this browser and when nothing plays.
+  - mode: local; remote (another device), also when that device isn't in the device list yet, and for a mirror of
+    another tab of this browser; none when nothing plays.
 - `bunx eslint .` and `bun run build` in `src/clients/Coral.Web`.
 - **Real browser, two devices**, against the `coral` scratch service from #139 (`$KIRUNA_SERVICE_CORAL_URL`: real
   music, sign-in without a password; `bun dev` uses it). Two browser contexts, so two devices: A plays, B controls it.

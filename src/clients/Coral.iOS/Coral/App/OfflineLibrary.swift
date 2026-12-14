@@ -97,19 +97,19 @@ final class OfflineLibrary {
     // MARK: What's downloaded
 
     /// Every downloaded track, once each.
-    var tracks: [Track] {
-        guard let downloads = app?.downloads else { return [] }
-        var seen = Set<String>()
-        return downloads.items.flatMap(\.entries).map(\.track).filter { seen.insert($0.id).inserted && downloads.local($0.id) != nil }
-    }
+    var tracks: [Track] { app?.downloads.localTracks ?? [] }
 
     var albumIds: Set<String> { Set(tracks.map(\.album.id)) }
 
     /// An album's details offline: as saved, or built from the library's album and its downloaded tracks.
     func detail(_ id: String) -> AlbumDetail? {
-        if let d = details[id] { return d }
-        let local = tracks(album: id)
-        guard !local.isEmpty, let a = app?.albumsById[id] else { return nil }
+        Self.detail(saved: details[id], album: app?.albumsById[id], local: details[id] == nil ? tracks(album: id) : [])
+    }
+
+    /// The saved details, or details built from the library's album and its downloaded tracks; nil with neither.
+    nonisolated static func detail(saved: AlbumDetail?, album a: Album?, local: [Track]) -> AlbumDetail? {
+        if let saved { return saved }
+        guard !local.isEmpty, let a else { return nil }
         return AlbumDetail(id: a.id, name: a.name, artists: a.artists, _type: a._type, releaseYear: a.releaseYear,
                            artworks: a.artworks, createdAt: a.createdAt, favorited: a.favorited, tracks: local, genres: nil)
     }

@@ -209,10 +209,12 @@ struct TrackDownloadMark: View {
     @Environment(Accent.self) private var accent
     let trackId: String
     let item: Downloads.Item?
+    /// R90: a page showing what's on the phone (its load failed) marks every downloaded row, as offline.
+    var always = false
 
     var body: some View {
         // R82AlbumOffline: offline, every downloaded row is marked, however it was downloaded.
-        if item != nil || app.offline {
+        if item != nil || app.offline || always {
             if app.downloads.local(trackId) != nil {
                 Image(systemName: "arrow.down.to.line").font(.system(size: 12, weight: .semibold)).foregroundStyle(accent.secondary)
                     .accessibilityLabel("Downloaded")

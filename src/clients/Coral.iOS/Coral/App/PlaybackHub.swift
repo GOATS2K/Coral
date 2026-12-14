@@ -154,6 +154,8 @@ final class PlaybackHub {
     var fresh: Bool { connected && Date().timeIntervalSince(lastHeard) < 20 }
 
     private static let separator: Character = "\u{1e}"
+    /// Seconds the connection and handshake may take before this attempt gives up (then the usual backoff).
+    static let handshakeTimeout: Double = 10
     static let decoder: JSONDecoder = {
         let d = JSONDecoder()
         d.dateDecodingStrategy = .custom { decoder in
@@ -236,6 +238,15 @@ final class PlaybackHub {
         let socket = URLSession.shared.webSocketTask(with: url)
         self.socket = socket
         socket.resume()
+        // The handshake gets 10 s: on a dead or trickling link send/receive could otherwise wait a long time before
+        // the backoff tries again. Cancelling the socket ends the waiting receive with an error.
+        let handshakeLimit = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.handshakeTimeout))
+            guard !Task.isCancelled, let self, self.socket === socket, !self.connected else { return }
+            console("playback hub: no handshake after \(Int(Self.handshakeTimeout)) s")
+            socket.cancel(with: .goingAway, reason: nil)
+        }
+        defer { handshakeLimit.cancel() }
         do {
             try await socket.send(.string(#"{"protocol":"json","version":1}"# + String(Self.separator)))
             // The handshake answer is "{}", or {"error": ...}; hub messages may follow in the same frame.

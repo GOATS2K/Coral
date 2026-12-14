@@ -52,6 +52,8 @@ struct LibraryTrackRow: View {
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     let track: Track
+    /// R90TracksLoadFailed: the downloaded tracks shown in place of the library carry the ↓ mark.
+    var marked = false
     let action: () -> Void
 
     var body: some View {
@@ -68,6 +70,7 @@ struct LibraryTrackRow: View {
                         Text(track.artistLine).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    if marked { TrackDownloadMark(trackId: track.id, item: nil, always: true) }
                 }
                 .contentShape(Rectangle())
             }
@@ -188,14 +191,25 @@ struct FavouritesView: View {
 
     private func load() async {
         guard let api = app.api else { return }
-        async let t = api.run { try await $0.favoriteTracks().ok.body.json }
-        async let al = api.run { try await $0.favoriteAlbums().ok.body.json }
-        async let ar = api.run { try await $0.favoriteArtists().ok.body.json }
+        // Task 105: the three lists get the first-load limit together (4 s), then R17PageError. One limit for the
+        // page, so one slow moment doesn't count three times toward offline.
         do {
-            tracks = try await t.orderedTracks
-            albums = try await al
-            artists = try await ar.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        } catch { self.error = error.localizedDescription }
+            let all = try await withTimeout(CoralAPI.firstLoadTimeout) {
+                // Not reported one by one: the page counts its failure once, below.
+                async let t = api.run(report: false) { try await $0.favoriteTracks().ok.body.json }
+                async let al = api.run(report: false) { try await $0.favoriteAlbums().ok.body.json }
+                async let ar = api.run(report: false) { try await $0.favoriteArtists().ok.body.json }
+                return try await FavouriteLists(tracks: t.orderedTracks, albums: al, artists: ar)
+            }
+            tracks = all.tracks
+            albums = all.albums
+            artists = all.artists.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        } catch {
+            guard !Task.isCancelled else { return }
+            // A network failure or the shared limit running out counts once toward offline, however many calls failed.
+            if (error as? APIError)?.isNetwork == true { app.requestFailed() }
+            self.error = error.localizedDescription
+        }
         accent.lightPage(app.api?.url(tracks?.first.flatMap { app.artwork($0.album.id) }?.medium))
     }
 }
@@ -241,7 +255,9 @@ struct TracksView: View {
     @State private var sorting = false
 
     var body: some View {
-        let all = app.library.tracks
+        // Task 105: the downloaded tracks at once, until (or unless) the server's list arrives.
+        let all = app.library.shown
+        let local = app.library.tracks == nil && all != nil
         let shown = filtered(all ?? [])
         let groups = Self.groups(shown, by: sort)
         CollectionPage(route: .tracks, title: "Tracks", trailing: {
@@ -264,8 +280,12 @@ struct TracksView: View {
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(PagePill.fill(scheme == .light)))
             .padding(.top, 14)
             if let all {
+                // R90TracksLoadFailed: the server didn't answer; the downloaded tracks stay under the notice.
+                if local, app.library.tracksError != nil, !app.offline {
+                    LoadFailedNotice { Task { await app.library.loadTracks(force: true) } }.padding(.top, 20)
+                }
                 Text(plural(shown.count, "track")).font(.subheadline).foregroundStyle(accent.secondary)
-                    .monospacedDigit().padding(.top, 12)
+                    .monospacedDigit().padding(.top, local && app.library.tracksError != nil && !app.offline ? 16 : 12)
                 if !shown.isEmpty {
                     PlayShuffle(name: "all tracks", play: { startPlaying(player, shown, from: "Tracks") },
                                 shuffle: { startPlaying(player, shown, shuffled: true, from: "Tracks") }, fill: true)
@@ -276,7 +296,7 @@ struct TracksView: View {
                         Text(g.letter).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accessoryDim)
                             .frame(height: 38, alignment: .bottom).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
                         ForEach(g.tracks, id: \.offset) { i, t in
-                            LibraryTrackRow(track: t) { startPlaying(player, shown, at: i, from: "Tracks") }
+                            LibraryTrackRow(track: t, marked: local) { startPlaying(player, shown, at: i, from: "Tracks") }
                         }
                     }
                 }
@@ -288,6 +308,15 @@ struct TracksView: View {
             }
         }
         .task { await app.library.loadTracks() }
+        // A failed load tries again when the network comes back or the app is back online (R90). The path can come
+        // back while `offline` is still true, and the app can go offline with the path never dropping, so both count.
+        .onChange(of: app.networkReturned) { retryIfFailed() }
+        .onChange(of: app.offline) { _, off in if !off { retryIfFailed() } }
+    }
+
+    private func retryIfFailed() {
+        guard app.library.tracksError != nil, !app.offline else { return }
+        Task { await app.library.loadTracks(force: true) }
     }
 
     private func filtered(_ all: [Track]) -> [Track] {
@@ -371,8 +400,9 @@ struct RecentlyPlayedView: View {
     }
 
     private func load() async {
-        do { items = try await app.api?.run { try await $0.recentlyPlayed(query: .init(limit: 60)).ok.body.json } }
-        catch { self.error = error.localizedDescription }
+        // Task 105: the first-load limit (4 s), then R17PageError.
+        do { items = try await app.api?.run(timeout: CoralAPI.firstLoadTimeout) { try await $0.recentlyPlayed(query: .init(limit: 60)).ok.body.json } }
+        catch { if !Task.isCancelled { self.error = error.localizedDescription } }
         accent.lightPage(app.api?.url(items?.first?.artworks.first?.medium))
     }
 }
@@ -463,6 +493,15 @@ final class LibraryTracks {
     /// Owned here, not by the page that asked: leaving the Playlists tab mustn't cancel it under the Tracks page.
     @ObservationIgnored private var loading: Task<Void, Never>?
 
+    /// What the Tracks page shows: the server's list, or the downloaded tracks (by title) until it answers.
+    var shown: [Track]? {
+        if let tracks { return tracks }
+        let local = app?.downloads.localTracks ?? []
+        return local.isEmpty ? nil : local.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    /// The whole library can be a large answer: it keeps the session's limits (10 s idle, 30 s in all) rather than
+    /// the 4 s first-load limit, since the downloaded tracks show meanwhile.
     func loadTracks(force: Bool = false) async {
         guard let api = app?.api, force || tracks == nil else { return }
         if loading == nil || force {
@@ -479,4 +518,11 @@ final class LibraryTracks {
     }
 
     func reset() { loading?.cancel(); loading = nil; tracks = nil; tracksError = nil }
+}
+
+/// Favourites' three lists, loaded together under one time limit.
+struct FavouriteLists: Sendable {
+    let tracks: [Track]
+    let albums: [Album]
+    let artists: [ArtistListItem]
 }

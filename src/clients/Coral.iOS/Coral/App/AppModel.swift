@@ -78,7 +78,7 @@ final class AppModel {
     /// R24OfflineInfo is open.
     var offlineInfo = false
     @ObservationIgnored private var probing: Task<Void, Never>?
-    @ObservationIgnored private var probeFailures = 0
+    @ObservationIgnored private var failures = FailureCount()
     /// The phone has no network path (NWPath not satisfied).
     @ObservationIgnored private var noNetwork = false
     /// Told when the network path comes and goes, so the playback hub drops or reconnects at once.
@@ -92,7 +92,7 @@ final class AppModel {
                 guard let self else { return }
                 await self.checkServer()
                 // A first failure is checked again soon rather than shown.
-                try? await Task.sleep(for: .seconds(self.probeFailures == 1 ? 2 : self.offline ? 8 : 30))
+                try? await Task.sleep(for: .seconds(self.failures.count == 1 ? 2 : self.offline ? 8 : 30))
             }
         }
     }
@@ -111,26 +111,70 @@ final class AppModel {
         }
         // Real traffic wins: while the playback hub is connected the server is reachable, whatever a side request says.
         if hubConnected { return reachable() }
-        // The API's own client (session, 15 s timeout) on an /api path: a HEAD to the server root on its own session
-        // failed on the user's setup while the API and the hub worked.
+        // The API's own client on an /api path, for at most 4 s (CoralAPI.probeTimeout): a HEAD to the server root on
+        // its own session failed on the user's setup while the API and the hub worked.
         let started = Date()
         if let error = await api.probe() {
-            let code = (error as? URLError)?.code
             let elapsed = String(format: "%.1f", Date().timeIntervalSince(started))
-            console("server probe failed after \(elapsed) s: \(code.map { "URLError \($0.rawValue)" } ?? "\(error)")")
-            // Only a network failure counts; a cancelled probe (the app went to the background) says nothing.
-            let network: Set<URLError.Code> = [.notConnectedToInternet, .cannotConnectToHost, .cannotFindHost, .timedOut,
-                                                .networkConnectionLost, .dnsLookupFailed, .internationalRoamingOff, .dataNotAllowed]
-            guard let code, network.contains(code) else { return }
-            probeFailures += 1
-            // Two in a row (the next probe comes 2 s later while unsure): one dropped probe isn't offline.
-            if probeFailures >= 2 {
-                if !offline { PlayLog.add("offline: server probe failed twice, last URLError \(code.rawValue) after \(elapsed) s") }
-                offline = true
+            guard let why = Self.networkFailure(error) else {
+                console("server probe failed after \(elapsed) s: \(error)")
+                return
             }
+            console("server probe failed after \(elapsed) s: \(why)")
+            failed(why)
         } else {
             reachable()
         }
+    }
+
+    /// The probe's failure as a short reason when it was the network's (no answer, or none in time); nil for
+    /// anything else, e.g. a cancelled probe (the app went to the background), which says nothing.
+    nonisolated static func networkFailure(_ error: any Error) -> String? {
+        if (error as? APIError) == .timedOut { return "timed out" }
+        guard let code = (error as? URLError)?.code else { return nil }
+        let network: Set<URLError.Code> = [.notConnectedToInternet, .cannotConnectToHost, .cannotFindHost, .timedOut,
+                                            .networkConnectionLost, .dnsLookupFailed, .internationalRoamingOff, .dataNotAllowed]
+        return network.contains(code) ? "URLError \(code.rawValue)" : nil
+    }
+
+    /// A probe or a request failed on the network. Two in a row (the next probe comes 2 s after the first):
+    /// one dropped request isn't offline.
+    private func failed(_ why: String) {
+        if failures.fail() {
+            if !offline { PlayLog.add("offline: two failures in a row, last \(why)") }
+            offline = true
+        }
+    }
+
+    /// A page's request failed on the network (no answer, or none in time; CoralAPI's onUnreachable). Counts like a
+    /// failed probe, so the app goes offline when every request fails, without waiting for the next 30 s probe; the
+    /// first one is checked again at once.
+    func requestFailed() {
+        guard api != nil else { return }
+        countRequestFailure()
+    }
+
+    /// `requestFailed` once signed in (internal for CoralTests).
+    func countRequestFailure() {
+        guard !offline else { return }
+        let first = failures.count == 0
+        failed("request failed")
+        if first { Task { await checkServer() } }
+    }
+
+    /// Bumped when the phone gets a network path back: pages whose load failed (R90) try again.
+    private(set) var networkReturned = 0
+
+    /// NWPathMonitor's news: the phone has a network path (`up`), on mobile data or Low Data Mode (`mobile`).
+    func networkPath(up: Bool, mobile: Bool) async {
+        if onMobile != mobile { onMobile = mobile }
+        if up == noNetwork {
+            noNetwork = !up
+            console("network path \(up ? "back" : "lost")")
+            remote?.networkChanged(available: up)
+            if up { networkReturned += 1 }
+        }
+        await checkServer()
     }
 
     /// The playback hub's WebSocket is up (set by RemoteControl). While it is, the app isn't offline.
@@ -146,7 +190,7 @@ final class AppModel {
         // Forced offline for UI tests stays offline, whatever answers.
         if CommandLine.arguments.contains("-uitest-offline") { return }
         #endif
-        probeFailures = 0
+        failures.reset()
         if offline { offline = false }
     }
 
@@ -256,16 +300,7 @@ final class AppModel {
         offlineLibrary.app = self
         network.pathUpdateHandler = { [weak self] path in
             let mobile = path.isExpensive || path.isConstrained, up = path.status == .satisfied
-            Task { @MainActor in
-                guard let self else { return }
-                if self.onMobile != mobile { self.onMobile = mobile }
-                if up == self.noNetwork {
-                    self.noNetwork = !up
-                    console("network path \(up ? "back" : "lost")")
-                    self.remote?.networkChanged(available: up)
-                }
-                await self.checkServer()
-            }
+            Task { @MainActor in await self?.networkPath(up: up, mobile: mobile) }
         }
         network.start(queue: .global(qos: .utility))
         #if DEBUG
@@ -313,7 +348,8 @@ final class AppModel {
         CoralAPI(base: url, token: token, refreshToken: Keychain.get("refreshToken"),
                  onTokens: { access, refresh in Keychain.set(access, for: "token"); Keychain.set(refresh, for: "refreshToken") },
                  onUnauthorized: { [weak self] in Task { @MainActor in self?.signOut() } },
-                 onReachable: { [weak self] in Task { @MainActor in self?.reachable() } })
+                 onReachable: { [weak self] in Task { @MainActor in self?.reachable() } },
+                 onUnreachable: { [weak self] in Task { @MainActor in self?.requestFailed() } })
     }
 
     func signIn(server: String, username: String, password: String) async throws {
@@ -347,6 +383,15 @@ final class AppModel {
         paths = [:]
         tab = .home
         accountOpen = false
+    }
+
+    /// Offline-first loading (R90): shows `local` at once, then asks the server for at most `firstLoadTimeout`.
+    /// A timeout or network failure counts toward offline (CoralAPI's onUnreachable).
+    func loadFirst<V: Sendable>(_ loader: LocalFirst<V>, local: V?, _ call: @escaping @Sendable (Client) async throws -> V) async {
+        guard let api, !offline else { return loader.show(local: local) }
+        let t = CoralAPI.firstLoadTimeout
+        // The call's own limit fires first and reports the failure; the loader's is a backstop.
+        await loader.load(local: local, timeout: t + 1) { try await api.run(timeout: t, call) }
     }
 
     func loadLibrary() async {
@@ -402,7 +447,9 @@ final class AppModel {
     func hasFiles(album id: String) -> Bool { downloads.hasAlbum(id) }
     /// Finding 59 (design ruling): an artist counts only when a downloaded track credits them, so a compilation's
     /// one downloaded track doesn't bring in every artist on it, and "Various Artists" never does.
-    var downloadedArtistIds: Set<String> { Set(offlineLibrary.tracks.flatMap { $0.artists.map(\.id) }) }
+    /// Cached with the downloads' index (the Airplane Mode freeze: rebuilt per artist row, it was millions of steps
+    /// per render with a big library).
+    var downloadedArtistIds: Set<String> { downloads.localArtists }
     func hasFiles(artist id: String) -> Bool { downloadedArtistIds.contains(id) }
 
     /// Offline, downloading needs the server: a tap on Download says so (shared copy with desktop). True when offline.
@@ -446,6 +493,14 @@ final class AppModel {
             .filter { t in t.artists.contains { $0.id == artist } }
             .sorted { (history.songs[$0.id] ?? 0, $1.title) > (history.songs[$1.id] ?? 0, $0.title) }
     }
+}
+
+/// Network failures in a row (probes and page loads). Two make the app offline: one dropped request isn't.
+struct FailureCount {
+    private(set) var count = 0
+    /// Counts one; true when that makes two or more in a row.
+    mutating func fail() -> Bool { count += 1; return count >= 2 }
+    mutating func reset() { count = 0 }
 }
 
 struct History: Codable {

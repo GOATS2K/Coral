@@ -207,3 +207,7 @@ Read the app's design rules before you change any UI.
 - Always use the APIError type when returning API errors.
 - Use `System.Threading.Channels` for queues in C# (background work, job queues, producer/consumer). Don't hand-roll queues with lists, locks and semaphores.
 - kiruna agents in the server and web areas have a scratch Coral with real music (albums with embeddings and covers) at `$KIRUNA_SERVICE_CORAL_URL` (`http://coral:5000`). Sign in with `POST /api/auth/local` (no password); `bun dev` uses it when `CORAL_API` isn't set, and `bun .kiruna/check-coral-service.ts` checks it. It runs main's server, so test your own API changes on your own scratch server in the box (`dotnet run --no-launch-profile`, see Build & Development). See `.kiruna/README.md`. Never use 5031.
+
+## Notes from tasks
+
+- In the agent box the swagger build step now runs (the csproj gives it a scratch data folder when /.dockerenv exists), so `dotnet build src/server/Coral.Api -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true` writes openapi.json. Don't build with SkipSwaggerGen or edit openapi.json by hand; commit the file the build writes.

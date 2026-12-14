@@ -53,6 +53,13 @@ Nothing is saved. No server change.
    (a `UIMenu` action) can only be dimmed by disabling it, and a disabled item takes no tap (HIG: disabled menu
    items are dimmed and unavailable). So it looks like the other items and its tap shows the banner, as Download
    in this same menu does offline today. The user approves or changes this with the boards.
+   **Shared rule for offline items in `TrackMenuItems`**: this plan owns it, and #119's offline item in the same
+   menu follows it, so both look and act alike. Whatever the user decides on these boards applies to both.
+   First step of the build, before any other code: check it on the simulator, not from memory. A throwaway
+   `Menu` with an item whose label has `.foregroundStyle(.secondary)` / `.opacity(0.4)`, and one with
+   `.disabled(true)`: does the label dim, and does the tap still run? If an enabled item can be dimmed, the rule
+   becomes "dimmed (.4) and tappable" (as #120 and #119 draw it) and I redraw `R92TrackMenuRadioOffline` to
+   match; if not, it stays undimmed as drawn. The result goes into this plan and to #119 either way.
    Online it runs `startRadio`. On failure the queue is unchanged and `app.queueNotice` shows
    `QueueNotice(artwork: track's cover, text: …)` with no Undo:
    - 404: "No similar tracks yet"

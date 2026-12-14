@@ -162,8 +162,8 @@ final class TimeoutTests: XCTestCase {
 final class LocalFallbackTests: XCTestCase {
     static func track(_ n: Int, album: String = "a1", artists: [String] = ["ar1"]) -> Track {
         Track(id: "t\(n)", title: "Track \(n)", durationInSeconds: 100, trackNumber: Int32(n), discNumber: 1,
-              album: .init(id: album, name: "Album \(album)"),
-              artists: artists.map { .init(id: $0, name: $0, favorited: false, role: .main) }, favorited: false,
+              sortIndex: Int32(n - 1), album: .init(id: album, name: "Album \(album)"),
+              artists: artists.map { .init(id: $0, name: $0, favorited: false, role: .main) }, genres: [], favorited: false,
               format: .init(sampleRate: 44100, bitrate: 1000))
     }
 

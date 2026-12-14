@@ -21,6 +21,7 @@ public class CoralDbContext : DbContext
     public DbSet<FavoriteAlbum> FavoriteAlbums { get; set; } = null!;
     public DbSet<Playlist> Playlists { get; set; } = null!;
     public DbSet<PlaylistTrack> PlaylistTracks { get; set; } = null!;
+    public DbSet<ExcludedTrack> ExcludedTracks { get; set; } = null!;
 
     // Auth
     public DbSet<User> Users { get; set; } = null!;
@@ -138,6 +139,12 @@ public class CoralDbContext : DbContext
         modelBuilder.Entity<FavoriteArtist>().HasQueryFilter(f => f.UserId == CurrentUserId);
         modelBuilder.Entity<FavoriteAlbum>().HasIndex(f => new { f.UserId, f.AlbumId }).IsUnique();
         modelBuilder.Entity<FavoriteArtist>().HasIndex(f => new { f.UserId, f.ArtistId }).IsUnique();
+
+        // Tracks left out of recommendations are per user too. Deleting the track or the user deletes the row.
+        modelBuilder.Entity<ExcludedTrack>().HasQueryFilter(e => e.UserId == CurrentUserId);
+        modelBuilder.Entity<ExcludedTrack>().HasIndex(e => new { e.UserId, e.TrackId }).IsUnique();
+        modelBuilder.Entity<ExcludedTrack>().HasOne(e => e.Track).WithMany().HasForeignKey(e => e.TrackId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<ExcludedTrack>().HasOne(e => e.User).WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Cascade);
 
         // Playlists belong to a user; deleting the user deletes their playlists
         modelBuilder.Entity<Models.Playlist>()

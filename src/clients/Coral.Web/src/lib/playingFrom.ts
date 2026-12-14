@@ -27,6 +27,8 @@ export function playingFrom(track: Track, context: PlaybackContext | null, album
     case 'favourites': return { to: '/favourites', name: 'Favourites' }
     case 'tracks': return { to: '/tracks', name: 'Tracks' }
     case 'search': return id ? { to: `/search?q=${encodeURIComponent(id)}`, name: 'Search' } : album
+    // A radio has no page: the title opens the album, and the tooltip names the radio (Round W21)
+    case 'radio': return context.name ? { to: album.to, name: `${context.name} radio` } : album
     default: return album
   }
 }

@@ -4,6 +4,8 @@ import { Link } from 'react-router'
 import { api, APIError, get, type Schemas } from '../api/client'
 import { keepApart as keepApartRule, splitAgain, suggestAgain, unmerge } from '../lib/artistNames'
 import { signedOutKey } from '../lib/device'
+import { trackArtists } from '../lib/albums'
+import { excludedTrackIdsAtom, excludedVersionAtom, recommendAgain } from '../lib/recommendations'
 import { plural } from '../lib/format'
 import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/folders'
 import { useLoad } from '../lib/hooks'
@@ -11,6 +13,7 @@ import * as engine from '../player/engine'
 import { artistNamesVersionAtom, openMerge, type ArtistListItem } from '../state/artistNames'
 import { streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type StreamQuality } from '../state/atoms'
 import { openMenuAt } from '../state/menu'
+import { Cover } from '../ui/Cover'
 import { Dialog } from '../ui/Dialog'
 import * as I from '../ui/icons'
 import { Page } from '../ui/Shell'
@@ -80,6 +83,7 @@ export function Settings() {
   const folders = useLoad(() => admin ? get(api.GET('/api/music-folders')) : Promise.resolve(null), [admin])
   const analysis = useLoad(() => admin ? get(api.GET('/api/sound-analysis')) : Promise.resolve(null), [admin])
   const names = useArtistNames(admin)
+  const hiddenCount = useAtomValue(excludedTrackIdsAtom).size
 
   const openQuality = (e: React.MouseEvent<HTMLButtonElement>) => openMenuAt({
     label: 'Streaming quality', width: 220,
@@ -100,6 +104,7 @@ export function Settings() {
             <span className="chev"><I.Chevron size={16} /></span>
           </Link>
           <Row to="/settings/sessions" icon={<I.Devices size={22} />} title="Sessions" value={devices.data ? activeSessions(devices.data).length : undefined} />
+          <Row to="/settings/hidden-tracks" icon={<I.NoRecommend size={22} />} title="Hidden from recommendations" value={hiddenCount || undefined} />
         </Card>
         {admin && (
           <Group title="Server">
@@ -579,5 +584,40 @@ function RenameDevice({ device, onClose }: { device: Device; onClose: (renamed: 
       <p className={`dlg-note${failed ? ' error' : ''}`} role={failed ? 'alert' : undefined}>
         {failed ? 'Couldn’t rename this browser. Try again.' : 'Your other devices show this name in Play on.'}</p>
     </Dialog>
+  )
+}
+
+/** Round W22: Settings › Hidden from recommendations, newest first, each with Recommend again. */
+export function HiddenTracks() {
+  const version = useAtomValue(excludedVersionAtom)
+  const list = useLoad(() => get(api.GET('/api/recommendations/excluded-tracks')), [version])
+  const rows = list.data ?? []
+
+  return (
+    <Page title="Hidden from recommendations">
+      <div className="set-col">
+        <h1 className="page-title">Hidden from recommendations</h1>
+        {list.error && <p className="set-footer" role="alert">Couldn’t load your hidden tracks.</p>}
+        {list.data && !rows.length && <p className="set-lede">To hide a track, open its menu and choose “Don’t recommend this track”.</p>}
+        {rows.length > 0 && (
+          <>
+            <p className="set-lede">Coral leaves these tracks out of More like this, radio and playlist suggestions.</p>
+            <Card>
+              {rows.map(({ track, artworks }) => (
+                <div key={track.id} className="set-row session hidden-track">
+                  <Cover artwork={artworks} alt="" size="small" className="hidden-art" />
+                  <span className="title">
+                    <span className="ell">{track.title}</span>
+                    <span className="ell">{trackArtists(track)} · {track.album.name}</span>
+                  </span>
+                  <button className="pill text small" onClick={() => void recommendAgain(track, artworks)}
+                    aria-label={`Recommend ${track.title} again`}>Recommend again</button>
+                </div>
+              ))}
+            </Card>
+          </>
+        )}
+      </div>
+    </Page>
   )
 }

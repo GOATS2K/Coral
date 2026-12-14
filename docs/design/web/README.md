@@ -602,3 +602,19 @@ The desktop counterpart of iOS R19PlaylistRecs (plan `docs/plans/98-desktop-show
 - **Rows:** the playlist's 52px rows (40px art, title, artist, duration), then a 32px glass + circle ("Add <title> to this playlist"). Once added it is an accent circle with ✓ ("<title> added") until refresh. Click plays the track (open question in the plan: replace the queue, as iOS, or play without queuing). Right-click opens the W4 track menu.
 - **Count:** 10 rows, then the "Show more" pill (+10, up to 50).
 - **Empty:** "Coral hasn’t analysed these tracks yet." (15/20 secondary).
+
+## Round W21: track radio (2026-12-14, web; boards `WebTrackMenuRadio`, `WebPlayingFromRadio`, `WebRadioNoSimilar`, `WebRadioUnavailable`, with Light variants; approved)
+
+The user: "Missing ability to start 'track radio', an ephemeral playlist created from the track recommendations for a single track."
+- **Track menu:** "Start radio" (radio glyph) after Add to queue. It replaces the queue with the track, then up to 50 similar tracks, and plays the track. Nothing is saved.
+- **Playing from:** the title tooltip reads "Playing from <track title> radio". A radio has no page, so the title opens the playing track's album. Pages show Play, not Pause, while a radio plays.
+- **Radio can't start:** the W4 toast with the track's cover, no action, 4 seconds. No similar tracks (404): "No similar tracks yet". Sound analysis unavailable (503) or another error: "Can’t start radio right now". The queue stays as it was.
+
+## Round W22: hide a track from recommendations (2026-12-14, web; boards `WebTrackMenuDontRecommend`, `WebTrackMenuRecommendAgain`, `WebDontRecommendToast`, `WebSettingsHiddenRow`, `WebHiddenTracks`, `WebHiddenTracksEmpty`, with Light variants; draft for the user's approval)
+
+The user (QA): users want to exclude a track from recommendations, and manage the excluded tracks in Settings. Plan: `docs/plans/107-exclude-a-track-from-recommendations-ser.md`. Track radio (#97) is Round W21.
+- **Track menu:** a last group with "Don’t recommend this track" (circle-slash glyph). On a hidden track it reads "Recommend this track again" (sparkle glyph). In a playlist it comes before the "Remove from playlist" group. The track menu is 272px wide (was 248) so the label fits; its right edge stays on the button's.
+- **Toast:** the W4 toast with the track's cover. Hiding: "Hidden from recommendations" with Undo. Recommending again (menu or Settings): "Recommended again" with Undo. The track leaves More like this at once, and autoplay items of it that haven't played yet leave the queue.
+- **Settings:** a row "Hidden from recommendations" (circle-slash glyph, count, chevron) under Sessions in the account card. It opens a W5 Settings page with the h1, then 15/22 secondary "Coral leaves these tracks out of More like this, radio and playlist suggestions.", then a card of 64px rows, newest first: 40px cover (r4), title 15px, "Artist · Album" 13px secondary, and a glass 32px "Recommend again" pill. The row leaves the list at once and the toast shows.
+- **Empty:** the h1, then "To hide a track, open its menu and choose “Don’t recommend this track”." 15/22 secondary. The Settings row shows no count.
+- **Narrow:** the menu item is in the iOS bottom sheet at the same place; the Settings page follows the same column.

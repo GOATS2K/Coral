@@ -132,5 +132,116 @@ namespace Coral.Services.Tests
                 new[] { TestDatabase.LilSouljah.Id, differentArtistSameTitle.Id, TestDatabase.Zusterliefde.Id },
                 recommendations.Select(t => t.Id));
         }
+
+        private LibraryService WithEmbeddings(IEmbeddingService embeddings) => new(
+            TestDatabase.Context,
+            new ScanChannel(),
+            Substitute.For<ILogger<LibraryService>>(),
+            embeddings,
+            Substitute.For<IArtworkMappingHelper>(),
+            Substitute.For<IFavoritedMappingHelper>());
+
+        private static IEmbeddingService Neighbours(Guid seedId, IEnumerable<Guid> ids)
+        {
+            var embeddings = Substitute.For<IEmbeddingService>();
+            embeddings.GetSimilarTracksAsync(seedId, Arg.Any<int>(), Arg.Any<double>())
+                .Returns(ids.Select((id, i) => (id, 0.001 * (i + 1))).ToList());
+            return embeddings;
+        }
+
+        [Fact]
+        public async Task GetRadioForTrack_SeedFirstThenAtMost50WithoutRepeats()
+        {
+            // arrange: 61 neighbours, each on its own release
+            var seed = TestDatabase.Believe;
+            var neighbours = new List<Guid>();
+            for (var i = 0; i < 61; i++)
+                neighbours.Add((await AddRelease($"Release {i}", $"Song {i}", TestDatabase.Satl)).Id);
+            var service = WithEmbeddings(Neighbours(seed.Id, neighbours));
+
+            // act
+            var radio = await service.GetRadioForTrack(seed.Id);
+
+            // assert
+            Assert.Equal(51, radio.Count);
+            Assert.Equal(seed.Id, radio[0].Id);
+            Assert.Equal(neighbours.Take(50), radio.Skip(1).Select(t => t.Id));
+            Assert.Equal(radio.Count, radio.Select(t => t.Id).Distinct().Count());
+        }
+
+        [Fact]
+        public async Task GetRadioForTrack_NeverPlaysTheSameAlbumTwiceInARow()
+        {
+            // arrange: the three most similar tracks share one album
+            var seed = TestDatabase.Believe;
+            var first = await AddRelease("Shared", "One", TestDatabase.Satl);
+            var second = await AddTrackTo(first.Album, "Two");
+            var third = await AddTrackTo(first.Album, "Three");
+            var other = await AddRelease("Other", "Four", TestDatabase.Satl);
+            var last = await AddRelease("Last", "Five", TestDatabase.Satl);
+            var service = WithEmbeddings(Neighbours(seed.Id, new[] { first.Id, second.Id, third.Id, other.Id, last.Id }));
+
+            // act
+            var radio = await service.GetRadioForTrack(seed.Id);
+
+            // assert: spread out, and the one that can't be placed is left out
+            Assert.Equal(new[] { seed.Id, first.Id, other.Id, second.Id, last.Id, third.Id }, radio.Select(t => t.Id));
+            Assert.All(radio.Zip(radio.Skip(1)), pair => Assert.NotEqual(pair.First.Album.Id, pair.Second.Album.Id));
+        }
+
+        [Fact]
+        public async Task GetRadioForTrack_LeavesOutWhatCantBePlaced()
+        {
+            var seed = TestDatabase.Believe;
+            var first = await AddRelease("Shared", "One", TestDatabase.Satl);
+            var second = await AddTrackTo(first.Album, "Two");
+            var service = WithEmbeddings(Neighbours(seed.Id, new[] { first.Id, second.Id }));
+
+            var radio = await service.GetRadioForTrack(seed.Id);
+
+            Assert.Equal(new[] { seed.Id, first.Id }, radio.Select(t => t.Id));
+        }
+
+        [Fact]
+        public async Task GetRadioForTrack_EmptyWhenNothingIsSimilar()
+        {
+            var service = WithEmbeddings(Neighbours(TestDatabase.Believe.Id, Array.Empty<Guid>()));
+
+            Assert.Empty(await service.GetRadioForTrack(TestDatabase.Believe.Id));
+        }
+
+        [Fact]
+        public async Task GetRadioForTrack_EmptyWhenTheTrackDoesNotExist()
+        {
+            var missing = Guid.NewGuid();
+            var service = WithEmbeddings(Neighbours(missing, new[] { TestDatabase.LilSouljah.Id }));
+
+            Assert.Empty(await service.GetRadioForTrack(missing));
+        }
+
+        private async Task<Coral.Database.Models.Track> AddTrackTo(Coral.Database.Models.Album album, string title)
+        {
+            var source = TestDatabase.Believe;
+            var track = new Coral.Database.Models.Track
+            {
+                Title = title,
+                Album = album,
+                Artists = new List<Coral.Database.Models.ArtistWithRole>
+                {
+                    new() { Artist = TestDatabase.Satl, Role = Coral.Database.Models.ArtistRole.Main }
+                },
+                DurationInSeconds = 200,
+                CreatedAt = DateTime.UtcNow,
+                AudioFile = new Coral.Database.Models.AudioFile
+                {
+                    FilePath = "",
+                    AudioMetadata = source.AudioFile.AudioMetadata,
+                    Library = source.AudioFile.Library,
+                },
+            };
+            TestDatabase.Context.Tracks.Add(track);
+            await TestDatabase.Context.SaveChangesAsync();
+            return track;
+        }
 }
 }

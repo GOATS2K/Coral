@@ -1,5 +1,5 @@
 import { getDefaultStore } from 'jotai'
-import { api, get, type Artwork, type PlaylistSummary, type SimpleAlbum, type Track } from '../api/client'
+import { api, APIError, get, type Artwork, type PlaylistSummary, type SimpleAlbum, type Track } from '../api/client'
 import * as engine from '../player/engine'
 import { openMerge } from '../state/artistNames'
 import { albumsAtom, indexAtom, nowPlayingOpenAtom, playlistsAtom, queueAtom, userAtom, type QueueItem } from '../state/atoms'
@@ -86,6 +86,19 @@ const mainArtists = (t: Track) => {
 const artworkOf = (t: Track) => trackArtwork(t, store.get(albumsAtom))
 const compact = (items: (MenuItem | null | false)[]) => items.filter((x): x is MenuItem => !!x)
 
+/** Start radio (Round W21): the track, then up to 50 similar tracks, replace the queue and play. Nothing is saved. */
+async function startRadio(t: Track) {
+  try {
+    const tracks = await get(api.GET('/api/tracks/{trackId}/radio', { params: { path: { trackId: t.id } } }))
+    if (!tracks?.length) throw new APIError(404, 'No recommendations for this track.')
+    engine.playTracks(tracks, 0, { kind: 'radio', id: t.id, name: t.title }, false)
+  } catch (e) {
+    console.warn('[menu] start radio', e)
+    const none = e instanceof APIError && e.status === 404
+    showToast({ text: none ? 'No similar tracks yet' : 'Can’t start radio right now', artwork: artworkOf(t) })
+  }
+}
+
 export interface TrackMenuOptions {
   /** On the album's own page Go to Album is hidden. */
   albumId?: string
@@ -98,6 +111,7 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
     [
       { label: 'Play next', icon: <I.PlayNext />, onSelect: () => void enqueue([t], true, artworkOf(t)) },
       { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue([t], false, artworkOf(t)) },
+      { label: 'Start radio', icon: <I.Radio />, onSelect: () => void startRadio(t) },
       playlistItems([t]),
       favouriteItem('track', t.id, t.favorited),
     ],

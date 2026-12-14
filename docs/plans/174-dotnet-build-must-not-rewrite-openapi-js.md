@@ -35,9 +35,7 @@ The build is not the problem. The committed file is wrong.
 3. `.github/workflows/dotnet.yml`: after Build, a step that runs
    `git diff --exit-code -- src/server/Coral.Api/openapi.json` and, on failure, prints:
    "openapi.json is out of date: commit the file dotnet build wrote; don't edit it by hand".
-4. `.github/workflows/dotnet.yml`, `web` job: after install, run `bun generate-client` and
-   `git diff --exit-code -- src/api/schema.d.ts`, so schema.d.ts can't drift from openapi.json either.
-5. `CLAUDE.md`, OpenAPI Integration: one line: openapi.json is build output; commit it as the build writes
+4. `CLAUDE.md`, OpenAPI Integration: one line: openapi.json is build output; commit it as the build writes
    it and never edit it by hand (the swagger step works in agent boxes).
 
 No server code changes.
@@ -64,5 +62,8 @@ No server code changes.
 - The iOS generated client (`src/clients/Coral.iOS/Coral/API/Generated`) is also built from openapi.json and
   may lack `allowHttpCookies`. Regenerating it needs `swift run` (not in this box) and is outside this
   task's area. Assumed: leave it for an iOS task. The field is a settings flag the iOS app does not use.
+- A CI check in the `web` job that fails when schema.d.ts differs from openapi.json is a separate guard
+  outside this task (it is about `dotnet build` rewriting openapi.json). Default: not added; schema.d.ts
+  is only regenerated once here.
 - The `dotnet.yml` guard uses `git diff`, so it only catches drift in CI, not on a dev machine. Assumed
   that is enough; a test that generates the spec in-process would be heavier for the same result.

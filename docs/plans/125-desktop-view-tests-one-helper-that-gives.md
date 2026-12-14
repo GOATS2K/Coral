@@ -19,8 +19,9 @@ One helper fixes both, and the view tests move onto it. Test-only change; no pro
 ## What changes
 
 1. **`Make.Api()` stubs `Me()`** (`Fakes.cs`): returns a fixed `UserDto` (`Username = "tester"`, `Role = User`), and
-   `Playlists()` returns an empty list, so `LoadSidebar()` runs clean for every test that uses the fake API, view or
-   not. An optional `admin` flag (`Make.Api(admin: true)`) sets `Role = Admin` for tests that need admin UI.
+   `Playlists()`, `ExcludedTracks()` (#118, now on main) and `Devices()` (Settings) return empty lists, so
+   `LoadSidebar()`, `LoadExcludedTracks()` and Settings run clean for every test that uses the fake API, view or
+   not. A test that needs other data stubs over the default, as today. An optional `admin` flag (`Make.Api(admin: true)`) sets `Role = Admin` for tests that need admin UI.
 2. **New `ViewShell` helper** (`tests/clients/Coral.Desktop.Tests/ViewShell.cs`), one call that gives a ready shell:
    ```csharp
    internal sealed record ViewShell(ShellViewModel Shell, Player Player, ICoralApi Api, Lighting Lighting);
@@ -34,8 +35,9 @@ One helper fixes both, and the view tests move onto it. Test-only change; no pro
      the coral default (`CoverColors.None`, hue 5) for `Now.*`, `Page.*` and `SignIn.*`; that is the fixed accent.
      The fake API's server (203.0.113.5) serves no covers, so `SetNow` / `SetPage` fall back to coral too and the
      accent stays fixed while a test plays tracks or opens pages.
-   - Sets `shell.Api = api` and calls `LoadSidebar()` once, like a real sign-in does, so the sidebar and `IsAdmin`
-     are in the state the app would have.
+   - Sets `shell.Api = api` and awaits `LoadSidebar()` and `LoadExcludedTracks()`, the two loads a real sign-in
+     (`ShellViewModel.Open`) starts, so the sidebar, `IsAdmin` and the hidden-track list are in the state the app
+     would have. (Not `Open` itself: it also connects the real SignalR hub and starts downloads.)
    - Plus `ViewShell.Window(width = 1440, height = 900)`: a shown `MainWindow` on the shell, which every view test
      builds the same way today.
 3. **Move the view tests onto it** (the ones that put a shell in a real window):
@@ -44,6 +46,9 @@ One helper fixes both, and the view tests move onto it. Test-only change; no pro
      real `CoralApi` but goes through the helper too, for the `Lighting`.
    - `PlaylistMoreLikeThisViewTests.cs`: drops its own `Me()` 404 stub and its inline `Lighting`.
    - `OfflineViewTests.cs`: two tests (`AlbumView` in a window), passing their `PreferencesStore` and `DownloadStore`.
+   - `HiddenTracksViewTests.cs` (from #118): drops its hand-built shell, its own `Lighting` and its `Me()`,
+     `Playlists()` and `Devices()` stubs; it keeps its own `ExcludedTracks()` stub (the two hidden tracks), set on the
+     API before it is passed to `ViewShell.Create`, and its explicit `LoadExcludedTracks()` call goes (the helper does it).
    - `RemoteControlTests.cs`: `ClickingAMenuRowTransfersAndClosesTheMenu` draws a real `PlayerBar` in a shown window
      with `null` lighting, so its play button and progress fill have no colour. It takes its shell from
      `ViewShell.Create(engine: new FakeEngine { LoadsFiles = true })` and keeps its own 1440×120 window with just the
@@ -59,9 +64,10 @@ One helper fixes both, and the view tests move onto it. Test-only change; no pro
 ## Files
 
 - `tests/clients/Coral.Desktop.Tests/ViewShell.cs` (new)
-- `tests/clients/Coral.Desktop.Tests/Fakes.cs` (`Make.Api` stubs `Me()` and `Playlists()`)
+- `tests/clients/Coral.Desktop.Tests/ViewShellTests.cs` (new)
+- `tests/clients/Coral.Desktop.Tests/Fakes.cs` (`Make.Api` stubs `Me()`, `Playlists()`, `ExcludedTracks()`, `Devices()`)
 - `tests/clients/Coral.Desktop.Tests/BannerMenuTests.cs`, `MergeOthersTests.cs`, `PlaylistMoreLikeThisViewTests.cs`,
-  `OfflineViewTests.cs` (use the helper)
+  `OfflineViewTests.cs`, `RemoteControlTests.cs`, `HiddenTracksViewTests.cs` (use the helper)
 
 ## How it is tested
 
@@ -81,15 +87,14 @@ One helper fixes both, and the view tests move onto it. Test-only change; no pro
 This task owns `ViewShell` and the default stubs in `Make.Api()`: every API call the shell makes on its own (at
 sign-in, in `LoadSidebar()`) gets a harmless default there, so a new one can't bring back the null-`Task` crash.
 
-- **#118 (hidden tracks)** adds an `ExcludedTracks()` call next to `LoadSidebar()` and its own
-  `HiddenTracksViewTests`, which build a shell by hand. Whichever PR lands second adds an empty `ExcludedTracks()`
-  stub to `Make.Api()` and moves `HiddenTracksViewTests` onto `ViewShell`.
+- **#118 (hidden tracks)** has landed on main and this branch is on top of it, so its part is done here (above):
+  the `ExcludedTracks()` default in `Make.Api()` and `HiddenTracksViewTests` on `ViewShell`.
 - **#120 (track radio)** adds a default `RadioForTrack` stub to `Fakes.cs` and a headless view test modelled on
   `PlaylistMoreLikeThisViewTests`, with its own `Lighting` and `Me()` 404 workaround. Whichever PR lands second moves
   that radio view test onto `ViewShell` (dropping the workaround) and keeps the `RadioForTrack` stub in `Make.Api()`
   with the others.
 
-If this PR lands second, it does both moves itself.
+If this PR lands after #120, it does that move itself.
 
 ## Open questions
 

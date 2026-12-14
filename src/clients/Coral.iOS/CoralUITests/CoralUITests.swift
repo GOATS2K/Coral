@@ -58,7 +58,8 @@ final class CoralUITests: XCTestCase {
         let hub = app.buttons["Account"]
         let wrong = app.staticTexts["Username or password is incorrect"]
         let signInButton = app.buttons["Sign in"]   // "Signing in" (and disabled) while the request runs
-        var attempts = 0, lastTap = Date()
+        let signInError = app.staticTexts["signin-error"]
+        var attempts = 0, lastTap = Date(), lastError: String?
         func submit(retype: Bool) {
             if retype { typePassword(password) }
             attempts += 1; lastTap = Date()
@@ -68,6 +69,7 @@ final class CoralUITests: XCTestCase {
         let deadline = Date().addingTimeInterval(180)
         while !hub.exists, Date() < deadline {
             let idle = signInButton.exists && signInButton.isEnabled
+            if signInError.exists { lastError = signInError.label }
             if idle, attempts < 4 {
                 if wrong.exists { submit(retype: true); continue }
                 // Not signing in and no hub for 5 s since the last tap: the tap was lost or the sign-in failed.
@@ -76,7 +78,8 @@ final class CoralUITests: XCTestCase {
             _ = hub.waitForExistence(timeout: 0.5)
         }
         if !hub.exists { shot("signin-failed"); print(app.debugDescription) }
-        XCTAssertTrue(hub.exists, "hub did not appear after \(attempts) sign-in attempts")
+        let shown = signInError.exists ? signInError.label : lastError
+        XCTAssertTrue(hub.exists, "hub did not appear after \(attempts) sign-in attempts" + (shown.map { "; the app says: \($0)" } ?? "; no error shown"))
         XCTAssertTrue(server.waitForNonExistence(timeout: 5), "the sign-in screen stayed over the hub")
         waitForHub()
     }
@@ -97,19 +100,23 @@ final class CoralUITests: XCTestCase {
         let tryAgain = app.buttons["Try again"]
         let search = app.buttons.matching(identifier: "Search")
         let deadline = Date().addingTimeInterval(timeout)
-        var retries = 0
+        let loadError = app.staticTexts["library-error"]
+        var retries = 0, lastError: String?
         while Date() < deadline {
             if app.textFields["server"].exists { shot("signed-out"); XCTFail("signed out: the sign-in screen is showing"); return }
             dismissSavePassword()
             if recent.exists, search.allElementsBoundByIndex.contains(where: { $0.isHittable }) { return }
+            if loadError.exists { lastError = loadError.label }
             if tryAgain.exists, tryAgain.isHittable {
-                retries += 1; print("Home couldn't load the library, Try again (\(retries))")
+                retries += 1; print("Home couldn't load the library (\(lastError ?? "no message")), Try again (\(retries))")
                 tryAgain.tap()
             }
             _ = recent.waitForExistence(timeout: 0.5)
         }
         shot("library-failed"); print(app.debugDescription)
-        XCTFail(recent.exists ? "no tappable Search tab on the hub" : "library did not load (Try again tapped \(retries) times)")
+        let shown = loadError.exists ? loadError.label : lastError
+        XCTFail(recent.exists ? "no tappable Search tab on the hub"
+                : "library did not load (Try again tapped \(retries) times)" + (shown.map { "; Home says: \($0)" } ?? "; no error shown"))
     }
 
     /// Opens the Search tab and returns its field. A tap that lands while the tab bar is still settling does
@@ -1422,7 +1429,7 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 10), "the quality sheet stayed open")
         shot("dl-downloading")
         let done = app.buttons["Downloaded. Remove \(albumName) from this iPhone"]
-        if !done.waitForExistence(timeout: 180) { shot("dl-not-done"); print(app.debugDescription) }
+        if !done.waitForExistence(timeout: 120) { shot("dl-not-done"); print(app.debugDescription) }
         XCTAssertTrue(done.exists, "album did not finish downloading")
         shot("dl-done")
         // Settings → Downloads lists it.

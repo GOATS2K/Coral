@@ -119,3 +119,6 @@ What the code says about it:
   ~/Library/Caches. The UI test file was type-checked with `swiftc -typecheck` against the iOS 27.2 simulator
   SDK instead. The repeated smoke runs still have to happen on a machine where the simulator is reachable, or
   in CI.
+- **Error text in failures.** Sign-in's error line and Home's load error now carry the accessibility identifiers
+  `signin-error` and `library-error` (`SignInView.swift`, `HubView.swift`). Nothing on screen changes. signIn()
+  and waitForHub() put that text in the failure message, so a CI annotation says what the app showed.

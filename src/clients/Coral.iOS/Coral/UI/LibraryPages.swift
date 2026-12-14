@@ -79,8 +79,9 @@ struct AlbumView: View {
             if let album, let detail { DownloadSheet(album: album, tracks: sorted(detail)) }
         }
         .onAppear { accent.lightPage(app.api?.url(album?.artworks?.medium)) }
-        // A failed load tries again when the network comes back (R90).
-        .task(id: "\(reload) \(app.offline) \(loader.loaded ? 0 : app.networkReturned)") {
+        // A failed load tries again when the network comes back (R90); a loaded page doesn't.
+        .onChange(of: app.networkReturned) { if !loader.loaded, !app.offline { reload += 1 } }
+        .task(id: "\(reload) \(app.offline)") {
             guard let api = app.api else { return }
             let local = app.offlineLibrary.detail(id)
             // R82AlbumOffline: offline, the saved details; tracks with no file on the phone are greyed.

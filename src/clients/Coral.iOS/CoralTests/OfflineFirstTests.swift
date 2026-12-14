@@ -221,3 +221,82 @@ final class LocalFallbackTests: XCTestCase {
         }
     }
 }
+
+/// Going offline from failed loads, and coming back.
+@MainActor
+final class OfflineStateTests: XCTestCase {
+    func testTwoFailuresInARowMakeOffline() {
+        var f = FailureCount()
+        XCTAssertFalse(f.fail(), "one dropped request isn't offline")
+        XCTAssertTrue(f.fail())
+        f.reset()
+        XCTAssertFalse(f.fail(), "a success starts the count again")
+    }
+
+    func testFailedFirstLoadsCountTowardOffline() {
+        let app = AppModel()
+        XCTAssertFalse(app.offline)
+        app.countRequestFailure()
+        XCTAssertFalse(app.offline, "one failed load isn't offline")
+        app.countRequestFailure()
+        XCTAssertTrue(app.offline, "two failed loads in a row are")
+        app.reachable()
+        XCTAssertFalse(app.offline, "an answer brings it back online")
+    }
+
+    func testNetworkPathReturningBumpsNetworkReturned() async {
+        let app = AppModel()
+        let before = app.networkReturned
+        await app.networkPath(up: false, mobile: false)
+        await app.networkPath(up: true, mobile: false)
+        XCTAssertEqual(app.networkReturned, before + 1, "pages in a failed state retry once")
+        await app.networkPath(up: true, mobile: false)
+        XCTAssertEqual(app.networkReturned, before + 1, "a path update without a loss is not a return")
+    }
+}
+
+/// The album page's details before (or without) the server.
+final class AlbumFallbackTests: XCTestCase {
+    private let album = Album(id: "a1", name: "Album a1", artists: [.init(id: "ar1", name: "ar1", favorited: false)],
+                              releaseYear: 2021, createdAt: Date(timeIntervalSince1970: 0), favorited: false)
+
+    func testSavedDetailsWin() throws {
+        let saved = try XCTUnwrap(OfflineLibrary.detail(saved: nil, album: album, local: [LocalFallbackTests.track(1)]))
+        let d = OfflineLibrary.detail(saved: saved, album: album, local: [LocalFallbackTests.track(2)])
+        XCTAssertEqual(d?.tracks.map(\.id), ["t1"])
+    }
+
+    func testBuiltFromTheAlbumAndItsDownloadedTracks() throws {
+        let d = try XCTUnwrap(OfflineLibrary.detail(saved: nil, album: album, local: [1, 2].map { LocalFallbackTests.track($0) }))
+        XCTAssertEqual(d.id, "a1")
+        XCTAssertEqual(d.name, "Album a1")
+        XCTAssertEqual(d.releaseYear, 2021)
+        XCTAssertEqual(d.tracks.map(\.id), ["t1", "t2"])
+    }
+
+    func testNothingWithoutDownloadsOrAlbum() {
+        XCTAssertNil(OfflineLibrary.detail(saved: nil, album: album, local: []))
+        XCTAssertNil(OfflineLibrary.detail(saved: nil, album: nil, local: [LocalFallbackTests.track(1)]))
+    }
+}
+
+/// The cached index follows the downloads (Downloads rebuilds it whenever `items` or `onDisk` change).
+final class IndexChangeTests: XCTestCase {
+    func testAddingAndRemovingADownloadChangesTheArtists() {
+        let first = LocalFallbackTests.item(.album, "a1", [LocalFallbackTests.track(1, artists: ["ar1"])])
+        let added = LocalFallbackTests.item(.album, "a2", [LocalFallbackTests.track(2, album: "a2", artists: ["ar2"])])
+        XCTAssertEqual(Downloads.index([first]) { _ in true }.artists, ["ar1"])
+        XCTAssertEqual(Downloads.index([first, added]) { _ in true }.artists, ["ar1", "ar2"], "added")
+        XCTAssertEqual(Downloads.index([added]) { _ in true }.artists, ["ar2"], "removed")
+    }
+
+    func testAFileLandingAddsItsTrack() {
+        let item = LocalFallbackTests.item(.album, "a1", [LocalFallbackTests.track(1), LocalFallbackTests.track(2, artists: ["ar2"])])
+        var onDisk: Set<String> = ["t1"]
+        XCTAssertEqual(Downloads.index([item]) { onDisk.contains($0.deletingPathExtension().lastPathComponent) }.tracks.map(\.id), ["t1"])
+        onDisk.insert("t2")
+        let x = Downloads.index([item]) { onDisk.contains($0.deletingPathExtension().lastPathComponent) }
+        XCTAssertEqual(x.tracks.map(\.id), ["t1", "t2"])
+        XCTAssertTrue(x.artists.contains("ar2"))
+    }
+}

@@ -95,7 +95,8 @@ call in `Player`/`MPV` on a remote URL, the hub's restart loop, the scene-phase 
      Nothing downloaded and failed: R17PageError. The whole library can be a large answer, so this call keeps the
      session limits (10 s idle, 30 s in all) rather than 4 s: the downloaded tracks show meanwhile, and a slow but
      working link isn't counted as offline.
-   - **Favourites, Recently played**: kept on the timeout and R17PageError. Which tracks, albums and artists are
+   - **Favourites, Recently played**: kept on the 4 s first-load limit and R17PageError (Favourites' three lists
+     share one limit, so one slow moment doesn't count three times toward offline). Which tracks, albums and artists are
      favourites, and what was played on other devices, is known only to the server; a downloaded track's saved
      `favorited` flag is a copy from when it was downloaded, so showing it first could show wrong favourites. (Open
      question 3.)
@@ -105,7 +106,8 @@ call in `Player`/`MPV` on a remote URL, the hub's restart loop, the scene-phase 
 
 4. **Network comes back** (`App/AppModel.swift`)
    - `AppModel` already runs `NWPathMonitor`. When the path comes back, it bumps a `networkReturned` counter.
-     Pages in a failed state watch it and call `retry()`. `loadLibrary` and `playlists.load` already rerun when
+     Pages in a failed state watch it (`onChange`, not their task's id, so a loaded page never reloads) and load
+     again. `loadLibrary` and `playlists.load` already rerun when
      `offline` turns off.
 
 5. **Fix the freeze** (`App/OfflineLibrary.swift`, `Player/Downloads.swift`, `App/AppModel.swift`)

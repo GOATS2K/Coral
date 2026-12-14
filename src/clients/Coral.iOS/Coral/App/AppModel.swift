@@ -78,7 +78,7 @@ final class AppModel {
     /// R24OfflineInfo is open.
     var offlineInfo = false
     @ObservationIgnored private var probing: Task<Void, Never>?
-    @ObservationIgnored private var probeFailures = 0
+    @ObservationIgnored private var failures = FailureCount()
     /// The phone has no network path (NWPath not satisfied).
     @ObservationIgnored private var noNetwork = false
     /// Told when the network path comes and goes, so the playback hub drops or reconnects at once.
@@ -92,7 +92,7 @@ final class AppModel {
                 guard let self else { return }
                 await self.checkServer()
                 // A first failure is checked again soon rather than shown.
-                try? await Task.sleep(for: .seconds(self.probeFailures == 1 ? 2 : self.offline ? 8 : 30))
+                try? await Task.sleep(for: .seconds(self.failures.count == 1 ? 2 : self.offline ? 8 : 30))
             }
         }
     }
@@ -140,8 +140,7 @@ final class AppModel {
     /// A probe or a request failed on the network. Two in a row (the next probe comes 2 s after the first):
     /// one dropped request isn't offline.
     private func failed(_ why: String) {
-        probeFailures += 1
-        if probeFailures >= 2 {
+        if failures.fail() {
             if !offline { PlayLog.add("offline: two failures in a row, last \(why)") }
             offline = true
         }
@@ -151,14 +150,32 @@ final class AppModel {
     /// failed probe, so the app goes offline when every request fails, without waiting for the next 30 s probe; the
     /// first one is checked again at once.
     func requestFailed() {
-        guard !offline, api != nil else { return }
-        let first = probeFailures == 0
+        guard api != nil else { return }
+        countRequestFailure()
+    }
+
+    /// `requestFailed` once signed in (internal for CoralTests).
+    func countRequestFailure() {
+        guard !offline else { return }
+        let first = failures.count == 0
         failed("request failed")
         if first { Task { await checkServer() } }
     }
 
     /// Bumped when the phone gets a network path back: pages whose load failed (R90) try again.
     private(set) var networkReturned = 0
+
+    /// NWPathMonitor's news: the phone has a network path (`up`), on mobile data or Low Data Mode (`mobile`).
+    func networkPath(up: Bool, mobile: Bool) async {
+        if onMobile != mobile { onMobile = mobile }
+        if up == noNetwork {
+            noNetwork = !up
+            console("network path \(up ? "back" : "lost")")
+            remote?.networkChanged(available: up)
+            if up { networkReturned += 1 }
+        }
+        await checkServer()
+    }
 
     /// The playback hub's WebSocket is up (set by RemoteControl). While it is, the app isn't offline.
     var hubConnected = false {
@@ -173,7 +190,7 @@ final class AppModel {
         // Forced offline for UI tests stays offline, whatever answers.
         if CommandLine.arguments.contains("-uitest-offline") { return }
         #endif
-        probeFailures = 0
+        failures.reset()
         if offline { offline = false }
     }
 
@@ -283,17 +300,7 @@ final class AppModel {
         offlineLibrary.app = self
         network.pathUpdateHandler = { [weak self] path in
             let mobile = path.isExpensive || path.isConstrained, up = path.status == .satisfied
-            Task { @MainActor in
-                guard let self else { return }
-                if self.onMobile != mobile { self.onMobile = mobile }
-                if up == self.noNetwork {
-                    self.noNetwork = !up
-                    console("network path \(up ? "back" : "lost")")
-                    self.remote?.networkChanged(available: up)
-                    if up { self.networkReturned += 1 }
-                }
-                await self.checkServer()
-            }
+            Task { @MainActor in await self?.networkPath(up: up, mobile: mobile) }
         }
         network.start(queue: .global(qos: .utility))
         #if DEBUG
@@ -486,6 +493,14 @@ final class AppModel {
             .filter { t in t.artists.contains { $0.id == artist } }
             .sorted { (history.songs[$0.id] ?? 0, $1.title) > (history.songs[$1.id] ?? 0, $0.title) }
     }
+}
+
+/// Network failures in a row (probes and page loads). Two make the app offline: one dropped request isn't.
+struct FailureCount {
+    private(set) var count = 0
+    /// Counts one; true when that makes two or more in a row.
+    mutating func fail() -> Bool { count += 1; return count >= 2 }
+    mutating func reset() { count = 0 }
 }
 
 struct History: Codable {

@@ -268,7 +268,8 @@ struct UserPlaylistView: View {
         .sheet(isPresented: $addingMusic) { AddMusicSheet(playlistId: id, name: p?.name ?? "playlist") }
         .onAppear { if let p = app.playlists.local(id) { accent.lightPage(app.api?.url(p.artworks.first?.medium)) } }
         // A failed open tries again when the network comes back, or when the app is back online (R90).
-        .task(id: "\(reload) \(app.offline) \(app.playlists.openFailed.contains(id) ? app.networkReturned : 0)") {
+        .onChange(of: app.networkReturned) { if app.playlists.openFailed.contains(id), !app.offline { reload += 1 } }
+        .task(id: "\(reload) \(app.offline)") {
             let p = await app.playlists.open(id)
             if !editing { name = p?.name ?? "" }
             accent.lightPage(app.api?.url(p?.artworks.first?.medium))
@@ -509,8 +510,11 @@ struct UserPlaylistView: View {
     private func start(_ p: Playlist, at i: Int = 0, shuffled: Bool = false) {
         let tracks = p.orderedTracks
         guard !tracks.isEmpty else { return }
+        // R90PlaylistOffline: offline, Play and Shuffle start on a track that's on the phone (as AlbumView).
+        let pool = tracks.indices.filter { !app.greyed(track: tracks[$0].id) }
+        let first = app.greyed(track: tracks[i].id) ? (pool.first ?? i) : i
         player.shuffle = shuffled
-        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: p.name, playlist: p.id, context: .playlist(p.id))
+        player.play(tracks: tracks, at: shuffled ? (pool.randomElement() ?? 0) : first, from: p.name, playlist: p.id, context: .playlist(p.id))
     }
 }
 

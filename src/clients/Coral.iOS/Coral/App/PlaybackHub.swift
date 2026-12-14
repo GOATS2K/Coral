@@ -5,7 +5,14 @@ import Foundation
 
 enum HubDeviceKind: String, Codable { case Phone, Tablet, Desktop, Web }
 enum HubRepeat: String, Codable { case Off, All, One }
-enum HubContextKind: String, Codable { case None, Album, Playlist, Artist, Search, Tracks, Favorites, Discography, Other }
+enum HubContextKind: String, Codable {
+    case None, Album, Playlist, Artist, Search, Tracks, Favorites, Discography, Other
+
+    /// A kind this app doesn't know yet (a newer server's, e.g. Radio) reads as Other, so the hub message still decodes.
+    init(from decoder: any Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .Other
+    }
+}
 enum HubCommandKind: String, Codable {
     case Play, Pause, Next, Previous, Seek, JumpTo, PlayTracks, PlayNext, AddToQueue, Remove, Move, PlayInterlude
     case SetShuffle, SetRepeat, SetAutoplay, SetVolume

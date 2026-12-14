@@ -16,13 +16,15 @@ struct QueueItem: Identifiable, Hashable {
 
 /// R68: the album or playlist page the queue was started from. On that page Play becomes Pause.
 struct PlaybackContext: Equatable {
-    enum Kind { case album, playlist, artist }
+    enum Kind { case album, playlist, artist, radio }
     let kind: Kind
     let id: String
     static func album(_ id: some CustomStringConvertible) -> Self { .init(kind: .album, id: id.description) }
     static func playlist(_ id: some CustomStringConvertible) -> Self { .init(kind: .playlist, id: id.description) }
     /// Finding 50: the artist page's Play and its Most played rows.
     static func artist(_ id: some CustomStringConvertible) -> Self { .init(kind: .artist, id: id.description) }
+    /// R92 track radio, by its seed track. It has no page, so no page's Play turns into Pause.
+    static func radio(_ trackId: some CustomStringConvertible) -> Self { .init(kind: .radio, id: trackId.description) }
 }
 
 /// The play queue and everything that reflects it: mpv, the lock screen and Control Center.
@@ -316,6 +318,26 @@ final class Player {
         }
         play(tracks.map { QueueItem(track: $0, artwork: app?.artwork($0.album.id), playlist: playlist) }, at: start, from: source, context: context)
     }
+
+    /// R92 track radio: the track, then up to 50 similar tracks (never two from one album in a row), from the server.
+    /// Replaces the queue, plays the track first and turns shuffle off. Nothing is saved. Throws before touching
+    /// the queue: `APIError.notFound` when nothing is similar yet, anything else when the server can't.
+    func startRadio(_ track: Track) async throws {
+        guard let api = app?.api else { throw APIError.unreachable }
+        let tracks = try await api.run { try await $0.radioForTrack(path: .init(trackId: track.id)).ok.body.json }
+        console("Radio from \(track.title): \(tracks.count) tracks")
+        try playRadio(tracks, for: track)
+    }
+
+    /// Plays a radio the server returned: its first track (the seed) first, in order. Empty: `APIError.notFound`.
+    func playRadio(_ tracks: [Track], for track: Track) throws {
+        guard !tracks.isEmpty else { throw APIError.notFound("No recommendations for this track.") }
+        shuffle = false
+        play(tracks: tracks, at: 0, from: Self.radioName(track), context: .radio(track.id))
+    }
+
+    /// "Playing from" for a radio (Round W21 copy).
+    static func radioName(_ track: Track) -> String { "\(track.title) radio" }
 
     /// R69MoreLikeThisTap: a tapped recommendation plays now as if autoplay had picked it. It never joins the queue
     /// (Up next is untouched and carries on after it), the playback context stays, and the interrupted track has

@@ -61,6 +61,9 @@ final class Recommendations {
             do {
                 let out = try await api.run { try await $0.includeTrack(path: .init(trackId: track.id)) }
                 if case .notFound = out { console("recommend again \(track.id): not hidden on the server") } else { _ = try out.ok }
+            } catch APIError.notFound {
+                // The session middleware turns a 404 into APIError.notFound before the generated client sees it.
+                console("recommend again \(track.id): not hidden on the server")
             } catch {
                 console("recommend again \(track.id) failed: \(error)")
                 return

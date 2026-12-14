@@ -38,7 +38,8 @@ request from its own address. Outside kiruna nothing changes. No `TrustedOrigins
 ## Changes
 
 1. `.github/workflows/server-image.yml` (new): on push to main (paths: `src/**` minus clients/iOS/Desktop,
-   `Dockerfile`) and `workflow_dispatch`, build the repo's `Dockerfile` for linux/amd64 and push
+   `Dockerfile`), on push to this task's branch (`kiruna/139-*`, so the first image exists before the PR is ready;
+   removed again before merge) and `workflow_dispatch`, build the repo's `Dockerfile` for linux/amd64 and push
    `ghcr.io/goats2k/coral:latest` (plus `:sha-<short>`). Same login/push steps as `agent-image.yml`.
 2. `.kiruna/areas.yml`: the `coral` service on the server and web areas (a YAML anchor so it's written once):
    ```yaml
@@ -78,19 +79,23 @@ the full check can't run here.
   and 403 without the env. Run `bun dev` with `CORAL_API` at that server and check a proxied POST with
   `Origin: http://$KIRUNA_BOX_HOST:5173` signs in (and is refused without the rewrite). `bunx eslint` for the
   vite config.
-- On saturn (first server-area run after the image is published): `/api/health` healthy, POST /api/auth/local 200,
-  `GET /api/albums?limit=100` reports 34 albums (there is no `/api/albums/all`; the list is paginated with a total),
-  `GET /api/albums/{id}/recommendations` 200. I'll write these as a copy-paste script in `.kiruna/README.md`.
+- On saturn, before the PR is ready: when kiruna pushes this branch, the branch trigger builds and pushes the image
+  (`workflow_dispatch` can't be used for the first run: GitHub only dispatches workflows that are on the default
+  branch, and agents don't push). The next run of this task in the server area then gets the `coral` service on
+  saturn (its branch has the areas file) and runs the checks: `/api/health` healthy, POST /api/auth/local 200,
+  `GET /api/albums/all` returns 34 albums, `GET /api/albums/{id}/recommendations` 200 for one of them. I'll report the
+  results (and drop the branch trigger in that run). The checks are a copy-paste script in `.kiruna/README.md`, also
+  for running them by hand with `docker run`.
 
 ## Open questions
 
 - **Image at the task's commit**: kiruna can't build images, so the service runs main's published image. Fine for
   QA with real data? (Alternative: a kiruna feature to build a service from the repo's Dockerfile.)
-- **Stale image**: kiruna's `docker run` never re-pulls `:latest`. Until kiruna gets a pull policy for services,
-  saturn needs a `docker pull ghcr.io/goats2k/coral:latest` after main changes. OK, or should I ask for a kiruna
-  issue?
-- **First image**: the workflow needs a run before saturn can start the service; after merge it runs on main, or it
-  can be dispatched by hand on this branch so the review run already gets it.
+- **Stale image**: kiruna's `docker run` never re-pulls `:latest`. Default: `.kiruna/README.md` says to run
+  `docker pull ghcr.io/goats2k/coral:latest` on saturn after main changes, and the PR says kiruna's services have no
+  pull policy (a possible kiruna follow-up).
+- **First image**: default: the branch push trigger above builds it, so the check on saturn runs before the PR is
+  ready; after merge, pushes to main keep it current.
 - **amd64 only**: I assume saturn is x64 (C:/ paths, Docker Desktop). The workflow skips arm64 to keep CI time down.
 - The Dockerfile runs the server tests while building; the workflow keeps that (the image is only pushed if they
   pass).

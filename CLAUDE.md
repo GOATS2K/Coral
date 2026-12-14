@@ -166,6 +166,8 @@ Coral.Web generates TypeScript types from the backend OpenAPI spec:
 3. Coral.Web's `generate-client` script reads this file and writes `src/api/schema.d.ts`
 4. Run `bun generate-client` in src/clients/Coral.Web after API changes
 
+`openapi.json` is build output: commit it exactly as `dotnet build` writes it and never edit it by hand (the swagger step runs in agent boxes too). CI fails when the committed file differs from the build's.
+
 The backend uses custom operation IDs based on controller method names for cleaner client code.
 
 ## Design rules

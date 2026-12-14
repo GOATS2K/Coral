@@ -593,3 +593,12 @@ The user, on the backend's automatic merge of spelling variants: "3. No, tell th
 - **After merging:** a toast "Merged into L-Side" with Undo (same as Unmerge). Links to a merged-away artist open the kept one.
 - **Merges are per server**, so every client shows the result after a refresh. The merged-away spellings stay searchable: "Dj Marky" finds DJ Marky.
 - Desktop: the same screens in its Settings and menus. iOS: no merge controls; merged artists and never-split names show as one artist everywhere, and Undo/Unmerge/Split again happen on web/desktop. The kept artist's `releaseCount` counts the releases of all merged artists together, from the server.
+
+## Round W20: More like this on the playlist page (proposed 2026-12-14, desktop; boards `AvaPlaylistMoreLikeThis`, `AvaPlaylistMoreLikeThisLight`; awaiting the user's approval)
+
+The desktop counterpart of iOS R19PlaylistRecs (plan `docs/plans/98-desktop-show-more-like-this-when-playing.md`).
+- **Where:** under the playlist's track list, 48 above. Hidden for an empty playlist and offline.
+- **Header:** "More like this" 22/700, with a 36px glass refresh circle on the right ("New recommendations").
+- **Rows:** the playlist's 52px rows (40px art, title, artist, duration), then a 32px glass + circle ("Add <title> to this playlist"). Once added it is an accent circle with ✓ ("<title> added") until refresh. Click plays the track now without queuing it (rule "More like this"). Right-click opens the W4 track menu.
+- **Count:** 10 rows, then the "Show more" pill (+10, up to 50).
+- **Empty:** "Coral hasn’t analysed these tracks yet." (15/20 secondary).

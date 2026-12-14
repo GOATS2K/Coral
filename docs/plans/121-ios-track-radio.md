@@ -98,6 +98,9 @@ Files: `openapi/openapi-generator-config.yaml`, `Coral/API/Generated/*`, `Coral/
   `text.badge.plus`, `arrow.down.to.line`, `heart`, the album glyph `menu-albums`, `person`).
 - The open risk in step 5 still holds: if a system `Menu` item only dims when `.disabled`, follow #119's answer
   for the offline item.
+- Build status: the item has `.opacity(0.4)` on its label offline. Not yet seen on the simulator (no server
+  reachable from the simulator in the agent's sandbox), so whether a system menu honours it is still open; the
+  check and #119's answer decide it.
 
 ## Tests
 

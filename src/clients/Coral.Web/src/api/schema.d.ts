@@ -1171,6 +1171,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/recommendations/excluded-tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tracks the user hid from recommendations, newest first. */
+        get: operations["ExcludedTracks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recommendations/excluded-tracks/{trackId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Hides a track from the user's recommendations. Hiding it twice is fine. */
+        put: operations["ExcludeTrack"];
+        post?: never;
+        /** Lets a hidden track be recommended again. */
+        delete: operations["IncludeTrack"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/Plugin/load": {
         parameters: {
             query?: never;
@@ -1726,6 +1761,12 @@ export interface components {
             fileSizeInBytes?: number | null;
             link?: string | null;
             error?: string | null;
+        };
+        ExcludedTrackDto: {
+            track: components["schemas"]["SimpleTrackDto"];
+            artworks?: components["schemas"]["ArtworkDto"];
+            /** Format: date-time */
+            excludedAt: string;
         };
         FavoritesSummaryDto: {
             /** Format: int32 */
@@ -4884,6 +4925,84 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiError"];
                 };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ExcludedTracks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExcludedTrackDto"][];
+                };
+            };
+        };
+    };
+    ExcludeTrack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IncludeTrack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not Found */
             404: {

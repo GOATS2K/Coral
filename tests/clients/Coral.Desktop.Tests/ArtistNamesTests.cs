@@ -255,6 +255,30 @@ public class ArtistNamesTests
         await _api.Received(1).RemoveArtistNameRule(ArtistNameRuleKind.Merge, rule, Arg.Any<CancellationToken>());
     }
 
+    /// <summary>Review of 106: merged but the reload after it fails: still the toast with Undo, no "Couldn't merge" error.</summary>
+    [Fact]
+    public async Task AFailedReloadAfterMergingStillToastsWithUndo()
+    {
+        NamedArtist a = A("Kaytranada", 1), b = A("KAYTRANADA", 8);
+        var rule = Guid.NewGuid();
+        ArtistListItemDto Dto(NamedArtist x) => new() { Id = x.Id, Name = x.Name, ReleaseCount = x.ReleaseCount, Favorited = false };
+        _api.SearchArtists(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns([Dto(a), Dto(b)]);
+        _api.MergePreview(Arg.Any<Guid>(), Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<CancellationToken>()).Returns(Preview("KAYTRANADA"));
+        _api.MergeArtists(Arg.Any<Guid>(), Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<CancellationToken>()).Returns(rule);
+        _shell.OpenMergeWizard(null, () => throw new InvalidOperationException("reload broke"));
+        var w = Assert.IsType<MergeWizardDialog>(_shell.Modal);
+        w.Query = "kay";
+        await w.Searched();
+        foreach (var m in w.Matches.ToList()) w.TickCommand.Execute(m);
+        await w.NextCommand.ExecuteAsync(null);
+        await w.NextCommand.ExecuteAsync(null);
+        await w.MergeCommand.ExecuteAsync(null);
+        Assert.Null(w.Error);
+        Assert.Null(_shell.Modal);
+        Assert.Equal("Merged into KAYTRANADA", _shell.Toast?.Text);
+        Assert.NotNull(_shell.Toast?.UndoAction);
+    }
+
     /// <summary>Windows QA: after a merge the open artist page loads again; a page for an artist merged away opens the kept one.</summary>
     [Fact]
     public async Task MergingRefreshesTheOpenArtistPage()

@@ -3,7 +3,8 @@
 ## Goal
 
 Tasks in the server and web areas get a scratch Coral server, `coral`, with the real test library from saturn's
-`coral-lib` test data (34 albums, 288 FLAC tracks, embeddings analysed). Agents sign in without a password and test
+`coral-lib` test data (saturn's: 34 albums, 288 FLAC tracks, embeddings analysed; coral-lib differs per machine,
+so nothing lasting hard-codes 34). Agents sign in without a password and test
 against real albums, covers and recommendations; web tasks and kiruna-render screenshots show real data. The real
 server on 5031 is never touched.
 
@@ -64,12 +65,22 @@ request from its own address. Outside kiruna nothing changes. No `TrustedOrigins
 3. `src/clients/Coral.Web/vite.config.ts`: the API target is `CORAL_API ?? KIRUNA_SERVICE_CORAL_URL ??
    http://127.0.0.1:5031`, so `bun dev` in a web/server box uses the service with no extra env; and the Origin
    rewrite above when `KIRUNA=1`. Still logs the target.
-4. `.kiruna/check-coral-service.ts` (new): the saturn checks as a script (`bun .kiruna/check-coral-service.ts [url]
-   [albums]`): health, POST /api/auth/local, `/api/albums/all` count, recommendations for the first album.
+4. `.kiruna/check-coral-service.ts` (new): the checks as a script (`bun .kiruna/check-coral-service.ts [url]
+   [albums]`): health, POST /api/auth/local, `/api/albums/all` (reports the count and requires more than 0, or
+   exactly `albums` when given: coral-lib differs per machine, so only this task's one-off saturn check passes 34),
+   and recommendations for the first of up to 10 albums that has some (404 means an album has none).
+   The image stays private like `coral-agent`: every worker is logged in to ghcr.io with `read:packages`, so a plain
+   `docker pull` works; the README says so.
 5. `.kiruna/README.md` (new, short): the scratch server, how to sign in (`curl -X POST http://coral:5000/api/auth/local`
    with a device body, then the bearer token), what's in coral-lib, how to run the same thing by hand on a machine
    with the test data (`docker run` with the three mounts and the env), and that `docker pull` refreshes the image.
-6. `CLAUDE.md`, "Notes to Claude": one paragraph: in the server/web areas `$KIRUNA_SERVICE_CORAL_URL` is a scratch
+6. Running the API by hand (user request during the build): the CLAUDE.md scratch-server command, its agent note and
+   `.kiruna/README.md` use `dotnet run --project src/server/Coral.Api --no-launch-profile` with
+   `ASPNETCORE_URLS` on a free port, `CORAL_Paths__Data` and `ASPNETCORE_ENVIRONMENT=Development`. The launch profile
+   binds 5031 and starts `bun run dev` through SpaProxy, so Vite refused a second dev server. The setup scripts don't
+   start the API; the check script only calls a running server; the `coral` service (container, Production) isn't
+   affected.
+7. `CLAUDE.md`, "Notes to Claude": one paragraph: in the server/web areas `$KIRUNA_SERVICE_CORAL_URL` is a scratch
    Coral with real music; sign in with POST /api/auth/local; it runs main's server, so test API changes on your own
    `dotnet run` scratch server; never 5031.
 
@@ -88,7 +99,7 @@ the full check can't run here.
   (`workflow_dispatch` can't be used for the first run: GitHub only dispatches workflows that are on the default
   branch, and agents don't push). The next run of this task in the server area then gets the `coral` service on
   saturn (its branch has the areas file) and runs the checks: `/api/health` healthy, POST /api/auth/local 200,
-  `GET /api/albums/all` returns 34 albums, `GET /api/albums/{id}/recommendations` 200 for one of them. I'll report the
+  `GET /api/albums/all` returns 34 albums (`bun .kiruna/check-coral-service.ts $KIRUNA_SERVICE_CORAL_URL 34`), `GET /api/albums/{id}/recommendations` 200 for one of them. I'll report the
   results (and drop the branch trigger in that run). The checks are a copy-paste script in `.kiruna/README.md`, also
   for running them by hand with `docker run`.
 

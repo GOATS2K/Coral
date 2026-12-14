@@ -7,7 +7,8 @@
 #
 # The server and web areas get `coral`: a scratch Coral server with real music, on the run's network at
 # http://coral:5000 ($KIRUNA_SERVICE_CORAL_URL in the box). See .kiruna/README.md. Its test data, coral-lib, is a
-# folder on the machine (machine.yml testData): music/ (34 albums, 288 FLAC tracks, registered at /music), config/
+# folder on the machine (machine.yml testData): music/ (real FLAC albums, registered at /music;
+# it differs per machine), config/
 # (config.json) and data/ (coral.db with one user, embeddings for every track, the embedding model, artwork). Tasks in
 # these areas run only on machines with coral-lib (kiruna adds the need). The image is main's server, published by
 # .github/workflows/server-image.yml: kiruna can't build images.

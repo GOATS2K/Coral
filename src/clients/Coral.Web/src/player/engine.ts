@@ -1,15 +1,15 @@
 import Hls from 'hls.js'
 import { getDefaultStore } from 'jotai'
-import { api, APIError, get, art, type Track } from '../api/client'
-import { trackArtists, trackArtwork } from '../lib/albums'
+import { api, APIError, get, type Track } from '../api/client'
 import {
-  albumsAtom, autoplayAtom, bufferingAtom, contextAtom, currentAtom, durationAtom, indexAtom, interludeAtom,
+  autoplayAtom, bufferingAtom, contextAtom, currentAtom, durationAtom, indexAtom, interludeAtom,
   cantPlayAtom, moreLikeThisAtom, moreLikeThisForAtom, pausedAtom, playerErrorAtom, positionAtom, queueAtom, repeatAtom, shuffleAtom, volumeAtom,
   type PlaybackContext, type QueueItem, streamQualityAtom,
 } from '../state/atoms'
 import { isRemote, sendCommand } from '../state/remote'
 import { contextDto } from '../remote/context'
 import { uuid } from '../lib/uuid'
+import { mediaSessionState, setupMediaSession, sync as syncMediaSession, updatePosition } from './mediaSession'
 
 /**
  * The one audio element and everything that drives it. Components read the player atoms and call these functions.
@@ -58,6 +58,7 @@ export function setClaimListener(f: typeof onClaim) { onClaim = f }
 function claim() {
   if (localPlayer) return
   localPlayer = true
+  syncMediaSession()
   onClaim?.()
 }
 /**
@@ -87,6 +88,7 @@ export function setStartedListener(f: typeof onStarted) { onStarted = f }
 export function release() {
   localPlayer = false
   stop()
+  syncMediaSession()
 }
 
 /** The queue's order before shuffling (item keys), reported to the hub; null while shuffle is off. */
@@ -148,18 +150,33 @@ export function playIndex(index: number) {
   void load(true)
 }
 
-export function toggle() {
+/** Starts or resumes; nothing if it's already playing. */
+export function play() {
   if (!store.get(currentAtom)) return
-  if (isRemote()) return sendCommand({ kind: store.get(pausedAtom) ? 'Play' : 'Pause' })
+  if (isRemote()) return sendCommand({ kind: 'Play' })
   // Not the player yet (the queue came from a device that went offline): resume it here, where it left off.
   if (!localPlayer) {
     claim()
     return void load(true, store.get(positionAtom))
   }
-  if (audio.paused) {
-    if (!audio.src && !hls) void load(true)
-    else void audio.play().catch(onPlayError)
-  } else audio.pause()
+  if (!audio.paused) return
+  if (!audio.src && !hls) void load(true)
+  else void audio.play().catch(onPlayError)
+}
+
+/** Pauses; nothing if it's already paused. */
+export function pause() {
+  if (!store.get(currentAtom)) return
+  if (isRemote()) return sendCommand({ kind: 'Pause' })
+  if (localPlayer && !audio.paused) audio.pause()
+}
+
+export function toggle() {
+  if (!store.get(currentAtom)) return
+  if (isRemote()) return store.get(pausedAtom) ? play() : pause()
+  // Not the player yet: resume here, even if the mirrored state says playing.
+  if (!localPlayer || audio.paused) play()
+  else pause()
 }
 
 export function next(auto = false) {
@@ -208,6 +225,7 @@ export function seek(seconds: number) {
   }
   audio.currentTime = seconds
   store.set(positionAtom, seconds)
+  updatePosition()
 }
 
 let volumeTimer = 0
@@ -333,6 +351,7 @@ export function reset() {
   store.set(interludeAtom, null)
   store.set(contextAtom, null)
   store.set(moreLikeThisAtom, [])
+  syncMediaSession()
 }
 
 /** Undo for Play next / Add to queue. */
@@ -389,7 +408,7 @@ async function load(autoplay: boolean, at = 0) {
   store.set(cantPlayAtom, false)
   if (!current) return stop()
   store.set(bufferingAtom, true)
-  updateMediaSession()
+  updatePosition()
   void loadMoreLikeThis(current.track)
   let src: string
   try {
@@ -517,31 +536,13 @@ audio.volume = store.get(volumeAtom)
 
 // MARK: media keys and the OS media controls
 
-function updateMediaSession() {
-  if (!('mediaSession' in navigator)) return
-  const cur = store.get(currentAtom)
-  if (!cur) {
-    navigator.mediaSession.metadata = null
-    return
-  }
-  const artwork = trackArtwork(cur.track, store.get(albumsAtom))
-  const src = art(artwork, 'medium')
-  navigator.mediaSession.metadata = new MediaMetadata({
-    title: cur.track.title,
-    artist: trackArtists(cur.track),
-    album: cur.track.album.name,
-    artwork: src ? [{ src: new URL(src, location.href).href }] : [],
-  })
-}
-
-if ('mediaSession' in navigator) {
-  const ms = navigator.mediaSession
-  ms.setActionHandler('play', () => toggle())
-  ms.setActionHandler('pause', () => toggle())
-  ms.setActionHandler('nexttrack', () => next())
-  ms.setActionHandler('previoustrack', () => previous())
-  ms.setActionHandler('seekto', (d) => d.seekTime !== undefined && seek(d.seekTime))
-}
+for (const e of ['play', 'pause', 'playing', 'seeked', 'ratechange', 'loadedmetadata']) audio.addEventListener(e, updatePosition)
+setupMediaSession({
+  play, pause, next: () => next(), previous, seek,
+  isLocalPlayer: () => localPlayer,
+  position: () => audio.currentTime,
+  rate: () => audio.playbackRate,
+})
 
 // Development: lets automated checks read the element's state.
-if (import.meta.env.DEV) Object.assign(window, { __coral: { audio, hls: () => hls } })
+if (import.meta.env.DEV) Object.assign(window, { __coral: { audio, hls: () => hls, mediaSession: mediaSessionState } })

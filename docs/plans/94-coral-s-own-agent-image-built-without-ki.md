@@ -10,7 +10,7 @@ its runner and claude at `/kiruna`, runs the box as uid 1000 with `HOME=/job/hom
 ## What changes
 
 ### `.kiruna/Dockerfile.agent`
-- `FROM mcr.microsoft.com/dotnet/sdk:11.0` (Debian, multi-arch amd64 + arm64; brings .NET 11, git, curl,
+- `FROM mcr.microsoft.com/dotnet/sdk:11.0` (Ubuntu for .NET 11, as the CI log shows; multi-arch amd64 + arm64; brings .NET 11, git, curl,
   ca-certificates already, but they are listed explicitly so the image doesn't depend on that).
 - One `apt-get install --no-install-recommends` layer, cache cleaned:
   - `git ca-certificates curl unzip`: kiruna and setup scripts (Bun's installer needs `unzip`).
@@ -27,7 +27,9 @@ its runner and claude at `/kiruna`, runs the box as uid 1000 with `HOME=/job/hom
   `/kiruna/bin` on `PATH`, so this Bun wins over kiruna's `bun` shim.
 - `DOTNET_CLI_TELEMETRY_OPTOUT=1`, `DOTNET_NOLOGO=1`. No `USER`, no home dir baked in: kiruna sets uid 1000 and
   `HOME=/job/home` at run time; the .NET SDK and NuGet write under `$HOME`, which is fine.
-- The embedding model step stays as is (`ADD --chmod=644 --checksum=…`, `CORAL_EMBEDDING_MODEL`).
+- The embedding model step stays (`ADD --chmod=644 --checksum=…`, `CORAL_EMBEDDING_MODEL`), plus a `RUN chmod 755`
+  on `/opt/coral` and `/opt/coral/models`: `ADD --chmod=644` also gives the folders it creates mode 644, so
+  uid 1000 couldn't enter them (first PR run: `drw-r--r-- /opt/coral`).
 - Header comment updated: public base, what each package is for.
 
 ### `.github/workflows/agent-image.yml`

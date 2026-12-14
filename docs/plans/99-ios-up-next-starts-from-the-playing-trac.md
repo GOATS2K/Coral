@@ -98,5 +98,17 @@ server and aren't run here.
 1. A scroll area inside a scrolling page: a drag that starts on Up next scrolls Up next, not the page. With
    More like this inside the list the user doesn't need the page to reach it, and the art and controls still
    scroll the page. The board should confirm this; the user approves the board before the view is built.
-2. Desktop's Up next shows only the tracks after the playing one; this keeps iOS's played rows above it, as the
-   user asked. So the two still differ in what's above the playing track. Default: as the user asked.
+2. Desktop parity. Desktop's Up next (`Player.UpNext`, `NowPlayingViewModel.UpNext`) shows only the tracks after
+   the playing one. After this task iOS shows the played history above the playing row (the user's choice,
+   twice). On #98 the user asked for the iOS and desktop players to behave the same, so they shouldn't stay
+   apart. This task changes iOS only (its area; desktop needs a web/desktop board under `docs/design/web` first).
+   Default: list it as follow-up work: "Desktop: Up next keeps the played tracks above the playing one and opens
+   at the playing row, like iOS #99", for a new task after the iOS board is approved, so both follow the same
+   design. The user can instead ask for it to be added to this task.
+
+## Follow-up and other tasks
+- New task (desktop, after the iOS board is approved): desktop's Now playing Up next gets the same behaviour
+  (played rows above, opens at the playing row, numbers as queue positions), with its own web/desktop board.
+- Task #98: its plan says desktop "already behaves the way #99 will make iOS behave" (only the tracks after the
+  playing one). That no longer holds: iOS keeps the played tracks above. The report for this task says so for
+  #98, and the user may want #98's plan updated.

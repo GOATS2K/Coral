@@ -39,14 +39,15 @@ public sealed class SignalRPlaybackHub(Uri server, Func<Task<string?>> token) : 
 {
     private HubConnection? _connection;
 
+    /// <summary>How hub messages are read and written; tests read hub frames with the same setup.</summary>
+    internal static void Json(Microsoft.AspNetCore.SignalR.JsonHubProtocolOptions o) =>
+        o.PayloadSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
+
     public async Task Start(IPlaybackHubEvents events, CancellationToken ct = default)
     {
         var connection = new HubConnectionBuilder()
             .WithUrl(new Uri(server, "hubs/playback"), o => o.AccessTokenProvider = token)
-            .AddJsonProtocol(o =>
-            {
-                o.PayloadSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
-            })
+            .AddJsonProtocol(Json)
             .WithAutomaticReconnect(new Forever())
             .Build();
         connection.On<List<PlaybackDeviceDto>>("DevicesChanged", events.DevicesChanged);

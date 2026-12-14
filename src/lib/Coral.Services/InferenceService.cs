@@ -15,11 +15,17 @@ public class InferenceException : Exception
     }
 }
 
+/// <summary>Downloads the embedding model when it's missing or damaged.</summary>
+public interface IEmbeddingModelDownloader
+{
+    Task EnsureModelExists(CancellationToken cancellationToken = default);
+}
+
 /// <summary>
 /// Track embeddings for recommendations: Coral.Inference's pipeline (ffmpeg decode, Essentia-identical
 /// preprocessing, Discogs-EffNet on ONNX Runtime), with the model downloaded on first use.
 /// </summary>
-public sealed class InferenceService : IDisposable
+public sealed class InferenceService : IEmbeddingModelDownloader, IDisposable
 {
     /// <summary>Coral's build of the model (src/tools/embedding-model), on Coral's CDN (a Cloudflare R2 bucket).</summary>
     private const string ModelUrl =

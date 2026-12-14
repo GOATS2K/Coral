@@ -105,4 +105,11 @@ public class AuthSettings
     /// machine and on the server's own address are always trusted.
     /// </summary>
     public List<string> TrustedOrigins { get; set; } = [];
+
+    /// <summary>
+    /// Only for test servers that browsers reach over plain http by a host name. On, the sign-in cookie is marked
+    /// Secure only for https requests (directly or per X-Forwarded-Proto), so those browsers keep it. Never needed
+    /// for https or localhost. Default: false (in Production the cookie is always Secure).
+    /// </summary>
+    public bool AllowHttpCookies { get; set; }
 }

@@ -23,6 +23,7 @@ filter:
     - FavoriteArtist
     - RemoveFavoriteArtist
     - RecommendationsForTrack
+    - RadioForTrack
     - LogPlay
     - GetCurrentUser
     - ChangePassword

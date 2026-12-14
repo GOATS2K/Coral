@@ -27,6 +27,8 @@ public class EmbeddingWorker : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly InferenceService _inferenceService;
     private readonly IEmbeddingService _embeddingService;
+    private readonly IEmbeddingModelDownloader _modelDownloader;
+    private readonly TimeProvider _timeProvider;
     private readonly ConcurrentDictionary<Guid, byte> _activeTrackIds = new();
     private SemaphoreSlim _semaphore;
 
@@ -36,6 +38,8 @@ public class EmbeddingWorker : BackgroundService
         IServiceScopeFactory scopeFactory,
         InferenceService inferenceService,
         IEmbeddingService embeddingService,
+        IEmbeddingModelDownloader modelDownloader,
+        TimeProvider timeProvider,
         IOptions<ServerConfiguration> config)
     {
         _channel = channel;
@@ -43,6 +47,8 @@ public class EmbeddingWorker : BackgroundService
         _scopeFactory = scopeFactory;
         _inferenceService = inferenceService;
         _embeddingService = embeddingService;
+        _modelDownloader = modelDownloader;
+        _timeProvider = timeProvider;
         MaxConcurrentInstances = config.Value.Inference.MaxConcurrentInstances;
         _semaphore = new SemaphoreSlim(MaxConcurrentInstances);
     }
@@ -65,7 +71,8 @@ public class EmbeddingWorker : BackgroundService
     {
         _logger.LogInformation("Embedding worker started!");
 
-        await _inferenceService.EnsureModelExists(stoppingToken);
+        if (!await EnsureModelWithRetriesAsync(stoppingToken))
+            return;
 
         var prefetched = Channel.CreateBounded<EmbeddingJob>(new BoundedChannelOptions(SequentialFilePrefetcher.DefaultAhead)
         {
@@ -90,6 +97,49 @@ public class EmbeddingWorker : BackgroundService
 
         if (!stoppingToken.IsCancellationRequested)
             _logger.LogWarning("Embedding worker stopped: its queue was closed.");
+    }
+
+    /// <summary>First wait after a failed model download; it doubles after each failure, up to <see cref="MaxRetryDelay"/>.</summary>
+    public static readonly TimeSpan FirstRetryDelay = TimeSpan.FromSeconds(30);
+
+    public static readonly TimeSpan MaxRetryDelay = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Downloads the model, retrying with backoff until it's there. A failure must not escape ExecuteAsync: that
+    /// stops the whole host. Queued jobs wait in the channel meanwhile. False when the host is shutting down.
+    /// </summary>
+    private async Task<bool> EnsureModelWithRetriesAsync(CancellationToken stoppingToken)
+    {
+        var delay = FirstRetryDelay;
+        while (true)
+        {
+            try
+            {
+                await _modelDownloader.EnsureModelExists(stoppingToken);
+                return true;
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                return false;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex,
+                    "Couldn't get the embedding model; tracks aren't analysed until it's there. Trying again in {Delay}.",
+                    delay);
+            }
+
+            try
+            {
+                await Task.Delay(delay, _timeProvider, stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                return false;
+            }
+
+            delay = delay * 2 > MaxRetryDelay ? MaxRetryDelay : delay * 2;
+        }
     }
 
     private async Task PrefetchLoopAsync(ChannelWriter<EmbeddingJob> writer, CancellationToken stoppingToken)

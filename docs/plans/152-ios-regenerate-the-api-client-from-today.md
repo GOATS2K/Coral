@@ -88,3 +88,7 @@ the generated files by hand. If #148 is on main when I start, I merge main first
 The user ran `scripts/generate-client.sh` on the host (question 1); its output is committed unchanged. Besides the
 required fields above, it gives five operations (the favourite calls) a typed `ApiError` body and moves
 `ExcludedTrackDto` to where the generator puts it.
+
+#148 (PR #149) landed first, so this branch merges main, keeps its `RadioForTrack` config entry, and the client is
+regenerated again on the host with that config (not merged by hand). Main's `RadioTests` sample track gets
+`sortIndex` and `genres`, like the other test helpers.

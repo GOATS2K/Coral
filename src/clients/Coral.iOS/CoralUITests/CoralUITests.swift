@@ -372,6 +372,94 @@ final class CoralUITests: XCTestCase {
         shot("album-hero")
     }
 
+    /// R92 track radio (task 121), in the session given by CORAL_TEST_DEBUG_TOKEN. CORAL_TEST_RADIO_TRACK has sound
+    /// analysis and similar tracks on other albums; CORAL_TEST_RADIO_NONE has none (the server answers 404).
+    func testTrackRadio() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"],
+              let seed = env["CORAL_TEST_RADIO_TRACK"], let none = env["CORAL_TEST_RADIO_NONE"] else { throw XCTSkip("needs a debug session") }
+        app.terminate()
+        app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        if let ao = env["CORAL_TEST_MPV_AO"] { app.launchEnvironment["MPV_AO"] = ao }
+        app.launch()
+        let loaded = app.staticTexts["Recently added"].waitForExistence(timeout: 20)
+        shot("r92-launch")
+        XCTAssertTrue(loaded, "the library didn't load")
+
+        // No similar tracks: the queue stays empty and the notice says so.
+        openTrackMenu(none)
+        tapButton("Start radio", timeout: 5)
+        XCTAssertTrue(app.staticTexts["No similar tracks yet"].waitForExistence(timeout: 10), "no 404 notice")
+        shot("r92-no-similar")
+        XCTAssertFalse(app.buttons["Open now playing"].exists, "the queue changed")
+
+        // R92TrackMenuRadio: after Add to queue.
+        openTrackMenu(seed)
+        let items = app.buttons.allElementsBoundByIndex.map(\.label)
+        let queue = items.firstIndex(of: "Add to queue"), radio = items.firstIndex(of: "Start radio")
+        XCTAssertNotNil(radio, "no Start radio in the track menu")
+        if let queue, let radio { XCTAssertEqual(radio, queue + 1, "Start radio isn't right after Add to queue") }
+        shot("r92-menu")
+        tapButton("Start radio", timeout: 5)
+        // Search keeps the keyboard up over the mini player; leave search first.
+        tapButton("Cancel", timeout: 5)
+        openNowPlaying()
+        // R92NowPlayingRadio: Playing from under Up next; it opens the playing track's album.
+        let from = app.buttons["Playing from \(seed) radio"]
+        for _ in 0..<4 where !(from.exists && from.isHittable) { app.swipeUp() }
+        XCTAssertTrue(from.waitForExistence(timeout: 5), "no Playing from line")
+        shot("r92-now-playing")
+        from.tap()
+        XCTAssertTrue(app.buttons["More options"].firstMatch.waitForExistence(timeout: 10), "the album didn't open")
+        shot("r92-album")
+    }
+
+    /// R92TrackMenuRadioOffline and R92RadioOffline (as desktop, #120): offline, Start radio stays in the menu and
+    /// tappable; a tap shows the offline banner and leaves the queue alone. The seed's album is opened online first,
+    /// so offline search finds the track in the library saved on the phone.
+    func testTrackRadioOffline() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"],
+              let seed = env["CORAL_TEST_RADIO_TRACK"] else { throw XCTSkip("needs a debug session") }
+        func launch(offline: Bool) {
+            app.terminate()
+            app.launchArguments = (offline ? ["-uitest-offline"] : []) + (env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? [])
+            app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+            app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+            if let ao = env["CORAL_TEST_MPV_AO"] { app.launchEnvironment["MPV_AO"] = ao }
+            app.launch()
+        }
+        launch(offline: false)
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 20), "the library didn't load")
+        openTrackMenu(seed)
+        tapButton("Go to Album", timeout: 5)
+        XCTAssertTrue(app.buttons["More options"].firstMatch.waitForExistence(timeout: 10), "the album didn't open")
+
+        launch(offline: true)
+        XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 20), "no Offline pill")
+        openTrackMenu(seed)
+        XCTAssertTrue(app.buttons["Start radio"].waitForExistence(timeout: 5), "no Start radio offline")
+        shot("r92-menu-offline")
+        tapButton("Start radio", timeout: 5)
+        XCTAssertTrue(app.staticTexts["You’re offline"].waitForExistence(timeout: 5), "no offline banner")
+        XCTAssertTrue(app.staticTexts["You can start a radio when you’re back online."].exists, "wrong offline detail")
+        shot("r92-radio-offline")
+        XCTAssertFalse(app.buttons["Open now playing"].exists, "the queue changed offline")
+    }
+
+    /// Searches for a track and opens its ··· menu.
+    func openTrackMenu(_ title: String) {
+        tapButton("Search", timeout: 20)
+        let field = app.textFields["Artists, albums, tracks"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.enter(title, in: app)
+        // A lone match shows as the Top result card, which has no ··· menu; the Tracks scope lists it as a row.
+        tapButton("Tracks", timeout: 10)
+        // Offline, search starts on Downloaded only.
+        if app.buttons["Show everything"].waitForExistence(timeout: 2) { app.buttons["Show everything"].tap() }
+        tapButton("More options for \(title)", timeout: 10)
+    }
+
     /// R87Discography: every type by default in sections; a chip filters to one, ✕ returns to all.
     func testDiscographyAllTypes() throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }

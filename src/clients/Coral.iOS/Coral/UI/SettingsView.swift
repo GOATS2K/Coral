@@ -67,7 +67,6 @@ struct SettingsSheet: View {
                 SignOutCard()
             }
             .navigationDestination(isPresented: $showDownloads) { DownloadsPage() }
-
             .onAppear { if app.settingsOpensDownloads { app.settingsOpensDownloads = false; showDownloads = true } }
             .navigationTitle("Settings")
             .toolbar {

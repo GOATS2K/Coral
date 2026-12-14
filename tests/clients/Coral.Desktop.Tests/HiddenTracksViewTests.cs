@@ -26,18 +26,13 @@ public class HiddenTracksViewTests
         var hidden = new[] { Make.Track("Starlight", artist: "Lenzman"), Make.Track("Golden Hour", artist: "Ivy Lab") }
             .Select(t => new ExcludedTrackDto { Track = t, Artworks = null, ExcludedAt = DateTimeOffset.UnixEpoch }).ToList();
         api.ExcludedTracks(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<ExcludedTrackDto>>(hidden));
-        api.Playlists(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<PlaylistSummaryDto>>([]));
-        api.Me(Arg.Any<CancellationToken>()).Returns(new UserDto { Id = Guid.NewGuid(), Username = "tester", Role = UserRole.User });
-        api.Devices(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<DeviceDto>>([]));
 
-        var player = new Player(new FakeEngine(), () => api) { Autoplay = false };
-        var shell = new ShellViewModel(player, new SessionStore(Path.Combine(TestTemp.Root, "coral-hidden-view", Guid.NewGuid().ToString("N"))), new Coral.Desktop.Theme.Lighting(Application.Current!)) { Api = api };
-        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
-        window.Show();
+        var ui = await ViewShell.Create(api, name: "hidden-view");
+        var shell = ui.Shell;
+        var window = ui.Window();
         var dir = Environment.GetEnvironmentVariable("CORAL_VIEW_OUT");
         try
         {
-            await shell.LoadExcludedTracks();
             var settings = new SettingsPageViewModel(shell);
             shell.Navigate(settings);
             await Pump(() => window.GetVisualDescendants().OfType<SettingsView>().Any() && !settings.IsLoading);

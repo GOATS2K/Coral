@@ -21,8 +21,7 @@ public class OfflineViewTests
         var root = Path.Combine(TestTemp.Root, "coral-offline-view", Guid.NewGuid().ToString("N"));
         var api = Make.Api();
         var store = new DownloadStore(() => api, Path.Combine(root, "music"), root, new FakeFiles());
-        var shell = new ShellViewModel(new Player(new FakeEngine(), () => api), new SessionStore(Path.Combine(root, "s")), null,
-            new PreferencesStore(Path.Combine(root, "p")), store) { Api = api };
+        var shell = (await ViewShell.Create(api, name: "offline-view", preferences: new PreferencesStore(Path.Combine(root, "p")), downloads: store)).Shell;
         var id = Guid.NewGuid();
         var t = Make.Track("A", id);
         api.Album(id, Arg.Any<CancellationToken>()).Returns(Task.FromResult(new AlbumDto
@@ -72,8 +71,7 @@ public class OfflineViewTests
         var root = Path.Combine(TestTemp.Root, "coral-offline-view", Guid.NewGuid().ToString("N"));
         var api = Make.Api();
         var store = new DownloadStore(() => api, Path.Combine(root, "music"), root, new FakeFiles());
-        var shell = new ShellViewModel(new Player(new FakeEngine(), () => api), new SessionStore(Path.Combine(root, "s")), null,
-            new PreferencesStore(Path.Combine(root, "p")), store) { Api = api };
+        var shell = (await ViewShell.Create(api, name: "offline-view", preferences: new PreferencesStore(Path.Combine(root, "p")), downloads: store)).Shell;
         var id = Guid.NewGuid();
         api.Album(id, Arg.Any<CancellationToken>()).Returns(Task.FromResult(new AlbumDto
         {

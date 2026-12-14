@@ -54,6 +54,11 @@ This task covers the server and Coral.Web. Desktop and iOS come later.
 - `src/lib/menus.tsx`: `trackMenu` gets a last group (before "Remove from playlist") with "Don’t recommend this
   track" or, for an excluded track, "Recommend this track again". The track menu becomes 272px wide.
   The queue menu and player bar ··· are unchanged (no board for them).
+- **Overlap with #97 (track radio):** #97 adds "Start radio" after Add to queue in the same `trackMenu`, and its
+  boards don't show this plan's item (nor these boards its item). #97 has not merged (checked 2026-12-14). If it
+  merges before this PR, I rebase, keep "Start radio" in `trackMenu`, and redraw `WebTrackMenuDontRecommend` and
+  `WebTrackMenuRecommendAgain` (with Light) from the combined menu, 272px wide. If this PR lands first, #97 updates
+  its `WebTrackMenuRadio` boards to show both items and keeps the 272px width.
 - `src/pages/Settings.tsx` + `src/App.tsx`: a "Hidden from recommendations" row (count) under Sessions, and a page
   at `/settings/hidden-tracks` with the list, a "Recommend again" pill per row, and the empty state.
 - `src/ui/icons.tsx`: a circle-slash glyph.
@@ -78,7 +83,8 @@ This task covers the server and Coral.Web. Desktop and iOS come later.
 - Endpoint tests: the controller is new-ed up directly with a `ClaimsPrincipal` and the real service, checking
   200/404 and the `ApiError` body. They stay in tests/lib: a new `tests/lib/Coral.Api.Tests` project that references
   `Coral.Api` and `Coral.TestProviders` (added to the solution), so `Coral.Services.Tests` keeps its references.
-- `dotnet test tests/lib/Coral.Services.Tests`; `bunx eslint .` in Coral.Web.
+- `dotnet test tests/lib/Coral.Services.Tests` and `dotnet test tests/lib/Coral.Api.Tests` (the endpoint tests), then
+  `dotnet test` for the whole solution; `bunx eslint .` in Coral.Web.
 - Web check: run the API on a free port with its own data folder and `bun dev` against it, then screenshot the
   menu, toast and Settings page with `kiruna-render` and compare with the boards. Before rendering a board, inline
   its `../art/` images as data URIs (the renderer gets only the HTML, so covers come out blank otherwise).

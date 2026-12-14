@@ -13,6 +13,13 @@ struct SettingsSheet: View {
     @State private var showDownloads = false
 
     var body: some View {
+        stack
+            // Settings covers the app's own notices: R91HiddenNotice and R91OfflineNotice show over every page here.
+            .overlay(alignment: .bottom) { QueueNoticeView().padding(.bottom, 24).animation(Theme.ease, value: app.queueNotice) }
+            .overlay(alignment: .bottom) { ToastView().padding(.bottom, 24).animation(Theme.ease, value: app.toast) }
+    }
+
+    private var stack: some View {
         NavigationStack {
             SettingsPage {
                 SettingsCard {
@@ -31,7 +38,12 @@ struct SettingsSheet: View {
                     .buttonStyle(RowStyle())
                     .accessibilityLabel("\(app.username), \(app.role?.rawValue ?? ""). Account")
                     SettingsSeparator(inset: 0)
-                    SettingsLink(icon: "laptopcomputer.and.iphone", title: "Sessions", value: sessions.map(String.init), last: true) { SessionsPage() }
+                    SettingsLink(icon: "laptopcomputer.and.iphone", title: "Sessions", value: sessions.map(String.init)) { SessionsPage() }
+                    // R91SettingsHiddenRow: the count, no value at 0. Offline (R91SettingsHiddenRowOffline) greyed,
+                    // and a tap says why it doesn't open.
+                    let hiddenCount = app.recommendations.hidden.count
+                    SettingsLink(icon: "circle.slash", title: "Hidden from recommendations", value: hiddenCount > 0 ? String(hiddenCount) : nil,
+                                 last: true, offline: app.offline ? { _ = app.recommendations.explainOffline() } : nil) { HiddenTracksPage() }
                 }
                 if app.role == .admin {
                     SettingsSection("Server") {
@@ -398,35 +410,46 @@ struct SettingsLink<Destination: View>: View {
     let title: String
     var value: String? = nil
     var last = false
+    /// Set while offline for a row that needs the server (R91SettingsHiddenRowOffline): drawn at .4, and a tap
+    /// calls this instead of opening the page.
+    var offline: (() -> Void)? = nil
     @ViewBuilder let destination: () -> Destination
 
     var body: some View {
         VStack(spacing: 0) {
-            NavigationLink { destination() } label: {
-                HStack(spacing: 12) {
-                    if let icon {
-                        Image(systemName: icon).font(.subheadline).frame(width: tile, height: tile)
-                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(SettingsColor.tile))
-                    }
-                    // Larger Text (HIG): at accessibility sizes the value goes under the title.
-                    if size.isAccessibilitySize {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(title).font(.body)
-                            if let value { Text(value).font(.body).foregroundStyle(SettingsColor.value) }
-                        }
-                        Spacer(minLength: 8)
-                    } else {
-                        Text(title).font(.body).lineLimit(1)
-                        Spacer(minLength: 8)
-                        if let value { Text(value).font(.body).foregroundStyle(SettingsColor.value).lineLimit(1) }
-                    }
-                    Chevron()
-                }
-                .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
+            if let offline {
+                Button(action: offline) { row.opacity(0.4) }
+                    .buttonStyle(RowStyle())
+            } else {
+                NavigationLink { destination() } label: { row }
+                    .buttonStyle(RowStyle())
             }
-            .buttonStyle(RowStyle())
             if !last { SettingsSeparator(inset: icon == nil ? 16 : 58) }
         }
+    }
+
+    private var row: some View {
+        HStack(spacing: 12) {
+            if let icon {
+                Image(systemName: icon).font(.subheadline).frame(width: tile, height: tile)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(SettingsColor.tile))
+            }
+            // Larger Text (HIG): at accessibility sizes the value goes under the title.
+            if size.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.body)
+                    if let value { Text(value).font(.body).foregroundStyle(SettingsColor.value) }
+                }
+                Spacer(minLength: 8)
+            } else {
+                // A long title (Hidden from recommendations next to its count) wraps rather than cuts off (HIG).
+                Text(title).font(.body).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                if let value { Text(value).font(.body).foregroundStyle(SettingsColor.value).lineLimit(1).fixedSize() }
+            }
+            Chevron()
+        }
+        .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
     }
 }
 
@@ -501,6 +524,88 @@ private struct SignOutCard: View {
                     .frame(maxWidth: .infinity).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
             }
             .buttonStyle(RowStyle())
+        }
+    }
+}
+
+// MARK: Hidden from recommendations (R91)
+
+/// R91HiddenTracks: the tracks hidden from recommendations, newest first, each with Recommend again. Empty
+/// (R91HiddenTracksEmpty) says how to hide one; a failed load (R91HiddenTracksFailed) offers Try again. Offline
+/// (R91HiddenTracksOffline) the list stays as last loaded and the pills are greyed, still tappable.
+private struct HiddenTracksPage: View {
+    @Environment(AppModel.self) private var app
+    @State private var items: [ExcludedTrack]?
+    @State private var failed = false
+
+    var body: some View {
+        // A title this long reads inline (as iOS Settings' long titles do) rather than cut off as a large title.
+        SettingsPage(largeTitle: false) {
+            if let items {
+                Text(items.isEmpty ? "To hide a track, open its menu and choose “Don’t recommend this track”."
+                     : "Coral leaves these tracks out of More like this, radio and playlist suggestions.")
+                    .font(.subheadline).foregroundStyle(SettingsColor.value)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16)
+                if !items.isEmpty {
+                    SettingsCard {
+                        ForEach(items, id: \.track.id) { e in
+                            HiddenTrackRow(entry: e, last: e.track.id == items.last?.track.id)
+                        }
+                    }
+                }
+            } else if failed {
+                PageError(message: "Couldn’t load your hidden tracks.") { failed = false; Task { await load() } }
+                    .padding(.horizontal, 16)
+            } else {
+                Spinner().frame(maxWidth: .infinity).padding(.top, 40)
+            }
+        }
+        .navigationTitle("Hidden from recommendations")
+        .plainBack("Settings")
+        .task(id: app.recommendations.version) { await load() }
+    }
+
+    /// Offline or on an error, a list already shown stays as it was.
+    private func load() async {
+        guard let api = app.api else { return }
+        do {
+            let list = try await api.run { try await $0.excludedTracks().ok.body.json }
+            items = list
+            app.recommendations.sync(Set(list.map(\.track.id)))
+            failed = false
+        } catch {
+            console("hidden tracks: \(error)")
+            if items == nil { failed = true }
+        }
+    }
+}
+
+/// 64pt row: the 40pt cover, the title, the artists only (as album and playlist track rows), and Recommend again.
+private struct HiddenTrackRow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    let entry: ExcludedTrack
+    var last = false
+
+    var body: some View {
+        let t = entry.track
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Cover(url: app.api?.url((entry.artworks ?? app.artwork(t.album.id))?.small), radius: 6).frame(width: 40, height: 40)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(t.title).font(.body).lineLimit(1)
+                    Text(t.artistLine).font(.subheadline).foregroundStyle(Theme.accessoryDim).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                PillButton(title: "Recommend again") { app.recommendations.recommendAgain(t, player: player) }
+                    .fixedSize()
+                    .opacity(app.offline ? 0.4 : 1)
+                    .accessibilityLabel("Recommend \(t.title) again")
+            }
+            .padding(.leading, 16).padding(.trailing, 12).padding(.vertical, 6).frame(minHeight: 64)
+            if !last { SettingsSeparator(inset: 68) }
         }
     }
 }

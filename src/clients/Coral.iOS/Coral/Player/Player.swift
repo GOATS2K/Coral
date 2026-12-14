@@ -389,6 +389,22 @@ final class Player {
         }
     }
 
+    /// R91: a track hidden from recommendations leaves More like this and every autoplay item after the playing
+    /// one (on the other device too with Play on). The playing item and the user's own items stay.
+    func dropRecommendation(_ trackId: String) {
+        recommendations.removeAll { $0.id == trackId }
+        guard let i = index else { return }
+        let pending = queue.indices.filter { $0 > i && queue[$0].auto && queue[$0].track.id == trackId }
+        guard !pending.isEmpty else { return }
+        remove(atOffsets: IndexSet(pending))
+        lineUpAuto()
+    }
+
+    #if DEBUG
+    /// Tests: More like this without the server.
+    func setRecommendationsForTesting(_ tracks: [Track]) { recommendations = tracks; recommendationsLoaded = true }
+    #endif
+
     // MARK: Queue edits (R36): the playing song stays put; what mpv plays next is rebuilt afterwards.
 
     /// Removes songs from the queue. The playing song can't be removed.

@@ -44,6 +44,12 @@ One helper fixes both, and the view tests move onto it. Test-only change; no pro
      real `CoralApi` but goes through the helper too, for the `Lighting`.
    - `PlaylistMoreLikeThisViewTests.cs`: drops its own `Me()` 404 stub and its inline `Lighting`.
    - `OfflineViewTests.cs`: two tests (`AlbumView` in a window), passing their `PreferencesStore` and `DownloadStore`.
+   - `RemoteControlTests.cs`: `ClickingAMenuRowTransfersAndClosesTheMenu` draws a real `PlayerBar` in a shown window
+     with `null` lighting, so its play button and progress fill have no colour. It takes its shell from
+     `ViewShell.Create(engine: new FakeEngine { LoadsFiles = true })` and keeps its own 1440×120 window with just the
+     bar. It never signed in before (no `Api`), and the helper sets one; the test only drives Play on through the
+     `FakeHub`, so that should not change what it checks. If it does, the helper gets a `signedIn: false` option
+     rather than the test going back to a hand-built shell.
    View-model-only tests (`StateTests`, `KeyTests`, `MenuTests`, `RulingsTests`, `PlayerBarTests`, `DownloadTests`,
    `CardHoverTests`, `LibraryPageTests`, `HelperTests`, `ArtistNamesTests`, `PlaylistMoreLikeThisTests`) draw nothing
    and stay as they are; they still gain the `Me()` stub through `Make.Api()`.

@@ -1651,6 +1651,95 @@ final class CoralUITests: XCTestCase {
         shot("18-lock-screen")
         unlock()
     }
+
+    /// R91 (task 119): hide a track from a track menu, the notice and Undo, the Settings row and list, Recommend
+    /// again, the empty list, and offline (greyed, the banner, nothing changes). Needs a debug session
+    /// (CORAL_TEST_SERVER, CORAL_TEST_DEBUG_TOKEN); CORAL_TEST_ALBUM names an album with at least two tracks.
+    func testHideFromRecommendations() throws {
+        let albumName = env["CORAL_TEST_ALBUM"] ?? "Discovery"
+        let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
+        func openAlbum() {
+            searchHit(albumName, prefix: albumName).tap()
+            XCTAssertTrue(menus.firstMatch.waitForExistence(timeout: 10), "the album page didn't open")
+        }
+        func item(_ label: String) -> XCUIElement { app.buttons[label].firstMatch }
+        func openSettings() {
+            // Account is on Home's top level: Home, and Home again pops to it.
+            if !app.buttons["Account"].firstMatch.exists { tapButton("Home"); sleep(1) }
+            if !app.buttons["Account"].firstMatch.isHittable { tapButton("Home"); sleep(1) }
+            tapButton("Account", timeout: 20)
+            XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 5))
+        }
+        let hide = "Don’t recommend this track", again = "Recommend this track again", row = "Hidden from recommendations"
+
+        try debugLaunch(offline: false)
+        openAlbum()
+        menus.element(boundBy: 0).tap()
+        XCTAssertTrue(item(hide).waitForExistence(timeout: 5), "no Don't recommend in the track menu")
+        shot("r91-menu")
+        item(hide).tap()
+        XCTAssertTrue(app.staticTexts[row].waitForExistence(timeout: 5), "no Hidden from recommendations notice")
+        shot("r91-notice")
+        menus.element(boundBy: 0).tap()
+        XCTAssertTrue(item(again).waitForExistence(timeout: 5), "the menu didn't flip to Recommend this track again")
+        shot("r91-menu-again")
+        item(again).tap()
+        XCTAssertTrue(app.staticTexts["Recommended again"].waitForExistence(timeout: 5), "no Recommended again notice")
+        app.buttons["Undo"].firstMatch.tap(); sleep(1)
+        menus.element(boundBy: 0).tap()
+        XCTAssertTrue(item(again).waitForExistence(timeout: 5), "Undo didn't hide it again")
+        // Close the menu by tapping above it, on the album art.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap(); sleep(1)
+        menus.element(boundBy: 1).tap()
+        item(hide).tap(); sleep(2)
+
+        openSettings()
+        let settingsRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", row)).firstMatch
+        XCTAssertTrue(settingsRow.waitForExistence(timeout: 5), "no Hidden from recommendations row")
+        XCTAssertTrue(settingsRow.label.contains("2"), "the row doesn't count 2: \(settingsRow.label)")
+        shot("r91-settings")
+        settingsRow.tap()
+        let pills = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Recommend ' AND label ENDSWITH ' again'"))
+        XCTAssertTrue(pills.firstMatch.waitForExistence(timeout: 10), "the list didn't load")
+        XCTAssertEqual(pills.count, 2)
+        shot("r91-list")
+
+        // Offline: the list as loaded, pills greyed; a tap says why and nothing changes. The album is downloaded
+        // first, as offline Search lists only downloaded music.
+        try downloadAlbums([albumName])
+        try debugLaunch(offline: true)
+        XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 20), "not offline")
+        openAlbum()
+        menus.element(boundBy: 0).tap()
+        XCTAssertTrue(item(again).waitForExistence(timeout: 5))
+        shot("r91-menu-offline")
+        item(again).tap()
+        XCTAssertTrue(app.staticTexts["You’re offline"].waitForExistence(timeout: 3), "no offline banner")
+        shot("r91-offline-notice")
+        openSettings()
+        XCTAssertTrue(settingsRow.waitForExistence(timeout: 5))
+        shot("r91-settings-offline")
+        settingsRow.tap()
+        XCTAssertTrue(app.staticTexts["You’re offline"].waitForExistence(timeout: 3), "no offline banner in Settings")
+        shot("r91-settings-offline-notice")
+
+        // Back online: recommend both again; the list ends empty.
+        try debugLaunch(offline: false)
+        openSettings()
+        XCTAssertTrue(settingsRow.waitForExistence(timeout: 5))
+        settingsRow.tap()
+        XCTAssertTrue(pills.firstMatch.waitForExistence(timeout: 10))
+        shot("r91-list-online")
+        pills.firstMatch.tap()
+        sleep(1); shot("r91-recommended-again")
+        XCTAssertTrue(app.staticTexts["Recommended again"].waitForExistence(timeout: 5), "no Recommended again notice in the list")
+        let one = pills.count
+        XCTAssertEqual(one, 1, "Recommend again didn't take the row away")
+        pills.firstMatch.tap()
+        let empty = app.staticTexts["To hide a track, open its menu and choose “Don’t recommend this track”."]
+        XCTAssertTrue(empty.waitForExistence(timeout: 5), "no empty lede")
+        shot("r91-empty")
+    }
 }
 
 extension CoralUITests {

@@ -23,6 +23,8 @@ typealias SearchResult = Components.Schemas.SearchResult
 typealias Playlist = Components.Schemas.PlaylistDto
 typealias PlaylistTrack = Components.Schemas.PlaylistTrackDto
 typealias AlbumRecommendation = Components.Schemas.AlbumRecommendationDto
+/// R91: a track hidden from recommendations, with its album art and when it was hidden.
+typealias ExcludedTrack = Components.Schemas.ExcludedTrackDto
 typealias LoginResponse = Components.Schemas.LoginResponse
 
 extension ArtistRef: Identifiable {}

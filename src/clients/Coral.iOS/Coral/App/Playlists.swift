@@ -198,6 +198,8 @@ struct QueueNotice: Equatable, Identifiable {
     var undo: UUID?
     /// Or the playlist a track was just added to (R59AddedToPlaylist): Undo removes it again.
     var undoPlaylist: PlaylistAdd?
+    /// Or R91HiddenNotice: Undo hides the track again, or recommends it again.
+    var undoRecommend: RecommendUndo? = nil
 }
 
 struct PlaylistAdd: Equatable {

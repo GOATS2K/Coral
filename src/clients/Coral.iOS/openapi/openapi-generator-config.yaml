@@ -63,3 +63,6 @@ filter:
     - SyncPlaylist
     - GetSyncJob
     - CancelSyncJob
+    - ExcludedTracks
+    - ExcludeTrack
+    - IncludeTrack

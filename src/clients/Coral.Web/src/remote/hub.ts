@@ -3,11 +3,15 @@ import { getDefaultStore } from 'jotai'
 import { api, get, type Track } from '../api/client'
 import { uuid } from '../lib/uuid'
 import * as engine from '../player/engine'
+import { remoteClock } from '../player/mediaSessionMapping'
 import {
   autoplayAtom, contextAtom, currentAtom, durationAtom, indexAtom, interludeAtom, pausedAtom, positionAtom, queueAtom,
   repeatAtom, shuffleAtom, volumeAtom, type QueueItem,
 } from '../state/atoms'
-import { devicesAtom, meAtom, playingOnAtom, playerKnownAtom, remoteAtom, setCommandSender, transferFailedAtom, transferringAtom, wentOfflineAtom } from '../state/remote'
+import {
+  devicesAtom, meAtom, playingOnAtom, playerKnownAtom, remoteAtom, remoteClockAtom, setCommandSender, transferFailedAtom,
+  transferringAtom, wentOfflineAtom,
+} from '../state/remote'
 import { contextDto, fromContextDto } from './context'
 import { dismissWentOffline, failureToast, problemToast, wentOfflineBanner } from './toasts'
 import type {
@@ -75,6 +79,7 @@ engine.setClaimListener(() => {
   transferId = null
   channel?.postMessage({ type: 'claim', tab: tabId })
   setWentOffline(null)
+  store.set(remoteClockAtom, null)
   store.set(remoteAtom, false)
   store.set(playingOnAtom, null)
   // The queue may not change (Play here, Play on): report what's there once the engine has set it.
@@ -132,6 +137,7 @@ export function stopHub() {
   queue = null
   lastActive = null
   void c?.stop()
+  store.set(remoteClockAtom, null)
   store.set(remoteAtom, false)
   store.set(playingOnAtom, null)
   setWentOffline(null)
@@ -315,6 +321,7 @@ function mirror() {
   window.clearInterval(ticker)
   if (engine.isLocalPlayer() || !s || !queue || (!remote && !offline)) {
     mirroredQueue = -1
+    store.set(remoteClockAtom, null)
     return
   }
   if (mirroredQueue !== queue.queueRevision) {
@@ -342,6 +349,8 @@ function mirror() {
     store.set(positionAtom, Math.max(0, Math.min(ms / 1000, store.get(durationAtom) || Infinity)))
   }
   position()
+  // The OS media controls, once per pushed state: set last, so they see this state's track and length.
+  store.set(remoteClockAtom, remoteClock(s, { remote, clockOffset }))
   if (s.isPlaying && remote) ticker = window.setInterval(position, 250)
 }
 

@@ -1,7 +1,8 @@
 name: iOS
 
 # Builds the iOS app and all its UI tests, then runs a smoke subset against a throwaway Coral API
-# with a generated three-track library (src/clients/Coral.iOS/scripts/ci-server.sh). The full suite runs locally.
+# with a generated library of tones, analysed so track radio works (src/clients/Coral.iOS/scripts/ci-server.sh).
+# The full suite runs locally.
 on:
   push:
     paths:
@@ -36,6 +37,7 @@ jobs:
         testDownloadAlbum
         testRound83
         testPlaylistFlow
+        testTrackRadio
     steps:
       - uses: actions/checkout@v4
 
@@ -55,12 +57,19 @@ jobs:
       - name: Build the API
         run: dotnet build src/server/Coral.Api -p:SkipSwaggerGen=true -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true
 
+      # The embedding model the server downloads on first start (it checks the file's SHA-256 itself).
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/coral/data/Models
+          key: embedding-model-${{ hashFiles('src/lib/Coral.Services/InferenceService.cs') }}
+
       - name: Start the test server
         run: |
           password=$(openssl rand -hex 16)
           echo "::add-mask::$password"
           echo "CORAL_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
           src/clients/Coral.iOS/scripts/ci-server.sh "$RUNNER_TEMP/coral" 5035 "$password"
+          cat "$RUNNER_TEMP/coral/fixture.env" >> "$GITHUB_ENV"
 
       - uses: actions/cache@v4
         with:
@@ -114,7 +123,17 @@ jobs:
           only=()
           for t in $SMOKE_TESTS; do only+=("-only-testing:CoralUITests/CoralUITests/$t"); done
           only+=(-only-testing:CoralTests)   # the unit tests (no server needed)
+          # The radio tests run in a session given by token. Access tokens last an hour and the build comes
+          # between the server's start and here, so sign in now.
+          token=$(curl -fsS -X POST http://127.0.0.1:5035/api/auth/login -H 'Content-Type: application/json' \
+            -d "{\"username\":\"tester\",\"password\":\"$CORAL_TEST_PASSWORD\",\"device\":{\"name\":\"CI radio\",\"type\":\"Native\",\"os\":\"MacOS\"}}" |
+            python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])')
+          [ -n "$token" ] || { echo "::error::couldn't sign in to the test server"; exit 1; }
+          echo "::add-mask::$token"
           TEST_RUNNER_CORAL_TEST_PASSWORD="$CORAL_TEST_PASSWORD" \
+          TEST_RUNNER_CORAL_TEST_DEBUG_TOKEN="$token" \
+          TEST_RUNNER_CORAL_TEST_RADIO_TRACK="$CORAL_TEST_RADIO_TRACK" \
+          TEST_RUNNER_CORAL_TEST_RADIO_NONE="$CORAL_TEST_RADIO_NONE" \
           xcodebuild test-without-building -project Coral.xcodeproj -scheme Coral \
             -destination "id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" \

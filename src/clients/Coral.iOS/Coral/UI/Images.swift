@@ -12,6 +12,9 @@ actor ImageStore {
     private var inflight: [URL: Task<UIImage?, Never>] = [:]
     private let session: URLSession = {
         let c = URLSessionConfiguration.default
+        // 15 s without a byte, 60 s in all: a cover on a dead link gives up rather than waiting for days.
+        c.timeoutIntervalForRequest = 15
+        c.timeoutIntervalForResource = 60
         c.urlCache = URLCache(memoryCapacity: 32 << 20, diskCapacity: 512 << 20)
         c.requestCachePolicy = .returnCacheDataElseLoad
         return URLSession(configuration: c)

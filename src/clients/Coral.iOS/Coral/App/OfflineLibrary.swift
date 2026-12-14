@@ -97,11 +97,7 @@ final class OfflineLibrary {
     // MARK: What's downloaded
 
     /// Every downloaded track, once each.
-    var tracks: [Track] {
-        guard let downloads = app?.downloads else { return [] }
-        var seen = Set<String>()
-        return downloads.items.flatMap(\.entries).map(\.track).filter { seen.insert($0.id).inserted && downloads.local($0.id) != nil }
-    }
+    var tracks: [Track] { app?.downloads.localTracks ?? [] }
 
     var albumIds: Set<String> { Set(tracks.map(\.album.id)) }
 

@@ -52,6 +52,8 @@ struct LibraryTrackRow: View {
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     let track: Track
+    /// R90TracksLoadFailed: the downloaded tracks shown in place of the library carry the ↓ mark.
+    var marked = false
     let action: () -> Void
 
     var body: some View {
@@ -68,6 +70,7 @@ struct LibraryTrackRow: View {
                         Text(track.artistLine).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    if marked { TrackDownloadMark(trackId: track.id, item: nil, always: true) }
                 }
                 .contentShape(Rectangle())
             }
@@ -241,7 +244,9 @@ struct TracksView: View {
     @State private var sorting = false
 
     var body: some View {
-        let all = app.library.tracks
+        // Task 105: the downloaded tracks at once, until (or unless) the server's list arrives.
+        let all = app.library.shown
+        let local = app.library.tracks == nil && all != nil
         let shown = filtered(all ?? [])
         let groups = Self.groups(shown, by: sort)
         CollectionPage(route: .tracks, title: "Tracks", trailing: {
@@ -264,8 +269,12 @@ struct TracksView: View {
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(PagePill.fill(scheme == .light)))
             .padding(.top, 14)
             if let all {
+                // R90TracksLoadFailed: the server didn't answer; the downloaded tracks stay under the notice.
+                if local, app.library.tracksError != nil, !app.offline {
+                    LoadFailedNotice { Task { await app.library.loadTracks(force: true) } }.padding(.top, 20)
+                }
                 Text(plural(shown.count, "track")).font(.subheadline).foregroundStyle(accent.secondary)
-                    .monospacedDigit().padding(.top, 12)
+                    .monospacedDigit().padding(.top, local && app.library.tracksError != nil && !app.offline ? 16 : 12)
                 if !shown.isEmpty {
                     PlayShuffle(name: "all tracks", play: { startPlaying(player, shown, from: "Tracks") },
                                 shuffle: { startPlaying(player, shown, shuffled: true, from: "Tracks") }, fill: true)
@@ -276,7 +285,7 @@ struct TracksView: View {
                         Text(g.letter).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accessoryDim)
                             .frame(height: 38, alignment: .bottom).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
                         ForEach(g.tracks, id: \.offset) { i, t in
-                            LibraryTrackRow(track: t) { startPlaying(player, shown, at: i, from: "Tracks") }
+                            LibraryTrackRow(track: t, marked: local) { startPlaying(player, shown, at: i, from: "Tracks") }
                         }
                     }
                 }
@@ -287,7 +296,7 @@ struct TracksView: View {
                 Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30)
             }
         }
-        .task { await app.library.loadTracks() }
+        .task(id: app.library.tracks == nil ? app.networkReturned : -1) { await app.library.loadTracks(force: app.library.tracksError != nil) }
     }
 
     private func filtered(_ all: [Track]) -> [Track] {
@@ -463,6 +472,15 @@ final class LibraryTracks {
     /// Owned here, not by the page that asked: leaving the Playlists tab mustn't cancel it under the Tracks page.
     @ObservationIgnored private var loading: Task<Void, Never>?
 
+    /// What the Tracks page shows: the server's list, or the downloaded tracks (by title) until it answers.
+    var shown: [Track]? {
+        if let tracks { return tracks }
+        let local = app?.downloads.localTracks ?? []
+        return local.isEmpty ? nil : local.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    /// The whole library can be a large answer: it keeps the session's limits (10 s idle, 30 s in all) rather than
+    /// the 4 s first-load limit, since the downloaded tracks show meanwhile.
     func loadTracks(force: Bool = false) async {
         guard let api = app?.api, force || tracks == nil else { return }
         if loading == nil || force {

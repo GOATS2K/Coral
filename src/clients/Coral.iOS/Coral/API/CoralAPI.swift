@@ -5,15 +5,21 @@ import OpenAPIURLSession
 import Security
 import UIKit
 
-enum APIError: LocalizedError {
+enum APIError: LocalizedError, Equatable {
     case unreachable
     case unauthorized
     case server(String)
     case needsSetup
+    /// The server didn't answer within the request's time limit (`withTimeout`, or the session's own limits).
+    case timedOut
+
+    /// The request failed on the way (no answer, or no answer in time), not on the server.
+    var isNetwork: Bool { self == .unreachable || self == .timedOut }
 
     var errorDescription: String? {
         switch self {
         case .unreachable: "Couldn’t reach the server. Check the address and that Coral is running."
+        case .timedOut: "The server took too long to answer."
         case .unauthorized: "Wrong username or password."
         case .server(let m): m
         case .needsSetup: "This server hasn’t been set up yet. Finish setup in Coral on the web first."
@@ -32,14 +38,18 @@ final class CoralAPI: Sendable {
     private let tokens: Tokens
     /// Called after every successful request: real traffic proves the server is reachable.
     private let onReachable: @Sendable () -> Void
+    /// Called when a request fails on the way (no network, no answer, or none in time): counts toward offline.
+    private let onUnreachable: @Sendable () -> Void
 
     /// `refreshToken` keeps a native session alive: when the 1-hour access token lapses, the next request's 401 is
     /// answered by one call to /api/auth/refresh and a retry. Only a failed refresh (the session was signed out)
     /// signs the app out. `onTokens` stores each new pair.
     init(base: URL, token: String, refreshToken: String?, onTokens: @escaping @Sendable (String, String) -> Void,
-         onUnauthorized: @escaping @Sendable () -> Void, onReachable: @escaping @Sendable () -> Void = {}) {
+         onUnauthorized: @escaping @Sendable () -> Void, onReachable: @escaping @Sendable () -> Void = {},
+         onUnreachable: @escaping @Sendable () -> Void = {}) {
         self.base = base
         self.onReachable = onReachable
+        self.onUnreachable = onUnreachable
         let tokens = Tokens(access: token, refresh: refreshToken)
         self.tokens = tokens
         let refresher = Refresher(base: base, tokens: tokens, onTokens: onTokens)
@@ -82,18 +92,50 @@ final class CoralAPI: Sendable {
         return try await run(client) { try await $0.login(body: .json(body)).ok.body.json }
     }
 
-    /// For the offline check: asks /api/status with this client's own session and timeout (a real API path, not
-    /// the server root). nil when the server answered at all; the cause otherwise.
+    /// The offline check's limit: a dead or trickling link counts as down after this long (two probes, 2 s apart).
+    static let probeTimeout: Double = 4
+    /// A page's first load (album, playlist, Tracks): after this long the page keeps what's on the phone (R90).
+    static let firstLoadTimeout: Double = 4
+
+    /// For the offline check: asks /api/status with this client's own session (a real API path, not the server
+    /// root), for at most `probeTimeout`. nil when the server answered at all; the cause otherwise (`URLError`,
+    /// or `APIError.timedOut`).
     func probe() async -> (any Error)? {
-        do { _ = try await client.getStatus(); return nil } catch { return (error as? ClientError)?.underlyingError ?? error }
+        let client = client
+        do {
+            _ = try await withTimeout(Self.probeTimeout) { try await client.getStatus() }
+            return nil
+        } catch {
+            return (error as? ClientError)?.underlyingError ?? error
+        }
     }
 
     /// Calls the generated client, e.g. `try await api.run { try await $0.allAlbums().ok.body.json }`.
-    /// Every failure comes out as an `APIError`; a 401 has already signed the app out.
+    /// Every failure comes out as an `APIError`; a 401 has already signed the app out. With `timeout`, a call that
+    /// hasn't finished by then is cancelled and throws `APIError.timedOut`. A failure on the way (no network, no
+    /// answer in time) is reported to `onUnreachable`; a cancelled call (the page went away) is not.
     func run<T>(_ call: (Client) async throws -> T) async throws -> T {
-        let result = try await Self.run(client, call)
-        onReachable()
-        return result
+        do {
+            let result = try await Self.run(client, call)
+            onReachable()
+            return result
+        } catch let e as APIError {
+            if e.isNetwork, !Task.isCancelled { onUnreachable() }
+            throw e
+        }
+    }
+
+    /// `run` with a time limit in seconds (a page's first load passes `firstLoadTimeout`).
+    func run<T: Sendable>(timeout: Double, _ call: @escaping @Sendable (Client) async throws -> T) async throws -> T {
+        let client = client
+        do {
+            let result = try await withTimeout(timeout) { try await Self.run(client, call) }
+            onReachable()
+            return result
+        } catch let e as APIError {
+            if e.isNetwork, !Task.isCancelled { onUnreachable() }
+            throw e
+        }
     }
 
     fileprivate static func run<T>(_ client: Client, _ call: (Client) async throws -> T) async throws -> T {
@@ -105,7 +147,7 @@ final class CoralAPI: Sendable {
         let cause = (error as? ClientError)?.underlyingError ?? error
         switch cause {
         case let e as APIError: return e
-        case is URLError: return .unreachable
+        case let e as URLError: return e.code == .timedOut ? .timedOut : .unreachable
         default:
             console("\((error as? ClientError)?.operationID ?? "request") failed: \(cause)")
             return .server("The server sent something this app doesn’t understand.")
@@ -116,9 +158,12 @@ final class CoralAPI: Sendable {
         Client(serverURL: base, configuration: .init(dateTranscoder: ServerDates()), transport: transport, middlewares: [session])
     }
 
+    /// 10 s without a byte fails a request; 30 s is the most any request may take. (The resource limit was the
+    /// 7-day default, so a link that trickles bytes never failed and pages spun for good.)
     private static let transport: URLSessionTransport = {
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 15
+        config.timeoutIntervalForRequest = 10
+        config.timeoutIntervalForResource = 30
         return URLSessionTransport(configuration: .init(session: URLSession(configuration: config)))
     }()
 
@@ -319,4 +364,37 @@ actor Refresher {
         running = nil
         return result
     }
+}
+
+/// Runs `operation`, but for at most `seconds`: past that it is cancelled and `APIError.timedOut` is thrown.
+/// The operation is cancelled too when the caller is (a page that went away).
+func withTimeout<T: Sendable>(_ seconds: Double, _ operation: @escaping @Sendable () async throws -> T) async throws -> T {
+    try await withThrowingTaskGroup(of: T.self) { group in
+        group.addTask { try await operation() }
+        group.addTask {
+            try await Task.sleep(for: .seconds(seconds))
+            throw APIError.timedOut
+        }
+        defer { group.cancelAll() }
+        guard let first = try await group.next() else { throw APIError.timedOut }
+        return first
+    }
+}
+
+/// URLSession settings for the app's own transfers outside the API client: a request fails after `idle` seconds
+/// without a byte, and after `total` seconds in all (nil: no total, for downloads of whole albums).
+enum NetworkLimits {
+    static func session(idle: Double = 15, total: Double? = 60, configure: (URLSessionConfiguration) -> Void = { _ in }) -> URLSession {
+        let c = URLSessionConfiguration.default
+        c.timeoutIntervalForRequest = idle
+        if let total { c.timeoutIntervalForResource = total }
+        configure(c)
+        return URLSession(configuration: c)
+    }
+    /// Prefetch and the Live Activity's cover.
+    static let shared = session()
+    /// Downloads: 90 s of silence fails a transfer (the item stops and is tried again later, as for any network
+    /// failure). Not shorter: the server holds a track's request, sending nothing, while it transcodes it. No total,
+    /// since a lossless album on a slow link can rightly take many minutes.
+    static let downloads = session(idle: 90, total: nil)
 }

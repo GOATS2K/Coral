@@ -33,7 +33,7 @@ final class Prefetch {
             running[w.id] = Task { [weak self] in
                 defer { self?.running[w.id] = nil }
                 guard let url = await w.url(), !Task.isCancelled,
-                      let (tmp, resp) = try? await URLSession.shared.download(from: url),
+                      let (tmp, resp) = try? await NetworkLimits.shared.download(from: url),
                       (resp as? HTTPURLResponse)?.statusCode == 200, !Task.isCancelled else { return }
                 try? FileManager.default.removeItem(at: dest)
                 try? FileManager.default.moveItem(at: tmp, to: dest)

@@ -47,6 +47,10 @@ final class Downloads {
     @ObservationIgnored private var localIndex: [String: URL]?
     /// R82: the albums with at least one file on the phone, built with `localIndex`.
     @ObservationIgnored private var localAlbums: Set<String> = []
+    /// Every track with a file on the phone, once each, in download order; and the artists they credit. Built with
+    /// `localIndex` (the Airplane Mode freeze: rebuilt on every call, per artist row, they took seconds).
+    @ObservationIgnored private var localTrackList: [Track] = []
+    @ObservationIgnored private var localArtistIds: Set<String> = []
     /// Bytes written for the file downloading now, by track.
     private(set) var written: [String: Int64] = [:]
     /// The download speed in bytes per second, averaged over the current file.
@@ -60,7 +64,7 @@ final class Downloads {
     @ObservationIgnored private var current: (track: String, task: URLSessionTask)?
     @ObservationIgnored private lazy var live = LiveDownloads(self)
 
-    static let dir: URL = {
+    nonisolated static let dir: URL = {
         let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appending(path: "Downloads", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
@@ -85,29 +89,55 @@ final class Downloads {
 
     // MARK: Files
 
-    private func file(_ e: Entry) -> URL { Self.dir.appending(path: "\(e.track.id).\(e.container ?? "audio")") }
+    private func file(_ e: Entry) -> URL { Self.file(e) }
+    nonisolated static func file(_ e: Entry) -> URL { dir.appending(path: "\(e.track.id).\(e.container ?? "audio")") }
+
+    /// What's on the phone, built in one pass over the downloads: each track's file, the albums and artists with a
+    /// downloaded track, and the downloaded tracks once each, in download order.
+    struct LocalIndex {
+        var files: [String: URL] = [:]
+        var albums: Set<String> = []
+        var tracks: [Track] = []
+        var artists: Set<String> = []
+    }
+
+    nonisolated static func index(_ items: [Item], exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> LocalIndex {
+        var x = LocalIndex()
+        for i in items {
+            for e in i.entries where x.files[e.track.id] == nil {
+                let f = file(e)
+                guard exists(f) else { continue }
+                x.files[e.track.id] = f
+                x.albums.insert(e.track.album.id)
+                x.tracks.append(e.track)
+                x.artists.formUnion(e.track.artists.map(\.id))
+            }
+        }
+        return x
+    }
 
     /// The downloaded file of a track, from any download that has it.
     func local(_ trackId: String) -> URL? {
         // Reading both keeps views that ask up to date: a finished file or a change to the items.
         _ = onDisk; _ = items
         if localIndex == nil {
-            var index: [String: URL] = [:]
-            var albums: Set<String> = []
-            for i in items {
-                for e in i.entries where index[e.track.id] == nil {
-                    let f = file(e)
-                    if FileManager.default.fileExists(atPath: f.path) { index[e.track.id] = f; albums.insert(e.track.album.id) }
-                }
-            }
-            localIndex = index
-            localAlbums = albums
+            let x = Self.index(items)
+            localIndex = x.files
+            localAlbums = x.albums
+            localTrackList = x.tracks
+            localArtistIds = x.artists
         }
         return localIndex?[trackId]
     }
 
     /// R82: whether any of an album's tracks is on the phone.
     func hasAlbum(_ albumId: String) -> Bool { _ = local(""); return localAlbums.contains(albumId) }
+
+    /// Every downloaded track, once each (cached with the index).
+    var localTracks: [Track] { _ = local(""); return localTrackList }
+
+    /// Finding 59: the artists a downloaded track credits (cached with the index).
+    var localArtists: Set<String> { _ = local(""); return localArtistIds }
 
     func isOnDisk(_ e: Entry) -> Bool { local(e.track.id) == file(e) }
 
@@ -390,7 +420,7 @@ extension Downloads {
         let box = ObservationBox()
         defer { box.observation?.invalidate() }
         return try await withCheckedThrowingContinuation { c in
-            let task = URLSession.shared.downloadTask(with: url) { tmp, resp, err in
+            let task = NetworkLimits.downloads.downloadTask(with: url) { tmp, resp, err in
                 // The temporary file is deleted when this handler returns: move it first.
                 if let err { c.resume(throwing: err); return }
                 guard let tmp, let resp else { c.resume(throwing: URLError(.badServerResponse)); return }

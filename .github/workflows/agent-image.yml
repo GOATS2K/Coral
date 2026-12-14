@@ -43,6 +43,9 @@ jobs:
             ffmpeg -version | head -1
             ffprobe -version | head -1
             git --version
+            echo "CORAL_EMBEDDING_MODEL=$CORAL_EMBEDDING_MODEL"
+            ls -ld /opt/coral /opt/coral/models
+            ls -l "$CORAL_EMBEDDING_MODEL"
             test -r "$CORAL_EMBEDDING_MODEL"
           '
       - uses: docker/login-action@v3

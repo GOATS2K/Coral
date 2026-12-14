@@ -90,7 +90,6 @@ kiruna's renderer can screenshot the Vite dev server. No local patches, `unshare
   then `dotnet ef migrations remove --project src/lib/Coral.Database`, then a clean `git status`. Nothing written
   under `/config`, `/data` or the user's Coral folder.
 - A unit test for the design-time factory: without the env var its path is under the temp folder.
-
 - Vite: `KIRUNA=1 bun dev` against the scratch server, then a `kiruna-render` screenshot that isn't "Blocked request".
 - Image (python3) is checked by `agent-image.yml` in CI on the PR. Boxes have no docker.
 

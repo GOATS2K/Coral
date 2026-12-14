@@ -407,12 +407,14 @@ struct NowPlayingView: View {
         return Button { app.nowPlayingOpen = false; app.path.append(.album(album)) } label: {
             HStack(spacing: 4) {
                 Text(text).lineLimit(1)
-                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).opacity(0.8)
             }
             .font(.footnote).foregroundStyle(accent.secondary)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // The board pulls the row 6pt up into the header's bottom padding.
+        .padding(.top, -6)
         .accessibilityLabel(text)
         .accessibilityHint("Opens the album")
     }

@@ -15,7 +15,9 @@ shuffle off. The radio is never saved. No server change: `GET /api/tracks/{track
 - **Offline (W7, remote server only):** Start radio needs the server, so it stays in the menu greyed to .4, the same
   as the other server-only actions. Clicking it is never silent ("Shared offline rulings"): the W4 toast with the
   cloud-slash glyph says "You’re offline" / "You can start a radio when you’re back online.", the same pattern as
-  Download and New playlist. The toast uses the `OfflineToast` helper that already exists in `Downloading.cs`. #118 owns the `MenuEntry.Greyed` flag (`Menus.cs`/`MenuHost.cs`). This task doesn't wait for #118: if #118 has merged, Start radio uses its flag; if not, this task adds the same flag in the same form, and whichever PR lands second rebases onto the other. This task owns the offline rule for Start radio, as #118 owns the one for hiding tracks. The user asked for the iOS and desktop players to behave the same (#98). So iOS radio (#121) must drop its open-question-2 default (item unchanged, "Can’t start radio right now") and use this rule: the item greyed (iOS disabled look), and on tap the offline message "You’re offline" / "You can start a radio when you’re back online.".
+  Download and New playlist. The toast uses the `OfflineToast` helper that already exists in `Downloading.cs`. #118 owns the `MenuEntry.Greyed` flag (`Menus.cs`/`MenuHost.cs`). This task doesn't wait for #118: if #118 has merged, Start radio uses its flag; if not, this task adds the same flag in the same form, and whichever PR lands second rebases onto the other. This task owns the offline rule for Start radio, as #118 owns the one for hiding tracks. The user asked for the iOS and desktop players to behave the same (#98). iOS radio (#121) adopts this rule (the item greyed with the iOS disabled look, and the offline message on tap)
+  only once open question 3 is answered. Until then #121 keeps its own default. The toast's form (one line or two)
+  follows #118's answer to its own open question on that toast, so the two desktop offline toasts stay the same.
 - **Start:** `GET api/tracks/{id}/radio`. Then shuffle goes off and the list is played from index 0 with a new
   `PlaybackContextKind.Radio` context (id = the track, name = its title). With Play on another device, the same goes
   to that device (`SetShuffle` off, then `PlayTracks`).
@@ -82,8 +84,10 @@ hover ···, following the rule "Track rows lose the ···".
 - offline: the entry is there and greyed, and clicking it makes no request and shows the offline toast;
 - remote (Play on): Start radio sends `SetShuffle(false)` and `PlayTracks` with the `Other` context.
 
-The UI was checked against the boards with the app's snapshot tests (`Snapshots.cs`), if the menu entry and the
-tooltip render there.
+**Required view check:** a headless view test, like `PlaylistMoreLikeThisViewTests` with `CORAL_VIEW_OUT`, renders the
+right-click menu with Start radio (online and greyed offline), the No similar / Unavailable / offline toasts and the
+"Playing from … radio" tooltip, in dark and light, to PNGs. I compare them with the new Ava boards before the work is
+done.
 
 ## Open questions (my defaults)
 
@@ -91,5 +95,6 @@ tooltip render there.
 2. When the server can't be reached: the toast "Can’t start radio right now" and the offline state together?
    Default: yes. The task says "any other error" shows the toast.
 3. The offline copy "You can start a radio when you’re back online." is new. It follows the pattern of the
-   Download and New playlist toasts. Default: this copy.
+   Download and New playlist toasts. Default: this copy. Its form follows #118's answer: if #118 drops the detail
+   line, this toast shows "You’re offline" alone too, and the `AvaRadioOffline` boards are updated to match.
 4. Should queue and Up next rows also get Start radio (after Play next)? Default: no, as web's `queueMenu`.

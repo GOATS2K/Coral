@@ -32,6 +32,8 @@ Nothing is saved. No server change.
    (regenerates `Coral/API/Generated`).
 2. **404**: `APIError` gains `case notFound(String)` (same text as `.server`); the middleware throws it on 404.
    Nobody matches `.server` today (checked), so other calls behave the same.
+   This plan owns the 404 case: #119 (Recommend again drops the id locally on a 404) uses this
+   `APIError.notFound` rather than adding its own. Whichever PR lands second rebases onto the other.
 3. **Player**: `PlaybackContext.Kind` gains `.radio` (id = the seed track id). It never matches a page, so pages
    show Play while a radio plays, as on the web.
    `Player.startRadio(_ track: Track) async throws`: fetch the radio, then `shuffle = false` and

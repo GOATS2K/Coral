@@ -27,8 +27,8 @@ public class MenuTests
     public void TrackMenuHasTheW4Order()
     {
         var menu = _shell.TrackMenu(new TrackTarget(Make.Track("A")));
-        Assert.Equal(["Play next", "Add to queue", "Add to playlist", "Download", "Add to favourites", "—", "Go to Album", "Go to Artist", "—", "Don’t recommend this track"], Labels(menu));
-        Assert.Equal("New playlist", menu[2].Children![0].Label);
+        Assert.Equal(["Play next", "Add to queue", "Start radio", "Add to playlist", "Download", "Add to favourites", "—", "Go to Album", "Go to Artist", "—", "Don’t recommend this track"], Labels(menu));
+        Assert.Equal("New playlist", menu[3].Children![0].Label);
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public class MenuTests
         var two = _shell.TrackMenu(new TrackTarget(Make.Track("A") with { Artists = [Role("Various Artists"), Role("S.P.Y"), Role("Makoto")] })).Single(m => m.Label == "Go to Artist");
         Assert.Equal(["S.P.Y", "Makoto"], two.Children!.Select(c => c.Label));
         var none = _shell.TrackMenu(new TrackTarget(Make.Track("A") with { Artists = [Role("Various Artists")] }));
-        Assert.Equal(["Play next", "Add to queue", "Add to playlist", "Download", "Add to favourites", "—", "Go to Album", "—", "Don’t recommend this track"], Labels(none));
+        Assert.Equal(["Play next", "Add to queue", "Start radio", "Add to playlist", "Download", "Add to favourites", "—", "Go to Album", "—", "Don’t recommend this track"], Labels(none));
     }
 
     [Fact]

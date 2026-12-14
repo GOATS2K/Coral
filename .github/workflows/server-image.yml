@@ -1,0 +1,49 @@
+name: server-image
+
+# Builds Coral's server image (the repo's Dockerfile: web client, server tests, self-contained Coral.Api) and pushes
+# it as ghcr.io/goats2k/coral:latest (and :sha-<short>) for amd64. kiruna runs it as the `coral` scratch service of
+# the server and web areas (.kiruna/areas.yml, .kiruna/README.md); kiruna can't build images, so it pulls this one.
+# docker run never pulls an image again once it's on the machine: after main changes, `docker pull` it there.
+# The kiruna/139-* branch push makes the first image before #139's PR is ready; #139 drops it before merge.
+on:
+  push:
+    branches: [main, 'kiruna/139-*']
+    paths:
+      - 'src/server/**'
+      - 'src/lib/**'
+      - 'src/plugins/**'
+      - 'src/inference/**'
+      - 'src/clients/Coral.Web/**'
+      - 'tests/lib/**'
+      - 'Dockerfile'
+      - '.github/workflows/server-image.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Short commit
+        id: sha
+        run: echo "short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64
+          pull: true
+          push: true
+          tags: |
+            ghcr.io/goats2k/coral:latest
+            ghcr.io/goats2k/coral:sha-${{ steps.sha.outputs.short }}

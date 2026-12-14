@@ -92,7 +92,8 @@ final class CoralUITests: XCTestCase {
         }
     }
 
-    /// Waits until the hub can be used: the library is listed (Recently added) and the Search tab can be tapped.
+    /// Waits until the hub can be used: the keyboard is gone, the library is listed (Recently added) and the Search
+    /// tab can be tapped.
     /// The library's first load can time out on a busy server; Home then shows the error and Try again
     /// (R16HomeLoadError), which a user would tap, so the test taps it too.
     func waitForHub(timeout: TimeInterval = 90) {
@@ -105,7 +106,9 @@ final class CoralUITests: XCTestCase {
         while Date() < deadline {
             if app.textFields["server"].exists { shot("signed-out"); XCTFail("signed out: the sign-in screen is showing"); return }
             dismissSavePassword()
-            if recent.exists, search.allElementsBoundByIndex.contains(where: { $0.isHittable }) { return }
+            // The sign-in keyboard can still be sliding away: a tab tapped during that animation is lost.
+            if recent.exists, !app.keyboards.firstMatch.exists,
+               search.allElementsBoundByIndex.contains(where: { $0.isHittable }) { return }
             if loadError.exists { lastError = loadError.label }
             if tryAgain.exists, tryAgain.isHittable {
                 retries += 1; print("Home couldn't load the library (\(lastError ?? "no message")), Try again (\(retries))")
@@ -115,7 +118,7 @@ final class CoralUITests: XCTestCase {
         }
         shot("library-failed"); print(app.debugDescription)
         let shown = loadError.exists ? loadError.label : lastError
-        XCTFail(recent.exists ? "no tappable Search tab on the hub"
+        XCTFail(recent.exists ? (app.keyboards.firstMatch.exists ? "the keyboard stayed up over the hub" : "no tappable Search tab on the hub")
                 : "library did not load (Try again tapped \(retries) times)" + (shown.map { "; Home says: \($0)" } ?? "; no error shown"))
     }
 

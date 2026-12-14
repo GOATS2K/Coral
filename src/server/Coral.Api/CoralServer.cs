@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Reflection;
+using Coral.Api.Auth;
 using Coral.Api.Middleware;
 using Coral.Api.Workers;
 using Coral.Configuration;
@@ -116,10 +117,16 @@ public static class CoralServer
         })
         .AddCookie(CookieAuthenticationDefaults.AuthenticationScheme, cookieOptions =>
         {
-            cookieOptions.Cookie.Name = AuthConstants.Cookies.AuthCookie;
-            cookieOptions.Cookie.HttpOnly = true;
-            cookieOptions.Cookie.SecurePolicy = builder.Environment.EnvironmentName == "Production" ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
-            cookieOptions.Cookie.SameSite = builder.Environment.EnvironmentName == "Production" ? SameSiteMode.Strict : SameSiteMode.Unspecified;
+            // Secure in Production, unless Auth:AllowHttpCookies lets a test server on plain http keep it
+            var allowHttpCookies = coralConfig.GetValue<bool>("Auth:AllowHttpCookies");
+            cookieOptions.Cookie = new AuthCookieBuilder(
+                alwaysSecure: builder.Environment.EnvironmentName == "Production" && !allowHttpCookies)
+            {
+                Name = AuthConstants.Cookies.AuthCookie,
+                HttpOnly = true,
+                IsEssential = true,
+                SameSite = builder.Environment.EnvironmentName == "Production" ? SameSiteMode.Strict : SameSiteMode.Unspecified,
+            };
             cookieOptions.ExpireTimeSpan = TimeSpan.FromDays(jwtSettings.SessionExpirationDays);
             cookieOptions.SlidingExpiration = true;
             cookieOptions.Events.OnRedirectToLogin = context =>

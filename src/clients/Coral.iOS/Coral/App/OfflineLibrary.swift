@@ -23,7 +23,7 @@ final class OfflineLibrary {
     private static var artistsFile: URL { dir.appending(path: "artists.json") }
 
     init() {
-        if let d = try? Data(contentsOf: Self.detailsFile), let saved = try? JSONDecoder().decode([String: AlbumDetail].self, from: d) {
+        if let d = try? Data(contentsOf: Self.detailsFile), let saved = SavedJSON.decode([String: AlbumDetail].self, from: d) {
             details = saved
         }
     }

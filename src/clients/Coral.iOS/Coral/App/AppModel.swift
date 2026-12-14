@@ -538,8 +538,9 @@ struct History: Codable {
         albumPlayed = (try? c.decodeIfPresent([String: Double].self, forKey: .albumPlayed)) ?? [:]
     }
 
+    /// Always upgraded first: `init(from:)` drops songs that don't decode instead of failing (task 152).
     static func load() -> History {
-        guard let d = UserDefaults.standard.data(forKey: "history"), let h = try? JSONDecoder().decode(History.self, from: d) else { return History() }
+        guard let d = UserDefaults.standard.data(forKey: "history"), let h = try? JSONDecoder().decode(History.self, from: SavedJSON.upgrade(d)) else { return History() }
         return h
     }
 

@@ -54,23 +54,27 @@ All in Coral.Web; no server, API or page UI change, so no board is needed.
 
 1. **Who owns the OS controls.** `owns()` becomes a `mode()`:
    - `'local'`: this tab is the player (`isLocalPlayer() && !isRemote()`), as today;
-   - `'remote'`: this tab controls another device: `isRemote()` and `playingOnAtom` is set (the active device is not
-     this browser) and there is a current track;
+   - `'remote'`: this tab controls another device: `isRemote()`, the hub state's `activeDeviceId` is set and is not
+     `meAtom` (this browser), and there is a current track. This does not use `playingOnAtom`: `updatePlayingOn()`
+     (`hub.ts:296`) leaves that null while the active device isn't in `devicesAtom` (before the list has loaded, or
+     right after a new device registers), and those tabs still control the device;
    - `'none'`: anything else. The session is cleared (metadata `null`, `playbackState 'none'`, position cleared) and
      the keep-alive stops.
 
-   A mirror tab whose player is another tab **of this browser** (`activeDeviceId === me`, `playingOnAtom` null) stays
+   A mirror tab whose player is another tab **of this browser** (`activeDeviceId === me`) stays
    `'none'`: the playing tab already shows the controls, and a second session would list the same playback twice and
    fight it for the media keys. A tab that mirrors another device always can send commands, so it is `'remote'`.
-   `mediaSession.ts` also subscribes to `playingOnAtom`, so the mode is recomputed when it changes.
+   The hub gives `mediaSession.ts` the active device through `remoteClockAtom` (point 4): `mirror()` sets it only
+   when this tab is remote and `activeDeviceId` is set and not `me`, and `null` otherwise, so the mode is
+   `isRemote() && remoteClockAtom !== null && current track`. `mediaSession.ts` subscribes to it, so the mode is
+   recomputed with every pushed state and when `meAtom` arrives.
 2. **Metadata** in remote mode comes from the same atoms (`currentAtom`, `albumsAtom`) the hub mirrors, with the same
    absolute `/api/artwork/{id}` links as #144 (unauthenticated, made absolute on this origin). Interludes come
    through `currentAtom` too.
 3. **playbackState** in remote mode follows `pausedAtom` (the hub sets it from `state.isPlaying`).
 4. **Position** in remote mode comes from the hub's state, not a local clock: a new atom `remoteClockAtom` in
-   `src/state/remote.ts`, `{ positionMs, at, isPlaying } | null`, set by `mirror()` once per pushed state (`at` is
-   the local time that `positionMs` was true at: `Date.parse(updatedAt) - clockOffset`), and `null` when not
-   mirroring. `mediaSession.ts` turns it into `setPositionState({ duration, position, playbackRate: 1 })`, where
+   `src/state/remote.ts`, `{ positionMs, at, isPlaying } | null`, set by `mirror()` once per pushed state while this tab controls another device (rule in point 1) (`at` is
+   the local time that `positionMs` was true at: `Date.parse(updatedAt) - clockOffset`), and `null` otherwise. `mediaSession.ts` turns it into `setPositionState({ duration, position, playbackRate: 1 })`, where
    position = `positionMs` plus the time since `at` when playing, clamped to the duration. It runs once per hub
    state, not on the 250 ms ticker; the OS extrapolates in between, and the hub's ~10 s reports correct it.
    A seek sent from the OS shows when the remote reports it.
@@ -94,13 +98,14 @@ All in Coral.Web; no server, API or page UI change, so no board is needed.
 ## Files
 
 - `src/clients/Coral.Web/src/player/mediaSession.ts`: `mode()` instead of `owns()`, remote position, handlers that
-  send hub commands in remote mode, keep-alive control, `playingOnAtom`/`remoteClockAtom` subscriptions.
+  send hub commands in remote mode, keep-alive control, the `remoteClockAtom` subscription.
 - `src/clients/Coral.Web/src/player/mediaSessionMapping.ts` (new, pure, no DOM or Jotai): `remotePositionState()`,
   `remoteCommand()`, and the metadata/artwork mapping moved out of `mediaSession.ts` (`origin` passed in) so it can
   be tested.
 - `src/clients/Coral.Web/src/player/keepAlive.ts` (new): the generated WAV and its element.
 - `src/clients/Coral.Web/src/state/remote.ts`: `remoteClockAtom`.
-- `src/clients/Coral.Web/src/remote/hub.ts`: `mirror()` sets `remoteClockAtom` (and clears it when not mirroring).
+- `src/clients/Coral.Web/src/remote/hub.ts`: `mirror()` sets `remoteClockAtom` when `activeDeviceId` is set and isn't
+  `meAtom`, and clears it otherwise.
 - `tests/clients/Coral.Web.Tests/mediaSession.test.ts` (new): the unit tests.
 - `src/clients/Coral.Web/package.json`: a `test` script running them.
 
@@ -113,16 +118,22 @@ All in Coral.Web; no server, API or page UI change, so no board is needed.
   - hub state → position state: paused (no extrapolation), playing (extrapolated from `at`), clamped to the duration,
     no position state when the duration is 0, rate always 1;
   - each action → its command, including seek offsets, the 10 s default and clamping at 0 and the duration;
-  - mode: local, remote (another device), none for a mirror of another tab of this browser and when nothing plays.
+  - mode: local; remote (another device), also when that device isn't in the device list yet; none for a mirror of
+    another tab of this browser and when nothing plays.
 - `bunx eslint .` and `bun run build` in `src/clients/Coral.Web`.
-- **Real browser, two tabs.** This box has no `dotnet`, so a scratch API can't run here (the notes also say the API
-  can't start in an agent box). If a server can run, the check is: tab A plays, tab B (another browser profile, so
-  another device) controls it; B's `window.__coral.mediaSession()` shows A's track, artwork links, `'playing'`, a
-  position that matches A's, and the keep-alive playing; pausing A turns B to `'paused'` with the keep-alive paused;
-  calling B's handlers sends commands A follows; B claiming playback moves the controls without a stale track.
-  If it can't run, the PR says so, and gives the same steps for a manual check in Chrome and Firefox (media hub,
-  media keys, macOS Now Playing), plus a headless Chromium render of the keep-alive clip to confirm it plays with
-  no network request.
+- **Real browser, two devices**, against the `coral` scratch service from #139 (`$KIRUNA_SERVICE_CORAL_URL`: real
+  music, sign-in without a password; `bun dev` uses it). Two browser contexts, so two devices: A plays, B controls it.
+  Checked through `window.__coral.mediaSession()` in B:
+  - B shows A's track, absolute `/api/artwork/` links (fetched without credentials: 200), `'playing'`, a position
+    within a second or two of A's, and the keep-alive playing; no request goes to the server for the keep-alive;
+  - pausing A turns B to `'paused'` with the keep-alive paused; resuming turns it back;
+  - B's handlers (play, pause, next, previous, seekto, seekforward/backward) send commands that A follows, and B's
+    position follows A's reported state after a seek;
+  - B playing here (claiming playback) moves the controls to local mode without a stale track; A then shows them
+    from its own mirror; a B that signs out clears them.
+  The result goes in the PR. Only if the service isn't there does the PR say so and give these steps for a manual
+  check instead. Either way, a manual check of the OS surfaces (Chrome's media hub, media keys, macOS Now Playing,
+  Firefox) is listed for the reviewer, since a headless browser shows no OS controls.
 
 ## Open questions
 

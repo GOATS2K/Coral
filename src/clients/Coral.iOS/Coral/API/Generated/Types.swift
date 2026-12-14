@@ -227,6 +227,11 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/tracks/{trackId}/recommendations`.
     /// - Remark: Generated from `#/paths//api/tracks/{trackId}/recommendations/get(RecommendationsForTrack)`.
     func recommendationsForTrack(_ input: Operations.RecommendationsForTrack.Input) async throws -> Operations.RecommendationsForTrack.Output
+    /// Track radio: the track, then up to 50 similar tracks, never two from the same album in a row. Not saved.
+    ///
+    /// - Remark: HTTP `GET /api/tracks/{trackId}/radio`.
+    /// - Remark: Generated from `#/paths//api/tracks/{trackId}/radio/get(RadioForTrack)`.
+    func radioForTrack(_ input: Operations.RadioForTrack.Input) async throws -> Operations.RadioForTrack.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -761,6 +766,19 @@ extension APIProtocol {
         headers: Operations.RecommendationsForTrack.Input.Headers = .init()
     ) async throws -> Operations.RecommendationsForTrack.Output {
         try await recommendationsForTrack(Operations.RecommendationsForTrack.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Track radio: the track, then up to 50 similar tracks, never two from the same album in a row. Not saved.
+    ///
+    /// - Remark: HTTP `GET /api/tracks/{trackId}/radio`.
+    /// - Remark: Generated from `#/paths//api/tracks/{trackId}/radio/get(RadioForTrack)`.
+    internal func radioForTrack(
+        path: Operations.RadioForTrack.Input.Path,
+        headers: Operations.RadioForTrack.Input.Headers = .init()
+    ) async throws -> Operations.RadioForTrack.Output {
+        try await radioForTrack(Operations.RadioForTrack.Input(
             path: path,
             headers: headers
         ))

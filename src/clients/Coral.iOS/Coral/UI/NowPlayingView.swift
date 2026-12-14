@@ -348,6 +348,7 @@ struct NowPlayingView: View {
         let autoplaying = player.current?.auto == true
         return LazyVStack(alignment: .leading, spacing: 0) {
             listHeader("Up next", seeAll: { withAnimation(Theme.ease) { queueOpen = true } })
+            if player.context?.kind == .radio, let album = player.current?.track.album.id { playingFrom(album) }
             ForEach(Array(mine.enumerated()), id: \.element.element.id) { n, e in
                 let (i, q) = (e.offset, e.element)
                 // Bug 2: the number is the track's place in the queue, never its album track number.
@@ -397,6 +398,23 @@ struct NowPlayingView: View {
         }
         .padding(.bottom, 6)
         .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+    }
+
+    /// R92NowPlayingRadio: "Playing from <title> radio ›" under Up next while a radio plays. A radio has no page,
+    /// so it opens the playing track's album, as Go to Album does.
+    private func playingFrom(_ album: String) -> some View {
+        let text = "Playing from \(player.source)"
+        return Button { app.nowPlayingOpen = false; app.path.append(.album(album)) } label: {
+            HStack(spacing: 4) {
+                Text(text).lineLimit(1)
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+            }
+            .font(.footnote).foregroundStyle(accent.secondary)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(text)
+        .accessibilityHint("Opens the album")
     }
 
     private func scrollToSimilar() {

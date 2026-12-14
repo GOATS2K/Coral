@@ -75,7 +75,7 @@ final class Downloads {
     private static var index: URL { dir.appending(path: "index.json") }
 
     init() {
-        if let d = try? Data(contentsOf: Self.index), let saved = try? JSONDecoder().decode([Item].self, from: d) { items = saved }
+        if let d = try? Data(contentsOf: Self.index), let saved = SavedJSON.decode([Item].self, from: d) { items = saved }
         // Set at launch: iOS may start Coral in the background just to run Stop (before any download started here).
         StopDownloadsIntent.stop = { [weak self] in
             self?.stopQueue()

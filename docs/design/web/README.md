@@ -603,6 +603,13 @@ The desktop counterpart of iOS R19PlaylistRecs (plan `docs/plans/98-desktop-show
 - **Count:** 10 rows, then the "Show more" pill (+10, up to 50).
 - **Empty:** "Coral hasn’t analysed these tracks yet." (15/20 secondary).
 
+## Round W21: track radio (2026-12-14, web; boards `WebTrackMenuRadio`, `WebPlayingFromRadio`, `WebRadioNoSimilar`, `WebRadioUnavailable`, with Light variants; approved)
+
+The user: "Missing ability to start 'track radio', an ephemeral playlist created from the track recommendations for a single track."
+- **Track menu:** "Start radio" (radio glyph) after Add to queue. It replaces the queue with the track, then up to 50 similar tracks, and plays the track. Nothing is saved.
+- **Playing from:** the title tooltip reads "Playing from <track title> radio". A radio has no page, so the title opens the playing track's album. Pages show Play, not Pause, while a radio plays.
+- **Radio can't start:** the W4 toast with the track's cover, no action, 4 seconds. No similar tracks (404): "No similar tracks yet". Sound analysis unavailable (503) or another error: "Can’t start radio right now". The queue stays as it was.
+
 ## Round W22: hide a track from recommendations (2026-12-14, web; boards `WebTrackMenuDontRecommend`, `WebTrackMenuRecommendAgain`, `WebDontRecommendToast`, `WebSettingsHiddenRow`, `WebHiddenTracks`, `WebHiddenTracksEmpty`, with Light variants; draft for the user's approval)
 
 The user (QA): users want to exclude a track from recommendations, and manage the excluded tracks in Settings. Plan: `docs/plans/107-exclude-a-track-from-recommendations-ser.md`. Track radio (#97) is Round W21.

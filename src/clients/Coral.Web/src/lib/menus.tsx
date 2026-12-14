@@ -12,6 +12,7 @@ import { trackArtwork } from './albums'
 import { isFavourite, setFavourite, type FavouriteKind } from './favourite'
 import { isCompilation, isVariousArtists } from './format'
 import { go } from './nav'
+import { hideFromRecommendations, isExcluded, recommendAgain } from './recommendations'
 import { albumTracks, artistTracks } from './tracks'
 
 /** Menus for tracks, queue rows, albums, artists and playlists (Round W4). */
@@ -119,6 +120,9 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
       artistItem(mainArtists(t)),
     ]),
   ]
+  groups.push([isExcluded(t.id)
+    ? { label: 'Recommend this track again', icon: <I.Sparkle />, onSelect: () => void recommendAgain(t, artworkOf(t)) }
+    : { label: 'Don’t recommend this track', icon: <I.NoRecommend />, onSelect: () => void hideFromRecommendations(t, artworkOf(t)) }])
   if (opts.playlist) {
     const { id, entryId, onRemoved } = opts.playlist
     groups.push([{
@@ -127,7 +131,8 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
         .then(() => { onRemoved(); void refreshPlaylists() }, (e: unknown) => console.warn('[menu] remove from playlist', e)),
     }])
   }
-  return { label: `Options for ${t.title}`, groups }
+  // W22: 272 wide so 'Don’t recommend this track' fits
+  return { label: `Options for ${t.title}`, width: 272, groups }
 }
 
 /** Main artists first, then guests, then remixers (iOS R9TrackMenu); guests read "Featured" (W12 board). */

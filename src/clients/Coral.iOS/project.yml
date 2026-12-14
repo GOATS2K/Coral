@@ -78,6 +78,18 @@ targets:
         CURRENT_PROJECT_VERSION: "2"
         GENERATE_INFOPLIST_FILE: YES
         SKIP_INSTALL: YES
+  # Unit tests (the player's queue), hosted in the app.
+  CoralTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: CoralTests
+    dependencies:
+      - target: Coral
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: app.coral.ios.tests
   CoralUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -95,6 +107,8 @@ schemes:
       targets:
         Coral: all
         CoralUITests: [test]
+        CoralTests: [test]
     test:
       targets:
         - CoralUITests
+        - CoralTests

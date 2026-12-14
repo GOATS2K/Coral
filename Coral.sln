@@ -47,6 +47,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Coral.Inference", "src\lib\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Coral.Inference.Tests", "tests\lib\Coral.Inference.Tests\Coral.Inference.Tests.csproj", "{A3DDE120-CED1-4EF3-AF8B-AFC1F941843B}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Coral.Api.Tests", "tests\lib\Coral.Api.Tests\Coral.Api.Tests.csproj", "{EF75AE72-F508-43BA-8741-92ABDFDC6647}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -309,6 +311,18 @@ Global
 		{A3DDE120-CED1-4EF3-AF8B-AFC1F941843B}.Release|x64.Build.0 = Release|Any CPU
 		{A3DDE120-CED1-4EF3-AF8B-AFC1F941843B}.Release|x86.ActiveCfg = Release|Any CPU
 		{A3DDE120-CED1-4EF3-AF8B-AFC1F941843B}.Release|x86.Build.0 = Release|Any CPU
+		{EF75AE72-F508-43BA-8741-92ABDFDC6647}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EF75AE72-F508-43BA-8741-92ABDFDC6647}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EF75AE72-F508-43BA-8741-92ABDFDC6647}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{EF75AE72-F508-43BA-8741-92ABDFDC6647}.Debug|x64.Build.0 = Debug|Any CPU
+		{EF75AE72-F508-43BA-8741-92ABDFDC6647}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{EF75AE72-F508-43BA-8741-92ABDFDC6647}.Debug|x86.Build.0 = Debug|Any CPU
+		{EF75AE72-F508-43BA-8741-92ABDFDC6647}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EF75AE72-F508-43BA-8741-92ABDFDC6647}.Release|Any CPU.Build.0 = Release|Any CPU
+		{EF75AE72-F508-43BA-8741-92ABDFDC6647}.Release|x64.ActiveCfg = Release|Any CPU
+		{EF75AE72-F508-43BA-8741-92ABDFDC6647}.Release|x64.Build.0 = Release|Any CPU
+		{EF75AE72-F508-43BA-8741-92ABDFDC6647}.Release|x86.ActiveCfg = Release|Any CPU
+		{EF75AE72-F508-43BA-8741-92ABDFDC6647}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

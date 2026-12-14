@@ -147,3 +147,16 @@ All in Coral.Web; no server, API or page UI change, so no board is needed.
   Desktop Chromium does not enforce audio focus by default. Assumed acceptable.
 - **Safari/WebKit** was not read; it is expected to need playing media too, and the same clip should work. Manual
   check only.
+
+## Result of the checks (build step)
+
+- The box this ran in had no `coral` scratch service, no .NET and no browser it could drive (only screenshots), so the
+  two-device check above could not run; it stays the manual check for the reviewer.
+- Instead, a throwaway page (not committed) loaded the real `engine`, `mediaSession` and `keepAlive` modules in
+  Chromium (kiruna-render), fed them what `mirror()` writes for another device's states, and printed
+  `__coral.mediaSession()`: remote playing → `mode 'remote'`, the track, absolute artwork links, `'playing'`, position
+  extrapolated from the report (30 s reported 2 s ago → 32.0); the OS handlers sent `Play`, `Pause`, `Next`,
+  `Previous`, `Seek 90000`, seekforward `Seek 42805`, seekbackward 5 s `Seek 27805`; remote paused → `'paused'`;
+  mirror of another tab of this browser → cleared; control ended → cleared. The keep-alive was refused there
+  (`NotAllowedError`, no click on that page), as the autoplay note says. The clip decoded as 10 s at 8 kHz with a
+  peak of -66.2 dBFS; nothing was fetched for it.

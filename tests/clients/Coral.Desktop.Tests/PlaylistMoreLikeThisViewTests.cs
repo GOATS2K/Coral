@@ -34,13 +34,10 @@ public class PlaylistMoreLikeThisViewTests
         api.Playlist(id, Arg.Any<CancellationToken>()).Returns(Playlist(tracks));
         api.RecommendationsForPlaylist(id, Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<SimpleTrackDto>>(recs));
         api.AddToPlaylist(id, Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<CancellationToken>()).Returns(Playlist([.. tracks, recs[1]]));
-        api.Playlists(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<PlaylistSummaryDto>>([]));
-        api.Me(Arg.Any<CancellationToken>()).Returns<Task<UserDto>>(_ => throw new CoralApiException(new ApiError { Error = "none" }, System.Net.HttpStatusCode.NotFound));
 
-        var player = new Player(new FakeEngine(), () => api) { Autoplay = false };
-        var shell = new ShellViewModel(player, new SessionStore(Path.Combine(TestTemp.Root, "coral-playlist-recs-view", Guid.NewGuid().ToString("N"))), new Coral.Desktop.Theme.Lighting(Application.Current!)) { Api = api };
-        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
-        window.Show();
+        var ui = await ViewShell.Create(api, name: "playlist-recs-view");
+        var shell = ui.Shell;
+        var window = ui.Window();
         try
         {
             shell.OpenPlaylist(id, "Late night rollers");

@@ -118,8 +118,8 @@ call in `Player`/`MPV` on a remote URL, the hub's restart loop, the scene-phase 
 The UI is in the iOS app (`src/clients/Coral.iOS`). Its design rules: the user's rule (follow Apple's HIG), and
 the iOS canvas's Final page (renders in `docs/design/review/`, approvals in `docs/design/approved-boards.txt`).
 Those name no boards folder in the repo (the iOS boards live on the canvas), so the new boards are in
-`docs/design/ios/boards/`, next to the iOS design docs. They are not in `approved-boards.txt`: a line goes
-there only after the user approves.
+`docs/design/ios/boards/`, next to the iOS design docs. The user approved all eight R90 boards on 2026-12-14 with
+one copy change (applied); they are listed in `approved-boards.txt`.
 
 New boards (one notice, the only new UI):
 - `R90AlbumLoadFailed.dc.html`, `R90AlbumLoadFailedLight.dc.html`: album page online, the fetch failed, the
@@ -129,7 +129,9 @@ New boards (one notice, the only new UI):
   and the notice under the find field.
 - `R90PlaylistOffline.dc.html`, `R90PlaylistOfflineLight.dc.html`: a playlist page offline (see What changes, 3).
 
-All R90 boards need the user's approval before any of this UI is built ("no board, no UI").
+Approved by the user ("Approved with one copy change: cut the second sentence."). For the build: the boards'
+tab bar (labels, no icons) and status bar glyphs are stand-ins; build the existing tab bar and the system status
+bar as they are.
 
 Round number: task #99 also needs a new iOS board round. This plan drew its boards first (committed), so it keeps
 R90; #99 takes the next free number. If #99's boards land first after all, these are renamed to the next number
@@ -137,8 +139,9 @@ before merge.
 
 The notice copies R17PageError's look (15pt subheadline in the cover's secondary colour, Try again as the
 existing `PillButton`), in the place where R82NotDownloaded sits, above the track list:
-"Couldn’t reach saturn. Showing downloaded tracks." (`saturn` = the server's host name, as R82). VoiceOver reads
-the line as a status. The album, playlist and Tracks pages show it.
+"Couldn’t reach saturn." with the Try again pill under it (`saturn` = the server's host name, as R82). No second
+sentence: the list and its download marks already show what is on the phone. VoiceOver reads "Couldn’t reach
+saturn." as a status, then the Try again button. The album, playlist and Tracks pages show it.
 
 Changed loading states with no new look: a page with local data shows it in place of the spinner (the
 R17Album / R19Playlist layouts with fewer rows). The spinner (R17PageLoading) shows only when there is nothing
@@ -203,11 +206,11 @@ By hand in the simulator (`kiruna-simctl`):
 
 ## Open questions
 
-1. Copy of the notice: "Couldn’t reach saturn. Showing downloaded tracks." Fine, or shorter?
+1. Copy of the notice: answered by the user: "Couldn’t reach saturn." only, with Try again under it.
 2. First-load limit of 4 s, and going offline after two failed requests in a row: right balance for a slow
    Tailscale link? (Assumed yes.)
 3. Favourites and Recently played have nothing reliable on the phone. Save their last result too, so they also
    open at once? (Assumed no: they get the timeout and the existing error state. Saving them would need R90
    boards for those pages first.)
 4. Render check: `kiruna-render` is installed, but the Claude Code sandbox stops the Chrome it starts (it can't
-   bind its socket), so the R90 boards were not rendered here. They need a render before approval.
+   bind its socket), so the R90 boards were not rendered here.

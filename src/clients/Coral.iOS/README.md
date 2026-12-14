@@ -53,6 +53,10 @@ xcodebuild -project Coral.xcodeproj -scheme Coral -destination 'platform=iOS Sim
 
 To run a throwaway API for this without touching your real library, point its data directory elsewhere:
 `CORAL_Paths__Data=/some/scratch/dir dotnet run --project src/server/Coral.Api` (overriding `HOME` does not work on macOS).
+Or use CI's: `scripts/ci-server.sh <work dir> <port> <password>` starts one with generated tone albums (`CI Fixture
+Album` is the test album), a scanned library and finished sound analysis, so track radio works; the radio tests'
+`CORAL_TEST_RADIO_TRACK` and `CORAL_TEST_RADIO_NONE` are in `<work dir>/fixture.env`. The first start downloads
+the embedding model from cdn.nectarine.sh.
 
 ## Notes from tasks
 

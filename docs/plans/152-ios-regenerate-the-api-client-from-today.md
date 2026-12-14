@@ -42,10 +42,11 @@ the generated files by hand. If #148 is on main when I start, I merge main first
    user's downloads list. Fix, kept small and in one place: a `SavedJSON.upgrade(_ data:)` helper (new file
    `Coral/App/SavedJSON.swift`) that, only when the strict decode fails, walks the JSON and fills the missing values,
    then decodes again:
-   - a track object missing `genres` → `[]`; missing `sortIndex` → its position by disc then track number (the
-     server's own rule in `AlbumTrackOrder.cs`), so album order stays right;
+   - a track object missing `genres` → `[]`; missing `sortIndex` → `(disc - 1) * 1000 + trackNumber` (disc 0
+     counts as 1, the server's rule in `AlbumTrackOrder.cs`), so album order stays right;
    - an album detail missing `genres` → `[]`.
-   The four loaders above call it. Server responses stay strict: a field missing there is a server bug, not something
+   The four loaders above call it. History is always upgraded first, because its `init(from:)` drops songs that
+   don't decode instead of failing. Server responses stay strict: a field missing there is a server bug, not something
    to paper over.
 4. **README** (`src/clients/Coral.iOS/README.md`): it has no regeneration steps today. Add an "API client" section:
    `scripts/generate-client.sh` (with `SPEC=` for another spec), add an operationId to the config's filter for a new
@@ -82,3 +83,8 @@ the generated files by hand. If #148 is on main when I start, I merge main first
 2. **Older servers.** With `localSignInAvailable`/`sortIndex` required, the app can't talk to a server older than
    today's spec (sign-in status and albums fail to decode). I assume the server is updated first, as with
    `DeviceDto.os` already. Say if older servers must keep working.
+
+## Outcome
+The user ran `scripts/generate-client.sh` on the host (question 1); its output is committed unchanged. Besides the
+required fields above, it gives five operations (the favourite calls) a typed `ApiError` body and moves
+`ExcludedTrackDto` to where the generator puts it.

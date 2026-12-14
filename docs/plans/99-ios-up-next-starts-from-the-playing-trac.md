@@ -26,25 +26,36 @@ index 10 (track 11, 12, …). The user: scrolling up in Up next shows the playin
      rows stay in `queueRows` above it.
    Shuffle needs no change: `play` and `shuffleUpcoming` put the playing track first and shuffle only what follows;
    turning shuffle off restores the order after the playing one.
-2. `NowPlayingView.swift`, only after a board is approved (see "Board first"): Up next keeps R78's rows (played
-   greyed, playing, rest; numbers are queue positions per the R88 rule) but becomes its own scroll area inside
-   the panel, opened with the `upNextStart` row (track 11) at the top. Scrolling the area up shows the playing row
-   and the played rows; down shows the rest. Proposed details for the board:
-   - Height: up to 8 rows; a shorter queue is just its rows (no inner scrolling, nothing hidden).
-   - It re-anchors when the queue is replaced (new Play) or Now playing opens, not on every track change (so it
-     doesn't jump while the user is scrolling it); on a track change it follows the playing row only if the
-     previous playing row was at the top.
-   - More like this, its "Find similar" jump (`scrollToSimilar`) and the compact header stay in the page scroll.
-   - Tap, swipe to remove and VoiceOver work as now.
+2. `NowPlayingView.swift`, only after a board is approved (see "Board first"). The user's reference for how Up
+   next behaves: Phonograph Plus's card player
+   (https://raw.githubusercontent.com/chr56/Phonograph_Plus/refs/heads/dev/fastlane/metadata/android/en-US/images/phoneScreenshots/CardPlayer.jpg),
+   a behaviour reference only; the look stays Coral's (R78 rows, Theme tokens). What it does there and here:
+   - Up next is its own scroll area under the controls that runs to the bottom of the screen. It's one list:
+     the played rows (greyed), the playing row, then what plays next.
+   - It opens with the playing row near the top and the row before it peeking in above (cut off at the top
+     edge), so the `upNextStart` row (track 11) is the second full row and the history is visibly "up there".
+     Scrolling up shows the played tracks; down shows the rest.
+   - Numbers: not the reference's -1, 0, 1, 2. They stay queue positions (R88 rule): 9, 10, 11, 12, …
+     The reference's pinned now-playing row above "Up next" is not taken over: Coral already shows the playing
+     track's title above the controls.
+   - Follows playback: on a track change, if the user hasn't scrolled Up next away from where it was put (the
+     previous playing row in that spot), it moves so the new playing row is in that spot and the new
+     `upNextStart` row is right under it. If the user has scrolled away, it stays put. A new queue (Play) or
+     opening Now playing always puts it back.
+   - More like this follows the queue rows inside the same list (today's one continuous list), so the user
+     scrolls on into it; "Find similar" (`scrollToSimilar`) scrolls this list to it. The page itself still
+     scrolls by dragging on the art or controls (compact header as today).
+   - Tap, swipe to remove and VoiceOver work as now. A queue that fits shows all of it, nothing scrolls.
 3. `QueueView.swift` (See all): uses `player.queueRows`; no behaviour change.
 4. Unit tests: the project has only a UI test target. Add `CoralTests` (`bundle.unit-test`, host app Coral) to
    `project.yml` and the `Coral` scheme's test targets, with `CoralTests/PlayerQueueTests.swift`.
 
 ## Board first
-Up next as its own scroll area (capped height, opened part-way down) is a new UI state with no board, so per
+Up next as its own scroll area (to the bottom of the screen, opened part-way down) is a new UI state with no board, so per
 CLAUDE.md ("no board, no UI") and the task ("if a UI change is needed, stop and ask") it isn't built on spec:
-- design-guardian asks the iOS design agent for a board: Now playing at rest with Up next opened at track 11
-  (track 10 and 1–9 above, out of view), and the same scrolled up; the drag behaviour of open question 1 noted.
+- design-guardian asks the iOS design agent for boards, with the user's reference screenshot as the behaviour
+  brief (link above): Now playing at rest, track 10 of 30 playing, Up next showing a cut-off row 9, the playing
+  row 10, then 11, 12, …; the same scrolled up to 1–9; numbers as queue positions, not -1/0/1.
 - The user approves the board. Only then is change 2 built, to that board, and design-guardian checks it.
 - Built now, without waiting: change 1 (Player), change 3 (QueueView uses `queueRows`), the unit tests and the
   CI line. Until the board is approved Now playing's Up next looks and behaves as today; the report says so.
@@ -79,13 +90,13 @@ Run with the project's own scripts:
    `-only-testing:CoralTests` added so the unit tests run there too.
 
 Up next on screen (once the board is approved): checked in the simulator (playlist started at track 10: Up next
-opens at track 11; scrolling it up shows 10 and 1–9 greyed), screenshots to design-guardian. UI tests need a
+opens with 9 peeking, 10 playing, 11 next; scrolling it up shows 1–9 greyed; skipping moves it to 11 playing,
+12 next), screenshots to design-guardian. UI tests need a
 server and aren't run here.
 
 ## Open questions
-1. A scroll area inside a scrolling page: a drag that starts on Up next scrolls Up next, not the page, until Up
-   next reaches its end. To reach More like this the user drags outside Up next or scrolls Up next to its end.
-   That's the cost of keeping the art and controls on open and the played rows above. The board should settle
-   it; the user approves the board before the view is built.
+1. A scroll area inside a scrolling page: a drag that starts on Up next scrolls Up next, not the page. With
+   More like this inside the list the user doesn't need the page to reach it, and the art and controls still
+   scroll the page. The board should confirm this; the user approves the board before the view is built.
 2. Desktop's Up next shows only the tracks after the playing one; this keeps iOS's played rows above it, as the
    user asked. So the two still differ in what's above the playing track. Default: as the user asked.

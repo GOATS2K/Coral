@@ -54,11 +54,12 @@ have no ··· (rule "Track rows lose the ··· button"); the old `AvaTrackMenu
   - toast: the track's cover, "Hidden from recommendations", Undo (= recommend again, no second toast).
 - **Recommend again (menu or Settings):** `DELETE`, remove the id from the set, toast "Recommended again" with Undo
   (= hide again). The track is not put back into lists on screen; it comes back with the next refresh or reseed.
-- **Offline (the shared rule; #119 follows it):** as the README's shared offline rulings and Download / New
+- **Offline (the shared rule, owned here; #119 has to adopt it):** as the README's shared offline rulings and Download / New
   playlist on desktop (`ShowOfflineDownload`, `ShowOfflineNewPlaylist`). The menu item, the Settings row and the
   "Recommend again" pills are greyed to .4. A click calls nothing and shows the W4 toast with the cloud-slash:
-  "You’re offline" / "You can change recommendations when you’re back online." This line is #118's, shared with
-  iOS #119, so both players behave the same (#98). Boards `AvaTrackMenuDontRecommendOffline`,
+  "You’re offline" / "You can change recommendations when you’re back online." #119 must change its offline default
+  (nothing greyed, "You’re offline" alone) to this rule, so both players behave the same (#98). The detail line is
+  new copy, so it is an open question below. Boards `AvaTrackMenuDontRecommendOffline`,
   `AvaDontRecommendOfflineToast`.
 - **Failures:** through `Shell.Guarded`, as the other menu actions: logged, or the W7 offline state when the server
   is unreachable. Nothing changes locally and no toast shows. A 404 on recommend again (already not hidden) just
@@ -116,4 +117,9 @@ have no ··· (rule "Track rows lose the ··· button"); the old `AvaTrackMenu
 
 - **Queue rows:** the desktop uses one track menu for every row, so Queue and Up next rows get the item too (useful
   for an autoplay track you don't want). The web's queue menu doesn't have it. I keep it unless you say otherwise.
+- **Offline detail line (default: keep it):** "You can change recommendations when you’re back online." is new
+  copy; the web has no offline state for this. It follows the desktop's existing offline toasts ("You can download
+  music when you’re back online."). The other choice is "You’re offline" alone, with no second line. Either way
+  the item stays greyed, and iOS #119 uses the same text.
+- **#119:** it has to adopt this offline rule (greyed, the same toast) in place of its option A.
 - Approval of the W23 boards.

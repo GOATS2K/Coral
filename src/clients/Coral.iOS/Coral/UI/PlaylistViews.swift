@@ -558,7 +558,8 @@ private struct PlaylistTrackRow: View {
             .accessibilityAddTraits(playing ? .isSelected : [])
             Menu {
                 TrackMenuItems(track: t)
-                if removable { Button(role: .destructive, action: remove) { Label("Remove from playlist", systemImage: "trash") } }
+                // R91TrackMenuDontRecommend: Remove from playlist in its own group after Don't recommend.
+                if removable { Divider(); Button(role: .destructive, action: remove) { Label("Remove from playlist", systemImage: "trash") } }
             } label: {
                 Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())

@@ -220,6 +220,8 @@ final class AppModel {
     /// R21: albums kept on this phone.
     let downloads = Downloads()
     let favourites = Favourites()
+    /// R91: the tracks hidden from recommendations.
+    let recommendations = Recommendations()
     let playlists = Playlists()
     /// Every track (the Tracks page), loaded when first needed.
     let library = LibraryTracks()
@@ -295,6 +297,7 @@ final class AppModel {
     init() {
         downloads.app = self
         favourites.app = self
+        recommendations.app = self
         playlists.app = self
         library.app = self
         offlineLibrary.app = self
@@ -372,6 +375,7 @@ final class AppModel {
         guard let api else { return }
         AuthLog.add("sign out")
         favourites.reset()
+        recommendations.reset()
         playlists.reset()
         library.reset()
         offlineLibrary.reset()
@@ -412,6 +416,7 @@ final class AppModel {
             OfflineLibrary.save(albums: all)
             libraryError = nil
             Task { await offlineLibrary.sync() }
+            Task { await recommendations.load() }
         } catch {
             libraryError = error.localizedDescription
         }

@@ -888,7 +888,8 @@ private struct GlassPill: View {
 
 // MARK: Shared pieces
 
-/// R34TrackMenu, one group: Play next, Add to queue, Add to playlist, Download, Add to favourites, Go to the artist.
+/// R34TrackMenu, one group: Play next, Add to queue, Start radio (R92), Add to playlist, Download, Add to favourites,
+/// Go to the artist.
 /// Play next, Add to playlist and Download wait for their features; the rest are here.
 struct TrackMenuItems: View {
     @Environment(AppModel.self) private var app
@@ -897,7 +898,8 @@ struct TrackMenuItems: View {
     /// On the track's own album page, where Go to album would go nowhere (R74).
     var onAlbumPage = false
 
-    /// R34TrackMenu: Play next, Add to queue, Add to playlist, Download, Add to favourites, then the album and artists.
+    /// R34TrackMenu: Play next, Add to queue, Start radio, Add to playlist, Download, Add to favourites, then the album
+    /// and artists.
     var body: some View {
         let favourite = app.favourites.track(track)
         Button {
@@ -908,6 +910,12 @@ struct TrackMenuItems: View {
             let id = player.enqueue(track)
             app.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: "Added to queue", undo: id)
         } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
+        // R92TrackMenuRadio: after Add to queue. Offline (R92TrackMenuRadioOffline) greyed, and a tap says why.
+        Button { startRadio() } label: {
+            Label { Text("Start radio") } icon: { Image(systemName: "dot.radiowaves.left.and.right") }
+                .opacity(app.offline ? 0.4 : 1)
+        }
+        .accessibilityValue(app.offline ? "Unavailable offline" : "")
         Button { app.nowPlayingOpen = false; app.addToPlaylist = track } label: { Label("Add to playlist", systemImage: "text.badge.plus") }
         if app.downloads.local(track.id) == nil {
             Button {
@@ -945,6 +953,23 @@ struct TrackMenuItems: View {
     }
 
     private func go(_ id: String, _ name: String) { app.nowPlayingOpen = false; app.path.append(.artist(id, name)) }
+
+    /// R92: replaces the queue with the track's radio. If it can't start, the queue stays and a notice says why
+    /// (R92RadioNoSimilar, R92RadioUnavailable); offline there is no request (R92RadioOffline).
+    private func startRadio() {
+        if app.offline {
+            app.toast = Toast(symbol: "icloud.slash", title: "You’re offline", detail: "You can start a radio when you’re back online.")
+            return
+        }
+        let (app, player, track) = (app, player, track)
+        Task {
+            do { try await player.startRadio(track) } catch {
+                console("Start radio for \(track.title) failed: \(error)")
+                let none = if case APIError.notFound = error { true } else { false }
+                app.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: none ? "No similar tracks yet" : "Can’t start radio right now")
+            }
+        }
+    }
 
 
 }

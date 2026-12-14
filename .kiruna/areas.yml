@@ -15,7 +15,9 @@
 # Sign in without a password: POST /api/auth/local from the box (the run network is private). It needs the Host
 # header to be an IP, localhost or a trusted name, hence TrustedHostNames=coral. No password is in the repo.
 x-coral-service: &coral
-  image: ghcr.io/goats2k/coral:latest
+  # Temporary: the image of #139's branch, for its one-off check before the PR. #139 sets this back to
+  # ghcr.io/goats2k/coral:latest (only main moves latest) and removes the branch trigger in server-image.yml.
+  image: ghcr.io/goats2k/coral:branch-139
   ports: [5000]
   data: coral-lib
   mounts:

@@ -944,14 +944,14 @@ struct TrackMenuItems: View {
             } label: { Label("Go to Artist", systemImage: "person") }
         }
         // R91TrackMenuDontRecommend / R91TrackMenuRecommendAgain: the last group. Offline (R91TrackMenuOffline)
-        // it's greyed but still tappable: the tap says why nothing changes.
+        // the tap says why nothing changes. A system menu draws no greyed item that still taps (opacity is
+        // ignored; only .disabled dims), so it stays as drawn online.
         Divider()
         let hidden = app.recommendations.isHidden(track.id)
         Button {
             if hidden { app.recommendations.recommendAgain(track, player: player) } else { app.recommendations.hide(track, player: player) }
         } label: {
             Label(hidden ? "Recommend this track again" : "Don’t recommend this track", systemImage: hidden ? "sparkles" : "circle.slash")
-                .opacity(app.offline ? 0.4 : 1)
         }
     }
 

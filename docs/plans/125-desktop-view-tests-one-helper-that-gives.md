@@ -70,6 +70,21 @@ One helper fixes both, and the view tests move onto it. Test-only change; no pro
 - One capture with `CORAL_VIEW_OUT` (the existing `PlaylistMoreLikeThisViewTests` capture) to check the coral fill
   shows, attached to the report.
 
+## Overlap with other open tasks
+
+This task owns `ViewShell` and the default stubs in `Make.Api()`: every API call the shell makes on its own (at
+sign-in, in `LoadSidebar()`) gets a harmless default there, so a new one can't bring back the null-`Task` crash.
+
+- **#118 (hidden tracks)** adds an `ExcludedTracks()` call next to `LoadSidebar()` and its own
+  `HiddenTracksViewTests`, which build a shell by hand. Whichever PR lands second adds an empty `ExcludedTracks()`
+  stub to `Make.Api()` and moves `HiddenTracksViewTests` onto `ViewShell`.
+- **#120 (track radio)** adds a default `RadioForTrack` stub to `Fakes.cs` and a headless view test modelled on
+  `PlaylistMoreLikeThisViewTests`, with its own `Lighting` and `Me()` 404 workaround. Whichever PR lands second moves
+  that radio view test onto `ViewShell` (dropping the workaround) and keeps the `RadioForTrack` stub in `Make.Api()`
+  with the others.
+
+If this PR lands second, it does both moves itself.
+
 ## Open questions
 
 - **Snapshots.cs**: its `NewShell` already makes a `Lighting` and talks to a live server; I'll leave it alone rather

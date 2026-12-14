@@ -64,4 +64,23 @@ for _ in $(seq 1 120); do
   sleep 1
 done
 [ "$count" = "1" ] || { tail -50 "$work/api.log"; echo "the fixture album never appeared" >&2; exit 1; }
+
+# The album shows before the scan ends; wait for it to end, so the first test doesn't race it.
+for _ in $(seq 1 120); do
+  active=$(curl -fsS "$base/api/scan/active" -H "Authorization: Bearer $token" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')
+  [ "$active" = "0" ] && break
+  sleep 1
+done
+[ "$active" = "0" ] || { tail -50 "$work/api.log"; echo "the first scan never finished" >&2; exit 1; }
+
+# Warm up what the first UI test asks for (sign-in, the library, search, the album), so it doesn't meet a
+# cold server: the first of each request is much slower than the rest.
+auth=(-H "Authorization: Bearer $token")
+curl -fsS -X POST "$base/api/auth/login" -H 'Content-Type: application/json' \
+  -d "{\"username\":\"tester\",\"password\":\"$password\",\"device\":{\"name\":\"CI warm-up\",\"type\":\"Native\",\"os\":\"MacOS\"}}" > /dev/null
+curl -fsS "${auth[@]}" "$base/api/artists?limit=100000" > /dev/null
+album=$(curl -fsS -G "${auth[@]}" "$base/api/search" --data-urlencode "query=CI Fixture Album" --data-urlencode "limit=20" |
+  python3 -c 'import json,sys; print(next(a["id"] for a in json.load(sys.stdin)["data"]["albums"] if a["name"] == "CI Fixture Album"))') ||
+  { tail -50 "$work/api.log"; echo "search doesn't find the fixture album" >&2; exit 1; }
+curl -fsS "${auth[@]}" "$base/api/albums/$album" > /dev/null
 echo "$pid"

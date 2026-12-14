@@ -415,6 +415,38 @@ final class CoralUITests: XCTestCase {
         shot("r92-album")
     }
 
+    /// R92TrackMenuRadioOffline and R92RadioOffline (as desktop, #120): offline, Start radio stays in the menu and
+    /// tappable; a tap shows the offline banner and leaves the queue alone. The seed's album is opened online first,
+    /// so offline search finds the track in the library saved on the phone.
+    func testTrackRadioOffline() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"],
+              let seed = env["CORAL_TEST_RADIO_TRACK"] else { throw XCTSkip("needs a debug session") }
+        func launch(offline: Bool) {
+            app.terminate()
+            app.launchArguments = (offline ? ["-uitest-offline"] : []) + (env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? [])
+            app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+            app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+            if let ao = env["CORAL_TEST_MPV_AO"] { app.launchEnvironment["MPV_AO"] = ao }
+            app.launch()
+        }
+        launch(offline: false)
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 20), "the library didn't load")
+        openTrackMenu(seed)
+        tapButton("Go to Album", timeout: 5)
+        XCTAssertTrue(app.buttons["More options"].firstMatch.waitForExistence(timeout: 10), "the album didn't open")
+
+        launch(offline: true)
+        XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 20), "no Offline pill")
+        openTrackMenu(seed)
+        XCTAssertTrue(app.buttons["Start radio"].waitForExistence(timeout: 5), "no Start radio offline")
+        shot("r92-menu-offline")
+        tapButton("Start radio", timeout: 5)
+        XCTAssertTrue(app.staticTexts["You’re offline"].waitForExistence(timeout: 5), "no offline banner")
+        XCTAssertTrue(app.staticTexts["You can start a radio when you’re back online."].exists, "wrong offline detail")
+        shot("r92-radio-offline")
+        XCTAssertFalse(app.buttons["Open now playing"].exists, "the queue changed offline")
+    }
+
     /// Searches for a track and opens its ··· menu.
     func openTrackMenu(_ title: String) {
         tapButton("Search", timeout: 20)
@@ -423,6 +455,8 @@ final class CoralUITests: XCTestCase {
         field.enter(title, in: app)
         // A lone match shows as the Top result card, which has no ··· menu; the Tracks scope lists it as a row.
         tapButton("Tracks", timeout: 10)
+        // Offline, search starts on Downloaded only.
+        if app.buttons["Show everything"].waitForExistence(timeout: 2) { app.buttons["Show everything"].tap() }
         tapButton("More options for \(title)", timeout: 10)
     }
 

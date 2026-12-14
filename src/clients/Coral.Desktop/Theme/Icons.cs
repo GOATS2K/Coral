@@ -93,6 +93,9 @@ public static class Icons
     public const string Sort = "M7 4v16M3.5 16.5L7 20l3.5-3.5M17 20V4M13.5 7.5L17 4l3.5 3.5";
     /// <summary>Stroked.</summary>
     public const string Plus = "M12 5v14M5 12h14";
+
+    /// <summary>W20 "New recommendations": a circular arrow.</summary>
+    public const string Refresh = "M20 12a8 8 0 1 1-2.34-5.66 M20 4v5h-5";
     /// <summary>Stroked.</summary>
     public const string Note = "M9 18V6l10-2v12 M4,18 a2.5,2.5 0 1 0 5,0 a2.5,2.5 0 1 0 -5,0 z M14,16 a2.5,2.5 0 1 0 5,0 a2.5,2.5 0 1 0 -5,0 z";
     /// <summary>Stroked.</summary>

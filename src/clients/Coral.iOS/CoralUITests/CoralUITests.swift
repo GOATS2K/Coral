@@ -1308,11 +1308,12 @@ final class CoralUITests: XCTestCase {
         let find = app.textFields.firstMatch
         XCTAssertTrue(find.waitForExistence(timeout: 5))
         find.enter(albumName, in: app)
-        let plus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add ' AND label ENDSWITH ' to this playlist'")).firstMatch
+        // R59AddMusic's rows: "Add <title>", then "<title>, added". The page behind has its own "Add music".
+        let plus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add ' AND label != 'Add music'")).firstMatch
         XCTAssertTrue(plus.waitForExistence(timeout: 20), "no results in Add music")
-        let added = String(plus.label.dropFirst("Add ".count).dropLast(" to this playlist".count))
+        let added = String(plus.label.dropFirst("Add ".count))
         plus.tap()
-        XCTAssertTrue(app.buttons["\(added) added"].firstMatch.waitForExistence(timeout: 5), "the + didn't turn into a tick")
+        XCTAssertTrue(app.buttons["\(added), added"].firstMatch.waitForExistence(timeout: 5), "the + didn't turn into a tick")
         shot("pl-addmusic")
         tapWhenReady(app.buttons["Done"].firstMatch, "Done in Add music")
         XCTAssertTrue(app.buttons["More options for \(added)"].firstMatch.waitForExistence(timeout: 10), "Add music didn't add the track")

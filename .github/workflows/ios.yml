@@ -113,6 +113,7 @@ jobs:
         run: |
           only=()
           for t in $SMOKE_TESTS; do only+=("-only-testing:CoralUITests/CoralUITests/$t"); done
+          only+=(-only-testing:CoralTests)   # the unit tests (no server needed)
           TEST_RUNNER_CORAL_TEST_PASSWORD="$CORAL_TEST_PASSWORD" \
           xcodebuild test-without-building -project Coral.xcodeproj -scheme Coral \
             -destination "id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" \

@@ -20,6 +20,10 @@ final class Recommendations {
         }
     }
 
+    /// The Settings list loaded the server's list: the count and the menus follow it (hidden or recommended again on
+    /// another device). No version bump, so the list doesn't reload itself.
+    func sync(_ ids: Set<String>) { if hidden != ids { hidden = ids } }
+
     /// Signing out or in as someone else.
     func reset() { hidden = []; version += 1 }
 

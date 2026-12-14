@@ -59,4 +59,15 @@ final class RecommendationsTests: XCTestCase {
         // The other device removes them; the mirror here is unchanged until it reports back.
         XCTAssertEqual(player.queue.count, items.count)
     }
+
+    /// The Settings list's load sets what's hidden (changes made on another device), without bumping `version`.
+    func testSyncFollowsTheServerList() {
+        let r = Recommendations()
+        r.sync(["t1", "t2"])
+        XCTAssertTrue(r.isHidden("t1"))
+        XCTAssertEqual(r.hidden.count, 2)
+        r.sync(["t2"])
+        XCTAssertFalse(r.isHidden("t1"))
+        XCTAssertEqual(r.version, 0)
+    }
 }

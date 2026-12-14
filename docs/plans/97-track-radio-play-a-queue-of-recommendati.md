@@ -31,7 +31,7 @@ not quite enough. More like this (`player/engine.ts`) uses it, so I won't change
 - `state/atoms.ts`: `PlaybackContext.kind` gains `'radio'` (id = seed track id) and an optional `name` (seed title).
 - `lib/menus.tsx`: `trackMenu` gets "Start radio" (radio glyph, new `I.Radio` in `ui/icons`) after Add to queue.
   It fetches `/api/tracks/{id}/radio` and calls `engine.playTracks(tracks, 0, { kind: 'radio', id, name }, false)`,
-  so shuffle is off and the seed plays first. On 404 a toast: "No similar tracks yet." (4 s, no action).
+  so shuffle is off and the seed plays first. If it fails, the queue stays as it was and the W4 toast shows the track's cover, no action, 4 s: on 404 "No similar tracks yet"; on 503 (embeddings unavailable) or any other error "Can’t start radio right now". Boards `WebRadioNoSimilar` and `WebRadioUnavailable`.
 - `lib/playingFrom.ts`: `radio` → name `"<seed title> radio"`; the title link opens the playing track's album
   (a radio has no page). The tooltip then reads "Playing from <seed title> radio".
 - `remote/context.ts`: the hub has no Radio kind, and adding one would break Desktop and iOS, whose JSON enums
@@ -46,6 +46,8 @@ not quite enough. More like this (`player/engine.ts`) uses it, so I won't change
 - `WebPlayingFromRadio.dc.html`, `WebPlayingFromRadioLight.dc.html`: the player bar title tooltip
   "Playing from Lil Souljah (feat. Slay) radio"; the album page behind shows Play, not Pause
   (copied from `WebPlayerBarTitleHover`).
+- `WebRadioNoSimilar.dc.html`, `WebRadioUnavailable.dc.html` and their Light variants: the toast when a radio can't
+  start (404 and 503), copied from `WebQueueToast` without Undo.
 - Listed in `docs/design/web/README.md` under "Round W21: track radio". Task #98 keeps W20.
 
 ## Tests

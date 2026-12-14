@@ -33,7 +33,7 @@ final class Playlists {
     }
 
     init() {
-        if let d = try? Data(contentsOf: Self.file), let s = try? JSONDecoder().decode(Saved.self, from: d) {
+        if let d = try? Data(contentsOf: Self.file), let s = SavedJSON.decode(Saved.self, from: d) {
             list = s.list; favourites = s.favourites; details = s.details ?? [:]
         }
     }

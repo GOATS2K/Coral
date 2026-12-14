@@ -63,7 +63,7 @@ extension Components {
             /// - Remark: Generated from `#/components/schemas/AlbumDto/tracks`.
             internal var tracks: [Components.Schemas.SimpleTrackDto]
             /// - Remark: Generated from `#/components/schemas/AlbumDto/genres`.
-            internal var genres: [Components.Schemas.GenreDto]?
+            internal var genres: [Components.Schemas.GenreDto]
             /// Creates a new `AlbumDto`.
             ///
             /// - Parameters:
@@ -87,7 +87,7 @@ extension Components {
                 createdAt: Foundation.Date,
                 favorited: Swift.Bool,
                 tracks: [Components.Schemas.SimpleTrackDto],
-                genres: [Components.Schemas.GenreDto]? = nil
+                genres: [Components.Schemas.GenreDto]
             ) {
                 self.id = id
                 self.name = name
@@ -424,7 +424,7 @@ extension Components {
             /// - Remark: Generated from `#/components/schemas/AuthStatusResponse/isAuthenticated`.
             internal var isAuthenticated: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/AuthStatusResponse/localSignInAvailable`.
-            internal var localSignInAvailable: Swift.Bool?
+            internal var localSignInAvailable: Swift.Bool
             /// Creates a new `AuthStatusResponse`.
             ///
             /// - Parameters:
@@ -434,7 +434,7 @@ extension Components {
             internal init(
                 requiresSetup: Swift.Bool,
                 isAuthenticated: Swift.Bool,
-                localSignInAvailable: Swift.Bool? = nil
+                localSignInAvailable: Swift.Bool
             ) {
                 self.requiresSetup = requiresSetup
                 self.isAuthenticated = isAuthenticated
@@ -549,35 +549,6 @@ extension Components {
                 case lastSeenAt
                 case hasActiveSession
                 case isCurrent
-            }
-        }
-        /// - Remark: Generated from `#/components/schemas/ExcludedTrackDto`.
-        internal struct ExcludedTrackDto: Codable, Hashable, Sendable {
-            /// - Remark: Generated from `#/components/schemas/ExcludedTrackDto/track`.
-            internal var track: Components.Schemas.SimpleTrackDto
-            /// - Remark: Generated from `#/components/schemas/ExcludedTrackDto/artworks`.
-            internal var artworks: Components.Schemas.ArtworkDto?
-            /// - Remark: Generated from `#/components/schemas/ExcludedTrackDto/excludedAt`.
-            internal var excludedAt: Foundation.Date
-            /// Creates a new `ExcludedTrackDto`.
-            ///
-            /// - Parameters:
-            ///   - track:
-            ///   - artworks:
-            ///   - excludedAt:
-            internal init(
-                track: Components.Schemas.SimpleTrackDto,
-                artworks: Components.Schemas.ArtworkDto? = nil,
-                excludedAt: Foundation.Date
-            ) {
-                self.track = track
-                self.artworks = artworks
-                self.excludedAt = excludedAt
-            }
-            internal enum CodingKeys: String, CodingKey {
-                case track
-                case artworks
-                case excludedAt
             }
         }
         /// - Remark: Generated from `#/components/schemas/DeviceInfo`.
@@ -698,6 +669,35 @@ extension Components {
                 case fileSizeInBytes
                 case link
                 case error
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ExcludedTrackDto`.
+        internal struct ExcludedTrackDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ExcludedTrackDto/track`.
+            internal var track: Components.Schemas.SimpleTrackDto
+            /// - Remark: Generated from `#/components/schemas/ExcludedTrackDto/artworks`.
+            internal var artworks: Components.Schemas.ArtworkDto?
+            /// - Remark: Generated from `#/components/schemas/ExcludedTrackDto/excludedAt`.
+            internal var excludedAt: Foundation.Date
+            /// Creates a new `ExcludedTrackDto`.
+            ///
+            /// - Parameters:
+            ///   - track:
+            ///   - artworks:
+            ///   - excludedAt:
+            internal init(
+                track: Components.Schemas.SimpleTrackDto,
+                artworks: Components.Schemas.ArtworkDto? = nil,
+                excludedAt: Foundation.Date
+            ) {
+                self.track = track
+                self.artworks = artworks
+                self.excludedAt = excludedAt
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case track
+                case artworks
+                case excludedAt
             }
         }
         /// - Remark: Generated from `#/components/schemas/FavoritesSummaryDto`.
@@ -1245,6 +1245,8 @@ extension Components {
             internal var tracksUpdated: Swift.Int32
             /// - Remark: Generated from `#/components/schemas/ScanJobProgress/tracksDeleted`.
             internal var tracksDeleted: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/ScanJobProgress/tracksSkipped`.
+            internal var tracksSkipped: Swift.Int32
             /// - Remark: Generated from `#/components/schemas/ScanJobProgress/embeddingsCompleted`.
             internal var embeddingsCompleted: Swift.Int32
             /// - Remark: Generated from `#/components/schemas/ScanJobProgress/startedAt`.
@@ -1265,6 +1267,7 @@ extension Components {
             ///   - tracksAdded:
             ///   - tracksUpdated:
             ///   - tracksDeleted:
+            ///   - tracksSkipped:
             ///   - embeddingsCompleted:
             ///   - startedAt:
             ///   - completedAt:
@@ -1278,6 +1281,7 @@ extension Components {
                 tracksAdded: Swift.Int32,
                 tracksUpdated: Swift.Int32,
                 tracksDeleted: Swift.Int32,
+                tracksSkipped: Swift.Int32,
                 embeddingsCompleted: Swift.Int32,
                 startedAt: Foundation.Date,
                 completedAt: Foundation.Date? = nil,
@@ -1291,6 +1295,7 @@ extension Components {
                 self.tracksAdded = tracksAdded
                 self.tracksUpdated = tracksUpdated
                 self.tracksDeleted = tracksDeleted
+                self.tracksSkipped = tracksSkipped
                 self.embeddingsCompleted = embeddingsCompleted
                 self.startedAt = startedAt
                 self.completedAt = completedAt
@@ -1305,6 +1310,7 @@ extension Components {
                 case tracksAdded
                 case tracksUpdated
                 case tracksDeleted
+                case tracksSkipped
                 case embeddingsCompleted
                 case startedAt
                 case completedAt
@@ -1631,7 +1637,7 @@ extension Components {
             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/discNumber`.
             internal var discNumber: Swift.Int32
             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/sortIndex`.
-            internal var sortIndex: Swift.Int32?
+            internal var sortIndex: Swift.Int32
             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/album`.
             internal var album: Components.Schemas.SimpleTrackAlbumDto
             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/artists`.
@@ -1639,7 +1645,7 @@ extension Components {
             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/genre`.
             internal var genre: Components.Schemas.GenreDto?
             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/genres`.
-            internal var genres: [Components.Schemas.GenreDto]?
+            internal var genres: [Components.Schemas.GenreDto]
             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/favorited`.
             internal var favorited: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/format`.
@@ -1665,11 +1671,11 @@ extension Components {
                 durationInSeconds: Swift.Int32,
                 trackNumber: Swift.Int32,
                 discNumber: Swift.Int32,
-                sortIndex: Swift.Int32? = nil,
+                sortIndex: Swift.Int32,
                 album: Components.Schemas.SimpleTrackAlbumDto,
                 artists: [Components.Schemas.ArtistWithRoleDto],
                 genre: Components.Schemas.GenreDto? = nil,
-                genres: [Components.Schemas.GenreDto]? = nil,
+                genres: [Components.Schemas.GenreDto],
                 favorited: Swift.Bool,
                 format: Components.Schemas.AudioFormatDto
             ) {
@@ -1898,7 +1904,7 @@ extension Components {
             /// - Remark: Generated from `#/components/schemas/SystemInfoDto/maxConcurrentInstances`.
             internal var maxConcurrentInstances: Swift.Int32
             /// - Remark: Generated from `#/components/schemas/SystemInfoDto/os`.
-            internal var os: Components.Schemas.OperatingSystem?
+            internal var os: Components.Schemas.OperatingSystem
             /// Creates a new `SystemInfoDto`.
             ///
             /// - Parameters:
@@ -1908,7 +1914,7 @@ extension Components {
             internal init(
                 cpuCores: Swift.Int32,
                 maxConcurrentInstances: Swift.Int32,
-                os: Components.Schemas.OperatingSystem? = nil
+                os: Components.Schemas.OperatingSystem
             ) {
                 self.cpuCores = cpuCores
                 self.maxConcurrentInstances = maxConcurrentInstances
@@ -1935,7 +1941,7 @@ extension Components {
             /// - Remark: Generated from `#/components/schemas/TrackDto/discNumber`.
             internal var discNumber: Swift.Int32
             /// - Remark: Generated from `#/components/schemas/TrackDto/sortIndex`.
-            internal var sortIndex: Swift.Int32?
+            internal var sortIndex: Swift.Int32
             /// - Remark: Generated from `#/components/schemas/TrackDto/artists`.
             internal var artists: [Components.Schemas.ArtistWithRoleDto]
             /// - Remark: Generated from `#/components/schemas/TrackDto/album`.
@@ -1943,7 +1949,7 @@ extension Components {
             /// - Remark: Generated from `#/components/schemas/TrackDto/genre`.
             internal var genre: Components.Schemas.GenreDto?
             /// - Remark: Generated from `#/components/schemas/TrackDto/genres`.
-            internal var genres: [Components.Schemas.GenreDto]?
+            internal var genres: [Components.Schemas.GenreDto]
             /// - Remark: Generated from `#/components/schemas/TrackDto/favorited`.
             internal var favorited: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/TrackDto/format`.
@@ -1971,11 +1977,11 @@ extension Components {
                 comment: Swift.String? = nil,
                 trackNumber: Swift.Int32,
                 discNumber: Swift.Int32,
-                sortIndex: Swift.Int32? = nil,
+                sortIndex: Swift.Int32,
                 artists: [Components.Schemas.ArtistWithRoleDto],
                 album: Components.Schemas.SimpleAlbumDto,
                 genre: Components.Schemas.GenreDto? = nil,
-                genres: [Components.Schemas.GenreDto]? = nil,
+                genres: [Components.Schemas.GenreDto],
                 favorited: Swift.Bool,
                 format: Components.Schemas.AudioFormatDto
             ) {

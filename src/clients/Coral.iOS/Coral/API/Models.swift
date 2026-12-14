@@ -81,7 +81,8 @@ extension Track {
     init(_ t: Components.Schemas.TrackDto) {
         self.init(
             id: t.id, title: t.title, durationInSeconds: t.durationInSeconds, trackNumber: t.trackNumber, discNumber: t.discNumber,
-            album: .init(id: t.album.id, name: t.album.name), artists: t.artists, genre: t.genre, favorited: t.favorited, format: t.format
+            sortIndex: t.sortIndex, album: .init(id: t.album.id, name: t.album.name), artists: t.artists, genre: t.genre,
+            genres: t.genres, favorited: t.favorited, format: t.format
         )
     }
 }
@@ -124,22 +125,12 @@ extension Track {
 }
 
 extension Track {
-    /// An album's tracks in play order: disc, then track number, then the server's order. Bug 2: `sorted` isn't
-    /// stable, so untagged tracks (number 0) came out shuffled; and a track without a disc tag (0) counts as disc 1
-    /// instead of sorting ahead of the whole album.
-    /// A server with sortIndex (local main b3c97a9 on) gives the album's order itself.
     /// final47: an untagged disc (0) is disc 1, for headers and play order alike.
     var disc: Int { max(1, Int(discNumber)) }
 
+    /// An album's tracks in play order: the server's `sortIndex` (disc, then track number, then file path), the
+    /// tracks' given order on a tie.
     static func albumOrder(_ tracks: [Track]) -> [Track] {
-        if tracks.allSatisfy({ $0.sortIndex != nil }) {
-            return tracks.sorted { ($0.sortIndex ?? 0) < ($1.sortIndex ?? 0) }
-        }
-        return tracks.enumerated().sorted { a, b in
-            let da = a.element.disc, db = b.element.disc
-            if da != db { return da < db }
-            if a.element.trackNumber != b.element.trackNumber { return a.element.trackNumber < b.element.trackNumber }
-            return a.offset < b.offset
-        }.map(\.element)
+        tracks.enumerated().sorted { ($0.element.sortIndex, $0.offset) < ($1.element.sortIndex, $1.offset) }.map(\.element)
     }
 }

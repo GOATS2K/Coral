@@ -16,7 +16,7 @@ final class RecommendationsTests: XCTestCase {
 
     private static func track(_ n: Int) -> Track {
         Track(id: "t\(n)", title: "Track \(n)", durationInSeconds: 180, trackNumber: Int32(n), discNumber: 1,
-              album: .init(id: "a1", name: "Album"), artists: [], favorited: false,
+              sortIndex: Int32(n - 1), album: .init(id: "a1", name: "Album"), artists: [], genres: [], favorited: false,
               format: .init(sampleRate: 44100, bitrate: 1000))
     }
 

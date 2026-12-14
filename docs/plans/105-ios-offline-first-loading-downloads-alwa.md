@@ -1,0 +1,175 @@
+# 105 iOS: offline-first loading; downloads always shown on a poor network
+
+## Goal
+
+QA (iOS): on a poor network the app shows a spinner that never ends and hides downloaded music while it
+fetches; in Airplane Mode the app freezes.
+
+After this task:
+- Downloaded albums, playlists and tracks show at once from the phone, before and during any fetch. A slow
+  or failed fetch never hides them.
+- Every request has a time limit. The first fetch of a page gets a short one (4 s). A failure keeps the local
+  content and shows one plain notice (R90). No spinner runs forever.
+- Without a network the main thread never waits on the network. The cause of the freeze is found and fixed.
+- The app knows when the network goes (NWPathMonitor, which `AppModel` already has) and tries again when it
+  comes back.
+
+## What the code does today (read for this plan)
+
+- `AppModel.offline` (R24/R82) is the only switch to local data. It turns on only after **two** failed probes of
+  `/api/status` (`AppModel.checkServer`). Each probe uses the API session's `timeoutIntervalForRequest = 15`
+  (`CoralAPI.transport`). That is an *idle* limit: a link that trickles bytes never hits it, and
+  `timeoutIntervalForResource` is still the 7-day default. So on a poor network `offline` stays false for 30 s
+  or more, sometimes for good.
+- While `offline` is false the pages ignore local data and show `Spinner` until the fetch ends:
+  - `AlbumView` (`UI/LibraryPages.swift`, `.task(id:)`): uses `offlineLibrary.detail(id)` only when offline;
+    otherwise a spinner, then `PageError` after the fetch fails. The downloaded tracks stay hidden.
+  - `UserPlaylistView` (`UI/PlaylistViews.swift`): `Playlists.open(id)` only; no saved details and no use of
+    the playlist's download (`Downloads.Item.entries`). Spinner, then error, even offline.
+  - Tracks page (`LibraryTracks.loadTracks`, `UI/CollectionPages.swift`): spinner until the full track list loads.
+  - Favourites and Recently played (`UI/CollectionPages.swift`): spinner until the fetch ends.
+  - Home (`HubView`, `LibraryStatus`): already local first (saved album list from `OfflineLibrary.savedAlbums()`).
+- The playback hub (`App/PlaybackHub.swift`) has no limit on the handshake: `send`/`receive` on
+  `URLSession.shared.webSocketTask` can wait a long time. It runs off the main actor's thread in async code, so it
+  delays "connected" but does not block the UI by itself.
+- `Prefetch`, `LiveDownloads` and `Downloads` use `URLSession.shared` with default limits; `ImageStore` has its own
+  session, also with default limits.
+
+### The Airplane Mode freeze: likely cause
+
+In Airplane Mode `noNetwork` makes `offline` true at once, so every offline code path runs. Several of them are
+quadratic on the main thread and run on every render:
+- `AppModel.downloadedArtistIds` rebuilds `offlineLibrary.tracks` (a flatMap over every download entry, a dedupe
+  set and a `local()` lookup each) **on every call**. `hasFiles(artist:)` and `greyed(artist:)` call it once per
+  artist: Home's Favourites filter (`app.artists.filter { app.hasFiles(artist:) }`), every row on the Artists tab
+  (`LibraryTabs.swift:88`), and Search (`SearchView.swift:251, 283`). With 1,000 artists and 1,000 downloaded
+  tracks that is millions of steps and allocations per render.
+- `OfflineLibrary.tracks(album:)`, `albums(crediting:)` and `detail(_:)` rebuild the same list each call.
+
+On a poor network `offline` stays false, so these paths don't run, which fits the QA notes (spinner there, freeze
+only in Airplane Mode). I will confirm this before fixing it (see Testing): time the main thread in the simulator
+with `-uitest-offline` and a library with many downloads, and also rule out the other suspects (a synchronous
+call in `Player`/`MPV` on a remote URL, the hub's restart loop, the scene-phase `loadLibrary`).
+
+## What changes
+
+1. **Time limits on every request** (`API/CoralAPI.swift`)
+   - API session: `timeoutIntervalForRequest = 10`, `timeoutIntervalForResource = 30`.
+   - A small `withTimeout(_ seconds:, operation:)` helper (a task group that races the call against a sleep,
+     cancels the loser and throws `APIError.timedOut`). `CoralAPI.run` takes an optional `timeout:`; page first
+     loads pass 4 s.
+   - The probe in `checkServer` uses 4 s, so `offline` turns on in about 6 s on a dead link (two probes, 2 s apart)
+     instead of 30 s or more.
+   - Hub handshake: 10 s limit; then the existing backoff. Prefetch, live-activity art and `ImageStore` get a
+     session with a 15 s request limit.
+   - A first-load timeout or network error counts as a failed probe (`AppModel.requestFailed()`), so the app
+     goes offline sooner when every request fails, without waiting for the next 30 s probe.
+
+2. **One local-first loader** (new `App/LocalFirst.swift`, plain Swift, no SwiftUI, so it is testable)
+   - `LocalFirst<Value>` takes `local: () -> Value?`, `remote: () async throws -> Value` and a timeout. It
+     publishes a `state`: `.local(Value)` at once when there is local data, `.loading` when not, then
+     `.loaded(Value)` or `.failed(local: Value?, message:)`.
+   - It never replaces content with a spinner: a refresh keeps what is showing.
+   - `retry()` runs the remote part again. Pages call it from Try again and when the network comes back.
+
+3. **Pages use it**
+   - **Album** (`AlbumView`): local = saved details (`offlineLibrary.detail(id)`), shown at once. Online, the
+     fetched details replace them. Failed with local data: tracks stay, R90 notice above them. Failed with no
+     local data: R17PageError as today (now bounded by the 4 s limit). Offline: unchanged (R82AlbumOffline).
+   - **Playlist** (`UserPlaylistView`, `App/Playlists.swift`): save each opened playlist (`details`) in the existing
+     `Offline/playlists.json`; local = saved playlist, or a playlist built from its download's entries. Same
+     states as the album page. Offline the page shows its downloaded tracks (today it shows an error).
+   - **Tracks** (`LibraryTracks`): save the last track list (`Offline/tracks.json`) and show it at once; failure
+     with a saved list shows R90; no list and failure shows R17PageError.
+   - **Favourites, Recently played**: no local data today, so they keep their spinner and R17PageError, now
+     bounded by the timeout. (Open question 3.)
+   - **Home and the library tabs**: already local first. `loadLibrary` gets the timeout; `LibraryStatus` keeps its
+     spinner only when nothing has ever been saved.
+
+4. **Network comes back** (`App/AppModel.swift`)
+   - `AppModel` already runs `NWPathMonitor`. When the path comes back, it bumps a `networkReturned` counter.
+     Pages in a failed state watch it and call `retry()`. `loadLibrary` and `playlists.load` already rerun when
+     `offline` turns off.
+
+5. **Fix the freeze** (`App/OfflineLibrary.swift`, `Player/Downloads.swift`, `App/AppModel.swift`)
+   - Cache the downloaded track list, the downloaded album ids and `downloadedArtistIds` next to
+     `Downloads.localIndex`, rebuilt only when `items` or `onDisk` change (the same invalidation `localIndex`
+     uses). `hasFiles(artist:)` becomes a set lookup.
+   - Any other cause found while profiling gets fixed at its source, not with a time limit.
+
+6. **Logging**: `console()` lines for timeouts and fallbacks ("album <id>: timed out after 4 s, showing 3 local
+   tracks"), and `PlayLog` lines when the app goes offline because requests failed.
+
+## UI and boards
+
+The UI is in the iOS app (`src/clients/Coral.iOS`). Its design rules: the user's rule (follow Apple's HIG), and
+the iOS canvas's Final page (renders in `docs/design/review/`, approvals in `docs/design/approved-boards.txt`).
+Those name no boards folder in the repo (the iOS boards live on the canvas), so the new boards are in
+`docs/design/ios/boards/`, next to the iOS design docs. They are not in `approved-boards.txt`: a line goes
+there only after the user approves.
+
+New boards (one notice, the only new UI):
+- `R90AlbumLoadFailed.dc.html`, `R90AlbumLoadFailedLight.dc.html`: album page online, the fetch failed, the
+  downloaded tracks shown, and above them the notice.
+- `R90PlaylistLoadFailed.dc.html`, `R90PlaylistLoadFailedLight.dc.html`: the same on a playlist page.
+
+The notice copies R17PageError's look (15pt subheadline in the cover's secondary colour, Try again as the
+existing `PillButton`), in the place where R82NotDownloaded sits, above the track list:
+"Couldn’t reach saturn. Showing downloaded tracks." (`saturn` = the server's host name, as R82). VoiceOver reads
+the line as a status. The Tracks page uses the same notice under its header.
+
+Changed loading states with no new look: a page with local data shows it in place of the spinner (the
+R17Album / R19Playlist layouts with fewer rows). The spinner (R17PageLoading) shows only when there is nothing
+local. No board needed for that.
+
+## Files
+
+- `src/clients/Coral.iOS/Coral/API/CoralAPI.swift`: timeouts, `withTimeout`, `APIError.timedOut`.
+- `src/clients/Coral.iOS/Coral/App/LocalFirst.swift` (new): the loader.
+- `src/clients/Coral.iOS/Coral/App/AppModel.swift`: probe timeout, `requestFailed()`, `networkReturned`,
+  cached `downloadedArtistIds`.
+- `src/clients/Coral.iOS/Coral/App/OfflineLibrary.swift`, `Player/Downloads.swift`: cached lists.
+- `src/clients/Coral.iOS/Coral/App/Playlists.swift`: saved playlist details, local playlist from a download.
+- `src/clients/Coral.iOS/Coral/App/PlaybackHub.swift`: handshake limit.
+- `src/clients/Coral.iOS/Coral/Player/Prefetch.swift`, `Player/LiveDownloads.swift`, `UI/Images.swift`: sessions
+  with limits.
+- `src/clients/Coral.iOS/Coral/UI/LibraryPages.swift` (album page, R90 notice view next to `PageError`),
+  `UI/PlaylistViews.swift`, `UI/CollectionPages.swift` (Tracks, Favourites, Recently played).
+- `src/clients/Coral.iOS/CoralTests/` (new) and `project.yml`: a unit test target `CoralTests`
+  (`bundle.unit-test`, host app Coral, `@testable import Coral`), added to the Coral scheme's test targets.
+- `docs/design/ios/boards/R90*.dc.html` (this commit).
+
+## Testing
+
+Unit tests in `CoralTests` (no server needed), run with
+`kiruna-xcodebuild -project Coral.xcodeproj -scheme Coral test -only-testing:CoralTests`:
+- `LocalFirst`: local value shows before the remote call returns; a remote success replaces it; a remote call
+  slower than the timeout ends as `.failed` with the local value kept, within the timeout plus a small margin; a
+  remote error with no local value is `.failed(local: nil)`; `retry()` after a failure reaches `.loaded`; a
+  refresh never goes back to `.loading` while something is showing.
+- `withTimeout`: returns the value when fast, throws `timedOut` and cancels the operation when slow.
+- Fallback builders: the album detail from saved data or downloads, and the playlist built from a download's
+  entries (order kept, only tracks on disk).
+- The cached `downloadedArtistIds` equals the old computation, and changes when a download is added or removed;
+  a performance test with 2,000 artists and 2,000 downloaded tracks.
+- `AppModel`: failed first loads count toward going offline; a network-path return bumps `networkReturned`.
+
+By hand in the simulator (`kiruna-simctl`):
+- Freeze: launch with `-uitest-offline` and many downloads; record a hang/time profile before and after the fix,
+  open Home, Artists and Search.
+- Poor network: a scratch "server" on a free port that accepts connections and never answers (a few lines of
+  Python), set as the server address. Album, playlist and Tracks pages must show local content at once and the
+  R90 notice after about 4 s; the app goes offline (R24 pill) after the probes fail.
+- Recovery: stop the stall server and start a scratch Coral API on its own port and data folder
+  (`CORAL_Paths__Data=…`); pages in R90 reload on Try again or when the app goes back online. Stop both by PID.
+- Existing UI tests keep passing (`CoralUITests`, against the scratch server).
+
+## Open questions
+
+1. Copy of the notice: "Couldn’t reach saturn. Showing downloaded tracks." Fine, or shorter?
+2. First-load limit of 4 s, and going offline after two failed requests in a row: right balance for a slow
+   Tailscale link? (Assumed yes.)
+3. Favourites and Recently played have no saved data. Save their last result too, so they also open at once?
+   (Assumed no for now: they get the timeout and the existing error state.)
+4. Render check: `kiruna-render` is not installed on this runner, and the sandbox blocks headless Chrome and
+   WebKit, so the R90 boards were not rendered here. They need a render before approval.

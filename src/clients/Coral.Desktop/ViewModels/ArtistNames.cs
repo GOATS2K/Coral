@@ -353,9 +353,10 @@ public sealed partial class MergeWizardDialog : ObservableObject
             {
                 found = await _search(query);
             }
-            catch (CoralApiException e)
+            catch (Exception e) when (e is not OperationCanceledException)
             {
-                Console.Error.WriteLine($"[Coral] merge search: {e.Message}");
+                // Not only CoralApiException: anything else left the task faulted with nobody looking, so no rows and no word.
+                Console.Error.WriteLine($"[Coral] merge wizard: search \"{query}\" failed: {e.Message}");
             }
         }
         if (version != _version) return;
@@ -433,6 +434,11 @@ public sealed partial class MergeWizardDialog : ObservableObject
             {
                 Error = e.Message;
             }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                Console.Error.WriteLine($"[Coral] merge wizard: preview failed: {e}");
+                Error = "Couldn’t load the releases.";
+            }
         }
         NextCommand.NotifyCanExecuteChanged();
         MergeCommand.NotifyCanExecuteChanged();
@@ -469,6 +475,11 @@ public sealed partial class MergeWizardDialog : ObservableObject
         catch (CoralApiException e)
         {
             Error = e.Message;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Console.Error.WriteLine($"[Coral] merge wizard: merge failed: {e}");
+            Error = "Couldn’t merge these artists.";
         }
     }
 }
@@ -513,7 +524,9 @@ public sealed partial class ShellViewModel
     }
 
     /// <summary>The merge wizard, with <paramref name="ticked"/> ticked (Merge with…) or nothing (Manage artists).</summary>
-    public void OpenMergeWizard(NamedArtist? ticked, Func<Task>? merged) =>
+    public void OpenMergeWizard(NamedArtist? ticked, Func<Task>? merged)
+    {
+        Console.Error.WriteLine($"[Coral] merge wizard: opened{(ticked is null ? "" : $" with {ticked.Name}")}");
         Modal = new MergeWizardDialog(ticked,
             async q => (await Api!.SearchArtists(q, MergeWizardDialog.Limit)).Select(NamedArtist.From).ToList(),
             (keep, others) => Api!.MergePreview(keep.Id, others.Select(o => o.Id).ToList()),
@@ -525,6 +538,7 @@ public sealed partial class ShellViewModel
                 if (merged is not null) await merged();
                 ShowToast(new ToastViewModel(null, $"Merged into {keep.Name}", () => UndoArtistNameRule(ArtistNameRuleKind.Merge, rule, merged)));
             });
+    }
 
     /// <summary>Merge with… (artist menus, admins): the wizard with that artist ticked.</summary>
     public Task MergeWith(ArtistTarget a) => Guarded(async () =>

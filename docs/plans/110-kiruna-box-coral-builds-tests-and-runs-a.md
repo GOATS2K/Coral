@@ -42,12 +42,19 @@ kiruna's renderer can screenshot the Vite dev server. No local patches, `unshare
    `"rollForward": true` there, so it runs on .NET 11 on every machine, not just the box. If that turns out not to
    work, fallback: `EnvironmentVariables="DOTNET_ROLL_FORWARD=Major"` on the Exec, or `ENV DOTNET_ROLL_FORWARD=Major`
    in the image.
+   *Found while building:* once it starts, the swagger CLI loads the app, which reads its configuration and failed
+   on `/config` too. The Exec gets `CORAL_Paths__Data=obj/.../swagger-data`, only in a container with no `/config`
+   and no `CORAL_Paths__Data` (an MSBuild condition), so other machines build as before.
 3. **Artwork tests**: `TestEnvironment.UseScratchDataFolder()` in Coral.TestProviders sets `CORAL_Paths__Data` to
    a new temp folder when it isn't set, and remembers whether the user had set it. Every test project that
    references Coral.TestProviders (Coral.Services.Tests, Coral.Dto.Tests, Coral.Encoders.Tests) calls it from a
    one-line `[ModuleInitializer]`, so it runs before any test reads `ApplicationConfiguration` (`DatabaseFixture`
    reads Thumbnails/ExtractedArtwork too). Tests never touch `/data` or a developer's real Coral folder.
    `TranscoderServiceTests` stays opt-in: its skip check uses whether the user set the variable.
+   *Found while building:* with the scratch folder, 8 of the 9 failing tests pass. The 9th,
+   `ScanLibrary_FileRenamedOnlyInCase_KeepsItsTrack_UnderTheNewSpelling`, then failed for another reason: the box's
+   `/job` is a Mac folder shared over virtiofs, which refuses case-only renames (`mv` says "same file"). That test
+   now makes its library in the temp folder, which can do case-only renames on every system.
    #110 owns the `TestEnvironment` helper. Task #107 adds `tests/lib/Coral.Api.Tests` (references Coral.TestProviders):
    whichever PR lands second adds the same one-line initializer there. If #107 is on main when I build, I add it.
 4. **EF**: dotnet-ef 11.0.0 in the root manifest (same major as EF Core). `.kiruna/setup-server.sh` runs
@@ -64,8 +71,12 @@ kiruna's renderer can screenshot the Vite dev server. No local patches, `unshare
 5. **python3**: add `python3` to the apt line in `.kiruna/Dockerfile.agent`, if it adds 30 MB or less (Debian's
    python3 + stdlib is about 25-30 MB installed). I check the installed size from the package metadata. If it's
    bigger, I leave it out and say so in the PR.
-6. **Vite** (`src/clients/Coral.Web/vite.config.ts`): `server.allowedHosts: ['kiruna-render']` when
+   *Measured:* from the Ubuntu 26.04 package index, python3 and the packages the image doesn't already have come to
+   27.8 MB installed. The same RUN drops the `__pycache__` folders the install writes, so it stays at that.
+6. **Vite** (`src/clients/Coral.Web/vite.config.ts`): `server.allowedHosts: ['kiruna-render', hostname()]` when
    `process.env.KIRUNA === '1'`, else Vite's default.
+   *Found while testing:* the renderer reaches the box by the box's own host name (e.g. `kiruna-satellite-run-1200`,
+   different for each box), so `kiruna-render` alone still showed "Blocked request". `os.hostname()` covers it.
 7. **CLAUDE.md**: only the parts that change. The tool manifest is now at the root, `dotnet ef` comes from
    `dotnet tool restore`, and a scratch server is `CORAL_Paths__Data=<dir> dotnet run ... --urls http://127.0.0.1:<port>`.
 
@@ -73,12 +84,13 @@ kiruna's renderer can screenshot the Vite dev server. No local patches, `unshare
 
 - `src/lib/Coral.Configuration/Configuration.cs` (maybe `Models/PathSettings.cs`)
 - `.config/dotnet-tools.json` (new; moved from `src/server/Coral.Api/.config/dotnet-tools.json`)
-- `src/server/Coral.Api/Coral.Api.csproj` (only if the Exec needs the env var)
 - `src/lib/Coral.Database/CoralDbContextFactory.cs` (and its csproj, only if EF needs it)
 - `tests/lib/Coral.TestProviders/` (TestEnvironment), a module initializer in each test project that uses it,
   configuration tests and the transcoder skip check in `tests/lib/Coral.Services.Tests/`
 - `.kiruna/Dockerfile.agent`, `.kiruna/setup-server.sh`
 - `src/clients/Coral.Web/vite.config.ts`
+- `src/server/Coral.Api/Coral.Api.csproj` (scratch data folder for the swagger step)
+- `tests/lib/Coral.Services.Tests/IndexerServiceTests.cs` (case-only rename test in the temp folder)
 - `CLAUDE.md`
 
 ## Testing (in the box)

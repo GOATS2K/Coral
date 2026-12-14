@@ -28,14 +28,18 @@ The backend uses SQLite for transactional data and DuckDB for vector embeddings 
 
 ### Backend (.NET)
 ```bash
-# Restore dependencies
+# Restore dependencies, and the tools in .config/dotnet-tools.json (the swagger CLI the build uses, dotnet-ef)
 dotnet restore
+dotnet tool restore
 
 # Build the solution
 dotnet build
 
 # Run the API server (starts on configured port, typically https://localhost:7214)
 dotnet run --project src/server/Coral.Api
+
+# A scratch server with its own config.json and data (a test server; agents always use one, never 5031)
+CORAL_Paths__Data=$(mktemp -d) dotnet run --project src/server/Coral.Api --urls http://127.0.0.1:<free port>
 
 # The API automatically runs database migrations on startup
 ```
@@ -49,6 +53,7 @@ bun install
 
 # Development server (Vite); proxies /api and /hubs to the API on 5031 and logs the target.
 # CORAL_API points it at another server (agents: always your scratch server, never 5031)
+# With KIRUNA=1 (a kiruna box) it also accepts requests from the renderer (kiruna-render or the box's host name)
 bun dev
 
 # Generate API types from backend OpenAPI spec (src/api/schema.d.ts)

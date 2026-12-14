@@ -2,8 +2,8 @@
 
 ## Goal
 QA: "Up next is broken in playlists, the app shows the beginning of the playlist when the user is playing from
-the middle." Start track 10 of 30, open Now playing: Up next should list the tracks after the playing one
-(11, 12, …), as desktop does, so the iOS and desktop players behave the same (the user's request on #98).
+the middle." Start track 10 of 30, open Now playing: Up next starts at the playing track (10, then 11, 12, …).
+The user: scrolling up in Up next shows the tracks played before it (1–9, greyed as now).
 
 ## What the code does today (read, not guessed)
 - `PlaylistViews.swift` `start(_:at:shuffled:)` passes the tapped row's index into `p.orderedTracks`; the rows
@@ -11,35 +11,36 @@ the middle." Start track 10 of 30, open Now playing: Up next should list the tra
 - `Player.play(_:at:)` keeps the whole list in `queue` and sets `index = start` (shuffle off), or puts the
   chosen track first and shuffles the rest (`index = 0`, shuffle on). The hub path (`RemoteControl.swift`
   `.PlayTracks`) keeps `startIndex` too. So `index` is right (9).
-- The cause: iOS's Player has no notion of Up next. `NowPlayingView.upNext` builds its own list from
-  `player.queue` starting at item 0 (played rows greyed, then the playing row, then the rest), so with track 10
-  playing the rows under the controls are 1–4.
-- Desktop defines it in the player: `Player.UpNext => _queue.Skip(i + 1).Where(q => !q.Auto)`
-  (`src/clients/Coral.Desktop/Playback/Player.cs:192`), and its Now playing lists only that.
+- The cause: Player has no notion of where Up next starts. `NowPlayingView.upNext` builds its own list from
+  `player.queue` (played rows greyed, then the playing row, then the rest, as the R78 board draws it) and is laid
+  out inline in the page's one scroll view, so the rows under the controls are always 1–4 and nothing brings the
+  playing row into view.
 
 ## What changes
-1. `Player.swift` (the source): add Up next, matching desktop:
-   `var upNext: [(offset: Int, element: QueueItem)]` = the items after `index` that aren't autoplayed, with their
-   queue index (empty when nothing plays). Shuffle needs no change: `play` and `shuffleUpcoming` already put the
-   playing track first and shuffle only what follows, so Up next is the shuffled rest; turning shuffle off
-   restores the order after the playing one.
-2. `NowPlayingView.swift`: Up next shows `player.upNext` instead of the whole queue. Rows look the same; the
-   played and playing rows are no longer in this list. Numbers stay queue positions (R88 rule), counted over the
-   user's items, so the first row is 11. Tap jumps to that item, swipe removes it, as now.
-3. `QueueView.swift` (See all, the Queue page): still the whole queue, played tracks included, as desktop's
-   Queue page is. New (the user's request): it opens scrolled so the playing track is the first row, and
-   scrolling up shows the tracks played before it, then the mosaic. Done with `ScrollViewReader`
-   `scrollTo(player.current?.id, anchor: .top)` on appear, after the rows exist. With the mosaic scrolled away the
-   compact bar shows (R64QueueScrolled, a designed state), so no new UI. When the first track is playing nothing
-   moves. Rows keep their current look.
-   Assumed: "the queue" is this Queue page. Now playing's Up next stays the tracks after the playing one (desktop
-   parity); its played tracks are one tap away via See all.
+1. `Player.swift` (the source): one definition both lists and the tests use.
+   - `var queueRows: [(offset: Int, element: QueueItem)]`: the user's items (no autoplayed ones) with their queue
+     index. Today `NowPlayingView` and `QueueView` each build this by hand (`mine`).
+   - `var upNextStart: Int?`: the row in `queueRows` where Up next starts, i.e. the playing item's row (nil when
+     nothing of the user's plays, e.g. an autoplayed track: then the start is the first row after the last played
+     one). The rows after it are what plays next, like desktop's `Player.UpNext`.
+   Shuffle needs no change: `play` and `shuffleUpcoming` put the playing track first and shuffle only what follows;
+   turning shuffle off restores the order after the playing one.
+2. `NowPlayingView.swift`: Up next keeps R78's rows (played greyed, playing, rest; numbers are queue positions per
+   the R88 rule) but becomes its own scroll area inside the panel, opened at `upNextStart` with the playing row
+   at the top. Scrolling the area up shows the played rows; down shows the rest. At rest it looks like the R78
+   board (the "Up next" header, then rows from the playing one). Details:
+   - Height: up to 8 rows; a shorter queue is just its rows (no inner scrolling, nothing hidden).
+   - It re-anchors when the queue is replaced (new Play) or Now playing opens, not on every track change (so it
+     doesn't jump while the user is scrolling it); on a track change it follows the playing row only if the
+     previous playing row was at the top.
+   - More like this, its "Find similar" jump (`scrollToSimilar`) and the compact header stay in the page scroll.
+   - Tap, swipe to remove and VoiceOver work as now.
+3. `QueueView.swift` (See all): uses `player.queueRows`; no behaviour change.
 4. Unit tests: the project has only a UI test target. Add `CoralTests` (`bundle.unit-test`, host app Coral) to
    `project.yml` and the `Coral` scheme's test targets, with `CoralTests/PlayerQueueTests.swift`.
 
-This changes Now playing's look against the approved R78 board (it draws a played row above the playing one).
-That needs the user's approval and a board update before it's built; see open question 1. The task says to
-stop and ask if a UI change is needed: this plan is that question.
+No board change: the rows are R78's. What's new is behaviour (Up next scrolls on its own and opens at the
+playing row), which the user asked for. design-guardian checks the screen.
 
 ## Files
 - `src/clients/Coral.iOS/Coral/Player/Player.swift`
@@ -52,12 +53,12 @@ stop and ask if a UI change is needed: this plan is that question.
 ## Tests
 `PlayerQueueTests` (`@MainActor`, a real `Player`; with no signed-in app `streamURL` returns nil, so nothing
 loads in mpv), 30 fake tracks:
-- Playlist (`context: .playlist`), shuffle off, start at 9: `index == 9`, `upNext.first?.offset == 10`
-  (track 11), `upNext.map(\.offset) == Array(10..<30)`.
-- Playlist, shuffle on, start at 9: the playing item is track 10; `upNext` holds the other 29 tracks once each,
-  never track 10. Turning shuffle off: `upNext` is tracks 11…30 in order.
+- Playlist (`context: .playlist`), shuffle off, start at 9: `index == 9`; the Up next start row is queue index 9
+  (track 10); the row after it is queue index 10 (track 11); the rows before it are 0–8 (the played ones).
+- Playlist, shuffle on, start at 9: the start row is track 10; the rows after it hold the other 29 tracks once
+  each, never track 10. Turning shuffle off: the rows after the start are tracks 11…30 in order.
 - Album (`context: .album`), same two cases, same results (one code path, checked anyway).
-- Autoplayed items are left out of `upNext`; nothing playing gives an empty `upNext`.
+- Autoplayed items are left out of `queueRows`; nothing playing gives `upNextStart == nil`.
 
 Run with the project's own scripts:
 1. `bash .kiruna/setup-ios.sh` (runs `xcodegen generate` in `src/clients/Coral.iOS`).
@@ -68,16 +69,16 @@ Run with the project's own scripts:
    to this task's own simulator, and creating simulators with `xcrun simctl` directly isn't allowed.
    CI keeps using `ci-simulator.sh` and `-destination id=$SIM`; the workflow's test step gets
    `-only-testing:CoralTests` added so the unit tests run there too.
-Queue page scroll: checked in the simulator (playlist started at track 10, See all opens on track 10, scroll
-up shows 1–9, then the mosaic), with screenshots for design-guardian. UI tests need a server and aren't run here. If the view change is approved, a simulator screenshot of
-Now playing mid-playlist is checked by design-guardian.
+
+Up next on screen: checked in the simulator (playlist started at track 10: Now playing shows Up next from track
+10; scrolling Up next up shows 1–9 greyed; down shows 11 on), screenshots to design-guardian. UI tests need a
+server and aren't run here.
 
 ## Open questions
-1. Approve the Now playing change against R78 (Up next = only the tracks after the playing one, as desktop)?
-   If yes, the R78/Now playing boards are updated to match (via the iOS design agent) before the view changes.
-   Default if there's no answer: build the `Player.upNext` source fix and the CoralTests unit tests (and the CI
-   line) only, and leave `NowPlayingView` and the boards alone until the user approves. Up next then still shows
-   the whole queue; the report says so. The Queue page scroll (change 3) is the user's own request and is built
-   either way.
-2. When nothing follows the playing track, Up next has no rows. Desktop shows an empty line (`UpNextEmpty`);
-   iOS has no board for it. Default: keep the "Up next" header with no rows and no new copy until a board exists.
+1. A scroll area inside a scrolling page: a drag that starts on Up next scrolls Up next, not the page, until Up
+   next reaches its end. To reach More like this the user drags outside Up next or scrolls Up next to its end.
+   That's the cost of keeping the art and controls on open and the played rows above. Default: build it as
+   above (the user's request, no new visuals). If it feels wrong in the simulator, I stop and ask before
+   changing anything else.
+2. Desktop's Up next shows only the tracks after the playing one; this keeps iOS's played rows above it, as the
+   user asked. So the two still differ in what's above the playing track. Default: as the user asked.

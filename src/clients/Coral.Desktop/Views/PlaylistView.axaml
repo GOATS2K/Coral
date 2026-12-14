@@ -57,5 +57,39 @@
         <DataTemplate DataType="vm:TrackRowViewModel"><v:TrackCoverRow /></DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
+    <!-- W20 More like this (AvaPlaylistMoreLikeThis): 48 above, header 22/700 with a 36px glass refresh circle, the
+         playlist's rows plus a 32px + circle (accent ✓ once added), 10 rows then Show more. -->
+    <StackPanel Margin="0,48,0,0" IsVisible="{Binding ShowRecommendations}">
+      <DockPanel Margin="0,0,0,16">
+        <Button DockPanel.Dock="Right" Classes="plain ib glass" Command="{Binding RefreshRecommendationsCommand}"
+                ToolTip.Tip="New recommendations" AutomationProperties.Name="New recommendations">
+          <c:Icon Data="{x:Static t:Icons.Refresh}" Size="18" />
+        </Button>
+        <TextBlock Classes="h2" Text="More like this" VerticalAlignment="Center" />
+      </DockPanel>
+      <TextBlock Classes="pageDim" Text="Coral hasn’t analysed these tracks yet." FontSize="15" LineHeight="20"
+                 TextWrapping="Wrap" IsVisible="{Binding NoMoreLikeThis}" />
+      <ItemsControl ItemsSource="{Binding MoreLikeThis}" Margin="-12,0">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:PlaylistRecommendationViewModel">
+            <Panel x:Name="Rec">
+              <v:TrackCoverRow DataContext="{Binding Row}">
+                <v:TrackCoverRow.Trailing>
+                  <Button x:DataType="vm:PlaylistRecommendationViewModel" DataContext="{Binding #Rec.DataContext}"
+                          Classes="plain ib glass addRec" Classes.added="{Binding Added}" Width="32" Height="32" CornerRadius="16"
+                          Command="{Binding AddCommand}" ToolTip.Tip="{Binding AddLabel}" AutomationProperties.Name="{Binding AddLabel}">
+                    <Panel>
+                      <c:Icon Data="{x:Static t:Icons.Plus}" Size="16" StrokeWidth="2.25" IsVisible="{Binding !Added}" />
+                      <c:Icon Data="{x:Static t:Icons.Check}" Size="16" StrokeWidth="2.5" IsVisible="{Binding Added}" />
+                    </Panel>
+                  </Button>
+                </v:TrackCoverRow.Trailing>
+              </v:TrackCoverRow>
+            </Panel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Button Classes="plain pill text" HorizontalAlignment="Left" Margin="0,8,0,0" Command="{Binding ShowMoreCommand}" IsVisible="{Binding CanShowMore}">Show more</Button>
+    </StackPanel>
   </StackPanel>
 </UserControl>

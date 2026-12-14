@@ -106,6 +106,10 @@ Files: `openapi/openapi-generator-config.yaml`, `Coral/API/Generated/*`, `Coral/
   radio context (`Player.playRadio`, the part of `startRadio` after the fetch, driven as `PlayerQueueTests` does);
   an empty radio leaves the queue as it was.
 - Build and unit tests with `kiruna-xcodebuild` on this task's simulator (`xcodegen generate` first).
+- UI test `CoralUITests.testTrackRadio` (local, debug session like `testGuardianAlbumHero`): env
+  CORAL_TEST_SERVER, CORAL_TEST_DEBUG_TOKEN, CORAL_TEST_RADIO_TRACK (a track with similar tracks on other albums),
+  CORAL_TEST_RADIO_NONE (one without: 404). It checks the 404 notice with the queue unchanged, Start radio right
+  after Add to queue, the Playing from line and its tap to the album, with screenshots.
 - Manual: a scratch Coral API on a free port with its own data folder (`CORAL_Paths__Data`), then in the
   simulator: Start radio from a search row and an album row (queue = seed + similar, shuffle off), a track with
   no embeddings (404 notice), the API without sound analysis (503 notice), offline (greyed, banner, no request), the Playing from line and its tap to the album,

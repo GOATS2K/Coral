@@ -46,7 +46,7 @@ not quite enough. More like this (`player/engine.ts`) uses it, so I won't change
 - `WebPlayingFromRadio.dc.html`, `WebPlayingFromRadioLight.dc.html`: the player bar title tooltip
   "Playing from Lil Souljah (feat. Slay) radio"; the album page behind shows Play, not Pause
   (copied from `WebPlayerBarTitleHover`).
-- Listed in `docs/design/web/README.md` under "Round W20: track radio" (already written). Task #98 takes W21 for its boards.
+- Listed in `docs/design/web/README.md` under "Round W20: track radio" (already written). Task #98 must renumber its round from W20 to W21.
 
 ## Tests
 

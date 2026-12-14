@@ -142,6 +142,18 @@ final class Player {
     /// The queue's item ids before shuffling, while shuffled.
     var unshuffledOrder: [UUID]? { shuffle && !unshuffled.isEmpty ? unshuffled : nil }
 
+    /// The user's queue (autoplayed items, R56, left out) with each item's queue index: what Up next and the
+    /// Queue page list.
+    var queueRows: [(offset: Int, element: QueueItem)] {
+        queue.enumerated().filter { !$0.element.auto }.map { ($0.offset, $0.element) }
+    }
+    /// The row in `queueRows` where Up next starts: the first of the user's items after the playing one, as
+    /// desktop's `Player.UpNext`. The playing and played rows stay above it. Nil when nothing plays or nothing follows.
+    var upNextStart: Int? {
+        guard let i = index else { return nil }
+        return queueRows.firstIndex { $0.offset > i }
+    }
+
     /// Sends a control to the playing device. False when this iPhone plays (the caller carries on locally).
     private func send(_ command: HubCommand) -> Bool {
         guard let remote, !mirroring else { return false }

@@ -47,16 +47,14 @@ request from its own address. Outside kiruna nothing changes. No `TrustedOrigins
    only `:sha-<short>` and `:branch-139`, so unmerged code never becomes latest. The image is public and linked to GOATS2K/Coral, like `coral-agent`: the
    per-arch images get the OCI labels `org.opencontainers.image.source` (https://github.com/GOATS2K/Coral),
    `description`, `licenses` (Apache-2.0) and `revision`, and the merge job sets the same as index annotations (GHCR
-   reads a multi-arch image's from the index). GitHub's docs say a linked package inherits the repo's access
-   permissions "but not the visibility", and a new package starts private, so it is private on its first push (the
-   branch-139 push). That doesn't block the check: the worker machines are logged in to GHCR. The PR asks the user to
-   set it to public after merge (Package settings → Change visibility). Then `docker pull` works anywhere without a
-   login.
+   reads a multi-arch image's from the index). The package took the repo's public visibility on its first push (the
+   operator checked), so `docker pull` works anywhere without a login and no visibility step is needed. The branch
+   trigger and its `:branch-139` tag were for the one-off check only and are removed before the PR.
 2. `.kiruna/areas.yml`: the `coral` service on the server and web areas (a YAML anchor so it's written once):
    ```yaml
    services:
      coral:
-       image: ghcr.io/goats2k/coral:latest   # :branch-139 until this task's saturn check, see How I'll test
+       image: ghcr.io/goats2k/coral:latest   # :branch-139 only for this task's saturn check, see How I'll test
        ports: [5000]
        data: coral-lib
        mounts:
@@ -109,13 +107,13 @@ the full check can't run here.
   branch, and agents don't push). The next run of this task in the server area on such a machine then gets the
   `coral` service (its branch has the areas file) and runs `bun .kiruna/check-coral-service.ts`: `/api/health`
   healthy, POST /api/auth/local 200, the album count above 0 (on saturn also `... $KIRUNA_SERVICE_CORAL_URL 34`), and
-  200 for an album's recommendations. The results go in the PR. A run without the service (no
-  `$KIRUNA_SERVICE_CORAL_URL`, e.g. on a machine without coral-lib yet) can't do the check and changes nothing. Until then `areas.yml` points the service at `:branch-139` (the branch's image; there is no `:latest` yet
-  and the branch must not make one; kiruna has no image override, and a branch tag is known before the push, a sha
-  isn't). In that run, after the check: the image goes back to `:latest` and the branch trigger is removed, before
-  the PR is ready (switching earlier would break the check run: `:latest` doesn't
-  exist until main pushes). The checks are a script described in `.kiruna/README.md`, also for running them by hand
-  with `docker run`.
+  200 for an album's recommendations. The results go in the PR. Done: agent runs kept landing on aurora (no coral-lib
+  loaded yet), so the operator ran the check by hand on saturn: `ghcr.io/goats2k/coral:branch-139` on a fresh copy
+  of saturn's coral-lib config/ and data/, music read-only, `CORAL_Auth__TrustedHostNames__0=coral`, port 5000 →
+  127.0.0.1:5061, `bun .kiruna/check-coral-service.ts http://127.0.0.1:5061 34`: health 200 Healthy, POST
+  /api/auth/local 200 (kiruna), /api/albums/all 34 albums, recommendations 200 (10 for "Mountains (Remixed)"); POST
+  /api/auth/local with `Host: coral` also 200. After the check the service image went back to `:latest` and the
+  branch trigger (and its `:branch-139` tag) was removed from server-image.yml.
 
 ## Open questions
 

@@ -87,6 +87,7 @@ drawn. If the cause turns out to need a visible change (a new state or message),
   fails with something other than `CoralApiException` is logged instead of dropped. A preview or merge that fails that
   way shows the web's copy ("Couldn't load the releases." / "Couldn't merge these artists.") instead of escaping the
   command.
+- After a merge the toast with Undo shows before the reload, and a failed reload is only logged, so it never reads as a failed merge (code review; `AFailedReloadAfterMergingStillToastsWithUndo`).
 - `InASmallWindowTheWizardScrollsToNext` fails on main ("Next ends at 784, under the dialog's 640") and passes now.
 
 ## Open questions

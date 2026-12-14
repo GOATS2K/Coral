@@ -91,7 +91,7 @@ final class LiveDownloads {
         if let art, art.item == i.id { return art.data }
         var data: Data?
         if let url = downloads.app?.api?.url(i.artwork?.small ?? i.artwork?.medium),
-           let (raw, _) = try? await URLSession.shared.data(from: url), let image = UIImage(data: raw) {
+           let (raw, _) = try? await NetworkLimits.shared.data(from: url), let image = UIImage(data: raw) {
             let size = CGSize(width: 96, height: 96)
             let format = UIGraphicsImageRendererFormat(); format.scale = 1
             let small = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }

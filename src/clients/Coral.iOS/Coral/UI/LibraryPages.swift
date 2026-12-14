@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // Album, artist and discography pages, built from canvas round 17 (R17Album, R17AlbumSimilar,
 // R17AlbumSimilarNone, R17AlbumLight, R17AlbumSimilarLight, R17Artist, R17ArtistScrolled, R17ArtistLight,
@@ -11,8 +12,9 @@ struct AlbumView: View {
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     let id: String
-    @State private var detail: AlbumDetail?
-    @State private var error: String?
+    /// Task 105 (R90): the saved details at once, then the server's; a failed load keeps the saved ones.
+    @State private var loader = LocalFirst<AlbumDetail>()
+    private var detail: AlbumDetail? { loader.value }
     /// nil while loading; empty when Coral hasn't analysed the album (the server answers 404).
     @State private var similar: [Album]?
     @State private var ordered: [Track] = []
@@ -77,19 +79,26 @@ struct AlbumView: View {
             if let album, let detail { DownloadSheet(album: album, tracks: sorted(detail)) }
         }
         .onAppear { accent.lightPage(app.api?.url(album?.artworks?.medium)) }
+        // A failed load tries again when the network comes back (R90); a loaded page doesn't.
+        .onChange(of: app.networkReturned) { if !loader.loaded, !app.offline { reload += 1 } }
         .task(id: "\(reload) \(app.offline)") {
             guard let api = app.api else { return }
+            let local = app.offlineLibrary.detail(id)
             // R82AlbumOffline: offline, the saved details; tracks with no file on the phone are greyed.
             if app.offline {
-                detail = detail ?? app.offlineLibrary.detail(id)
-                error = nil
+                if detail == nil { loader.show(local: local) }
                 ordered = detail.map { Track.albumOrder($0.tracks) } ?? []
                 return
             }
+            let id = id
             async let recs = try? await api.run { try await $0.recommendationsForAlbum(path: .init(albumId: id)).ok.body.json }
-            do { detail = try await api.run { try await $0.album(path: .init(albumId: id)).ok.body.json } } catch { self.error = error.localizedDescription }
+            // Task 105: the saved details show at once; the server's replace them, or after 4 s the page keeps them.
+            if detail == nil, let local { ordered = []; ordered = sorted(local) }
+            await app.loadFirst(loader, local: local) { try await $0.album(path: .init(albumId: id)).ok.body.json }
+            if loader.failedWithContent { console("album \(id): couldn’t load, showing \(detail?.tracks.count ?? 0) saved tracks") }
             ordered = []
-            if let detail { ordered = sorted(detail); app.offlineLibrary.save(detail) }
+            ordered = detail.map(sorted) ?? []
+            if loader.loaded, let detail { app.offlineLibrary.save(detail) }
             accent.lightPage(api.url(detail?.artworks?.medium))
             similar = (await recs ?? []).map(\.album).filter { $0.id != id }
         }
@@ -140,16 +149,21 @@ struct AlbumView: View {
             if notDownloaded {
                 NotDownloaded(noun: "album") { reload += 1 }.padding(.top, 20)
             } else if let detail {
+                // R90AlbumLoadFailed: the server didn't answer; the saved tracks stay under the notice.
+                if loadFailed { LoadFailedNotice { reload += 1 }.padding(.top, 20) }
                 tracks(detail).padding(.top, 16)
                 if !app.offline { similarSection.padding(.top, 32) }
-            } else if let error {
-                PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20)
+            } else if let error = loader.errorMessage {
+                PageError(message: error) { reload += 1 }.padding(.top, 20)
             } else {
                 Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30)
             }
         }
         .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 32)
     }
+
+    /// R90: online, the server didn't answer (in time), and the page shows what's saved.
+    private var loadFailed: Bool { !app.offline && loader.failedWithContent }
 
     /// R82NotDownloaded: offline, and the album's tracks were never saved on this phone.
     private var notDownloaded: Bool { app.offline && detail == nil }
@@ -171,7 +185,7 @@ struct AlbumView: View {
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, i == 0 ? 8 : 22).padding(.bottom, 6)
                         .accessibilityAddTraits(.isHeader)
                 }
-                AlbumTrackRow(track: t, albumArtist: d.album.artistLine, download: app.downloads.item(.album, id)) {
+                AlbumTrackRow(track: t, albumArtist: d.album.artistLine, download: app.downloads.item(.album, id), marked: loadFailed) {
                     if !app.explainGreyed(t) { start(at: i) }
                 }
             }
@@ -309,6 +323,8 @@ private struct AlbumTrackRow: View {
     let track: Track
     let albumArtist: String
     var download: Downloads.Item?
+    /// R90AlbumLoadFailed: every downloaded row is marked, as offline.
+    var marked = false
     let action: () -> Void
 
     @ScaledMetric(relativeTo: .footnote) private var numberWidth: CGFloat = 20
@@ -336,7 +352,7 @@ private struct AlbumTrackRow: View {
                 // The padding sits on the text, so the 44pt ··· doesn't make the row taller.
                 .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                TrackDownloadMark(trackId: track.id, item: download)
+                TrackDownloadMark(trackId: track.id, item: download, always: marked)
                 Text(fmt(Double(track.durationInSeconds))).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
             }
             .contentShape(Rectangle())
@@ -1149,6 +1165,28 @@ struct BottomScrim: View {
 }
 
 /// R17PageError: the server's message and a Try again pill (R16HomeLoadError's pattern).
+/// R90 (task 105): a page couldn't reach the server (or not in time) and shows what's on the phone under this.
+/// R17PageError's type: 15pt subheadline in the cover-tinted secondary, then Try again. VoiceOver hears it once as
+/// a status when it appears.
+struct LoadFailedNotice: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    let retry: () -> Void
+
+    var body: some View {
+        let text = "Couldn’t reach \(app.serverHost)."
+        VStack(alignment: .leading, spacing: 14) {
+            Text(text).font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            // R90: the pill sits 14pt under the text and 16pt over the rows; its 44pt touch area stays.
+            PillButton(title: "Try again", action: retry).padding(.vertical, -6)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
+    }
+}
+
 struct PageError: View {
     @Environment(Accent.self) private var accent
     let message: String

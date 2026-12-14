@@ -1,0 +1,98 @@
+# #139 kiruna QA: scratch Coral server with real music (server and web areas)
+
+## Goal
+
+Tasks in the server and web areas get a scratch Coral server, `coral`, with the real test library from saturn's
+`coral-lib` test data (34 albums, 288 FLAC tracks, embeddings analysed). Agents sign in without a password and test
+against real albums, covers and recommendations; web tasks and kiruna-render screenshots show real data. The real
+server on 5031 is never touched.
+
+## What kiruna supports (read from the kiruna repo, README "Services", `src/coordinator/areas.ts`, `src/worker/services.ts`)
+
+- A service is `image` (required), `ports`, `env`, `data`, `mounts`, `ready`, `timeout` (max 600 s), `command`,
+  `url`. kiruna runs it with a plain `docker run -d ... <image>`: **there is no build step** and no pull policy
+  (docker pulls the image only when it is missing on the machine).
+- The box has no Docker, so "the agent builds and runs it" is not possible either.
+- So the simplest that works: **publish Coral's own server image** (the repo's `Dockerfile`) to GHCR from a GitHub
+  workflow, like `agent-image.yml` does for the box image, and name it in `areas.yml`. The service then runs main's
+  server, not the task's commit. Server tasks that change the API still run their branch's code as today (a
+  `dotnet run` scratch server in the box, with an empty data folder); the `coral` service is for real data.
+- The service's name is its host name on the run network; the box gets `KIRUNA_SERVICE_CORAL_URL=http://coral:5000`
+  (and `_HOST`, `_PORT`). A task whose area has a service with `data: coral-lib` only runs on machines that list
+  `coral-lib` under `testData` (kiruna adds the need itself); today that is only saturn.
+
+## Sign-in without a password
+
+`LocalSignInPolicy` (src/lib/Coral.Services/Helpers/LocalSignInPolicy.cs) allows POST /api/auth/local when:
+1. the client is on a local address: the run network is a private Docker network (172.16/12), so yes;
+2. the Host header is an IP, localhost or in `Auth:TrustedHostNames`: the box calls `http://coral:5000`, so set
+   `CORAL_Auth__TrustedHostNames__0=coral` (env is read with the `CORAL_` prefix, Configuration.cs:82);
+3. a request with an Origin comes from localhost, the server's own authority or `Auth:TrustedOrigins`.
+
+Point 3 matters for the web area: kiruna-render opens the dev server by the box's name (`$KIRUNA_BOX_HOST`,
+e.g. `kiruna-<machine>-run-<n>`), which changes every run, so the Origin can't be listed in `TrustedOrigins`. Vite's
+proxy has `changeOrigin: true` (Host becomes `coral:5000`) but passes the Origin through. Fix in
+`vite.config.ts`: in a kiruna box (`KIRUNA=1`), the proxy sets the Origin to the API's own origin, so Coral sees a
+request from its own address. Outside kiruna nothing changes. No `TrustedOrigins` entry is needed then.
+
+## Changes
+
+1. `.github/workflows/server-image.yml` (new): on push to main (paths: `src/**` minus clients/iOS/Desktop,
+   `Dockerfile`) and `workflow_dispatch`, build the repo's `Dockerfile` for linux/amd64 and push
+   `ghcr.io/goats2k/coral:latest` (plus `:sha-<short>`). Same login/push steps as `agent-image.yml`.
+2. `.kiruna/areas.yml`: the `coral` service on the server and web areas (a YAML anchor so it's written once):
+   ```yaml
+   services:
+     coral:
+       image: ghcr.io/goats2k/coral:latest
+       ports: [5000]
+       data: coral-lib
+       mounts:
+         /music: { from: music, ro: true }   # the library was registered at /music
+         /config: config                     # copied per run
+         /data: data                         # copied per run
+       env:
+         CORAL_Auth__TrustedHostNames__0: coral
+       ready: { http: /api/health }
+       timeout: 300
+   ```
+   Comments say what's in coral-lib, how to sign in, and that no password is in the repo.
+3. `src/clients/Coral.Web/vite.config.ts`: the API target is `CORAL_API ?? KIRUNA_SERVICE_CORAL_URL ??
+   http://127.0.0.1:5031`, so `bun dev` in a web/server box uses the service with no extra env; and the Origin
+   rewrite above when `KIRUNA=1`. Still logs the target.
+4. `.kiruna/README.md` (new, short): the scratch server, how to sign in (`curl -X POST http://coral:5000/api/auth/local`
+   with a device body, then the bearer token), what's in coral-lib, how to run the same thing by hand on a machine
+   with the test data (`docker run` with the three mounts and the env), and that `docker pull` refreshes the image.
+5. `CLAUDE.md`, "Notes to Claude": one paragraph: in the server/web areas `$KIRUNA_SERVICE_CORAL_URL` is a scratch
+   Coral with real music; sign in with POST /api/auth/local; it runs main's server, so test API changes on your own
+   `dotnet run` scratch server; never 5031.
+
+## How I'll test
+
+This box is on aurora (no `coral-lib`, no Docker), and the image doesn't exist on GHCR until the workflow runs, so
+the full check can't run here.
+- Here: `bun -e` parse of `areas.yml` with kiruna's `parseAreas` (from the kiruna repo) to check the service is read
+  as intended (name, mounts, ro, env, ready, `testdata:coral-lib` need) for both areas. Start a scratch Coral from
+  source (`CORAL_Paths__Data=$(mktemp -d)`, free port, after setup through the API) with
+  `CORAL_Auth__TrustedHostNames__0=coral` and check `curl -H 'Host: coral' -X POST .../api/auth/local` gives 200,
+  and 403 without the env. Run `bun dev` with `CORAL_API` at that server and check a proxied POST with
+  `Origin: http://$KIRUNA_BOX_HOST:5173` signs in (and is refused without the rewrite). `bunx eslint` for the
+  vite config.
+- On saturn (first server-area run after the image is published): `/api/health` healthy, POST /api/auth/local 200,
+  `GET /api/albums?limit=100` reports 34 albums (there is no `/api/albums/all`; the list is paginated with a total),
+  `GET /api/albums/{id}/recommendations` 200. I'll write these as a copy-paste script in `.kiruna/README.md`.
+
+## Open questions
+
+- **Image at the task's commit**: kiruna can't build images, so the service runs main's published image. Fine for
+  QA with real data? (Alternative: a kiruna feature to build a service from the repo's Dockerfile.)
+- **Stale image**: kiruna's `docker run` never re-pulls `:latest`. Until kiruna gets a pull policy for services,
+  saturn needs a `docker pull ghcr.io/goats2k/coral:latest` after main changes. OK, or should I ask for a kiruna
+  issue?
+- **First image**: the workflow needs a run before saturn can start the service; after merge it runs on main, or it
+  can be dispatched by hand on this branch so the review run already gets it.
+- **amd64 only**: I assume saturn is x64 (C:/ paths, Docker Desktop). The workflow skips arm64 to keep CI time down.
+- The Dockerfile runs the server tests while building; the workflow keeps that (the image is only pushed if they
+  pass).
+
+Only saturn has `coral-lib` for now, so server- and web-area tasks will run only there; the PR will say so.

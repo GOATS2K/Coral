@@ -162,6 +162,14 @@ Coral.Web generates TypeScript types from the backend OpenAPI spec:
 
 The backend uses custom operation IDs based on controller method names for cleaner client code.
 
+## Design rules
+
+Read the app's design rules before you change any UI.
+- **Coral.Web and Coral.Desktop** (big screen): `docs/design/web/README.md`. Board source is in `docs/design/web/boards/`, renders in `docs/design/review/web/`.
+- **Coral.iOS**: the iOS canvas's Final page. Its PNGs are the numbered files in `docs/design/review/` (`36-r74-go-to-labels.png` to `65-r89-island-expanded.png`). Approved boards and rule notes are in `docs/design/approved-boards.txt`.
+- **Copy**: the copy rule in `docs/design/web/README.md` applies to every app.
+- **No board, no UI**: a screen, state or dialog with no board gets designed first. Never invent UI.
+
 ## Development Workflow
 
 1. **Backend Changes**: After modifying controllers or DTOs, rebuild to regenerate OpenAPI spec, then run `bun generate-client` in src/clients/Coral.Web

@@ -71,6 +71,24 @@ drawn. If the cause turns out to need a visible change (a new state or message),
 - If a scratch server is available, `ArtistNamesLiveTests` with `CORAL_NAMES_SERVER` on a free port and its own data
   folder (never a real install).
 
+## Findings (after building)
+
+- The new headless test (real mouse and keyboard) passed on main with a fake API, and the opt-in live test
+  (`MergeOthersLiveTests`, against a scratch server) passed too: button, dialog, search, ticks, preview, merge, toast
+  and Undo all work in a 1440 x 900 window.
+- **The cause:** the wizard is a fixed 120px from the window's top and doesn't scroll. With a search that fills its 8
+  rows it is about 790px tall, so in a smaller window (the minimum is 1024 x 640; a laptop window is often ~700px) the
+  rows run off the bottom and Next with them (at y 784 in a 640px window). You can open the wizard, search and tick, but
+  you can't reach Next, so nothing happens. The web client doesn't have this: the browser's `<dialog>` scrolls when it
+  is taller than the window.
+- **The fix:** the wizard's content sits in a ScrollViewer, with 24px kept below the dialog, so a dialog taller than
+  the window scrolls inside it, as on the web. At normal sizes nothing looks different, so no board was needed.
+- Also, as planned: `[Coral] merge wizard: …` log lines (opened, a search, preview or merge that failed). A search that
+  fails with something other than `CoralApiException` is logged instead of dropped. A preview or merge that fails that
+  way shows the web's copy ("Couldn't load the releases." / "Couldn't merge these artists.") instead of escaping the
+  command.
+- `InASmallWindowTheWizardScrollsToNext` fails on main ("Next ends at 784, under the dialog's 640") and passes now.
+
 ## Open questions
 
 - The QA note says "Settings > Merge other artists". I read it as the "+ Merge other artists…" row on Settings › Manage

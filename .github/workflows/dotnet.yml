@@ -40,6 +40,13 @@ jobs:
       run: dotnet restore
     - name: Build
       run: dotnet build --no-restore
+    - name: Check openapi.json is up to date
+      # The build writes src/server/Coral.Api/openapi.json; the committed file must match it
+      run: |
+        git diff --exit-code -- src/server/Coral.Api/openapi.json || {
+          echo "::error::openapi.json is out of date: commit the file dotnet build wrote; don't edit it by hand"
+          exit 1
+        }
     - name: Test
       run: dotnet test --no-build --verbosity normal
 

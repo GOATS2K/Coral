@@ -14,10 +14,18 @@ final class Playlists {
     private(set) var favourites: Components.Schemas.FavoritesSummaryDto?
     /// The last error, for the page to show.
     var error: String?
+    /// R90: playlists whose last open didn't reach the server (in time). The page keeps what it has and shows
+    /// "Couldn’t reach <server>." above it, or R17PageError with nothing to show.
+    private(set) var openFailed: Set<String> = []
     @ObservationIgnored weak var app: AppModel?
 
     /// Finding 55: the list as last loaded, for offline (R82PlaylistsOffline).
-    private struct Saved: Codable { var list: [PlaylistSummary]; var favourites: Components.Schemas.FavoritesSummaryDto? }
+    /// Task 105: opened playlists are saved too, so a page opens at once on a poor network and offline.
+    private struct Saved: Codable {
+        var list: [PlaylistSummary]
+        var favourites: Components.Schemas.FavoritesSummaryDto?
+        var details: [String: Playlist]?
+    }
     private static var file: URL {
         let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "Offline", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
@@ -26,8 +34,36 @@ final class Playlists {
 
     init() {
         if let d = try? Data(contentsOf: Self.file), let s = try? JSONDecoder().decode(Saved.self, from: d) {
-            list = s.list; favourites = s.favourites
+            list = s.list; favourites = s.favourites; details = s.details ?? [:]
         }
+    }
+
+    /// Writes the list and the opened playlists, off the main thread.
+    private func persist() {
+        guard let list else { return }
+        let saved = Saved(list: list, favourites: favourites, details: details), file = Self.file
+        Task.detached(priority: .utility) {
+            if let d = try? JSONEncoder().encode(saved) { try? d.write(to: file, options: .atomic) }
+        }
+    }
+
+    /// What a playlist page shows before (or without) the server: the playlist as last opened, or one built from
+    /// its download (R90PlaylistOffline).
+    func local(_ id: String) -> Playlist? {
+        details[id] ?? app.flatMap { Self.playlist(id, download: $0.downloads.item(.playlist, id), summary: list?.first { $0.id == id }) }
+    }
+
+    /// A playlist built from its download's entries, in the downloaded order. nil with no download (or no entries).
+    nonisolated static func playlist(_ id: String, download: Downloads.Item?, summary: PlaylistSummary?) -> Playlist? {
+        guard let item = download, !item.entries.isEmpty else { return nil }
+        let entries = item.entries.enumerated().map { i, e in
+            PlaylistTrack(id: "\(id):\(i)", position: Int32(i), addedAt: item.added, track: e.track)
+        }
+        let seconds = item.entries.reduce(0) { $0 + Int($1.track.durationInSeconds) }
+        return Playlist(id: id, name: summary?.name ?? item.title, description: summary?.description ?? "",
+                        trackCount: Int32(entries.count), durationInSeconds: Int32(seconds),
+                        artworks: summary?.artworks ?? item.artwork.map { [$0] } ?? [],
+                        createdAt: summary?.createdAt ?? item.added, updatedAt: summary?.updatedAt ?? item.added, tracks: entries)
     }
 
     func load() async {
@@ -39,17 +75,27 @@ final class Playlists {
             error = nil
         } catch { self.error = error.localizedDescription }
         favourites = await summary ?? favourites
-        if let list, let d = try? JSONEncoder().encode(Saved(list: list, favourites: favourites)) { try? d.write(to: Self.file, options: .atomic) }
+        persist()
     }
 
+    /// Asks the server for a playlist, for at most `firstLoadTimeout` (R90). Offline it doesn't ask: the page shows
+    /// `local(id)`. A failure keeps what's saved and marks the playlist in `openFailed`.
     @discardableResult
     func open(_ id: String) async -> Playlist? {
-        guard let api = app?.api else { return nil }
+        guard let app, let api = app.api, !app.offline else { return local(id) }
         do {
-            let p = try await api.run { try await $0.getPlaylist(path: .init(playlistId: id)).ok.body.json }
+            let p = try await api.run(timeout: CoralAPI.firstLoadTimeout) { try await $0.getPlaylist(path: .init(playlistId: id)).ok.body.json }
             details[id] = p
+            openFailed.remove(id)
+            persist()
             return p
-        } catch { self.error = error.localizedDescription; return nil }
+        } catch {
+            guard !Task.isCancelled else { return local(id) }
+            self.error = error.localizedDescription
+            openFailed.insert(id)
+            if local(id) != nil { console("playlist \(id): \(error.localizedDescription), showing what's saved") }
+            return local(id)
+        }
     }
 
     /// New playlist (R19NewPlaylist), optionally starting with tracks.
@@ -114,6 +160,7 @@ final class Playlists {
         do {
             let p = try await api.run(call)
             details[p.id] = p
+            openFailed.remove(p.id)
             error = nil
             await load()
             return p
@@ -124,7 +171,7 @@ final class Playlists {
         }
     }
 
-    func reset() { list = nil; details = [:]; favourites = nil; try? FileManager.default.removeItem(at: Self.file) }
+    func reset() { list = nil; details = [:]; openFailed = []; favourites = nil; try? FileManager.default.removeItem(at: Self.file) }
 }
 
 extension Playlist {

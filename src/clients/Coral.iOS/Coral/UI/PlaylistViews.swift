@@ -213,9 +213,11 @@ struct UserPlaylistView: View {
     @State private var added: Set<String> = []
     @State private var deleting = false
     @State private var addingMusic = false
+    @State private var reload = 0
 
     var body: some View {
-        let p = app.playlists.details[id]
+        // Task 105: the playlist as last opened, or built from its download, until the server answers.
+        let p = app.playlists.local(id)
         GeometryReader { geo in
             let w = geo.size.width
             let top = geo.safeAreaInsets.top
@@ -264,11 +266,13 @@ struct UserPlaylistView: View {
             Task { await app.playlists.delete(id); if app.path.last == .userPlaylist(id) { app.path.removeLast() } }
         }
         .sheet(isPresented: $addingMusic) { AddMusicSheet(playlistId: id, name: p?.name ?? "playlist") }
-        .task {
+        .onAppear { if let p = app.playlists.local(id) { accent.lightPage(app.api?.url(p.artworks.first?.medium)) } }
+        // A failed open tries again when the network comes back, or when the app is back online (R90).
+        .task(id: "\(reload) \(app.offline) \(app.playlists.openFailed.contains(id) ? app.networkReturned : 0)") {
             let p = await app.playlists.open(id)
-            name = p?.name ?? ""
+            if !editing { name = p?.name ?? "" }
             accent.lightPage(app.api?.url(p?.artworks.first?.medium))
-            recs = await app.playlists.recommendations(id)
+            if !app.offline, recs == nil { recs = await app.playlists.recommendations(id) }
         }
     }
 
@@ -282,7 +286,8 @@ struct UserPlaylistView: View {
             .buttonStyle(PressStyle())
         } else {
             // R38PlaylistEmpty has only ···: its Add music button is on the page.
-            if p?.tracks.isEmpty == false {
+            // R90PlaylistOffline: adding needs the server, so there's no + offline.
+            if p?.tracks.isEmpty == false, !app.offline {
                 Button { addMusic() } label: {
                     if overArt { OverArtIcon(symbol: "plus") } else { Image(systemName: "plus").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44) }
                 }
@@ -334,7 +339,10 @@ struct UserPlaylistView: View {
                     }
                 } else {
                     HStack {
+                        // R90PlaylistOffline: nothing of it on the phone, nothing to play until the server is back.
+                        let nothingHere = app.offline && !p.tracks.contains { app.downloads.local($0.track.id) != nil }
                         PlayShuffle(name: p.name, context: .playlist(p.id), play: { start(p) }, shuffle: { start(p, shuffled: true) })
+                            .disabled(nothingHere).opacity(nothingHere ? 0.4 : 1)
                         Spacer(minLength: 8)
                         DownloadCircle(name: p.name, item: app.downloads.item(.playlist, p.id)) {
                             app.downloads.download(playlist: p, quality: app.downloadQuality.query ?? "original")
@@ -342,17 +350,23 @@ struct UserPlaylistView: View {
                     }
                     .padding(.top, 16)
                 }
+                // R90PlaylistLoadFailed: the server didn't answer; what's saved stays under the notice.
+                if loadFailed, !editing { LoadFailedNotice { reload += 1 }.padding(.top, 20) }
                 if !p.tracks.isEmpty {
                     if editing { editList(p).padding(.top, 16) } else { trackList(p).padding(.top, 16) }
                     if !editing {
                         Text(countAndLength(p))
                             .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 12)
                             .accessibilityLabel(countAndLength(p, spoken: true))
-                        recsSection(p).padding(.top, 32)
+                        // More like this is the server's: hidden offline (R82).
+                        if !app.offline { recsSection(p).padding(.top, 32) }
                     }
                 }
-            } else if let e = app.playlists.error {
-                PageError(message: e) { Task { await app.playlists.open(id) } }.padding(.top, 20)
+            } else if app.offline {
+                // R82NotDownloaded: offline, never opened here and not downloaded.
+                NotDownloaded(noun: "playlist") { reload += 1 }.padding(.top, 20)
+            } else if app.playlists.openFailed.contains(id), let e = app.playlists.error {
+                PageError(message: e) { reload += 1 }.padding(.top, 20)
             } else {
                 Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30)
             }
@@ -363,8 +377,17 @@ struct UserPlaylistView: View {
     }
 
     private func meta(_ p: Playlist, spoken: Bool = false) -> String {
-        p.tracks.isEmpty ? "Playlist · no tracks yet" : "Playlist · \(countAndLength(p, spoken: spoken))"
+        if p.tracks.isEmpty { return "Playlist · no tracks yet" }
+        // R90PlaylistOffline: "Playlist · 3 of 15 tracks downloaded", as R82AlbumOffline.
+        if app.offline {
+            let have = Set(p.tracks.map(\.track.id)).filter { app.downloads.local($0) != nil }.count
+            return "Playlist · \(have) of \(plural(p.tracks.count, "track")) downloaded"
+        }
+        return "Playlist · \(countAndLength(p, spoken: spoken))"
     }
+
+    /// R90: online, the server didn't answer (in time), and the page shows what's saved.
+    private var loadFailed: Bool { !app.offline && app.playlists.openFailed.contains(id) }
 
     /// final46 addendum: "3 tracks · 12 min", or just "3 tracks" when there is nothing to time (never "0 sec").
     private func countAndLength(_ p: Playlist, spoken: Bool = false) -> String {
@@ -376,8 +399,11 @@ struct UserPlaylistView: View {
         let entries = p.tracks.sorted { $0.position < $1.position }
         return VStack(spacing: 0) {
             ForEach(Array(entries.enumerated()), id: \.element.id) { i, e in
-                PlaylistTrackRow(entry: e) { start(p, at: i) } remove: { Task { await app.playlists.remove(e, from: id) } }
-                    .modifier(SwipeToRemove(enabled: true, title: "Remove", actionName: "Remove from playlist") {
+                PlaylistTrackRow(entry: e, download: app.downloads.item(.playlist, id), marked: loadFailed) {
+                    // R90PlaylistOffline: a greyed row says why it doesn't play (R24AlbumOfflineTap).
+                    if !app.explainGreyed(e.track) { start(p, at: i) }
+                } remove: { Task { await app.playlists.remove(e, from: id) } }
+                    .modifier(SwipeToRemove(enabled: !app.offline, title: "Remove", actionName: "Remove from playlist") {
                         Task { await app.playlists.remove(e, from: id) }
                     })
             }
@@ -494,6 +520,9 @@ private struct PlaylistTrackRow: View {
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     let entry: PlaylistTrack
+    /// The playlist's download: its rows carry the ↓ mark (R90PlaylistOffline), as album rows.
+    var download: Downloads.Item? = nil
+    var marked = false
     let action: () -> Void
     let remove: () -> Void
 
@@ -511,6 +540,7 @@ private struct PlaylistTrackRow: View {
                         Text(t.artistLine).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    TrackDownloadMark(trackId: t.id, item: download, always: marked)
                     Text(fmt(Double(t.durationInSeconds))).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
                 }
                 .contentShape(Rectangle())
@@ -519,7 +549,7 @@ private struct PlaylistTrackRow: View {
             .accessibilityAddTraits(playing ? .isSelected : [])
             Menu {
                 TrackMenuItems(track: t)
-                Button(role: .destructive, action: remove) { Label("Remove from playlist", systemImage: "trash") }
+                if !app.offline { Button(role: .destructive, action: remove) { Label("Remove from playlist", systemImage: "trash") } }
             } label: {
                 Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
@@ -530,6 +560,8 @@ private struct PlaylistTrackRow: View {
         }
         .padding(.vertical, 6).frame(minHeight: 56)
         .background(Theme.ground.opacity(0.001))
+        // R90PlaylistOffline: offline, tracks that aren't on the phone are greyed, as R82AlbumOffline.
+        .greyed(app.greyed(track: t.id))
         .overlay(alignment: .bottom) { Theme.line.frame(height: 1).padding(.leading, 52) }
     }
 }

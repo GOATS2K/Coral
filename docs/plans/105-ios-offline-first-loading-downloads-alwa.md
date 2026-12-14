@@ -54,7 +54,10 @@ call in `Player`/`MPV` on a remote URL, the hub's restart loop, the scene-phase 
 ## What changes
 
 1. **Time limits on every request** (`API/CoralAPI.swift`)
-   - API session: `timeoutIntervalForRequest = 10`, `timeoutIntervalForResource = 30`.
+   - API session: `timeoutIntervalForRequest = 15` (as before), `timeoutIntervalForResource = 60` (was 7 days).
+   - Sign-in and session refresh: their own session, 60 s idle and no total. A server that has just started
+     scans its library and can take 20 s or more to answer; a shorter limit left CI's smoke tests on the sign-in
+     screen ("hub did not appear"), and a failed refresh signs the user out.
    - A small `withTimeout(_ seconds:, operation:)` helper (a task group that races the call against a sleep,
      cancels the loser and throws `APIError.timedOut`). `CoralAPI.run` takes an optional `timeout:`; page first
      loads pass 4 s.
@@ -93,7 +96,7 @@ call in `Player`/`MPV` on a remote URL, the hub's restart loop, the scene-phase 
      step 5), shown at once with the usual count, Play/Shuffle and letter groups. The full list replaces them when
      it loads. Failed: the downloaded tracks stay with the R90 notice under the find field (R90TracksLoadFailed).
      Nothing downloaded and failed: R17PageError. The whole library can be a large answer, so this call keeps the
-     session limits (10 s idle, 30 s in all) rather than 4 s: the downloaded tracks show meanwhile, and a slow but
+     session limits (15 s idle, 60 s in all) rather than 4 s: the downloaded tracks show meanwhile, and a slow but
      working link isn't counted as offline.
    - **Favourites, Recently played**: kept on the 4 s first-load limit and R17PageError (Favourites' three lists
      share one limit, so one slow moment doesn't count three times toward offline). Which tracks, albums and artists are
@@ -101,7 +104,7 @@ call in `Player`/`MPV` on a remote URL, the hub's restart loop, the scene-phase 
      `favorited` flag is a copy from when it was downloaded, so showing it first could show wrong favourites. (Open
      question 3.)
    - **Home and the library tabs**: already local first. `loadLibrary` (the whole album and artist lists) keeps
-     the session limits (10 s idle, 30 s in all), for the same reason as Tracks; `LibraryStatus` keeps its spinner
+     the session limits (15 s idle, 60 s in all), for the same reason as Tracks; `LibraryStatus` keeps its spinner
      only when nothing has ever been saved.
 
 4. **Network comes back** (`App/AppModel.swift`)

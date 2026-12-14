@@ -84,7 +84,7 @@ final class CoralAPI: Sendable {
 
     /// Signs in as a native device: the server returns a bearer token instead of setting a cookie.
     static func login(server: URL, username: String, password: String, deviceId: String?) async throws -> LoginResponse {
-        let client = client(server, Session(tokens: nil, refresher: nil, onUnauthorized: nil))
+        let client = client(server, Session(tokens: nil, refresher: nil, onUnauthorized: nil), transport: signInTransport)
         let status = try await run(client) { try await $0.getStatus().ok.body.json }
         if status.requiresSetup { throw APIError.needsSetup }
         let device = Components.Schemas.DeviceInfo(name: await MainActor.run { UIDevice.current.name }, _type: .native, os: .iOS)
@@ -156,16 +156,26 @@ final class CoralAPI: Sendable {
         }
     }
 
-    fileprivate static func client(_ base: URL, _ session: Session) -> Client {
+    fileprivate static func client(_ base: URL, _ session: Session, transport: URLSessionTransport = transport) -> Client {
         Client(serverURL: base, configuration: .init(dateTranscoder: ServerDates()), transport: transport, middlewares: [session])
     }
 
-    /// 10 s without a byte fails a request; 30 s is the most any request may take. (The resource limit was the
-    /// 7-day default, so a link that trickles bytes never failed and pages spun for good.)
+    /// 15 s without a byte fails a request; 60 s is the most any request may take. (The resource limit was the
+    /// 7-day default, so a link that trickles bytes never failed and pages spun for good.) Pages don't wait this
+    /// long: their first load has its own 4 s limit (`firstLoadTimeout`) and shows what's on the phone meanwhile.
     private static let transport: URLSessionTransport = {
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 10
-        config.timeoutIntervalForResource = 30
+        config.timeoutIntervalForRequest = 15
+        config.timeoutIntervalForResource = 60
+        return URLSessionTransport(configuration: .init(session: URLSession(configuration: config)))
+    }()
+
+    /// Signing in and refreshing the session: 60 s without a byte, no total. A server that has just started is busy
+    /// scanning its library and can take 20 s or more to answer; failing then leaves the user on the sign-in screen,
+    /// and a failed refresh signs them out. Sign-in is waited on with its own progress, and neither blocks a page.
+    fileprivate static let signInTransport: URLSessionTransport = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 60
         return URLSessionTransport(configuration: .init(session: URLSession(configuration: config)))
     }()
 
@@ -350,7 +360,7 @@ actor Refresher {
         if let running { return await running.value }
         guard let refreshToken = tokens.refresh else { return nil }
         let task = Task<String?, Never> { [base, tokens, onTokens] in
-            let client = CoralAPI.client(base, Session(tokens: nil, refresher: nil, onUnauthorized: nil))
+            let client = CoralAPI.client(base, Session(tokens: nil, refresher: nil, onUnauthorized: nil), transport: CoralAPI.signInTransport)
             guard let r = try? await CoralAPI.run(client, { try await $0.refresh(body: .json(.init(refreshToken: refreshToken))).ok.body.json })
             else {
                 AuthLog.add("refresh failed")

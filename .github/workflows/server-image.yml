@@ -1,10 +1,14 @@
 name: server-image
 
-# Builds Coral's server image (the repo's Dockerfile: web client, server tests, self-contained Coral.Api) and pushes
-# it as ghcr.io/goats2k/coral:latest (and :sha-<short>) for amd64. kiruna runs it as the `coral` scratch service of
-# the server and web areas (.kiruna/areas.yml, .kiruna/README.md); kiruna can't build images, so it pulls this one.
-# docker run never pulls an image again once it's on the machine: after main changes, `docker pull` it there.
-# The kiruna/139-* branch push makes the first image before #139's PR is ready; #139 drops it before merge.
+# Builds Coral's server image (the repo's Dockerfile: web client, server tests, self-contained Coral.Api) for
+# linux/amd64 and linux/arm64 and pushes it to ghcr.io/goats2k/coral (private, like coral-agent). kiruna runs it as
+# the `coral` scratch service of the server and web areas (.kiruna/areas.yml, .kiruna/README.md); kiruna can't build
+# images, so it pulls this one. docker run never pulls an image again once it's on the machine: after main changes,
+# `docker pull` it there.
+#
+# Each platform builds on its own native runner (no QEMU) and pushes by digest; `merge` joins the digests into the
+# tags. Only main moves :latest (and tags sha-<short>). The kiruna/139-* push is #139's one-off check before its PR:
+# it tags only sha-<short> and branch-139, so unmerged code never becomes latest. #139 removes it before its PR.
 on:
   push:
     branches: [main, 'kiruna/139-*']
@@ -23,9 +27,17 @@ permissions:
   contents: read
   packages: write
 
+env:
+  IMAGE: ghcr.io/goats2k/coral
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { platform: linux/amd64, runner: ubuntu-24.04, arch: amd64 }
+          - { platform: linux/arm64, runner: ubuntu-24.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -34,16 +46,51 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Short commit
-        id: sha
-        run: echo "short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@v6
+      - id: build
+        uses: docker/build-push-action@v6
         with:
           context: .
           file: Dockerfile
-          platforms: linux/amd64
+          platforms: ${{ matrix.platform }}
           pull: true
-          push: true
-          tags: |
-            ghcr.io/goats2k/coral:latest
-            ghcr.io/goats2k/coral:sha-${{ steps.sha.outputs.short }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=server-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=server-${{ matrix.arch }}
+      - run: |
+          mkdir -p /tmp/digests
+          touch "/tmp/digests/$(echo '${{ steps.build.outputs.digest }}' | sed 's/^sha256://')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digests-${{ matrix.arch }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digests-*
+          path: /tmp/digests
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create the multi-arch tags
+        working-directory: /tmp/digests
+        env:
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+        run: |
+          tags=(-t "$IMAGE:sha-${SHA::7}")
+          case "$REF" in
+            refs/heads/main) tags+=(-t "$IMAGE:latest") ;;
+            refs/heads/kiruna/139-*) tags+=(-t "$IMAGE:branch-139") ;;
+          esac
+          docker buildx imagetools create "${tags[@]}" $(printf "$IMAGE@sha256:%s " *)

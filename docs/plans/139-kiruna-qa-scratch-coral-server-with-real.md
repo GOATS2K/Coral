@@ -40,13 +40,16 @@ request from its own address. Outside kiruna nothing changes. No `TrustedOrigins
 
 1. `.github/workflows/server-image.yml` (new): on push to main (paths: `src/**` minus clients/iOS/Desktop,
    `Dockerfile`), on push to this task's branch (`kiruna/139-*`, so the first image exists before the PR is ready;
-   removed again before merge) and `workflow_dispatch`, build the repo's `Dockerfile` for linux/amd64 and push
-   `ghcr.io/goats2k/coral:latest` (plus `:sha-<short>`). Same login/push steps as `agent-image.yml`.
+   removed again before merge) and `workflow_dispatch`, build the repo's `Dockerfile` for linux/amd64 and
+   linux/arm64 (satellite's boxes run on Apple Silicon), like kiruna's images.yml: a matrix job per arch on native
+   runners (ubuntu-24.04, ubuntu-24.04-arm) pushes by digest, then a merge job makes the multi-arch tags with
+   `docker buildx imagetools create`. Only main moves `:latest` (plus `:sha-<short>`); the `kiruna/139-*` push tags
+   only `:sha-<short>` and `:branch-139`, so unmerged code never becomes latest. The image stays private.
 2. `.kiruna/areas.yml`: the `coral` service on the server and web areas (a YAML anchor so it's written once):
    ```yaml
    services:
      coral:
-       image: ghcr.io/goats2k/coral:latest
+       image: ghcr.io/goats2k/coral:latest   # :branch-139 until this task's saturn check, see How I'll test
        ports: [5000]
        data: coral-lib
        mounts:
@@ -100,7 +103,10 @@ the full check can't run here.
   branch, and agents don't push). The next run of this task in the server area then gets the `coral` service on
   saturn (its branch has the areas file) and runs the checks: `/api/health` healthy, POST /api/auth/local 200,
   `GET /api/albums/all` returns 34 albums (`bun .kiruna/check-coral-service.ts $KIRUNA_SERVICE_CORAL_URL 34`), `GET /api/albums/{id}/recommendations` 200 for one of them. I'll report the
-  results (and drop the branch trigger in that run). The checks are a copy-paste script in `.kiruna/README.md`, also
+  results. Until then `areas.yml` points the service at `:branch-139` (the branch's image; there is no `:latest` yet
+  and the branch must not make one; kiruna has no image override, and a branch tag is known before the push, a sha
+  isn't). In that run, after the check: the image goes back to `:latest` and the branch trigger is removed, before
+  the PR is ready. The checks are a copy-paste script in `.kiruna/README.md`, also
   for running them by hand with `docker run`.
 
 ## Open questions
@@ -112,7 +118,6 @@ the full check can't run here.
   pull policy (a possible kiruna follow-up).
 - **First image**: default: the branch push trigger above builds it, so the check on saturn runs before the PR is
   ready; after merge, pushes to main keep it current.
-- **amd64 only**: I assume saturn is x64 (C:/ paths, Docker Desktop). The workflow skips arm64 to keep CI time down.
 - The Dockerfile runs the server tests while building; the workflow keeps that (the image is only pushed if they
   pass).
 

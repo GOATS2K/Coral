@@ -610,6 +610,14 @@ The user: "Missing ability to start 'track radio', an ephemeral playlist created
 - **Playing from:** the title tooltip reads "Playing from <track title> radio". A radio has no page, so the title opens the playing track's album. Pages show Play, not Pause, while a radio plays.
 - **Radio can't start:** the W4 toast with the track's cover, no action, 4 seconds. No similar tracks (404): "No similar tracks yet". Sound analysis unavailable (503) or another error: "Can’t start radio right now". The queue stays as it was.
 
+## Round W21 on desktop: track radio (2026-12-14, desktop; boards `AvaTrackMenuRadio`, `AvaPlayingFromRadio`, `AvaRadioNoSimilar`, `AvaRadioUnavailable`, `AvaTrackMenuRadioOffline`, `AvaRadioOffline`, with Light variants; draft for the user's approval)
+
+The desktop counterpart of W21 (plan `docs/plans/120-desktop-track-radio.md`). Same copy and behaviour as the web.
+- **Track menu:** "Start radio" (radio glyph) after Add to queue in the right-click menu of library rows; not on queue or Up next rows, as on web. Not in the player bar ···.
+- **Offline (W7):** the entry stays, greyed to .4. Clicking it shows the cloud-slash toast "You’re offline" / "You can start a radio when you’re back online.", as Download and New playlist do (shared offline rulings).
+- **Playing from:** the player bar title tooltip reads "Playing from <track title> radio", and the title opens the playing track's album. Pages show Play, not Pause.
+- **Radio can't start:** the W4 toast with the track's cover, no Undo, 4 seconds: "No similar tracks yet" (404) or "Can’t start radio right now" (503 or anything else). The queue stays as it was.
+
 ## Round W22: hide a track from recommendations (2026-12-14, web; boards `WebTrackMenuDontRecommend`, `WebTrackMenuRecommendAgain`, `WebDontRecommendToast`, `WebSettingsHiddenRow`, `WebHiddenTracks`, `WebHiddenTracksEmpty`, with Light variants; draft for the user's approval)
 
 The user (QA): users want to exclude a track from recommendations, and manage the excluded tracks in Settings. Plan: `docs/plans/107-exclude-a-track-from-recommendations-ser.md`. Track radio (#97) is Round W21.

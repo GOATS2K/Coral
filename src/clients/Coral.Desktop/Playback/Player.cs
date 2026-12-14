@@ -21,7 +21,7 @@ public sealed record PlayerState(
     RepeatMode Repeat, bool Autoplay, double? Volume, PlaybackContext? Context);
 
 /// <remarks>Other: a named source with no page, such as a playlist's More like this (iOS sends Other with the name).</remarks>
-public enum PlaybackContextKind { Album, Playlist, Queue, Artist, Favourites, Tracks, Search, Other }
+public enum PlaybackContextKind { Album, Playlist, Queue, Artist, Favourites, Tracks, Search, Other, Radio }
 
 /// <summary>
 /// Where the queue was started from. An album or playlist page shows Pause on its accent pill while it plays; the
@@ -945,6 +945,8 @@ public sealed partial class Player : ObservableObject
         PlaybackContextKind.Tracks => new(Coral.Desktop.Api.HubContextKind.Tracks, null),
         PlaybackContextKind.Search => new(Coral.Desktop.Api.HubContextKind.Search, null, context.Name),
         PlaybackContextKind.Other => new(Coral.Desktop.Api.HubContextKind.Other, null, context.Name),
+        // The hub has no Radio kind: Other with the seed, no name, as web sends it (#120). FromHub reads it back as null.
+        PlaybackContextKind.Radio => new(Coral.Desktop.Api.HubContextKind.Other, context.Id),
         _ => null,
     };
 

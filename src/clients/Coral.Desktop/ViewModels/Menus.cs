@@ -112,7 +112,7 @@ public sealed partial class ShellViewModel
     };
 
     /// <summary>
-    /// Track: Play next, Add to queue, Add to playlist ›, favourite, then Go to Album / Go to Artist; a queue row
+    /// Track: Play next, Add to queue, Start radio, Add to playlist ›, favourite, then Go to Album / Go to Artist; a queue row
     /// swaps Add to queue for Remove from queue at the end; a playlist row ends with Remove from playlist. Before those, W22's
     /// Don’t recommend this track (or Recommend this track again).
     /// </summary>
@@ -125,7 +125,12 @@ public sealed partial class ShellViewModel
         [
             new("Play next", Icons.PlayNext, () => QueueTracks([t], next: true, AlbumArt(t.Album.Id), inQueue ? target.QueueId : null)),
         ];
-        if (!inQueue) menu.Add(new("Add to queue", Icons.AddToQueue, () => QueueTracks([t], next: false, AlbumArt(t.Album.Id))));
+        if (!inQueue)
+        {
+            menu.Add(new("Add to queue", Icons.AddToQueue, () => QueueTracks([t], next: false, AlbumArt(t.Album.Id))));
+            // W21: not on queue rows, as web's queueMenu. Offline it needs the server, so it greys (#120).
+            menu.Add(new("Start radio", Icons.Radio, () => _ = StartRadio(t)) { Greyed = Offline });
+        }
         menu.Add(AddToPlaylistEntry([t]));
         if (HasDownloads) menu.Add(DownloadEntry(target));
         menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Track, t.Id, !fav)));
@@ -216,6 +221,9 @@ public sealed partial class ShellViewModel
         { Kind: PlaybackContextKind.Favourites } => new("Favourites", () => GoFavouritesCommand.Execute(null)),
         { Kind: PlaybackContextKind.Tracks } => new("Tracks", () => GoTracksCommand.Execute(null)),
         { Kind: PlaybackContextKind.Search, Name: { Length: > 0 } query } => new($"“{query}”", () => SearchText = query),
+        // W21: a radio has no page, so its title opens the playing track's album.
+        { Kind: PlaybackContextKind.Radio, Name: { Length: > 0 } seed } when Player.Current?.Track.Album.Id is { } album =>
+            new($"{seed} radio", () => OpenAlbum(album)),
         _ => null,
     };
 
@@ -314,6 +322,41 @@ public sealed partial class ShellViewModel
                 return Task.CompletedTask;
             }));
     }
+
+    /// <summary>
+    /// W21 Start radio: the track, then up to 50 similar tracks, replace the queue with shuffle off and play the track.
+    /// Nothing is saved. On failure the queue stays and the toast says why, with the track's cover.
+    /// </summary>
+    public async Task StartRadio(SimpleTrackDto t)
+    {
+        if (Offline)
+        {
+            ShowOfflineRadio();
+            return;
+        }
+        IReadOnlyList<SimpleTrackDto> tracks;
+        try
+        {
+            tracks = await Api!.RadioForTrack(t.Id);
+        }
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] start radio for {t.Id}: {(int?)e.Status} {e.Message}");
+            if (e.Unreachable) GoOffline();
+            RadioFailed(t, none: e.Status == System.Net.HttpStatusCode.NotFound);
+            return;
+        }
+        if (tracks.Count == 0)
+        {
+            RadioFailed(t, none: true);
+            return;
+        }
+        Player.Shuffle = false;
+        Play(tracks, 0, new PlaybackContext(PlaybackContextKind.Radio, t.Id, t.Title));
+    }
+
+    private void RadioFailed(SimpleTrackDto t, bool none) =>
+        ShowToast(new ToastViewModel(AlbumArt(t.Album.Id), none ? "No similar tracks yet" : "Can’t start radio right now", null));
 
     private async Task QueueAlbum(Guid id, bool next, Uri? cover) =>
         await Guarded(async () => QueueTracks(SortedAlbumTracks(await Api!.Album(id)), next, cover));

@@ -120,7 +120,7 @@ struct QueueView: View {
         .foregroundStyle(Theme.fg)
     }
 
-    private var mine: [(offset: Int, element: QueueItem)] { player.queue.enumerated().filter { !$0.element.auto }.map { ($0.offset, $0.element) } }
+    private var mine: [(offset: Int, element: QueueItem)] { player.queueRows }
 
     private var similarHeader: some View {
         HStack {

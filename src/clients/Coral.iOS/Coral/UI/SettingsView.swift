@@ -13,6 +13,13 @@ struct SettingsSheet: View {
     @State private var showDownloads = false
 
     var body: some View {
+        stack
+            // Settings covers the app's own notices: R91HiddenNotice and R91OfflineNotice show over every page here.
+            .overlay(alignment: .bottom) { QueueNoticeView().padding(.bottom, 24).animation(Theme.ease, value: app.queueNotice) }
+            .overlay(alignment: .bottom) { ToastView().padding(.bottom, 24).animation(Theme.ease, value: app.toast) }
+    }
+
+    private var stack: some View {
         NavigationStack {
             SettingsPage {
                 SettingsCard {
@@ -60,9 +67,7 @@ struct SettingsSheet: View {
                 SignOutCard()
             }
             .navigationDestination(isPresented: $showDownloads) { DownloadsPage() }
-            // Settings covers the app's own notices: R91HiddenNotice and R91OfflineNotice show here too.
-            .overlay(alignment: .bottom) { QueueNoticeView().padding(.bottom, 24).animation(Theme.ease, value: app.queueNotice) }
-            .overlay(alignment: .bottom) { ToastView().padding(.bottom, 24).animation(Theme.ease, value: app.toast) }
+
             .onAppear { if app.settingsOpensDownloads { app.settingsOpensDownloads = false; showDownloads = true } }
             .navigationTitle("Settings")
             .toolbar {
@@ -438,9 +443,10 @@ struct SettingsLink<Destination: View>: View {
                 }
                 Spacer(minLength: 8)
             } else {
-                Text(title).font(.body).lineLimit(1)
+                // A long title (Hidden from recommendations next to its count) wraps rather than cuts off (HIG).
+                Text(title).font(.body).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                if let value { Text(value).font(.body).foregroundStyle(SettingsColor.value).lineLimit(1) }
+                if let value { Text(value).font(.body).foregroundStyle(SettingsColor.value).lineLimit(1).fixedSize() }
             }
             Chevron()
         }
@@ -534,7 +540,8 @@ private struct HiddenTracksPage: View {
     @State private var failed = false
 
     var body: some View {
-        SettingsPage {
+        // A title this long reads inline (as iOS Settings' long titles do) rather than cut off as a large title.
+        SettingsPage(largeTitle: false) {
             if let items {
                 Text(items.isEmpty ? "To hide a track, open its menu and choose “Don’t recommend this track”."
                      : "Coral leaves these tracks out of More like this, radio and playlist suggestions.")
@@ -592,6 +599,7 @@ private struct HiddenTrackRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
                 PillButton(title: "Recommend again") { app.recommendations.recommendAgain(t, player: player) }
+                    .fixedSize()
                     .opacity(app.offline ? 0.4 : 1)
                     .accessibilityLabel("Recommend \(t.title) again")
             }

@@ -95,3 +95,14 @@ Boards draw the SF Symbols the plan names as outlines: `circle.slash`, `sparkles
 - Swipe to “Recommend again” in the list as well as the pill? HIG allows both; web has only the pill [pill only].
 - Boards couldn’t be checked with kiruna-render here: its Chrome (and a WebKit fallback) can’t start inside this task’s
   sandbox. They should be rendered and checked before approval.
+
+## Build notes
+- Offline track menu item: a system `Menu` ignores opacity and only dims `.disabled` items, which can't be tapped.
+  The item stays as drawn online and still taps (the R91OfflineNotice explains); the Settings row and the Recommend
+  again pills are greyed to .4 as drawn. Making the menu item `.disabled` offline instead would grey it but drop the
+  notice. #121's Start radio item follows this.
+- Settings rows wrap a long title to two lines instead of cutting it off (“Hidden from recommendations” next to its
+  count at 402pt). The Hidden from recommendations page uses the inline title, as its large title would be cut off.
+- The notices (R91HiddenNotice, R91OfflineNotice) also show over Settings, which covers the app's own.
+- UI test `CoralUITests.testHideFromRecommendations` (debug session: CORAL_TEST_SERVER, CORAL_TEST_DEBUG_TOKEN) runs
+  the whole flow, online and offline, with screenshots.

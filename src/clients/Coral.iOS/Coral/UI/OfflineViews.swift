@@ -129,8 +129,10 @@ struct QueueNoticeView: View {
         if let n = app.queueNotice {
             HStack(spacing: 10) {
                 Cover(url: app.api?.url(n.artwork?.small), radius: 16).frame(width: 32, height: 32).clipShape(Circle())
-                // R59AddedToPlaylist: long playlist names truncate past ~220pt.
-                Text(n.text).font(.subheadline.weight(.semibold)).lineLimit(1).frame(maxWidth: 220, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                // R59AddedToPlaylist: long playlist names truncate past ~220pt. R91HiddenNotice's line is whole.
+                Text(n.text).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    .frame(maxWidth: n.undoRecommend == nil ? 220 : nil, alignment: .leading)
+                    .fixedSize(horizontal: n.undoRecommend != nil, vertical: true)
                 if n.undo != nil || n.undoPlaylist != nil || n.undoRecommend != nil {
                     (scheme == .light ? Color(UIColor(hex: 0x111821)).opacity(0.2) : Color.white.opacity(0.25)).frame(width: 1, height: 18)
                     Button("Undo") {

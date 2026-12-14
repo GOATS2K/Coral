@@ -36,7 +36,10 @@ added since. Test-only change: no product code, no UI.
    - `HiddenTracksTests.OfflineTheSettingsRowExplainsInsteadOfOpening`: its `Me()` and `Devices()` stubs.
    - `PlaylistMoreLikeThisTests.PlusAddsTheTrackAndThePageShowsIt`: its `Playlists()` stub and `Me()` 404 workaround.
    If a test turns out to rely on the 404 (e.g. a check on `IsAdmin` or the user name), its stub stays.
-4. **Everything else from 125 as built**: `ViewShell.cs`, `ViewShellTests.cs` (accent brushes set, `IsAdmin`
+4. **`ViewShellTests` capture folder** (found while testing): its `CORAL_VIEW_OUT` capture saved without creating the
+   folder, so with `CORAL_VIEW_OUT` set to a folder that doesn't exist yet it failed whenever it captured first. It now
+   calls `Directory.CreateDirectory` like the other view tests.
+5. **Everything else from 125 as built**: `ViewShell.cs`, `ViewShellTests.cs` (accent brushes set, `IsAdmin`
    false/true, primary dialog button draws the accent), and the moves of `BannerMenuTests`, `MergeOthersTests`,
    `PlaylistMoreLikeThisViewTests`, `OfflineViewTests`, `RemoteControlTests` and `HiddenTracksViewTests`. After the
    merge I re-check each against main's versions of those files (none changed on main besides the files above, but

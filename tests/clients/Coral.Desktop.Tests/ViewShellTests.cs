@@ -55,7 +55,10 @@ public class ViewShellTests
             var pixel = Pixel(window, at);
             Assert.True(Near(pixel, coral), $"the Save button draws {pixel}, not the accent {coral}");
             if (Environment.GetEnvironmentVariable("CORAL_VIEW_OUT") is { Length: > 0 } dir)
+            {
+                Directory.CreateDirectory(dir);
                 window.CaptureRenderedFrame()?.Save(Path.Combine(dir, "view-shell-dialog.png"));
+            }
         }
         finally
         {

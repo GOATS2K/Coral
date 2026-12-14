@@ -36,8 +36,12 @@ These boards are not on `approved-boards.txt`: they wait for the user’s approv
 and only then is the UI built.
 
 ## What changes (code, after the boards are approved)
-1. **Generated client**: run `scripts/generate-client.sh` so `Coral/API/Generated` gets `excludedTracks`, `excludeTrack`,
-   `includeTrack` and `ExcludedTrackDto` (alias `ExcludedTrack` in `Models.swift`).
+1. **Generated client**: add `ExcludedTracks`, `ExcludeTrack`, `IncludeTrack` to `openapi/openapi-generator-config.yaml`
+   and generate, so `Coral/API/Generated` gets `excludedTracks`, `excludeTrack`, `includeTrack` and `ExcludedTrackDto`
+   (alias `ExcludedTrack` in `Models.swift`). Built: only those three operations and the one schema are spliced into
+   the committed files. A full regeneration from today's spec also makes fields the app keeps optional required
+   (`SimpleTrackDto.sortIndex`/`genres`, `localSignInAvailable`, `DeviceDto.os`), which breaks decoding saved offline
+   data and older servers; that is a separate change.
 2. **`Coral/App/Recommendations.swift`** (new, like `Favourites.swift`): `@MainActor @Observable` with `hidden: Set<String>`,
    `version` (bumped per change, the Settings list reloads on it), `load()` after sign-in, `reset()` on sign-out,
    `isHidden(_:)`, `hide(_ track:)` / `recommendAgain(_ track:)` (server first, then the set; on error, nothing changes, except a 404 on recommend again (the track is already not
@@ -72,7 +76,7 @@ Boards draw the SF Symbols the plan names as outlines: `circle.slash`, `sparkles
 ## Tests
 - Unit (`CoralTests`, real `Player` as `PlayerQueueTests` does): a queue with autoplay items before and after the playing
   one; `dropRecommendation` removes only the unplayed auto items with that track, keeps the user’s own items and the
-  playing one, and drops it from `recommendations`/`visibleRecommendations`.
+  playing one, and drops it from `recommendations`/`shownRecommendations`.
 - Play on: with the player remote, `dropRecommendation` sends one hub `Remove` with the ids of the unplayed autoplay items
   of that track (checked on the `HubCommand` passed to `send`).
 - Build with `kiruna-xcodebuild` and run `CoralTests` on the task simulator.

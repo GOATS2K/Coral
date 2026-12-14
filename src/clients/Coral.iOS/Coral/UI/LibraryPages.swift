@@ -897,7 +897,8 @@ struct TrackMenuItems: View {
     /// On the track's own album page, where Go to album would go nowhere (R74).
     var onAlbumPage = false
 
-    /// R34TrackMenu: Play next, Add to queue, Add to playlist, Download, Add to favourites, then the album and artists.
+    /// R34TrackMenu: Play next, Add to queue, Add to playlist, Download, Add to favourites, then the album and artists,
+    /// then (R91) Don't recommend this track.
     var body: some View {
         let favourite = app.favourites.track(track)
         Button {
@@ -941,6 +942,16 @@ struct TrackMenuItems: View {
             Menu {
                 ForEach(artists, id: \.id) { a in Button(a.name) { go(a.id, a.name) } }
             } label: { Label("Go to Artist", systemImage: "person") }
+        }
+        // R91TrackMenuDontRecommend / R91TrackMenuRecommendAgain: the last group. Offline (R91TrackMenuOffline)
+        // it's greyed but still tappable: the tap says why nothing changes.
+        Divider()
+        let hidden = app.recommendations.isHidden(track.id)
+        Button {
+            if hidden { app.recommendations.recommendAgain(track, player: player) } else { app.recommendations.hide(track, player: player) }
+        } label: {
+            Label(hidden ? "Recommend this track again" : "Don’t recommend this track", systemImage: hidden ? "sparkles" : "circle.slash")
+                .opacity(app.offline ? 0.4 : 1)
         }
     }
 

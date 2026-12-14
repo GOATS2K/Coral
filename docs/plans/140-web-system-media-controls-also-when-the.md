@@ -137,8 +137,9 @@ All in Coral.Web; no server, API or page UI change, so no board is needed.
 
 ## Open questions
 
-- **Mirror of another tab of this browser**: assumed it shows no OS controls (the playing tab has them), so the same
-  playback isn't listed twice. Say if you want it to show them too.
+- **Mirror of another tab of this browser**: decided by the user: it counts as a controlling tab (it sends its
+  commands through the hub) and shows the OS controls too, with its own keep-alive, even though the playing tab of the
+  same browser shows them as well.
 - **Keep-alive signal**: a 10 Hz sine at about -66 dBFS, element volume 0.05. Inaudible, and required for Firefox,
   which ignores digital silence. Chromium would accept silence; one clip is used for both.
 - **Autoplay policy**: a tab that was never clicked can't start the keep-alive, so it shows no OS controls until the
@@ -150,13 +151,22 @@ All in Coral.Web; no server, API or page UI change, so no board is needed.
 
 ## Result of the checks (build step)
 
-- The box this ran in had no `coral` scratch service, no .NET and no browser it could drive (only screenshots), so the
-  two-device check above could not run; it stays the manual check for the reviewer.
-- Instead, a throwaway page (not committed) loaded the real `engine`, `mediaSession` and `keepAlive` modules in
-  Chromium (kiruna-render), fed them what `mirror()` writes for another device's states, and printed
-  `__coral.mediaSession()`: remote playing → `mode 'remote'`, the track, absolute artwork links, `'playing'`, position
-  extrapolated from the report (30 s reported 2 s ago → 32.0); the OS handlers sent `Play`, `Pause`, `Next`,
-  `Previous`, `Seek 90000`, seekforward `Seek 42805`, seekbackward 5 s `Seek 27805`; remote paused → `'paused'`;
-  mirror of another tab of this browser → cleared; control ended → cleared. The keep-alive was refused there
-  (`NotAllowedError`, no click on that page), as the autoplay note says. The clip decoded as 10 s at 8 kHz with a
-  peak of -66.2 dBFS; nothing was fetched for it.
+- Unit tests (`bun run test`, 17), `bunx eslint .` and `bun run build` pass.
+- **Two devices against the `coral` scratch service** (real music). Device A was a script on the Play on hub (its own
+  sign-in, registered as a player, reporting the queue of "Mountains (Remixed)" and its state, following the commands it
+  got). Device B was the real web app (`bun dev`) in Chromium (kiruna-render), through a throwaway page (not committed)
+  that recorded the OS action handlers, pressed them and printed `__coral.mediaSession()`:
+  - B showed `mode 'remote'`, A's track, artist and album, position 84.8/310 at rate 1 and A's state (paused when A was
+    paused);
+  - the three artwork links were absolute and loaded without credentials: 200 `image/jpeg`;
+  - B's buttons reached A as `Pause`, `Play`, `Seek 90000`, seekforward `Seek 101497`, seekbackward 5 s `Seek 97994`,
+    `Next`, `Previous`, and B followed A's reports: `'paused'`/`'playing'`, position 90.0 after the seek, the next
+    track's title and length (318 s) after Next;
+  - the keep-alive did not start: Chromium refuses play() on a page nobody clicked (the autoplay note above), so the
+    OS surfaces themselves stay a manual check.
+- Trap for this check: the coral service sets its auth cookie `Secure`, and the renderer opens the dev server over
+  plain http by the box's host name, so the browser drops the cookie and the app stays signed out. The check used an
+  uncommitted Vite config whose proxy removed `Secure` from Set-Cookie.
+- Not checked here: a mirror of another tab of the same browser (needs a tab that plays, which needs a click); it is
+  covered by the unit tests. Manual check for the reviewer: two devices with Chrome's media hub, media keys, macOS Now
+  Playing, Firefox and Safari.

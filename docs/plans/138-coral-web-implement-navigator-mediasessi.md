@@ -49,9 +49,11 @@ All in the web client; no server, API or UI changes (there is no new screen, so 
    - `original`: no `sizes` or `type`, since it's the source file as found (any size, JPEG or PNG)
    A size whose link is `""` (the artwork doesn't have it) is left out; no artwork means `artwork: []`. The images are
    not proxied, fetched or embedded (no blob or data URLs).
-3. **playbackState** follows `pausedAtom`: `'playing'` / `'paused'`, `'none'` when nothing is loaded.
+3. **playbackState** follows `pausedAtom`: `'playing'` / `'paused'`, `'none'` when nothing is loaded. When the queue
+   runs out the last track stays in the OS controls, paused, like the player bar still shows it and Play resumes it;
+   it clears when the queue empties, on sign-out (`reset()`) and when another device takes over (`release()`).
 4. **Position state**: `setPositionState({ duration, position, playbackRate: 1 })` from `durationAtom` (the track's
-   length) and the audio position, sent on load, play, pause, seek and `ratechange`; not on every `timeupdate`
+   length) and the audio position, sent on load, seek and the audio's `play`, `pause`, `playing`, `seeked`, `ratechange` and `loadedmetadata`; not on every `timeupdate`
    (the OS extrapolates). Position is clamped to the duration, and it's skipped when the duration is 0, since
    `setPositionState` throws on bad values (wrapped in try/catch anyway).
 5. **Action handlers**:

@@ -46,34 +46,40 @@ Nothing is saved. No server change.
    `dot.radiowaves.left.and.right`. `TrackMenuItems` gets a `inQueue` flag; the Queue and Up next rows
    (`QueueView`, Now Playing's Up next) set it and get no Start radio, as the web's `queueMenu` and #120's desktop
    rows. More like this rows keep it.
-   Offline: #120's rule for both players (the user wants iOS and desktop the same, #98): the item is greyed and a
-   tap shows R24's banner (`app.toast`, `icloud.slash`) "You’re offline" / "You can start a radio when you’re back
-   online.", with no request. This waits for the user's approval of that copy on #120; if it changes there, it
-   changes here. A system `Menu` can't dim an item and still take its tap: if `.foregroundStyle` on the label
-   doesn't dim it, the item stays as the others and the tap shows the banner, as Download does in this menu today.
+   Offline: #120's rule for both players (the user wants iOS and desktop the same, #98): a tap shows R24's banner
+   (`app.toast`, `icloud.slash`) "You’re offline" / "You can start a radio when you’re back online.", with no
+   request. This waits for the user's approval of that copy on #120; if it changes there, it changes here.
+   One difference from desktop, drawn on `R92TrackMenuRadioOffline`: the item is not greyed. A system `Menu` item
+   (a `UIMenu` action) can only be dimmed by disabling it, and a disabled item takes no tap (HIG: disabled menu
+   items are dimmed and unavailable). So it looks like the other items and its tap shows the banner, as Download
+   in this same menu does offline today. The user approves or changes this with the boards.
    Online it runs `startRadio`. On failure the queue is unchanged and `app.queueNotice` shows
    `QueueNotice(artwork: track's cover, text: …)` with no Undo:
    - 404: "No similar tracks yet"
    - 503 or any other error: "Can’t start radio right now"
-6. **Playing from**: iOS shows no Playing from line anywhere, so by default this part is skipped: the source is
-   "<title> radio" inside the app only, and nothing is drawn. See open question 5.
+6. **Playing from** (`NowPlayingView`, board `R92NowPlayingRadio`): iOS had no Playing from line, so this adds
+   one. While a radio plays, under Now Playing's Up next header: "Playing from <title> radio ›", footnote size in
+   the cover's secondary colour, 44pt tap target. A radio has no page, so a tap closes Now Playing and opens the
+   playing track's album (the same path as Go to Album). Other queues show no line, as today. VoiceOver:
+   "Playing from <title> radio", button, hint "Opens the album". The title comes from `player.source`.
 
 Files: `openapi/openapi-generator-config.yaml`, `Coral/API/Generated/*`, `Coral/API/CoralAPI.swift`,
 `Coral/Player/Player.swift`, `Coral/App/RemoteControl.swift`, `Coral/App/PlaybackHub.swift`,
-`Coral/UI/LibraryPages.swift`, tests in `CoralTests/`.
+`Coral/UI/LibraryPages.swift`, `Coral/UI/NowPlayingView.swift`, `Coral/UI/QueueView.swift`, tests in `CoralTests/`.
 
 ## Boards (docs/design/ios/boards, 402×874, as task 105's R90 boards; round R92, since #119 has R91)
 
 - `R92TrackMenuRadio.dc.html`, `R92TrackMenuRadioLight.dc.html`: R79SearchTrackMenu with "Start radio"
   after Add to queue.
-- `R92TrackMenuRadioOffline.dc.html`, `R92TrackMenuRadioOfflineLight.dc.html`: the same menu offline, Start radio
-  greyed (.4).
+- `R92TrackMenuRadioOffline.dc.html`, `R92TrackMenuRadioOfflineLight.dc.html`: the same menu offline; Start radio
+  looks like the other items (a system menu item can't be dimmed and still take a tap).
+- `R92NowPlayingRadio.dc.html`, `R92NowPlayingRadioLight.dc.html`: Now Playing during a radio, with the
+  "Playing from Dragonforce radio ›" line under Up next.
 - `R92RadioOffline.dc.html`, `R92RadioOfflineLight.dc.html`: R24's banner "You’re offline" / "You can start a
   radio when you’re back online." (#120's copy).
 - `R92RadioNoSimilar.dc.html`, `R92RadioNoSimilarLight.dc.html`: the R23 notice "No similar tracks yet" with
   the track's cover, no Undo, over the album page.
 - `R92RadioUnavailable.dc.html`, `R92RadioUnavailableLight.dc.html`: the same with "Can’t start radio right now".
-- No Playing from board: iOS shows no Playing from.
 - They go into `docs/design/approved-boards.txt` only once the user approves them (that file's rule).
 - Not rendered yet: `kiruna-render` (Chrome) can't start inside this sandbox. To check on the next step.
 
@@ -86,18 +92,17 @@ Files: `openapi/openapi-generator-config.yaml`, `Coral/API/Generated/*`, `Coral/
 - Build and unit tests with `kiruna-xcodebuild` on this task's simulator (`xcodegen generate` first).
 - Manual: a scratch Coral API on a free port with its own data folder (`CORAL_Paths__Data`), then in the
   simulator: Start radio from a search row and an album row (queue = seed + similar, shuffle off), a track with
-  no embeddings (404 notice), the API without sound analysis (503 notice), offline (greyed, banner, no request),
+  no embeddings (404 notice), the API without sound analysis (503 notice), offline (banner, no request), the Playing from line and its tap to the album,
   and no Start radio on Queue and Up next rows. Screenshots for the design check.
 
 ## Open questions (my defaults)
 
 1. Also in Now Playing's More options? Default: no, the track menu only, as on the web (Find similar tracks
    is there already).
-2. Offline: #120's rule (greyed, "You’re offline" / "You can start a radio when you’re back online."). Default:
-   take it as #120 gets it approved.
+2. Offline: #120's copy ("You’re offline" / "You can start a radio when you’re back online."), with the item not
+   greyed on iOS (see step 5). Default: this. The other choice is a disabled, dimmed item with no tap and no banner.
 3. Glyph: `dot.radiowaves.left.and.right` (Apple's radio symbol). Default: this.
 4. No loading indicator while the radio loads (the web has none); the request is one call.
-5. Playing from "<title> radio", with a tap opening the playing track's album: iOS has no Playing from line.
-   Skip it on iOS, or show the source somewhere such as Now Playing (a new line, which needs its own board)?
-   Default: skip it.
+5. Playing from: a new line on Now Playing under Up next, only while a radio plays (`R92NowPlayingRadio`).
+   Default: this. The user can choose to skip it on iOS, or to show the line for every source.
 6. Queue and Up next rows: no Start radio, as web and desktop. Default: this.

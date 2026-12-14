@@ -9,11 +9,8 @@ public sealed partial class ShellViewModel
 {
     private readonly HashSet<Guid> _excluded = [];
 
-    /// <summary>How many tracks are hidden (Settings › Hidden from recommendations shows it).</summary>
-    public int ExcludedCount => _excluded.Count;
-
-    /// <summary>Raised whenever a track is hidden or recommended again, so Settings and its list can follow.</summary>
-    public event Action? ExcludedChanged;
+    /// <summary>Settings › Hidden from recommendations: the count, or nothing when none are hidden (W22).</summary>
+    public string ExcludedCount => _excluded.Count > 0 ? _excluded.Count.ToString("N0") : "";
 
     public bool IsExcluded(Guid trackId) => _excluded.Contains(trackId);
 
@@ -26,7 +23,7 @@ public sealed partial class ShellViewModel
             var list = await api.ExcludedTracks();
             _excluded.Clear();
             foreach (var e in list) _excluded.Add(e.Track.Id);
-            ExcludedChanged?.Invoke();
+            OnPropertyChanged(nameof(ExcludedCount));
         }
         catch (CoralApiException e)
         {
@@ -37,14 +34,14 @@ public sealed partial class ShellViewModel
     private void ClearExcluded()
     {
         _excluded.Clear();
-        ExcludedChanged?.Invoke();
+        OnPropertyChanged(nameof(ExcludedCount));
     }
 
     private void Mark(Guid trackId, bool hidden)
     {
         if (hidden) _excluded.Add(trackId);
         else _excluded.Remove(trackId);
-        ExcludedChanged?.Invoke();
+        OnPropertyChanged(nameof(ExcludedCount));
     }
 
     /// <summary>The track menu's last group (W22): hide, or recommend again on a hidden track. Greyed offline (W23).</summary>
@@ -69,7 +66,8 @@ public sealed partial class ShellViewModel
     }
 
     /// <summary>"Recommend this track again" (menu) or "Recommend again" (Settings), then the toast with Undo.</summary>
-    public async Task<bool> RecommendAgain(SimpleTrackDto t, Uri? cover = null)
+    /// <param name="undone">Runs once Undo has hidden it again (the Settings list puts the row back).</param>
+    public async Task<bool> RecommendAgain(SimpleTrackDto t, Uri? cover = null, Action? undone = null)
     {
         if (Offline)
         {
@@ -77,7 +75,10 @@ public sealed partial class ShellViewModel
             return false;
         }
         if (!await Include(t)) return false;
-        ShowToast(new ToastViewModel(cover ?? AlbumArt(t.Album.Id), "Recommended again", async () => await Exclude(t)));
+        ShowToast(new ToastViewModel(cover ?? AlbumArt(t.Album.Id), "Recommended again", async () =>
+        {
+            if (await Exclude(t)) undone?.Invoke();
+        }));
         return true;
     }
 

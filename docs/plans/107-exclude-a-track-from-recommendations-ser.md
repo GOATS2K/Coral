@@ -58,13 +58,13 @@ This task covers the server and Coral.Web. Desktop and iOS come later.
   at `/settings/hidden-tracks` with the list, a "Recommend again" pill per row, and the empty state.
 - `src/ui/icons.tsx`: a circle-slash glyph.
 
-## Boards (web, `docs/design/web/boards`, each with a Light variant)
-- `WebTrackMenuDontRecommend.dc.html`: the track menu with "Don’t recommend this track".
-- `WebTrackMenuRecommendAgain.dc.html`: the same menu on an excluded track.
-- `WebDontRecommendToast.dc.html`: "Hidden from recommendations" toast with Undo.
-- `WebSettingsHiddenRow.dc.html`: Settings with the new row.
-- `WebHiddenTracks.dc.html`: the Settings page listing hidden tracks.
-- `WebHiddenTracksEmpty.dc.html`: the same page with nothing hidden.
+## Boards (web, `docs/design/web/boards`, plain `.html` loading images from `../art/`, each with a Light variant)
+- `WebTrackMenuDontRecommend.html`: the track menu with "Don’t recommend this track".
+- `WebTrackMenuRecommendAgain.html`: the same menu on an excluded track.
+- `WebDontRecommendToast.html`: "Hidden from recommendations" toast with Undo.
+- `WebSettingsHiddenRow.html`: Settings with the new row.
+- `WebHiddenTracks.html`: the Settings page listing hidden tracks.
+- `WebHiddenTracksEmpty.html`: the same page with nothing hidden.
 
 ## Tests
 - `tests/lib/Coral.Services.Tests/RecommendationExclusionTests.cs` (in-memory SQLite, `TransactionTestBase`):
@@ -76,11 +76,12 @@ This task covers the server and Coral.Web. Desktop and iOS come later.
   `GetRecommendationsForTrack`; the seed still works when it is itself excluded; `UserPlaylistService.GetRecommendations`
   leaves it out (real `LibraryService`, not a substitute); radio too once #131 is in.
 - Endpoint tests: the controller is new-ed up directly with a `ClaimsPrincipal` and the real service, checking
-  200/404 and the `ApiError` body. This needs a `Coral.Api` project reference in `Coral.Services.Tests`; if that
-  doesn't build cleanly, the endpoint tests go in a small `tests/server/Coral.Api.Tests` project instead.
+  200/404 and the `ApiError` body. They stay in tests/lib: a new `tests/lib/Coral.Api.Tests` project that references
+  `Coral.Api` and `Coral.TestProviders` (added to the solution), so `Coral.Services.Tests` keeps its references.
 - `dotnet test tests/lib/Coral.Services.Tests`; `bunx eslint .` in Coral.Web.
 - Web check: run the API on a free port with its own data folder and `bun dev` against it, then screenshot the
-  menu, toast and Settings page with `kiruna-render` and compare with the boards.
+  menu, toast and Settings page with `kiruna-render` and compare with the boards. Before rendering a board, inline
+  its `../art/` images as data URIs (the renderer gets only the HTML, so covers come out blank otherwise).
 
 ## Open questions (my assumptions)
 1. Album recommendations stay unfiltered: they list albums, and their cache is shared by all users. Should an
@@ -90,4 +91,3 @@ This task covers the server and Coral.Web. Desktop and iOS come later.
 3. The Settings row sits in the account card under Sessions, because the list belongs to the user. The App group
    holds this browser's own settings.
 4. Excluding is per user only. There is no admin-wide exclusion.
-5. The boards are `.dc.html`, as #131's radio boards are; older boards in the folder are plain `.html`.

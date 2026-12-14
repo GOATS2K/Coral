@@ -300,3 +300,24 @@ final class IndexChangeTests: XCTestCase {
         XCTAssertTrue(x.artists.contains("ar2"))
     }
 }
+
+/// Each transfer outside the API client has an idle limit; whole files have no total limit.
+final class NetworkLimitsTests: XCTestCase {
+    func testPrefetchHasAnIdleLimitAndNoTotal() {
+        let c = NetworkLimits.prefetch.configuration
+        XCTAssertEqual(c.timeoutIntervalForRequest, 15)
+        XCTAssertEqual(c.timeoutIntervalForResource, URLSessionConfiguration.default.timeoutIntervalForResource,
+                       "a large lossless track on a slow link can take minutes")
+    }
+
+    func testDownloadsWaitOutATranscode() {
+        let c = NetworkLimits.downloads.configuration
+        XCTAssertEqual(c.timeoutIntervalForRequest, 90)
+        XCTAssertEqual(c.timeoutIntervalForResource, URLSessionConfiguration.default.timeoutIntervalForResource)
+    }
+
+    func testSmallTransfersHaveATotal() {
+        XCTAssertEqual(NetworkLimits.shared.configuration.timeoutIntervalForRequest, 15)
+        XCTAssertEqual(NetworkLimits.shared.configuration.timeoutIntervalForResource, 60)
+    }
+}

@@ -62,9 +62,18 @@ All in the web client; no server, API or UI changes (there is no new screen, so 
    - `seekto` → `seek()`; `seekbackward` / `seekforward` → `seek()` by `seekOffset` or 10 s, clamped.
    `toggle()` gets split into the new `play()`/`pause()` internally so the play button and the OS controls share one
    path. Each handler is registered in try/catch: browsers throw for actions they don't know.
-6. **Only the tab that plays owns the session.** With Play on, a tab that mirrors another device has no audio, so
-   it clears its metadata and sets `'none'`; `release()` and `reset()` clear it. The tab that claims playback sets
-   it again. (A mirror tab that kept metadata would show controls for a device it isn't playing on.)
+6. **Only the tab that plays owns the session.** With Play on, a tab that mirrors another device (or controls it)
+   has no audio, so it clears its metadata and sets `'none'`; `release()` and `reset()` clear it. The tab that claims
+   playback sets it again. (A mirror tab that kept metadata would show controls for a device it isn't playing on.)
+   `remote/hub.ts` writes the same atoms on a mirror tab (`queueAtom`, `indexAtom`, `interludeAtom`, `pausedAtom`,
+   `durationAtom`, around `hub.ts:325-335`), so the subscriptions alone would fill the OS controls back in. So
+   `mediaSession.ts` has one guard, `owns() = isLocalPlayer() && !isRemote()`, and:
+   - every `store.sub` callback (current track, albums, paused) and every position update checks `owns()` first;
+     when it's false it clears (`metadata = null`, `playbackState = 'none'`) and sets nothing else;
+   - it also subscribes to `remoteAtom`, so turning into a mirror clears at once;
+   - the engine calls a `sync()` from `claim()`, `release()` and `reset()` (where `localPlayer` changes, since
+     that's a plain variable, not an atom), which sets everything from the atoms when `owns()` and clears otherwise.
+   The action handlers stay registered either way; with no metadata and no audio the OS doesn't show them.
 
 ## Files
 
@@ -72,7 +81,7 @@ All in the web client; no server, API or UI changes (there is no new screen, so 
   state, position state, handlers.
 - `src/clients/Coral.Web/src/player/engine.ts`: remove the inline media session code; add exported `play()` and
   `pause()`; call the media session's position update from `load()`, `seek()`, `play`/`pause`/`seeked` events;
-  clear it in `stop()`/`release()`/`reset()`.
+  call the media session's `sync()` from `claim()`, `release()` and `reset()`.
   The engine imports `mediaSession.ts`, so its subscriptions start with the engine; no other file needs touching.
 
 Nothing in `src/api` changes.
@@ -86,6 +95,8 @@ Coral.Web has no unit test runner, and this box can't start the API (the notes s
 - A DEV-only check: `window.__coral` (already exposed in development) gets a `mediaSession()` that returns the
   current metadata, `playbackState` and last position state, so an automated check (or a person in DevTools) can
   read them. If a scratch API can run, drive the dev server with `kiruna-render --wait-for` and assert on it.
+- The DEV check also covers Play on: after the hub pushes another device's state to this tab, metadata stays `null`
+  and `playbackState` stays `'none'`.
 - The DEV check also asserts every artwork `src` is absolute on this origin and points at `/api/artwork/`, and that
   fetching it without credentials (`fetch(src, { credentials: 'omit' })`) returns 200 when a scratch API is up.
 - Manual, by the reviewer on a real machine: Chrome/Edge global media controls and the keyboard media keys, macOS

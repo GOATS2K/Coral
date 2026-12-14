@@ -913,7 +913,6 @@ struct TrackMenuItems: View {
         // R92TrackMenuRadio: after Add to queue. Offline a tap says why (R92RadioOffline). The board greys it, but a
         // system menu only dims a disabled item, which takes no tap (checked on the simulator, task 148).
         Button { startRadio() } label: { Label("Start radio", systemImage: "dot.radiowaves.left.and.right") }
-        .accessibilityValue(app.offline ? "Unavailable offline" : "")
         Button { app.nowPlayingOpen = false; app.addToPlaylist = track } label: { Label("Add to playlist", systemImage: "text.badge.plus") }
         if app.downloads.local(track.id) == nil {
             Button {

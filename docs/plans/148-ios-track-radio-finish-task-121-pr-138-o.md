@@ -71,7 +71,7 @@ Files (expected): `docs/design/approved-boards.txt` (conflict), possibly small f
 - Offline look, checked on the simulator: a system `Menu` ignores `.opacity(0.4)` on an item's label, so
   Start radio looked the same as online. Only `.disabled` dims an item, and then it takes no tap (no banner).
   Per open question 1 the item stays tappable with the banner (desktop's behaviour) and the no-op opacity is
-  removed. VoiceOver still reads "Unavailable offline". The greyed look on `R92TrackMenuRadioOffline` can't be
+  removed, and so is its "Unavailable offline" VoiceOver value (the item still acts). The greyed look on `R92TrackMenuRadioOffline` can't be
   built with a system menu; changing that is the user's call.
 - `testTrackRadio`: a lone search match shows as the Top result card, which has no ··· menu, so the test's
   `openTrackMenu` uses the Tracks scope (and Show everything offline); it leaves search before opening Now

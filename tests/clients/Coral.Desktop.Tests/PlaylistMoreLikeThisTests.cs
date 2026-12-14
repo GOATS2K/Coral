@@ -68,6 +68,18 @@ public class PlaylistMoreLikeThisTests
     }
 
     [Fact]
+    public async Task AHiddenTrackLeavesThePlaylistPagesMoreLikeThis()
+    {
+        var recs = Given(3, 12);
+        var page = await Open();
+        _shell.Navigate(page);
+        await _shell.HideFromRecommendations(recs[1]);
+        Assert.Equal(10, page.MoreLikeThis.Count);
+        Assert.DoesNotContain(page.MoreLikeThis, r => r.Track.Id == recs[1].Id);
+        Assert.Equal(recs[10].Id, page.MoreLikeThis[^1].Track.Id);
+    }
+
+    [Fact]
     public async Task TheTracksCountAsLoadedBeforeMoreLikeThisArrives()
     {
         Given(2, 0);

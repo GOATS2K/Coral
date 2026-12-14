@@ -25,12 +25,12 @@ Agents (and CI) then no longer need to add their own 70 s albums and rescan.
      them), now 70 s each. Two more albums by the same artist, `CI Radio Album B` and `CI Radio Album C`, two
      70 s tones each at nearby frequencies, so the fixture's tracks have similar tracks on other albums.
      One album `CI Short Album` with one 20 s track (`Short Tone`): no analysis, so its radio is a 404.
-   - Exact frequencies (or a little shared noise) get picked by checking the real distances on a local run; the
+   - Plain sine tones (220-670 Hz) measured fine on a local run: every 70 s track gets a radio of 4-5 tracks; the
      aim is every 70 s tone within 0.2 of the others but not at identical distances.
    - After the scan, wait (up to a few minutes) until `GET /api/tracks/{First Tone}/radio` answers 200 with more
      than the seed; fail with the API log tail if it never does. This also covers the first-start model download
      from cdn.nectarine.sh.
-   - Write the fixture's ids to `$work/fixture.env` (`CORAL_TEST_RADIO_TRACK=First Tone`,
+   - Write the radio tests' track names to `$work/fixture.env` (`CORAL_TEST_RADIO_TRACK=First Tone`,
      `CORAL_TEST_RADIO_NONE=Short Tone`), so the workflow and agents can read them. PID stays the last line printed.
    - Update the header comment (what the library holds, that analysis is done when the script returns).
 2. **`.github/workflows/ios.yml`** (outside the iOS folder, but it is the script's only caller)

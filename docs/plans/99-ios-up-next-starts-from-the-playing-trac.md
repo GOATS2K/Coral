@@ -65,6 +65,9 @@ CLAUDE.md ("no board, no UI") and the task ("if a UI change is needed, stop and 
 - `src/clients/Coral.iOS/Coral/UI/QueueView.swift`
 - `src/clients/Coral.iOS/project.yml` (new `CoralTests` target)
 - `src/clients/Coral.iOS/CoralTests/PlayerQueueTests.swift` (new)
+- `.kiruna/setup-ios.sh`: setup failed on the host runner because xcodegen writes through macOS's temp folder,
+  which the setup sandbox blocks. A failed generate there no longer fails setup; the old project is removed
+  first, so builds fail loudly until the agent reruns the script in its session (where it works).
 - (CI: running `CoralTests` in `.github/workflows/ios.yml` is a separate small task; this one leaves workflows alone.)
 
 ## Tests

@@ -14,7 +14,10 @@ fi
 echo "xcodegen generate (src/clients/Coral.iOS)"
 # xcodegen writes the project through macOS's per-user temp folder (NSTemporaryDirectory, /var/folders/…/T,
 # which ignores TMPDIR). The setup sandbox may not allow that folder; the agent's session does, so a failed
-# generate here is not fatal: the agent runs this script (or xcodegen) again before building.
+# generate here is not fatal: the agent runs this script (or xcodegen) again before building. The old project is
+# removed first, so a failed generate leaves none and a build fails loudly instead of using a stale one.
+rm -rf src/clients/Coral.iOS/Coral.xcodeproj
 if ! (cd src/clients/Coral.iOS && xcodegen generate); then
-  echo "xcodegen could not write the project here (setup sandbox); run .kiruna/setup-ios.sh in the session before building" >&2
+  echo "xcodegen could not write the project here (setup sandbox); there is no Coral.xcodeproj now." >&2
+  echo "Run .kiruna/setup-ios.sh in the session before building." >&2
 fi

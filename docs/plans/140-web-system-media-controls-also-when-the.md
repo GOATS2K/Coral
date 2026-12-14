@@ -151,21 +151,31 @@ All in Coral.Web; no server, API or page UI change, so no board is needed.
 ## Result of the checks (build step)
 
 - Unit tests (`bun run test`, 17), `bunx eslint .` and `bun run build` pass.
-- **Two devices against the `coral` scratch service** (real music). Device A was a script on the Play on hub (its own
-  sign-in, registered as a player, reporting the queue of "Mountains (Remixed)" and its state, following the commands it
-  got). Device B was the real web app (`bun dev`) in Chromium (kiruna-render), through a throwaway page (not committed)
-  that recorded the OS action handlers, pressed them and printed `__coral.mediaSession()`:
-  - B showed `mode 'remote'`, A's track, artist and album, position 84.8/310 at rate 1 and A's state (paused when A was
-    paused);
-  - the three artwork links were absolute and loaded without credentials: 200 `image/jpeg`;
-  - B's buttons reached A as `Pause`, `Play`, `Seek 90000`, seekforward `Seek 101497`, seekbackward 5 s `Seek 97994`,
-    `Next`, `Previous`, and B followed A's reports: `'paused'`/`'playing'`, position 90.0 after the seek, the next
-    track's title and length (318 s) after Next;
-  - the keep-alive did not start: Chromium refuses play() on a page nobody clicked (the autoplay note above), so the
-    OS surfaces themselves stay a manual check.
-- Trap for this check: the coral service sets its auth cookie `Secure`, and the renderer opens the dev server over
-  plain http by the box's host name, so the browser drops the cookie and the app stays signed out. The check used an
-  uncommitted Vite config whose proxy removed `Secure` from Set-Cookie.
-- Not checked here: a mirror of another tab of the same browser (needs a tab that plays, which needs a click); it is
-  covered by the unit tests. Manual check for the reviewer: two devices with Chrome's media hub, media keys, macOS Now
-  Playing, Firefox and Safari.
+- **Two devices against the `coral` scratch service** (real music), in Chromium 160 (Playwright's headless shell, run
+  in the box), with `bun dev` on localhost. A and B are two browser contexts, so two devices; B2 is a second tab of B.
+  Every page got a real mouse click first, so the autoplay policy let audio start as it would after a person's click.
+  The only test hook: an init script that recorded the OS action handlers, so the check could press them as the OS
+  would; the state came from `__coral.mediaSession()`. A played "Mountains (Remixed)" (`engine.playTracks`).
+  - **B controls A:** `mode 'remote'`, A's track, artist, album, three absolute artwork links (each 200 `image/jpeg`
+    fetched without credentials), `'playing'`, position 6.7/310 at rate 1, **keep-alive playing**.
+  - **B's buttons → A:** pause paused A's audio, and B went `'paused'` with the **keep-alive paused**. Play resumed both.
+    seekto 90 put A at 90 (B 90.0), seekforward moved +10 s, seekbackward 5 s moved -5 s, next/previous changed A's
+    track and B's title and length (318 s / 310 s) with it.
+  - **A pauses or resumes in its own page:** B followed it (`'paused'` with keep-alive paused, then `'playing'` with it
+    playing).
+  - **B takes over (Play on → this browser):** B `mode 'local'`, its own audio playing, the current track ("Meant to
+    Be", not a stale one), keep-alive stopped. A, now controlling B, shows the same track in `'remote'` with its own
+    keep-alive.
+  - **B2 mirrors B (same browser):** `'remote'`, B's track, keep-alive playing. Its pause button paused B (B, B2 and A
+    all `'paused'`), and its play button resumed B.
+  - **A takes back:** A `'local'`; B moves from local to `'remote'` with the same track, keep-alive playing.
+  - **Sign-out:** B2 signed out with Settings › Sign out and cleared (`mode 'none'`, no metadata,
+    `playbackState 'none'`, keep-alive stopped). A after `engine.reset()` (neither plays nor controls) cleared.
+  - **Player gone:** with A's tab closed, B kept the controls for about 20 s, the server's grace period, during which
+    the page still showed Pause too. Then the page showed "… went offline", and the OS controls cleared with the
+    keep-alive stopped.
+  - **No server request for the keep-alive:** B's and B2's only media requests were `blob:` links (the clip built in the
+    page).
+- The keep-alive's clip decodes as 10 s at 8 kHz with a peak of -66.2 dBFS.
+- Not shown by a headless browser: the OS surfaces themselves. Manual check for the reviewer: Chrome's media hub, media
+  keys, macOS Now Playing, Firefox and Safari, with two devices.

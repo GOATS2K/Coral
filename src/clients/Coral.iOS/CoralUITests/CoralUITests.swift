@@ -402,6 +402,8 @@ final class CoralUITests: XCTestCase {
         if let queue, let radio { XCTAssertEqual(radio, queue + 1, "Start radio isn't right after Add to queue") }
         shot("r92-menu")
         tapButton("Start radio", timeout: 5)
+        // Search keeps the keyboard up over the mini player; leave search first.
+        tapButton("Cancel", timeout: 5)
         openNowPlaying()
         // R92NowPlayingRadio: Playing from under Up next; it opens the playing track's album.
         let from = app.buttons["Playing from \(seed) radio"]
@@ -419,6 +421,8 @@ final class CoralUITests: XCTestCase {
         let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.enter(title, in: app)
+        // A lone match shows as the Top result card, which has no ··· menu; the Tracks scope lists it as a row.
+        tapButton("Tracks", timeout: 10)
         tapButton("More options for \(title)", timeout: 10)
     }
 

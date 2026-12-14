@@ -5,8 +5,8 @@ name: server-image
 # and index annotations below), like coral-agent, so any machine pulls it without a login. GHCR makes a new package
 # private on its first push, and a linked package doesn't take the repo's visibility: set it to public once in the
 # package settings. kiruna runs it as the `coral` scratch service of the server and web areas (.kiruna/areas.yml,
-# .kiruna/README.md); kiruna can't build images, so it pulls this one. docker run never pulls an image again once it's on the machine: after main changes,
-# `docker pull` it there.
+# .kiruna/README.md); kiruna can't build images, so it pulls this one. docker run never pulls an image again once
+# it's on the machine: after main changes, `docker pull` it there.
 #
 # Each platform builds on its own native runner (no QEMU) and pushes by digest; `merge` joins the digests into the
 # tags. Only main moves :latest (and tags sha-<short>). The kiruna/139-* push is #139's one-off check before its PR:

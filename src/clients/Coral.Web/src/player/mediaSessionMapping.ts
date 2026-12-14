@@ -26,12 +26,12 @@ export function sessionMode(s: { localPlayer: boolean, remote: boolean, clock: R
 }
 
 /**
- * The clock for a tab that controls another device: the hub says a device is active and it isn't this browser (a
- * mirror of another tab of this browser gets none, that tab shows the controls). Not from the device list, which may
- * not have the device yet.
+ * The clock for a tab that controls another player: the hub says a device is active and this tab isn't the player.
+ * That includes a mirror of another tab of this browser (activeDeviceId is this browser's), which sends its commands
+ * through the hub too. Not from the device list, which may not have the device yet.
  */
-export function remoteClock(state: PlaybackState | null, s: { remote: boolean, me: string | null, clockOffset: number }): RemoteClock | null {
-  if (!s.remote || !state?.activeDeviceId || state.activeDeviceId === s.me) return null
+export function remoteClock(state: PlaybackState | null, s: { remote: boolean, clockOffset: number }): RemoteClock | null {
+  if (!s.remote || !state?.activeDeviceId) return null
   return { positionMs: state.positionMs, at: Date.parse(state.updatedAt) - s.clockOffset, isPlaying: state.isPlaying }
 }
 

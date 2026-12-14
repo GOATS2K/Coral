@@ -11,7 +11,14 @@ shuffle off. The radio is never saved. No server change: `GET /api/tracks/{track
 
 - **Track menu:** "Start radio" (radio glyph) right after Add to queue. On a queue row, which has no Add to queue,
   it comes after Play next. This is the menu for right-click, Shift+F10 and press-and-hold on every track row (album,
-  playlist, search, favourites, Up next, Queue). The player bar ··· (W12) doesn't get it, the same as on web. It is hidden while offline (W7).
+  playlist, search, favourites, Up next, Queue). The player bar ··· (W12) doesn't get it, the same as on web.
+- **Offline (W7, remote server only):** Start radio needs the server, so it stays in the menu greyed to .4, the same
+  as the other server-only actions. Clicking it is never silent ("Shared offline rulings"): the W4 toast with the
+  cloud-slash glyph says "You’re offline" / "You can start a radio when you’re back online.", the same pattern as
+  Download and New playlist. It reuses task #118's shared offline pattern for menu items (the `MenuEntry.Greyed` flag
+  in `Menus.cs`/`MenuHost.cs` and its offline toast) and adds nothing of its own. If #118 hasn't merged when this is
+  built, this task waits for it or rebases onto it. iOS radio (#121) should follow the same offline behaviour, because
+  the user asked for the iOS and desktop players to behave the same (#98).
 - **Start:** `GET api/tracks/{id}/radio`. Then shuffle goes off and the list is played from index 0 with a new
   `PlaybackContextKind.Radio` context (id = the track, name = its title). With Play on another device, the same goes
   to that device (`SetShuffle` off, then `PlayTracks`).
@@ -35,7 +42,7 @@ shuffle off. The radio is never saved. No server change: `GET /api/tracks/{track
   writes names as today and reads unknown names as `Other`.
 - `src/clients/Coral.Desktop/Playback/Player.cs`: `PlaybackContextKind.Radio`. `Hub()` maps Radio to
   `Other(seedId)`, and `FromHub` doesn't change.
-- `src/clients/Coral.Desktop/ViewModels/Menus.cs`: the "Start radio" entry in `TrackMenu`. Also a `StartRadio(track)`
+- `src/clients/Coral.Desktop/ViewModels/Menus.cs`: the "Start radio" entry in `TrackMenu`, marked `Greyed` while offline (#118's flag), and its offline toast through the `OfflineToast` helper in `Downloading.cs`. Also a `StartRadio(track)`
   action that sets shuffle off and plays, or shows the toast. In `PlayingFromPlace`, Radio gives
   `new($"{name} radio", open the playing track's album)`.
 - `src/clients/Coral.Desktop/Theme/Icons.cs`: `Radio`, the same path as web's `I.Radio`.
@@ -52,6 +59,10 @@ hover ···, following the rule "Track rows lose the ···".
   tooltip "Playing from Lil Souljah (feat. Slay) radio". The album page shows Play, not Pause.
 - `AvaRadioNoSimilar.dc.html`, `AvaRadioUnavailable.dc.html` and their Light variants: the W4 toast with the track's
   cover, "No similar tracks yet" / "Can’t start radio right now", with no Undo.
+- `AvaTrackMenuRadioOffline.dc.html`, `AvaTrackMenuRadioOfflineLight.dc.html`: offline (W7) on the album page, the
+  right-click menu of a downloaded track with "Start radio" greyed to .4. Copied from `AvaOfflineAlbum`.
+- `AvaRadioOffline.dc.html`, `AvaRadioOfflineLight.dc.html`: the cloud-slash toast "You’re offline" / "You can start a
+  radio when you’re back online." after clicking it.
 - Listed in `docs/design/web/README.md` under "Round W21 on desktop: track radio".
 
 ## Tests
@@ -66,6 +77,7 @@ hover ···, following the rule "Track rows lose the ···".
   `PlayingFromTip` reads "Playing from <title> radio";
 - `Player.Hub(Radio)` is `Other(seedId, no name)`, and `FromHub` of that is null;
 - hub JSON: `{"kind":"Radio"}` and other unknown kinds read as `Other`, and known kinds still round-trip;
+- offline: the entry is there and greyed, and clicking it makes no request and shows the offline toast;
 - remote (Play on): Start radio sends `SetShuffle(false)` and `PlayTracks` with the `Other` context.
 
 The UI was checked against the boards with the app's snapshot tests (`Snapshots.cs`), if the menu entry and the
@@ -76,6 +88,5 @@ tooltip render there.
 1. Should the player bar ··· menu (W12) also get Start radio? Default: no, as on web.
 2. When the server can't be reached: the toast "Can’t start radio right now" and the offline state together?
    Default: yes. The task says "any other error" shows the toast.
-3. Offline (W7, remote server only): Start radio needs the server. Default: the entry is hidden while offline, as the
-   artist menu already hides Merge with… (`Menus.cs`). That needs no new copy and no board. The alternative is a greyed
-   entry with a W7 offline toast, which would need new copy.
+3. The offline copy "You can start a radio when you’re back online." is new. It follows the pattern of the
+   Download and New playlist toasts. Default: this copy.

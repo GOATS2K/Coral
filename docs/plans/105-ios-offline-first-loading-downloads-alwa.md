@@ -62,9 +62,10 @@ call in `Player`/`MPV` on a remote URL, the hub's restart loop, the scene-phase 
      instead of 30 s or more.
    - Hub handshake: 10 s limit; then the existing backoff. Prefetch, live-activity art and `ImageStore` get a
      session with a 15 s request limit.
-   - Downloads (`Downloads.download`, today `URLSession.shared`): their own session with a 30 s idle limit
-     (`timeoutIntervalForRequest`), so a stalled transfer fails and the existing queue marks the entry Failed and
-     moves on (Retry in R21Downloads). No total limit: a large lossless album on a slow link can rightly take many
+   - Downloads (`Downloads.download`, today `URLSession.shared`): their own session with a 90 s idle limit
+     (`timeoutIntervalForRequest`), so a stalled transfer fails and the item stops and is tried again later, as
+     for any network failure. Not shorter: the server holds a track's request, sending nothing, while it
+     transcodes it. No total limit: a large lossless album on a slow link can rightly take many
      minutes, and downloads never block a page or the main thread. The server-side job polling goes through
      `CoralAPI.run`, so it gets the API limits.
    - A first-load timeout or network error counts as a failed probe (`AppModel.requestFailed()`), so the app
@@ -91,13 +92,16 @@ call in `Player`/`MPV` on a remote URL, the hub's restart loop, the scene-phase 
    - **Tracks** (`TracksView`, `LibraryTracks`): local = the downloaded tracks (`offlineLibrary.tracks`, cached in
      step 5), shown at once with the usual count, Play/Shuffle and letter groups. The full list replaces them when
      it loads. Failed: the downloaded tracks stay with the R90 notice under the find field (R90TracksLoadFailed).
-     Nothing downloaded and failed: R17PageError, ended by the 4 s limit.
+     Nothing downloaded and failed: R17PageError. The whole library can be a large answer, so this call keeps the
+     session limits (10 s idle, 30 s in all) rather than 4 s: the downloaded tracks show meanwhile, and a slow but
+     working link isn't counted as offline.
    - **Favourites, Recently played**: kept on the timeout and R17PageError. Which tracks, albums and artists are
      favourites, and what was played on other devices, is known only to the server; a downloaded track's saved
      `favorited` flag is a copy from when it was downloaded, so showing it first could show wrong favourites. (Open
      question 3.)
-   - **Home and the library tabs**: already local first. `loadLibrary` gets the timeout; `LibraryStatus` keeps its
-     spinner only when nothing has ever been saved.
+   - **Home and the library tabs**: already local first. `loadLibrary` (the whole album and artist lists) keeps
+     the session limits (10 s idle, 30 s in all), for the same reason as Tracks; `LibraryStatus` keeps its spinner
+     only when nothing has ever been saved.
 
 4. **Network comes back** (`App/AppModel.swift`)
    - `AppModel` already runs `NWPathMonitor`. When the path comes back, it bumps a `networkReturned` counter.
@@ -161,16 +165,19 @@ local. No board needed for that.
 - `src/clients/Coral.iOS/Coral/UI/LibraryPages.swift` (album page, R90 notice view next to `PageError`),
   `UI/PlaylistViews.swift` (online R90 and the R82AlbumOffline layout offline), `UI/CollectionPages.swift`
   (Tracks local first with R90; Favourites, Recently played: timeout only).
-- `src/clients/Coral.iOS/CoralTests/`: this task's test files only. Task #99 owns the `CoralTests` target
-  (`project.yml`, the Coral scheme) and the `-only-testing:CoralTests` line in `.github/workflows/ios.yml`. If
-  #99 has merged, rebase onto it. If not, add the target exactly as #99 does (same name, type, host app and CI
-  line) so the two changes merge cleanly, and say so in the PR.
+- `src/clients/Coral.iOS/CoralTests/OfflineFirstTests.swift`: this task's unit tests. Task #99 owns the
+  `CoralTests` target. #99 hadn't merged, so `project.yml` carries #99's hunk byte for byte (same name, type, host
+  app, scheme entry), and the two merge cleanly. #99 has since dropped its `.github/workflows/ios.yml` line (CI for
+  CoralTests is a separate task), so this task doesn't touch CI either.
+- `src/clients/Coral.iOS/CoralUITests/StalledServerUITests.swift`: a UI test that needs no Coral server (it runs
+  its own silent listener).
 - `docs/design/ios/boards/R90*.dc.html` (committed with the plan).
-- `src/clients/Coral.iOS/Coral/Player/Downloads.swift`: also the download session with a 30 s idle limit.
+- `src/clients/Coral.iOS/Coral/Player/Downloads.swift`: also the download session with a 90 s idle limit, and
+  `Downloads.index` (one pass building files, albums, tracks and artists; testable).
 
 ## Testing
 
-Unit tests in `CoralTests` (the target from #99; no server needed; CI runs them through #99's workflow line).
+Unit tests in `CoralTests` (the target from #99; no server needed; not in CI yet, see Files).
 Run them the way #99 does on this Mac: regenerate the project after `project.yml` has the target, then test
 without signing:
 
@@ -193,9 +200,16 @@ If #99's merged invocation differs from this, use #99's exactly. The tests cover
   a performance test with 2,000 artists and 2,000 downloaded tracks.
 - `AppModel`: failed first loads count toward going offline; a network-path return bumps `networkReturned`.
 
-By hand in the simulator (`kiruna-simctl`):
-- Freeze: launch with `-uitest-offline` and many downloads; record a hang/time profile before and after the fix,
-  open Home, Artists and Search.
+UI test `StalledServerUITests` (no Coral server): the app against a listener that accepts connections and never
+answers must show the Offline pill within 15 s (it took 3.1 s; before, every request waited out 15 s with no total
+limit and two probes were needed).
+
+Measured, not profiled: this Mac's sandbox can't restore NuGet packages, so no scratch Coral server and no
+downloads in the simulator. The freeze's cause was measured in CoralTests instead: the old per-artist rebuild
+against 2,000 artists and 2,000 downloaded tracks against the new cached index.
+
+By hand in the simulator (`kiruna-simctl`), when a scratch server is available:
+- Freeze: launch with `-uitest-offline` and many downloads; open Home, Artists and Search.
 - Poor network: a scratch "server" on a free port that accepts connections and never answers (a few lines of
   Python), set as the server address. Album and playlist pages must show local content at once and the R90 notice
   after about 4 s, Tracks the same with its downloaded tracks; a download in progress fails after 30 s

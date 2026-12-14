@@ -156,9 +156,6 @@ public class PlaylistMoreLikeThisTests
         var row = page.MoreLikeThis[1];
         var after = Playlist(_id, [.. page.Tracks.Select(t => t.Track), row.Track]);
         _api.AddToPlaylist(_id, Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<CancellationToken>()).Returns(after);
-        // The sidebar reloads too (its mosaic and count).
-        _api.Playlists(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<PlaylistSummaryDto>>([]));
-        _api.Me(Arg.Any<CancellationToken>()).Returns<Task<UserDto>>(_ => throw new CoralApiException(new ApiError { Error = "none" }, System.Net.HttpStatusCode.NotFound));
 
         await row.AddCommand.ExecuteAsync(null);
 

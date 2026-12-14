@@ -38,8 +38,9 @@ dotnet build
 # Run the API server (starts on configured port, typically https://localhost:7214)
 dotnet run --project src/server/Coral.Api
 
-# A scratch server with its own config.json and data (a test server; agents always use one, never 5031)
-CORAL_Paths__Data=$(mktemp -d) dotnet run --project src/server/Coral.Api --urls http://127.0.0.1:<free port>
+# A scratch server with its own config.json and data (a test server; agents always use one, never 5031).
+# --no-launch-profile: the launch profile also binds 5031 and starts `bun run dev` (SpaProxy), which blocks your own Vite.
+ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:<free port> CORAL_Paths__Data=$(mktemp -d) dotnet run --project src/server/Coral.Api --no-launch-profile
 
 # The API automatically runs database migrations on startup
 ```
@@ -203,3 +204,4 @@ Read the app's design rules before you change any UI.
 - Always use eslint for linting the codebase, do not use `tsc` for type-checks. Use `bunx eslint`.
 - Always use the APIError type when returning API errors.
 - Use `System.Threading.Channels` for queues in C# (background work, job queues, producer/consumer). Don't hand-roll queues with lists, locks and semaphores.
+- kiruna agents in the server and web areas have a scratch Coral with real music (albums with embeddings and covers) at `$KIRUNA_SERVICE_CORAL_URL` (`http://coral:5000`). Sign in with `POST /api/auth/local` (no password); `bun dev` uses it when `CORAL_API` isn't set, and `bun .kiruna/check-coral-service.ts` checks it. It runs main's server, so test your own API changes on your own scratch server in the box (`dotnet run --no-launch-profile`, see Build & Development). See `.kiruna/README.md`. Never use 5031.

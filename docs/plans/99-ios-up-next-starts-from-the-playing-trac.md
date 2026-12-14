@@ -57,8 +57,7 @@ CLAUDE.md ("no board, no UI") and the task ("if a UI change is needed, stop and 
   brief (link above): Now playing at rest, track 10 of 30 playing, Up next showing a cut-off row 9, the playing
   row 10, then 11, 12, …; the same scrolled up to 1–9; numbers as queue positions, not -1/0/1.
 - The user approves the board. Only then is change 2 built, to that board, and design-guardian checks it.
-- Built now, without waiting: change 1 (Player), change 3 (QueueView uses `queueRows`), the unit tests and the
-  CI line. Until the board is approved Now playing's Up next looks and behaves as today; the report says so.
+- Built now, without waiting: change 1 (Player), change 3 (QueueView uses `queueRows`), the unit tests. Until the board is approved Now playing's Up next looks and behaves as today; the report says so.
 
 ## Files
 - `src/clients/Coral.iOS/Coral/Player/Player.swift`
@@ -66,7 +65,7 @@ CLAUDE.md ("no board, no UI") and the task ("if a UI change is needed, stop and 
 - `src/clients/Coral.iOS/Coral/UI/QueueView.swift`
 - `src/clients/Coral.iOS/project.yml` (new `CoralTests` target)
 - `src/clients/Coral.iOS/CoralTests/PlayerQueueTests.swift` (new)
-- `.github/workflows/ios.yml` (run `CoralTests` in the test step)
+- (CI: running `CoralTests` in `.github/workflows/ios.yml` is a separate small task; this one leaves workflows alone.)
 
 ## Tests
 `PlayerQueueTests` (`@MainActor`, a real `Player`; with no signed-in app `streamURL` returns nil, so nothing
@@ -86,8 +85,8 @@ Run with the project's own scripts:
    PROVISIONING_PROFILE_SPECIFIER=` (the signing flags as in `.github/workflows/ios.yml`).
    No `-destination` and no `scripts/ci-simulator.sh` here: on this Mac `kiruna-xcodebuild` sets the destination
    to this task's own simulator, and creating simulators with `xcrun simctl` directly isn't allowed.
-   CI keeps using `ci-simulator.sh` and `-destination id=$SIM`; the workflow's test step gets
-   `-only-testing:CoralTests` added so the unit tests run there too.
+   The tests run locally only for now; adding them to CI (`.github/workflows/ios.yml`) is a separate small task
+   (the user approves workflow changes).
 
 Up next on screen (once the board is approved): checked in the simulator (playlist started at track 10: Up next
 opens with 9 peeking, 10 playing, 11 next; scrolling it up shows 1–9 greyed; skipping moves it to 11 playing,

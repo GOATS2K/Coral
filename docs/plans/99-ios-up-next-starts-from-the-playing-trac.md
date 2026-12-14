@@ -39,6 +39,7 @@ stop and ask if a UI change is needed: this plan is that question.
 - `src/clients/Coral.iOS/Coral/UI/NowPlayingView.swift`
 - `src/clients/Coral.iOS/project.yml` (new `CoralTests` target)
 - `src/clients/Coral.iOS/CoralTests/PlayerQueueTests.swift` (new)
+- `.github/workflows/ios.yml` (run `CoralTests` in the test step)
 
 ## Tests
 `PlayerQueueTests` (`@MainActor`, a real `Player`; with no signed-in app `streamURL` returns nil, so nothing
@@ -50,12 +51,23 @@ loads in mpv), 30 fake tracks:
 - Album (`context: .album`), same two cases, same results (one code path, checked anyway).
 - Autoplayed items are left out of `upNext`; nothing playing gives an empty `upNext`.
 
-Run: `xcodegen generate` in `src/clients/Coral.iOS`, then
-`kiruna-xcodebuild test -project Coral.xcodeproj -scheme Coral -only-testing:CoralTests`. UI tests need a server
-and aren't run here. A simulator screenshot of Now playing mid-playlist is checked by design-guardian.
+Run with the project's own scripts:
+1. `bash .kiruna/setup-ios.sh` (runs `xcodegen generate` in `src/clients/Coral.iOS`).
+2. In `src/clients/Coral.iOS`: `kiruna-xcodebuild test -project Coral.xcodeproj -scheme Coral
+   -only-testing:CoralTests CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
+   PROVISIONING_PROFILE_SPECIFIER=` (the signing flags as in `.github/workflows/ios.yml`).
+   No `-destination` and no `scripts/ci-simulator.sh` here: on this Mac `kiruna-xcodebuild` sets the destination
+   to this task's own simulator, and creating simulators with `xcrun simctl` directly isn't allowed.
+   CI keeps using `ci-simulator.sh` and `-destination id=$SIM`; the workflow's test step gets
+   `-only-testing:CoralTests` added so the unit tests run there too.
+UI tests need a server and aren't run here. If the view change is approved, a simulator screenshot of
+Now playing mid-playlist is checked by design-guardian.
 
 ## Open questions
 1. Approve the Now playing change against R78 (Up next = only the tracks after the playing one, as desktop)?
    If yes, the R78/Now playing boards are updated to match (via the iOS design agent) before the view changes.
+   Default if there's no answer: build the `Player.upNext` source fix and the CoralTests unit tests (and the CI
+   line) only, and leave `NowPlayingView` and the boards alone until the user approves. Up next then still shows
+   the whole queue; the report says so.
 2. When nothing follows the playing track, Up next has no rows. Desktop shows an empty line (`UpNextEmpty`);
    iOS has no board for it. Default: keep the "Up next" header with no rows and no new copy until a board exists.

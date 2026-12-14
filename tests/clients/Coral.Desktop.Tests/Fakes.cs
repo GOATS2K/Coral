@@ -77,10 +77,10 @@ internal static class Make
     };
 
     /// <summary>
-    /// An API whose stream links are /hls/{trackId}, and whose recommendations and track radio are empty. Every call the shell makes on
-    /// its own (sign-in, sidebar, Settings) has a harmless default here, because an unstubbed NSubstitute Task comes back
-    /// null and throws past the shell's catch: <c>Me()</c> is "tester" (an admin with <paramref name="admin"/>), and
-    /// playlists, hidden tracks and devices are empty. Tests stub over these when they need other data.
+    /// An API whose stream links are /hls/{trackId}, and whose recommendations and track radio are empty. Every call the
+    /// shell makes on its own (sign-in, sidebar, Settings) has a harmless default here, because an unstubbed NSubstitute
+    /// Task comes back null and throws past the shell's catch: <c>Me()</c> is "tester" (an admin with
+    /// <paramref name="admin"/>), and playlists, hidden tracks and devices are empty. Tests stub over these when they need other data.
     /// </summary>
     public static ICoralApi Api() => Api(admin: false);
 

@@ -61,7 +61,7 @@ request from its own address. Outside kiruna nothing changes. No `TrustedOrigins
    Comments say what's in coral-lib, how to sign in, and that no password is in the repo.
    The web area also gets `image: ghcr.io/goats2k/coral-agent:latest` (user request during the build), like server
    and desktop: kiruna's default box has bun but no dotnet, so web agents couldn't run a scratch API or
-   `bun generate-client`. `setup-web.sh` (bun install) runs unchanged in that image.
+   `bun generate-client`. `setup-web.sh` now also runs `dotnet restore` and `dotnet tool restore` like setup-server.sh (the API build runs `dotnet tool run swagger`).
 3. `src/clients/Coral.Web/vite.config.ts`: the API target is `CORAL_API ?? KIRUNA_SERVICE_CORAL_URL ??
    http://127.0.0.1:5031`, so `bun dev` in a web/server box uses the service with no extra env; and the Origin
    rewrite above when `KIRUNA=1`. Still logs the target.

@@ -243,8 +243,17 @@ namespace Coral.Services
             if (!similarTracks.Any())
                 return new List<SimpleTrackDto>();
 
+            // Tracks the signed-in user hid from recommendations (the query filter makes them theirs).
+            // Every track recommendation (More like this, playlist suggestions, radio) comes through here.
+            var candidateIds = similarTracks.Select(t => t.TrackId).ToList();
+            var excluded = (await _context.ExcludedTracks
+                .Where(e => candidateIds.Contains(e.TrackId))
+                .Select(e => e.TrackId)
+                .ToListAsync()).ToHashSet();
+
             // Get track IDs (filtering by distance already done in EmbeddingService)
             var trackIds = similarTracks
+                .Where(t => !excluded.Contains(t.TrackId))
                 .DistinctBy(t => t.Distance)  // Identical distances = duplicates
                 .Select(t => t.TrackId)
                 .ToList();

@@ -14,7 +14,7 @@ import { Albums, Artists, Discography, Favourites, Playlist, Recent, Tracks } fr
 import { Playlists } from './pages/Playlists'
 import { Queue } from './pages/Queue'
 import { Search } from './pages/Search'
-import { Account, Appearance, ManageArtists, MusicFolders, Sessions, Settings, SoundAnalysis } from './pages/Settings'
+import { Account, Appearance, HiddenTracks, ManageArtists, MusicFolders, Sessions, Settings, SoundAnalysis } from './pages/Settings'
 import { currentAtom, isLightAtom, nowPlayingOpenAtom, playlistsAtom, systemDarkAtom, userAtom } from './state/atoms'
 import { NowPlayingPanel } from './ui/NowPlaying'
 import { PlayerBar } from './ui/Player'
@@ -23,6 +23,7 @@ import { ToastHost } from './ui/Toast'
 import { PlaylistDialogs } from './ui/PlaylistDialogs'
 import { ArtistMergeDialogs } from './ui/ArtistMerge'
 import { setNavigator } from './lib/nav'
+import { loadExcludedTracks } from './lib/recommendations'
 import { usePlayingStyle } from './lib/hooks'
 import { NarrowChrome, Page, Rail, Sidebar } from './ui/Shell'
 
@@ -55,6 +56,7 @@ function Shell() {
   useEffect(() => {
     void loadAlbums().catch((e: unknown) => console.warn('[app] albums', e))
     void get(api.GET('/api/playlists')).then((p) => setPlaylists(p ?? []), (e: unknown) => console.warn('[app] playlists', e))
+    void loadExcludedTracks()
   }, [setPlaylists])
   return (
     <div id="shell" style={style} className={playing ? undefined : 'no-player'}>
@@ -80,6 +82,7 @@ function Shell() {
             <Route path="/settings/account" element={<Account />} />
             <Route path="/settings/appearance" element={<Appearance />} />
             <Route path="/settings/sessions" element={<Sessions />} />
+            <Route path="/settings/hidden-tracks" element={<HiddenTracks />} />
             <Route path="/settings/folders" element={<AdminOnly><MusicFolders /></AdminOnly>} />
             <Route path="/settings/sound-analysis" element={<AdminOnly><SoundAnalysis /></AdminOnly>} />
             <Route path="/settings/artists" element={<AdminOnly><ManageArtists /></AdminOnly>} />

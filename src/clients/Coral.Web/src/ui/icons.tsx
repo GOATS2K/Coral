@@ -82,6 +82,8 @@ export const Sort = (p: P) => <Stroke {...p}><path d="M7 4v16M3.5 16.5L7 20l3.5-
 export const Plus = (p: P) => <Stroke {...p}><path d="M12 5v14M5 12h14" /></Stroke>
 export const Note = (p: P) => <Stroke {...p}><path d="M9 18V6l10-2v12" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="16" r="2.5" /></Stroke>
 export const Sparkle = (p: P) => <Stroke {...p}><path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z" /><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" /></Stroke>
+/** W22: Don’t recommend this track. */
+export const NoRecommend = (p: P) => <Stroke {...p}><circle cx="12" cy="12" r="8" /><path d="M6.4 6.4l11.2 11.2" /></Stroke>
 export const Handle = (p: P) => <Stroke {...p}><path d="M5 9h14M5 15h14" /></Stroke>
 
 /** The playing row's bars, animated while playing. */

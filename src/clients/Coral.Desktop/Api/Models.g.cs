@@ -338,6 +338,16 @@ public sealed record DownloadTrackDto
     public string? Error { get; init; }
 }
 
+public sealed record ExcludedTrackDto
+{
+    [JsonPropertyName("track")]
+    public required SimpleTrackDto Track { get; init; }
+    [JsonPropertyName("artworks")]
+    public ArtworkDto? Artworks { get; init; }
+    [JsonPropertyName("excludedAt")]
+    public required DateTimeOffset ExcludedAt { get; init; }
+}
+
 public sealed record FavoritesSummaryDto
 {
     [JsonPropertyName("tracks")]

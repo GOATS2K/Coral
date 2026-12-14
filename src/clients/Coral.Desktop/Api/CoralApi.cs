@@ -54,6 +54,12 @@ public interface ICoralApi
     Task<IReadOnlyList<SimpleTrackDto>> RecommendationsForPlaylist(Guid id, CancellationToken ct = default);
     /// <summary>Track radio (W21): the track, then up to 50 similar tracks. 404 with nothing similar, 503 without sound analysis.</summary>
     Task<IReadOnlyList<SimpleTrackDto>> RadioForTrack(Guid id, CancellationToken ct = default);
+    /// <summary>W22: the tracks the user hid from recommendations, newest first.</summary>
+    Task<IReadOnlyList<ExcludedTrackDto>> ExcludedTracks(CancellationToken ct = default);
+    /// <summary>"Don’t recommend this track".</summary>
+    Task ExcludeTrack(Guid trackId, CancellationToken ct = default);
+    /// <summary>"Recommend this track again" / "Recommend again".</summary>
+    Task IncludeTrack(Guid trackId, CancellationToken ct = default);
     Task<StreamDto> Stream(Guid trackId, string delivery, string quality, CancellationToken ct = default);
     Task LogPlay(Guid trackId, Guid? playlistId, CancellationToken ct = default);
     Task SetFavoriteTrack(Guid trackId, bool favorite, CancellationToken ct = default);
@@ -307,6 +313,15 @@ public sealed class CoralApi : ICoralApi
 
     public Task<IReadOnlyList<SimpleTrackDto>> RadioForTrack(Guid id, CancellationToken ct = default) =>
         Get<IReadOnlyList<SimpleTrackDto>>($"api/tracks/{id}/radio", ct);
+
+    public Task<IReadOnlyList<ExcludedTrackDto>> ExcludedTracks(CancellationToken ct = default) =>
+        Get<IReadOnlyList<ExcludedTrackDto>>("api/recommendations/excluded-tracks", ct);
+
+    public Task ExcludeTrack(Guid trackId, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Put, $"api/recommendations/excluded-tracks/{trackId}"), ct);
+
+    public Task IncludeTrack(Guid trackId, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Delete, $"api/recommendations/excluded-tracks/{trackId}"), ct);
 
     public Task<StreamDto> Stream(Guid trackId, string delivery, string quality, CancellationToken ct = default) =>
         Get<StreamDto>($"api/stream/tracks/{trackId}?delivery={Uri.EscapeDataString(delivery)}&quality={Uri.EscapeDataString(quality)}", ct);

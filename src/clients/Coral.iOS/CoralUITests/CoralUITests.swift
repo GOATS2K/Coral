@@ -44,32 +44,126 @@ final class CoralUITests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: shots.appending(path: "\(name).png"))
     }
 
+    /// Signs in and waits for a usable hub (see waitForHub). Waits on what the sign-in screen shows, not a clock:
+    /// - "Signing in" (the button while the request runs): keep waiting. CI sign-ins take 20 s and more.
+    /// - the wrong-password error: a dropped keystroke (a secure field reads back empty), so retype the password.
+    /// - "Sign in" again with no hub: the tap was lost or the request failed (timeout, server busy), so tap again.
     func signIn() {
         let server = app.textFields["server"]
         XCTAssertTrue(server.waitForExistence(timeout: 10))
-        server.tap(); server.typeText(env["CORAL_TEST_SERVER"] ?? "http://localhost:5032")
-        app.textFields["username"].tap(); app.textFields["username"].typeText(env["CORAL_TEST_USER"] ?? "tester")
-        // A secure field reads back empty, so a dropped keystroke only shows as the wrong-password error:
-        // on that error, type the password again (fresh simulators drop keys now and then).
+        // enter() waits for the keyboard and checks the text took: a dropped key in the address is a "Can't reach".
+        server.enter(env["CORAL_TEST_SERVER"] ?? "http://localhost:5032", in: app)
+        app.textFields["username"].enter(env["CORAL_TEST_USER"] ?? "tester", in: app)
+        let password = env["CORAL_TEST_PASSWORD"] ?? ""
         let hub = app.buttons["Account"]
         let wrong = app.staticTexts["Username or password is incorrect"]
-        // Retype only on the wrong-password error. A slow sign-in (CI runners: 20 s and more while the server
-        // scans at startup) is still in flight, so keep waiting; retyping then finds no sign-in screen.
-        var signedIn = false
-        for _ in 0..<3 where !signedIn {
-            typePassword(env["CORAL_TEST_PASSWORD"] ?? "")
-            app.buttons["Sign in"].tap()
-            let got = waitForEither(hub, wrong, timeout: 90)
-            signedIn = got == hub
-            if got == nil { break }
+        let signInButton = app.buttons["Sign in"]   // "Signing in" (and disabled) while the request runs
+        var attempts = 0, lastTap = Date()
+        func submit(retype: Bool) {
+            if retype { typePassword(password) }
+            attempts += 1; lastTap = Date()
+            signInButton.tap()
         }
-        if !signedIn { shot("signin-failed") }
-        XCTAssertTrue(signedIn, "hub did not appear")
-        let notNow = app.buttons["Not Now"]
-        if notNow.waitForExistence(timeout: 3) { notNow.tap() }
-        let loaded = app.staticTexts["Recently added"].waitForExistence(timeout: 20)
-        if !loaded { shot("library-failed") }
-        XCTAssertTrue(loaded, "library did not load")
+        submit(retype: true)
+        let deadline = Date().addingTimeInterval(180)
+        while !hub.exists, Date() < deadline {
+            let idle = signInButton.exists && signInButton.isEnabled
+            if idle, attempts < 4 {
+                if wrong.exists { submit(retype: true); continue }
+                // Not signing in and no hub for 5 s since the last tap: the tap was lost or the sign-in failed.
+                if Date().timeIntervalSince(lastTap) > 5 { print("sign-in attempt \(attempts) ended without the hub, trying again"); submit(retype: false); continue }
+            }
+            _ = hub.waitForExistence(timeout: 0.5)
+        }
+        if !hub.exists { shot("signin-failed"); print(app.debugDescription) }
+        XCTAssertTrue(hub.exists, "hub did not appear after \(attempts) sign-in attempts")
+        XCTAssertTrue(server.waitForNonExistence(timeout: 5), "the sign-in screen stayed over the hub")
+        waitForHub()
+    }
+
+    /// iOS's Save Password prompt, wherever it is (the app's own tree or SpringBoard's): taps Not Now if it's up.
+    func dismissSavePassword() {
+        for root in [app!, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
+            let notNow = root.buttons["Not Now"]
+            if notNow.exists, notNow.isHittable { notNow.tap() }
+        }
+    }
+
+    /// Waits until the hub can be used: the library is listed (Recently added) and the Search tab can be tapped.
+    /// The library's first load can time out on a busy server; Home then shows the error and Try again
+    /// (R16HomeLoadError), which a user would tap, so the test taps it too.
+    func waitForHub(timeout: TimeInterval = 90) {
+        let recent = app.staticTexts["Recently added"]
+        let tryAgain = app.buttons["Try again"]
+        let search = app.buttons.matching(identifier: "Search")
+        let deadline = Date().addingTimeInterval(timeout)
+        var retries = 0
+        while Date() < deadline {
+            if app.textFields["server"].exists { shot("signed-out"); XCTFail("signed out: the sign-in screen is showing"); return }
+            dismissSavePassword()
+            if recent.exists, search.allElementsBoundByIndex.contains(where: { $0.isHittable }) { return }
+            if tryAgain.exists, tryAgain.isHittable {
+                retries += 1; print("Home couldn't load the library, Try again (\(retries))")
+                tryAgain.tap()
+            }
+            _ = recent.waitForExistence(timeout: 0.5)
+        }
+        shot("library-failed"); print(app.debugDescription)
+        XCTFail(recent.exists ? "no tappable Search tab on the hub" : "library did not load (Try again tapped \(retries) times)")
+    }
+
+    /// Opens the Search tab and returns its field. A tap that lands while the tab bar is still settling does
+    /// nothing, so tap again until the field is there.
+    @discardableResult
+    func openSearch(timeout: TimeInterval = 30) -> XCUIElement {
+        let field = app.textFields["Artists, albums, tracks"]
+        let deadline = Date().addingTimeInterval(timeout)
+        while !field.exists, Date() < deadline {
+            tapButton("Search", timeout: max(1, deadline.timeIntervalSinceNow))
+            _ = field.waitForExistence(timeout: 3)
+        }
+        if !field.exists { shot("no-search-field"); print(app.debugDescription) }
+        XCTAssertTrue(field.exists, "search didn't open")
+        return field
+    }
+
+    /// Searches for an album and returns its row (an album row or the Top result card). Each query runs one
+    /// request; if it fails (the app shows the error) or is slow, enter the query again, which runs it again.
+    func searchAlbum(_ name: String, timeout: TimeInterval = 45) -> XCUIElement {
+        let field = openSearch()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", name + " by", "Top result: " + name)).firstMatch
+        let deadline = Date().addingTimeInterval(timeout)
+        var tries = 0
+        while !row.exists, Date() < deadline {
+            tries += 1
+            if tries > 1 { print("no \(name) in search after try \(tries - 1), searching again") }
+            field.enter(name, in: app)
+            _ = row.waitForExistence(timeout: min(15, max(1, deadline.timeIntervalSinceNow)))
+        }
+        if !row.exists { shot("no-search-result"); print(app.debugDescription) }
+        XCTAssertTrue(row.exists, "no search result for \(name) after \(tries) searches")
+        return row
+    }
+
+    /// Opens an album from search and waits for its page (its Play button). Taps the row again if the first tap
+    /// was lost (the row is still there to tap after a few seconds).
+    func openAlbum(_ name: String) {
+        let row = searchAlbum(name)
+        let play = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Play " + name, "Pause " + name)).firstMatch
+        let deadline = Date().addingTimeInterval(30)
+        row.tap()
+        while !play.waitForExistence(timeout: 5), Date() < deadline {
+            if row.exists, row.isHittable { print("album page didn't open, tapping \(name) again"); row.tap() }
+        }
+        if !play.exists { shot("no-album-page"); print(app.debugDescription) }
+        XCTAssertTrue(play.exists, "\(name)'s page didn't open")
+    }
+
+    /// Waits for an element, then taps it. Fails with the element's description if it never comes.
+    func tapWhenReady(_ element: XCUIElement, timeout: TimeInterval = 10, _ what: String) {
+        if !element.waitForExistence(timeout: timeout) { shot("missing"); print(app.debugDescription) }
+        XCTAssertTrue(element.exists, "no \(what)")
+        element.tap()
     }
 
     /// Taps the first button with this label that can be tapped. On a fresh simulator the first match is
@@ -592,8 +686,9 @@ final class CoralUITests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-uitest-stale-token"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 20), "signed out instead of refreshing")
-        XCTAssertFalse(app.textFields["server"].exists)
+        // Refreshed: the library loads with the new token. Signed out: waitForHub fails on the sign-in screen.
+        waitForHub()
+        XCTAssertFalse(app.textFields["server"].exists, "signed out instead of refreshing")
         shot("refresh-hub")
     }
 
@@ -1091,13 +1186,7 @@ final class CoralUITests: XCTestCase {
     func testRound83() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
-        let field = app.textFields["Artists, albums, tracks"]
-        tapButton("Search")
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
-        field.enter(albumName, in: app)
-        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
-        XCTAssertTrue(album.waitForExistence(timeout: 10))
-        album.tap()
+        openAlbum(albumName)
         // One track on the phone, so every filter has something to keep.
         let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
         XCTAssertTrue(menus.element(boundBy: 1).waitForExistence(timeout: 10))
@@ -1143,9 +1232,7 @@ final class CoralUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Your playlists"].exists, "Downloaded only still shows the library rows")
         XCTAssertTrue(app.buttons["New playlist"].firstMatch.exists, "New playlist is gone")
 
-        tapButton("Search")
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
-        field.enter(albumName, in: app)
+        _ = searchAlbum(albumName)
         let toggle = app.buttons["Downloaded only"].firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 10), "no Downloaded only toggle in search")
         toggle.tap()
@@ -1160,69 +1247,76 @@ final class CoralUITests: XCTestCase {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
         let name = "UI test \(Int(Date().timeIntervalSince1970) % 100000)"
-        tapButton("Playlists"); sleep(2)
+        let newPlaylist = app.buttons["New playlist"].firstMatch
+        tapButton("Playlists")
+        XCTAssertTrue(newPlaylist.waitForExistence(timeout: 10), "Playlists didn't open")
         shot("pl-tab")
-        app.buttons["New playlist"].firstMatch.tap()
+        newPlaylist.tap()
         let field = app.textFields["Playlist name"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.typeText(name)
+        field.enter(name, in: app)
         shot("pl-new")
-        app.buttons["Create"].firstMatch.tap()
+        tapWhenReady(app.buttons["Create"].firstMatch, "Create in New playlist")
         XCTAssertTrue(app.buttons["Add music"].firstMatch.waitForExistence(timeout: 10), "the new playlist didn't open")
         shot("pl-empty")
 
         // Add a track from an album's track menu.
-        tapButton("Search")
-        let search = app.textFields["Artists, albums, tracks"]
-        XCTAssertTrue(search.waitForExistence(timeout: 5))
-        search.tap(); search.typeText(albumName)
-        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
-        XCTAssertTrue(album.waitForExistence(timeout: 10))
-        album.tap(); sleep(3)
+        openAlbum(albumName)
         let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '")).firstMatch
-        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        XCTAssertTrue(more.waitForExistence(timeout: 10), "no track menus on \(albumName)'s page")
         let trackTitle = String(more.label.dropFirst("More options for ".count))
         more.tap()
-        app.buttons["Add to playlist"].firstMatch.tap()
+        tapWhenReady(app.buttons["Add to playlist"].firstMatch, "Add to playlist in the track menu")
         let target = app.buttons["Add to \(name)"].firstMatch
         XCTAssertTrue(target.waitForExistence(timeout: 10), "the new playlist isn't in Add to playlist")
         shot("pl-addto")
-        target.tap(); sleep(2)
+        target.tap()
+        XCTAssertTrue(target.waitForNonExistence(timeout: 10), "Add to playlist stayed open")
 
-        // It's in the playlist.
-        tapButton("Playlists"); sleep(1)
-        tapButton("Playlists"); sleep(2)
+        // It's in the playlist: back to the Playlists tab's root (the new playlist's page is still on its stack).
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ", ")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
-        XCTAssertTrue(row.label.contains("1 track"), "the playlist row says \(row.label)")
-        row.tap(); sleep(3)
-        shot("pl-page")
+        let deadline = Date().addingTimeInterval(20)
+        while !row.exists, Date() < deadline {
+            tapButton("Playlists")
+            _ = row.waitForExistence(timeout: 3)
+        }
+        XCTAssertTrue(row.exists, "the new playlist isn't listed")
+        let oneTrack = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS '1 track'"), object: row)
+        XCTAssertEqual(XCTWaiter().wait(for: [oneTrack], timeout: 10), .completed, "the playlist row says \(row.label)")
+        row.tap()
         let entry = app.buttons["More options for \(trackTitle)"].firstMatch
         XCTAssertTrue(entry.waitForExistence(timeout: 10), "the track isn't on the playlist page")
+        shot("pl-page")
         entry.tap()
-        app.buttons["Remove from playlist"].firstMatch.tap(); sleep(2)
-        XCTAssertTrue(app.buttons["Add music"].firstMatch.waitForExistence(timeout: 10), "removing the only track didn't empty the playlist")
+        tapWhenReady(app.buttons["Remove from playlist"].firstMatch, "Remove from playlist in the track menu")
+        XCTAssertTrue(entry.waitForNonExistence(timeout: 10), "removing the only track didn't empty the playlist")
+        XCTAssertTrue(app.buttons["Add music"].firstMatch.waitForExistence(timeout: 10), "no Add music on the empty playlist")
         shot("pl-removed")
 
         // R59AddMusic: search in the sheet, +, Done.
-        app.buttons["Add music"].firstMatch.tap(); sleep(1)
+        app.buttons["Add music"].firstMatch.tap()
         let find = app.textFields.firstMatch
         XCTAssertTrue(find.waitForExistence(timeout: 5))
-        find.typeText(albumName); sleep(3)
-        let plus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add '")).firstMatch
-        XCTAssertTrue(plus.waitForExistence(timeout: 10), "no results in Add music")
-        plus.tap(); sleep(1)
+        find.enter(albumName, in: app)
+        let plus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add ' AND label ENDSWITH ' to this playlist'")).firstMatch
+        XCTAssertTrue(plus.waitForExistence(timeout: 20), "no results in Add music")
+        let added = String(plus.label.dropFirst("Add ".count).dropLast(" to this playlist".count))
+        plus.tap()
+        XCTAssertTrue(app.buttons["\(added) added"].firstMatch.waitForExistence(timeout: 5), "the + didn't turn into a tick")
         shot("pl-addmusic")
-        app.buttons["Done"].firstMatch.tap(); sleep(3)
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '")).firstMatch.waitForExistence(timeout: 10), "Add music didn't add the track")
+        tapWhenReady(app.buttons["Done"].firstMatch, "Done in Add music")
+        XCTAssertTrue(app.buttons["More options for \(added)"].firstMatch.waitForExistence(timeout: 10), "Add music didn't add the track")
         shot("pl-added")
 
-        // Delete it.
-        app.buttons["More options"].firstMatch.tap()
-        app.buttons["Delete playlist"].firstMatch.tap(); sleep(1)
+        // Delete it: the page's menu, then the sheet's Delete playlist.
+        tapWhenReady(app.buttons["More options"].firstMatch, "the playlist page's menu")
+        tapWhenReady(app.buttons["Delete playlist"].firstMatch, "Delete playlist in the menu")
+        let confirm = app.buttons["sheet-action"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "no delete sheet")
         shot("pl-delete-sheet")
-        app.buttons["Delete playlist"].firstMatch.tap(); sleep(3)
-        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ", ")).firstMatch.exists, "the playlist is still listed")
+        confirm.tap()
+        XCTAssertTrue(app.buttons["Add music"].firstMatch.waitForNonExistence(timeout: 10), "the deleted playlist's page stayed open")
+        XCTAssertTrue(row.waitForNonExistence(timeout: 10), "the playlist is still listed")
         shot("pl-deleted")
     }
 
@@ -1315,28 +1409,28 @@ final class CoralUITests: XCTestCase {
     func testDownloadAlbum() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "A Little While Longer"
-        tapButton("Search")
-        let field = app.textFields["Artists, albums, tracks"]
-        if !field.waitForExistence(timeout: 5) { shot("dl-nosearch"); print(app.debugDescription) }
-        XCTAssertTrue(field.exists)
-        field.enter(albumName, in: app)
-        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
-        if !album.waitForExistence(timeout: 10) { print("TREE-START"); print(app.debugDescription); print("TREE-END") }
-        XCTAssertTrue(album.exists)
-        album.tap()
+        openAlbum(albumName)
         let circle = app.buttons["Download \(albumName)"].firstMatch
-        if !circle.waitForExistence(timeout: 10) { print("TREE-START"); print(app.debugDescription); print("TREE-END") }
-        XCTAssertTrue(circle.exists)
-        sleep(2); shot("dl-album")
-        circle.tap(); sleep(2); shot("dl-sheet")
-        app.buttons["download-confirm"].tap()
-        sleep(1); shot("dl-downloading")
+        XCTAssertTrue(circle.waitForExistence(timeout: 10), "no download circle on the album page")
+        shot("dl-album")
+        circle.tap()
+        let confirm = app.buttons["download-confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10), "no quality sheet after the download circle")
+        shot("dl-sheet")
+        confirm.tap()
+        // Downloading: the circle's label changes from "Download …" once the sheet is gone.
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 10), "the quality sheet stayed open")
+        shot("dl-downloading")
         let done = app.buttons["Downloaded. Remove \(albumName) from this iPhone"]
-        XCTAssertTrue(done.waitForExistence(timeout: 120), "album did not finish downloading")
+        if !done.waitForExistence(timeout: 180) { shot("dl-not-done"); print(app.debugDescription) }
+        XCTAssertTrue(done.exists, "album did not finish downloading")
         shot("dl-done")
-        app.buttons["Back"].firstMatch.tap(); sleep(1)
-        app.buttons["Account"].firstMatch.tap(); sleep(2)
-        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Downloads")).firstMatch.tap(); sleep(2)
+        // Settings → Downloads lists it.
+        tapWhenReady(app.buttons["Back"].firstMatch, "Back on the album page")
+        tapWhenReady(app.buttons["Account"].firstMatch, "Account button on the hub")
+        tapWhenReady(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Downloads")).firstMatch, "Downloads in Settings")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", albumName)).firstMatch.waitForExistence(timeout: 10),
+                      "\(albumName) isn't in Settings → Downloads")
         shot("dl-page")
     }
 

@@ -48,12 +48,17 @@ kiruna's renderer can screenshot the Vite dev server. No local patches, `unshare
    one-line `[ModuleInitializer]`, so it runs before any test reads `ApplicationConfiguration` (`DatabaseFixture`
    reads Thumbnails/ExtractedArtwork too). Tests never touch `/data` or a developer's real Coral folder.
    `TranscoderServiceTests` stays opt-in: its skip check uses whether the user set the variable.
+   #110 owns the `TestEnvironment` helper. Task #107 adds `tests/lib/Coral.Api.Tests` (references Coral.TestProviders):
+   whichever PR lands second adds the same one-line initializer there. If #107 is on main when I build, I add it.
 4. **EF**: dotnet-ef 11.0.0 in the root manifest (same major as EF Core). `.kiruna/setup-server.sh` runs
-   `dotnet tool restore` at the root. `CoralDbContextFactory` no longer calls `GetConfiguration()`: it uses
-   `$CORAL_Paths__Data/coral.db` when the variable is set, else a scratch file in the temp folder
-   (`<tmp>/coral-design-time/coral.db`). `migrations add/remove` never opens it, and the server applies migrations
-   on startup, so `dotnet ef database update` against the real database isn't needed. No env var needed, in the box
-   or anywhere. The exact command from the task (`--project src/lib/Coral.Database`, no `--startup-project`) must
+   `dotnet tool restore` at the root. `CoralDbContextFactory` keeps `ApplicationConfiguration.SqliteDbPath`, so on a
+   developer machine `dotnet ef database update` still hits the configured Coral database, and with fix 1 a set
+   `CORAL_Paths__Data` is honoured. One fallback: when there is no usable config location (Docker without `/config`
+   and no `CORAL_Paths__Data`, i.e. the kiruna box), the factory uses a scratch file in the temp folder
+   (`<tmp>/coral-design-time/coral.db`) instead of calling `GetConfiguration()`, which would fail on `/config`.
+   Coral.Configuration exposes that check (e.g. `ApplicationConfiguration.HasConfigurationLocation`) so the rule
+   lives in one place. `migrations add/remove` never open the file, so they work there with no env var.
+   The exact command from the task (`--project src/lib/Coral.Database`, no `--startup-project`) must
    work: Coral.Database already references EF Core Design. If EF refuses a class library as startup project, I add
    what it needs to Coral.Database's csproj, so the command still works as written.
 5. **python3**: add `python3` to the apt line in `.kiruna/Dockerfile.agent`, if it adds 30 MB or less (Debian's
@@ -89,7 +94,8 @@ kiruna's renderer can screenshot the Vite dev server. No local patches, `unshare
 - The exact command, with no env var set: `dotnet ef migrations add Scratch110 --project src/lib/Coral.Database`,
   then `dotnet ef migrations remove --project src/lib/Coral.Database`, then a clean `git status`. Nothing written
   under `/config`, `/data` or the user's Coral folder.
-- A unit test for the design-time factory: without the env var its path is under the temp folder.
+- Unit tests for the design-time factory: with the env var, its `coral.db`; Docker without `/config` and no env var,
+  the temp folder; otherwise `ApplicationConfiguration.SqliteDbPath`, as today.
 - Vite: `KIRUNA=1 bun dev` against the scratch server, then a `kiruna-render` screenshot that isn't "Blocked request".
 - Image (python3) is checked by `agent-image.yml` in CI on the PR. Boxes have no docker.
 

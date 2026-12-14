@@ -481,12 +481,12 @@ public class RemoteControlTests
     public void ClickingAMenuRowTransfersAndClosesTheMenu()
     {
         var engine = new FakeEngine { LoadsFiles = true };
-        var player = new Player(engine, Make.Api) { Autoplay = false };
+        var create = ViewShell.Create(engine: engine, name: "pick");
+        Run(create);
+        var (shell, player) = (create.Result.Shell, create.Result.Player);
         _ = player.Run();
         var items = new[] { "One", "Two" }.Select(t => new QueueItem(Make.Track(t), null)).ToList();
         var hub = new FakeHub { Snapshot = Snapshot(Devices(Phone), State(5, Phone, items[1].Id, playing: true, positionMs: 30_000), Queue(items)) };
-        var shell = new Coral.Desktop.ViewModels.ShellViewModel(player,
-            new Coral.Desktop.Services.SessionStore(Path.Combine(Path.GetTempPath(), "coral-pick-" + Guid.NewGuid())), null);
         Run(shell.PlayOn.Connect(hub, Me));
         var bar = new Coral.Desktop.Views.PlayerBar { DataContext = shell };
         var window = new Avalonia.Controls.Window { Content = bar, Width = 1440, Height = 120 };

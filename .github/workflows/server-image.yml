@@ -1,0 +1,106 @@
+name: server-image
+
+# Builds Coral's server image (the repo's Dockerfile: web client, server tests, self-contained Coral.Api) for
+# linux/amd64 and linux/arm64 and pushes it to ghcr.io/goats2k/coral: public and linked to this repo (the OCI labels
+# and index annotations below), like coral-agent, so any machine pulls it without a login. kiruna runs it as the `coral` scratch service of the server and web areas (.kiruna/areas.yml,
+# .kiruna/README.md); kiruna can't build images, so it pulls this one. docker run never pulls an image again once
+# it's on the machine: after main changes, `docker pull` it there.
+#
+# Each platform builds on its own native runner (no QEMU) and pushes by digest; `merge` joins the digests into the
+# tags: :latest and :sha-<short>. Only main pushes, so unmerged code never becomes latest.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/server/**'
+      - 'src/lib/**'
+      - 'src/plugins/**'
+      - 'src/inference/**'
+      - 'src/clients/Coral.Web/**'
+      - 'tests/lib/**'
+      - 'Dockerfile'
+      - '.github/workflows/server-image.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/goats2k/coral
+  SOURCE: https://github.com/GOATS2K/Coral
+  DESCRIPTION: Coral, a self-hosted music streaming server
+  LICENSES: Apache-2.0
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { platform: linux/amd64, runner: ubuntu-24.04, arch: amd64 }
+          - { platform: linux/arm64, runner: ubuntu-24.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: ${{ matrix.platform }}
+          pull: true
+          labels: |
+            org.opencontainers.image.source=${{ env.SOURCE }}
+            org.opencontainers.image.description=${{ env.DESCRIPTION }}
+            org.opencontainers.image.licenses=${{ env.LICENSES }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true,oci-mediatypes=true
+          cache-from: type=gha,scope=server-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=server-${{ matrix.arch }}
+      - run: |
+          mkdir -p /tmp/digests
+          touch "/tmp/digests/$(echo '${{ steps.build.outputs.digest }}' | sed 's/^sha256://')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digests-${{ matrix.arch }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digests-*
+          path: /tmp/digests
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create the multi-arch tags
+        working-directory: /tmp/digests
+        env:
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+        run: |
+          tags=(-t "$IMAGE:sha-${SHA::7}")
+          if [ "$REF" = refs/heads/main ]; then tags+=(-t "$IMAGE:latest"); fi
+          # A multi-arch image's package page reads the index's annotations, not the images' labels; annotations need
+          # an OCI index, hence oci-mediatypes=true in build.
+          docker buildx imagetools create "${tags[@]}" \
+            --annotation "index:org.opencontainers.image.source=$SOURCE" \
+            --annotation "index:org.opencontainers.image.description=$DESCRIPTION" \
+            --annotation "index:org.opencontainers.image.licenses=$LICENSES" \
+            --annotation "index:org.opencontainers.image.revision=$SHA" \
+            $(printf "$IMAGE@sha256:%s " *)

@@ -20,11 +20,27 @@ QA note: "Desktop: Player doesn't show 'more like this' in playlists."
 The desktop playlist page shows More like this under its tracks, as iOS does. It is built like the desktop's
 other More like this list (Now playing panel): 10 rows, then a "Show more" pill.
 
-## Board (needs approval)
+## Players stay consistent (the user, 2026-12-14)
+
+"I need the iOS and desktop players to behave consistently." iOS is the reference; Desktop follows it, and iOS
+does not change. I compared `Player.swift` and `Player.cs`:
+- **More like this in the player:** both seed from the last 10 tracks the user queued (any context, playlists
+  included), rank shared tracks first, drop queued and played tracks, show 10 then Show more (+10, up to 90), and
+  autoplay from it. Already the same; tests pin it for a playlist start.
+- **A tapped More like this row in the player:** both use PlayRecommendation (plays now, never joins Up next).
+  Already the same.
+- **A row in the playlist page's More like this:** iOS replaces the queue with that one track
+  (`player.play(tracks: [t], from: p.name)`, no playback context, not logged against the playlist). Desktop does
+  the same: `Player.Play([track])` with no context. So starting a track from a playlist's recommendations behaves
+  the same on both, and More like this in the player then reseeds from that track on both.
+
+## Board (approved)
 
 - `docs/design/web/boards/AvaPlaylistMoreLikeThis.html` and `AvaPlaylistMoreLikeThisLight.html` (1440×900).
   Copied from `WebPlaylist`, with the W3 playlist page, the rows without ··· (rule "Track rows lose the ···").
-- Listed in `docs/design/web/README.md` as Round W20 (proposed). It goes into `approved-boards.txt` once approved.
+- Listed in `docs/design/web/README.md` as Round W20. The user approved the designs on 2026-12-14; the boards
+  stay as drawn. When building, the README line "Click plays the track now without queuing it" gets corrected
+  to the iOS behaviour above (text only, no board change).
 - Section: margin 48 above, header "More like this" 22/700 with a 36px glass refresh circle on the right
   ("New recommendations"). Rows are the playlist's 52px rows (40px art, title, artist, duration) plus a 32px glass
   + circle ("Add <title> to this playlist"). Once added it becomes an accent circle with ✓ ("<title> added").
@@ -33,8 +49,8 @@ other More like this list (Now playing panel): 10 rows, then a "Show more" pill.
 
 - Loads after the playlist itself (like the album page's similar albums), so the tracks show first.
 - Shows 10 rows, then the "Show more" pill: +10 each time, up to the server's 50. Refresh resets it to 10.
-- Click (or Enter) on a row: `Player.PlayRecommendation`. It plays now and never joins the queue (README rule
-  "More like this"), the same as the Now playing panel.
+- Click (or Enter) on a row: plays that one track as a new queue, with no playback context, as iOS does
+  (see "Players stay consistent"). The player's More like this then reseeds from it.
 - +: `AddToPlaylist(playlistId, [track])`. The row turns ✓ and the playlist's track list and details line update
   from the returned playlist. The ✓ rows stay until refresh. A failed add shows the error toast the menus use and
   keeps the +.
@@ -63,15 +79,16 @@ other More like this list (Now playing panel): 10 rows, then a "Show more" pill.
 - + calls `AddToPlaylist` with that track, sets `Added`, and the page's `Tracks` and `Details` update.
   A failed add leaves `Added` false.
 - Refresh calls the endpoint again, clears ✓ and resets to 10.
-- Clicking a row plays it through `PlayRecommendation`: it is current, and the queue keeps its entries.
-- Player: playing a playlist (context Playlist) seeds More like this from its tracks, so `Recommendations` is
-  filled when the API returns tracks. This guards the QA note's player reading.
+- Clicking a row makes a one-track queue with that track, and `Player.Context` is null (as iOS).
+- Player parity with iOS, on the desktop `Player` with a fake API:
+  - playing a playlist (context Playlist) seeds More like this from its last 10 tracks, and `Recommendations`
+    is filled, without queued or played tracks;
+  - 10 shown, Show more adds 10 up to 90;
+  - PlayRecommendation plays the track next and leaves Up next as it was;
+  - after a playlist-page row starts a one-track queue, More like this reseeds from that track.
 - Run with `dotnet test tests/clients/Coral.Desktop.Tests` (after the user approves the board).
 
 ## Open questions
 
-- Click on a row: I use the More like this rule (plays now, not queued). iOS's playlist page instead replaces the
-  queue with that one track. Say if you want the iOS behaviour.
-- No toast after +; the ✓ is the feedback, as on iOS. A "Added to <playlist>" toast with Undo is possible.
-- If the QA note meant the Now playing panel and it really is empty when playing a playlist, I need a repro
-  (server, playlist). The code path is the same as for albums.
+- None for the build. If the player's More like this is still empty while a playlist plays on your machine, I
+  need a repro (server, playlist): the code path is the same as for albums, on both apps.

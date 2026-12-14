@@ -58,13 +58,18 @@ request from its own address. Outside kiruna nothing changes. No `TrustedOrigins
        timeout: 300
    ```
    Comments say what's in coral-lib, how to sign in, and that no password is in the repo.
+   The web area also gets `image: ghcr.io/goats2k/coral-agent:latest` (user request during the build), like server
+   and desktop: kiruna's default box has bun but no dotnet, so web agents couldn't run a scratch API or
+   `bun generate-client`. `setup-web.sh` (bun install) runs unchanged in that image.
 3. `src/clients/Coral.Web/vite.config.ts`: the API target is `CORAL_API ?? KIRUNA_SERVICE_CORAL_URL ??
    http://127.0.0.1:5031`, so `bun dev` in a web/server box uses the service with no extra env; and the Origin
    rewrite above when `KIRUNA=1`. Still logs the target.
-4. `.kiruna/README.md` (new, short): the scratch server, how to sign in (`curl -X POST http://coral:5000/api/auth/local`
+4. `.kiruna/check-coral-service.ts` (new): the saturn checks as a script (`bun .kiruna/check-coral-service.ts [url]
+   [albums]`): health, POST /api/auth/local, `/api/albums/all` count, recommendations for the first album.
+5. `.kiruna/README.md` (new, short): the scratch server, how to sign in (`curl -X POST http://coral:5000/api/auth/local`
    with a device body, then the bearer token), what's in coral-lib, how to run the same thing by hand on a machine
    with the test data (`docker run` with the three mounts and the env), and that `docker pull` refreshes the image.
-5. `CLAUDE.md`, "Notes to Claude": one paragraph: in the server/web areas `$KIRUNA_SERVICE_CORAL_URL` is a scratch
+6. `CLAUDE.md`, "Notes to Claude": one paragraph: in the server/web areas `$KIRUNA_SERVICE_CORAL_URL` is a scratch
    Coral with real music; sign in with POST /api/auth/local; it runs main's server, so test API changes on your own
    `dotnet run` scratch server; never 5031.
 

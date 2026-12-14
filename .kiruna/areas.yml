@@ -2,7 +2,7 @@
 # paths is a hint for the agent (areas may overlap); setup runs from the repo root before every build,
 # follow-up and conflict run, and a failure stops the run.
 #
-# server and desktop run Coral's own image, ghcr.io/goats2k/coral-agent:latest: the .NET SDK, Bun, ffmpeg, the
+# server, web and desktop run Coral's own image, ghcr.io/goats2k/coral-agent:latest: the .NET SDK, Bun, ffmpeg, the
 # desktop tests' native libs and the embedding model, built from .kiruna/Dockerfile.agent by agent-image.yml.
 #
 # The server and web areas get `coral`: a scratch Coral server with real music, on the run's network at
@@ -43,6 +43,7 @@ areas:
       coral: *coral
   web:
     paths: src/clients/Coral.Web
+    image: ghcr.io/goats2k/coral-agent:latest # has dotnet, so web tasks can run a scratch API and bun generate-client
     setup: .kiruna/setup-web.sh
     services:
       coral: *coral

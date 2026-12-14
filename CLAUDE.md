@@ -203,3 +203,4 @@ Read the app's design rules before you change any UI.
 - Always use eslint for linting the codebase, do not use `tsc` for type-checks. Use `bunx eslint`.
 - Always use the APIError type when returning API errors.
 - Use `System.Threading.Channels` for queues in C# (background work, job queues, producer/consumer). Don't hand-roll queues with lists, locks and semaphores.
+- kiruna agents in the server and web areas have a scratch Coral with real music (34 albums, embeddings, covers) at `$KIRUNA_SERVICE_CORAL_URL` (`http://coral:5000`). Sign in with `POST /api/auth/local` (no password); `bun dev` uses it when `CORAL_API` isn't set, and `bun .kiruna/check-coral-service.ts` checks it. It runs main's server, so test your own API changes on a `dotnet run` scratch server in the box. See `.kiruna/README.md`. Never use 5031.

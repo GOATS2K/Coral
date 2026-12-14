@@ -17,7 +17,7 @@ Nothing is saved. No server change.
 - `PlaybackContext` (`Coral/Player/Player.swift:18`) has album, playlist, artist (R68 Play→Pause on pages).
   `Player.hubContext` (`Coral/App/RemoteControl.swift:26`) maps it to the hub; anything else goes as `Other`
   with the source name.
-- iOS has no "Playing from" line on screen. The source name (`player.source`) only goes to the hub.
+- iOS has no "Playing from" line on screen. The source name (`player.source`) only goes to the hub as `Other`'s name.
 - `QueueNotice` / `QueueNoticeView` (R23PlayingNextAdded): the glass pill with the track's round cover,
   a line, and Undo only when there is something to undo. 4 s, VoiceOver announces it.
 - The API middleware (`Coral/API/CoralAPI.swift:182`) turns every non-2xx answer into `APIError.server(message)`,

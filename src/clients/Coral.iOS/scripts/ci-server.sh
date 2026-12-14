@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Starts a throwaway Coral API for the iOS UI tests: a generated three-track library (sine tones, no real
-# music), the test account and a finished scan. Used by .github/workflows/ios.yml; also runs locally.
+# Starts a throwaway Coral API for the iOS UI tests: a generated library of sine tones (no real music), the test
+# account, a finished scan and finished sound analysis, so track radio works. Used by .github/workflows/ios.yml;
+# also runs locally. Albums: CI Fixture Album (First, Second, Third Tone), CI Radio Album B and C (similar tones),
+# CI Short Album (Short Tone, too short to analyse, so its radio is a 404). The radio tests' track names are
+# written to <work dir>/fixture.env.
 #
 #   scripts/ci-server.sh <work dir> <port> <password>
 #
@@ -13,18 +16,28 @@ set -euo pipefail
 work="$1"; port="$2"; password="$3"
 repo="$(cd "$(dirname "$0")/../../../.." && pwd)"
 base="http://127.0.0.1:$port"
-music="$work/music/Coral Test Artist/CI Fixture Album"
-mkdir -p "$music" "$work/data"
+mkdir -p "$work/music" "$work/data"
 
-# Three tagged FLAC tones, 20 s each.
-n=1
-for title in "First Tone" "Second Tone" "Third Tone"; do
-  ffmpeg -loglevel error -y -f lavfi -i "sine=frequency=$((220 * n)):duration=20" -ac 2 -ar 44100 \
-    -metadata title="$title" -metadata artist="Coral Test Artist" -metadata album_artist="Coral Test Artist" \
-    -metadata album="CI Fixture Album" -metadata track="$n/3" -metadata date="2026" -metadata genre="Test" \
-    "$music/0$n $title.flac"
-  n=$((n + 1))
-done
+# tone <album> <track>/<total> <title> <frequency> <seconds>: one tagged FLAC sine tone.
+tone() {
+  local dir="$work/music/Coral Test Artist/$1" n="${2%/*}"
+  mkdir -p "$dir"
+  ffmpeg -loglevel error -y -f lavfi -i "sine=frequency=$4:duration=$5" -ac 2 -ar 44100 \
+    -metadata title="$3" -metadata artist="Coral Test Artist" -metadata album_artist="Coral Test Artist" \
+    -metadata album="$1" -metadata track="$2" -metadata date="2026" -metadata genre="Test" \
+    "$dir/0$n $3.flac"
+}
+# 70 s: the embedding worker skips tracks under 60 s. Radio leaves out the seed's own album, so two more albums
+# of nearby tones give the fixture's tracks similar tracks elsewhere.
+tone "CI Fixture Album" 1/3 "First Tone" 220 70
+tone "CI Fixture Album" 2/3 "Second Tone" 440 70
+tone "CI Fixture Album" 3/3 "Third Tone" 660 70
+tone "CI Radio Album B" 1/2 "Fourth Tone" 230 70
+tone "CI Radio Album B" 2/2 "Fifth Tone" 450 70
+tone "CI Radio Album C" 1/2 "Sixth Tone" 240 70
+tone "CI Radio Album C" 2/2 "Seventh Tone" 670 70
+# Under 60 s: never analysed, so its radio is a 404.
+tone "CI Short Album" 1/1 "Short Tone" 330 20
 
 if [ -n "${CORAL_API_DLL:-}" ]; then
   cd "$(dirname "$CORAL_API_DLL")"   # appsettings.json sits next to the DLL
@@ -73,9 +86,25 @@ for _ in $(seq 1 120); do
 done
 [ "$active" = "0" ] || { tail -50 "$work/api.log"; echo "the first scan never finished" >&2; exit 1; }
 
+# Sound analysis runs after the scan (the first start also downloads the model from cdn.nectarine.sh). Wait until
+# First Tone's radio has more than the seed, so the radio test doesn't race it.
+auth=(-H "Authorization: Bearer $token")
+track=$(curl -fsS -G "${auth[@]}" "$base/api/search" --data-urlencode "query=First Tone" --data-urlencode "limit=20" |
+  python3 -c 'import json,sys; print(next(t["id"] for t in json.load(sys.stdin)["data"]["tracks"] if t["title"] == "First Tone"))') ||
+  { tail -50 "$work/api.log"; echo "search doesn't find First Tone" >&2; exit 1; }
+radio=0
+for _ in $(seq 1 300); do
+  radio=$(curl -sS "${auth[@]}" "$base/api/tracks/$track/radio" |
+    python3 -c 'import json,sys; d=json.load(sys.stdin); print(len(d) if isinstance(d, list) else 0)' 2> /dev/null) || radio=0
+  [ "$radio" -gt 1 ] && break
+  sleep 1
+done
+[ "$radio" -gt 1 ] || { tail -50 "$work/api.log"; echo "First Tone never got a radio" >&2; exit 1; }
+# For the radio UI tests: a track with a radio, and one with none.
+printf 'CORAL_TEST_RADIO_TRACK=First Tone\nCORAL_TEST_RADIO_NONE=Short Tone\n' > "$work/fixture.env"
+
 # Warm up what the first UI test asks for (sign-in, the library, search, the album), so it doesn't meet a
 # cold server: the first of each request is much slower than the rest.
-auth=(-H "Authorization: Bearer $token")
 curl -fsS -X POST "$base/api/auth/login" -H 'Content-Type: application/json' \
   -d "{\"username\":\"tester\",\"password\":\"$password\",\"device\":{\"name\":\"CI warm-up\",\"type\":\"Native\",\"os\":\"MacOS\"}}" > /dev/null
 curl -fsS "${auth[@]}" "$base/api/artists?limit=100000" > /dev/null

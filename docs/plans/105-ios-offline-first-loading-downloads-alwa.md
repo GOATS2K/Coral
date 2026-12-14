@@ -62,6 +62,11 @@ call in `Player`/`MPV` on a remote URL, the hub's restart loop, the scene-phase 
      instead of 30 s or more.
    - Hub handshake: 10 s limit; then the existing backoff. Prefetch, live-activity art and `ImageStore` get a
      session with a 15 s request limit.
+   - Downloads (`Downloads.download`, today `URLSession.shared`): their own session with a 30 s idle limit
+     (`timeoutIntervalForRequest`), so a stalled transfer fails and the existing queue marks the entry Failed and
+     moves on (Retry in R21Downloads). No total limit: a large lossless album on a slow link can rightly take many
+     minutes, and downloads never block a page or the main thread. The server-side job polling goes through
+     `CoralAPI.run`, so it gets the API limits.
    - A first-load timeout or network error counts as a failed probe (`AppModel.requestFailed()`), so the app
      goes offline sooner when every request fails, without waiting for the next 30 s probe.
 
@@ -78,13 +83,18 @@ call in `Player`/`MPV` on a remote URL, the hub's restart loop, the scene-phase 
      local data: R17PageError as today (now bounded by the 4 s limit). Offline: unchanged (R82AlbumOffline).
    - **Playlist** (`UserPlaylistView`, `App/Playlists.swift`): save each opened playlist (`details`) in the existing
      `Offline/playlists.json`; local = saved playlist, or a playlist built from its download's entries. Same
-     states as the album page. Offline the page follows the approved R82AlbumOffline / R82AlbumOfflineLight
-     layout on the R19Playlist page: every saved track listed, downloaded rows marked ↓, the rest greyed (.4) with
-     R24AlbumOfflineTap's banner on tap, Play/Shuffle dimmed when nothing is on the phone. With no saved playlist
-     and no download it shows R82NotDownloaded ("This playlist isn’t downloaded…", the `NotDownloaded` view
-     already takes the noun). Today it shows an error.
-   - **Tracks, Favourites, Recently played**: these list the whole library from the server, so they get no saved
-     copy and no R90 notice. They keep their spinner and R17PageError, now ended by the 4 s limit. (Open
+     states as the album page. Offline the page follows the new R90PlaylistOffline boards (built from
+     R82AlbumOffline on R19Playlist): every saved track listed, downloaded rows marked ↓, the rest greyed (.4) with
+     R24AlbumOfflineTap's banner on tap, "Playlist · N of M tracks downloaded", Download circle dimmed, no Add music.
+     With no saved playlist and no download it shows R82NotDownloaded ("This playlist isn’t downloaded…"; the
+     `NotDownloaded` view already takes the noun). Today it shows an error.
+   - **Tracks** (`TracksView`, `LibraryTracks`): local = the downloaded tracks (`offlineLibrary.tracks`, cached in
+     step 5), shown at once with the usual count, Play/Shuffle and letter groups. The full list replaces them when
+     it loads. Failed: the downloaded tracks stay with the R90 notice under the find field (R90TracksLoadFailed).
+     Nothing downloaded and failed: R17PageError, ended by the 4 s limit.
+   - **Favourites, Recently played**: kept on the timeout and R17PageError. Which tracks, albums and artists are
+     favourites, and what was played on other devices, is known only to the server; a downloaded track's saved
+     `favorited` flag is a copy from when it was downloaded, so showing it first could show wrong favourites. (Open
      question 3.)
    - **Home and the library tabs**: already local first. `loadLibrary` gets the timeout; `LibraryStatus` keeps its
      spinner only when nothing has ever been saved.
@@ -115,14 +125,20 @@ New boards (one notice, the only new UI):
 - `R90AlbumLoadFailed.dc.html`, `R90AlbumLoadFailedLight.dc.html`: album page online, the fetch failed, the
   downloaded tracks shown, and above them the notice.
 - `R90PlaylistLoadFailed.dc.html`, `R90PlaylistLoadFailedLight.dc.html`: the same on a playlist page.
+- `R90TracksLoadFailed.dc.html`, `R90TracksLoadFailedLight.dc.html`: the Tracks page with the downloaded tracks
+  and the notice under the find field.
+- `R90PlaylistOffline.dc.html`, `R90PlaylistOfflineLight.dc.html`: a playlist page offline (see What changes, 3).
+
+All R90 boards need the user's approval before any of this UI is built ("no board, no UI").
+
+Round number: task #99 also needs a new iOS board round. This plan drew its boards first (committed), so it keeps
+R90; #99 takes the next free number. If #99's boards land first after all, these are renamed to the next number
+before merge.
 
 The notice copies R17PageError's look (15pt subheadline in the cover's secondary colour, Try again as the
 existing `PillButton`), in the place where R82NotDownloaded sits, above the track list:
 "Couldn’t reach saturn. Showing downloaded tracks." (`saturn` = the server's host name, as R82). VoiceOver reads
-the line as a status. Only the album and playlist pages show it.
-
-Changed offline state with an existing board: the playlist page offline follows R82AlbumOffline (see What
-changes, 3). No new board.
+the line as a status. The album, playlist and Tracks pages show it.
 
 Changed loading states with no new look: a page with local data shows it in place of the spinner (the
 R17Album / R19Playlist layouts with fewer rows). The spinner (R17PageLoading) shows only when there is nothing
@@ -141,12 +157,13 @@ local. No board needed for that.
   with limits.
 - `src/clients/Coral.iOS/Coral/UI/LibraryPages.swift` (album page, R90 notice view next to `PageError`),
   `UI/PlaylistViews.swift` (online R90 and the R82AlbumOffline layout offline), `UI/CollectionPages.swift`
-  (Tracks, Favourites, Recently played: timeout only).
+  (Tracks local first with R90; Favourites, Recently played: timeout only).
 - `src/clients/Coral.iOS/CoralTests/`: this task's test files only. Task #99 owns the `CoralTests` target
   (`project.yml`, the Coral scheme) and the `-only-testing:CoralTests` line in `.github/workflows/ios.yml`. If
   #99 has merged, rebase onto it. If not, add the target exactly as #99 does (same name, type, host app and CI
   line) so the two changes merge cleanly, and say so in the PR.
-- `docs/design/ios/boards/R90*.dc.html` (this commit).
+- `docs/design/ios/boards/R90*.dc.html` (committed with the plan).
+- `src/clients/Coral.iOS/Coral/Player/Downloads.swift`: also the download session with a 30 s idle limit.
 
 ## Testing
 
@@ -168,7 +185,8 @@ By hand in the simulator (`kiruna-simctl`):
   open Home, Artists and Search.
 - Poor network: a scratch "server" on a free port that accepts connections and never answers (a few lines of
   Python), set as the server address. Album and playlist pages must show local content at once and the R90 notice
-  after about 4 s; Tracks shows R17PageError after about 4 s; the app goes offline (R24 pill) after the probes fail.
+  after about 4 s, Tracks the same with its downloaded tracks; a download in progress fails after 30 s
+  of silence and shows Failed; the app goes offline (R24 pill) after the probes fail.
 - Recovery: stop the stall server and start a scratch Coral API on its own port and data folder
   (`CORAL_Paths__Data=…`); pages in R90 reload on Try again or when the app goes back online. Stop both by PID.
 - Existing UI tests keep passing (`CoralUITests`, against the scratch server).
@@ -178,8 +196,8 @@ By hand in the simulator (`kiruna-simctl`):
 1. Copy of the notice: "Couldn’t reach saturn. Showing downloaded tracks." Fine, or shorter?
 2. First-load limit of 4 s, and going offline after two failed requests in a row: right balance for a slow
    Tailscale link? (Assumed yes.)
-3. Tracks, Favourites and Recently played have no saved data. Save their last result too, so they also open at
-   once? (Assumed no: they get the timeout and the existing error state. Saving them would need R90 boards for
-   those pages first.)
-4. Render check: `kiruna-render` is not installed on this runner, and the sandbox blocks headless Chrome and
-   WebKit, so the R90 boards were not rendered here. They need a render before approval.
+3. Favourites and Recently played have nothing reliable on the phone. Save their last result too, so they also
+   open at once? (Assumed no: they get the timeout and the existing error state. Saving them would need R90
+   boards for those pages first.)
+4. Render check: `kiruna-render` is installed, but the Claude Code sandbox stops the Chrome it starts (it can't
+   bind its socket), so the R90 boards were not rendered here. They need a render before approval.

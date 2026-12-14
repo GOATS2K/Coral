@@ -205,6 +205,8 @@ struct FavouritesView: View {
             artists = all.artists.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         } catch {
             guard !Task.isCancelled else { return }
+            // The shared limit ran out: the inner calls were cancelled and reported nothing, so count it once here.
+            if (error as? APIError) == .timedOut { app.requestFailed() }
             self.error = error.localizedDescription
         }
         accent.lightPage(app.api?.url(tracks?.first.flatMap { app.artwork($0.album.id) }?.medium))

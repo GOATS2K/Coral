@@ -22,6 +22,10 @@ public sealed record MenuEntry(string Label, string? Icon = null, Action? Pick =
     public string? Detail { get; init; }
     /// <summary>W12: a section label (13/18 secondary, not an item), e.g. "Artists".</summary>
     public bool IsHeader { get; init; }
+    /// <summary>W22: the menu is 272px wide so this label fits (default 248).</summary>
+    public bool Wide { get; init; }
+    /// <summary>Shared offline rulings: greyed at .4 but still clickable, so the click can show why.</summary>
+    public bool Greyed { get; init; }
 
     public static MenuEntry Separator { get; } = new("") { IsSeparator = true };
     public static MenuEntry Header(string label) => new(label) { IsHeader = true };
@@ -109,7 +113,8 @@ public sealed partial class ShellViewModel
 
     /// <summary>
     /// Track: Play next, Add to queue, Add to playlist ›, favourite, then Go to Album / Go to Artist; a queue row
-    /// swaps Add to queue for Remove from queue at the end; a playlist row ends with Remove from playlist.
+    /// swaps Add to queue for Remove from queue at the end; a playlist row ends with Remove from playlist. Before those, W22's
+    /// Don’t recommend this track (or Recommend this track again).
     /// </summary>
     public IReadOnlyList<MenuEntry> TrackMenu(TrackTarget target)
     {
@@ -133,6 +138,9 @@ public sealed partial class ShellViewModel
         var main = artists.Where(a => a.Role == ArtistRole.Main).ToList();
         if (artists.Count > 0) menu.Add(GoToArtist((main.Count > 0 ? main : artists.Take(1)).Select(a => new ArtistTarget(a.Id, a.Name)).ToList()));
         if (menu[^1] == MenuEntry.Separator) menu.RemoveAt(menu.Count - 1); // neither Go to entry: no stray rule
+        // W22: a last group, before Remove from queue / Remove from playlist.
+        menu.Add(MenuEntry.Separator);
+        menu.Add(RecommendEntry(t));
         if (inQueue)
         {
             menu.Add(MenuEntry.Separator);

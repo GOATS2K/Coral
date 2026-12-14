@@ -9,9 +9,9 @@ shuffle off. The radio is never saved. No server change: `GET /api/tracks/{track
 
 ## Behaviour (same as web, Round W21)
 
-- **Track menu:** "Start radio" (radio glyph) right after Add to queue. On a queue row, which has no Add to queue,
-  it comes after Play next. This is the menu for right-click, Shift+F10 and press-and-hold on every track row (album,
-  playlist, search, favourites, Up next, Queue). The player bar ··· (W12) doesn't get it, the same as on web.
+- **Track menu:** "Start radio" (radio glyph) right after Add to queue. This is the menu for right-click, Shift+F10 and
+  press-and-hold on library track rows (album, playlist, search, favourites). Queue and Up next rows don't get it,
+  the same as web's `queueMenu` (open question 4). The player bar ··· (W12) doesn't get it, the same as on web.
 - **Offline (W7, remote server only):** Start radio needs the server, so it stays in the menu greyed to .4, the same
   as the other server-only actions. Clicking it is never silent ("Shared offline rulings"): the W4 toast with the
   cloud-slash glyph says "You’re offline" / "You can start a radio when you’re back online.", the same pattern as
@@ -27,7 +27,11 @@ shuffle off. The radio is never saved. No server change: `GET /api/tracks/{track
   because the context is Radio. This happens on its own.
 - **Playback hub:** the hub has no Radio kind. `Player.Hub` sends Radio as `Other` with the seed's id and no name,
   as web does. `FromHub` keeps mapping a nameless `Other` to null, so a radio started on another device shows no
-  "Playing from" here. That is the same as web.
+  "Playing from" here. That is the same as web. This task owns this hub mapping for the players: iOS radio (#121)
+  must drop the name "<title> radio" it plans to send and send `Other` with the seed's id and no name, like web and
+  Desktop.
+- **#121 waits on question 3:** the offline rule above uses new copy that needs the user's approval (open question
+  3). #121 keeps its offline default until the user answers. Then it takes the approved rule and copy.
 - **Unknown hub kinds:** `HubContextKind` uses `JsonStringEnumConverter`, which throws on a value it doesn't know.
   The whole hub message (StateChanged, ExecuteCommand) would then be lost. A small tolerant converter reads unknown
   kinds as `Other`, so a future `Radio` kind on the server can't break Desktop.
@@ -66,7 +70,7 @@ hover ···, following the rule "Track rows lose the ···".
 ## Tests
 
 `dotnet test tests/clients/Coral.Desktop.Tests`, with NSubstitute `ICoralApi` as in `PlaylistMoreLikeThisTests`:
-- the track menu has "Start radio" right after Add to queue, and after Play next on a queue row;
+- the track menu has "Start radio" right after Add to queue, and isn't on queue or Up next rows;
 - Start radio with shuffle on: the queue becomes the returned list, the seed plays, shuffle is off, and the context
   is Radio with the seed id and title;
 - 404, 503, another error and an empty list: the queue and context don't change, and the toast shows the right text
@@ -88,3 +92,4 @@ tooltip render there.
    Default: yes. The task says "any other error" shows the toast.
 3. The offline copy "You can start a radio when you’re back online." is new. It follows the pattern of the
    Download and New playlist toasts. Default: this copy.
+4. Should queue and Up next rows also get Start radio (after Play next)? Default: no, as web's `queueMenu`.

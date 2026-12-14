@@ -613,7 +613,7 @@ The user: "Missing ability to start 'track radio', an ephemeral playlist created
 ## Round W21 on desktop: track radio (2026-12-14, desktop; boards `AvaTrackMenuRadio`, `AvaPlayingFromRadio`, `AvaRadioNoSimilar`, `AvaRadioUnavailable`, `AvaTrackMenuRadioOffline`, `AvaRadioOffline`, with Light variants; draft for the user's approval)
 
 The desktop counterpart of W21 (plan `docs/plans/120-desktop-track-radio.md`). Same copy and behaviour as the web.
-- **Track menu:** "Start radio" (radio glyph) after Add to queue in the right-click menu; on a queue row, after Play next. Not in the player bar ···.
+- **Track menu:** "Start radio" (radio glyph) after Add to queue in the right-click menu of library rows; not on queue or Up next rows, as on web. Not in the player bar ···.
 - **Offline (W7):** the entry stays, greyed to .4. Clicking it shows the cloud-slash toast "You’re offline" / "You can start a radio when you’re back online.", as Download and New playlist do (shared offline rulings).
 - **Playing from:** the player bar title tooltip reads "Playing from <track title> radio", and the title opens the playing track's album. Pages show Play, not Pause.
 - **Radio can't start:** the W4 toast with the track's cover, no Undo, 4 seconds: "No similar tracks yet" (404) or "Can’t start radio right now" (503 or anything else). The queue stays as it was.

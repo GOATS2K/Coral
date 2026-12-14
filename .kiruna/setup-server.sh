@@ -6,8 +6,9 @@ cd "$(git rev-parse --show-toplevel)"
 echo "dotnet restore Coral.sln"
 dotnet restore Coral.sln
 
-echo "dotnet tool restore (src/server/Coral.Api)"
-(cd src/server/Coral.Api && dotnet tool restore)
+# The repo's tool manifest (.config/dotnet-tools.json): the swagger CLI for the build, and dotnet-ef.
+echo "dotnet tool restore"
+dotnet tool restore
 
 # Frozen first, so setup leaves bun.lock as committed (a newer Bun rewrites it otherwise). Only when the lockfile
 # really drifted from package.json, a plain install, so the agent that would fix it can still start.

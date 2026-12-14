@@ -15,7 +15,8 @@ namespace Coral.Services.Tests;
 
 /// <summary>
 /// Runs FFmpeg (and, for the queue tests, sh) for real. Writes to ApplicationConfiguration's HLS and transcode
-/// directories, so it only runs when CORAL_Paths__Data points at a scratch directory.
+/// directories, so it only runs when the user points CORAL_Paths__Data at a scratch directory (the test run sets its own
+/// otherwise; see TestEnvironment).
 /// </summary>
 public class TranscoderServiceTests : IDisposable
 {
@@ -40,7 +41,7 @@ public class TranscoderServiceTests : IDisposable
 
     private static void SkipUnlessScratchData()
     {
-        Skip.If(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CORAL_Paths__Data")),
+        Skip.IfNot(Coral.TestProviders.TestEnvironment.UserSetDataFolder,
             "Set CORAL_Paths__Data to a scratch directory to run transcoder tests.");
         Ffmpeg.SkipUnlessInstalled();
         Directory.CreateDirectory(ApplicationConfiguration.HLSDirectory);

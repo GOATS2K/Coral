@@ -2,8 +2,8 @@
 # paths is a hint for the agent (areas may overlap); setup runs from the repo root before every build,
 # follow-up and conflict run, and a failure stops the run.
 #
-# server and desktop stay on kiruna-agent:dotnet until ghcr.io/goats2k/coral-agent:latest (.kiruna/Dockerfile.agent,
-# the same image plus the embedding model) is published and pullable; then switch their image lines to it.
+# server and desktop run Coral's own image, ghcr.io/goats2k/coral-agent:latest: the .NET SDK, Bun, ffmpeg, the
+# desktop tests' native libs and the embedding model, built from .kiruna/Dockerfile.agent by agent-image.yml.
 areas:
   server:
     paths:
@@ -15,7 +15,7 @@ areas:
       - src/tools/embedding-model
       - tests/lib
       - src/clients/Coral.Web/src/api # API changes need `bun generate-client` here
-    image: ghcr.io/goats2k/kiruna-agent:dotnet
+    image: ghcr.io/goats2k/coral-agent:latest
     setup: .kiruna/setup-server.sh
   web:
     paths: src/clients/Coral.Web
@@ -30,5 +30,5 @@ areas:
       - src/clients/Coral.Desktop
       - tests/clients
       - src/tools/libmpv-build
-    image: ghcr.io/goats2k/kiruna-agent:dotnet
+    image: ghcr.io/goats2k/coral-agent:latest
     setup: .kiruna/setup-desktop.sh

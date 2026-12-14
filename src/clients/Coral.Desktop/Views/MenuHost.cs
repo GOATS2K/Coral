@@ -31,16 +31,18 @@ public static class MenuHost
     /// between the panel and the anchor's top (W12's player bar menu).</param>
     /// <param name="underStart">Hang from the anchor's bottom-left (a row opened by the Menu key or Shift+F10) instead
     /// of its bottom-right (a ··· button).</param>
-    public static ContextMenu Show(Control anchor, IReadOnlyList<MenuEntry> entries, bool atPointer, double width = 248, Control? owner = null,
+    public static ContextMenu Show(Control anchor, IReadOnlyList<MenuEntry> entries, bool atPointer, double? width = null, Control? owner = null,
         bool underStart = false, Vector? above = null)
     {
         owner ??= anchor;
+        // W22: a menu with a long item (Don’t recommend this track) is 272px; the rest are 248.
+        var w = width ?? (entries.Any(e => e.Wide) ? 272 : 248);
         // A row's ··· only shows on hover; opened any other way, the menu hangs from the row instead.
         if (!anchor.IsEffectivelyVisible || anchor.Bounds.Width <= 0) anchor = owner;
         var menu = new ContextMenu
         {
             // The panel sits inside a transparent margin (ShadowRoom) so the popup doesn't clip its shadow.
-            Width = width + ShadowRoom.Left + ShadowRoom.Right,
+            Width = w + ShadowRoom.Left + ShadowRoom.Right,
             Placement = atPointer ? PlacementMode.Pointer : underStart ? PlacementMode.BottomEdgeAlignedLeft : PlacementMode.BottomEdgeAlignedRight,
             PlacementTarget = anchor,
             HorizontalOffset = atPointer || underStart ? -ShadowRoom.Left : ShadowRoom.Right,
@@ -88,8 +90,7 @@ public static class MenuHost
         };
         if (e.Mosaic is not null) item.Classes.Add("mosaic");
         if (e.Destructive) item.Classes.Add("destructive");
-        // W7: one disabled opacity (.4); the item stays enabled so its click can show the offline toast.
-        if (e.Greyed) item.Opacity = 0.4;
+        if (e.Greyed) item.Classes.Add("greyed");
         if (e.Children is { } children) item.ItemsSource = children.Select(Item).ToList();
         else if (e.Pick is { } pick) item.Click += (_, _) => pick();
         return item;

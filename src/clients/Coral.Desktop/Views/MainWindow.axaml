@@ -30,6 +30,7 @@
     <DataTemplate DataType="vm:SettingsPageViewModel"><v:SettingsView /></DataTemplate>
     <DataTemplate DataType="vm:AccountPageViewModel"><v:AccountView /></DataTemplate>
     <DataTemplate DataType="vm:SessionsPageViewModel"><v:SessionsView /></DataTemplate>
+    <DataTemplate DataType="vm:HiddenTracksPageViewModel"><v:HiddenTracksView /></DataTemplate>
     <DataTemplate DataType="vm:MusicFoldersPageViewModel"><v:MusicFoldersView /></DataTemplate>
     <DataTemplate DataType="vm:SoundAnalysisPageViewModel"><v:SoundAnalysisView /></DataTemplate>
     <DataTemplate DataType="vm:ArtistNamesPageViewModel"><v:ArtistNamesView /></DataTemplate>

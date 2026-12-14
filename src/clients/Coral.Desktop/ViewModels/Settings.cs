@@ -86,6 +86,14 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
     [RelayCommand] private void OpenAnalysis() => Shell.Navigate(new SoundAnalysisPageViewModel(Shell));
     [RelayCommand] private void OpenArtistNames() => Shell.Navigate(new ArtistNamesPageViewModel(Shell));
 
+    /// <summary>W22 Hidden from recommendations; offline the row is greyed and shows why (W23).</summary>
+    [RelayCommand]
+    private void OpenHiddenTracks()
+    {
+        if (Shell.Offline) Shell.ShowOfflineRecommendations();
+        else Shell.Navigate(new HiddenTracksPageViewModel(Shell));
+    }
+
     partial void OnUsernameChanged(string value) => OnPropertyChanged(nameof(Initial));
 }
 
@@ -420,5 +428,67 @@ public sealed partial class ShellViewModel
     {
         SavePrefs(Prefs with { Bitrate = bitrate });
         Player.Bitrate = bitrate;
+    }
+}
+
+/// <summary>A hidden track: 40px cover, title, "Artist · Album", and a Recommend again pill.</summary>
+public sealed partial class HiddenTrackRow(ExcludedTrackDto excluded, Uri? cover, Func<HiddenTrackRow, Task> recommendAgain)
+{
+    public SimpleTrackDto Track => excluded.Track;
+    public Uri? Cover { get; } = cover;
+    public string Title => Track.Title;
+    public string Line => $"{Track.ArtistLine()} · {Track.Album.Name}";
+    public string RecommendAgainName => $"Recommend {Track.Title} again";
+
+    [RelayCommand]
+    private Task RecommendAgain() => recommendAgain(this);
+}
+
+/// <summary>
+/// W22 Settings › Hidden from recommendations: the lede and a card of hidden tracks, newest first, each with Recommend
+/// again. Empty: how to hide one. A failed load: "Couldn’t load your hidden tracks." (board AvaHiddenTracksFailed).
+/// </summary>
+public sealed partial class HiddenTracksPageViewModel(ShellViewModel shell) : PageViewModel(shell)
+{
+    public override string Heading => "Hidden from recommendations";
+    public override NavSection Section => NavSection.Settings;
+    public override bool HasWash => false;
+
+    public ObservableCollection<HiddenTrackRow> Rows { get; } = [];
+    [ObservableProperty] private bool _hasRows;
+    [ObservableProperty] private bool _isEmpty;
+    [ObservableProperty] private bool _loadFailed;
+
+    protected override async Task Load()
+    {
+        try
+        {
+            var list = await Api.ExcludedTracks();
+            Rows.Clear();
+            foreach (var e in list) Rows.Add(new HiddenTrackRow(e, Shell.Art(e.Artworks) ?? Shell.AlbumArt(e.Track.Album.Id), RecommendAgain));
+            LoadFailed = false;
+        }
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] hidden tracks: {e.Message}");
+            Rows.Clear();
+            LoadFailed = true;
+            if (e.Unreachable) Shell.Failed(e);
+        }
+        Changed();
+    }
+
+    /// <summary>The row leaves at once and the toast shows; Undo puts it back (a reload, so the order stays newest first).</summary>
+    private async Task RecommendAgain(HiddenTrackRow row)
+    {
+        if (!await Shell.RecommendAgain(row.Track, row.Cover, () => _ = Reload())) return;
+        Rows.Remove(row);
+        Changed();
+    }
+
+    private void Changed()
+    {
+        HasRows = Rows.Count > 0;
+        IsEmpty = !LoadFailed && Rows.Count == 0;
     }
 }

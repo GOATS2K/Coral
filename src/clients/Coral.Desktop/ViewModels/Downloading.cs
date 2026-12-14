@@ -214,6 +214,9 @@ public sealed partial class ShellViewModel
     /// <summary>The download circle (or a menu's Download) while offline.</summary>
     public void ShowOfflineDownload() => OfflineToast("You’re offline", "You can download music when you’re back online.");
 
+    /// <summary>W23: Don’t recommend / Recommend again (menu, Settings row or pill) while offline.</summary>
+    public void ShowOfflineRecommendations() => OfflineToast("You’re offline", "You can change recommendations when you’re back online.");
+
     public void DownloadAlbum(AlbumDto album) =>
         StartDownload(DownloadScope.Album, album.Id, album.Name, AlbumKind(album.Type), [album.Id], SortedAlbumTracks(album));
 

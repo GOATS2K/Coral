@@ -114,11 +114,18 @@ What the code says about it:
 - **No app bug found.** Home already shows the error and Try again when the first library load fails
   (R16HomeLoadError). The search view showing the error until the query changes is how it's designed. The tests
   now handle both.
-- **Not run on the simulator.** In this session `kiruna-xcodebuild` and `kiruna-simctl` ran inside the Claude
-  Code sandbox: CoreSimulatorService refused the connection, and SwiftPM couldn't write its manifest cache in
-  ~/Library/Caches. The UI test file was type-checked with `swiftc -typecheck` against the iOS 27.2 simulator
-  SDK instead. The repeated smoke runs still have to happen on a machine where the simulator is reachable, or
-  in CI.
+- **Simulator runs** (once kiruna-xcodebuild and kiruna-simctl could leave the sandbox). These are the five
+  smoke tests in CI order, on the task's iPhone simulator (iOS 27.2). Each round starts with a cold-booted
+  simulator, because xcodebuild shuts it down after a run, and a fresh `ci-server.sh` server. `simctl erase` isn't
+  among the subcommands the wrapper allows, so the app's `-uitest-reset` is the only reset between rounds.
+  - Reproduction (pre-fix tests and the old ci-server.sh): no failure in 2 rounds, one of them with 12 busy
+    loops on the Mac's 8 cores. This Mac is much faster than the CI runner, so the CI flake didn't reproduce
+    here.
+  - After the fix: 5 of 5 rounds green, 25 of 25 tests. Round 1 ran with the 12 busy loops and a library rescan
+    started just before the tests. No retry path fired in any round (no lost sign-in tap, no Home Try again, no
+    repeated search or album tap): on this Mac the waits only ever wait.
+  - The first post-fix run found a mistake of mine: testPlaylistFlow's Add music predicate used labels from
+    another sheet. It now uses the sheet's real labels ("Add <title>", "<title>, added").
 - **Error text in failures.** Sign-in's error line and Home's load error now carry the accessibility identifiers
   `signin-error` and `library-error` (`SignInView.swift`, `HubView.swift`). Nothing on screen changes. signIn()
   and waitForHub() put that text in the failure message, so a CI annotation says what the app showed.

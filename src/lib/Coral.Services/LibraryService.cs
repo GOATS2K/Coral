@@ -25,6 +25,7 @@ namespace Coral.Services
         public Task<string?> GetArtworkForAlbum(Guid albumId);
         public Task<AlbumDto?> GetAlbum(Guid albumId);
         public Task<List<SimpleTrackDto>> GetRecommendationsForTrack(Guid trackId);
+        public Task<List<SimpleTrackDto>> GetRadioForTrack(Guid trackId, int limit = 50);
         public Task<List<AlbumRecommendationDto>> GetRecommendationsForAlbum(Guid albumId);
         public Task<List<MusicLibraryDto>> GetMusicLibraries();
         public Task<MusicLibrary?> AddMusicLibrary(string path);
@@ -243,8 +244,17 @@ namespace Coral.Services
             if (!similarTracks.Any())
                 return new List<SimpleTrackDto>();
 
+            // Tracks the signed-in user hid from recommendations (the query filter makes them theirs).
+            // Every track recommendation (More like this, playlist suggestions, radio) comes through here.
+            var candidateIds = similarTracks.Select(t => t.TrackId).ToList();
+            var excluded = (await _context.ExcludedTracks
+                .Where(e => candidateIds.Contains(e.TrackId))
+                .Select(e => e.TrackId)
+                .ToListAsync()).ToHashSet();
+
             // Get track IDs (filtering by distance already done in EmbeddingService)
             var trackIds = similarTracks
+                .Where(t => !excluded.Contains(t.TrackId))
                 .DistinctBy(t => t.Distance)  // Identical distances = duplicates
                 .Select(t => t.TrackId)
                 .ToList();
@@ -272,6 +282,38 @@ namespace Coral.Services
             await _favoritedMappingHelper.MapFavoritedToTracks(orderedTracks);
 
             return orderedTracks;
+        }
+
+        /// <summary>
+        /// Track radio: the seed, then up to <paramref name="limit"/> of its recommendations in similarity order,
+        /// never two from the same album in a row. Tracks that can't be placed that way are left out.
+        /// Empty when the seed is missing or nothing is similar. Nothing is saved.
+        /// </summary>
+        public async Task<List<SimpleTrackDto>> GetRadioForTrack(Guid trackId, int limit = 50)
+        {
+            var seed = await _context.Tracks
+                .Where(t => t.Id == trackId)
+                .ProjectToSimpleTrackDto()
+                .FirstOrDefaultAsync();
+            if (seed == null)
+                return new List<SimpleTrackDto>();
+
+            var pending = await GetRecommendationsForTrack(trackId);
+            if (pending.Count == 0)
+                return new List<SimpleTrackDto>();
+
+            var radio = new List<SimpleTrackDto> { seed };
+            while (radio.Count <= limit)
+            {
+                var previousAlbum = radio[^1].Album.Id;
+                var next = pending.FindIndex(t => t.Album.Id != previousAlbum);
+                if (next < 0) break;
+                radio.Add(pending[next]);
+                pending.RemoveAt(next);
+            }
+
+            await _favoritedMappingHelper.MapFavoritedToTracks(seed);
+            return radio;
         }
 
         /// <summary>The same song on different releases: same title and main artists, ignoring case.</summary>

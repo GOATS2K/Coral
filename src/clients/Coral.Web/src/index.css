@@ -903,3 +903,9 @@ dialog.dlg.wizard { width: 520px; margin-top: 120px; }
 .wiz-rel b { font-size: 15px; line-height: 20px; font-weight: 400; }
 .wiz-rel small, .wiz-rel .change { font-size: 13px; line-height: 18px; color: var(--secondary); }
 .wiz-rel .change { flex: none; white-space: nowrap; }
+
+/* Round W22: Settings › Hidden from recommendations rows (40px cover, r4) */
+.set-row.hidden-track { gap: 14px; }
+.set-row.hidden-track .hidden-art { width: 40px; height: 40px; flex: none; border-radius: 4px; object-fit: cover; }
+.set-row.hidden-track + .set-row.hidden-track::before { left: 70px; }
+.set-row.hidden-track .title > .ell + .ell { font-size: 13px; line-height: 18px; color: var(--secondary); }

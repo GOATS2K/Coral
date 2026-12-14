@@ -46,6 +46,7 @@ namespace Coral.Api
             services.AddSingleton<ISyncJobStore, SyncJobStore>();
             services.AddScoped<IFileSystemService, FileSystemService>();
             services.AddScoped<IFavoritesService, FavoritesService>();
+            services.AddScoped<IRecommendationExclusionService, RecommendationExclusionService>();
             services.AddScoped<IArtistListService, ArtistListService>();
             services.AddScoped<IArtistNamesService, ArtistNamesService>();
             services.AddScoped<IHistoryService, HistoryService>();

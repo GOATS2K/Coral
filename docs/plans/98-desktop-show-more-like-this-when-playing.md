@@ -44,8 +44,8 @@ More like this; Up next belongs to task #99.
     context has no id, so there is no page to open.
   - **`FromHub`:** `Other` with a non-empty name becomes `PlaybackContextKind.Other` with that name. `Other`
     with no name stays null, as today. That covers what Desktop's Queue context already sends: `Other` with an
-    id and no name. More like this in
-  the player then reseeds from that track on both.
+    id and no name.
+  - More like this in the player then reseeds from that track on both.
 
 ## Board (approved)
 
@@ -67,8 +67,8 @@ More like this; Up next belongs to task #99.
   the playlist, as iOS does (see "Players stay consistent"). This replaces the user's queue, so it is an open
   question; the build uses this default unless the user picks otherwise. The player's More like this then reseeds from it.
 - +: `AddToPlaylist(playlistId, [track])`. The row turns ✓ and the playlist's track list and details line update
-  from the returned playlist. The ✓ rows stay until refresh. A failed add shows the error toast the menus use and
-  keeps the +.
+  from the returned playlist. The ✓ rows stay until refresh. A failed add goes through `Shell.Guarded`, as the menus' Add to
+  playlist does (logged, or the offline state when the server is unreachable), and the row keeps its +.
 - Right-click on a row opens the normal W4 track menu (no "Remove from playlist").
 - Empty result: one line, "Coral hasn’t analysed these tracks yet." (iOS copy, 15/20 secondary).
 - Hidden for an empty playlist, and offline (W7) since it needs the server. A failed request hides the section.
@@ -85,8 +85,10 @@ More like this; Up next belongs to task #99.
   `HubContextKind.Other` in `Hub` and `FromHub`.
 - `src/clients/Coral.Desktop/Views/PlaylistView.axaml`: the section under the track list (header, rows using
   `TrackCoverRow` plus the + circle, the empty line, Show more).
-- Possibly `Theme/Icons.cs`: a refresh glyph and a plus glyph, if they are missing.
-- `tests/clients/Coral.Desktop.Tests/PlaylistMoreLikeThisTests.cs`: new.
+- `src/clients/Coral.Desktop/Views/TrackCoverRow.axaml(.cs)`: a `Trailing` slot after the duration, for the + circle.
+- `src/clients/Coral.Desktop/Views/Styles.axaml`: the accent ✓ style (`Button.plain.addRec.added`).
+- `src/clients/Coral.Desktop/Theme/Icons.cs`: a `Refresh` glyph (Plus and Check already exist).
+- `tests/clients/Coral.Desktop.Tests/PlaylistMoreLikeThisTests.cs` and `PlaylistMoreLikeThisViewTests.cs`: new.
 - Docs: the boards and the README entry (in this commit).
 
 ## Tests (tests/clients, NSubstitute `ICoralApi` from `Fakes.cs`)
@@ -105,6 +107,8 @@ More like this; Up next belongs to task #99.
   - 10 shown, Show more adds 10 up to 90;
   - PlayRecommendation plays the track next and leaves Up next as it was;
   - after a playlist-page row starts a one-track queue, More like this reseeds from that track.
+- The real view, headless (`PlaylistMoreLikeThisViewTests`): the header, 10 + circles with their names,
+  refresh and Show more; + turns into the ✓. `CORAL_VIEW_OUT=<dir>` also saves a PNG of it.
 - Run with `dotnet test tests/clients/Coral.Desktop.Tests` during the build, on the default click behaviour. If the user picks the other option, the click test changes to `PlayRecommendation` (current track, queue kept) and runs again.
 
 ## Open questions

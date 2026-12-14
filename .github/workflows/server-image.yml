@@ -1,8 +1,10 @@
 name: server-image
 
 # Builds Coral's server image (the repo's Dockerfile: web client, server tests, self-contained Coral.Api) for
-# linux/amd64 and linux/arm64 and pushes it to ghcr.io/goats2k/coral (private, like coral-agent). kiruna runs it as
-# the `coral` scratch service of the server and web areas (.kiruna/areas.yml, .kiruna/README.md); kiruna can't build
+# linux/amd64 and linux/arm64 and pushes it to ghcr.io/goats2k/coral: public and linked to this repo (the OCI labels
+# and index annotations below), like coral-agent, so any machine pulls it without a login. GHCR makes a new package
+# private on its first push, and a linked package doesn't take the repo's visibility: set it to public once in the
+# package settings. kiruna runs it as the `coral` scratch service of the server and web areas (.kiruna/areas.yml, .kiruna/README.md); kiruna can't build
 # images, so it pulls this one. docker run never pulls an image again once it's on the machine: after main changes,
 # `docker pull` it there.
 #
@@ -29,6 +31,9 @@ permissions:
 
 env:
   IMAGE: ghcr.io/goats2k/coral
+  SOURCE: https://github.com/GOATS2K/Coral
+  DESCRIPTION: Coral, a self-hosted music streaming server
+  LICENSES: Apache-2.0
 
 jobs:
   build:
@@ -53,8 +58,12 @@ jobs:
           file: Dockerfile
           platforms: ${{ matrix.platform }}
           pull: true
-          labels: org.opencontainers.image.revision=${{ github.sha }}
-          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          labels: |
+            org.opencontainers.image.source=${{ env.SOURCE }}
+            org.opencontainers.image.description=${{ env.DESCRIPTION }}
+            org.opencontainers.image.licenses=${{ env.LICENSES }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true,oci-mediatypes=true
           cache-from: type=gha,scope=server-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=server-${{ matrix.arch }}
       - run: |
@@ -93,4 +102,11 @@ jobs:
             refs/heads/main) tags+=(-t "$IMAGE:latest") ;;
             refs/heads/kiruna/139-*) tags+=(-t "$IMAGE:branch-139") ;;
           esac
-          docker buildx imagetools create "${tags[@]}" $(printf "$IMAGE@sha256:%s " *)
+          # A multi-arch image's package page reads the index's annotations, not the images' labels; annotations need
+          # an OCI index, hence oci-mediatypes=true in build.
+          docker buildx imagetools create "${tags[@]}" \
+            --annotation "index:org.opencontainers.image.source=$SOURCE" \
+            --annotation "index:org.opencontainers.image.description=$DESCRIPTION" \
+            --annotation "index:org.opencontainers.image.licenses=$LICENSES" \
+            --annotation "index:org.opencontainers.image.revision=$SHA" \
+            $(printf "$IMAGE@sha256:%s " *)

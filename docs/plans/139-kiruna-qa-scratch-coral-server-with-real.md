@@ -44,7 +44,12 @@ request from its own address. Outside kiruna nothing changes. No `TrustedOrigins
    linux/arm64 (satellite's boxes run on Apple Silicon), like kiruna's images.yml: a matrix job per arch on native
    runners (ubuntu-24.04, ubuntu-24.04-arm) pushes by digest, then a merge job makes the multi-arch tags with
    `docker buildx imagetools create`. Only main moves `:latest` (plus `:sha-<short>`); the `kiruna/139-*` push tags
-   only `:sha-<short>` and `:branch-139`, so unmerged code never becomes latest. The image stays private.
+   only `:sha-<short>` and `:branch-139`, so unmerged code never becomes latest. The image is public and linked to GOATS2K/Coral, like `coral-agent`: the
+   per-arch images get the OCI labels `org.opencontainers.image.source` (https://github.com/GOATS2K/Coral),
+   `description`, `licenses` (Apache-2.0) and `revision`, and the merge job sets the same as index annotations (GHCR
+   reads a multi-arch image's from the index). GitHub's docs say a linked package inherits the repo's access
+   permissions "but not the visibility", and a new package starts private, so the PR asks the user to set it to
+   public once (Package settings → Change visibility). Then `docker pull` works anywhere without a login.
 2. `.kiruna/areas.yml`: the `coral` service on the server and web areas (a YAML anchor so it's written once):
    ```yaml
    services:
@@ -72,8 +77,6 @@ request from its own address. Outside kiruna nothing changes. No `TrustedOrigins
    [albums]`): health, POST /api/auth/local, `/api/albums/all` (reports the count and requires more than 0, or
    exactly `albums` when given: coral-lib differs per machine, so only this task's one-off saturn check passes 34),
    and recommendations for the first of up to 10 albums that has some (404 means an album has none).
-   The image stays private like `coral-agent`: every worker is logged in to ghcr.io with `read:packages`, so a plain
-   `docker pull` works; the README says so.
 5. `.kiruna/README.md` (new, short): the scratch server, how to sign in (`curl -X POST http://coral:5000/api/auth/local`
    with a device body, then the bearer token), what's in coral-lib, how to run the same thing by hand on a machine
    with the test data (`docker run` with the three mounts and the env), and that `docker pull` refreshes the image.

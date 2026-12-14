@@ -8,10 +8,9 @@ Every run in the server and web areas gets its own Coral server with real music,
 network: `http://coral:5000`, also in the box as `$KIRUNA_SERVICE_CORAL_URL`. It is thrown away when the run ends.
 
 - **Image**: `ghcr.io/goats2k/coral:latest`, main's server built from the repo's `Dockerfile` by
-  `.github/workflows/server-image.yml`. The package is private, like `coral-agent`; every worker machine is logged in
-  to ghcr.io with `read:packages` (that's how it pulls `coral-agent`), so a plain `docker pull` works there. kiruna can't build images,
-  so it is main's code, not the task's. To test your own API changes, run your branch's server in the box and use
-  `coral` for real data:
+  `.github/workflows/server-image.yml`. The image is public, like `coral-agent`, so `docker pull` works on any
+  machine without a login. kiruna can't build images, so it is main's code, not the task's. To test your own API
+  changes, run your branch's server in the box and use `coral` for real data:
 
   ```bash
   ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:5190 CORAL_Paths__Data=$(mktemp -d) dotnet run --project src/server/Coral.Api --no-launch-profile

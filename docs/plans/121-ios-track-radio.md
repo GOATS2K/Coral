@@ -83,8 +83,16 @@ Files: `openapi/openapi-generator-config.yaml`, `Coral/API/Generated/*`, `Coral/
 - `R92RadioNoSimilar.dc.html`, `R92RadioNoSimilarLight.dc.html`: the R23 notice "No similar tracks yet" with
   the track's cover, no Undo, over the album page.
 - `R92RadioUnavailable.dc.html`, `R92RadioUnavailableLight.dc.html`: the same with "Can’t start radio right now".
-- They go into `docs/design/approved-boards.txt` only once the user approves them (that file's rule).
-- Not rendered yet: `kiruna-render` (Chrome) can't start inside this sandbox. To check on the next step.
+- Approved by the user (2026-12-14). The build adds them to `docs/design/approved-boards.txt` with that date.
+
+### Board review notes for the build
+
+- The glyphs on the boards are stand-ins. Use the real SF Symbols: the offline banner `icloud.slash` (as
+  `ToastView` already does), Start radio `dot.radiowaves.left.and.right`, and the other menu items keep their
+  existing symbols (rule final40: `text.line.first.and.arrowtriangle.forward`, `text.line.last.and.arrowtriangle.forward`,
+  `text.badge.plus`, `arrow.down.to.line`, `heart`, the album glyph `menu-albums`, `person`).
+- The open risk in step 5 still holds: if a system `Menu` item only dims when `.disabled`, follow #119's answer
+  for the offline item.
 
 ## Tests
 

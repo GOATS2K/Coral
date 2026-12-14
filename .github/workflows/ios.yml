@@ -111,7 +111,7 @@ jobs:
           TEST_RUNNER_CORAL_TEST_ALBUM: CI Fixture Album
           TEST_RUNNER_CORAL_TEST_MPV_AO: "null"
         run: |
-          only=()
+          only=(-only-testing:CoralTests)   # the unit tests, then the smoke UI tests
           for t in $SMOKE_TESTS; do only+=("-only-testing:CoralUITests/CoralUITests/$t"); done
           TEST_RUNNER_CORAL_TEST_PASSWORD="$CORAL_TEST_PASSWORD" \
           xcodebuild test-without-building -project Coral.xcodeproj -scheme Coral \

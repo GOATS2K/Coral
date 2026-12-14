@@ -65,6 +65,22 @@ Files (expected): `docs/design/approved-boards.txt` (conflict), possibly small f
   server can't produce embeddings here, I run the 404 and menu parts and say the rest wasn't run.
 - Manual on the simulator: offline Start radio (greyed, banner, no request), screenshots for the design check.
 
+## Build notes (what the build found)
+
+- Merge: only `approved-boards.txt` conflicted (kept R90 and R92). Main's changes needed no code fixes.
+- Offline look, checked on the simulator: a system `Menu` ignores `.opacity(0.4)` on an item's label, so
+  Start radio looked the same as online. Only `.disabled` dims an item, and then it takes no tap (no banner).
+  Per open question 1 the item stays tappable with the banner (desktop's behaviour) and the no-op opacity is
+  removed. VoiceOver still reads "Unavailable offline". The greyed look on `R92TrackMenuRadioOffline` can't be
+  built with a system menu; changing that is the user's call.
+- `testTrackRadio`: a lone search match shows as the Top result card, which has no ··· menu, so the test's
+  `openTrackMenu` uses the Tracks scope (and Show everything offline); it leaves search before opening Now
+  Playing, as the keyboard covers the mini player.
+- New `testTrackRadioOffline` (forced offline with `-uitest-offline`): Start radio is in the menu, a tap shows
+  "You’re offline" / "You can start a radio when you’re back online." and the queue stays empty.
+- The CI fixture's tones are 20 s, too short for embeddings (60 s minimum), so every radio there is a 404.
+  For the full radio the scratch server also got three albums of 70 s tones (made locally, not committed).
+
 ## Delivery
 
 kiruna pushes the branch and opens the PR after the code review. The PR text says it replaces #138.

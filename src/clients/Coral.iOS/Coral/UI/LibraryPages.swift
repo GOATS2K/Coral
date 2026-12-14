@@ -910,11 +910,9 @@ struct TrackMenuItems: View {
             let id = player.enqueue(track)
             app.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: "Added to queue", undo: id)
         } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
-        // R92TrackMenuRadio: after Add to queue. Offline (R92TrackMenuRadioOffline) greyed, and a tap says why.
-        Button { startRadio() } label: {
-            Label { Text("Start radio") } icon: { Image(systemName: "dot.radiowaves.left.and.right") }
-                .opacity(app.offline ? 0.4 : 1)
-        }
+        // R92TrackMenuRadio: after Add to queue. Offline a tap says why (R92RadioOffline). The board greys it, but a
+        // system menu only dims a disabled item, which takes no tap (checked on the simulator, task 148).
+        Button { startRadio() } label: { Label("Start radio", systemImage: "dot.radiowaves.left.and.right") }
         .accessibilityValue(app.offline ? "Unavailable offline" : "")
         Button { app.nowPlayingOpen = false; app.addToPlaylist = track } label: { Label("Add to playlist", systemImage: "text.badge.plus") }
         if app.downloads.local(track.id) == nil {

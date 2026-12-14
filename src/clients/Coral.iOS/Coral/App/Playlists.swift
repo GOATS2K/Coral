@@ -38,11 +38,15 @@ final class Playlists {
         }
     }
 
-    /// Writes the list and the opened playlists, off the main thread.
+    /// One serial queue for every write and the sign-out delete, so they land in the order they were made: an
+    /// older snapshot never overwrites a newer one, and nothing is written back after `reset()`.
+    private static let writer = DispatchQueue(label: "app.coral.playlists-save", qos: .utility)
+
+    /// Writes the list and the opened playlists, off the main thread, in order.
     private func persist() {
         guard let list else { return }
         let saved = Saved(list: list, favourites: favourites, details: details), file = Self.file
-        Task.detached(priority: .utility) {
+        Self.writer.async {
             if let d = try? JSONEncoder().encode(saved) { try? d.write(to: file, options: .atomic) }
         }
     }
@@ -171,7 +175,12 @@ final class Playlists {
         }
     }
 
-    func reset() { list = nil; details = [:]; openFailed = []; favourites = nil; try? FileManager.default.removeItem(at: Self.file) }
+    func reset() {
+        list = nil; details = [:]; openFailed = []; favourites = nil
+        // After any write still queued, so the old account's playlists don't come back on disk.
+        let file = Self.file
+        Self.writer.async { try? FileManager.default.removeItem(at: file) }
+    }
 }
 
 extension Playlist {

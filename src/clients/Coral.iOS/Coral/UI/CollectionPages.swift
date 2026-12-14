@@ -195,9 +195,10 @@ struct FavouritesView: View {
         // page, so one slow moment doesn't count three times toward offline.
         do {
             let all = try await withTimeout(CoralAPI.firstLoadTimeout) {
-                async let t = api.run { try await $0.favoriteTracks().ok.body.json }
-                async let al = api.run { try await $0.favoriteAlbums().ok.body.json }
-                async let ar = api.run { try await $0.favoriteArtists().ok.body.json }
+                // Not reported one by one: the page counts its failure once, below.
+                async let t = api.run(report: false) { try await $0.favoriteTracks().ok.body.json }
+                async let al = api.run(report: false) { try await $0.favoriteAlbums().ok.body.json }
+                async let ar = api.run(report: false) { try await $0.favoriteArtists().ok.body.json }
                 return try await FavouriteLists(tracks: t.orderedTracks, albums: al, artists: ar)
             }
             tracks = all.tracks
@@ -205,8 +206,8 @@ struct FavouritesView: View {
             artists = all.artists.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         } catch {
             guard !Task.isCancelled else { return }
-            // The shared limit ran out: the inner calls were cancelled and reported nothing, so count it once here.
-            if (error as? APIError) == .timedOut { app.requestFailed() }
+            // A network failure or the shared limit running out counts once toward offline, however many calls failed.
+            if (error as? APIError)?.isNetwork == true { app.requestFailed() }
             self.error = error.localizedDescription
         }
         accent.lightPage(app.api?.url(tracks?.first.flatMap { app.artwork($0.album.id) }?.medium))

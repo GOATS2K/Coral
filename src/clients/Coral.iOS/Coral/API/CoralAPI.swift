@@ -114,13 +114,15 @@ final class CoralAPI: Sendable {
     /// Every failure comes out as an `APIError`; a 401 has already signed the app out. With `timeout`, a call that
     /// hasn't finished by then is cancelled and throws `APIError.timedOut`. A failure on the way (no network, no
     /// answer in time) is reported to `onUnreachable`; a cancelled call (the page went away) is not.
-    func run<T>(_ call: (Client) async throws -> T) async throws -> T {
+    /// With `report: false` a network failure isn't passed to `onUnreachable`: the caller counts it once for a
+    /// page that makes several calls together (Favourites).
+    func run<T>(report: Bool = true, _ call: (Client) async throws -> T) async throws -> T {
         do {
             let result = try await Self.run(client, call)
             onReachable()
             return result
         } catch let e as APIError {
-            if e.isNetwork, !Task.isCancelled { onUnreachable() }
+            if report, e.isNetwork, !Task.isCancelled { onUnreachable() }
             throw e
         }
     }

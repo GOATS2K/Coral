@@ -29,8 +29,10 @@ export interface QueueItem {
 
 /** Where the queue was started from: that page shows Pause on its accent pill while playing (iOS rule). */
 export interface PlaybackContext {
-  kind: 'album' | 'playlist' | 'artist' | 'search' | 'tracks' | 'favourites' | 'discography'
+  kind: 'album' | 'playlist' | 'artist' | 'search' | 'tracks' | 'favourites' | 'discography' | 'radio'
   id: string
+  /** A radio's seed track title, for "Playing from <title> radio" (Round W21). */
+  name?: string
 }
 
 export const queueAtom = atom<QueueItem[]>([])

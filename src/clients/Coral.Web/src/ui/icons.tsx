@@ -81,6 +81,7 @@ export const Minus = (p: P) => <Stroke {...p}><path d="M5 12h14" /></Stroke>
 export const Sort = (p: P) => <Stroke {...p}><path d="M7 4v16M3.5 16.5L7 20l3.5-3.5M17 20V4M13.5 7.5L17 4l3.5 3.5" /></Stroke>
 export const Plus = (p: P) => <Stroke {...p}><path d="M12 5v14M5 12h14" /></Stroke>
 export const Note = (p: P) => <Stroke {...p}><path d="M9 18V6l10-2v12" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="16" r="2.5" /></Stroke>
+export const Radio = (p: P) => <Stroke {...p}><circle cx="12" cy="12" r="2" /><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8" /></Stroke>
 export const Sparkle = (p: P) => <Stroke {...p}><path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z" /><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" /></Stroke>
 export const Handle = (p: P) => <Stroke {...p}><path d="M5 9h14M5 15h14" /></Stroke>
 

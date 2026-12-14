@@ -3140,6 +3140,32 @@
         }
       }
     },
+    "/api/Plugin/load": {
+      "get": {
+        "tags": [
+          "Plugin"
+        ],
+        "operationId": "LoadAllPlugins",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Plugin/unload": {
+      "get": {
+        "tags": [
+          "Plugin"
+        ],
+        "operationId": "UnloadPlugins",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/recommendations/excluded-tracks": {
       "get": {
         "tags": [
@@ -3228,32 +3254,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/api/Plugin/load": {
-      "get": {
-        "tags": [
-          "Plugin"
-        ],
-        "operationId": "LoadAllPlugins",
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/Plugin/unload": {
-      "get": {
-        "tags": [
-          "Plugin"
-        ],
-        "operationId": "UnloadPlugins",
-        "responses": {
-          "200": {
-            "description": "OK"
           }
         }
       }
@@ -4727,6 +4727,7 @@
       },
       "AuthSettings": {
         "required": [
+          "allowHttpCookies",
           "localNetworkSignIn",
           "trustedHostNames",
           "trustedOrigins"
@@ -4747,6 +4748,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "allowHttpCookies": {
+            "type": "boolean"
           }
         }
       },

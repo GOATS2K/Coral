@@ -2,8 +2,31 @@
 # paths is a hint for the agent (areas may overlap); setup runs from the repo root before every build,
 # follow-up and conflict run, and a failure stops the run.
 #
-# server and desktop run Coral's own image, ghcr.io/goats2k/coral-agent:latest: the .NET SDK, Bun, ffmpeg, the
+# server, web and desktop run Coral's own image, ghcr.io/goats2k/coral-agent:latest: the .NET SDK, Bun, ffmpeg, the
 # desktop tests' native libs and the embedding model, built from .kiruna/Dockerfile.agent by agent-image.yml.
+#
+# The server and web areas get `coral`: a scratch Coral server with real music, on the run's network at
+# http://coral:5000 ($KIRUNA_SERVICE_CORAL_URL in the box). See .kiruna/README.md. Its test data, coral-lib, is a
+# folder on the machine (machine.yml testData): music/ (real FLAC albums, registered at /music;
+# it differs per machine), config/
+# (config.json) and data/ (coral.db with one user, embeddings for every track, the embedding model, artwork). Tasks in
+# these areas run only on machines with coral-lib (kiruna adds the need). The image is main's server, published by
+# .github/workflows/server-image.yml: kiruna can't build images.
+# Sign in without a password: POST /api/auth/local from the box (the run network is private). It needs the Host
+# header to be an IP, localhost or a trusted name, hence TrustedHostNames=coral. No password is in the repo.
+x-coral-service: &coral
+  image: ghcr.io/goats2k/coral:latest
+  ports: [5000]
+  data: coral-lib
+  mounts:
+    /music: { from: music, ro: true } # the library was registered at /music
+    /config: config                   # copied for each run
+    /data: data                       # copied for each run
+  env:
+    CORAL_Auth__TrustedHostNames__0: coral
+  ready: { http: /api/health }
+  timeout: 300
+
 areas:
   server:
     paths:
@@ -17,9 +40,14 @@ areas:
       - src/clients/Coral.Web/src/api # API changes need `bun generate-client` here
     image: ghcr.io/goats2k/coral-agent:latest
     setup: .kiruna/setup-server.sh
+    services:
+      coral: *coral
   web:
     paths: src/clients/Coral.Web
+    image: ghcr.io/goats2k/coral-agent:latest # has dotnet, so web tasks can run a scratch API and bun generate-client
     setup: .kiruna/setup-web.sh
+    services:
+      coral: *coral
   ios:
     paths: src/clients/Coral.iOS
     runner: host

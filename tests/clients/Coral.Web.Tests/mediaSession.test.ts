@@ -39,19 +39,22 @@ describe('metadata in remote mode', () => {
 
 describe('hub state → remote clock', () => {
   test('another device: position at the report time on our clock', () => {
-    const c = remoteClock(state({}), { remote: true, me: 'me', clockOffset: 2000 })
+    const c = remoteClock(state({}), { remote: true, clockOffset: 2000 })
     expect(c).toEqual({ positionMs: 30_000, at: Date.parse('2026-12-14T12:00:00.000Z') - 2000, isPlaying: true })
   })
 
   test('a device not in the device list yet still counts (only the active id matters)', () => {
-    expect(remoteClock(state({ activeDeviceId: 'brand-new' }), { remote: true, me: 'me', clockOffset: 0 })).not.toBeNull()
+    expect(remoteClock(state({ activeDeviceId: 'brand-new' }), { remote: true, clockOffset: 0 })).not.toBeNull()
   })
 
-  test('none for a mirror of another tab of this browser, nobody playing, or not remote', () => {
-    expect(remoteClock(state({ activeDeviceId: 'me' }), { remote: true, me: 'me', clockOffset: 0 })).toBeNull()
-    expect(remoteClock(state({ activeDeviceId: null }), { remote: true, me: 'me', clockOffset: 0 })).toBeNull()
-    expect(remoteClock(state({}), { remote: false, me: 'me', clockOffset: 0 })).toBeNull()
-    expect(remoteClock(null, { remote: true, me: 'me', clockOffset: 0 })).toBeNull()
+  test('a mirror of another tab of this browser (its device is ours) counts too: it sends commands through the hub', () => {
+    expect(remoteClock(state({ activeDeviceId: 'me' }), { remote: true, clockOffset: 0 })).not.toBeNull()
+  })
+
+  test('none when nobody plays or this tab is not remote', () => {
+    expect(remoteClock(state({ activeDeviceId: null }), { remote: true, clockOffset: 0 })).toBeNull()
+    expect(remoteClock(state({}), { remote: false, clockOffset: 0 })).toBeNull()
+    expect(remoteClock(null, { remote: true, clockOffset: 0 })).toBeNull()
   })
 })
 
@@ -63,7 +66,7 @@ describe('mode', () => {
   test('remote when controlling another device with a track', () => {
     expect(sessionMode({ localPlayer: false, remote: true, clock, hasTrack: true })).toBe('remote')
   })
-  test('none for a mirror of another tab of this browser (no clock), no track, or nothing at all', () => {
+  test('none without a clock, without a track, or with nothing at all', () => {
     expect(sessionMode({ localPlayer: false, remote: true, clock: null, hasTrack: true })).toBe('none')
     expect(sessionMode({ localPlayer: false, remote: true, clock, hasTrack: false })).toBe('none')
     expect(sessionMode({ localPlayer: false, remote: false, clock: null, hasTrack: false })).toBe('none')

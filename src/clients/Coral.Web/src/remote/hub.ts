@@ -350,7 +350,7 @@ function mirror() {
   }
   position()
   // The OS media controls, once per pushed state: set last, so they see this state's track and length.
-  store.set(remoteClockAtom, remoteClock(s, { remote, me: store.get(meAtom), clockOffset }))
+  store.set(remoteClockAtom, remoteClock(s, { remote, clockOffset }))
   if (s.isPlaying && remote) ticker = window.setInterval(position, 250)
 }
 

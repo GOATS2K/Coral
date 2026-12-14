@@ -11,10 +11,10 @@ import { metadataInit, remoteCommand, remotePosition, remotePositionState, sessi
  *
  * Two tabs can show them (mode()):
  * - 'local': the tab that plays audio, from its audio element;
- * - 'remote': a tab that controls another device with Play on: the hub mirrors that device's state into the same player
- *   atoms and remoteClockAtom, and the OS buttons send hub commands. Browsers only show a session for a page that plays,
- *   so an inaudible keep-alive clip plays while the remote does.
- * Every other tab (nothing playing, or a mirror of another tab of this browser, which shows them itself) clears them.
+ * - 'remote': a tab that controls another player with Play on (another device, or another tab of this browser): the hub
+ *   mirrors its state into the same player atoms and remoteClockAtom, and the OS buttons send hub commands. Browsers
+ *   only show a session for a page that plays, so an inaudible keep-alive clip plays while the remote does.
+ * Every other tab (nothing playing anywhere) clears them.
  */
 
 export interface MediaControls {

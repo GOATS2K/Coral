@@ -22,8 +22,8 @@ export const transferringAtom = atom<string | null>(null)
 /** Bumped when a transfer fails: an open Play on menu closes before the banner shows (README acaf816). */
 export const transferFailedAtom = atom(0)
 /**
- * The remote device's reported position, for the OS media controls, while this tab controls another device (the hub's
- * active device isn't this browser). Null otherwise, also while mirroring another tab of this browser.
+ * The remote player's reported position, for the OS media controls, while this tab controls another player (another
+ * device, or another tab of this browser). Null otherwise.
  */
 export const remoteClockAtom = atom<RemoteClock | null>(null)
 /** The hub has answered (or failed) once since sign-in: until then a missing track may still be on its way. */

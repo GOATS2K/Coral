@@ -10,41 +10,41 @@ server sends a kind Desktop doesn't know (e.g. `Radio`), the whole hub message (
 
 No UI change.
 
+## Update (after the plan was approved)
+
+The branch now sits on a main that has #120 (desktop track radio). #120 already did the converter part of this plan:
+`HubContextKindConverter` in `src/clients/Coral.Desktop/Api/RemoteModels.cs` reads unknown kinds as `Other`, and
+`TrackRadioTests` checks it on a bare `PlaybackContextDto`. It differs from the plan in one way, kept as is: a known
+enum number (`1`) still reads as that kind, as `JsonStringEnumConverter` did; `"42"`, unknown numbers and objects
+read as `Other`.
+
+So this task only adds the missing piece: tests that feed whole hub messages.
+
 ## What changes
 
-1. `src/clients/Coral.Desktop/Api/RemoteModels.cs`: `HubContextKind` swaps
-   `[JsonConverter(typeof(JsonStringEnumConverter<HubContextKind>))]` for a small `HubContextKindConverter`
-   (`JsonConverter<HubContextKind>`, in the same file):
-   - Read: a JSON string that matches a defined name (case-insensitive, as `JsonStringEnumConverter` reads today)
-     gives that value; any other string gives `Other`. A number or other token type also gives `Other` (the server
-     always sends strings; the old converter accepted numbers, but a numeric string such as `"42"` must not
-     slip through `Enum.TryParse` as an undefined value, so the check uses the name list).
-   - Write: the name, as today (`Album`, `Other`, …), so what Desktop sends is unchanged.
-2. Nothing else. `Player.FromHub(PlaybackContextDto?)` (`Playback/Player.cs:938`) already maps `Other` with no name
-   to no context and `Other` with a name to an Other context, so an unknown kind lands on that path. For a radio
-   (server sends the seed track id, no name) that means "no context", as iOS does.
-
-The attribute sits on the type, so it applies to the SignalR JSON protocol's payload options without touching
-`PlaybackHub.cs`.
+1. `src/clients/Coral.Desktop/Playback/PlaybackHub.cs`: the hub's JSON setup (camelCase) moves into
+   `internal static void SignalRPlaybackHub.Json(JsonHubProtocolOptions)`, used by `AddJsonProtocol`, so the tests
+   read frames with exactly the app's setup. No behaviour change.
+2. No converter change (already on main).
 
 ## Files
 
-- `src/clients/Coral.Desktop/Api/RemoteModels.cs` (converter + attribute)
+- `src/clients/Coral.Desktop/Playback/PlaybackHub.cs`
 - `tests/clients/Coral.Desktop.Tests/HubContextKindTests.cs` (new)
 
 ## Tests
 
-New `HubContextKindTests` (plain xUnit, no Avalonia), using `JsonSerializerOptions` set up like the hub's
-(camelCase, `JsonSerializerDefaults.Web`):
-- A `PlaybackStateDto` JSON with `"context": { "kind": "Radio", "id": "…" }` deserializes; `Context.Kind` is
-  `Other`, `Context.Id` is kept, and the other fields (revision, isPlaying, positionMs, repeat, …) are read.
-- The same for a `PlaybackCommandDto` (`PlayTracks` with a Radio context): kind, track ids and start index read.
-- Every known name still reads as itself, and lower-case (`"album"`) still reads as `Album`.
-- Writing `HubContextKind.Favorites` gives `"Favorites"` (round trip unchanged).
-- `Player.FromHub` on the decoded unknown context gives `null` (no "Playing from" page), as for a nameless Other.
+`HubContextKindTests` parses real SignalR frames with `JsonHubProtocol` (options from `SignalRPlaybackHub.Json`) and
+a binder for the hub's targets. A failed argument read would come back as `InvocationBindingFailureMessage`, the
+message Desktop would drop:
+- `StateChanged` with `"kind":"Radio"`: an `InvocationMessage`; the kind is `Other`, the id is kept, revision,
+  device, item, playing, position, repeat, autoplay and volume are read; `Player.FromHub` gives `null`.
+- `ExecuteCommand` `PlayTracks` with a Radio context: kind, track ids, start index read; context is `Other`.
+- `TakeOver` and the `Register` snapshot (a completion message) with a Radio context: state and queue read.
+- Writing `Favorites` still gives `"Favorites"`.
 
-Run with `dotnet test tests/clients/Coral.Desktop.Tests --filter HubContextKindTests` and then the whole
-`RemoteControlTests` class to check nothing else moved.
+Checked that the four frame tests fail with the old `JsonStringEnumConverter<HubContextKind>` and pass with
+the current converter.
 
 ## Open questions
 

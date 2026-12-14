@@ -22,6 +22,11 @@ Compared field by field (spec `required` vs the committed Swift), within the ope
 The real regenerated diff is the source of truth; if it shows more (enum cases, operations), I handle those too and
 note them in the PR.
 
+**Overlap with task #148** (PR pending): it adds `RadioForTrack` to the config filter and to `Generated`. Main's
+config doesn't list it yet, so this regeneration would drop it or conflict. Whichever of the two lands second adds
+`RadioForTrack` to `openapi/openapi-generator-config.yaml` and re-runs `scripts/generate-client.sh`; nobody merges
+the generated files by hand. If #148 is on main when I start, I merge main first and keep its config entry.
+
 ## Code changes
 1. **Regenerate** with `scripts/generate-client.sh`, commit the output untouched.
 2. **Call sites** (compile errors from new required init parameters):
@@ -69,6 +74,11 @@ note them in the PR.
    (`src/clients/Coral.iOS/scripts/generate-client.sh`), or I need permission to run `swift run --disable-sandbox`.
    I can do every other step around it. I'd also add `--disable-sandbox` to the script only if you want it to work
    inside agent sandboxes; on a normal Mac it isn't needed.
+   **Default if there's no answer:** I don't get around the refusal. I do the steps that don't need the new code
+   (README section, the `SavedJSON` helper and its tests against today's types), commit, and stop with the exact
+   command for you: `cd /Users/jpg/.kiruna/jobs/152/repo/src/clients/Coral.iOS && scripts/generate-client.sh`.
+   Once the regenerated files are in the folder, I commit them untouched, fix the call sites and run the tests.
+   If you allow `swift run --disable-sandbox`, I run it for this one call only and leave the script unchanged.
 2. **Older servers.** With `localSignInAvailable`/`sortIndex` required, the app can't talk to a server older than
    today's spec (sign-in status and albums fail to decode). I assume the server is updated first, as with
    `DeviceDto.os` already. Say if older servers must keep working.

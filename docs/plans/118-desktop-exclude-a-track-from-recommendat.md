@@ -24,6 +24,8 @@ Listed in `docs/design/web/README.md` as Round W23.
 - `AvaDontRecommendToast`: W22's toast in the macOS window: cover, "Hidden from recommendations", Undo.
 - `AvaSettingsHiddenRow`: `AvaSettings` (Windows) with the "Hidden from recommendations" row and count under Sessions.
 - `AvaHiddenTracks` / `AvaHiddenTracksEmpty`: the W22 Settings page and its empty state in the Windows window.
+- `AvaHiddenTracksFailed`: the same page when the list fails to load, with the web's "Couldn’t load your hidden
+  tracks." (W22 has no board for it; drawn from `AvaHiddenTracksEmpty`).
 
 The boards are the web W22 boards in the desktop frame, so nothing new is invented. The track rows on the boards
 have no ··· (rule "Track rows lose the ··· button"); the old `AvaTrackMenu` still shows one.
@@ -43,13 +45,15 @@ have no ··· (rule "Track rows lose the ··· button"); the old `AvaTrackMenu
     removes its autoplay (`Auto`) items after the playing one, and lines up the next autoplay item again. The playing
     track itself keeps playing. The autoplay items go through `Player.Remove(ids)`, so when this computer controls
     another device it sends the hub `Remove` command for those item ids (as `Remove` already does): the other device doesn't know about the hide, so its queue must be told.
+    This is the default for both players: #119 owns iOS and should match it (the user asked for the iOS and
+    desktop players to behave the same, #98).
   - the playlist page's More like this (W20) drops the row too, if it shows.
   - toast: the track's cover, "Hidden from recommendations", Undo (= recommend again, no second toast).
 - **Recommend again (menu or Settings):** `DELETE`, remove the id from the set, toast "Recommended again" with Undo
   (= hide again). The track is not put back into lists on screen; it comes back with the next refresh or reseed.
-- **Offline:** no new offline UI (no board draws one, and the web has no offline copy for it). The item stays
+- **Offline (default, for desktop and for #119):** no new offline UI (no board draws one, and the web has no offline copy for it). The item stays
   as drawn; a click goes through `Shell.Guarded` like the other menu actions, which shows the existing W7 offline
-  state. A greyed item with its own toast is an open question; it would need a board first.
+  state. The item stays enabled. No new board.
 - **Failures:** through `Shell.Guarded`, as the other menu actions: logged, or the W7 offline state when the server
   is unreachable. Nothing changes locally and no toast shows. A 404 on recommend again (already not hidden) just
   removes the id locally.
@@ -58,8 +62,8 @@ have no ··· (rule "Track rows lose the ··· button"); the old `AvaTrackMenu
 - **Hidden from recommendations page:** h1, then "Coral leaves these tracks out of More like this, radio and playlist
   suggestions.", then a card of 64px rows: 40px cover, title, "Artist · Album", a glass "Recommend again" pill.
   The row leaves the list at once and the toast shows; Undo on that toast reloads the page. Empty: the h1, then
-  "To hide a track, open its menu and choose “Don’t recommend this track”." A failed load:
-  "Couldn’t load your hidden tracks." (the web's text).
+  "To hide a track, open its menu and choose “Don’t recommend this track”." A failed load: the h1, then
+  "Couldn’t load your hidden tracks." (the web's text, 13/18 secondary, `role="alert"`; board `AvaHiddenTracksFailed`).
 
 ## Files
 
@@ -104,8 +108,6 @@ have no ··· (rule "Track rows lose the ··· button"); the old `AvaTrackMenu
 
 - **Queue rows:** the desktop uses one track menu for every row, so Queue and Up next rows get the item too (useful
   for an autoplay track you don't want). The web's queue menu doesn't have it. I keep it unless you say otherwise.
-- **Offline:** should the item, the Settings row and the pills be greyed with an offline toast, like Download? If
-  yes, I draw an offline board (menu plus toast) for W23 first; the text would be new.
-- **iOS (#119):** iOS decides its own Now playing item and offline state in #119. The web, the reference, has no
-  item in its player menu, and desktop follows that. Should iOS match?
+- **Offline:** default above (enabled, existing W7 offline state). A greyed item with its own toast would need a
+  new board and new text first; only if you ask for it.
 - Approval of the W23 boards.

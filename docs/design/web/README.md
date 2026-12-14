@@ -619,10 +619,11 @@ The user (QA): users want to exclude a track from recommendations, and manage th
 - **Empty:** the h1, then "To hide a track, open its menu and choose “Don’t recommend this track”." 15/22 secondary. The Settings row shows no count.
 - **Narrow:** the menu item is in the iOS bottom sheet at the same place; the Settings page follows the same column.
 
-## Round W23: hide a track from recommendations on desktop (2026-12-14, desktop; boards `AvaTrackMenuDontRecommend`, `AvaTrackMenuRecommendAgain`, `AvaDontRecommendToast`, `AvaSettingsHiddenRow`, `AvaHiddenTracks`, `AvaHiddenTracksEmpty`, with Light variants; draft for the user's approval)
+## Round W23: hide a track from recommendations on desktop (2026-12-14, desktop; boards `AvaTrackMenuDontRecommend`, `AvaTrackMenuRecommendAgain`, `AvaDontRecommendToast`, `AvaSettingsHiddenRow`, `AvaHiddenTracks`, `AvaHiddenTracksEmpty`, `AvaHiddenTracksFailed`, with Light variants; draft for the user's approval)
 
 The desktop counterpart of W22, with the same copy and API. Plan: `docs/plans/118-desktop-exclude-a-track-from-recommendat.md`. The boards are the W22 boards in the desktop window frame (macOS for the menu and toast, Windows for Settings).
 - **Track menu:** the W4 right-click menu (272px) with the W22 last group: "Don’t recommend this track" (circle-slash), or "Recommend this track again" (sparkle) on a hidden track. It comes before "Remove from playlist" and "Remove from queue". Rows have no ··· (rule "Track rows lose the ··· button").
 - **Toast:** the W4 toast with the track's cover, as W22: "Hidden from recommendations" or "Recommended again", each with Undo.
 - **Settings:** the W22 row under Sessions, and the W22 page and empty state, unchanged. The account line keeps the desktop's `host · role`.
+- **Failed load:** the h1, then "Couldn’t load your hidden tracks." 13/18 secondary (board `AvaHiddenTracksFailed`).
 - **Not in the player bar ···** (W12), as on the web.

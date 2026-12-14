@@ -68,6 +68,13 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
         {
             if (e.PropertyName is nameof(Player.Paused) or nameof(Player.Context)) OnPropertyChanged(nameof(ShowsPause));
         };
+        Shell.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(ShellViewModel.Offline)) return;
+            ShownChanged();
+            // Back online on a page that never got its list: ask now.
+            if (!Shell.Offline && !_recommendationsAsked && _tracks.Count > 0) Extras = FetchRecommendations();
+        };
     }
 
     /// <summary>Its own sidebar row lights instead of Playlists (Web design, the most specific row).</summary>
@@ -94,7 +101,16 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
 
     protected override async Task Load()
     {
-        var p = await Api.Playlist(Id);
+        Show(await Api.Playlist(Id));
+        // The tracks are the page; More like this arrives when it does (W20). Fetched once per visit: a reload after
+        // a change elsewhere keeps the list and its ✓ rows. Refresh asks again.
+        if (!_recommendationsAsked && _tracks.Count > 0 && !Shell.Offline) Extras = FetchRecommendations();
+        else ShownChanged();
+    }
+
+    /// <summary>The header and the track rows, from the playlist as the server sent it (a load or an add).</summary>
+    private void Show(PlaylistDto p)
+    {
         Title = p.Name;
         // An empty playlist shows no length.
         _details = $"Playlist · {ModelExtensions.Count(p.TrackCount, "track")}" + (p.TrackCount > 0 ? $" · {ModelExtensions.Length(p.DurationInSeconds)}" : "");
@@ -125,6 +141,101 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
         OnPropertyChanged(nameof(Details));
         Relight();
         PlayerChanged();
+    }
+
+    // MARK: More like this (W20, iOS R19PlaylistRecs)
+
+    /// <summary>The server sends up to 50; Show more adds 10 at a time up to that.</summary>
+    public const int RecommendationsMax = 50;
+    private const int RecommendationsStep = 10;
+
+    private List<PlaylistRecommendationViewModel> _recommendations = [];
+    private int _recommendationsShown = RecommendationsStep;
+    private bool _recommendationsAsked;
+    private int _recommendationsFetch;
+
+    /// <summary>The rows on screen: the first <see cref="RecommendationsStep"/>, plus 10 per Show more.</summary>
+    public ObservableCollection<PlaylistRecommendationViewModel> MoreLikeThis { get; } = [];
+    /// <summary>The server answered. Until then (and after a failed request) the section stays hidden.</summary>
+    [ObservableProperty] private bool _recommendationsLoaded;
+
+    /// <summary>The section: once loaded, for a playlist with tracks, online only (it needs the server).</summary>
+    public bool ShowRecommendations => RecommendationsLoaded && _tracks.Count > 0 && !Shell.Offline;
+    public bool HasMoreLikeThis => MoreLikeThis.Count > 0;
+    /// <summary>"Coral hasn’t analysed these tracks yet." (iOS copy).</summary>
+    public bool NoMoreLikeThis => ShowRecommendations && _recommendations.Count == 0;
+    public bool CanShowMore => _recommendations.Count > _recommendationsShown && _recommendationsShown < RecommendationsMax;
+
+    partial void OnRecommendationsLoadedChanged(bool value) => ShownChanged();
+
+    private async Task FetchRecommendations()
+    {
+        _recommendationsAsked = true;
+        var fetch = ++_recommendationsFetch;
+        try
+        {
+            var tracks = await Api.RecommendationsForPlaylist(Id);
+            if (fetch != _recommendationsFetch) return;
+            _recommendations = tracks.Take(RecommendationsMax).Select(Recommendation).ToList();
+            _recommendationsShown = RecommendationsStep;
+            RecommendationsLoaded = true;
+            RefreshMoreLikeThis();
+        }
+        catch (CoralApiException e)
+        {
+            if (fetch != _recommendationsFetch) return;
+            Console.Error.WriteLine($"[Coral] playlist recommendations: {e.Message}");
+            _recommendationsAsked = false;
+            RecommendationsLoaded = false;
+        }
+    }
+
+    /// <summary>
+    /// A row: plays that one track as a new queue, as iOS's playlist page does, named after the playlist for other
+    /// devices (hub context Other). + adds it here.
+    /// </summary>
+    private PlaylistRecommendationViewModel Recommendation(SimpleTrackDto t) =>
+        new(new TrackRowViewModel(t, 0, t.ArtistLine(), Shell.AlbumArt(t.Album.Id),
+            () => Shell.Play([t], 0, new PlaybackContext(PlaybackContextKind.Other, Guid.Empty, Title))), AddRecommendation);
+
+    private void RefreshMoreLikeThis()
+    {
+        MoreLikeThis.Clear();
+        foreach (var r in _recommendations.Take(_recommendationsShown)) MoreLikeThis.Add(r);
+        PlayerChanged();
+        ShownChanged();
+    }
+
+    private void ShownChanged()
+    {
+        OnPropertyChanged(nameof(ShowRecommendations));
+        OnPropertyChanged(nameof(HasMoreLikeThis));
+        OnPropertyChanged(nameof(NoMoreLikeThis));
+        OnPropertyChanged(nameof(CanShowMore));
+    }
+
+    [RelayCommand]
+    private void ShowMore()
+    {
+        _recommendationsShown = Math.Min(_recommendationsShown + RecommendationsStep, RecommendationsMax);
+        RefreshMoreLikeThis();
+    }
+
+    /// <summary>The refresh circle ("New recommendations"): asks again; ✓ rows go and the list is back to 10.</summary>
+    [RelayCommand]
+    private Task RefreshRecommendations() => Extras = FetchRecommendations();
+
+    /// <summary>+: into this playlist. The row turns ✓ at once and the page shows the playlist the server returns.</summary>
+    private async Task AddRecommendation(PlaylistRecommendationViewModel row)
+    {
+        if (row.Added) return;
+        row.Added = true;
+        await Shell.Guarded(async () =>
+        {
+            Show(await Api.AddToPlaylist(Id, [row.Track.Id]));
+            ShownChanged();
+            await Shell.LoadSidebar();
+        }, () => row.Added = false);
     }
 
     private async Task DownloadThis() => Shell.DownloadPlaylist(await Api.Playlist(Id));
@@ -159,8 +270,23 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
     {
         var current = Shell.Player.Current?.Track.Id;
         foreach (var row in Tracks) row.IsPlaying = IsContext && row.Track.Id == current;
+        foreach (var r in MoreLikeThis) r.Row.IsPlaying = r.Track.Id == current;
         OnPropertyChanged(nameof(ShowsPause));
     }
+}
+
+/// <summary>A W20 More like this row on the playlist page: the track row plus its + circle (✓ once added).</summary>
+public sealed partial class PlaylistRecommendationViewModel(TrackRowViewModel row, Func<PlaylistRecommendationViewModel, Task> add) : ObservableObject
+{
+    public TrackRowViewModel Row { get; } = row;
+    public SimpleTrackDto Track => Row.Track;
+
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(AddLabel))] private bool _added;
+
+    public string AddLabel => Added ? $"{Track.Title} added" : $"Add {Track.Title} to this playlist";
+
+    [RelayCommand]
+    private Task Add() => add(this);
 }
 
 // MARK: Favourites

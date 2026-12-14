@@ -296,7 +296,7 @@ struct UserPlaylistView: View {
             }
             Menu {
                 // R82: offline, Edit is hidden (it needs the server).
-                if !app.offline { Button { name = p?.name ?? ""; editing = true } label: { Label("Edit", systemImage: "pencil") } }
+                if entriesEditable { Button { name = p?.name ?? ""; editing = true } label: { Label("Edit", systemImage: "pencil") } }
                 if let p, !p.tracks.isEmpty {
                     Button { for t in p.orderedTracks { player.enqueue(t) } } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
                 }
@@ -390,6 +390,10 @@ struct UserPlaylistView: View {
     /// R90: online, the server didn't answer (in time), and the page shows what's saved.
     private var loadFailed: Bool { !app.offline && app.playlists.openFailed.contains(id) }
 
+    /// Removing and reordering name the server's entries: only on a playlist the server has sent (not one built
+    /// from its download, whose entries have no server ids), and not offline (R82).
+    private var entriesEditable: Bool { !app.offline && app.playlists.details[id] != nil }
+
     /// final46 addendum: "3 tracks · 12 min", or just "3 tracks" when there is nothing to time (never "0 sec").
     private func countAndLength(_ p: Playlist, spoken: Bool = false) -> String {
         let s = Int(p.durationInSeconds), count = plural(p.tracks.count, "track")
@@ -400,11 +404,11 @@ struct UserPlaylistView: View {
         let entries = p.tracks.sorted { $0.position < $1.position }
         return VStack(spacing: 0) {
             ForEach(Array(entries.enumerated()), id: \.element.id) { i, e in
-                PlaylistTrackRow(entry: e, marked: loadFailed) {
+                PlaylistTrackRow(entry: e, marked: loadFailed, removable: entriesEditable) {
                     // R90PlaylistOffline: a greyed row says why it doesn't play (R24AlbumOfflineTap).
                     if !app.explainGreyed(e.track) { start(p, at: i) }
                 } remove: { Task { await app.playlists.remove(e, from: id) } }
-                    .modifier(SwipeToRemove(enabled: !app.offline, title: "Remove", actionName: "Remove from playlist") {
+                    .modifier(SwipeToRemove(enabled: entriesEditable, title: "Remove", actionName: "Remove from playlist") {
                         Task { await app.playlists.remove(e, from: id) }
                     })
             }
@@ -526,6 +530,8 @@ private struct PlaylistTrackRow: View {
     let entry: PlaylistTrack
     /// R90PlaylistLoadFailed: downloaded rows carry the ↓ mark (offline they always do, R90PlaylistOffline).
     var marked = false
+    /// Remove from playlist is offered (see UserPlaylistView.entriesEditable).
+    var removable = true
     let action: () -> Void
     let remove: () -> Void
 
@@ -552,7 +558,7 @@ private struct PlaylistTrackRow: View {
             .accessibilityAddTraits(playing ? .isSelected : [])
             Menu {
                 TrackMenuItems(track: t)
-                if !app.offline { Button(role: .destructive, action: remove) { Label("Remove from playlist", systemImage: "trash") } }
+                if removable { Button(role: .destructive, action: remove) { Label("Remove from playlist", systemImage: "trash") } }
             } label: {
                 Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())

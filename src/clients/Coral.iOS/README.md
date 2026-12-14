@@ -37,3 +37,7 @@ xcodebuild -project Coral.xcodeproj -scheme Coral -destination 'platform=iOS Sim
 
 To run a throwaway API for this without touching your real library, point its data directory elsewhere:
 `CORAL_Paths__Data=/some/scratch/dir dotnet run --project src/server/Coral.Api` (overriding `HOME` does not work on macOS).
+
+## Notes from tasks
+
+- CORAL_TEST_THEME for the iOS UI tests must be capitalised ("Light" or "Dark", the ThemeChoice raw values); "light" silently falls back to dark. A SwiftUI system Menu ignores .opacity on an item's label: only .disabled dims an item, and a disabled item takes no tap.

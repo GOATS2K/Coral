@@ -47,6 +47,7 @@ areas:
     paths: src/clients/Coral.Web
     image: ghcr.io/goats2k/coral-agent:latest # has dotnet, so web tasks can run a scratch API and bun generate-client
     setup: .kiruna/setup-web.sh
+    qa: true # client change: waits as Ready for QA (screenshots) before the PR
     services:
       coral: *coral
   ios:
@@ -54,6 +55,7 @@ areas:
     runner: host
     needs: [os:macos, xcode]
     setup: .kiruna/setup-ios.sh
+    qa: true # client change: waits as Ready for QA (screenshots) before the PR
   desktop:
     paths:
       - src/clients/Coral.Desktop
@@ -61,3 +63,4 @@ areas:
       - src/tools/libmpv-build
     image: ghcr.io/goats2k/coral-agent:latest
     setup: .kiruna/setup-desktop.sh
+    qa: true # client change: waits as Ready for QA (screenshots) before the PR

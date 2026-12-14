@@ -27,7 +27,7 @@ public class MenuTests
     public void TrackMenuHasTheW4Order()
     {
         var menu = _shell.TrackMenu(new TrackTarget(Make.Track("A")));
-        Assert.Equal(["Play next", "Add to queue", "Add to playlist", "Download", "Add to favourites", "—", "Go to Album", "Go to Artist"], Labels(menu));
+        Assert.Equal(["Play next", "Add to queue", "Add to playlist", "Download", "Add to favourites", "—", "Go to Album", "Go to Artist", "—", "Don’t recommend this track"], Labels(menu));
         Assert.Equal("New playlist", menu[2].Children![0].Label);
     }
 
@@ -35,7 +35,7 @@ public class MenuTests
     public void QueueRowMenuEndsWithADestructiveRemove()
     {
         var menu = _shell.TrackMenu(new TrackTarget(Make.Track("A"), QueueId: Guid.NewGuid()));
-        Assert.Equal(["Play next", "Add to playlist", "Download", "Add to favourites", "—", "Go to Album", "Go to Artist", "—", "Remove from queue"], Labels(menu));
+        Assert.Equal(["Play next", "Add to playlist", "Download", "Add to favourites", "—", "Go to Album", "Go to Artist", "—", "Don’t recommend this track", "—", "Remove from queue"], Labels(menu));
         Assert.True(menu[^1].Destructive);
     }
 
@@ -76,7 +76,7 @@ public class MenuTests
         var two = _shell.TrackMenu(new TrackTarget(Make.Track("A") with { Artists = [Role("Various Artists"), Role("S.P.Y"), Role("Makoto")] })).Single(m => m.Label == "Go to Artist");
         Assert.Equal(["S.P.Y", "Makoto"], two.Children!.Select(c => c.Label));
         var none = _shell.TrackMenu(new TrackTarget(Make.Track("A") with { Artists = [Role("Various Artists")] }));
-        Assert.Equal(["Play next", "Add to queue", "Add to playlist", "Download", "Add to favourites", "—", "Go to Album"], Labels(none));
+        Assert.Equal(["Play next", "Add to queue", "Add to playlist", "Download", "Add to favourites", "—", "Go to Album", "—", "Don’t recommend this track"], Labels(none));
     }
 
     [Fact]

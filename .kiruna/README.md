@@ -8,12 +8,23 @@ Every run in the server and web areas gets its own Coral server with real music,
 network: `http://coral:5000`, also in the box as `$KIRUNA_SERVICE_CORAL_URL`. It is thrown away when the run ends.
 
 - **Image**: `ghcr.io/goats2k/coral:latest`, main's server built from the repo's `Dockerfile` by
-  `.github/workflows/server-image.yml`. kiruna can't build images, so it is main's code, not the task's. To test your
-  own API changes, run your branch's server in the box (see CLAUDE.md) and use `coral` for real data.
-- **Data**: the machine's `coral-lib` test data (`testData:` in its machine.yml; only saturn has it for now, so these
-  areas only run there). `music/` (34 albums, 288 FLAC tracks) is mounted read-only at `/music`, where the library
-  was registered; `config/` (config.json) and `data/` (coral.db with one user, `kiruna`, embeddings for every track,
-  the embedding model, artwork) are copied for each run, so a run may change them.
+  `.github/workflows/server-image.yml`. The package is private, like `coral-agent`; every worker machine is logged in
+  to ghcr.io with `read:packages` (that's how it pulls `coral-agent`), so a plain `docker pull` works there. kiruna can't build images,
+  so it is main's code, not the task's. To test your own API changes, run your branch's server in the box and use
+  `coral` for real data:
+
+  ```bash
+  ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:5190 CORAL_Paths__Data=$(mktemp -d) dotnet run --project src/server/Coral.Api --no-launch-profile
+  ```
+
+  `--no-launch-profile` because the launch profile binds 5031 (the real server's port) and starts its own
+  `bun run dev` (SpaProxy), after which Vite refuses your dev server. Pick any free port.
+- **Data**: the machine's `coral-lib` test data (`testData:` in its machine.yml; these areas only run on machines
+  that have it). It differs per machine (one machine's was made by hand from real albums; others copy it or build their
+  own from samples of their music), but the layout is the same: `music/` (real FLAC) is mounted read-only at
+  `/music`, where the library was registered; `config/` (config.json) and `data/` (coral.db with one user,
+  `kiruna`, embeddings for every track, the embedding model, artwork) are copied for each run, so a run may change
+  them.
 - **Sign in without a password**: from the box, `POST /api/auth/local`. The run network is private, so it counts as
   the local network, and `CORAL_Auth__TrustedHostNames__0=coral` lets the `coral` host name sign in. No password is in
   the repo.
@@ -27,12 +38,13 @@ network: `http://coral:5000`, also in the box as `$KIRUNA_SERVICE_CORAL_URL`. It
 - **Web**: `bun dev` in src/clients/Coral.Web proxies to `$KIRUNA_SERVICE_CORAL_URL` when `CORAL_API` isn't set. In a
   box (`KIRUNA=1`) the proxy sends the API's own origin, so the page signs in by itself, and kiruna-render shows real
   albums and covers.
-- **Check it**: `bun .kiruna/check-coral-service.ts` (health, sign-in, 34 albums, recommendations for an album).
+- **Check it**: `bun .kiruna/check-coral-service.ts` (health, sign-in, the album count, which must be above 0,
+  recommendations for an album). `bun .kiruna/check-coral-service.ts <url> <n>` requires exactly n albums.
 
 ### By hand, on a machine with the test data
 
 ```bash
-LIB=/path/to/kiruna-testdata/coral          # saturn: C:/kiruna-testdata/coral
+LIB=/path/to/kiruna-testdata/coral          # the machine's testData folder for coral-lib
 RUN=$(mktemp -d) && cp -a "$LIB/config" "$LIB/data" "$RUN/"
 docker pull ghcr.io/goats2k/coral:latest
 docker run --rm -d --name coral-scratch -p 127.0.0.1:5098:5000 \

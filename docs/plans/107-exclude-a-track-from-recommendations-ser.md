@@ -35,8 +35,9 @@ This task covers the server and Coral.Web. Desktop and iOS come later.
   albums, not tracks, and are cached per album for all users. They stay as they are (see open questions).
 
 ### DTOs (`src/lib/Coral.Dto`)
-- `ExcludedTrackDto`: `SimpleTrackDto Track`, `ArtworkDto? Artworks` (or the shape the playlist entries use),
-  `DateTime ExcludedAt`. Mapperly mapping in `Mapping/DtoMapper.cs`.
+- `ExcludedTrackDto`: `SimpleTrackDto Track`, `ArtworkDto? Artworks` (the shape the playlist entries use),
+  `DateTime ExcludedAt`. The service builds it from `ProjectToSimpleTrackDto` and `PlaylistArtwork.ByAlbum`, so it
+  needs no new Mapperly mapping.
 
 ### API (`src/server/Coral.Api`)
 - New `RecommendationExclusionsController`, `[Authorize]`, route `api/recommendations/excluded-tracks`:

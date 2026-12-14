@@ -1,8 +1,9 @@
-<!doctype html><html><head><meta charset="utf-8"><title>R91 Track menu radio light</title>
-<!-- R91: track radio (task 121), from Coral.Web Round W21. R79SearchTrackMenu (R34TrackMenu) with "Start radio" after Add to queue,
+<!doctype html><html><head><meta charset="utf-8"><title>R92 Track menu radio light</title>
+<!-- R92: track radio (task 121), from Coral.Web Round W21. R79SearchTrackMenu (R34TrackMenu) with "Start radio" after Add to queue,
 SF Symbol dot.radiowaves.left.and.right (Apple's radio glyph; rule final40 for the rest). Same system menu everywhere TrackMenuItems is used:
-search, album, artist, playlist, Tracks, Favourites, Queue and More like this rows. It replaces the queue with GET /api/tracks/{id}/radio
-(the track, then up to 50 similar tracks), plays the track first and turns shuffle off. Nothing is saved. Highlighted here only to show the new item. -->
+search, album, artist, playlist, Tracks, Favourites and More like this rows; not on Queue and Up next rows (as web and desktop).
+It replaces the queue with GET /api/tracks/{id}/radio (the track, then up to 50 similar tracks), plays the track first and turns shuffle off.
+Nothing is saved. Highlighted here only to show the new item. -->
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{width:402px;height:874px;overflow:hidden;background:#EEF1F4;font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;color:#111821;position:relative}
@@ -40,6 +41,7 @@ h2{position:absolute;left:16px;font-size:22px;font-weight:700;letter-spacing:-.2
 .mi .g{width:22px;display:flex;justify-content:center;font-size:15px}
 .mi .chev{margin-left:auto;opacity:.5}
 .mi.on{background:rgba(17,24,33,.084)}
+.mi.off .g,.mi.off .l{opacity:.4}
 </style></head><body>
 <div class="wash"></div>
 <div class="status"><span>9:41</span><span>▂▄▆ ◔ ▭</span></div>

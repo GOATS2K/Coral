@@ -1,8 +1,9 @@
-<!doctype html><html><head><meta charset="utf-8"><title>R91 Track menu radio</title>
-<!-- R91: track radio (task 121), from Coral.Web Round W21. R79SearchTrackMenu (R34TrackMenu) with "Start radio" after Add to queue,
+<!doctype html><html><head><meta charset="utf-8"><title>R92 Track menu radio offline</title>
+<!-- R92: track radio (task 121), from Coral.Web Round W21. R79SearchTrackMenu (R34TrackMenu) with "Start radio" after Add to queue,
 SF Symbol dot.radiowaves.left.and.right (Apple's radio glyph; rule final40 for the rest). Same system menu everywhere TrackMenuItems is used:
-search, album, artist, playlist, Tracks, Favourites, Queue and More like this rows. It replaces the queue with GET /api/tracks/{id}/radio
-(the track, then up to 50 similar tracks), plays the track first and turns shuffle off. Nothing is saved. Highlighted here only to show the new item. -->
+search, album, artist, playlist, Tracks, Favourites and More like this rows; not on Queue and Up next rows (as web and desktop).
+It replaces the queue with GET /api/tracks/{id}/radio (the track, then up to 50 similar tracks), plays the track first and turns shuffle off.
+Nothing is saved. Offline (#120's rule for both players): Start radio is greyed (.4) and a tap shows R92RadioOffline; no request is made. -->
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{width:402px;height:874px;overflow:hidden;background:#0B0D11;font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;color:#F2F4F7;position:relative}
@@ -40,6 +41,7 @@ h2{position:absolute;left:16px;font-size:22px;font-weight:700;letter-spacing:-.2
 .mi .g{width:22px;display:flex;justify-content:center;font-size:15px}
 .mi .chev{margin-left:auto;opacity:.5}
 .mi.on{background:rgba(255,255,255,.13)}
+.mi.off .g,.mi.off .l{opacity:.4}
 </style></head><body>
 <div class="wash"></div>
 <div class="status"><span>9:41</span><span>▂▄▆ ◔ ▭</span></div>
@@ -53,5 +55,5 @@ h2{position:absolute;left:16px;font-size:22px;font-weight:700;letter-spacing:-.2
 <div class="tabs"><span>Home</span><span>Artists</span><span>Albums</span><span>Playlists</span></div>
 <div class="srch">⌕</div><div class="home"></div>
 <div class="dim"></div>
-<div class="menu"><div class="mi"><span class="g">≡▸</span><span class="l">Play next</span></div><div class="mi"><span class="g">≡+</span><span class="l">Add to queue</span></div><div class="mi on"><span class="g"><svg width="22" height="18" viewBox="0 0 22 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="9" r="2" fill="currentColor" stroke="none"/><path d="M7.2 5.2a5.4 5.4 0 0 0 0 7.6M14.8 5.2a5.4 5.4 0 0 1 0 7.6M4.4 2.4a9.4 9.4 0 0 0 0 13.2M17.6 2.4a9.4 9.4 0 0 1 0 13.2"/></svg></span><span class="l">Start radio</span></div><div class="mi"><span class="g">≡+</span><span class="l">Add to playlist</span><span class="chev">›</span></div><div class="mi"><span class="g">↓</span><span class="l">Download</span></div><div class="mi"><span class="g">♡</span><span class="l">Add to favourites</span></div><div class="mi"><span class="g">▣</span><span class="l">Go to Album</span></div><div class="mi"><span class="g">⚇</span><span class="l">Go to Artist</span><span class="chev">›</span></div></div>
+<div class="menu"><div class="mi"><span class="g">≡▸</span><span class="l">Play next</span></div><div class="mi"><span class="g">≡+</span><span class="l">Add to queue</span></div><div class="mi off"><span class="g"><svg width="22" height="18" viewBox="0 0 22 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="9" r="2" fill="currentColor" stroke="none"/><path d="M7.2 5.2a5.4 5.4 0 0 0 0 7.6M14.8 5.2a5.4 5.4 0 0 1 0 7.6M4.4 2.4a9.4 9.4 0 0 0 0 13.2M17.6 2.4a9.4 9.4 0 0 1 0 13.2"/></svg></span><span class="l">Start radio</span></div><div class="mi"><span class="g">≡+</span><span class="l">Add to playlist</span><span class="chev">›</span></div><div class="mi"><span class="g">↓</span><span class="l">Download</span></div><div class="mi"><span class="g">♡</span><span class="l">Add to favourites</span></div><div class="mi"><span class="g">▣</span><span class="l">Go to Album</span></div><div class="mi"><span class="g">⚇</span><span class="l">Go to Artist</span><span class="chev">›</span></div></div>
 </body></html>

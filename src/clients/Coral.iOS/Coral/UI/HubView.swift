@@ -318,6 +318,7 @@ struct LibraryStatus: View {
                 OfflineEmpty()
             } else if let e = app.libraryError {
                 Text(e).font(.subheadline).lineSpacing(2).foregroundStyle(Theme.dim)
+                    .accessibilityIdentifier("library-error")
                 PillButton(title: "Try again") { Task { await app.loadLibrary() } }.padding(.vertical, -6)
             } else {
                 Spinner()

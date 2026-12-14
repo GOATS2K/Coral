@@ -118,6 +118,7 @@ struct SignInView: View {
                 Text(error.message).font(.subheadline).lineSpacing(2).padding(.vertical, 1).foregroundStyle(Self.alert)
                     .padding(.top, 12).padding(.horizontal, 4)
                     .accessibilityAddTraits(.isStaticText)
+                    .accessibilityIdentifier("signin-error")
             }
 
             Button { Task { await signIn() } } label: {

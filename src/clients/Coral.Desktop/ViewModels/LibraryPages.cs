@@ -214,6 +214,12 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
         OnPropertyChanged(nameof(CanShowMore));
     }
 
+    /// <summary>W22: a track hidden from recommendations leaves the list at once.</summary>
+    public void DropRecommendation(Guid trackId)
+    {
+        if (_recommendations.RemoveAll(r => r.Track.Id == trackId) > 0) RefreshMoreLikeThis();
+    }
+
     [RelayCommand]
     private void ShowMore()
     {

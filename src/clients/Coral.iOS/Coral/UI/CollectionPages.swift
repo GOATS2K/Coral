@@ -191,14 +191,22 @@ struct FavouritesView: View {
 
     private func load() async {
         guard let api = app.api else { return }
-        async let t = api.run { try await $0.favoriteTracks().ok.body.json }
-        async let al = api.run { try await $0.favoriteAlbums().ok.body.json }
-        async let ar = api.run { try await $0.favoriteArtists().ok.body.json }
+        // Task 105: the three lists get the first-load limit together (4 s), then R17PageError. One limit for the
+        // page, so one slow moment doesn't count three times toward offline.
         do {
-            tracks = try await t.orderedTracks
-            albums = try await al
-            artists = try await ar.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        } catch { self.error = error.localizedDescription }
+            let all = try await withTimeout(CoralAPI.firstLoadTimeout) {
+                async let t = api.run { try await $0.favoriteTracks().ok.body.json }
+                async let al = api.run { try await $0.favoriteAlbums().ok.body.json }
+                async let ar = api.run { try await $0.favoriteArtists().ok.body.json }
+                return try await FavouriteLists(tracks: t.orderedTracks, albums: al, artists: ar)
+            }
+            tracks = all.tracks
+            albums = all.albums
+            artists = all.artists.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        } catch {
+            guard !Task.isCancelled else { return }
+            self.error = error.localizedDescription
+        }
         accent.lightPage(app.api?.url(tracks?.first.flatMap { app.artwork($0.album.id) }?.medium))
     }
 }
@@ -296,7 +304,9 @@ struct TracksView: View {
                 Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30)
             }
         }
-        .task(id: app.library.tracks == nil ? app.networkReturned : -1) { await app.library.loadTracks(force: app.library.tracksError != nil) }
+        .task { await app.library.loadTracks() }
+        // A failed load tries again when the network comes back (R90).
+        .onChange(of: app.networkReturned) { if app.library.tracksError != nil, !app.offline { Task { await app.library.loadTracks(force: true) } } }
     }
 
     private func filtered(_ all: [Track]) -> [Track] {
@@ -380,8 +390,9 @@ struct RecentlyPlayedView: View {
     }
 
     private func load() async {
-        do { items = try await app.api?.run { try await $0.recentlyPlayed(query: .init(limit: 60)).ok.body.json } }
-        catch { self.error = error.localizedDescription }
+        // Task 105: the first-load limit (4 s), then R17PageError.
+        do { items = try await app.api?.run(timeout: CoralAPI.firstLoadTimeout) { try await $0.recentlyPlayed(query: .init(limit: 60)).ok.body.json } }
+        catch { if !Task.isCancelled { self.error = error.localizedDescription } }
         accent.lightPage(app.api?.url(items?.first?.artworks.first?.medium))
     }
 }
@@ -497,4 +508,11 @@ final class LibraryTracks {
     }
 
     func reset() { loading?.cancel(); loading = nil; tracks = nil; tracksError = nil }
+}
+
+/// Favourites' three lists, loaded together under one time limit.
+struct FavouriteLists: Sendable {
+    let tracks: [Track]
+    let albums: [Album]
+    let artists: [ArtistListItem]
 }

@@ -1177,7 +1177,8 @@ struct LoadFailedNotice: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(text).font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            PillButton(title: "Try again", action: retry)
+            // R90: the pill sits 14pt under the text and 16pt over the rows; its 44pt touch area stays.
+            PillButton(title: "Try again", action: retry).padding(.vertical, -6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)

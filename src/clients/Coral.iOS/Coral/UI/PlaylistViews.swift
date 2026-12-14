@@ -399,7 +399,7 @@ struct UserPlaylistView: View {
         let entries = p.tracks.sorted { $0.position < $1.position }
         return VStack(spacing: 0) {
             ForEach(Array(entries.enumerated()), id: \.element.id) { i, e in
-                PlaylistTrackRow(entry: e, download: app.downloads.item(.playlist, id), marked: loadFailed) {
+                PlaylistTrackRow(entry: e, marked: loadFailed) {
                     // R90PlaylistOffline: a greyed row says why it doesn't play (R24AlbumOfflineTap).
                     if !app.explainGreyed(e.track) { start(p, at: i) }
                 } remove: { Task { await app.playlists.remove(e, from: id) } }
@@ -520,8 +520,7 @@ private struct PlaylistTrackRow: View {
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     let entry: PlaylistTrack
-    /// The playlist's download: its rows carry the ↓ mark (R90PlaylistOffline), as album rows.
-    var download: Downloads.Item? = nil
+    /// R90PlaylistLoadFailed: downloaded rows carry the ↓ mark (offline they always do, R90PlaylistOffline).
     var marked = false
     let action: () -> Void
     let remove: () -> Void
@@ -540,7 +539,7 @@ private struct PlaylistTrackRow: View {
                         Text(t.artistLine).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    TrackDownloadMark(trackId: t.id, item: download, always: marked)
+                    TrackDownloadMark(trackId: t.id, item: nil, always: marked)
                     Text(fmt(Double(t.durationInSeconds))).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
                 }
                 .contentShape(Rectangle())

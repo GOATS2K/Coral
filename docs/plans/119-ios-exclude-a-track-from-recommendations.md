@@ -94,7 +94,8 @@ Boards draw the SF Symbols the plan names as outlines: `circle.slash`, `sparkles
   match [circle.slash; `sparkles` for Recommend again, as the web's Sparkle].
 - Swipe to “Recommend again” in the list as well as the pill? HIG allows both; web has only the pill [pill only].
 - Boards couldn’t be checked with kiruna-render here: its Chrome (and a WebKit fallback) can’t start inside this task’s
-  sandbox. They should be rendered and checked before approval.
+  sandbox. They should be rendered and checked before approval. (Build: the redrawn boards were checked in the task
+  simulator's Safari instead, served as .html from a local port.)
 
 ## Build notes
 - Offline track menu item: a system `Menu` ignores opacity and only dims `.disabled` items, which can't be tapped.
@@ -106,3 +107,6 @@ Boards draw the SF Symbols the plan names as outlines: `circle.slash`, `sparkles
 - The notices (R91HiddenNotice, R91OfflineNotice) also show over Settings, which covers the app's own.
 - UI test `CoralUITests.testHideFromRecommendations` (debug session: CORAL_TEST_SERVER, CORAL_TEST_DEBUG_TOKEN) runs
   the whole flow, online and offline, with screenshots.
+- The R91 boards the user approved were never committed by the first agent and were lost. They are redrawn in
+  `docs/design/ios/boards/` from the table above and the user's ruling (artists-only subtitle), and also show the three
+  build findings above. They are not yet on `approved-boards.txt`: the user (or the iOS design agent) records that.

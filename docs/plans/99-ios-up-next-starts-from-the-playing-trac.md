@@ -26,7 +26,14 @@ the middle." Start track 10 of 30, open Now playing: Up next should list the tra
 2. `NowPlayingView.swift`: Up next shows `player.upNext` instead of the whole queue. Rows look the same; the
    played and playing rows are no longer in this list. Numbers stay queue positions (R88 rule), counted over the
    user's items, so the first row is 11. Tap jumps to that item, swipe removes it, as now.
-3. `QueueView.swift` (See all) is unchanged: it is the whole queue, as desktop's Queue page is.
+3. `QueueView.swift` (See all, the Queue page): still the whole queue, played tracks included, as desktop's
+   Queue page is. New (the user's request): it opens scrolled so the playing track is the first row, and
+   scrolling up shows the tracks played before it, then the mosaic. Done with `ScrollViewReader`
+   `scrollTo(player.current?.id, anchor: .top)` on appear, after the rows exist. With the mosaic scrolled away the
+   compact bar shows (R64QueueScrolled, a designed state), so no new UI. When the first track is playing nothing
+   moves. Rows keep their current look.
+   Assumed: "the queue" is this Queue page. Now playing's Up next stays the tracks after the playing one (desktop
+   parity); its played tracks are one tap away via See all.
 4. Unit tests: the project has only a UI test target. Add `CoralTests` (`bundle.unit-test`, host app Coral) to
    `project.yml` and the `Coral` scheme's test targets, with `CoralTests/PlayerQueueTests.swift`.
 
@@ -37,6 +44,7 @@ stop and ask if a UI change is needed: this plan is that question.
 ## Files
 - `src/clients/Coral.iOS/Coral/Player/Player.swift`
 - `src/clients/Coral.iOS/Coral/UI/NowPlayingView.swift`
+- `src/clients/Coral.iOS/Coral/UI/QueueView.swift`
 - `src/clients/Coral.iOS/project.yml` (new `CoralTests` target)
 - `src/clients/Coral.iOS/CoralTests/PlayerQueueTests.swift` (new)
 - `.github/workflows/ios.yml` (run `CoralTests` in the test step)
@@ -60,7 +68,8 @@ Run with the project's own scripts:
    to this task's own simulator, and creating simulators with `xcrun simctl` directly isn't allowed.
    CI keeps using `ci-simulator.sh` and `-destination id=$SIM`; the workflow's test step gets
    `-only-testing:CoralTests` added so the unit tests run there too.
-UI tests need a server and aren't run here. If the view change is approved, a simulator screenshot of
+Queue page scroll: checked in the simulator (playlist started at track 10, See all opens on track 10, scroll
+up shows 1–9, then the mosaic), with screenshots for design-guardian. UI tests need a server and aren't run here. If the view change is approved, a simulator screenshot of
 Now playing mid-playlist is checked by design-guardian.
 
 ## Open questions
@@ -68,6 +77,7 @@ Now playing mid-playlist is checked by design-guardian.
    If yes, the R78/Now playing boards are updated to match (via the iOS design agent) before the view changes.
    Default if there's no answer: build the `Player.upNext` source fix and the CoralTests unit tests (and the CI
    line) only, and leave `NowPlayingView` and the boards alone until the user approves. Up next then still shows
-   the whole queue; the report says so.
+   the whole queue; the report says so. The Queue page scroll (change 3) is the user's own request and is built
+   either way.
 2. When nothing follows the playing track, Up next has no rows. Desktop shows an empty line (`UpNextEmpty`);
    iOS has no board for it. Default: keep the "Up next" header with no rows and no new copy until a board exists.

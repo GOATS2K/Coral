@@ -105,7 +105,7 @@ More like this; Up next belongs to task #99.
   - 10 shown, Show more adds 10 up to 90;
   - PlayRecommendation plays the track next and leaves Up next as it was;
   - after a playlist-page row starts a one-track queue, More like this reseeds from that track.
-- Run with `dotnet test tests/clients/Coral.Desktop.Tests` (once the user has answered the open question).
+- Run with `dotnet test tests/clients/Coral.Desktop.Tests` during the build, on the default click behaviour. If the user picks the other option, the click test changes to `PlayRecommendation` (current track, queue kept) and runs again.
 
 ## Open questions
 

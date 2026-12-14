@@ -307,8 +307,15 @@ struct TracksView: View {
             }
         }
         .task { await app.library.loadTracks() }
-        // A failed load tries again when the network comes back (R90).
-        .onChange(of: app.networkReturned) { if app.library.tracksError != nil, !app.offline { Task { await app.library.loadTracks(force: true) } } }
+        // A failed load tries again when the network comes back or the app is back online (R90). The path can come
+        // back while `offline` is still true, and the app can go offline with the path never dropping, so both count.
+        .onChange(of: app.networkReturned) { retryIfFailed() }
+        .onChange(of: app.offline) { _, off in if !off { retryIfFailed() } }
+    }
+
+    private func retryIfFailed() {
+        guard app.library.tracksError != nil, !app.offline else { return }
+        Task { await app.library.loadTracks(force: true) }
     }
 
     private func filtered(_ all: [Track]) -> [Track] {

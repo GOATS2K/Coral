@@ -20,7 +20,8 @@ public sealed record PlayerState(
     IReadOnlyList<QueueItem> Queue, int? Index, bool Playing, double Position, bool Shuffle, IReadOnlyList<Guid>? Unshuffled,
     RepeatMode Repeat, bool Autoplay, double? Volume, PlaybackContext? Context);
 
-public enum PlaybackContextKind { Album, Playlist, Queue, Artist, Favourites, Tracks, Search }
+/// <remarks>Other: a named source with no page, such as a playlist's More like this (iOS sends Other with the name).</remarks>
+public enum PlaybackContextKind { Album, Playlist, Queue, Artist, Favourites, Tracks, Search, Other }
 
 /// <summary>
 /// Where the queue was started from. An album or playlist page shows Pause on its accent pill while it plays; the
@@ -930,6 +931,7 @@ public sealed partial class Player : ObservableObject
         PlaybackContextKind.Favourites => new(Coral.Desktop.Api.HubContextKind.Favorites, null),
         PlaybackContextKind.Tracks => new(Coral.Desktop.Api.HubContextKind.Tracks, null),
         PlaybackContextKind.Search => new(Coral.Desktop.Api.HubContextKind.Search, null, context.Name),
+        PlaybackContextKind.Other => new(Coral.Desktop.Api.HubContextKind.Other, null, context.Name),
         _ => null,
     };
 
@@ -941,6 +943,8 @@ public sealed partial class Player : ObservableObject
         { Kind: Coral.Desktop.Api.HubContextKind.Favorites } => new(PlaybackContextKind.Favourites, Guid.Empty),
         { Kind: Coral.Desktop.Api.HubContextKind.Tracks } => new(PlaybackContextKind.Tracks, Guid.Empty),
         { Kind: Coral.Desktop.Api.HubContextKind.Search, Name: { Length: > 0 } query } => new(PlaybackContextKind.Search, Guid.Empty, query),
+        // A nameless Other (this app's Queue context) has no page here: null, as before.
+        { Kind: Coral.Desktop.Api.HubContextKind.Other, Name: { Length: > 0 } source } => new(PlaybackContextKind.Other, Guid.Empty, source),
         _ => null,
     };
 

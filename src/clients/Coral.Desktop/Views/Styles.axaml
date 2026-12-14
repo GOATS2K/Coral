@@ -66,6 +66,12 @@
     <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
   </Style>
 
+  <!-- W20: a playlist's More like this + circle turns into the accent ✓ once added (after Button.plain, as above). -->
+  <Style Selector="Button.plain.addRec.added">
+    <Setter Property="Background" Value="{DynamicResource Page.AccentFill}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+  </Style>
+
   <!-- 36px circle icon buttons (.ib). -->
   <Style Selector="Button.ib">
     <Setter Property="Width" Value="36" />

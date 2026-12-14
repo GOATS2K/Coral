@@ -533,10 +533,19 @@ public sealed partial class ShellViewModel
             async (keep, others) =>
             {
                 var rule = await Api!.MergeArtists(keep.Id, others.Select(o => o.Id).ToList());
+                // Merged: the dialog closes and the toast with Undo shows whatever the reload after it does, so a failed
+                // reload never reads as a failed merge (the wizard's error) with no way to undo.
                 Modal = null;
-                await ArtistsChanged(keep, others);
-                if (merged is not null) await merged();
                 ShowToast(new ToastViewModel(null, $"Merged into {keep.Name}", () => UndoArtistNameRule(ArtistNameRuleKind.Merge, rule, merged)));
+                try
+                {
+                    await ArtistsChanged(keep, others);
+                    if (merged is not null) await merged();
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    Console.Error.WriteLine($"[Coral] merge wizard: merged, but the reload failed: {e.Message}");
+                }
             });
     }
 

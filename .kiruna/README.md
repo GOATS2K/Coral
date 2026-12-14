@@ -63,3 +63,7 @@ Use any free port, never 5031 (the real server).
 
 `docker run` only pulls an image that isn't on the machine yet, and kiruna services have no pull policy. After main
 changes the server, run `docker pull ghcr.io/goats2k/coral:latest` on the machine.
+
+## Notes from tasks
+
+- kiruna-render's browser keeps cookies between renders. When you compare signed-in states, give each scratch server run a fresh CORAL_Paths__Data folder. If you reuse one, an old cookie can still be valid and make a broken run look signed in.

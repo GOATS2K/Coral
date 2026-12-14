@@ -23,6 +23,22 @@ Signing uses `DEVELOPMENT_TEAM` in `project.yml`; Xcode must be signed in to tha
   `Player.swift` owns the queue and keeps mpv's playlist at [current, next] for gapless playback.
 - `Coral/UI`: screens and design tokens (`Theme.swift`).
 
+## API client
+
+`Coral/API/Generated` is generated from the server's spec (`src/server/Coral.Api/openapi.json`) by
+[swift-openapi-generator](https://github.com/apple/swift-openapi-generator), pinned in `openapi/Package.swift`.
+Never edit it by hand: change the spec or the config, then regenerate.
+
+```bash
+cd src/clients/Coral.iOS
+scripts/generate-client.sh                          # from the repo's openapi.json
+SPEC=/path/to/openapi.json scripts/generate-client.sh   # from another spec, e.g. a backend branch
+```
+
+Only the operations listed under `filter.operations` in `openapi/openapi-generator-config.yaml` are generated: add
+an endpoint's operationId there when the app needs it. The script runs `swift run`, which can't run inside
+another sandbox (such as an agent's); run it in a normal terminal.
+
 ## UI tests
 
 Run against a Coral server with a test user. The simulator can't play sound when the Mac's output is unavailable

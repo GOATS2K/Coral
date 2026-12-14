@@ -19,7 +19,7 @@ final class RadioTests: XCTestCase {
 
     private static func track(_ n: Int, album: String = "a1") -> Track {
         Track(id: "t\(n)", title: "Track \(n)", durationInSeconds: 180, trackNumber: Int32(n), discNumber: 1,
-              album: .init(id: album, name: "Album"), artists: [], favorited: false,
+              sortIndex: Int32(n - 1), album: .init(id: album, name: "Album"), artists: [], genres: [], favorited: false,
               format: .init(sampleRate: 44100, bitrate: 1000))
     }
 

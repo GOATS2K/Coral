@@ -26,6 +26,9 @@ Listed in `docs/design/web/README.md` as Round W23.
 - `AvaHiddenTracks` / `AvaHiddenTracksEmpty`: the W22 Settings page and its empty state in the Windows window.
 - `AvaHiddenTracksFailed`: the same page when the list fails to load, with the web's "Couldn’t load your hidden
   tracks." (W22 has no board for it; drawn from `AvaHiddenTracksEmpty`).
+- `AvaTrackMenuDontRecommendOffline`: the menu offline, its last item greyed to .4.
+- `AvaDontRecommendOfflineToast`: the cloud-slash toast after that click (the W8 two-line toast, no button).
+  The Settings row and pills offline are greyed the same way, with the same toast (noted in W23).
 
 The boards are the web W22 boards in the desktop frame, so nothing new is invented. The track rows on the boards
 have no ··· (rule "Track rows lose the ··· button"); the old `AvaTrackMenu` still shows one.
@@ -51,9 +54,12 @@ have no ··· (rule "Track rows lose the ··· button"); the old `AvaTrackMenu
   - toast: the track's cover, "Hidden from recommendations", Undo (= recommend again, no second toast).
 - **Recommend again (menu or Settings):** `DELETE`, remove the id from the set, toast "Recommended again" with Undo
   (= hide again). The track is not put back into lists on screen; it comes back with the next refresh or reseed.
-- **Offline (default, for desktop and for #119):** no new offline UI (no board draws one, and the web has no offline copy for it). The item stays
-  as drawn; a click goes through `Shell.Guarded` like the other menu actions, which shows the existing W7 offline
-  state. The item stays enabled. No new board.
+- **Offline (the shared rule; #119 follows it):** as the README's shared offline rulings and Download / New
+  playlist on desktop (`ShowOfflineDownload`, `ShowOfflineNewPlaylist`). The menu item, the Settings row and the
+  "Recommend again" pills are greyed to .4. A click calls nothing and shows the W4 toast with the cloud-slash:
+  "You’re offline" / "You can change recommendations when you’re back online." This line is #118's, shared with
+  iOS #119, so both players behave the same (#98). Boards `AvaTrackMenuDontRecommendOffline`,
+  `AvaDontRecommendOfflineToast`.
 - **Failures:** through `Shell.Guarded`, as the other menu actions: logged, or the W7 offline state when the server
   is unreachable. Nothing changes locally and no toast shows. A 404 on recommend again (already not hidden) just
   removes the id locally.
@@ -74,7 +80,8 @@ have no ··· (rule "Track rows lose the ··· button"); the old `AvaTrackMenu
   `ICoralApi` and `CoralApi`.
 - `src/clients/Coral.Desktop/ViewModels/Recommendations.cs` (new, `partial ShellViewModel`): the hidden set,
   `LoadExcludedTracks`, `IsExcluded`, `HideFromRecommendations`, `RecommendAgain`, the toasts.
-- `src/clients/Coral.Desktop/ViewModels/Menus.cs`: the last group in `TrackMenu`.
+- `src/clients/Coral.Desktop/ViewModels/Menus.cs`: the last group in `TrackMenu`. `MenuEntry` gets a `Greyed` flag (.4 in
+  `Views/MenuHost.cs`). `ViewModels/Downloading.cs`: `ShowOfflineRecommendations()` next to `ShowOfflineDownload`.
 - `src/clients/Coral.Desktop/ViewModels/ShellViewModel.cs`: load the set after sign-in; clear it on sign-out.
 - `src/clients/Coral.Desktop/Playback/Player.cs`: `DropRecommendation(Guid trackId)`.
 - `src/clients/Coral.Desktop/ViewModels/LibraryPages.cs`: playlist page More like this drops a hidden track.
@@ -95,7 +102,8 @@ have no ··· (rule "Track rows lose the ··· button"); the old `AvaTrackMenu
   track and the user's own queued copies of it stay.
 - With `Player.Remote` set (controlling another device), hide sends one hub `Remove` with the ids of the unplayed
   autoplay items of that track.
-- Offline: a click on the item goes through `Guarded` and changes nothing locally.
+- Offline: the item, the Settings row and the pills are greyed; a click shows "You’re offline" / "You can change
+  recommendations when you’re back online." and calls no endpoint.
 - Recommend again calls `IncludeTrack` and shows "Recommended again"; Undo calls `ExcludeTrack`.
 - A failed call (`CoralApiException`) leaves the set, the lists and the queue as they were, and shows no toast.
 - Settings: the count follows the set, empty shows none; the page lists the GET result in order, Recommend again
@@ -108,6 +116,4 @@ have no ··· (rule "Track rows lose the ··· button"); the old `AvaTrackMenu
 
 - **Queue rows:** the desktop uses one track menu for every row, so Queue and Up next rows get the item too (useful
   for an autoplay track you don't want). The web's queue menu doesn't have it. I keep it unless you say otherwise.
-- **Offline:** default above (enabled, existing W7 offline state). A greyed item with its own toast would need a
-  new board and new text first; only if you ask for it.
 - Approval of the W23 boards.

@@ -167,8 +167,18 @@ local. No board needed for that.
 
 ## Testing
 
-Unit tests in `CoralTests` (the target from #99; no server needed; CI runs them through #99's workflow line), run with
-`kiruna-xcodebuild -project Coral.xcodeproj -scheme Coral test -only-testing:CoralTests`:
+Unit tests in `CoralTests` (the target from #99; no server needed; CI runs them through #99's workflow line).
+Run them the way #99 does on this Mac: regenerate the project after `project.yml` has the target, then test
+without signing:
+
+```bash
+bash .kiruna/setup-ios.sh   # xcodegen generate, needed once project.yml has CoralTests
+cd src/clients/Coral.iOS
+kiruna-xcodebuild -project Coral.xcodeproj -scheme Coral test -only-testing:CoralTests \
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=
+```
+
+If #99's merged invocation differs from this, use #99's exactly. The tests cover:
 - `LocalFirst`: local value shows before the remote call returns; a remote success replaces it; a remote call
   slower than the timeout ends as `.failed` with the local value kept, within the timeout plus a small margin; a
   remote error with no local value is `.failed(local: nil)`; `retry()` after a failure reaches `.loaded`; a

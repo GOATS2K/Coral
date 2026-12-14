@@ -52,6 +52,8 @@ public interface ICoralApi
     Task<IReadOnlyList<SimpleTrackDto>> RecommendationsForTrack(Guid id, CancellationToken ct = default);
     /// <summary>Tracks like the playlist's that aren't in it, most shared first (the server ranks them, up to 50).</summary>
     Task<IReadOnlyList<SimpleTrackDto>> RecommendationsForPlaylist(Guid id, CancellationToken ct = default);
+    /// <summary>Track radio (W21): the track, then up to 50 similar tracks. 404 with nothing similar, 503 without sound analysis.</summary>
+    Task<IReadOnlyList<SimpleTrackDto>> RadioForTrack(Guid id, CancellationToken ct = default);
     Task<StreamDto> Stream(Guid trackId, string delivery, string quality, CancellationToken ct = default);
     Task LogPlay(Guid trackId, Guid? playlistId, CancellationToken ct = default);
     Task SetFavoriteTrack(Guid trackId, bool favorite, CancellationToken ct = default);
@@ -302,6 +304,9 @@ public sealed class CoralApi : ICoralApi
 
     public Task<IReadOnlyList<SimpleTrackDto>> RecommendationsForPlaylist(Guid id, CancellationToken ct = default) =>
         Get<IReadOnlyList<SimpleTrackDto>>($"api/playlists/{id}/recommendations", ct);
+
+    public Task<IReadOnlyList<SimpleTrackDto>> RadioForTrack(Guid id, CancellationToken ct = default) =>
+        Get<IReadOnlyList<SimpleTrackDto>>($"api/tracks/{id}/radio", ct);
 
     public Task<StreamDto> Stream(Guid trackId, string delivery, string quality, CancellationToken ct = default) =>
         Get<StreamDto>($"api/stream/tracks/{trackId}?delivery={Uri.EscapeDataString(delivery)}&quality={Uri.EscapeDataString(quality)}", ct);

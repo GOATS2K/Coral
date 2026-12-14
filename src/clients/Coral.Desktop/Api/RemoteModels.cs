@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Coral.Desktop.Api;
@@ -11,8 +12,36 @@ public enum PlaybackDeviceKind { Phone, Tablet, Desktop, Web }
 [JsonConverter(typeof(JsonStringEnumConverter<HubRepeatMode>))]
 public enum HubRepeatMode { Off, All, One }
 
-[JsonConverter(typeof(JsonStringEnumConverter<HubContextKind>))]
+/// <summary>Read with <see cref="HubContextKindConverter"/>: a kind this app doesn't know (a future Radio) reads as Other.</summary>
+[JsonConverter(typeof(HubContextKindConverter))]
 public enum HubContextKind { None, Album, Playlist, Artist, Search, Tracks, Favorites, Discography, Other }
+
+/// <summary>
+/// Writes names, as JsonStringEnumConverter does. Reads names (any case) and numbers; anything it doesn't know becomes
+/// <see cref="HubContextKind.Other"/> instead of throwing, which would lose the whole hub message (#120).
+/// </summary>
+public sealed class HubContextKindConverter : JsonConverter<HubContextKind>
+{
+    public override HubContextKind Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        switch (reader.TokenType)
+        {
+            case JsonTokenType.String when reader.GetString() is { } name && !char.IsAsciiDigit(name.FirstOrDefault())
+                && name.FirstOrDefault() != '-' && Enum.TryParse<HubContextKind>(name, ignoreCase: true, out var kind) && Enum.IsDefined(kind):
+                return kind;
+            case JsonTokenType.Number when reader.TryGetInt32(out var n) && Enum.IsDefined((HubContextKind)n):
+                return (HubContextKind)n;
+            case JsonTokenType.StartObject or JsonTokenType.StartArray:
+                reader.Skip();
+                return HubContextKind.Other;
+            default:
+                return HubContextKind.Other;
+        }
+    }
+
+    public override void Write(Utf8JsonWriter writer, HubContextKind value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value.ToString());
+}
 
 [JsonConverter(typeof(JsonStringEnumConverter<PlaybackCommandKind>))]
 public enum PlaybackCommandKind

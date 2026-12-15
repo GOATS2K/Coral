@@ -4,7 +4,7 @@ const os: 'MacOS' | 'Windows' | 'Linux' = ua.includes('Mac') ? 'MacOS' : ua.incl
 const osName = { MacOS: 'macOS', Windows: 'Windows', Linux: 'Linux' }[os]
 const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser'
 
-/** W8: the default name is "<Browser> on <OS>" ("Firefox on macOS"); the user can rename it in Settings. */
+/** The default name is "<Browser> on <OS>" ("Firefox on macOS"); the user can rename it in Settings. */
 export const device = { name: `${browser} on ${osName}`, type: 'Web' as const, os }
 
 /** Set when the user signs out, so local-network sign-in doesn't sign them straight back in. */

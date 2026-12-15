@@ -11,11 +11,11 @@ import { TrackRow } from './TrackRow'
 import { EmptyLine } from './States'
 
 /**
- * The 360px Up next panel (Round W13): no cover, since the player bar shows it and its ··· has the favourite. A header
+ * The 360px Up next panel: no cover, since the player bar shows it and its ··· has the favourite. A header
  * with See all (→ Queue) and ×, the next six tracks, then More like this with ∞. More like this shows 10 rows, then
  * Show more (+10, up to 90).
  */
-/** Docked panel with a mouse or pen: rows drag to reorder (README ac51782). Touch keeps press and hold for the menu. */
+/** Docked panel with a mouse or pen: rows drag to reorder. Touch keeps press and hold for the menu. */
 const dockedQuery = '(min-width: 1100px) and (pointer: fine)'
 function useDockedDrag() {
   return useSyncExternalStore((on) => {

@@ -14,7 +14,7 @@ export async function splitAgain(ruleId: string) {
   artistNamesChanged()
 }
 
-/** Keep apart (Round W19, Undo added 2026-12-06): the suggestion stops showing; Undo brings it back. */
+/** Keep apart: the suggestion stops showing; Undo brings it back. */
 export async function keepApart(id: string, label: string) {
   const { ruleId } = await get(api.POST('/api/artists/duplicates/keep-apart', { body: { id } }))
   artistNamesChanged()

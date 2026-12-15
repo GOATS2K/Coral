@@ -4,7 +4,7 @@ import { useDelayed } from '../lib/hooks'
 import { offlineAtom, pageErrorAtom, ping } from '../state/net'
 import * as I from './icons'
 
-/** Loading, empty and error states (Round W6). */
+/** Loading, empty and error states. */
 
 export function Spinner({ label = 'Loading' }: { label?: string }) {
   return (
@@ -36,7 +36,7 @@ export function LoadError({ message, retrying, onRetry }: { message?: string; re
   )
 }
 
-/** Development builds only (Round W10): where the dev proxy sends /api, and how to change it. */
+/** Development builds only: where the dev proxy sends /api, and how to change it. */
 export const proxyLine = `The API proxy points at ${__CORAL_API__}. Set CORAL_API to your Coral server, then restart bun dev.`
 
 /** The server went away mid-session: a card above the h1 until it answers again. */
@@ -84,7 +84,7 @@ function SkeletonRows() {
   )
 }
 
-/** A list page (Tracks) while its rows load: W6's 8 row bars without the header, after 300ms. */
+/** A list page (Tracks) while its rows load: 8 row bars without the header, after 300ms. */
 export function RowsSkeleton({ active, label }: { active: boolean; label: string }) {
   if (!useDelayed(active)) return null
   return <div className="skeleton" role="progressbar" aria-busy="true" aria-label={label}><SkeletonRows /></div>

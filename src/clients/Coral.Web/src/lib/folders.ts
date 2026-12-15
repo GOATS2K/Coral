@@ -14,8 +14,8 @@ export function folderStatus(f: Folder) {
 
 /**
  * The music folders, refreshed every two seconds while a scan runs. A scan the server starts after an add or a
- * "scan now" may not show for a moment, so watch() keeps refreshing for a few seconds to catch it (Overseer finding:
- * onboarding stayed at "0 tracks").
+ * "scan now" may not show for a moment, so watch() keeps refreshing for a few seconds to catch it.
+ * Without this, onboarding stayed at "0 tracks".
  */
 export function useMusicFolders() {
   const folders = useLoad(() => get(api.GET('/api/music-folders')), [])
@@ -30,8 +30,8 @@ export function useMusicFolders() {
     return () => clearInterval(t)
   }, [busy, reload])
 
-  // Scans from anywhere (another client, the API, the file watcher) come in over /hubs/library (Overseer finding:
-  // the count stayed put through scans this page didn't start). Progress reloads at most once a second.
+  // Scans from anywhere (another client, the API, the file watcher) come in over /hubs/library,
+  // so the count also moves for scans this page didn't start. Progress reloads at most once a second.
   useEffect(() => {
     let last = 0
     const conn = new HubConnectionBuilder().withUrl('/hubs/library').withAutomaticReconnect().configureLogging(LogLevel.Warning).build()
@@ -54,7 +54,7 @@ export function useMusicFolders() {
 }
 
 /**
- * The folder field's placeholder, by the server's OS (README 9c6b3ae). system-info doesn't report the OS yet (an
+ * The folder field's placeholder, by the server's OS. system-info doesn't report the OS yet (an
  * additive `os` field is requested); until it does, or if it fails, it's the generic path.
  */
 export function useFolderPlaceholder() {

@@ -122,22 +122,22 @@ const hsl = (h: number, s: number, l: number) => `hsl(${((h % 360) + 360) % 360}
 export function coverVars(c: CoverColors, light: boolean): Record<string, string> {
   const h = c.hue
   if (light) {
-    // README Tokens (54c646c): start at 36% and step down 0.5% until 4.5:1 on the wash top hsl(h 32% 84%).
+    // Start at 36% and step down 0.5% until 4.5:1 on the wash top hsl(h 32% 84%).
     const top = luminance(h, 0.32, 0.84)
     let l = 0.36
     while (l > 0.1 && (top + 0.05) / (luminance(h, 0.35, l) + 0.05) < 4.5) l -= 0.005
     const accent = hsl(h, 0.35, l)
-    // iOS R77: the playing row's title and bars start at 36% and drop 0.25% until luminance is at most 0.11.
+    // The playing row's title and bars start at 36% and drop 0.25% until luminance is at most 0.11.
     let p = 0.36
     while (p > 0.1 && luminance(h, 0.35, p) > 0.11) p -= 0.0025
-    // Refactoring UI rules (aaed133): secondary text in the cover's hue, the lightest that keeps 4.6:1 on the wash top.
+    // Secondary text in the cover's hue, the lightest that keeps 4.6:1 on the wash top.
     const secondary = hsl(h, 0.25, lightnessAtMost(h, 0.25, (top + 0.05) / 4.6 - 0.05))
     return {
       '--playing': hsl(h, 0.35, p),
       '--accent': accent,
       '--accent-ink': '#FFFFFF',
       '--accent-text': accent,
-      // On .82 glass over cover art: the dark scheme's accent text in both themes (README f6ca339).
+      // On .82 glass over cover art: the dark scheme's accent text in both themes.
       '--accent-text-art': hsl(h, 0.85, 0.85),
       '--accent-glow': `hsl(${h} 60% 50% / .18)`,
       '--wash-secondary': secondary,
@@ -160,7 +160,7 @@ export function coverVars(c: CoverColors, light: boolean): Record<string, string
     '--playing': hsl(h, 0.85, 0.85),
     '--accent-glow': `hsl(${h} 60% 50% / .3)`,
     // The darkest that keeps 4.6:1 on the wash's top band (luminance up to .075, its cap below): the header's details
-    // sit there, and the spec's middle band (.055) measured 4.2:1 on the pixels.
+    // sit there, and a middle band of .055 measured 4.2:1 on the pixels.
     '--wash-secondary': hsl(h, 0.22, lightnessAtLeast(h, 0.22, 4.6 * 0.125 - 0.05)),
     '--wash-0': wash[0],
     '--wash-1': wash[1],
@@ -168,7 +168,7 @@ export function coverVars(c: CoverColors, light: boolean): Record<string, string
   }
 }
 
-// MARK: dominant colour (Round W15, the album card's play circle; README dom.py)
+// MARK: dominant colour (the album card's play circle)
 
 export interface Dominant {
   /** The circle's fill. */

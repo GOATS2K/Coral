@@ -60,7 +60,7 @@ function Panel({ label, groups, place, width, onKey, onItemEnter, openIndex, sub
 }
 
 /**
- * The one context menu (Round W4): opened by a row's or card's ···, by right-click, or by Shift+F10 / the Menu key.
+ * The one context menu: opened by a row's or card's ···, by right-click, or by Shift+F10 / the Menu key.
  * Arrow keys move, Enter picks, → and ← open and close a submenu, Esc closes and returns focus.
  */
 export function MenuHost() {
@@ -124,7 +124,7 @@ export function MenuHost() {
     window.addEventListener('scroll', scroll, true)
     window.addEventListener('resize', closeMenu)
     open.owner?.classList.add('menu-open')
-    // Cards get their ring only when the menu came from the keyboard (Web design, W15 review).
+    // Cards get their ring only when the menu came from the keyboard.
     if (open.keyboard) open.owner?.classList.add('menu-key')
     const owner = open.owner
     const back = open.returnFocus

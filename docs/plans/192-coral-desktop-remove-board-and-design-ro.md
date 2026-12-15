@@ -15,7 +15,7 @@ Area: `src/clients/Coral.Desktop` and `tests/clients`. `tests/clients/Coral.Web.
 `src/tools/libmpv-build` have no references. The same rules apply as on #191 (iOS) and #193 (Web), so the three
 clients end up the same.
 
-**655 hits in 117 files** before the change (the pattern under "How I test it", `bin`/`obj` excluded):
+**676 hits in 117 files** before the change (the pattern under "How I test it", `bin`/`obj` excluded):
 
 | Kind | Hits (some lines match two kinds) | Examples |
 | --- | --- | --- |
@@ -125,14 +125,15 @@ the view tests' PNG names (`hidden-tracks.png`, `view-shell-dialog.png`, …) ha
 1. **Before/after grep**, one pattern for every kind (the count for the report and the proof that none are left):
    ```
    R='\bR[0-9]{1,3}[A-Za-z]*\b|(?<!-)\b[Ww][0-9]{1,3}\b|(?<=[a-z])W[0-9]{1,3}(?![0-9])'
-   T='(?i:\bboards?\b|docs/design|\brulings?\b|\bround [wr]?[0-9]|design (review|ruling)|overseer|guardian|\b(finding|bug)\s*[0-9]+\b|\bQA\b)'
+   T='\b(Ava|Web)[A-Z][a-z0-9]+[A-Z]\w*|(?i:\b(spec|readme)\s+[0-9a-f]{7,40}\b|\bboards?\b|docs/design|\brulings?\b|\bround [wr]?[0-9]|design (review|ruling)|overseer|guardian|\b(finding|bug)\s*[0-9]+\b|\bQA\b)'
    D='20[0-9]{2}-[0-9]{2}-[0-9]{2}(?![T0-9])'
    H='(?<![#\w-])(?!(8e195c3|a4ef0f9|b3c97a9|5e43ad8|0182e96d)\b)(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{7,40}(?![\w-])'
    grep -rPnI --exclude-dir={bin,obj} "$R|$T|$D|$H" src/clients/Coral.Desktop tests/clients src/tools/libmpv-build
    ```
-   `R` is rounds (one to three digits; lowercase `r` radii and `MinGW-w64` excluded), `T` boards, paths, rulings,
+   `R` is rounds (one to three digits; lowercase `r` radii and `MinGW-w64` excluded), `T` boards (also board names
+   like `AvaDlLocMissing` written without the word), `spec`/`README` hashes (all-digit ones too), paths, rulings,
    the guardian, the Overseer and finding, bug and QA labels, `D` dates that are not data timestamps, `H` commit
-   hashes that are not GUIDs, colours or the five server versions. Before: 655 hits in 117 files. After: none. The
+   hashes that are not GUIDs, colours or the five server versions. Before: 676 hits in 117 files. After: none. The
    report gives the count per kind and lists what was kept.
 2. **Only comments and names changed**: a small script strips `//`, `///` and `<!-- -->` comments from each changed
    file at `main` and at the branch, applies the rename table, and diffs. The diff must be empty.

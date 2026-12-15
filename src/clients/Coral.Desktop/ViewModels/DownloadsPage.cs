@@ -102,7 +102,7 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
                 OnPropertyChanged(nameof(NewDownloads));
             }) { Checked = q == Shell.Prefs.NewDownloads }).ToList();
 
-    /// <summary>Use default: shown only when the folder isn't ~/Music/Coral (spec 8675823).</summary>
+    /// <summary>Use default: shown only when the folder isn't ~/Music/Coral.</summary>
     public bool HasUseDefault => !SamePath(Store.Location, DownloadStore.DefaultLocation);
 
     private static bool SamePath(string a, string b) =>

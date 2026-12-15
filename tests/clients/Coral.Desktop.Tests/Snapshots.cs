@@ -227,11 +227,7 @@ public class Snapshots
     }
 
     /// <summary>
-    /// Sign-out while a track plays (98, the sign-in screen), then signing in again (99): the bar shows nothing of the
-    /// last session's listening.
-    /// </summary>
-    /// <summary>
-    /// Spec 8675823: a folder that isn't the default (Use default), an unavailable one (paused), and Change… to a folder
+    /// A folder that isn't the default (Use default), an unavailable one (paused), and Change… to a folder
     /// Coral can't write. Everything happens in the store's scratch folder.
     /// </summary>
     private async Task SnapDownloadLocation(MainWindow window, ShellViewModel shell, CardViewModel firstAlbum, CardViewModel otherAlbum, string t)
@@ -286,6 +282,10 @@ public class Snapshots
         await Pump(TimeSpan.FromSeconds(0.5));
     }
 
+    /// <summary>
+    /// Sign-out while a track plays (98, the sign-in screen), then signing in again (99): the bar shows nothing of the
+    /// last session's listening.
+    /// </summary>
     private async Task SnapSignOutAndIn(MainWindow window, ShellViewModel shell, string t)
     {
         shell.SignOut();

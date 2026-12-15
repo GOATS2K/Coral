@@ -24,7 +24,7 @@ actor ImageStore {
 
     nonisolated func cached(_ url: URL) -> UIImage? { memory.object(forKey: url as NSURL) }
 
-    /// Finding 52: covers of downloaded albums, kept on the phone (the URLCache only holds what was viewed, and evicts).
+    /// Covers of downloaded albums, kept on the phone (the URLCache only holds what was viewed, and evicts).
     private static let pinned: URL = {
         let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appending(path: "Artwork", directoryHint: .isDirectory)
@@ -43,7 +43,7 @@ actor ImageStore {
     nonisolated static func isPinned(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: pinnedFile(url).path) }
 
     /// A full-size surface's cover (album hero, Now Playing, lock screen): the original. Offline, the original if the
-    /// phone kept it (downloads pin it), otherwise the medium one cards have cached (finding 56).
+    /// phone kept it (downloads pin it), otherwise the medium one cards have cached.
     static func fullSize(_ a: Artwork?, api: CoralAPI?, offline: Bool) -> URL? {
         guard let api, let a else { return nil }
         if offline, let o = api.url(a.original), !isPinned(o) { return api.url(a.medium) }
@@ -83,9 +83,9 @@ struct Cover: View {
     let url: URL?
     var radius: CGFloat = 16
     var circle = false
-    /// Album cards: the R12 card shadow, on real covers only (R16NoCover's tile has none).
+    /// Album cards: the card shadow, on real covers only (the no-cover tile has none).
     var cardShadow = false
-    /// R69: crossfade to a new cover over this many seconds (the big Now Playing art), even from the cache.
+    /// Crossfade to a new cover over this many seconds (the big Now Playing art), even from the cache.
     var crossfade: Double? = nil
     @State private var image: UIImage?
     /// The cover couldn't be fetched (or the album has none): show the no-cover tile.
@@ -113,7 +113,7 @@ struct Cover: View {
                 missing = false
                 guard let url else { image = nil; return }
                 if let c = ImageStore.shared.cached(url) {
-                    // R78TrackChange: the new cover crossfades over the old, ease-out.
+                    // A track change: the new cover crossfades over the old, ease-out.
                     if let d = crossfade, image != nil { withAnimation(.easeOut(duration: d)) { image = c } } else { image = c }
                     return
                 }
@@ -124,7 +124,7 @@ struct Cover: View {
     }
 }
 
-/// An album without a cover (R16NoCover): a frosted tile with a hairline edge, a brighter top edge and an
+/// An album without a cover: a frosted tile with a hairline edge, a brighter top edge and an
 /// outline note. Without the note it is the placeholder while a cover loads.
 struct NoCover: View {
     @Environment(\.colorScheme) private var scheme
@@ -155,7 +155,7 @@ struct NoCover: View {
 }
 
 extension UIImage {
-    /// The cover's main colour, picked like the canvas does (render_matrix.py): an 8-colour median-cut palette
+    /// The cover's main colour: an 8-colour median-cut palette
     /// of an 80×80 copy, ignoring near-black, near-white and grey, scored by area^0.6 × (0.08 + chroma).
     /// Plus the mean luminance.
     nonisolated func coverColors() -> CoverColors {
@@ -280,7 +280,7 @@ enum CoverEdge {
 }
 
 /// The no-cover tile as a flat, opaque image, for places that can't show the glass tile: the lock screen, Dynamic
-/// Island, Control Center and CarPlay (they round it themselves), and R69's flying cover. A vertical gradient
+/// Island, Control Center and CarPlay (they round it themselves), and the flying cover of a More like this tap. A vertical gradient
 /// #2A3039 → #1A1F26 with the music notes at 36% of the width in #9AA3AE; the same in light and dark.
 enum NoCoverArt {
     @MainActor static let image: UIImage = {

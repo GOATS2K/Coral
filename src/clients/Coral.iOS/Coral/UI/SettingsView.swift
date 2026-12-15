@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// R20Settings (canvas 1796345721-ce1f): you, Sessions, the Server section for admins (Music folders, Sound
+/// Settings: you, Sessions, the Server section for admins (Music folders, Sound
 /// analysis), App (Appearance, Playback, Equalizer) and Sign out. Downloads waits for the sync API.
 struct SettingsSheet: View {
     @Environment(AppModel.self) private var app
@@ -14,7 +14,7 @@ struct SettingsSheet: View {
 
     var body: some View {
         stack
-            // Settings covers the app's own notices: R91HiddenNotice and R91OfflineNotice show over every page here.
+            // Settings covers the app's own notices: the hidden-track and offline notices show over every page here.
             .overlay(alignment: .bottom) { QueueNoticeView().padding(.bottom, 24).animation(Theme.ease, value: app.queueNotice) }
             .overlay(alignment: .bottom) { ToastView().padding(.bottom, 24).animation(Theme.ease, value: app.toast) }
     }
@@ -39,7 +39,7 @@ struct SettingsSheet: View {
                     .accessibilityLabel("\(app.username), \(app.role?.rawValue ?? ""). Account")
                     SettingsSeparator(inset: 0)
                     SettingsLink(icon: "laptopcomputer.and.iphone", title: "Sessions", value: sessions.map(String.init)) { SessionsPage() }
-                    // R91SettingsHiddenRow: the count, no value at 0. Offline (R91SettingsHiddenRowOffline) greyed,
+                    // Hidden from recommendations: the count, no value at 0. Offline greyed,
                     // and a tap says why it doesn't open.
                     let hiddenCount = app.recommendations.hidden.count
                     SettingsLink(icon: "circle.slash", title: "Hidden from recommendations", value: hiddenCount > 0 ? String(hiddenCount) : nil,
@@ -70,7 +70,7 @@ struct SettingsSheet: View {
             .onAppear { if app.settingsOpensDownloads { app.settingsOpensDownloads = false; showDownloads = true } }
             .navigationTitle("Settings")
             .toolbar {
-                // R20Settings: Done is a glass pill, 44pt high.
+                // Done is a glass pill, 44pt high.
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { dismiss() } label: {
                         Text("Done").font(.headline).foregroundStyle(Theme.fg)
@@ -195,7 +195,7 @@ private struct ChangePasswordPage: View {
     }
 }
 
-/// R20Appearance: Light or Dark as two previews, and Match iPhone (off by default).
+/// Light or Dark as two previews, and Match iPhone (off by default).
 private struct AppearancePage: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
@@ -324,7 +324,7 @@ private struct QualityPage: View {
     }
 }
 
-// MARK: Building blocks (R20Settings tokens)
+// MARK: Building blocks
 
 /// Large-title page over the dot grid, cards 16pt from the edges and 24pt apart.
 struct SettingsPage<Content: View>: View {
@@ -348,7 +348,7 @@ enum SettingsColor {
     static let ring = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.07) : .white.withAlphaComponent(0.1) })
     static let line = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.098) : .white.withAlphaComponent(0.14) })
     static let tile = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.082) : .white.withAlphaComponent(0.12) })
-    /// The card's colour as an opaque fill, for rows that slide over a swipe action (R20Sessions).
+    /// The card's colour as an opaque fill, for rows that slide over a swipe action (Sessions).
     static let cardOpaque = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0xF4F6F8) : UIColor(hex: 0x20252C) })
     /// Row values and footnotes.
     static let value = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x5B6673) : UIColor(hex: 0xB0B9C4) })
@@ -410,7 +410,7 @@ struct SettingsLink<Destination: View>: View {
     let title: String
     var value: String? = nil
     var last = false
-    /// Set while offline for a row that needs the server (R91SettingsHiddenRowOffline): drawn at .4, and a tap
+    /// Set while offline for a row that needs the server: drawn at .4, and a tap
     /// calls this instead of opening the page.
     var offline: (() -> Void)? = nil
     @ViewBuilder let destination: () -> Destination
@@ -528,11 +528,10 @@ private struct SignOutCard: View {
     }
 }
 
-// MARK: Hidden from recommendations (R91)
+// MARK: Hidden from recommendations
 
-/// R91HiddenTracks: the tracks hidden from recommendations, newest first, each with Recommend again. Empty
-/// (R91HiddenTracksEmpty) says how to hide one; a failed load (R91HiddenTracksFailed) offers Try again. Offline
-/// (R91HiddenTracksOffline) the list stays as last loaded and the pills are greyed, still tappable.
+/// The tracks hidden from recommendations, newest first, each with Recommend again. Empty says how to hide one;
+/// a failed load offers Try again. Offline the list stays as last loaded and the pills are greyed, still tappable.
 private struct HiddenTracksPage: View {
     @Environment(AppModel.self) private var app
     @State private var items: [ExcludedTrack]?
@@ -610,11 +609,11 @@ private struct HiddenTrackRow: View {
     }
 }
 
-// MARK: Sessions, Music folders, Sound analysis (canvas 1796345721-ce1f)
+// MARK: Sessions, Music folders, Sound analysis
 
 typealias Device = Components.Schemas.DeviceDto
 
-/// R20Sessions: this device on its own, then the others; swipe one to sign it out, or sign them all out.
+/// This device on its own, then the others; swipe one to sign it out, or sign them all out.
 private struct SessionsPage: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
@@ -628,7 +627,7 @@ private struct SessionsPage: View {
         SettingsPage {
             if let current {
                 SettingsSection("This \(UIDevice.current.model)") {
-                    // R85Sessions: this device's row opens Rename this iPhone.
+                    // This device's row opens Rename this iPhone.
                     SettingsCard {
                         NavigationLink { RenameDevicePage(device: current) { await load() } } label: {
                             DeviceRow(device: current, last: true, chevron: true)
@@ -661,7 +660,7 @@ private struct SessionsPage: View {
         .navigationTitle("Sessions")
         .plainBack("Settings")
         .task { await load() }
-        // R20SessionsSignOutAll: an action sheet from the bottom of the page, not a popover on the button.
+        // Sign out all: an action sheet from the bottom of the page, not a popover on the button.
         .bottomActionSheet(isPresented: $confirmAll, message: "\(joinedList(others.map(\.name))) will have to sign in again.",
                            action: "Sign out \(plural(others.count, "session"))") { signOutOthers() }
     }
@@ -742,7 +741,7 @@ private struct DeviceRow: View {
     }
 }
 
-/// R85RenameDevice: the name this iPhone has in Sessions and in other devices' Play on. An empty name goes back to
+/// The name this iPhone has in Sessions and in other devices' Play on. An empty name goes back to
 /// the one it signs in with.
 private struct RenameDevicePage: View {
     @Environment(AppModel.self) private var app
@@ -844,7 +843,7 @@ private func poll(every busy: @escaping () -> Bool, _ load: @escaping () async -
     }
 }
 
-/// R20MusicFolders: the server's folders (not links), "Checked 2 h ago" or "Scanning · 840 of 1,350" with a bar,
+/// The server's folders (not links), "Checked 2 h ago" or "Scanning · 840 of 1,350" with a bar,
 /// then Scan all folders now. Adding a folder needs a folder picker that isn't designed yet.
 private struct MusicFoldersPage: View {
     @Environment(AppModel.self) private var app
@@ -866,7 +865,7 @@ private struct MusicFoldersPage: View {
             if let folders {
                 SettingsCard {
                     ForEach(folders, id: \.id) { f in folderRow(f, last: false) }
-                    // R20MusicFolders: Add folder, in the accent. The server's path is typed in (no picker yet).
+                    // Add folder, in the accent. The server's path is typed in (no picker yet).
                     Button { newPath = ""; adding = true } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "plus").font(.system(size: 13, weight: .regular)).frame(width: 30, height: 30)
@@ -958,7 +957,7 @@ private struct MusicFoldersPage: View {
     }
 }
 
-/// R20SoundAnalysis / R43SoundAnalysisIdle: progress of the analysis, or "Up to date", then "Tracks at once".
+/// Progress of the analysis, or "Up to date", then "Tracks at once".
 private struct SoundAnalysisPage: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
@@ -1076,7 +1075,7 @@ struct ScanBar: View {
     }
 }
 
-/// R20Playback / R20SoundAnalysis: "− | +" in a 32pt capsule, white .12 with a top highlight.
+/// "− | +" in a 32pt capsule, white .12 with a top highlight.
 private struct PlusMinus: View {
     let label: String
     @Binding var value: Int
@@ -1106,7 +1105,7 @@ private struct PlusMinus: View {
     }
 }
 
-/// R57AddFolder: Cancel, Add folder, Add; the path field and what it's for.
+/// Cancel, Add folder, Add; the path field and what it's for.
 private struct AddFolderSheet: View {
     @Environment(Accent.self) private var accent
     @Environment(\.dismiss) private var dismiss
@@ -1114,7 +1113,7 @@ private struct AddFolderSheet: View {
     let error: String?
     let add: (String) async -> Bool
     @State private var saving = false
-    /// The path the server refused (R62AddFolderError).
+    /// The path the server refused.
     @State private var failed: String?
     @FocusState private var focused: Bool
 
@@ -1128,7 +1127,7 @@ private struct AddFolderSheet: View {
             }
             .overlay { SheetTitle(text: "Add folder") }
             .frame(height: 44).padding(.top, 12)
-            // R67AddFolderEmpty: the placeholder shows the answer's shape, in the New playlist placeholder colours.
+            // The placeholder shows the answer's shape, in the New playlist placeholder colours.
             TextField("", text: $path, prompt: Text("/path/to/music").foregroundStyle(NewPlaylistInk.placeholder))
                 .accessibilityLabel("Folder on the server")
                 .font(.body).autocorrectionDisabled().textInputAutocapitalization(.never)
@@ -1136,7 +1135,7 @@ private struct AddFolderSheet: View {
                 .tint(FolderField.caret)
                 .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
                 .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(FolderField.fill))
-                // R62AddFolderError: a 1.5pt edge in the error colour.
+                // A failed path: a 1.5pt edge in the error colour.
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(failed == nil ? FolderField.edge : FolderField.error, lineWidth: failed == nil ? 1 : 1.5))
                 .padding(.top, 20)
@@ -1163,7 +1162,7 @@ private struct AddFolderSheet: View {
     }
 }
 
-/// R62AddFolderLight / R62AddFolderError: the New playlist field's fill and edge; the error in #FF8A80 / #A3352E.
+/// The New playlist field's fill and edge; the error in #FF8A80 / #A3352E.
 private enum FolderField {
     static func dyn(_ light: UIColor, _ dark: UIColor) -> Color { Color(UIColor { $0.userInterfaceStyle == .light ? light : dark }) }
     static let fill = SheetField.fill

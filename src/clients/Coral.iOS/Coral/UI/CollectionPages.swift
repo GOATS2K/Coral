@@ -1,7 +1,7 @@
 import SwiftUI
 
-// The Playlists tab's library pages and Home's Recently added, from the Final page: R26Favourites, R26Songs
-// ("Tracks"), R26RecentlyPlayed, R26RecentlyAdded; R39 in light mode. They share one shell: the page wash,
+// The Playlists tab's library pages and Home's Recently added: Favourites, Tracks, Recently played and Recently
+// added. They share one shell: the page wash,
 // "‹ Back", a 34pt title, and the content under it.
 
 /// A large-title page: the bar shows the title once it scrolls under it.
@@ -46,13 +46,13 @@ extension CollectionPage where Trailing == EmptyView {
     }
 }
 
-/// R26's track row: 44pt cover, 17pt title, 15pt artist, ··· with the R34 track menu; 60pt with a hairline.
+/// Track row: 44pt cover, 17pt title, 15pt artist, ··· with the track menu; 60pt with a hairline.
 struct LibraryTrackRow: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     let track: Track
-    /// R90TracksLoadFailed: the downloaded tracks shown in place of the library carry the ↓ mark.
+    /// When the load failed, the downloaded tracks shown in place of the library carry the ↓ mark.
     var marked = false
     let action: () -> Void
 
@@ -64,7 +64,6 @@ struct LibraryTrackRow: View {
                     Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 6).frame(width: 44, height: 44)
                         .overlay { if playing { ArtPlayingBars(radius: 6) } }
                     VStack(alignment: .leading, spacing: 1) {
-                        // R26Favourites / R26Songs: 16/13.
                         Text(track.title).font(.callout.weight(playing ? .semibold : .regular)).lineLimit(1)
                             .foregroundStyle(playing ? accent.playingText : Theme.fg)
                         Text(track.artistLine).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
@@ -89,7 +88,7 @@ struct LibraryTrackRow: View {
     }
 }
 
-/// The coral-on-glass segmented control (R26Favourites).
+/// The coral-on-glass segmented control.
 struct PageSegments<Value: Hashable>: View {
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
@@ -126,7 +125,7 @@ struct PageSegments<Value: Hashable>: View {
     player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: source)
 }
 
-// MARK: Favourites (R26Favourites)
+// MARK: Favourites
 
 struct FavouritesView: View {
     @Environment(AppModel.self) private var app
@@ -191,7 +190,7 @@ struct FavouritesView: View {
 
     private func load() async {
         guard let api = app.api else { return }
-        // Task 105: the three lists get the first-load limit together (4 s), then R17PageError. One limit for the
+        // Task 105: the three lists get the first-load limit together (4 s), then the page error. One limit for the
         // page, so one slow moment doesn't count three times toward offline.
         do {
             let all = try await withTimeout(CoralAPI.firstLoadTimeout) {
@@ -214,13 +213,13 @@ struct FavouritesView: View {
     }
 }
 
-/// R26Favourites' artist row: 48pt round picture, name, release count (final44), chevron.
+/// Favourites' artist row: 48pt round picture, name, release count, chevron.
 private struct FavouriteArtistRow: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     let id: String
     let name: String
-    /// final44 revised: the server's release count, which comes with the favourite.
+    /// The server's release count, which comes with the favourite.
     let count: String
     /// The favourite's own artwork, so the picture doesn't wait for the artist list.
     let artwork: Artwork?
@@ -243,7 +242,7 @@ private struct FavouriteArtistRow: View {
     }
 }
 
-// MARK: Tracks (R26Songs)
+// MARK: Tracks
 
 struct TracksView: View {
     @Environment(AppModel.self) private var app
@@ -280,7 +279,7 @@ struct TracksView: View {
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(PagePill.fill(scheme == .light)))
             .padding(.top, 14)
             if let all {
-                // R90TracksLoadFailed: the server didn't answer; the downloaded tracks stay under the notice.
+                // The server didn't answer: the downloaded tracks stay under the notice.
                 if local, app.library.tracksError != nil, !app.offline {
                     LoadFailedNotice { Task { await app.library.loadTracks(force: true) } }.padding(.top, 20)
                 }
@@ -308,7 +307,7 @@ struct TracksView: View {
             }
         }
         .task { await app.library.loadTracks() }
-        // A failed load tries again when the network comes back or the app is back online (R90). The path can come
+        // A failed load tries again when the network comes back or the app is back online. The path can come
         // back while `offline` is still true, and the app can go offline with the path never dropping, so both count.
         .onChange(of: app.networkReturned) { retryIfFailed() }
         .onChange(of: app.offline) { _, off in if !off { retryIfFailed() } }
@@ -349,7 +348,7 @@ struct TracksView: View {
 }
 
 
-// MARK: Recently played (R26RecentlyPlayed)
+// MARK: Recently played
 
 typealias RecentlyPlayed = Components.Schemas.RecentlyPlayedDto
 
@@ -400,14 +399,14 @@ struct RecentlyPlayedView: View {
     }
 
     private func load() async {
-        // Task 105: the first-load limit (4 s), then R17PageError.
+        // Task 105: the first-load limit (4 s), then the page error.
         do { items = try await app.api?.run(timeout: CoralAPI.firstLoadTimeout) { try await $0.recentlyPlayed(query: .init(limit: 60)).ok.body.json } }
         catch { if !Task.isCancelled { self.error = error.localizedDescription } }
         accent.lightPage(app.api?.url(items?.first?.artworks.first?.medium))
     }
 }
 
-// MARK: Recently added (R26RecentlyAdded)
+// MARK: Recently added
 
 struct RecentlyAddedView: View {
     @Environment(AppModel.self) private var app
@@ -431,7 +430,7 @@ struct RecentlyAddedView: View {
     }
 }
 
-/// A section title over a two-column grid of cards (R26RecentlyPlayed, R26RecentlyAdded).
+/// A section title over a two-column grid of cards (Recently played, Recently added).
 private struct CardSection<Cards: View>: View {
     let title: String
     @ViewBuilder let cards: () -> Cards

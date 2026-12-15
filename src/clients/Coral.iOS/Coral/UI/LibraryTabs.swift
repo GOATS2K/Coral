@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: Artists (R32Artists)
+// MARK: Artists
 
 struct LetterJump: Equatable {
     let letter: String
@@ -16,7 +16,7 @@ struct ArtistsPage: View {
     let jump: LetterJump?
 
     var body: some View {
-        // R83ArtistsDownloadedOnly: only artists with something on the phone; empty letters drop out.
+        // Downloaded only: only artists with something on the phone; empty letters drop out.
         let kept = downloadedOnly ? app.downloadedArtistIds : []
         let all = downloadedOnly ? app.artists.filter { kept.contains($0.id) } : app.artists
         let artists = zToA ? Array(all.reversed()) : all
@@ -24,7 +24,7 @@ struct ArtistsPage: View {
         let letters = zToA ? Array(Self.letters(all).reversed()) : Self.letters(all)
         ScrollViewReader { proxy in
           VStack(alignment: .leading, spacing: 0) {
-            // R83AlbumsNoneDownloaded, for artists: outside the list's padding so it sits where Albums' does (guardian 31).
+            // Nothing downloaded: outside the list's padding so it sits where Albums' does.
             if !app.artists.isEmpty && all.isEmpty {
                 DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Show all artists") { downloadedOnly = false }
             }
@@ -42,7 +42,7 @@ struct ArtistsPage: View {
             .padding(.trailing, 14)
           }
             .onChange(of: jump) { _, j in
-                // The rail is always A–Z and # (R83 ruling): a letter with no artists goes to the next one that has some.
+                // The rail is always A–Z and #: a letter with no artists goes to the next one that has some.
                 guard let j else { return }
                 let rail = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ").map(String.init) + ["#"]
                 let order = zToA ? Array(rail.reversed()) : rail
@@ -89,7 +89,7 @@ private struct ArtistListRow: View {
     }
 }
 
-/// R32 rows' 0.5pt separator: white .14 on dark, ink .14 on light.
+/// Rows' 0.5pt separator: white .14 on dark, ink .14 on light.
 struct Hairline: View {
     var body: some View { Theme.fg.opacity(0.14).frame(height: 0.5) }
 }
@@ -143,7 +143,7 @@ struct ArtistsSortButton: View {
     }
 }
 
-// MARK: Albums (R32Albums, R32AlbumsList, R32AlbumsSort)
+// MARK: Albums
 
 enum AlbumSort: String, CaseIterable {
     case added, title, artist, year, played
@@ -158,7 +158,7 @@ enum AlbumSort: String, CaseIterable {
     }
 }
 
-/// Every album, newest added first by default: R17 discography cards in a grid, or 72pt rows with artist and year.
+/// Every album, newest added first by default: discography cards in a grid, or 72pt rows with artist and year.
 struct AlbumsPage: View {
     @Environment(AppModel.self) private var app
     @AppStorage("libraryLayout") private var layout = "list"
@@ -166,11 +166,10 @@ struct AlbumsPage: View {
     @DownloadedOnly("albumsDownloadedOnly") private var downloadedOnly
 
     var body: some View {
-        // R83AlbumsDownloadedOnly: only albums with something on the phone.
+        // Downloaded only: only albums with something on the phone.
         let albums = sorted(downloadedOnly ? app.albums.filter { app.hasFiles(album: $0.id) } : app.albums)
         VStack(spacing: 0) {
             if app.albums.isEmpty { LibraryStatus() } else if albums.isEmpty {
-                // R83AlbumsNoneDownloaded.
                 DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Show all albums") { downloadedOnly = false }
             } else if layout == "grid" {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 20) {
@@ -231,7 +230,7 @@ private struct AlbumListRow: View {
     }
 }
 
-/// Sort menu, then the grid/list switch (R17Discography's `.lg` capsule).
+/// Sort menu, then the grid/list switch in a glass capsule.
 struct AlbumsControls: View {
     @Environment(\.colorScheme) private var scheme
     @State private var sortOpen = false
@@ -276,22 +275,22 @@ struct AlbumsControls: View {
     }
 }
 
-/// R32AlbumsSort: a 250pt glass menu under the header, 44pt rows with a check on the current one, over the page
+/// Sort menu: a 250pt glass menu under the header, 44pt rows with a check on the current one, over the page
 /// dimmed by rgba(4,6,9,.25). Tapping outside closes it.
 struct SortMenu<Value: Hashable>: View {
     let title: String
     let options: [(Value, String)]
     @Binding var selection: Value
     @Binding var isPresented: Bool
-    /// R62PlaylistsSort: under a sort button at the right of the bar.
+    /// Playlists: under a sort button at the right of the bar.
     var trailing = false
-    /// R83AlbumsFilterMenu: "Downloaded only", a checkbox in its own section above the sort options.
+    /// "Downloaded only", a checkbox in its own section above the sort options.
     var downloadedOnly: Binding<Bool>? = nil
     @State private var shown = false
 
     var body: some View {
         ZStack(alignment: trailing ? .topTrailing : .topLeading) {
-            // R62PlaylistsSortLight: a faint ink scrim on light.
+            // A faint ink scrim on light.
             Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.08) : UIColor(hex: 0x040609, alpha: 0.25) }).opacity(shown ? 1 : 0)
                 .contentShape(Rectangle())
                 .onTapGesture { close() }
@@ -312,7 +311,7 @@ struct SortMenu<Value: Hashable>: View {
                     }
                     .buttonStyle(RowStyle())
                     .accessibilityAddTraits(downloadedOnly.wrappedValue ? .isSelected : [])
-                    // The board's 8pt section gap: black .22 on dark, ink .06 on light.
+                    // An 8pt section gap: black .22 on dark, ink .06 on light.
                     Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.06) : UIColor(white: 0, alpha: 0.22) })
                         .frame(height: 8).accessibilityHidden(true)
                 }
@@ -371,17 +370,17 @@ extension View {
     }
 }
 
-/// R32's sort button: a plain 44pt glyph.
+/// Sort button: a plain 44pt glyph.
 struct SortButton: View {
     @Environment(\.colorScheme) private var scheme
     let label: String
-    /// R83AlbumsDownloadedOnly: while "Downloaded only" is on, the button is a filled accent circle.
+    /// While "Downloaded only" is on, the button is a filled accent circle.
     var filtered = false
     let action: () -> Void
     var body: some View {
         let light = scheme == .light
         Button(action: action) {
-            // R26Playlists / R32Albums: a plain glyph, no glass circle.
+            // A plain glyph, no glass circle.
             Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium))
                 .foregroundStyle(filtered ? (light ? Color.white : Color(UIColor(hex: 0x10141A))) : Theme.fg)
                 .frame(width: 44, height: 44)

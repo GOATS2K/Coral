@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What "New downloads" (R21RemoveAll's settings) is set to: ask each time, or always one quality.
+/// What "New downloads" (in Downloads settings) is set to: ask each time, or always one quality.
 enum DownloadQuality: String, CaseIterable {
     case ask = "Ask", original = "Original quality", aac320 = "AAC 320 kbps"
     var query: String? { switch self { case .ask: nil; case .original: "original"; case .aac320: "aac:320" } }
@@ -9,7 +9,7 @@ enum DownloadQuality: String, CaseIterable {
 enum DownloadFormat {
     static let lossless: Set<String> = ["flac", "alac", "wav", "aiff", "ape", "wavpack", "pcm"]
 
-    /// R21DownloadQuality's format line: "FLAC • 24-bit / 44.1kHz", "AAC • 44.1kHz", "FLAC • Mixed" when the tracks
+    /// The quality sheet's format line: "FLAC • 24-bit / 44.1kHz", "AAC • 44.1kHz", "FLAC • Mixed" when the tracks
     /// differ, "Mixed" across codecs; nil when any track's codec is unknown.
     static func line(_ tracks: [Track]) -> String? {
         let formats = tracks.map(\.format)
@@ -25,7 +25,7 @@ enum DownloadFormat {
             return "\(name) • \(depth)-bit / \(rate)"
         }
         guard let rate else { return "\(name) • Mixed" }
-        // R62DownloadLossy: lossy files show their bitrate too.
+        // Lossy files show their bitrate too.
         let rates2 = Set(formats.map(\.bitrate))
         if rates2.count == 1, let kbps = rates2.first, kbps > 0 { return "\(name) • \(kbps) kbps / \(rate)" }
         return "\(name) • \(rate)"
@@ -59,7 +59,7 @@ enum DownloadFormat {
     }
 }
 
-/// R21DownloadQuality: the album's name, "8 tracks · 38.6 GB free", Original quality (format line, size) and
+/// The album's name, "8 tracks · 38.6 GB free", Original quality (format line, size) and
 /// AAC 320 kbps ("About 92 MB"), then Download.
 struct DownloadSheet: View {
     @Environment(AppModel.self) private var app
@@ -99,7 +99,7 @@ struct DownloadSheet: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Quality")
             if !showsAAC {
-                // R62DownloadLossy: only Original quality, and why.
+                // Lossy files: only Original quality, and why.
                 Text("This \(album == nil && tracks?.count == 1 ? "track" : "album") is already compressed, so Coral downloads it as it is.")
                     .font(.footnote).foregroundStyle(accent.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
@@ -120,7 +120,7 @@ struct DownloadSheet: View {
             .accessibilityIdentifier("download-confirm")
         }
         .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 20)
-        // R21DownloadQuality: one card, which iOS floats 8pt from the screen's edges, with the grabber.
+        // One card, which iOS floats 8pt from the screen's edges, with the grabber.
         .presentationDetents([.height(showsAAC ? 352 : 306)])
         .presentationBackground(SheetColor.card)
         .presentationDragIndicator(.visible)
@@ -150,7 +150,7 @@ struct DownloadSheet: View {
     }
 }
 
-/// The album/playlist page's download circle (R21AlbumMenuDownload, R21AlbumDownloading, R21PlaylistDownloaded):
+/// The album/playlist page's download circle:
 /// a glass ↓ to start, a progress ring with a stop square while downloading, a filled accent ↓ once on the phone.
 struct DownloadCircle: View {
     @Environment(AppModel.self) private var app
@@ -165,7 +165,7 @@ struct DownloadCircle: View {
         let light = scheme == .light
         let p = item.map { app.downloads.progress($0) }
         Button {
-            // R82AlbumOffline: a new download needs the server; the circle dims and a tap says why.
+            // A new download needs the server; the circle dims and a tap says why.
             if item == nil { if !app.explainOfflineDownload() { start() } } else { confirm = true }
         } label: {
             ZStack {
@@ -209,11 +209,11 @@ struct TrackDownloadMark: View {
     @Environment(Accent.self) private var accent
     let trackId: String
     let item: Downloads.Item?
-    /// R90: a page showing what's on the phone (its load failed) marks every downloaded row, as offline.
+    /// A page showing what's on the phone (its load failed) marks every downloaded row, as offline.
     var always = false
 
     var body: some View {
-        // R82AlbumOffline: offline, every downloaded row is marked, however it was downloaded.
+        // Offline, every downloaded row is marked, however it was downloaded.
         if item != nil || app.offline || always {
             if app.downloads.local(trackId) != nil {
                 Image(systemName: "arrow.down.to.line").font(.system(size: 12, weight: .semibold)).foregroundStyle(accent.secondary)
@@ -225,7 +225,7 @@ struct TrackDownloadMark: View {
     }
 }
 
-/// R21Downloads / R21RemoveAll / R29DownloadsLight: storage, what's downloading, what's on the phone, and the
+/// Storage, what's downloading, what's on the phone, and the
 /// download settings.
 struct DownloadsPage: View {
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -373,8 +373,7 @@ struct DownloadsPage: View {
                 } else {
                     Button { d.remove(i) } label: {
                         if active {
-                            // A 44pt glass circle with the progress ring and a stop square.
-                            // R21Downloads: a 44pt glass circle, a 3pt ring 1.5pt in, and a 5.5pt stop square.
+                            // A 44pt glass circle, a 3pt ring 1.5pt in, and a 5.5pt stop square.
                             ZStack {
                                 Circle().fill(PagePill.glass(scheme == .light))
                                 Circle().strokeBorder(PagePill.glassEdge(scheme == .light), lineWidth: 1)
@@ -442,7 +441,7 @@ struct DownloadsPage: View {
 
 }
 
-/// R21Downloads' storage bar: Other is white .42 on dark, ink .42 on light.
+/// The storage bar: Other is white .42 on dark, ink .42 on light.
 enum StorageColor {
     /// Free space: white .12 on dark, ink .084 on light.
     static let free = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.084) : .white.withAlphaComponent(0.12) })
@@ -451,12 +450,12 @@ enum StorageColor {
     static let other = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.42) : .white.withAlphaComponent(0.42) })
 }
 
-/// The quality sheet's card: #1A1F26 on dark (R21DownloadQuality); the light ground on light.
+/// The quality sheet's card: #1A1F26 on dark; the light ground on light.
 enum SheetColor {
     static let card = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0xECF1F6) : UIColor(hex: 0x1A1F26) })
 }
 
-/// R22LiveInApp: while something downloads, a glass pill at the top of the library pages with the progress ring
+/// While something downloads, a glass pill at the top of the library pages with the progress ring
 /// and the speed; it opens Settings › Downloads.
 struct DownloadPill: View {
     @Environment(AppModel.self) private var app
@@ -469,7 +468,7 @@ struct DownloadPill: View {
             let p = d.progress(cur)
             Button { app.settingsOpensDownloads = true; app.accountOpen = true } label: {
                 HStack(spacing: 5) {
-                    // Dark as R22LiveInApp (track white .22, text #C9D0D8); light: ink .126 and the cover-tinted secondary.
+                    // Dark: track white .22, text #C9D0D8; light: ink .126 and the cover-tinted secondary.
                     DownloadRing(fraction: p.fraction, track: scheme == .light ? StorageColor.ringTrack : DownloadInk.track, glyph: Theme.fg)
                     if d.speed > 0 { Text(downloadSpeed(d.speed)).monospacedDigit() }
                 }

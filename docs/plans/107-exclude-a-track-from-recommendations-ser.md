@@ -64,13 +64,13 @@ This task covers the server and Coral.Web. Desktop and iOS come later.
   at `/settings/hidden-tracks` with the list, a "Recommend again" pill per row, and the empty state.
 - `src/ui/icons.tsx`: a circle-slash glyph.
 
-## Boards (web, `docs/design/web/boards`, plain `.html` loading images from `../art/`, each with a Light variant)
-- `WebTrackMenuDontRecommend.html`: the track menu with "Don’t recommend this track".
-- `WebTrackMenuRecommendAgain.html`: the same menu on an excluded track.
-- `WebDontRecommendToast.html`: "Hidden from recommendations" toast with Undo.
-- `WebSettingsHiddenRow.html`: Settings with the new row.
-- `WebHiddenTracks.html`: the Settings page listing hidden tracks.
-- `WebHiddenTracksEmpty.html`: the same page with nothing hidden.
+## Screens (web, Round W22 in `docs/design/web/README.md`, each in dark and light)
+- `WebTrackMenuDontRecommend`: the track menu with "Don’t recommend this track".
+- `WebTrackMenuRecommendAgain`: the same menu on an excluded track.
+- `WebDontRecommendToast`: "Hidden from recommendations" toast with Undo.
+- `WebSettingsHiddenRow`: Settings with the new row.
+- `WebHiddenTracks`: the Settings page listing hidden tracks.
+- `WebHiddenTracksEmpty`: the same page with nothing hidden.
 
 ## Tests
 - `tests/lib/Coral.Services.Tests/RecommendationExclusionTests.cs` (in-memory SQLite, `TransactionTestBase`):

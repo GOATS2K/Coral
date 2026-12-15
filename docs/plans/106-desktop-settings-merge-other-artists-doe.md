@@ -6,7 +6,7 @@ QA (Desktop): "Settings > Merge other artists not implemented."
 
 On Coral.Desktop, Settings › Manage artists › "+ Merge other artists…" opens the merge wizard with nothing ticked, and
 the wizard works end to end like the web client (`src/clients/Coral.Web/src/ui/ArtistMerge.tsx`, `MergeWizard`) and the
-README's spec (`docs/design/web/README.md`, "Merge wizard", boards `WebMergeWizard1`–`3`, `WebMergeWizard3Grouped`):
+README's spec (`docs/design/web/README.md`, "Merge wizard"):
 search, tick (ticks survive new searches), Next at two, choose the name to keep (most releases preselected), review the
 server's preview, Merge, then the dialog closes, "Merged into <name>" toasts with Undo and Manage artists lists the merge.
 

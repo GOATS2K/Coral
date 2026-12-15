@@ -55,7 +55,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 - Before the first play there is no player bar, and the sidebar runs the full window height.
 - Content padding is 0 32 (the gutter). The top bar inside it has padding 0 32 0 24 and gap 8.
 - The page starts at y 64, under the top bar. Headers sit 8 below the top bar.
-- Sections are 48 apart (Home, album, artist). Recently played and Discography sections are 32 apart.
+- Sections are 48 apart, on every page.
 - Every library page has an h1 34/700. Page actions (sort, grid/list switch) are top-bar icons.
 
 ### Sidebar
@@ -65,7 +65,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 - Search field: 36 tall, padding 0 12, gap 8, r8, the Field fill, an 18px magnifier and "Search" 15px, both secondary. 16 below. Focus draws an inset 1.5px ring in the brand colour.
 - Nav rows: gap 2 between rows, 40 tall, padding 0 12, gap 12, r8, 15/600. Icons 22px, stroke 1.75 (the active icon 1.9).
 - Active nav row: the Tile fill (`.08` dark, `rgba(17,24,33,.07)` light) with brand text (`#FF8A7F` dark, `#7C403C` light). Hover is the Row hover fill.
-- **One row lights at a time: the most specific one.** On a playlist page, the playlist's own pinned row lights, as Favourites and Recently played do. Playlists lights only on the Playlists list. An album or artist page reached from a playlist lights Albums or Artists.
+- **One row lights at a time: the most specific one.** On a playlist page, the playlist's own pinned row lights, as Favourites and Recently played do. Playlists lights only on the Playlists list. An album or artist page reached from a playlist lights Albums or Artists. A lit pinned row has the Tile fill, and its name keeps the text colour.
 - While Settings or one of its pages is open, the gear gets the active nav look (pill background, coral glyph).
 - Separator: 1px hairline, margin 16 12.
 - Pinned rows: gap 2, 44 tall, padding 0 12, gap 12, r8, 13px name. The list scrolls when it is long.
@@ -100,7 +100,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 
 - The rail is 76 wide: padding 16 8, gap 4, the Sidebar fill and hairline. Logo 36px with 4 above and 16 below.
 - Rail items: 60×56, r12, the icon over a 10/600 label, gap 2. Home, Artists, Albums, Playlists, Search. The active item uses the active nav colours. The initial circle (28px) sits at the bottom.
-- Content: padding 0 24. The top bar has padding 0 24 0 16.
+- Content: padding 0 32, as on desktop. The top bar has padding 0 32 0 24.
 - Album header: 180px cover, gap 24, title 34/41, buttons level with the cover's bottom edge, 32 below the header.
 - Player bar: left group 240, centre 360, right group with Up next and expand only.
 - The Up next panel overlays the content at this width.
@@ -112,7 +112,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 - Card rows scroll sideways: 150px cards, gap 12, r8 art.
 - Tab bar: 274×62 at left 16, bottom 18, r31, padding 0 4. Items fill the width, 54 tall, r27, the icon over a 10/600 label, gap 1. The active item is the Pill fill with brand text.
 - Search circle: 62px at right 16, bottom 18.
-- Floating glass (tab bar, search circle, mini player): `rgba(28,33,40,.42)` blur 14 saturate 1.8, edge `inset 0 1px 0 rgba(255,255,255,.28), inset 0 0 0 1px rgba(255,255,255,.12)` and shadow `0 8px 24px rgba(0,0,0,.35)`. Light: `rgba(236,241,246,.55)` with `inset 0 1px 0 rgba(255,255,255,.6), inset 0 0 0 1px rgba(17,24,33,.08)`.
+- Floating glass (tab bar, search circle, mini player): `rgba(28,33,40,.42)` blur 14 saturate 1.8, edge `inset 0 1px 0 rgba(255,255,255,.28), inset 0 0 0 1px rgba(255,255,255,.12)` and the level 2 shadow. Light: `rgba(236,241,246,.55)` with `inset 0 1px 0 rgba(255,255,255,.6), inset 0 0 0 1px rgba(17,24,33,.08)`.
 - Mini player: left and right 16, 88 above the bottom, 56 tall, r28, gap 10. A 2px progress line in the Accent fill along its top edge. Title 15/600 and artist 13 secondary, then 40px Pause and Next buttons.
   - The art matches iOS: 34px, radius 8, with 14px from the pill's left end, 10px between art and text, and 10px on the right.
   - The artist line always stays the artist, also while another device plays. The device shows in Now playing's Play on pill.
@@ -184,12 +184,12 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 
 - **Dark wash stops** at 0 / 45% / 70% / 100% of the wash height: `hsl(h 40% L)`, with L capped so luminance stays ≤ .075 / .055 / .032 before the ground. On the designs the stops are `hsl(h 40% 35%)`, `hsl(h−2 36% 30%)`, `hsl(h−6 30% 19%)`, then the ground. The hue drifts 2 and 6 degrees down the wash.
 - **Light wash:** `hsl(h 32% 84%)` to `hsl(h 22% 88%)` at 55%, then the ground.
-- **Wash heights:** Home 520px, album 640px, artist 560px, playlist, Queue and Discography 600px, sign-in and setup 630px. The wash starts at the sidebar's right edge and spans the content width. The Up next panel has its own wash over its full height.
-- **Coral wash** (sign-in, setup, no music, empty playlist): hue 5. Dark `hsl(5 40% 34%)` at 0, `hsl(3 36% 29.5%)` at 283, `hsl(359 30% 19%)` at 441, the ground at 630. Light `hsl(5 32% 84%)` to `hsl(5 22% 88%)` at 346, the ground at 630.
+- **Wash heights:** Home 520px, album and playlist 640px, artist 560px, Queue and Discography 600px, sign-in and setup 630px. The wash starts at the sidebar's right edge and spans the content width. The Up next panel has its own wash over its full height.
+- **Coral wash** (sign-in, setup, no music, empty playlist): hue 5. Dark `hsl(5 40% 34%)` at 0, `hsl(3 36% 29.5%)` at 283, `hsl(359 30% 19%)` at 441, the ground at 630 (640 on the empty playlist). Light `hsl(5 32% 84%)` to `hsl(5 22% 88%)` at 346, the ground at 630.
 
 ### Cover glow
 
-- Album, playlist and Queue headers: the cover image, 1200 wide and 480 tall (450 on playlist and Queue), from 160px down (150 on playlist and Queue), turned 180°, `blur(60px) saturate(1.8)`, blend mode overlay, opacity .5 dark and .35 light.
+- Album, playlist and Queue headers: the cover image, 1200 wide and 480 tall (450 on Queue), from 160px down (150 on Queue), turned 180°, `blur(60px) saturate(1.8)`, blend mode overlay, opacity .5 in both themes.
 - **Mask:** turned 180° with the image. The mask rules apply wherever the glow is drawn.
   - Light: 0 at the glow's top, full by 60% of the header's height, and 0 at the header bottom (the Play / Shuffle row). The track list and everything below it sit on the plain light wash.
   - Dark: black to transparent from 30% down, with the last ~20% of the glow box faded to 0 so there's no step.
@@ -198,7 +198,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 
 ### Dot grid
 
-- 20px, .5px dots `#46505c`/`#3a434e` at 30% (light: `#B9C3CD`/`#C6CED7` at 50%). The two dot colours alternate, offset by 10px. It covers the whole content area, over the wash. Sign-in and setup draw it at 35%.
+- 20px, .5px dots `#46505c`/`#3a434e` at 30% (light: `#B9C3CD`/`#C6CED7`, also at 30%). The two dot colours alternate, offset by 10px. It covers the whole content area, over the wash. Sign-in and setup draw it at 35%.
 
 ### Secondary text on washes
 
@@ -274,7 +274,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 ### Page header (album, playlist, Queue)
 
 - A row aligned to the bottom, gap 32, margin 8 0 32 (Artist: 40 below).
-- Cover 232px, r8, the art inner edge, shadow `0 16px 40px rgba(0,0,0,.35)`.
+- Cover 232px, r8, the art inner edge, the level 1 shadow.
 - **Text column:** a column the cover's height. The title (48/56, 700, −.025em), the artist (17/24, 600, text colour) and the details line (13/18, wash secondary, tabular, gap 4) sit at the top of the column. The title's cap height lines up with the cover's top edge (margin-top −6 px). Titles wrap to at most two lines, then end in "…".
 - **Buttons** sit at the bottom, level with the cover's bottom edge (justify-content: space-between). Button row gap 12. Pills are 40 tall, padding 0 24 0 16, gap 8, full radius, 15/600, 18px glyph.
   - Play / Pause: the Accent fill with on-accent text and the accent glow. The album or playlist page the queue was started from shows Pause on it while playing.
@@ -301,12 +301,12 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 - **Album track order:** by disc number, then track number. A track with no track number falls back to its track index. The order comes from the API's `sortIndex`. Queues built from an album use the same order.
 - **Disc headers:** only when the album's tracks have more than one distinct `discNumber`. A one-disc album has no header. Playlists never show disc headers.
   - Text: "Disc 1", "Disc 2". The API has no disc titles, so there are none.
-  - Style: 13/18, 600, secondary colour (the cover-hue secondary on the album wash), left edge aligned with the track numbers (row padding 12; 16 at narrow widths). A 32 px tall heading (`h3`, so screen readers can jump between discs).
+  - Style: 13/18, 600, secondary colour (the cover-hue secondary on the album wash), left edge aligned with the track numbers (row padding 12 at every width). A 32 px tall heading (`h3`, so screen readers can jump between discs).
   - Spacing: 8 above the first disc's header, 24 above each later one. The rows follow directly.
   - discNumber 0 or missing counts as disc 1, as the server's sort does, so a 0/1 album never shows "Disc 0".
   - Numbers restart per disc, from each track's own track number. Play order is disc, then track (the server's `sortIndex`).
   - Narrow (<768): the same header, inside the list, scrolling with it. It is never sticky.
-- **Two columns:** the artist page's "Your most played" has two columns of rows with art, column gap 24, the album name as the second line.
+- **Two columns:** the artist page's "Your most played" has two columns of rows with art, column gap 48, the album name as the second line.
 - **Queue rows:** a drag handle glyph in the secondary colour first, then the 40px art, title and artist.
 
 ### Player bar
@@ -351,7 +351,7 @@ A 360px right column on mouse layouts, opened by the player bar's toggle. The pl
   - Rows are the 52px rows with 40px art (r4), the title 15/20 400 and the artist 13/18 in the wash secondary.
   - Rows reorder by dragging the whole row with the pointer, with no handle. It uses the Queue page's drop line and auto-scroll, and only within Up next. Dragging a More like this row into Up next queues it there. More like this rows can't be reordered. On touch, press and hold opens the row menu, so drag starts only with a mouse or pen.
   - Rows use the Queue row menu: Remove from queue, Go to album, and Play next moves the item.
-- **More like this** (17/22) with the ∞ autoplay toggle and its tracks. The header has 24 above and 4 below, padding 0 12. The ∞ toggle is 32px.
+- **More like this** (17/22) with the ∞ autoplay toggle and its tracks. The header has 16 above and 4 below, padding 0 12. The ∞ toggle is 32px.
   - A clicked track plays from More like this and never joins the queue.
   - 10 rows, then the "Show more" pill (+10, up to 90). It is the playlist page's Show more pill.
   - Autoplay (∞) is on by default. On: the accent fill with the on-accent glyph. Off: the pill fill with the text-colour glyph (≥3:1). It is never white on a pale fill. A track with no analysis keeps the toggle enabled and shows the setting as it is.
@@ -363,7 +363,7 @@ A 360px right column on mouse layouts, opened by the player bar's toggle. The pl
 ### Menus
 
 At narrow widths every menu is the iOS-style menu from the ··· (see "Track rows").
-- **Ways in:** a card's or header's ··· and right-click open the same menu. ··· anchors it under the button with its right edge on the button's. Right-click opens it at the pointer. It flips to stay inside the window. Right-click replaces the browser menu only on rows, cards, artist cells and the player bar's track. Everywhere else the browser keeps its own menu. Shift+F10 and the Menu key open it on the focused row.
+- **Ways in:** a card's or header's ··· and right-click open the same menu. ··· anchors it 4 under the button with its right edge on the button's. Right-click opens it at the pointer. It flips to stay inside the window. Right-click replaces the browser menu only on rows, cards, artist cells and the player bar's track. Everywhere else the browser keeps its own menu. Shift+F10 and the Menu key open it on the focused row.
 - **Look:** 248px wide (submenus 232), padding 8, r12. Background `rgba(30,35,43,.88)` dark / `rgba(246,248,250,.92)` light, blur 30 saturate 1.6. Edge: inset .5px `rgba(255,255,255,.12)` dark, `rgba(17,24,33,.10)` light. Shadow: level 2.
 - **Items:** 36px, r8, padding 0 12, gap 12, an 18px icon in the secondary colour, and 15px text. Labels stay on one line and end in "…".
 - **Highlighted item** (pointer, keyboard, or an open submenu): `rgba(255,255,255,.13)` dark, `rgba(17,24,33,.07)` light.
@@ -385,7 +385,7 @@ At narrow widths every menu is the iOS-style menu from the ··· (see "Track ro
   - Go to artist lists the album's artists without Various Artists. It is left out for compilations and whenever no artist remains. Each track's own artist stays reachable from the track menu.
   - A focused card gets a 2px ring in the text colour while its menu is open.
 - **Artist:** Play next, Add to queue, Download (desktop), Add to favourites, a separator, then Discography. For admins, a separator and "Merge with…" (merge glyph) come last.
-- **Playlist header ···** (220px wide): Rename, Add to queue, Download (desktop), a separator, then Delete playlist (destructive).
+- **Playlist header ···** (248px wide, the menu width): Rename, Add to queue, Download (desktop), a separator, then Delete playlist (destructive).
 - **Download** sits after Add to playlist in the track, album, artist and playlist menus, on desktop when the server is on another machine. Once downloaded it reads "Remove download", with no confirmation. The item is never hidden.
 
 ### Sort menus
@@ -395,7 +395,7 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
 - Artists: Name / Most releases (`releaseCount`, highest first, ties by name. The server sorts, so it holds across pages).
 - Tracks: Title / Artist / Album.
 - Discography: Newest / Oldest / Title.
-- Playlists (220px): Recently changed (default), Recently added, Name. The menu top is 56 from the window top (8 under the button).
+- Playlists (220px): Recently changed (default), Recently added, Name. The menu top is 54 from the window top (4 under the button, as for every menu opened from a button).
 
 ### Toasts and banners
 
@@ -469,8 +469,8 @@ Sign in and Sign out share one button.
 - **Page loading:** show a loading state only after 300ms. A faster load shows nothing.
   - Home: the h1, then the spinner and "Loading your library…" 15px secondary, 12 between them.
   - Album, artist and playlist: a skeleton in the Skeleton bars colour. No shimmer animation. The page has no wash while it loads.
-  - Skeleton header: the page header row. A 232px block, r8. A column with gap 12: a 420×44 title bar (r8), a 160×18 artist bar and a 240×14 details bar (r4). Then, 12 lower, two pills: 104×40 and 118×40 (full radius), gap 12.
-  - Skeleton rows: 8 rows, 52 tall, padding 0 12, gap 16. Each has a 24×14 bar, a title bar between 200 and 360 wide (lengths vary per row), and a 36×14 bar at the right. All r4.
+  - Skeleton header: the page header row. A 232px block, r8. A column with gap 12: a 420×44 title bar (r8), a 160×18 artist bar and a 240×14 details bar (r4). Then, 24 lower, two pills: 104×40 and 118×40 (full radius), gap 12.
+  - Skeleton rows: 8 rows, 52 tall, padding 0 12, gap 16. Each has a 24×14 bar, a title bar between 140 and 260 wide (lengths vary per row), and a 36×14 bar at the right. All r4.
 - **Page error:** every page that fails to load shows, under its h1, the server's message (or "Couldn’t reach the server.") 15/22 secondary, at most 520 wide, with 16 below. Then a glass "Try again" pill, 40 tall, padding 0 24, 15/600, that reads "Trying…" while it runs.
 - **Server unreachable mid-session (web):** a 56px card above the h1 on whatever page is open. It shows a warning icon in the error colour, "**Can’t reach the server.**", and Try again. It goes away by itself on reconnect. Controls that need the server (play something new, favourite) show the same card.
   - The card has 32 below, padding 8 8 8 16, gap 16, r12, the Card fill with an inset 1px hairline. The text is 15px, 600, in the text colour. Try again is the glass pill.
@@ -577,7 +577,7 @@ Sign in and Sign out share one button.
 
 ### Playlist page
 
-- Like the album page. The header is a 232px 2×2 mosaic, the title 48/700, then "Playlist · N tracks · M min" and Play, Shuffle, ···. Rows have 40px art, title, artist and duration. The wash takes the hue of the first cover, 600 tall. The glow image starts 150 down and is 450 tall.
+- Like the album page. The header is a 232px 2×2 mosaic, the title 48/700, then "Playlist · N tracks · M min" and Play, Shuffle, ···. Rows have 40px art, title, artist and duration. The wash takes the hue of the first cover, 600 tall. The glow image starts 160 down and is 480 tall, as on the album page.
 - **Empty playlist:**
   - Header: the 232px tile with the note glyph replaces the mosaic, and the wash is coral.
   - Details line: "Playlist · 0 tracks".
@@ -637,7 +637,7 @@ Sign in and Sign out share one button.
 
 A page reached from the sidebar gear. Content is a 640px column under the h1 (24 below), made of cards.
 - **Cards:** the settings group fill, r12, 32 apart. Dark has no border. Light keeps the hairline. Group headers are 17/22 600 in the text colour, 12 below.
-- **Rows:** 52px, padding 0 16, gap 16, a 22px icon, 15px text, value and chevron. The value is 15px secondary, tabular. The chevron is 18px, secondary. Separators span the full width of the card.
+- **Rows:** 52px, padding 0 16, gap 16, a 22px icon, 15px text, value and chevron. The value is 15px secondary, tabular. The chevron is 16px, secondary. Separators span the full width of the card.
 - **Account card:** a 76px row with a 52px initial circle, the username 17/22 600 and the role 13/18 secondary (desktop: `host · role`, for example "coral.home:7124 · Admin"), leading to Account. Under it, Sessions with its count, then "Hidden from recommendations".
   - The circle is `#FF6B5E` with `#10141A` text 22/600 (light `#7C403C` with white).
 - **Server (admins only):** Music folders (count), Sound analysis ("N at once"), then Manage artists.
@@ -654,7 +654,7 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - The dialog is 420 wide, top 260. The footnote is 13/18 secondary, 8 under the field.
   - Rename fails: the dialog stays open and "Couldn’t rename this browser. Try again." ("this computer" on desktop) replaces the footnote, in the error colour.
 - **Music folders page:** the setup folder list (path, count or "Scanning · n of m") ending in the add row (/path/to/music and Add), then a card with "Scan all folders now". Sound analysis follows the iOS Sound analysis page in the same column.
-  - Rows are 56 tall with the path 15px. Add is a 40px glass pill, .4 while disabled. "Scan all folders now" is a 52px row, centred 15/600 in the brand text colour.
+  - Rows are 52 tall with the path 15px. Add is a 40px glass pill, .4 while disabled. "Scan all folders now" is a 52px row, centred 15/600 in the brand text colour.
 - **Hidden from recommendations:** the row (circle-slash glyph, count, chevron) opens a page with the h1 (12 below), then 15/22 secondary "These tracks don’t appear in More like this, radio or playlist suggestions." (24 below), then a card of 64px rows, newest first: 40px cover (r4), title 15/20, "Artist · Album" 13/18 secondary, and a small "Recommend again" pill. A row leaves the list at once and the toast shows.
   - Rows have padding 0 16 and gap 16. The title and the detail are each on one line with "…". Separators span the full width.
   - Empty: the h1, then "To hide a track, open its menu and choose “Don’t recommend this track”." 15/22 secondary. The Settings row shows no count.
@@ -687,10 +687,10 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
 
 Web and desktop alike. The contract is `docs/plans/remote-control-api.md`.
 - **Play on control:** a 36px icon button (screen and speaker glyph, 20px, secondary colour), first in the player bar's right group, before Up next.
-  - While another device plays, it becomes a 32px pill: the device's kind glyph (16px) and its name, 13/600 in the playing track's accent text, on the pill background. The pill: padding 0 12, full radius, gap 8, the Pill fill with the glass pill edge, one line.
+  - While another device plays, it becomes a 32px pill: the device's kind glyph (16px) and its name, 13/600 in the playing track's accent text, on the pill background. The pill: padding 0 12, full radius, gap 8, the Pill fill with no edge, one line.
   - Its label is "Play on, playing on <device>".
   - It stays at tablet width.
-- **Device menu:** the menu surface, 280px wide, right-aligned to the control and 8px above the player bar.
+- **Device menu:** the menu surface, 280px wide, right-aligned to the control, its bottom 8px above the control.
   - Rows: 44px, padding 0 12, r8, gap 12. A 22px kind glyph (browser, computer, phone, tablet) in the secondary colour, and the name 15/20 in the text colour.
   - Order: this device first, then the active device, then the other online devices by `lastActiveAt`, newest first. Web and desktop have no platform output picker, so nothing follows.
   - Active device: the glyph, name and an 18px ✓ at the right end take the accent text colour. If it supports volume, a volume row sits under it: 32 tall, padding 0 12 4 12 (the speaker glyph lines up with the device glyphs), gap 12, a 16px speaker glyph in the secondary colour, then a 4px slider (r2, the Slider track, the filled part in the text colour). It's the active device's volume (SetVolume). The iPhone has none.

@@ -30,20 +30,16 @@ CI) without touching the user's real Coral config or data. No task needs `-p:Ski
    `/config` and an existing `CORAL_Paths__Data` goes away. The comment says why: the CLI loads the app, which
    must never use the real install's config or data. The folder is under `obj/`, so it is ignored by git and
    removed by `dotnet clean`.
-2. `.github/workflows/ios.yml`: "Build the API" drops `-p:SkipSwaggerGen=true`. The macOS runner then runs the
-   swagger step on every iOS CI run, which proves the fix on a Mac.
-3. `src/clients/Coral.iOS/scripts/ci-server.sh`: the comment's example build command drops
-   `-p:SkipSwaggerGen=true`. Comment only; the script is outside the area but its line would be wrong otherwise.
-4. `CLAUDE.md`, "Notes from tasks": the swagger note says the step gets a scratch data folder on every machine
+2. `CLAUDE.md`, "Notes from tasks": the swagger note says the step gets a scratch data folder on every machine
    (box and Mac host), so no task builds with `SkipSwaggerGen`.
 
-No C# code changes. `create-release.yml` keeps `SkipSwaggerGen` (a publish does not need openapi.json).
+No C# code changes. CI stays as it is: `ios.yml` and `create-release.yml` keep `SkipSwaggerGen`. The GitHub macOS
+runner has a writable home folder, so its build would pass without the fix and prove nothing. The
+`ci-server.sh` comment matches `ios.yml`, so it stays too.
 
 ## Files
 
 - `src/server/Coral.Api/Coral.Api.csproj`
-- `.github/workflows/ios.yml`
-- `src/clients/Coral.iOS/scripts/ci-server.sh` (comment)
 - `CLAUDE.md`
 
 ## Testing
@@ -55,8 +51,9 @@ No C# code changes. `create-release.yml` keeps `SkipSwaggerGen` (a publish does 
   `CORAL_Paths__Data=/tmp/other` set in the shell, then check nothing was written under that home or
   `/tmp/other`. That shows the Exec's own folder wins, with no condition left that depends on the machine.
 - `dotnet test tests/lib/Coral.Api.Tests` still passes.
-- After push: the iOS CI job builds the API with the swagger step on the macOS runner (`kiruna-ci`). This is the
-  Mac check; the box can't run macOS.
+- The Mac case can't be checked in this box, and GitHub's macOS runner does not have the sandbox. The proof is the
+  next Mac host task (for example the next iOS task): it builds Coral.Api without `SkipSwaggerGen` and the
+  swagger step passes. The PR says the Mac case is not checked yet.
 
 ## Open questions
 
@@ -65,6 +62,3 @@ No C# code changes. `create-release.yml` keeps `SkipSwaggerGen` (a publish does 
   The copy does not change the OpenAPI output.
 - Assumed the scratch folder overrides a `CORAL_Paths__Data` already set in the shell. A build should never write
   into a running server's data folder.
-- Dropping `SkipSwaggerGen` in `ios.yml` makes that job run `dotnet tool restore` and the swagger CLI (a few
-  seconds). If the reviewer prefers iOS CI unchanged, change 2 can go; the Mac proof then comes from the next
-  Mac task.

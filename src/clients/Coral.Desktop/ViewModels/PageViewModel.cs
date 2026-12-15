@@ -144,6 +144,9 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     {
     }
 
+    /// <summary>The card columns changed (the window or the Up next panel): lay the cards out again.</summary>
+    public virtual void ColumnsChanged() => Resort();
+
     // MARK: Loading and errors
 
     [ObservableProperty] private bool _isLoading;

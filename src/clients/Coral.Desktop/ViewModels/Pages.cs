@@ -510,6 +510,13 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
 
     /// <summary>Downloaded only changed: search again.</summary>
     public override void Resort() => _ = Run();
+
+    /// <summary>All shows one row of albums: the row and See all follow the columns, with no new search.</summary>
+    public override void ColumnsChanged()
+    {
+        OnPropertyChanged(nameof(ShownAlbums));
+        OnPropertyChanged(nameof(MoreAlbums));
+    }
     [ObservableProperty] private string _query = "";
     [ObservableProperty] private SearchFilter _filter = SearchFilter.All;
     [ObservableProperty] private SearchTopResult? _top;

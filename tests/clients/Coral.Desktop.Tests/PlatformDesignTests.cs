@@ -92,4 +92,38 @@ public class PlatformDesignTests
             window.Close();
         }
     }
+
+    [AvaloniaFact]
+    public async Task SearchFollowsTheColumnsWithNoNewSearch()
+    {
+        var albums = Enumerable.Range(0, 8).Select(i => new SimpleAlbumDto
+        {
+            Id = Guid.NewGuid(), Name = $"A{i}", Artists = [], ReleaseYear = 2020, CreatedAt = DateTimeOffset.UnixEpoch, Favorited = false,
+        }).ToList();
+        var api = Make.Api();
+        api.Search(Arg.Any<string>(), Arg.Any<SearchType>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(new SearchResult
+        {
+            Artists = [], Albums = albums, Tracks = [], TotalArtists = 0, TotalAlbums = albums.Count, TotalTracks = 0,
+        }));
+        var view = await ViewShell.Create(api, name: "search-columns");
+        var search = new SearchPageViewModel(view.Shell);
+        view.Shell.Navigate(search);
+        search.Query = "a";
+        for (var i = 0; i < 500 && search.Albums.Count == 0; i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(20); }
+        view.Shell.ContentWidth = 1200;
+        Assert.Equal(6, search.ShownAlbums.Count());
+        Assert.True(search.MoreAlbums);
+
+        var changed = new List<string?>();
+        search.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        view.Shell.ContentWidth = 1680; // 9 columns
+        view.Shell.ContentWidth = 784;  // 4 columns
+        await Task.Delay(400);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(4, search.ShownAlbums.Count());
+        Assert.Contains(nameof(SearchPageViewModel.ShownAlbums), changed);
+        Assert.Equal(8, search.Albums.Count);
+        await api.Received(1).Search(Arg.Any<string>(), Arg.Any<SearchType>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+    }
 }

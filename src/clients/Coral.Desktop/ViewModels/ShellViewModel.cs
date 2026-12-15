@@ -376,7 +376,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
     // MARK: Player
 
-    partial void OnNowPlayingOpenChanged(bool value) => CurrentPage?.Resort();
+    partial void OnNowPlayingOpenChanged(bool value) => CurrentPage?.ColumnsChanged();
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CardColumns))] private bool _nowPlayingOpen;
 
@@ -392,7 +392,7 @@ public sealed partial class ShellViewModel : ObservableObject
             if (!SetProperty(ref _contentWidth, value)) return;
             if (CardColumns == before) return;
             OnPropertyChanged(nameof(CardColumns));
-            CurrentPage?.Resort();
+            CurrentPage?.ColumnsChanged();
         }
     }
 

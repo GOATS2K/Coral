@@ -139,7 +139,7 @@ The narrow layout (<768) follows iOS by rule. Its two differences are listed too
 | Play on pill | padding 0 12 0 10, gap 6 | 0 12, gap 8 | Code | On the scale |
 | Device rows | padding 0 10 | 0 12 | Code | On the scale |
 | Volume row | gap 10, padding 0 12 4 44 (lined up with the names) | gap 12, padding 0 12 4 44 | Gap: code. Padding 0 12 4 12: the speaker glyph lines up with the device glyphs (code changes) | The user's choice (design review): the volume row lines up from the icon |
-| Play on hint | inset 44, 10 below | inset 44, 12 below | Inset 46, 12 below (code changes) | With 12 padding, a 22 glyph and 12 gap, names start at 46 |
+| Play on hint | inset 44 (lined up with the names), 10 below | inset 44, 12 below | Padding 8 12 12: the whole menu width, from the icon edge (code changes) | The user's choice (design review): the line uses the whole width |
 
 ### Narrow (<768)
 
@@ -159,7 +159,7 @@ The narrow layout (<768) follows iOS by rule. Its two differences are listed too
 - `docs/design/ios/README.md`: one line near the top (— → after): "iOS sets Coral's design language. The web and desktop apps take it and adapt it to their platform."
 
 ### Code (built already as the design, in this commit)
-- `src/clients/Coral.Web/src/index.css`: toast and Undo padding (the toast keeps the floating glass); banner padding; Up next toggle; tooltip offset; field focus ring (and the unused `--coral-ring` goes); chooser separators from 68; separators in cards (Settings rows, sign-in group, hidden tracks) span the full width, and the now unneeded `left: 0 !important` on the merge-other row goes; step dots; dev card fill; no-music light glow; Play on volume row from the icon (12) and hint at the names (46); chosen radio row; merge-other gap.
+- `src/clients/Coral.Web/src/index.css`: toast and Undo padding (the toast keeps the floating glass); banner padding; Up next toggle; tooltip offset; field focus ring (and the unused `--coral-ring` goes); chooser separators from 68; separators in cards (Settings rows, sign-in group, hidden tracks) span the full width, and the now unneeded `left: 0 !important` on the merge-other row goes; step dots; dev card fill; no-music light glow; Play on volume row and hint from the icon edge (12); chosen radio row; merge-other gap.
 - `src/clients/Coral.Web/src/pages/Queue.tsx`: the header uses `hero top`, like album and playlist.
 
 No copy changes. No endpoints change.
@@ -196,4 +196,5 @@ Most useful first.
 
 - Toasts and banners keep the floating glass with its glow. Only the padding and the Undo button change.
 - Separators inside cards run the full width of the card: Settings rows, the sign-in and setup field group, hidden tracks, Manage artists. Menus, the Play on menu and the artist chooser dialog keep their inset separators, since they are not cards. The README's lines for these cards say "full width" (Settings, Account page, Sessions, Music folders, sign-in field group, Hidden from recommendations).
-- The Play on volume row lines up from the device icon (left padding 12). The hint under the separator stays lined up with the names (46).
+- The Play on volume row lines up from the device icon (left padding 12). 
+- The Play on hint ("Open Coral on another device to play there.") uses the whole menu width: padding 8 12 12, from the icon edge.

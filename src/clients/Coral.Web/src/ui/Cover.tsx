@@ -3,7 +3,7 @@ import type { Artwork } from '../api/client'
 import { art } from '../api/client'
 import { Person } from './icons'
 
-/** The iOS outline note (R16NoCover), drawn on no-cover tiles at least 28 px wide (Round W16). */
+/** The iOS outline note, drawn on no-cover tiles at least 28 px wide. */
 export function NoCoverNote() {
   return (
     <svg className="no-cover-note" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -19,7 +19,7 @@ export function NoCover({ className = '', decorative, style }: { className?: str
 }
 
 /**
- * A cover from a URL (Round W16): the frosted tile while it loads, the image once loaded, and no cover when there's
+ * A cover from a URL: the frosted tile while it loads, the image once loaded, and no cover when there's
  * no URL or it fails (error, 404), never the browser's broken image.
  */
 export function CoverImage({ src, alt, className = '', style }: { src: string | undefined; alt: string; className?: string; style?: CSSProperties }) {

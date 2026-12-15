@@ -9,7 +9,7 @@ import { showToast } from '../state/toast'
 import { Dialog } from './Dialog'
 import * as I from './icons'
 
-/** Round W19 (admin only): Merge with…, Merge N artists, and Make one artist. One dialog at a time. */
+/** Artist names (admin only): Merge with…, Merge N artists, and Make one artist. One dialog at a time. */
 export function ArtistMergeDialogs() {
   const [r, setR] = useAtom(mergeRequestAtom)
   if (!r) return null
@@ -65,7 +65,7 @@ function MergeDialog({ artists, onClose }: { artists: ArtistListItem[]; onClose:
 }
 
 /**
- * The merge wizard (Round W19, spec b4f24cd, boards WebMergeWizard1–3): tick artists, choose the name to keep,
+ * The merge wizard: tick artists, choose the name to keep,
  * review the releases that change, then Merge. Opened from Merge with… with that artist ticked, or from Manage artists'
  * "+ Merge other artists…" with nothing ticked.
  */
@@ -194,7 +194,7 @@ function JoinDialog({ suggestion, onClose }: { suggestion?: CoCredit; onClose: (
     }
   }
 
-  // Copy per 978b2c4 (the user's copy rule): brief, no reassurance lines; hidden while the name is empty.
+  // Hidden while the name is empty.
   const body = !n ? null
     : suggestion
       ? `${plural(suggestion.sharedTrackCount, 'track')} move to ${n}.${solo.length ? ` ${andList(solo)} keep their solo tracks.` : ''}`
@@ -221,7 +221,7 @@ function JoinDialog({ suggestion, onClose }: { suggestion?: CoCredit; onClose: (
 const releaseTypeName: Record<Schemas['AlbumType'], string> = { Album: 'Album', EP: 'EP', Single: 'Single', Compilation: 'Compilation', MiniAlbum: 'Mini album' }
 
 /**
- * Wizard step 3 (board WebMergeWizard3Grouped, spec ff46920): "M of N releases will change artist.", then two groups,
+ * Wizard step 3: "M of N releases will change artist.", then two groups,
  * each newest first: "Changes artist" with "<old> → <kept>", and "No change · N" with nothing on the right.
  */
 function MergePreview({ keep, merge }: { keep: ArtistListItem; merge: ArtistListItem[] }) {

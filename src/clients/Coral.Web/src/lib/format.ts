@@ -6,7 +6,7 @@ export function duration(seconds: number) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`
 }
 
-/** "24 sec", "39 min", "1 h 15 min", "2 h": rounded down, never "0 min" (README daaac21, iOS final46). */
+/** "24 sec", "39 min", "1 h 15 min", "2 h": rounded down, never "0 min". */
 export function totalLength(seconds: number) {
   const s = Math.max(0, Math.floor(seconds))
   if (s < 60) return `${s} sec`
@@ -30,17 +30,17 @@ export function kindLabel(t: string | undefined | null) {
   return t === 'MiniAlbum' ? 'EP' : albumType(t)
 }
 
-/** The indexer's Various Artists test (AlbumIdentity.IsVariousArtists): not a real artist (README fbac92c). */
+/** The indexer's Various Artists test (AlbumIdentity.IsVariousArtists): not a real artist. */
 export function isVariousArtists(name: string | null | undefined) {
   return ['various artists', 'various', 'va'].includes(name?.trim().toLowerCase() ?? '')
 }
 
-/** A compilation: typed so, or more than 3 album artists. It reads "Various Artists" and has no Go to Artist (README 1e0920a). */
+/** A compilation: typed so, or more than 3 album artists. It reads "Various Artists" and has no Go to Artist. */
 export function isCompilation(a: { type?: string | null; artists: unknown[] }) {
   return a.type === 'Compilation' || a.artists.length > 3
 }
 
-/** Compilations read "Various Artists", title-cased (user ruling 2026-12-04). */
+/** Compilations read "Various Artists", title-cased. */
 export function artistLine(artists: { name: string }[], type?: string | null) {
   if (isCompilation({ type, artists })) return 'Various Artists'
   return artists.map((a) => a.name).join(', ')

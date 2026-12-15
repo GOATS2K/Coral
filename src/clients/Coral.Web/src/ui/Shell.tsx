@@ -23,7 +23,7 @@ export function Sidebar() {
   // The field shows the search page's query; elsewhere it's empty.
   const query = location.pathname === '/search' ? params.get('q') ?? '' : ''
 
-  // Only the most specific row lights (README 43a2d9e): a pinned playlist's page lights its row, not Playlists.
+  // Only the most specific row lights: a pinned playlist's page lights its row, not Playlists.
   const pinned = playlists.some((p) => location.pathname === `/playlists/${p.id}`)
 
   const search = (q: string) => {
@@ -124,7 +124,7 @@ export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, 
     return () => el.removeEventListener('scroll', on)
   }, [title])
   useEffect(() => { if (title) document.title = `${title} · Coral` }, [title])
-  // Light mode: the cover glow fades out by the bottom of the header, so the track list sits on the plain wash (README e86bfb2).
+  // Light mode: the cover glow fades out by the bottom of the header, so the track list sits on the plain wash.
   useEffect(() => {
     const page = ref.current
     if (!page || wash !== 'cover') return

@@ -20,7 +20,7 @@ const proxy = {
 
 export default defineConfig({
   plugins: [react()],
-  // Shown in development builds when the API can't be reached (Round W10).
+  // Shown in development builds when the API can't be reached.
   define: { __CORAL_API__: JSON.stringify(api) },
   // /hubs: the playback hub (Play on), over WebSockets. In a kiruna box (KIRUNA=1) the renderer reaches the dev
   // server by the box's own host name (or kiruna-render), which Vite blocks unless allowed.

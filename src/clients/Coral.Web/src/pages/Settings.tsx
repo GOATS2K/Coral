@@ -18,7 +18,7 @@ import { Dialog } from '../ui/Dialog'
 import * as I from '../ui/icons'
 import { Page } from '../ui/Shell'
 
-/** Settings and its pages (Round W5): a 640px column of cards under the h1. */
+/** Settings and its pages: a 640px column of cards under the h1. */
 
 type Device = Schemas['DeviceDto']
 
@@ -332,7 +332,7 @@ export function MusicFolders() {
   )
 }
 
-/** Suggestions and what's done (Round W19), reloaded after any merge, rule, keep apart or undo. */
+/** Suggestions and what's done, reloaded after any merge, rule, keep apart or undo. */
 function useArtistNames(admin = true) {
   const version = useAtomValue(artistNamesVersionAtom)
   return useLoad(async () => {
@@ -352,7 +352,7 @@ function shortDate(iso: string) {
 const andNames = (names: string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 const undoRule: Record<Schemas['ArtistNameRuleDto']['kind'], (id: string) => Promise<void>> = { Merge: unmerge, NoSplit: splitAgain, KeptApart: suggestAgain }
 
-/** Settings › Server › Manage artists (Round W19, spec 05aabd0, board WebManageArtists; admin only). Nothing changes until the admin chooses. */
+/** Settings › Server › Manage artists (admin only). Nothing changes until the admin chooses. */
 export function ManageArtists() {
   const names = useArtistNames()
   const [busy, setBusy] = useState<string | null>(null)
@@ -372,7 +372,7 @@ export function ManageArtists() {
   const merged = rules.filter((r) => r.kind !== 'KeptApart')
   const keptApart = rules.filter((r) => r.kind === 'KeptApart')
   const none = names.data && !spellings.length && !together.length
-  // Spec 483eb5f: both links expand in place (Show → Hide, Show all N → Show fewer).
+  // Both links expand in place (Show → Hide, Show all N → Show fewer).
   const [allMerged, setAllMerged] = useState(false)
   const [showKept, setShowKept] = useState(false)
   const releases = (artists: ArtistListItem[]) => artists.reduce((s, a) => s + a.releaseCount, 0)
@@ -459,7 +459,7 @@ export function ManageArtists() {
   )
 }
 
-/** Sound analysis, as iOS R20: what it is, progress, and how many tracks run at once. */
+/** Sound analysis, as on iOS: what it is, progress, and how many tracks run at once. */
 export function SoundAnalysis() {
   const status = useLoad(() => get(api.GET('/api/sound-analysis')), [])
   const [count, setCount] = useState<number | null>(null)
@@ -524,7 +524,7 @@ export function SoundAnalysis() {
   )
 }
 
-/** Narrow only (rulings after W6, iOS R20): light and dark previews, then Match system. */
+/** Narrow only, as on iOS: light and dark previews, then Match system. */
 export function Appearance() {
   const [theme, setTheme] = useAtom(themeAtom)
   const systemDark = useAtomValue(systemDarkAtom)
@@ -560,7 +560,7 @@ export function Appearance() {
   )
 }
 
-/** W8 (iOS R85): renames this browser as Play on shows it; opened from its Sessions row. */
+/** Renames this browser as Play on shows it; opened from its Sessions row. */
 function RenameDevice({ device, onClose }: { device: Device; onClose: (renamed: boolean) => void }) {
   const [name, setName] = useState(device.name)
   const [busy, setBusy] = useState(false)
@@ -573,7 +573,7 @@ function RenameDevice({ device, onClose }: { device: Device; onClose: (renamed: 
       await get(api.PATCH('/api/Devices/{id}', { params: { path: { id: device.id } }, body: { name: name.trim() } }))
       onClose(true)
     } catch {
-      // Stays open; the footnote says so (README f6ca339).
+      // Stays open; the footnote says so.
       setFailed(true)
       setBusy(false)
     }
@@ -587,7 +587,7 @@ function RenameDevice({ device, onClose }: { device: Device; onClose: (renamed: 
   )
 }
 
-/** Round W22: Settings › Hidden from recommendations, newest first, each with Recommend again. */
+/** Settings › Hidden from recommendations, newest first, each with Recommend again. */
 export function HiddenTracks() {
   const version = useAtomValue(excludedVersionAtom)
   const list = useLoad(() => get(api.GET('/api/recommendations/excluded-tracks')), [version])

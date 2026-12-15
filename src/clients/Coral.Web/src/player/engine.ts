@@ -48,7 +48,7 @@ export const item = (track: Track, auto = false): QueueItem => {
 }
 
 /**
- * Play on (W8): this tab is the player. It plays audio and reports to the hub; every other tab and device mirrors it.
+ * Play on: this tab is the player. It plays audio and reports to the hub; every other tab and device mirrors it.
  * Playing anything here claims it; the hub hears through onClaim (to tell the other tabs and the server).
  */
 let localPlayer = false
@@ -201,7 +201,7 @@ export function next(auto = false) {
 }
 
 /**
- * Finding 42: Previous restarts the track only once it has really played 3 s since it started (or was last restarted);
+ * Previous restarts the track only once it has really played 3 s since it started (or was last restarted);
  * otherwise it goes back. Counted from timeupdate steps, so a seek or a late report from the track before doesn't count.
  */
 let played = 0

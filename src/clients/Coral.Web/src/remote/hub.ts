@@ -20,7 +20,7 @@ import type {
 } from './types'
 
 /**
- * Play on (Round W8, docs/plans/remote-control-api.md draft 4) over SignalR at /hubs/playback.
+ * Play on (docs/plans/remote-control-api.md draft 4) over SignalR at /hubs/playback.
  *
  * This browser profile is one device. Each tab holds a connection; the tabs settle among themselves who acts:
  * - the tab playing audio is the player (engine.isLocalPlayer): it reports state and runs ExecuteCommand and Stop;
@@ -226,7 +226,7 @@ export function playHere() {
 
 function setDevices(d: PlaybackDevice[]) {
   store.set(devicesAtom, d)
-  // The device that went offline is back: its banner goes (README acaf816).
+  // The device that went offline is back: its banner goes.
   const off = store.get(wentOfflineAtom)
   if (off && d.some((x) => x.id === off.id && x.isOnline)) { setWentOffline(null); mirror() }
   updatePlayingOn()
@@ -378,7 +378,7 @@ function takeOver(t: TakeOver) {
     (s.positionMs + Math.max(0, elapsed)) / 1000, t.play, s.unshuffledOrder)
   // After engine.takeOver: its claim clears the id for playback started here.
   transferId = t.transferId && t.transferId !== noTransfer ? t.transferId : null
-  // Picked up paused, or with nothing queued (1779eef): active and idle, reported now; no audio will start.
+  // Picked up paused, or with nothing queued: active and idle, reported now; no audio will start.
   if (!t.play) reportSoon()
 }
 

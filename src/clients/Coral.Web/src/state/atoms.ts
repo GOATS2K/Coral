@@ -31,7 +31,7 @@ export interface QueueItem {
 export interface PlaybackContext {
   kind: 'album' | 'playlist' | 'artist' | 'search' | 'tracks' | 'favourites' | 'discography' | 'radio'
   id: string
-  /** A radio's seed track title, for "Playing from <title> radio" (Round W21). */
+  /** A radio's seed track title, for "Playing from <title> radio". */
   name?: string
 }
 
@@ -48,7 +48,7 @@ export const bufferingAtom = atom(false)
 export const positionAtom = atom(0)
 export const durationAtom = atom(0)
 export const playerErrorAtom = atom<string | null>(null)
-/** The playing track can't be played: its artist line says so, and the player skips it after 2 seconds (Round W6). */
+/** The playing track can't be played: its artist line says so, and the player skips it after 2 seconds. */
 export const cantPlayAtom = atom(false)
 
 export const shuffleAtom = atomWithStorage('coral.shuffle', false)
@@ -75,6 +75,6 @@ export const discographySortAtom = atomWithStorage('coral.discography.sort', 'ne
 export const artistsSortAtom = atomWithStorage('coral.artists.sort', 'name')
 export const tracksSortAtom = atomWithStorage('coral.tracks.sort', 'title')
 export const playlistsSortAtom = atomWithStorage('coral.playlists.sort', 'changed')
-/** One streaming quality on big screens (Round W5): original, or AAC at a bitrate for lossless sources. */
+/** One streaming quality on big screens: original, or AAC at a bitrate for lossless sources. */
 export type StreamQuality = 'original' | '320' | '256' | '192' | '128'
 export const streamQualityAtom = atomWithStorage<StreamQuality>('coral.streamQuality', 'original')

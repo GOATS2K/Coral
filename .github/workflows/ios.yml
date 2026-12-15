@@ -3,8 +3,10 @@ name: iOS
 # Builds the iOS app and all its UI tests, then runs a smoke subset against a throwaway Coral API
 # with a generated library of tones, analysed so track radio works (src/clients/Coral.iOS/scripts/ci-server.sh).
 # The full suite runs locally.
+# Pull requests and main only: a push trigger on every branch ran each PR commit twice.
 on:
   push:
+    branches: [ "main" ]
     paths:
       - "src/clients/Coral.iOS/**"
       - "src/server/**"
@@ -21,6 +23,8 @@ on:
       - ".github/workflows/ios.yml"
   workflow_dispatch:
 
+# github.ref is refs/pull/<n>/merge on a PR and refs/heads/main on main: a new PR commit cancels that PR's
+# older run, and a PR never cancels a run on main.
 concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true

@@ -12,36 +12,35 @@ No behaviour or visual change. Only comments, identifiers and strings that no us
 ## What is there now
 
 Area: `src/clients/Coral.Desktop` and `tests/clients`. `tests/clients/Coral.Web.Tests` and
-`src/tools/libmpv-build` have no references.
+`src/tools/libmpv-build` have no references. The same rules apply as on #191 (iOS) and #193 (Web), so the three
+clients end up the same.
 
-About **540 references in 114 files** (counted with the regex below, `bin`/`obj` excluded). The heaviest files:
-`Views/Styles.axaml` (30 lines), `ViewModels/Menus.cs` (27), `Views/MainWindow.axaml.cs` (20), `ViewModels/Pages.cs`
-(20), `tests/.../Snapshots.cs` (19), `Playback/Player.cs` (19), `ViewModels/LibraryPages.cs` (18), `Theme/Icons.cs`
-(17).
+**655 hits in 117 files** before the change (the pattern under "How I test it", `bin`/`obj` excluded):
 
-Kinds:
-- **Web/desktop rounds**: `W1` to `W23` (`// W8 Play on: …`, `<!-- W5 Settings: a 640px column … -->`,
-  `"Round W3"`). By far the most.
-- **iOS rounds and board names**: `R16`, `R20`, `R27`, `R32`, `R62`, `R71`, `R77`, `R78`, `R83`, `R85`,
-  `R16NoCover`, `R32AlbumsList`, `R19PlaylistRecs`.
-- **Boards**: `(board AvaHiddenTracksFailed)`, `as the board shows`, `the boards draw …`, `boards WebMergeWizard1–3`,
-  `Generated from the icons in docs/design/web/boards`.
-- **docs/design paths**: 7 lines (`docs/design/web/README.md "Tokens"`, `"Avalonia desktop"`, `"Round W3"`).
-- **Design rulings and reviews tied to a round or the README's history**: `Rulings after W3`, `Rulings (835357b)`,
-  `README 996c25a`, `shared offline rulings, README 77ee02c`, `Web design ruling (2026-12-05)`,
-  `Web design review of aae2c35`, `W8 ruling (2026-12-06)`, `2026-12-04 ruling`.
-- **Commit hashes**: 103 hashes in 44 files. They cite design history: `spec 05aabd0, 483eb5f, 87deb81`,
-  `spec 5b206ef`, `spec b4f24cd`, `spec 8675823`, `spec f945cd5`, `README fbac92c/1b1a650`, `backend 8e195c3`,
-  `Linux QA (main 4d805453)`, `a server older than 5e43ad8`. The user asked on #193 to remove these too.
-- **Dated design citations**: 11 lines, like `The user's decision (2026-12-06)` (DownloadTests.cs),
-  `The 2026-12-04 album card line` (CardLayoutTests.cs), `README 2026-12-04` (TailFitText.cs).
+| Kind | Hits (some lines match two kinds) | Examples |
+| --- | --- | --- |
+| Web/desktop rounds | 402 | `W1` to `W23` (`// W8 Play on: …`, `<!-- W5 Settings: … -->`), `TrashW7`, `EveryW1Screen`, `"w19"` |
+| iOS rounds and board names | 26 | `R20`, `R78`, `R83`, `R85`, `R16NoCover`, `R32AlbumsList`, `R19PlaylistRecs` |
+| Boards | 26 | `(board AvaHiddenTracksFailed)`, `as the board shows`, `the boards draw …`, `boards WebMergeWizard1–3` |
+| docs/design paths | 7 | `docs/design/web/README.md "Tokens"`, `"Round W3"`, `docs/design/web/boards` |
+| Rulings and design reviews | 34 | `Rulings after W3`, `Rulings (835357b)`, `Web design ruling (2026-12-05)`, `Web design review of aae2c35`, `shared offline rulings` |
+| Finding, bug and QA labels | 65 | `(finding 42)`, `(Linux QA)`, `Windows QA (189656f)`, `Desktop QA (106)`, `Linux QA (HIGH)`, `(blocker)` |
+| Dated citations | 11 | `The user's decision (2026-12-06)`, `The 2026-12-04 album card line`, `README 2026-12-04` |
+| Design commit hashes | 92 | `spec 05aabd0, 483eb5f, 87deb81`, `Spec f945cd5`, `README fbac92c/1b1a650`, `W11 (4e7e4b2)`, `README e86bfb2, deb1e9a` |
+| Design guardian, Overseer | 0 | none in this area |
 
-Not references, kept as they are:
-- `r6`, `r10`, `r12`, `r16`, `r20`, `r24` in comments are corner radii (`a 68px r12 box`).
-- `keyboard`, `rounded`, `round down`, `SystemParametersInfoW`.
-- `docs/plans/…` paths. Those files exist.
-- GUIDs (`app.manifest` OS ids, test ids like `5b0e6e9e-4d0a-…`) and colours (`#7C403C`).
-- Real data dates in test JSON (`"updatedAt":"2026-12-14T10:00:00+00:00"`).
+Kept as they are, because they have nothing to do with design (listed in the report too):
+- **Server versions**, hashes of backend commits that tell which server sends a field: `backend 8e195c3`
+  (`Api/ArtistNames.cs`, `Api/CoralApi.cs`), `backend a4ef0f9` (`Api/ArtistNames.cs`), `b3c97a9`
+  (`Api/ModelExtensions.cs`, `LiveServerTests.cs`), `5e43ad8` (`ViewModels/LibraryPages.cs`, `LibraryPageTests.cs`),
+  `Backend 0182e96d` (`RemoteControlTests.cs`). The proof pattern skips these five.
+- **Test data**: GUIDs (`5b0e6e9e-4d0a-…` in `HubContextKindTests.cs`, `TrackRadioTests.cs`), timestamps in test JSON
+  (`"updatedAt":"2026-12-14T10:00:00+00:00"`).
+- **Platform ids**: the Windows OS GUIDs in `app.manifest`, `SystemParametersInfoW`, `MinGW-w64` in
+  `src/tools/libmpv-build`.
+- **Corner radii** in comments: `r5`, `r6`, `r8`, `r10`, `r12`, `r16`, `r20`, `r24` (`a 68px r12 box`). Lowercase `r`
+  is never a round in this code.
+- Colours (`#7C403C`), `docs/plans/…` paths (those files exist), and words like `keyboard`, `rounded`, `round down`.
 
 ## Changes
 
@@ -70,14 +69,20 @@ Per comment, one of:
   thing: `the audio engine dialog and the can't-play banner`.
 - **Points to the design rules** (`docs/design/web/README.md "Tokens"`) → drop the path. The CLAUDE.md "Design rules"
   section already says where the rules live.
-- **Commit hash or date citation** → drop the hash or date, keep the rule in plain words.
+- **Finding, bug or QA label** → drop the label (and its hash, `HIGH` or `blocker`), keep the reason.
+  - `/// … so it's ignored (finding 42): Previous must not take it as 3 s played.` →
+    `/// … so it's ignored: Previous must not take it as 3 s played.`
+  - `<!-- At the window's bottom edge: tooltips open above the buttons, clear of the cursor (Linux QA). -->` →
+    `<!-- At the window's bottom edge: tooltips open above the buttons, clear of the cursor. -->`
+  - `/// <summary>Windows QA (189656f): after sign-out the next user saw the last track …` →
+    `/// <summary>After sign-out the next user must not see the last track …` (the test says what it guards).
+- **Design commit hash or date citation** → drop the hash or date, keep the rule in plain words.
   - `<!-- Manage artists (spec 05aabd0, 483eb5f, 87deb81; board WebManageArtists): the intro, … -->` →
     `<!-- Manage artists: the intro, … -->`
   - `/// Album order (2026-12-04 ruling): disc, then track number; …` → `/// Album order: disc, then track number; …`
   - `/// <summary>The user's decision (2026-12-06): a configurable folder; …` →
     `/// <summary>A configurable folder; …`
-  - `/// … null from a server older than 5e43ad8.` → `/// … null from an older server.` (the compatibility fact
-    stays).
+- Server-version hashes stay (see the list above): `/// … null from a server older than 5e43ad8.` is unchanged.
 
 ### 2. Identifiers
 
@@ -112,26 +117,23 @@ the view tests' PNG names (`hidden-tracks.png`, `view-shell-dialog.png`, …) ha
 ### 4. Not changed
 
 - Any user-facing string, AXAML layout, style value or behaviour.
-- `docs/design/web/README.md` keeps its round headings. Other apps (Coral.Web, Coral.iOS) keep their references.
-  They are outside this task.
+- `docs/design/web/README.md` stays as it is. #209 cleans it after this merges. Coral.Web and Coral.iOS are #193
+  and #191.
 
 ## How I test it
 
-1. **Before/after grep** (the count for the report and the proof that none are left):
+1. **Before/after grep**, one pattern for every kind (the count for the report and the proof that none are left):
    ```
-   grep -rEnI --exclude-dir={bin,obj} \
-     '[Bb]oards?\b|\bR[0-9]{2,3}[A-Za-z]*\b|\bW[0-9]{1,2}\b|[a-z]W[0-9]{1,2}|\bw[0-9]{1,2}\b|docs/design|\bRound\b|Rulings?\b|design (review|ruling)' \
-     src/clients/Coral.Desktop tests/clients src/tools/libmpv-build
+   R='\bR[0-9]{1,3}[A-Za-z]*\b|(?<!-)\b[Ww][0-9]{1,3}\b|(?<=[a-z])W[0-9]{1,3}(?![0-9])'
+   T='(?i:\bboards?\b|docs/design|\brulings?\b|\bround [wr]?[0-9]|design (review|ruling)|overseer|guardian|\b(finding|bug)\s*[0-9]+\b|\bQA\b)'
+   D='20[0-9]{2}-[0-9]{2}-[0-9]{2}(?![T0-9])'
+   H='(?<![#\w-])(?!(8e195c3|a4ef0f9|b3c97a9|5e43ad8|0182e96d)\b)(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{7,40}(?![\w-])'
+   grep -rPnI --exclude-dir={bin,obj} "$R|$T|$D|$H" src/clients/Coral.Desktop tests/clients src/tools/libmpv-build
    ```
-   Plus commit hashes (7 to 40 hex characters with a letter and a digit, not after `#` and not part of a GUID) and
-   dates that are not data timestamps:
-   ```
-   grep -rPnI --exclude-dir={bin,obj} \
-     '(?<![#\w-])(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{7,40}(?![\w-])|20[0-9]{2}-[0-9]{2}-[0-9]{2}(?![T0-9])' \
-     src/clients/Coral.Desktop tests/clients src/tools/libmpv-build
-   ```
-   Both must print nothing (hits like `Keyboard` do not match). The report gives the count of each kind before and
-   after: about 540 round, board and path hits, 103 hashes, 11 dates.
+   `R` is rounds (one to three digits; lowercase `r` radii and `MinGW-w64` excluded), `T` boards, paths, rulings,
+   the guardian, the Overseer and finding, bug and QA labels, `D` dates that are not data timestamps, `H` commit
+   hashes that are not GUIDs, colours or the five server versions. Before: 655 hits in 117 files. After: none. The
+   report gives the count per kind and lists what was kept.
 2. **Only comments and names changed**: a small script strips `//`, `///` and `<!-- -->` comments from each changed
    file at `main` and at the branch, applies the rename table, and diffs. The diff must be empty.
 3. `dotnet build src/clients/Coral.Desktop` and the test project: no new warnings.
@@ -141,5 +143,5 @@ the view tests' PNG names (`hidden-tracks.png`, `view-shell-dialog.png`, …) ha
 
 ## Open questions
 
-- None on scope: all hashes and dated design citations go (the user's call on #193).
+- None on scope: the rules from #191 and #193 apply here as the user said.
 - **New test names** in the table above. Simple descriptive names; easy to change.

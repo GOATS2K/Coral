@@ -27,7 +27,7 @@ public class MenuTests
     public void TrackMenuHasTheRightOrder()
     {
         var menu = _shell.TrackMenu(new TrackTarget(Make.Track("A")));
-        Assert.Equal(["Play next", "Add to queue", "Start radio", "Add to playlist", "Download", "Add to favourites", "—", "Go to Album", "Go to Artist", "—", "Don’t recommend this track"], Labels(menu));
+        Assert.Equal(["Play next", "Add to queue", "Start radio", "Add to playlist", "Download", "Add to favourites", "—", "Go to album", "Go to artist", "—", "Don’t recommend this track"], Labels(menu));
         Assert.Equal("New playlist", menu[3].Children![0].Label);
     }
 
@@ -35,7 +35,7 @@ public class MenuTests
     public void QueueRowMenuEndsWithADestructiveRemove()
     {
         var menu = _shell.TrackMenu(new TrackTarget(Make.Track("A"), QueueId: Guid.NewGuid()));
-        Assert.Equal(["Play next", "Add to playlist", "Download", "Add to favourites", "—", "Go to Album", "Go to Artist", "—", "Don’t recommend this track", "—", "Remove from queue"], Labels(menu));
+        Assert.Equal(["Play next", "Add to playlist", "Download", "Add to favourites", "—", "Go to album", "Go to artist", "—", "Don’t recommend this track", "—", "Remove from queue"], Labels(menu));
         Assert.True(menu[^1].Destructive);
     }
 
@@ -59,7 +59,7 @@ public class MenuTests
                 new ArtistWithRoleDto { Id = Guid.NewGuid(), Name = "Guest", Favorited = false, Role = ArtistRole.Guest },
             ],
         };
-        var go = _shell.TrackMenu(new TrackTarget(t)).Single(m => m.Label == "Go to Artist");
+        var go = _shell.TrackMenu(new TrackTarget(t)).Single(m => m.Label == "Go to artist");
         Assert.Null(go.Pick);
         Assert.Equal(["One", "Two"], go.Children!.Select(c => c.Label));
     }
@@ -70,22 +70,22 @@ public class MenuTests
     [Fact]
     public void ACompilationTracksGoToArtistIsItsOwnArtistNeverVariousArtists()
     {
-        var one = _shell.TrackMenu(new TrackTarget(Make.Track("A") with { Artists = [Role("Various Artists"), Role("Zero T")] })).Single(m => m.Label == "Go to Artist");
+        var one = _shell.TrackMenu(new TrackTarget(Make.Track("A") with { Artists = [Role("Various Artists"), Role("Zero T")] })).Single(m => m.Label == "Go to artist");
         Assert.NotNull(one.Pick);
         Assert.Null(one.Children);
-        var two = _shell.TrackMenu(new TrackTarget(Make.Track("A") with { Artists = [Role("Various Artists"), Role("S.P.Y"), Role("Makoto")] })).Single(m => m.Label == "Go to Artist");
+        var two = _shell.TrackMenu(new TrackTarget(Make.Track("A") with { Artists = [Role("Various Artists"), Role("S.P.Y"), Role("Makoto")] })).Single(m => m.Label == "Go to artist");
         Assert.Equal(["S.P.Y", "Makoto"], two.Children!.Select(c => c.Label));
         var none = _shell.TrackMenu(new TrackTarget(Make.Track("A") with { Artists = [Role("Various Artists")] }));
-        Assert.Equal(["Play next", "Add to queue", "Start radio", "Add to playlist", "Download", "Add to favourites", "—", "Go to Album", "—", "Don’t recommend this track"], Labels(none));
+        Assert.Equal(["Play next", "Add to queue", "Start radio", "Add to playlist", "Download", "Add to favourites", "—", "Go to album", "—", "Don’t recommend this track"], Labels(none));
     }
 
     [Fact]
     public void AnAlbumMenuNeverOffersVariousArtistsAndDropsGoToArtistWhenNoneRemain()
     {
         var mixed = _shell.AlbumMenu(new AlbumTarget(Guid.NewGuid(), "Comp", [Plain("Various Artists"), Plain("Zero T"), Plain("Whiney")], null));
-        Assert.Equal(["Zero T", "Whiney"], mixed.Single(m => m.Label == "Go to Artist").Children!.Select(c => c.Label));
+        Assert.Equal(["Zero T", "Whiney"], mixed.Single(m => m.Label == "Go to artist").Children!.Select(c => c.Label));
         var va = _shell.AlbumMenu(new AlbumTarget(Guid.NewGuid(), "Comp", [Plain("Various Artists")], null));
-        Assert.DoesNotContain("Go to Artist", Labels(va));
+        Assert.DoesNotContain("Go to artist", Labels(va));
         Assert.NotEqual("—", Labels(va)[^1]);
     }
 
@@ -95,9 +95,9 @@ public class MenuTests
         Assert.Equal(["Play next", "Add to queue", "Add to playlist", "Download", "Add to favourites"],
             Labels(_shell.AlbumMenu(new AlbumTarget(Guid.NewGuid(), "Comp", [Plain("Zero T"), Plain("Whiney")], null, Type: AlbumType.Compilation))));
         // More than 3 album artists counts as a compilation too.
-        Assert.DoesNotContain("Go to Artist", Labels(_shell.AlbumMenu(new AlbumTarget(Guid.NewGuid(), "Four", [Plain("A"), Plain("B"), Plain("C"), Plain("D")], null, Type: AlbumType.Album))));
+        Assert.DoesNotContain("Go to artist", Labels(_shell.AlbumMenu(new AlbumTarget(Guid.NewGuid(), "Four", [Plain("A"), Plain("B"), Plain("C"), Plain("D")], null, Type: AlbumType.Album))));
         var three = _shell.AlbumMenu(new AlbumTarget(Guid.NewGuid(), "Three", [Plain("A"), Plain("B"), Plain("C")], null, Type: AlbumType.Album));
-        Assert.Equal(["A", "B", "C"], three.Single(m => m.Label == "Go to Artist").Children!.Select(c => c.Label));
+        Assert.Equal(["A", "B", "C"], three.Single(m => m.Label == "Go to artist").Children!.Select(c => c.Label));
     }
 
     [Fact]
@@ -197,7 +197,7 @@ public class MenuTests
         var c = _shell.NowPlaying.UpNext.Single(r => r.Title == "C");
         var menu = _shell.TrackMenu(c.Target);
         Assert.Contains("Remove from queue", Labels(menu));
-        Assert.Contains("Go to Album", Labels(menu));
+        Assert.Contains("Go to album", Labels(menu));
         menu[0].Pick!(); // Play next
         Assert.Equal(["C", "B"], _player.UpNext.Select(q => q.Track.Title));
     }

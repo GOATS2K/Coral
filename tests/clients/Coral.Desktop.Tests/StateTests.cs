@@ -106,7 +106,11 @@ public class StateTests
         var page = new FavouritesPageViewModel(_shell);
         Assert.False(page.TabEmpty); // not before it has loaded
         page.Tab = FavouritesTab.Albums;
-        Assert.Equal("Albums you favourite show up here. Click ♡ on any album.", page.EmptyLine);
+        Assert.Equal("No favourite albums yet. Click ♡ on any album.", page.EmptyLine);
+        page.Tab = FavouritesTab.Artists;
+        Assert.Equal("No favourite artists yet. Click ♡ on any artist.", page.EmptyLine);
+        page.Tab = FavouritesTab.Tracks;
+        Assert.Equal("No favourite tracks yet. Click ♡ in the player, on Now playing or in any track’s ··· menu.", page.EmptyLine);
     }
 
     [Fact]
@@ -215,7 +219,7 @@ public class StateTests
         };
         Assert.False(page.MoreCommand.CanExecute(null));
         Assert.True(page.LessCommand.CanExecute(null));
-        Assert.Equal("More is faster but uses more of the server’s processor. The server has 2 cores.", page.Footer);
+        Assert.Equal("More is faster. It uses more of the server’s processor. The server has 2 cores.", page.Footer);
     }
 
     [Fact]

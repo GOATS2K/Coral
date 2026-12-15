@@ -196,7 +196,7 @@ public sealed class CoralApi : ICoralApi
         using var http = NewClient(server, handler);
         var status = await Send<AuthStatusResponse>(http, () => new HttpRequestMessage(HttpMethod.Get, "api/Auth/status"), ct);
         if (status.RequiresSetup)
-            throw new CoralApiException(new ApiError { Error = "This server hasn’t been set up yet. Use Coral’s web UI to complete setup." }) { NeedsSetup = true };
+            throw new CoralApiException(new ApiError { Error = "This server isn’t set up yet. Finish setting it up in a browser." }) { NeedsSetup = true };
         var body = new LoginRequest
         {
             Username = username,
@@ -210,7 +210,7 @@ public sealed class CoralApi : ICoralApi
         }
         catch (CoralApiException e) when (e.Unauthorized)
         {
-            throw new CoralApiException(new ApiError { Error = "Wrong username or password." }, e.Status, e);
+            throw new CoralApiException(new ApiError { Error = "Username or password is incorrect" }, e.Status, e);
         }
     }
 
@@ -477,7 +477,7 @@ public sealed class CoralApi : ICoralApi
         catch (JsonException e)
         {
             Console.Error.WriteLine($"[Coral] {path}: {e.Message}");
-            throw new CoralApiException(new ApiError { Error = "The server sent something this app doesn’t understand." }, HttpStatusCode.OK, e);
+            throw new CoralApiException(new ApiError { Error = "Coral couldn’t read the server’s answer. Update the app and the server." }, HttpStatusCode.OK, e);
         }
     }
 
@@ -615,7 +615,7 @@ public sealed class CoralApi : ICoralApi
         catch (JsonException e)
         {
             Console.Error.WriteLine($"[Coral] {response.RequestMessage?.RequestUri?.AbsolutePath}: {e.Message}");
-            throw new CoralApiException(new ApiError { Error = "The server sent something this app doesn’t understand." }, response.StatusCode, e);
+            throw new CoralApiException(new ApiError { Error = "Coral couldn’t read the server’s answer. Update the app and the server." }, response.StatusCode, e);
         }
     }
 }

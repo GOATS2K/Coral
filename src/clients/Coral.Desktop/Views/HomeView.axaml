@@ -25,7 +25,7 @@
         <Border Canvas.Left="46" Canvas.Top="46" Width="64" Height="64" CornerRadius="12" Background="{DynamicResource IllustrationTile}" BoxShadow="{DynamicResource RaisedShadow}" BorderBrush="{DynamicResource ArtEdge}" BorderThickness="0.5" />
       </Canvas>
       <TextBlock Text="Add your music" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,8" />
-      <TextBlock Text="Point Coral at the folder on the server where your music lives. It finds new files on its own after that."
+      <TextBlock Text="Add the folder on the server that has your music. Coral adds new files from it."
                  FontSize="15" LineHeight="22" Foreground="{DynamicResource Page.Secondary}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,24" />
       <Button Classes="plain dlgButton primary" Height="50" CornerRadius="25" Padding="32,0" FontSize="17" HorizontalAlignment="Center"
               Content="Add a music folder" Command="{Binding AddMusicFolderCommand}" IsVisible="{Binding IsAdmin}" />

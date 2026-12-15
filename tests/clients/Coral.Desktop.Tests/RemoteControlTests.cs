@@ -450,7 +450,7 @@ public class RemoteControlTests
             Dispatcher.UIThread.RunJobs();
             var b = Assert.Single(s.Banners);
             Assert.Equal("iPhone 17 Pro went offline", b.Title);
-            Assert.Equal("Pick up where it stopped.", b.Detail);
+            Assert.Equal("Continue here from where it stopped.", b.Detail);
             Assert.Equal("Play here", b.Pill);
             Assert.True(b.Sticky);
             Assert.Null(s.Player.Remote);

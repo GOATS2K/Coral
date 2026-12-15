@@ -175,6 +175,16 @@ public class RenameDeviceTests
         Assert.Equal($"{Folder} and the system’s library path", Coral.Desktop.ViewModels.AudioEngineDialog.Places(e.Failure.Searched));
     }
 
+    [Theory]
+    [InlineData(AudioEngineProblem.NotFound, "Coral needs libmpv to play music on this computer. You can browse and play on your other devices.")]
+    [InlineData(AudioEngineProblem.LoadFailed, "Coral needs libmpv to play music. It didn’t load, so music can’t play on this computer. You can browse and play on your other devices.")]
+    [InlineData(AudioEngineProblem.StartFailed, "Coral needs libmpv to play music. It didn’t start, so music can’t play on this computer. You can browse and play on your other devices.")]
+    public void AudioEngineDialogSaysWhatHappened(AudioEngineProblem kind, string body)
+    {
+        var dialog = new Coral.Desktop.ViewModels.AudioEngineDialog(new AudioEngineFailure(kind, "libmpv-2.dll", [Folder]), () => { });
+        Assert.Equal(body, dialog.Body);
+    }
+
     [Fact]
     public void AFileThatIsThereButDoesntLoadIsLoadFailedWithAPlainReason()
     {

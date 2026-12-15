@@ -214,7 +214,7 @@
         </StackPanel>
       </StackPanel>
     </Border>
-    <TextBlock Text="Ask shows the quality choice each time. Downloads keep playing when Coral can’t reach the server."
+    <TextBlock Text="With Ask, you choose the quality each time. Downloads play when you’re offline."
                FontSize="13" LineHeight="18" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="16,0,16,32" />
 
     <Border Classes="setCard" IsVisible="{Binding HasAny}">

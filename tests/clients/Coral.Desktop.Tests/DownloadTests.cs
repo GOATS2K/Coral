@@ -493,7 +493,7 @@ public class DownloadTests : IDisposable
         _shell.Offline = true;
         Assert.True(_shell.ShowOfflinePill);
         Assert.False(_shell.ShowOfflineCard);
-        Assert.Contains("Downloaded music plays", _shell.OfflineExplanation);
+        Assert.Contains("Only downloaded music plays until Coral reaches the server.", _shell.OfflineExplanation);
     }
 
     // MARK: Downloaded only

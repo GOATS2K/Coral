@@ -1,13 +1,14 @@
 import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr'
 import { useEffect, useState } from 'react'
 import { api, get, type Schemas } from '../api/client'
+import { plural } from './format'
 import { useLoad } from './hooks'
 
 type Folder = Schemas['MusicFolderDto']
 
 /** "1,234 tracks", or the running scan's progress. */
 export function folderStatus(f: Folder) {
-  if (!f.scan || f.scan.completedAt) return `${f.trackCount.toLocaleString('en-GB')} tracks`
+  if (!f.scan || f.scan.completedAt) return plural(f.trackCount, 'track')
   const done = f.scan.tracksAdded + f.scan.tracksUpdated
   return f.scan.expectedTracks ? `Scanning · ${done.toLocaleString('en-GB')} of ${f.scan.expectedTracks.toLocaleString('en-GB')}` : 'Scanning'
 }

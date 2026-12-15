@@ -112,7 +112,7 @@ public sealed partial class ShellViewModel
     };
 
     /// <summary>
-    /// Track: Play next, Add to queue, Start radio, Add to playlist ›, favourite, then Go to Album / Go to Artist; a queue row
+    /// Track: Play next, Add to queue, Start radio, Add to playlist ›, favourite, then Go to album / Go to artist; a queue row
     /// swaps Add to queue for Remove from queue at the end; a playlist row ends with Remove from playlist. Before those,
     /// Don’t recommend this track (or Recommend this track again).
     /// </summary>
@@ -137,7 +137,7 @@ public sealed partial class ShellViewModel
         menu.Add(MenuEntry.Separator);
         // Hidden on the album's own page, but a queue row (Queue page, Up next panel) always has it.
         if (inQueue || !(CurrentPage is AlbumPageViewModel page && page.Id == t.Album.Id))
-            menu.Add(new("Go to Album", Icons.GoToAlbum, () => OpenAlbum(t.Album.Id)));
+            menu.Add(new("Go to album", Icons.GoToAlbum, () => OpenAlbum(t.Album.Id)));
         // The track's own artists, never Various Artists.
         var artists = t.Artists.Where(a => !a.IsVariousArtists()).ToList();
         var main = artists.Where(a => a.Role == ArtistRole.Main).ToList();
@@ -234,7 +234,7 @@ public sealed partial class ShellViewModel
         else if (Player.Current?.Track.Album.Id is { } album) OpenAlbum(album);
     }
 
-    /// <summary>Album: Play next, Add to queue, Add to playlist ›, favourite, then Go to Artist (a submenu with 2+).</summary>
+    /// <summary>Album: Play next, Add to queue, Add to playlist ›, favourite, then Go to artist (a submenu with 2+).</summary>
     public IReadOnlyList<MenuEntry> AlbumMenu(AlbumTarget a)
     {
         var cover = Art(a.Artwork) ?? AlbumArt(a.Id);
@@ -283,8 +283,8 @@ public sealed partial class ShellViewModel
     ];
 
     private MenuEntry GoToArtist(IReadOnlyList<ArtistTarget> artists) => artists.Count > 1
-        ? new("Go to Artist", Icons.Person) { Children = artists.Select(a => new MenuEntry(a.Name, Icons.Person, () => OpenArtist(a.Id, a.Name))).ToList() }
-        : new("Go to Artist", Icons.Person, artists.Count == 1 ? () => OpenArtist(artists[0].Id, artists[0].Name) : null);
+        ? new("Go to artist", Icons.Person) { Children = artists.Select(a => new MenuEntry(a.Name, Icons.Person, () => OpenArtist(a.Id, a.Name))).ToList() }
+        : new("Go to artist", Icons.Person, artists.Count == 1 ? () => OpenArtist(artists[0].Id, artists[0].Name) : null);
 
     private MenuEntry AddToPlaylistEntry(IReadOnlyList<SimpleTrackDto> tracks) =>
         new("Add to playlist", Icons.AddToPlaylist) { Children = PlaylistChoices(() => Task.FromResult(tracks)) };
@@ -356,7 +356,7 @@ public sealed partial class ShellViewModel
     }
 
     private void RadioFailed(SimpleTrackDto t, bool none) =>
-        ShowToast(new ToastViewModel(AlbumArt(t.Album.Id), none ? "No similar tracks yet" : "Can’t start radio right now", null));
+        ShowToast(new ToastViewModel(AlbumArt(t.Album.Id), none ? "No similar tracks yet" : "Can’t start radio. Try again.", null));
 
     private async Task QueueAlbum(Guid id, bool next, Uri? cover) =>
         await Guarded(async () => QueueTracks(SortedAlbumTracks(await Api!.Album(id)), next, cover));

@@ -4,9 +4,6 @@ These rules and the code are the design of the Coral iPhone app (`src/clients/Co
 change any UI. The tokens live in `Coral/UI/Theme.swift` and the shared parts in `Coral/UI/Components.swift`. When
 this text and the code differ, ask which one is right before you build on either.
 
-The round tags in brackets (R31, final46 and so on) are the names the code comments use. They help you find the code
-for a rule. They point to no file.
-
 A screen, state, sheet or menu these rules do not cover is designed first in code on its kiruna task (requireDesigns).
 Build it with the real styles and fake data, show screenshots in dark and light, and wait for the user's approval
 before you build the rest. Never invent UI.
@@ -25,7 +22,7 @@ folder is back"."
 - Say "tracks" in copy and VoiceOver. Never "songs".
 - Titles, artists and albums show exactly as tagged. Do not add a "with" line or rewrite "(feat. …)".
 - Counts use the plural helper: "1 track", "2 tracks", "1 release".
-- Durations in album, playlist and queue headers (final46): "1 h 15 min", a whole hour "2 h", under an hour whole
+- Durations in album, playlist and queue headers: "1 h 15 min", a whole hour "2 h", under an hour whole
   minutes rounded down ("59 min"), under a minute seconds ("24 sec"). VoiceOver reads the words in full
   ("1 hour 15 minutes"). Show no length when there is nothing to time: the line keeps only the track count, never
   "0 sec". Track times are "3:12", or "1:02:03" past an hour.
@@ -39,12 +36,12 @@ The user's rule: follow Apple's Human Interface Guidelines. In this app that mea
 - Text uses Dynamic Type styles (`.largeTitle`, `.title2`, `.headline`, `.body`, `.callout`, `.subheadline`,
   `.footnote`, `.caption`). Fixed sizes are only for glyphs and the few places listed below.
 - Respect safe areas. Content never sits under the status bar or the home indicator unless it is full-bleed art.
-- Icons are SF Symbols (final40). The only drawn icons are the tab bar's outline set, the Tracks two-note glyph and
+- Icons are SF Symbols. The only drawn icons are the tab bar's outline set, the Tracks two-note glyph and
   the Play on devices glyph.
 - Reduce Motion: every move or fade becomes a 200 ms crossfade.
 - VoiceOver: every control has a label in plain words. Greyed items say why ("Not downloaded"). Notices are announced.
 - A system `Menu` cannot draw a greyed item that still taps. When a menu item works only online, keep it as drawn
-  online and show the offline notice on tap (R91).
+  online and show the offline notice on tap.
 
 ## Layout
 
@@ -57,11 +54,10 @@ The user's rule: follow Apple's Human Interface Guidelines. In this app that mea
 - Section headers on Home: Title 2 (22/28 bold), 12pt to the content. Library page sections: Title 3 semibold,
   16pt to the content. No grey subtext under or beside a section title anywhere ("by sound", "from your library" are
   gone). "See all" sits on the title's baseline, in the accent text colour.
-- Sections on the artist page sit 32pt apart. The first section under Play and Shuffle is 13pt down (final50).
-- Lists under the mini player and tab bar get a 190pt bottom inset so the last row rests above the bottom scrim
-  (final43).
+- Sections on the artist page sit 32pt apart. The first section under Play and Shuffle is 13pt down.
+- Lists under the mini player and tab bar get a 190pt bottom inset so the last row rests above the bottom scrim.
 - Notices and banners sit with their bottom edge 180pt up the screen, above the mini player.
-- Search field top: 8pt under the safe area on every device (R72).
+- Search field top: 8pt under the safe area on every device.
 - Settings pages: cards 16pt from the edges and 24pt apart.
 
 ## Type
@@ -83,7 +79,7 @@ All text is SF Pro through Dynamic Type. Sizes below are at the default size.
 | Track numbers | caption | 12/16 | regular, monospaced digits |
 
 - Durations and numbers use monospaced digits.
-- A card caption "Artist · Year" keeps the year whole and truncates the artist (R88, final41). The same holds for
+- A card caption "Artist · Year" keeps the year whole and truncates the artist. The same holds for
   "EP · 2022" and "Main Artist · 2023".
 - One line for titles in rows and cards. Notices and footnotes wrap.
 
@@ -113,7 +109,7 @@ Every colour follows light and dark on its own. Values are hex, or white/ink wit
 - Library list separators (Artists, Albums list, Playlists) are 0.5pt: white .14 on dark, ink .14 on light.
 - Error text: #FF8A80 on dark, #A3352E on light. Field errors draw a 1.5pt edge in that colour.
 - Destructive: system red for swipe blocks (#B8333D on light). The action sheet's destructive text is #7C403C on light.
-- Disabled and greyed: the whole item at .4 opacity (R82). This includes text, art, glyphs and the row's hairline.
+- Disabled and greyed: the whole item at .4 opacity. This includes text, art, glyphs and the row's hairline.
 - The pressed state of a row is the press token. Cards and pills shrink to .97 when pressed. Round icon buttons
   shrink to .9.
 
@@ -126,10 +122,10 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   - Dark: saturation from the cover (its saturation × 1.6, between 35% and 85%; 85% on album, artist and
     discography pages), lightness at least 66%, raised until ink #10141A on it reaches 4.5:1.
   - Light: a flat 35% saturation, lightness at most 36%, lowered until white on it reaches 4.5:1.
-- Accent text over washes and glass ("See all", the playing title, Cancel): hsl(h 85% 85%) on dark (R65); the
+- Accent text over washes and glass ("See all", the playing title, Cancel): hsl(h 85% 85%) on dark; the
   accent on light.
 - Playing title, bars and ··· on artwork lists, light: hsl(h 35% 36%), 2 points darker at a time until it reaches
-  4.5:1, floor 24% (R77). Dark: hsl(h 85% 85%) for text, hsl(h 85% 66%) for the bars (R68).
+  4.5:1, floor 24%. Dark: hsl(h 85% 85%) for text, hsl(h 85% 66%) for the bars.
 - Active shuffle, repeat and ∞: hsl(h 85% 70%) on dark, the accent on light, on a 44pt glass circle (white .14 on
   dark, ink .091 on light).
 - Cover-tinted secondary text (Now playing artist, notices, card captions on album pages): hsl(h 16% 82%) on dark,
@@ -148,7 +144,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Neutral glass capsule** (`.lg`, used by the grid/list switch and the search pill): dark rgba(28,33,40,.42) with a
   white .12 ring, white .28 top light and .06 bottom light; light white .55 with an ink .08 ring and a white .9 top
   light. Shadow: 0 8 24, black .35 on dark, ink .14 on light. It does not take the Wash's colour.
-- **Dark glass everywhere** (final43): white .13 over an rgba(10,12,16,.20) layer, so text passes over a bright Wash.
+- **Dark glass everywhere**: white .13 over an rgba(10,12,16,.20) layer, so text passes over a bright Wash.
   Light stays ink .07.
 - **Circles over cover art** (close, Play on, ···, back, the album and queue hero circles): rgba(10,12,16,.55) in
   both modes and every state, over the thin material. The Play on device pill uses .82.
@@ -166,12 +162,12 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - The native tab bar with four tabs: Home, Artists, Albums, Playlists. Outline icons, a touch heavier when selected.
   Search is its own glass circle beside the bar (the search tab role).
 - Sideways swipe on the content moves between tabs. The tab bar stays native.
-- The mini player is the tab bar's bottom accessory (R31). 34pt cover (radius 8), title (subheadline semibold) and
+- The mini player is the tab bar's bottom accessory. 34pt cover (radius 8), title (subheadline semibold) and
   artist line (caption, accessoryDim), then Pause and Next as 40pt buttons. A 2pt progress line runs along the
   pill's top edge, 24pt in from each end: #FF8A7F on dark, the light accent on light, on a white .2 / ink .2 track.
 - Mini player states: playing, paused, loading (a 15.6pt ring with a 2.2pt line in place of Pause, a glow sweeps the
   track, no progress line), can't play ("Can’t play this track · skipping" as the subtitle).
-- While another device plays, the mini player is unchanged: title and artist line (final51). The device shows only
+- While another device plays, the mini player is unchanged: title and artist line. The device shows only
   in Now playing. VoiceOver reads "<title>, playing on <device>".
 - Tap opens Now playing.
 
@@ -179,10 +175,10 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - Cover with radius 12 and the card shadow, 8pt to the title (subheadline semibold, one line), then the caption
   (footnote, dim; on album pages the cover-tinted secondary).
 - Caption: "Artist · Year". A compilation, or an album with more than 3 main artists, reads "Various Artists" as plain
-  text (final45).
+  text.
 - Home rails: 171pt cards, 12pt apart, running to the screen edges, snapping to cards. Album page rails: 168pt
   (132pt small), 18pt apart.
-- No cover (R16): a frosted tile (the glass token over the thin material) with a hairline edge, a brighter top edge
+- No cover: a frosted tile (the glass token over the thin material) with a hairline edge, a brighter top edge
   and an outline music note. The same tile without the note is the placeholder while a cover loads.
 - Albums tab grid: two columns of cards. List view: 72pt rows with artist and year.
 
@@ -194,7 +190,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Artwork track row** (playlists, Tracks, Favourites, search): 44pt cover (radius 10), title (callout semibold)
   over artist (footnote, dim), optional duration, ···. 60 to 62pt with a hairline. The playing row darkens its cover
   by .5 and shows three white bars (3pt wide, up to 7/13/10pt), so playing never rests on colour alone.
-- **Artist row**: 48 to 52pt round picture, name (headline), "N releases" (footnote) from the server's count (final44).
+- **Artist row**: 48 to 52pt round picture, name (headline), "N releases" (footnote) from the server's count.
   64pt rows under letter headers on the Artists tab, with an A to Z and # rail on the right. A letter with no artists
   jumps to the next one that has some.
 - **Release row** (artist page, Discography): cover 64pt on the artist page and 72pt in Discography, with the card
@@ -211,7 +207,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 ### Buttons and pills
 - **Play and Shuffle** on album, playlist and artist pages: two equal 44pt pills across the page, 17pt semibold.
   Play is in the accent with onCoral text. Shuffle is glass. On the page the queue was started from, Play shows Pause
-  while playing and resumes while paused (R68). The Queue page's Play pill follows the same rule.
+  while playing and resumes while paused. The Queue page's Play pill follows the same rule.
 - **Big play button** (Now playing): a 58pt accent circle with an onCoral glyph and the accent glow below
   (radius 15, y 10). Previous and Next are 48pt, shuffle and repeat 44pt.
 - **Pill button** (Try again, Skip, Recommend again, empty-state actions): 32pt high in a 44pt target, 15pt semibold,
@@ -219,7 +215,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Glass pill** (See discography, Show more): 40 to 44pt, 15 to 17pt semibold. "Show more" is centred, at least
   132pt wide, white .12 on dark and ink .084 on light; while it loads it shows a 20pt arc spinner and "Loading".
 - **Icon button**: a 44pt round target. Over art it sits on the dark .55 circle.
-- **Back button**: the previous page's title in the accent with a chevron (R11/R17 bar), or a 44pt circle over art.
+- **Back button**: the previous page's title in the accent with a chevron, or a 44pt circle over art.
 - **Done** in Settings: a 44pt glass pill.
 - **Chips** (search scopes, Discography filters): 34pt capsules in a 44pt target. The chosen chip is the accent fill
   with onCoral text.
@@ -227,8 +223,8 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Steppers** ("− | +"): a 32pt capsule, white .12 with a top highlight.
 
 ### Menus
-- Every ··· and sort menu is a system `Menu` with SF Symbols in the text colour (final40).
-- **Track menu** (R34, R79, R92, R91), in this order:
+- Every ··· and sort menu is a system `Menu` with SF Symbols in the text colour.
+- **Track menu**, in this order:
   1. Play next (`text.line.first.and.arrowtriangle.forward`), Add to queue
      (`text.line.last.and.arrowtriangle.forward`), Start radio (`dot.radiowaves.left.and.right`), Add to playlist
      (`text.badge.plus`), Download (`arrow.down.to.line`) or Remove download (the slashed glyph), Add to favourites.
@@ -238,7 +234,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   4. On a playlist page: Remove from playlist, in its own group.
   - Queue and Up next rows have no Start radio.
   - Stop download (cancel in progress) keeps `xmark.circle`.
-- **Now playing More options** (R13, R86): Find similar tracks, Add to queue, Add to playlist, Download or Remove
+- **Now playing More options**: Find similar tracks, Add to queue, Add to playlist, Download or Remove
   download, then Go to album with the album name as the value, then Equalizer with "AirPods Pro · Custom" as the value,
   then an Artists group with each artist and their role ("Main"). No Play next. Groups are split by an 8pt gap
   (black .22 on dark, ink .06 on light). It opens under the button over a dimmed blur.
@@ -248,7 +244,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Sort menus** (Artists, Albums, Playlists): a 250pt glass menu under the button, 44pt rows with a check on the
   current one, over the page dimmed by rgba(4,6,9,.25) (a faint ink scrim on light). Albums: Recently added (default),
   Title, Artist, Year, Recently played. Playlists: Recently changed (default), Recently added, Name. "Downloaded only"
-  is a checkbox in its own section above the sort options (R83). While it is on, the sort button is a filled accent
+  is a checkbox in its own section above the sort options. While it is on, the sort button is a filled accent
   circle.
 
 ### Sheets and dialogs
@@ -258,35 +254,35 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   and what it starts with. Field fill white 8% on dark, ink 5.6% on light; placeholder #9AA3AE / #4F5A67.
 - **Add to playlist**: the track, New playlist, then every playlist. A playlist that has the track reads "Already in
   it" with a check.
-- **Download quality** (R21, R62): the album's name, "8 tracks · 38.6 GB free", Original quality with its format line
+- **Download quality**: the album's name, "8 tracks · 38.6 GB free", Original quality with its format line
   ("FLAC • 24-bit / 44.1kHz", "AAC • 44.1kHz", "FLAC • Mixed") and size, then AAC bitrates. Lossy files show only
   Original quality with their bitrate.
 - **Action sheet** (Sign out all other sessions, Remove all downloads, Delete playlist): the page dims (#040609 at .55
   on dark, ink at .25 on light). One card with the message and the destructive action, then a separate Cancel card,
   8pt from the screen edges. Light cards are #FAFBFC at .92 and .95, text #4F5A67, the action #7C403C.
 - **Add folder** (admin): Cancel, Add folder, Add; the path field. A refused path shows the error colour edge.
-- **Rename this iPhone** (R85): a large title, one field with a clear button, the hint "Your other devices show this
+- **Rename this iPhone**: a large title, one field with a clear button, the hint "Your other devices show this
   name in Play on.", and a full-width accent Save. An empty name goes back to the device's own name. A failure reads
   "Couldn’t rename this iPhone. Try again." under the field.
 
 ### Notices
-- **Glass notice** (R23): a 44pt glass pill centred above the mini player. The track's round 32pt cover, the line,
+- **Glass notice**: a 44pt glass pill centred above the mini player. The track's 32pt round cover, the line,
   a hairline, Undo in the accent. Lines: "Added to queue", "Playing next", "Added to <playlist>" (the name truncates
   past about 220pt), "Hidden from recommendations" (whole), "Recommended again". Without Undo it has no hairline
   (radio errors: "No similar tracks yet", "Can’t start radio right now"). It goes after 4 seconds. VoiceOver announces
   it.
-- **Banner** (R24): neutral glass, radius 20, 16pt from the sides, bottom edge 180pt up. An SF Symbol, a title and a
+- **Banner**: neutral glass, radius 20, 16pt from the sides, bottom edge 180pt up. An SF Symbol, a title and a
   smaller line. The text fills the banner's width. It goes after 3 seconds or on a tap. Offline lines:
   - "You’re offline" / "You can start a radio when you’re back online."
   - "You’re offline" / "You can change recommendations when you’re back online."
   - "<title> isn't downloaded" / "It opens when Coral can reach <server> again." The whole title shows on up to two
     lines. Only the title shortens; " isn't downloaded" stays.
-- **Problem card** (R84): an opaque card 180pt up, the device glyph, a title, a line, and an optional accent pill on
+- **Problem card**: an opaque card 180pt up, the device glyph, a title, a line, and an optional accent pill on
   the right. "saturn went offline" / "Pick up where it stopped." with Play here stays until Play here, a swipe or the
   device coming back. A tap on the card does not close it.
-- **Page error** (R17PageError): the message in 15pt subheadline, cover-tinted secondary, then Try again 14pt under
+- **Page error**: the message in 15pt subheadline, cover-tinted secondary, then Try again 14pt under
   it and 16pt over the rows. No spinner.
-- **Load failed with saved content** (R90): the page shows what is on the phone and one notice above the tracks:
+- **Load failed with saved content**: the page shows what is on the phone and one notice above the tracks:
   "Couldn’t reach <server>." with Try again under it. The server name is its host ("saturn"). Downloaded rows carry
   the ↓ mark.
 - **"Back online"** shows for a few seconds when the server comes back.
@@ -294,18 +290,18 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 ### Empty, loading and error states
 - **Loading**: a 22pt ring, 2.5pt line, a quarter in dim over the rest at .25. Home adds "Loading your library…".
   Library pages draw the ring in the line colour with the head in the cover-tinted secondary.
-- **Empty states** (R83, final49): a centred block, a 44pt glyph, a 22/28 title, and 20pt under it one pill button.
+- **Empty states**: a centred block, a 44pt glyph, a 22/28 title, and 20pt under it one pill button.
   No subtitle. Examples: "Nothing downloaded yet" with "Show all albums"; "Nothing downloaded matches “halo”" with
   "Show everything". The block sits 120pt under the search scopes, at the same height on Albums, Artists and
   Playlists.
 - **Home offline with nothing downloaded**: "Nothing downloaded yet" and a Downloads pill that opens Settings ›
   Downloads.
-- **First run** (R27): Home empty, scanning, and empty for a non-admin user, each with one line and one action.
+- **First run**: Home empty, scanning, and empty for a non-admin user, each with one line and one action.
 - **Search nothing**: a 44pt magnifier over the title and hint, centred, 156pt under the bar. Hint: "Check the
   spelling, or try an artist, album or track name."
 - **More like this empty**: "Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it
   has." Album page: the same line for albums.
-- **Empty playlist** (R38): outlined notes in white on a dark accent field, hsl(h 40% 30%) to hsl(h 30% 16%), with the
+- **Empty playlist**: outlined notes in white on a dark accent field, hsl(h 40% 30%) to hsl(h 30% 16%), with the
   16pt margin.
 
 ## Screens
@@ -313,10 +309,10 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 ### Home
 - A 44pt bar (Offline pill and download pill on the left when they apply, account avatar on the right), the large
   title "Home", then sections: Recently added (with "See all"), Not played yet, New to you, Favourites.
-- Once the large title scrolls under the bar, the bar turns frosted with the title inline and a hairline (R15).
-- Pull to search (R16): pulling down grows a glass circle with "Pull to search". Past the threshold it turns into the
+- Once the large title scrolls under the bar, the bar turns frosted with the title inline and a hairline.
+- Pull to search: pulling down grows a glass circle with "Pull to search". Past the threshold it turns into the
   accent circle with "Release to search". Releasing opens Search.
-- Offline (final49): each section shows only downloaded items and empty sections drop out. No Downloaded only toggle.
+- Offline: each section shows only downloaded items and empty sections drop out. No Downloaded only toggle.
 
 ### Artists, Albums, Playlists tabs
 - Same header as Home. Trailing controls: Artists has sort; Albums has sort and the grid/list switch (a neutral glass
@@ -331,7 +327,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 ### Search
 - The field (40pt in a 44pt row) with a clear button, Cancel in the accent beside it.
 - Empty field: Recent searches, newest first, ten at most, with "Clear recent searches".
-- Results: scopes All / Tracks / Albums / Artists as chips, then a hairline and a 32pt Downloaded only toggle (R83).
+- Results: scopes All / Tracks / Albums / Artists as chips, then a hairline and a 32pt Downloaded only toggle.
   All shows a Top result card, then Tracks, Artists and Albums sections with "See all". 60pt rows: 44pt cover (round
   for artists), 16pt title, 13pt subtitle. No line under a section's last row. The matched part of a name is in the
   accent.
@@ -342,11 +338,10 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - The panel slides up over the art as you scroll. On dark the art darkens as it is covered (brightness .15); on light
   it fades into the ground (.25).
 - Title (title, bold) with a ♡ on the right, the album artist (a link in the accent, plain text on a compilation),
-  then the details line: majority genre first (it truncates first), year, track count, length (R73).
+  then the details line: majority genre first (it truncates first), year, track count, length.
 - Play / Shuffle and a 44pt download circle on the right. The circle shows progress while it downloads and a check
   when done.
-- Tracks, with disc headers only when the album has more than one disc. An untagged disc (0) counts as disc 1
-  (final47).
+- Tracks, with disc headers only when the album has more than one disc. An untagged disc (0) counts as disc 1.
 - More like this: similar albums as a rail. Empty: the line above.
 - Offline: "2021 · 3 of 8 tracks downloaded", downloaded rows carry ↓, the rest are greyed and a tap shows the banner.
   The download circle is dimmed. Not downloaded at all: "This album isn't downloaded. It opens when Coral can reach
@@ -364,13 +359,13 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - Artist page: name and ♡, Play / Shuffle, the download circle, the four newest releases, See discography, your most
   played tracks on this phone (rank, 44pt cover, 16pt title over a 13pt album name), then Featured in, Remixer in and
   Appears in.
-- Discography (R87): every type by default in sections (Albums, EPs, Singles, Featured in, Remixer in, Appears in).
+- Discography: every type by default in sections (Albums, EPs, Singles, Featured in, Remixer in, Appears in).
   Chips only filter: choosing one shows ✕ and the chosen chip. No All chip. A chip shows only for a group with
   releases. No chips with only one group. Grid and list views.
 - Subtitles: own releases "EP · 2022"; Featured in and Remixer in "Main Artist · 2023"; Appears in
   "Compilation · 2022".
-- Offline (final50): every section with downloaded albums, See all works offline.
-- A merged artist is one artist everywhere. An old artist id opens the kept artist (final48). No merge controls on iOS.
+- Offline: every section with downloaded albums, See all works offline.
+- A merged artist is one artist everywhere. An old artist id opens the kept artist. No merge controls on iOS.
 - Various Artists is never an artist: no link, no page, no Go to.
 
 ### Now playing
@@ -383,7 +378,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - While a radio plays: "Playing from <title> radio ›" under the Up next header in the secondary colour, a 44pt
   target. It opens the playing track's album.
 - More like this with the ∞ Autoplay switch: a 36pt circle whose edge sits on the 16pt margin, lit when on, dimmed
-  while repeat is on. A tapped row plays now and does not join the queue (R69). "Show more" adds 10 more, up to 90.
+  while repeat is on. A tapped row plays now and does not join the queue. "Show more" adds 10 more, up to 90.
 - Loading: a 2pt ring spins around the play button and a glow sweeps the seek track. "Can’t reach your Coral server.
   Retrying…" shows 24pt under the controls and 28pt over Up next.
 - Can't play: "Can’t play this track. The file may be missing or damaged. Skipping to the next one…". It skips on its
@@ -447,7 +442,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   4.2 MB/s", time left, and a bar. An artist or playlist row shows its kind ("Artist") as the subtitle.
 - While something downloads, the library pages show a glass pill beside the Offline pill with the ring and speed. It
   opens Settings › Downloads. Dark: track white .22, text #C9D0D8. Light: ink .126 and the cover-tinted secondary.
-- Live Activity (R22, R89): lock screen card with the cover, title, "Lenzman · 2 more after this", "5 / 8 downloaded
+- Live Activity: lock screen card with the cover, title, "Lenzman · 2 more after this", "5 / 8 downloaded
   • 4.2 MB/s", "40 s left", and a bar in the accent. The card tint is rgba(18,20,24,.75).
 - Waiting: "Waiting for Wi-Fi" or "Waiting for the server", "5 / 8", a grey .55 bar and the pause ring.
 - Dynamic Island: compact shows the ring and the percent; minimal shows the ring. Expanded: the cover row with a 36pt
@@ -461,9 +456,9 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - When the server can't be reached, an Offline pill (`icloud.slash`) sits at the top left of every library page. A tap
   opens a glass card under it that says what offline means, with Downloads and Try again, over the dimmed page.
   "Coral can’t reach your server. Music you download plays here when you’re offline."
-- Everything stays listed (R82). What has no files on the phone is greyed (.4), says "Not downloaded" to VoiceOver,
+- Everything stays listed. What has no files on the phone is greyed (.4), says "Not downloaded" to VoiceOver,
   and a tap shows the banner. Playlists are greyed only when none of their tracks is on the phone.
-- "Downloaded only" (R83, final49): each of Artists, Albums, Playlists and Search has an online setting (default off)
+- "Downloaded only": each of Artists, Albums, Playlists and Search has an online setting (default off)
   and an offline one (default on). The toggle changes the one in effect. Turning it off offline shows everything
   greyed.
 - Offline before the library ever loaded: a centred block 32pt from each side, a third of the way down, body in
@@ -491,11 +486,11 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 
 - Default ease: cubic-bezier(.22, 1, .36, 1) over 500 ms.
 - Presses: icon buttons shrink to .9 (spring .25 s), cards to .97 (spring .3 s).
-- **Track change** (R78), from the tap: the cover crossfades over the old one (ease-out). The title and artist fade
+- **Track change**, from the tap: the cover crossfades over the old one (ease-out). The title and artist fade
   out over 120 ms (ease-in), then the new ones fade in over 180 ms (ease-out). Row states fade the same way. The accent
   (Pause, seek fill and knob, playing rows) and the Wash settle over 400 ms (ease-in-out). The seek bar goes back to 0
   over 200 ms. Reduce Motion: a 200 ms crossfade.
-- **More like this tap** (R69): on the scrolled player a copy of the tapped cover flies to the compact bar over
+- **More like this tap**: on the scrolled player a copy of the tapped cover flies to the compact bar over
   450 ms, cubic-bezier(.32,.72,0,1), with a 0 8 24 black .35 shadow. The old cover stays until it lands. The title and
   artist go up 6pt and out (150 ms), the new ones come up from 6pt (220 ms, starting at 120 ms). The bars and the
   accent title fade in over 200 ms once it lands. The accent and Wash settle over 600 ms, cubic-bezier(.2,.8,.2,1).

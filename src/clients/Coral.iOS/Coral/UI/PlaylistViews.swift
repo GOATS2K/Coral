@@ -333,7 +333,7 @@ struct UserPlaylistView: View {
                     }
                     .buttonStyle(PressStyle()).padding(.top, 16)
                     if p.tracks.isEmpty {
-                        Text("You can also add tracks with Add to playlist in any track’s ··· menu.")
+                        Text("Or use Add to playlist in any track’s ··· menu.")
                             .font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 16)
                     }
                 } else {

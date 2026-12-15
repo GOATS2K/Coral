@@ -154,8 +154,9 @@ No code changes, so no test suite runs are needed for behaviour. Checks:
 - Web board details not expressed in text: the T1 logo art, the exact SVG glyph shapes (sizes and colours are
   written), the blurred cover behind the desktop sidebar, the conic-gradient disc on the empty Home, and the
   dominant-colour result on a given cover. W17, W19 and the download-location screens existed only as renders, so
-  their values are pixel reads. Not drawn at all: the Offline popover, Windows caption hover and pressed states, the
-  W20 Show more pill. The README gives a short expected look for the first two, to check before building.
+  their values are pixel reads. Not drawn on any board: the Offline popover, Windows caption hover and pressed states,
+  the W20 Show more pill. The code has all three, so the README writes what the code does, marked "code:". No
+  README line holds a look that has no board, ruling or code behind it.
 - Where a web board and the code differ, the web README says so with "code:" (radii, sidebar spacing, pill padding,
   player bar gaps and others). Later rulings win over older boards.
 - Left as they are (per the user): `src/` comments that cite boards or old paths (`index.css`, `icons.tsx`,

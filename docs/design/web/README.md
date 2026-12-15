@@ -211,7 +211,7 @@ The sidebar "Coral" is 20/700 on the board (code: 22, from the type scale).
 - **Mini player window:** 320×440. 320px art with an expand glass circle (back to the full window); panel with title, artist, heart, seek bar and the five controls.
 - **Window:** drawn at 1440×900. Corners r12 on macOS and r8 on Windows. Edge and shadow: `0 0 0 .5px rgba(255,255,255,.14), 0 30px 80px rgba(0,0,0,.45)` dark; light uses a `rgba(17,24,33,.16)` edge with the same shadow. The sidebar keeps its right hairline.
 - **macOS traffic lights:** three 12px circles, gap 8, at left 20 and top 20, over the sidebar. Colours `#FF5F57`, `#FEBC2E`, `#28C840`, each with an inset .5px `rgba(0,0,0,.2)` edge.
-- **Windows caption buttons:** three 46×32 buttons flush at the top right, no gap and no fill at rest. Glyphs are 16px, stroke 1.2, in the text colour: minimize is a line, maximize an 11px square with r1.5, close an ×. Hover and pressed states follow Windows: a faint fill, and red behind close.
+- **Windows caption buttons:** three 46×32 buttons flush at the top right, no gap and no fill at rest. Glyphs are 16px, stroke 1.2, in the text colour: minimize is a line, maximize an 11px square with r1.5, close an ×. Code: glyphs at rest are the secondary colour with stroke 1.25. Hover fills the button with `rgba(255,255,255,.10)` dark or `rgba(17,24,33,.08)` light, and the glyph turns the text colour. Close on hover is `#C42B1C` with a white glyph. Pressed looks the same as hover.
 - **Sidebar blur** (how the design shows the system blur): macOS blur 60 saturate 1.7, Windows blur 90 saturate 1.3, under the tint.
 - **Mini player layout:**
   - The window background is a cover-hue wash over the full 440px (stops at 0, 45%, 70%, 100%).
@@ -464,7 +464,7 @@ The user: "Desktop clients that aren't also hosting the server should be able to
   - **Last:** "Remove all downloads" in the error colour, which asks for confirmation in a W5 dialog. It is a 52px card, centred 15/600.
 - **Offline or server unreachable (iOS R82, revised):** the user: "Do not hide missing files, you are misrepresenting their collection." On every page an "Offline" pill (cloud-slash glyph) sits at the right of the top bar, in place of the W6 server-unreachable card, with no text beside it. Clicking the pill opens an anchored popover reading "Coral can’t reach <server>. Downloaded music plays; the rest comes back when it reconnects.", with a Try again button. The pill's accessibility label carries the same text.
   - The pill: 32 tall, padding 0 12, r16, gap 6, the Pill fill with the glass pill edge, a 16px cloud-slash glyph and "Offline" 14/600 (13 under the type scale) in the text colour. It is first in the top bar's right group.
-  - The popover uses the menu surface, anchored under the pill with its right edge on the pill's. Try again is a 32px glass pill.
+  - Code: the popover is the W4 menu surface (r12, .5px menu edge, menu shadow), 300 wide, padding 16, 8 under the pill with its right edge on the pill's. It holds the explanation in 13/20, then Try again 16 below. Try again is the 40px W5 dialog button in the Pill fill and reads "Trying…" while it retries. The pill's glyph and label are 8 apart.
   - Every list and page shows the whole collection: the sidebar playlists, Artists, Albums, Playlists, Search, and album and artist pages. Items with no local files are greyed (opacity .4), don't play, and still open. Partly downloaded items look normal.
   - On an album or playlist page, missing tracks are greyed, and downloaded tracks keep their ↓. The details line reads "<year> · N of M tracks downloaded".
   - With nothing downloaded on the page, Play and Shuffle are disabled at .4. Play then takes the Pill fill in place of the accent.
@@ -863,7 +863,7 @@ The desktop counterpart of iOS R19PlaylistRecs (plan `docs/plans/98-desktop-show
 - **Header:** "More like this" 22/700, with a 36px glass refresh circle on the right ("New recommendations"). The refresh glyph is 18px. The header row centres its items.
 - **Rows:** the playlist's 52px rows (40px art, title, artist, duration), then a 32px glass + circle ("Add <title> to this playlist"). Once added it is an accent circle with ✓ ("<title> added") until refresh. Click plays the track (open question in the plan: replace the queue, as iOS, or play without queuing). Right-click opens the W4 track menu.
   - The + glyph is 16px. The added circle is the Accent fill with an on-accent ✓ (`#10141A` dark, white light). Hovered rows get the Row hover fill.
-- **Count:** 10 rows, then the "Show more" pill (+10, up to 50). The pill is the 40px glass page pill.
+- **Count:** 10 rows, then the "Show more" pill (+10, up to 50). Code: a 40px pill in the Pill fill (the web adds the pill edge), padding 0 24, 15/600, left-aligned, 8 under the rows. Now playing's More like this uses the same pill.
 - **Empty:** "Coral hasn’t analysed these tracks yet." (15/20 secondary).
 
 ## Round W21: track radio (2026-12-14, web; approved)

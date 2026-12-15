@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-// R84 Play on (docs/plans/remote-control-api.md, draft 4): connects this iPhone's Player to the user's other devices
+// Play on (docs/plans/remote-control-api.md, draft 4): connects this iPhone's Player to the user's other devices
 // through the playback hub. Ported from the desktop app's RemoteControl, so both behave the same.
 //
 // While this iPhone plays, it reports its queue and state and runs the commands other devices send it. While another
@@ -38,7 +38,7 @@ extension Player {
         return source.isEmpty ? HubContext(kind: .None) : HubContext(kind: .Other, name: source)
     }
 
-    /// The page another device's queue came from, where this app has one (R68 turns its Play into Pause).
+    /// The page another device's queue came from, where this app has one (its Play turns into Pause).
     static func context(_ c: HubContext?) -> PlaybackContext? {
         guard let c, let id = c.id else { return nil }
         switch c.kind {
@@ -50,7 +50,7 @@ extension Player {
     }
 }
 
-/// An R84 banner (TransferFailed, WentOffline, the R83/R84 one-track problem): the device's glyph, a title and a
+/// A Play on banner (transfer failed, went offline, the one-track problem): the device's glyph, a title and a
 /// line, and optionally an accent pill. Sticky ones stay until something plays.
 struct RemoteBanner: Identifiable, Equatable {
     let id = UUID()
@@ -69,7 +69,7 @@ final class RemoteControl {
     private(set) var devices: [PlaybackDevice] = []
     /// The other device playing now; nil while this iPhone plays or nothing does.
     private(set) var playingOn: PlaybackDevice?
-    /// The device a transfer is waiting on, for up to 10 s (R84PlayOnConnecting).
+    /// The device a transfer is waiting on, for up to 10 s.
     private(set) var connecting: String?
     private(set) var connected = false
     var banner: RemoteBanner?
@@ -95,7 +95,7 @@ final class RemoteControl {
     @ObservationIgnored private var asked: String?
     /// The TakeOver this iPhone is playing for, until the server reports it active (echoed as transferId).
     @ObservationIgnored private var transfer: String?
-    /// Counts failed transfers; Now playing closes Play on when it changes (R84TransferFailed shows the menu closed).
+    /// Counts failed transfers; Now playing closes Play on when it changes (a failed transfer shows the menu closed).
     private(set) var transferFailures = 0
     @ObservationIgnored private var problemDevice: String?
     @ObservationIgnored private var problemCount = 0
@@ -218,7 +218,7 @@ final class RemoteControl {
         devices = list
         if let target = asked, list.contains(where: { $0.id == target && $0.isActive }) { connecting = nil; asked = nil }
         if let on = playingOn { playingOn = list.first { $0.id == on.id } ?? on }
-        // R84WentOffline stays until Play here, a swipe, or the device coming back.
+        // Went offline stays until Play here, a swipe, or the device coming back.
         if let b = banner, b.sticky, let id = b.deviceId, list.contains(where: { $0.id == id && $0.isOnline }) { banner = nil }
     }
 
@@ -237,7 +237,7 @@ final class RemoteControl {
 
         guard let active = s.activeDeviceId else {
             if player.isRemote, let gone = playingOn {
-                // R84WentOffline: the playing device dropped off (after the server's 20 s grace).
+                // Went offline: the playing device dropped off (after the server's 20 s grace).
                 player.remote = nil
                 mirrorNow(playing: false)
                 banner = RemoteBanner(kind: gone.kind, title: "\(gone.name) went offline", detail: "Pick up where it stopped.",
@@ -255,7 +255,7 @@ final class RemoteControl {
         // Playing here and someone else is reported active. If the music was started here after their last report,
         // this iPhone's own report is on its way and the server will Stop them. If not, this iPhone missed their
         // take-over (a launch, a network drop, a suspended socket): stop here and mirror them, rather than reporting
-        // and stopping them (the user's report, 2026-12-05).
+        // and stopping them.
         if !player.isRemote, !player.paused, playingOn == nil {
             let theirs = s.updatedAt.addingTimeInterval(Date().timeIntervalSince(s.serverTime))  // in this iPhone's clock
             if (player.playedAt ?? .distantPast) > theirs { return }
@@ -472,7 +472,7 @@ final class RemoteControl {
         let supportsVolume: Bool
     }
 
-    /// R84PlayOnMenu (2026-12-04: online devices only): this iPhone, then the others that can play, the playing one
+    /// The Play on menu, online devices only: this iPhone, then the others that can play, the playing one
     /// first and the rest by when they were last used.
     var rows: [Row] {
         var rows = [Row(id: thisDevice, name: "This iPhone", kind: .Phone, active: playingOn == nil && connecting == nil,
@@ -519,7 +519,7 @@ final class RemoteControl {
         }
     }
 
-    /// R84WentOffline's Play here: carry on here from where the other device stopped.
+    /// Went offline's Play here: carry on here from where the other device stopped.
     func playHere() {
         banner = nil
         guard var m = mirrored() else { return player.setPaused(false) }
@@ -539,7 +539,7 @@ final class RemoteControl {
         asked = nil
         if connecting == deviceId { connecting = nil }
         let device = devices.first { $0.id == deviceId }
-        // Nothing loaded anywhere: no "stayed on" line (1796428544-c5a9 and its clarification). Loaded means another
+        // Nothing loaded anywhere: no "stayed on" line. Loaded means another
         // device is playing or paused, or this iPhone is the active player with a queue; a queue left here by a
         // device that went offline (no active device) doesn't count.
         let nothingPlaying = playingOn == nil && !(player.current != nil && state?.activeDeviceId == thisDevice)
@@ -547,7 +547,7 @@ final class RemoteControl {
         case .Timeout: "It didn’t respond. Check that Coral is open there."
         // A browser tab that hasn't been clicked yet can't start audio; other kinds don't need a click.
         case .NeedsUserGesture where device?.kind == .Web: "Click in the Coral tab there, then try again."
-        // Names the device that was playing (1796428483-d880).
+        // Names the device that was playing.
         default: nothingPlaying ? nil : "The music stayed on \(playingOn?.name ?? "this iPhone")."
         }
         transferFailures += 1
@@ -560,7 +560,7 @@ final class RemoteControl {
         let name = device?.name ?? "that device"
         let kind = device?.kind ?? .Web
         guard let trackId = p.trackId else {
-            // Whole request (bec42ee): by reason.
+            // Whole request: by reason.
             banner = switch p.reason {
             case .NotDownloaded: RemoteBanner(kind: kind, title: "Nothing here is downloaded on \(name)", detail: "Download it there, then try again.")
             case .NeedsUserGesture where kind == .Web: RemoteBanner(kind: kind, title: "Couldn’t play on \(name)", detail: "Click in the Coral tab there, then try again.")

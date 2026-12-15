@@ -2,7 +2,7 @@ import XCTest
 @testable import Coral
 
 /// Task 105: offline-first loading. What's on the phone shows at once, every server call has a time limit, and a
-/// slow or failed call keeps the local content (R90).
+/// slow or failed call keeps the local content.
 @MainActor
 final class LocalFirstTests: XCTestCase {
     private struct Boom: Error {}
@@ -196,7 +196,7 @@ final class LocalFallbackTests: XCTestCase {
         let x = Downloads.index(items) { onDisk.contains($0.deletingPathExtension().lastPathComponent) }
         XCTAssertEqual(x.tracks.map(\.id), ["t1", "t3"])
         XCTAssertEqual(x.albums, ["a1", "a2"])
-        XCTAssertEqual(x.artists, ["ar1", "ar3"], "only artists of downloaded tracks (finding 59)")
+        XCTAssertEqual(x.artists, ["ar1", "ar3"], "only artists of downloaded tracks")
         XCTAssertEqual(Set(x.files.keys), onDisk)
     }
 

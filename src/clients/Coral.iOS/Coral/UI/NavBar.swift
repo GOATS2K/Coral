@@ -1,8 +1,7 @@
 import SwiftUI
 
 
-/// The canvas's plain-text nav buttons ("‹ Settings", "Reset"): iOS 26 draws toolbar buttons as glass capsules,
-/// the boards don't.
+/// Plain-text nav buttons ("‹ Settings", "Reset"). iOS 26 draws toolbar buttons as glass capsules.
 extension View {
     /// Replaces the system back button with "‹ title" in plain text. Swipe-back keeps working: CoralApp.swift's
     /// UINavigationController extension re-enables the edge swipe for every stack.
@@ -47,7 +46,7 @@ struct PlainToolbarButton: ToolbarContent {
     }
 }
 
-/// R20SessionsSignOutAll / R21RemoveAll: a bottom action sheet. The page dims (ground .55), then one card with
+/// Sign out all / Remove all: a bottom action sheet. The page dims (ground .55), then one card with
 /// the message and the destructive action, and a separate Cancel card, 8pt from the screen edges. iOS 26 shows
 /// `confirmationDialog` as a popover instead, so this draws its own.
 extension View {
@@ -112,17 +111,17 @@ private struct BottomActionSheet: View {
     }
 }
 
-/// "MacBook Pro, Firefox and iPad": the boards' lists have no comma before "and".
+/// "MacBook Pro, Firefox and iPad": no comma before "and".
 func joinedList(_ names: [String]) -> String {
     guard names.count > 1 else { return names.first ?? "" }
     return names.dropLast().joined(separator: ", ") + " and " + names.last!
 }
 
-/// The action sheet's colours: R20SessionsSignOutAll / R21RemoveAll on dark; their light-mode counterparts follow
+/// The action sheet's colours. The light-mode ones follow
 /// the system action sheet (a near-white card, ink text, a darker red).
 private enum SheetInk {
     static func dyn(_ light: UIColor, _ dark: UIColor) -> Color { Color(UIColor { $0.userInterfaceStyle == .light ? light : dark }) }
-    // R59RemoveAllLight / R59DeletePlaylistLight: #FAFBFC at 92% and 95%, #4F5A67, the action in #7C403C.
+    // Light: #FAFBFC at 92% and 95%, #4F5A67, the action in #7C403C.
     static let card = dyn(UIColor(hex: 0xFAFBFC, alpha: 0.92), UIColor(hex: 0x262C34, alpha: 0.9))
     static let cancel = dyn(UIColor(hex: 0xFAFBFC, alpha: 0.95), UIColor(hex: 0x30363E, alpha: 0.95))
     static let message = dyn(UIColor(hex: 0x4F5A67), UIColor(hex: 0xC9D0D8))

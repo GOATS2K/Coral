@@ -4,7 +4,7 @@ import Observation
 typealias PlaylistSummary = Components.Schemas.PlaylistSummaryDto
 extension PlaylistSummary: Identifiable {}
 
-/// The signed-in user's playlists (R19, R26), shared by the Playlists tab, playlist pages and Add to playlist.
+/// The signed-in user's playlists, shared by the Playlists tab, playlist pages and Add to playlist.
 /// Every change goes to the server, which answers with the updated playlist; the list is reloaded from it.
 @MainActor @Observable
 final class Playlists {
@@ -14,12 +14,12 @@ final class Playlists {
     private(set) var favourites: Components.Schemas.FavoritesSummaryDto?
     /// The last error, for the page to show.
     var error: String?
-    /// R90: playlists whose last open didn't reach the server (in time). The page keeps what it has and shows
-    /// "Couldn’t reach <server>." above it, or R17PageError with nothing to show.
+    /// Playlists whose last open didn't reach the server (in time). The page keeps what it has and shows
+    /// "Couldn’t reach <server>." above it, or the page error with nothing to show.
     private(set) var openFailed: Set<String> = []
     @ObservationIgnored weak var app: AppModel?
 
-    /// Finding 55: the list as last loaded, for offline (R82PlaylistsOffline).
+    /// The list as last loaded, for offline.
     /// Task 105: opened playlists are saved too, so a page opens at once on a poor network and offline.
     private struct Saved: Codable {
         var list: [PlaylistSummary]
@@ -52,7 +52,7 @@ final class Playlists {
     }
 
     /// What a playlist page shows before (or without) the server: the playlist as last opened, or one built from
-    /// its download (R90PlaylistOffline).
+    /// its download.
     func local(_ id: String) -> Playlist? {
         details[id] ?? app.flatMap { Self.playlist(id, download: $0.downloads.item(.playlist, id), summary: list?.first { $0.id == id }) }
     }
@@ -82,7 +82,7 @@ final class Playlists {
         persist()
     }
 
-    /// Asks the server for a playlist, for at most `firstLoadTimeout` (R90). Offline it doesn't ask: the page shows
+    /// Asks the server for a playlist, for at most `firstLoadTimeout`. Offline it doesn't ask: the page shows
     /// `local(id)`. A failure keeps what's saved and marks the playlist in `openFailed`.
     @discardableResult
     func open(_ id: String) async -> Playlist? {
@@ -102,7 +102,7 @@ final class Playlists {
         }
     }
 
-    /// New playlist (R19NewPlaylist), optionally starting with tracks.
+    /// New playlist, optionally starting with tracks.
     func create(name: String, tracks: [Track] = []) async -> Playlist? {
         await change(nil) { c in
             try await c.createPlaylist(body: .json(.init(name: name, trackIds: tracks.isEmpty ? nil : tracks.map(\.id)))).created.body.json
@@ -188,7 +188,7 @@ extension Playlist {
     var orderedTracks: [Track] { tracks.sorted { $0.position < $1.position }.map(\.track) }
 }
 
-/// R23PlayingNextAdded: a glass pill above the mini player after Play next, Add to queue or Add to playlist,
+/// A glass pill above the mini player after Play next, Add to queue or Add to playlist,
 /// with Undo when the change can be taken back.
 struct QueueNotice: Equatable, Identifiable {
     let id = UUID()
@@ -196,9 +196,9 @@ struct QueueNotice: Equatable, Identifiable {
     var text: String
     /// The queue item Undo removes.
     var undo: UUID?
-    /// Or the playlist a track was just added to (R59AddedToPlaylist): Undo removes it again.
+    /// Or the playlist a track was just added to: Undo removes it again.
     var undoPlaylist: PlaylistAdd?
-    /// Or R91HiddenNotice: Undo hides the track again, or recommends it again.
+    /// Or a track hidden from recommendations: Undo hides the track again, or recommends it again.
     var undoRecommend: RecommendUndo? = nil
 }
 
@@ -207,12 +207,12 @@ struct PlaylistAdd: Equatable {
     let trackId: String
 }
 
-/// A short notice over the page (R24AlbumOfflineTap): an icon, a line and a smaller line. It goes after a few seconds.
+/// A short notice over the page: an icon, a line and a smaller line. It goes after a few seconds.
 struct Toast: Equatable, Identifiable {
     let id = UUID()
     var symbol: String
     var title: String
     var detail: String?
-    /// Kept whole after the title, which alone is shortened to fit two lines (R24AlbumOfflineTap: " isn't downloaded").
+    /// Kept whole after the title, which alone is shortened to fit two lines (" isn't downloaded").
     var suffix: String? = nil
 }

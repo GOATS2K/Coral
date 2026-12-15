@@ -1,9 +1,7 @@
 import SwiftUI
 import UIKit
 
-// Album, artist and discography pages, built from canvas round 17 (R17Album, R17AlbumSimilar,
-// R17AlbumSimilarNone, R17AlbumLight, R17AlbumSimilarLight, R17Artist, R17ArtistScrolled, R17ArtistLight,
-// R17Discography): R13's sleeve and R11's HIG layout on R12's tab bar. Each page lights the accent with its own cover.
+// Album, artist and discography pages. Each page lights the accent with its own cover.
 
 // MARK: Album
 
@@ -12,13 +10,13 @@ struct AlbumView: View {
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     let id: String
-    /// Task 105 (R90): the saved details at once, then the server's; a failed load keeps the saved ones.
+    /// Task 105: the saved details at once, then the server's; a failed load keeps the saved ones.
     @State private var loader = LocalFirst<AlbumDetail>()
     private var detail: AlbumDetail? { loader.value }
     /// nil while loading; empty when Coral hasn't analysed the album (the server answers 404).
     @State private var similar: [Album]?
     @State private var ordered: [Track] = []
-    /// BUG 38: the offset is observed only by the views that follow it; `scrolled` changes once per crossing.
+    /// The offset is observed only by the views that follow it; `scrolled` changes once per crossing.
     @State private var pageScroll = SheetScroll()
     @State private var scrolled = false
     @State private var reload = 0
@@ -30,15 +28,15 @@ struct AlbumView: View {
             let w = geo.size.width
             let top = geo.safeAreaInsets.top
             ZStack(alignment: .top) {
-                // The glow sits under the art (330) and rides up with the panel (R17AlbumSimilar: -120).
+                // The glow sits under the art (330) and rides up with the panel (-120).
                 OffsetReader(scroll: pageScroll) { y in Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + top + geo.safeAreaInsets.bottom, glowY: max(-120, 330 - y), page: true) }
                     .ignoresSafeArea()
-                // Offline, the original when the download kept it, else the medium cover cards have cached (finding 56).
+                // Offline, the original when the download kept it, else the medium cover cards have cached.
                 Cover(url: ImageStore.fullSize(album?.artworks, api: app.api, offline: app.offline), radius: 0)
                     .frame(width: w, height: w)
                     .clipped()
                     .overlay(alignment: .top) { ArtScrim() }
-                    // The glass slides over the art; the art darkens as it is covered (R17AlbumSimilar).
+                    // The glass slides over the art; the art darkens as it is covered.
                     .overlay(OffsetReader(scroll: pageScroll) { y in ArtCover(progress: max(0, y / w)) })
                     .ignoresSafeArea(edges: .top)
                     .accessibilityLabel(album.map { "Cover of \($0.name) by \($0.artistLine)" } ?? "")
@@ -79,12 +77,12 @@ struct AlbumView: View {
             if let album, let detail { DownloadSheet(album: album, tracks: sorted(detail)) }
         }
         .onAppear { accent.lightPage(app.api?.url(album?.artworks?.medium)) }
-        // A failed load tries again when the network comes back (R90); a loaded page doesn't.
+        // A failed load tries again when the network comes back; a loaded page doesn't.
         .onChange(of: app.networkReturned) { if !loader.loaded, !app.offline { reload += 1 } }
         .task(id: "\(reload) \(app.offline)") {
             guard let api = app.api else { return }
             let local = app.offlineLibrary.detail(id)
-            // R82AlbumOffline: offline, the saved details; tracks with no file on the phone are greyed.
+            // Offline, the saved details; tracks with no file on the phone are greyed.
             if app.offline {
                 if detail == nil { loader.show(local: local) }
                 ordered = detail.map { Track.albumOrder($0.tracks) } ?? []
@@ -117,10 +115,10 @@ struct AlbumView: View {
                             }
                             .buttonStyle(.plain)
                         } else if !album.artistLine.isEmpty {
-                            // final45: a compilation's line ("Various Artists", or many album artists) is plain text.
+                            // A compilation's line ("Various Artists", or many album artists) is plain text.
                             Text(album.artistLine).font(.callout).foregroundStyle(accent.secondary).multilineTextAlignment(.leading)
                         }
-                        // R73: the genre most tracks share goes first, and truncates before the rest of the line.
+                        // The genre most tracks share goes first, and truncates before the rest of the line.
                         HStack(spacing: 0) {
                             if let g = genre {
                                 Text(g).lineLimit(1).truncationMode(.tail)
@@ -137,11 +135,11 @@ struct AlbumView: View {
                         .padding(.top, -6).padding(.trailing, -10)
                 }
                 HStack {
-                    // R82NotDownloaded / R82AlbumOffline: nothing of it to play until the server is back.
+                    // Offline and not downloaded: nothing of it to play until the server is back.
                     PlayShuffle(name: album.name, context: .album(id), play: { start(at: 0) }, shuffle: { start(shuffled: true) })
                         .disabled(nothingHere).opacity(nothingHere ? 0.4 : 1)
                     Spacer(minLength: 8)
-                    // R82AlbumOffline: downloading needs the server; the circle dims itself offline.
+                    // Downloading needs the server; the circle dims itself offline.
                     DownloadCircle(name: album.name, item: app.downloads.item(.album, album.id)) { download(album) }
                 }
                 .padding(.top, 16)
@@ -149,7 +147,7 @@ struct AlbumView: View {
             if notDownloaded {
                 NotDownloaded(noun: "album") { reload += 1 }.padding(.top, 20)
             } else if let detail {
-                // R90AlbumLoadFailed: the server didn't answer; the saved tracks stay under the notice.
+                // The server didn't answer: the saved tracks stay under the notice.
                 if loadFailed { LoadFailedNotice { reload += 1 }.padding(.top, 20) }
                 tracks(detail).padding(.top, 16)
                 if !app.offline { similarSection.padding(.top, 32) }
@@ -162,10 +160,10 @@ struct AlbumView: View {
         .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 32)
     }
 
-    /// R90: online, the server didn't answer (in time), and the page shows what's saved.
+    /// Online, the server didn't answer (in time), and the page shows what's saved.
     private var loadFailed: Bool { !app.offline && loader.failedWithContent }
 
-    /// R82NotDownloaded: offline, and the album's tracks were never saved on this phone.
+    /// Offline, and the album's tracks were never saved on this phone.
     private var notDownloaded: Bool { app.offline && detail == nil }
 
     /// Offline with none of the album's tracks on the phone: Play, Shuffle and Download dim.
@@ -177,7 +175,7 @@ struct AlbumView: View {
     private func tracks(_ d: AlbumDetail) -> some View {
         let tracks = sorted(d)
         let discs = Set(tracks.map(\.disc)).count > 1
-        // BUG 38: lazy, so a 70-track album builds only the rows on screen.
+        // Lazy, so a 70-track album builds only the rows on screen.
         return LazyVStack(spacing: 0) {
             ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
                 if discs, i == 0 || tracks[i - 1].disc != t.disc {
@@ -198,7 +196,6 @@ struct AlbumView: View {
             VStack(alignment: .leading, spacing: 0) {
                 PageSectionHeader(title: "Sonically similar")
                 if similar.isEmpty {
-                    // R17AlbumSimilarNone, same voice as R15MoreLikeThisEmpty.
                     Text("Coral hasn’t analysed how this album sounds yet. Similar albums show up here once it has.")
                         .font(.subheadline).lineSpacing(4).foregroundStyle(accent.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -217,7 +214,7 @@ struct AlbumView: View {
         if let album {
             if let item = app.downloads.item(.album, album.id) {
                 Button(role: .destructive) { app.downloads.remove(item) } label: {
-                    // Rule final40: Remove download is the slashed download glyph; Stop download cancels, so it keeps xmark.circle.
+                    // Remove download is the slashed download glyph; Stop download cancels, so it keeps xmark.circle.
                     if app.downloads.progress(item).complete {
                         Label { Text("Remove download") } icon: { Image("download-slash") }
                     } else {
@@ -239,14 +236,14 @@ struct AlbumView: View {
         }
     }
 
-    /// The album artist the header and Go to link to. None on a compilation (final45 revised): type Compilation, or
+    /// The album artist the header and Go to link to. None on a compilation: type Compilation, or
     /// more than 3 album artists.
     private func mainArtist(_ a: Album) -> ArtistRef? {
         guard !a.isCompilation, let first = a.artists.first, first.name != variousArtists else { return nil }
         return first
     }
 
-    /// R21: ask for the quality (R21DownloadQuality) unless New downloads is set to one.
+    /// Asks for the quality unless New downloads is set to one.
     private func download(_ album: Album) {
         guard let detail else { return }
         if let q = app.downloadQuality.query {
@@ -257,17 +254,17 @@ struct AlbumView: View {
     }
 
     private func sorted(_ d: AlbumDetail) -> [Track] {
-        // BUG 38: sorted once per load.
+        // Sorted once per load.
         if ordered.count == d.tracks.count { return ordered }
         return Track.albumOrder(d.tracks)
     }
 
-    /// R73: the genre more than half the album's tracks have (each track's own genre), or nil.
+    /// The genre more than half the album's tracks have (each track's own genre), or nil.
     private var genre: String? {
         guard let tracks = detail?.tracks, !tracks.isEmpty else { return nil }
         var count: [String: Int] = [:]
         for t in tracks {
-            // Finding 39: a server without the genre split sends multi-value tags as one ("Dancehall; Disco; …");
+            // A server without the genre split sends multi-value tags as one ("Dancehall; Disco; …");
             // count the first value of each.
             guard let raw = t.genre?.name else { continue }
             let n = String(raw.split(whereSeparator: { ";/,".contains($0) }).first ?? "").trimmingCharacters(in: .whitespaces)
@@ -281,7 +278,7 @@ struct AlbumView: View {
         var parts: [String] = []
         if a.releaseYear > 0 { parts.append(String(a.releaseYear)) }
         if app.offline {
-            // R82AlbumOffline: "2021 · 3 of 8 tracks downloaded"; without saved details the total isn't known.
+            // Offline: "2021 · 3 of 8 tracks downloaded"; without saved details the total isn't known.
             let have = detail.map { local($0).count } ?? 0
             if have > 0 {
                 if let all = app.offlineLibrary.details[id]?.tracks.count {
@@ -314,7 +311,7 @@ struct AlbumView: View {
 
 }
 
-/// R17 track row: 13pt number column, 16pt title as tagged, a 13pt artist line when it differs from the album's, 13pt duration.
+/// Track row: 13pt number column, 16pt title as tagged, a 13pt artist line when it differs from the album's, 13pt duration.
 /// 46pt, 56pt with the second line. The playing track shows the equaliser and an accent title.
 private struct AlbumTrackRow: View {
     @Environment(Player.self) private var player
@@ -323,7 +320,7 @@ private struct AlbumTrackRow: View {
     let track: Track
     let albumArtist: String
     var download: Downloads.Item?
-    /// R90AlbumLoadFailed: every downloaded row is marked, as offline.
+    /// When the load failed, every downloaded row is marked, as offline.
     var marked = false
     let action: () -> Void
 
@@ -336,9 +333,9 @@ private struct AlbumTrackRow: View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Group {
-                    // R68AlbumPlaying: bars hsl(h 85% 66%) / hsl(h 35% 36%) in place of the number.
+                    // Playing: bars hsl(h 85% 66%) / hsl(h 35% 36%) in place of the number.
                     if playing { EqBars(paused: player.paused, color: accent.playingBars) } else {
-                        // Bug 4: 0 means the file has no track tag; show no number rather than "0".
+                        // 0 means the file has no track tag; show no number rather than "0".
                         Text(track.trackNumber > 0 ? "\(track.trackNumber)" : "")
                     }
                 }
@@ -358,7 +355,7 @@ private struct AlbumTrackRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(RowStyle())
-            // R34TrackMenu: a 44pt ··· in the secondary colour, 4pt after the duration, its dots at the margin.
+            // A 44pt ··· in the secondary colour, 4pt after the duration, its dots at the margin.
             Menu {
                 TrackMenuItems(track: track, onAlbumPage: true)
             } label: {
@@ -370,7 +367,7 @@ private struct AlbumTrackRow: View {
             .accessibilityLabel("More options for \(track.title)")
         }
         .frame(minHeight: sub == nil ? 46 : 56)
-        // R82AlbumOffline: offline, tracks that aren't on the phone are greyed (tapping one says why).
+        // Offline, tracks that aren't on the phone are greyed (tapping one says why).
         .greyed(app.greyed(track: track.id))
         .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
     }
@@ -384,7 +381,7 @@ private struct AlbumTrackRow: View {
 
 // MARK: Artist
 
-/// R33Artist: name and favourite, Play / Shuffle, the four newest releases, See discography, your most played
+/// Artist page: name and favourite, Play / Shuffle, the four newest releases, See discography, your most played
 /// songs, then Featured in / Remixer in / Appears in rails.
 struct ArtistView: View {
     @Environment(AppModel.self) private var app
@@ -394,7 +391,7 @@ struct ArtistView: View {
     let requestedId: String
     let requestedName: String
     @State private var detail: ArtistDetail?
-    /// final48: the server answers a merged-away id with the kept artist; once it has, the page is that artist
+    /// The server answers a merged-away id with the kept artist; once it has, the page is that artist
     /// (title, favourite, download, Discography), corrected without animation.
     private var id: String { detail.map { $0.id.caseInsensitiveCompare(requestedId) == .orderedSame ? requestedId : $0.id } ?? requestedId }
     private var name: String { detail?.name ?? requestedName }
@@ -407,10 +404,10 @@ struct ArtistView: View {
     @State private var downloadSheet = false
 
     var body: some View {
-        // R82 (revised): offline everything stays, greyed where nothing is on the phone.
+        // Offline everything stays, greyed where nothing is on the phone.
         let offline = app.offline
         let releases = detail?.releases ?? app.artists.first { $0.id == id }?.albums ?? []
-        // Online the server's Featured in / Remixer in / Appears in; offline (final50) the same groups built from the
+        // Online the server's Featured in / Remixer in / Appears in; offline the same groups built from the
         // downloads, so an artist offline search finds also has a page with their music.
         let others = detail.map { ReleaseGroup.others($0) }
             ?? (offline ? ReleaseGroup.others(offline: id, own: releases, library: app.offlineLibrary) : [])
@@ -433,9 +430,9 @@ struct ArtistView: View {
                                         shuffle: { Task { await play(releases, shuffled: true) } })
                                 .disabled(!playable).opacity(playable ? 1 : 0.4)
                             Spacer(minLength: 8)
-                            // R33Artist: the album page's download circle, for everything by the artist.
+                            // The album page's download circle, for everything by the artist.
                             DownloadCircle(name: name, item: app.downloads.item(.artist, id)) {
-                                // As on the album page: ask for the quality (R21DownloadQuality) unless Settings set one.
+                                // As on the album page: ask for the quality unless Settings set one.
                                 if let q = app.downloadQuality.query { downloadArtist(q) } else { downloadSheet = true }
                             }
                         }
@@ -468,7 +465,7 @@ struct ArtistView: View {
                                     [a.artistLine, yearText(a)].filter { !$0.isEmpty }.joined(separator: " · ")
                                 })
                             }
-                            // final50: the first section under Play/Shuffle sits 13pt down, as Releases; 32 between.
+                            // The first section under Play/Shuffle sits 13pt down, as Releases; 32 between.
                             .padding(.top, i == 0 && releases.isEmpty && mostPlayed.isEmpty ? 13 : 32)
                         }
                         if let error, !offline { PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20) }
@@ -476,7 +473,7 @@ struct ArtistView: View {
                             Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30)
                         }
                     }
-                    // Rule final43: the last row rests above BottomScrim (190pt).
+                    // The last row rests above BottomScrim (190pt).
                     .padding(.horizontal, 16).padding(.top, 3).padding(.bottom, 190)
                 }
                 .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 44 } action: { _, v in
@@ -525,7 +522,7 @@ struct ArtistView: View {
         guard let api = app.api, !releases.isEmpty || app.offline else { return }
         let ordered = ReleaseGroup.newest(releases)
         if app.offline {
-            // R82: the downloaded tracks of each release, newest release first.
+            // The downloaded tracks of each release, newest release first.
             // Then the artist's own downloaded tracks on albums they only appear in.
             let elsewhere = ReleaseGroup.others(offline: id, own: ordered, library: app.offlineLibrary).flatMap(\.albums)
             let tracks = ordered.flatMap { app.offlineLibrary.tracks(album: $0.id) }
@@ -549,7 +546,7 @@ struct ArtistView: View {
     }
 }
 
-/// R33ArtistScrolled: rank, 44pt art, 16pt title over a 13pt album name, More options.
+/// Most played row: rank, 44pt art, 16pt title over a 13pt album name, More options.
 private struct MostPlayedRow: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
@@ -563,7 +560,7 @@ private struct MostPlayedRow: View {
         HStack(spacing: 12) {
             Button(action: action) {
                 HStack(spacing: 12) {
-                    // Finding 50: the playing track shows bars and the accent title, keyed to the current track.
+                    // The playing track shows bars and the accent title, keyed to the current track.
                     Group {
                         if playing { EqBars(paused: player.paused, color: accent.playingBars) } else {
                             Text("\(rank)").font(.subheadline).monospacedDigit().foregroundStyle(accent.secondary)
@@ -600,7 +597,7 @@ private struct MostPlayedRow: View {
 
 private func yearText(_ a: Album) -> String { a.releaseYear > 0 ? String(a.releaseYear) : "" }
 
-/// The artist's releases split the way R33Artist and R33Discography show them.
+/// The artist's releases split the way the artist page and Discography show them.
 struct ReleaseGroup {
     let title: String
     let albums: [Album]
@@ -609,7 +606,7 @@ struct ReleaseGroup {
         switch a.type { case .ep, .miniAlbum: 1; case .single: 2; default: 0 }
     }
 
-    /// Newest year first, then albums, EPs, singles, then title (R33Artist).
+    /// Newest year first, then albums, EPs, singles, then title.
     static func newest(_ releases: [Album]) -> [Album] {
         releases.sorted {
             let y0 = $0.releaseYear, y1 = $1.releaseYear
@@ -626,7 +623,7 @@ struct ReleaseGroup {
                 ReleaseGroup(title: "Singles", albums: sorted.filter { kindOrder($0) == 2 })].filter { !$0.albums.isEmpty }
     }
 
-    /// Offline (final50): downloaded albums the artist is credited on but isn't the album artist of, in the section
+    /// Offline: downloaded albums the artist is credited on but isn't the album artist of, in the section
     /// the server would put them in (LibraryService.GetArtist, deduplicated as `others`), so an album is never in
     /// different sections online and offline. The server keeps Main for the album artist and makes any other track
     /// credit Guest: a non-compilation is Featured in (or Remixer in for a remix credit only); a compilation is
@@ -637,7 +634,7 @@ struct ReleaseGroup {
         for a in newest(library.albums(crediting: artist)) where seen.insert(a.id).inserted {
             let roles = Set(library.tracks(album: a.id).flatMap { $0.artists.filter { $0.id == artist }.map(\.role) })
             let credited = roles.contains(.main) || roles.contains(.guest)
-            // The server's test (type Compilation or the tag flag), not final45's display rule of 4+ artists.
+            // The server's test: type Compilation or the tag flag. The display rule of 4+ artists does not apply.
             if a.type == .compilation { if roles.contains(.remixer) { remixer.append(a) } else { appears.append(a) } }
             else if credited { featured.append(a) }
             else { remixer.append(a) }
@@ -671,7 +668,7 @@ struct ReleaseGroup {
 
 // MARK: Discography
 
-/// R87Discography (final41): every type by default, in sections (Albums, EPs, Singles, Featured in, Remixer in,
+/// Discography: every type by default, in sections (Albums, EPs, Singles, Featured in, Remixer in,
 /// Appears in), newest first. Chips only filter: picking one collapses the row to ✕ and that chip. A chip shows
 /// only for a group with releases; with a single group there are no chips.
 struct DiscographyView: View {
@@ -696,7 +693,7 @@ struct DiscographyView: View {
     }
 
     var body: some View {
-        // R82 (revised): offline, the library's releases (greyed where nothing is on the phone).
+        // Offline, the library's releases (greyed where nothing is on the phone).
         let offline = app.offline
         let own = detail.map { ReleaseGroup.own($0.releases) } ?? ReleaseGroup.own(app.artists.first { $0.id == id }?.albums ?? [])
         let groups = own + (detail.map { ReleaseGroup.others($0) }
@@ -704,7 +701,7 @@ struct DiscographyView: View {
         let shown = (filter == "All" ? groups : groups.filter { $0.title == filter })
             .map { g in ReleaseGroup(title: g.title, albums: oldestFirst ? g.albums.reversed() : g.albums) }
         let isOwn = Set(own.flatMap(\.albums).map(\.id))
-        // R87: own releases "EP · 2022"; Featured in and Remixer in "Main Artist · 2023"; Appears in "Compilation · 2022".
+        // Own releases "EP · 2022"; Featured in and Remixer in "Main Artist · 2023"; Appears in "Compilation · 2022".
         let subtitle: (String, Album) -> String = { group, a in
             if isOwn.contains(a.id) { return ReleaseGroup.kindYear(a) }
             let lead = group == "Appears in" ? "Compilation" : a.artistLine
@@ -720,7 +717,7 @@ struct DiscographyView: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 if filter == "All" {
-                                    // R87: no chips when there's only one group, so a filter is never empty or pointless.
+                                    // No chips when there's only one group, so a filter is never empty or pointless.
                                     if groups.count > 1 { ForEach(groups, id: \.title) { g in chip(g.title) } }
                                 } else {
                                     clearChip
@@ -750,7 +747,7 @@ struct DiscographyView: View {
                         if let error, !offline { PageError(message: error) { self.error = nil; reload += 1 }.padding(.top, 20) }
                         if detail == nil, error == nil, !offline { Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30) }
                     }
-                    // Rule final43: the last row rests above BottomScrim (190pt).
+                    // The last row rests above BottomScrim (190pt).
                     .padding(.horizontal, 16).padding(.top, 3).padding(.bottom, 190)
                 }
                 .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 44 } action: { _, v in
@@ -786,7 +783,7 @@ struct DiscographyView: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    /// R33DiscographyEPs: ✕ goes back to every release.
+    /// ✕ goes back to every release.
     private var clearChip: some View {
         let light = scheme == .light
         return Button { withAnimation(.easeOut(duration: 0.18)) { filter = "All" } } label: {
@@ -840,7 +837,7 @@ struct DiscographyView: View {
     }
 }
 
-/// R33 release row: cover (64pt on the artist page, 72pt in the discography) with the card shadow, 17pt title,
+/// Release row: cover (64pt on the artist page, 72pt in the discography) with the card shadow, 17pt title,
 /// 15pt kind · year, 8pt above and below the cover, no separator.
 private struct ReleaseRow: View {
     @Environment(AppModel.self) private var app
@@ -867,7 +864,7 @@ private struct ReleaseRow: View {
     }
 }
 
-/// R33 glass pill (See discography, Show more): 40pt, 15pt semibold.
+/// Glass pill (See discography, Show more): 40pt, 15pt semibold.
 private struct GlassPill: View {
     @Environment(\.colorScheme) private var scheme
     let title: String
@@ -888,18 +885,18 @@ private struct GlassPill: View {
 
 // MARK: Shared pieces
 
-/// R34TrackMenu, one group: Play next, Add to queue, Start radio (R92), Add to playlist, Download, Add to favourites,
+/// Track menu, one group: Play next, Add to queue, Start radio, Add to playlist, Download, Add to favourites,
 /// Go to the artist.
 /// Play next, Add to playlist and Download wait for their features; the rest are here.
 struct TrackMenuItems: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     let track: Track
-    /// On the track's own album page, where Go to album would go nowhere (R74).
+    /// On the track's own album page, where Go to album would go nowhere.
     var onAlbumPage = false
 
-    /// R34TrackMenu: Play next, Add to queue, Start radio (R92), Add to playlist, Download, Add to favourites, then the
-    /// album and artists, then (R91) Don't recommend this track.
+    /// Play next, Add to queue, Start radio, Add to playlist, Download, Add to favourites, then the
+    /// album and artists, then Don't recommend this track.
     var body: some View {
         let favourite = app.favourites.track(track)
         Button {
@@ -910,7 +907,7 @@ struct TrackMenuItems: View {
             let id = player.enqueue(track)
             app.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: "Added to queue", undo: id)
         } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
-        // R92TrackMenuRadio: after Add to queue. Offline a tap says why (R92RadioOffline). The board greys it, but a
+        // After Add to queue. Offline a tap says why. It is not greyed: a
         // system menu only dims a disabled item, which takes no tap (checked on the simulator, task 148).
         Button { startRadio() } label: { Label("Start radio", systemImage: "dot.radiowaves.left.and.right") }
         Button { app.nowPlayingOpen = false; app.addToPlaylist = track } label: { Label("Add to playlist", systemImage: "text.badge.plus") }
@@ -923,33 +920,32 @@ struct TrackMenuItems: View {
                 } else { app.nowPlayingOpen = false; app.downloadTrack = track }
             } label: { Label("Download", systemImage: "arrow.down.to.line") }
         } else {
-            // R62TrackMenuDownloaded: no confirmation, it can be downloaded again.
+            // No confirmation: it can be downloaded again.
             Button { app.downloads.removeTrack(track.id) } label: { Label { Text("Remove download") } icon: { Image("download-slash") } }
         }
         Button { app.favourites.set(.track, track.id, !favourite) } label: {
             Label(favourite ? "Remove from favourites" : "Add to favourites", systemImage: favourite ? "heart.slash" : "heart")
         }
-        // R79SearchTrackMenu: fixed labels in every track menu, "Go to Album" above "Go to Artist", never the
+        // Fixed labels in every track menu, "Go to Album" above "Go to Artist", never the
         // names. Go to Album closes the player first, and isn't on the album's own page.
         if !onAlbumPage {
             Button { app.nowPlayingOpen = false; app.path.append(.album(track.album.id)) } label: {
-                // The album glyph (R74/R79): the Albums tab's icon.
+                // The album glyph: the Albums tab's icon.
                 Label { Text("Go to Album") } icon: { Image("menu-albums") }
             }
         }
-        let credited = track.artists.filter { $0.name != variousArtists } // final45
+        let credited = track.artists.filter { $0.name != variousArtists }
         let artists = credited.filter(\.isMain).isEmpty ? credited : credited.filter(\.isMain)
         if artists.count == 1, let a = artists.first {
             Button { go(a.id, a.name) } label: { Label("Go to Artist", systemImage: "person") }
         } else if artists.count > 1 {
-            // R58TrackMenuArtists: several artists open a submenu (the system draws its trailing chevron).
+            // Several artists open a submenu (the system draws its trailing chevron).
             Menu {
                 ForEach(artists, id: \.id) { a in Button(a.name) { go(a.id, a.name) } }
             } label: { Label("Go to Artist", systemImage: "person") }
         }
-        // R91TrackMenuDontRecommend / R91TrackMenuRecommendAgain: the last group. Offline (R91TrackMenuOffline)
-        // the tap says why nothing changes. A system menu draws no greyed item that still taps (opacity is
-        // ignored; only .disabled dims), so it stays as drawn online.
+        // Don't recommend / Recommend again: the last group. Offline the tap says why nothing changes. A system
+        // menu draws no greyed item that still taps (opacity is ignored; only .disabled dims), so it looks as online.
         Divider()
         let hidden = app.recommendations.isHidden(track.id)
         Button {
@@ -961,8 +957,8 @@ struct TrackMenuItems: View {
 
     private func go(_ id: String, _ name: String) { app.nowPlayingOpen = false; app.path.append(.artist(id, name)) }
 
-    /// R92: replaces the queue with the track's radio. If it can't start, the queue stays and a notice says why
-    /// (R92RadioNoSimilar, R92RadioUnavailable); offline there is no request (R92RadioOffline).
+    /// Replaces the queue with the track's radio. If it can't start, the queue stays and a notice says why;
+    /// offline there is no request.
     private func startRadio() {
         if app.offline {
             app.toast = Toast(symbol: "icloud.slash", title: "You’re offline", detail: "You can start a radio when you’re back online.")
@@ -981,7 +977,7 @@ struct TrackMenuItems: View {
 
 }
 
-/// R11/R17 navigation bar: back button carrying the previous page's title (in the accent), an optional inline
+/// Navigation bar: back button carrying the previous page's title (in the accent), an optional inline
 /// title, and More options or page controls. Frosted with a hairline once content is under it.
 struct PageBar<Trailing: View>: View {
     @Environment(AppModel.self) private var app
@@ -1008,14 +1004,14 @@ struct PageBar<Trailing: View>: View {
 
     var body: some View {
         let light = scheme == .light
-        // The inline title takes the room between the back button and the trailing controls (R17AlbumSimilar).
+        // The inline title takes the room between the back button and the trailing controls.
         HStack(spacing: 0) {
                 Button { if !app.path.isEmpty { app.path.removeLast() } } label: {
                     HStack(spacing: 0) {
                         Image(systemName: "chevron.left").font(.system(size: 19, weight: .medium)).frame(width: 30, height: 44)
                         Text(back).font(.body).lineLimit(1)
                     }
-                    // R26Songs / R26RecentlyPlayed: the back label in the page's text colour.
+                    // Tracks, Recently played: the back label in the page's text colour.
                     .foregroundStyle(Theme.fg)
                     .frame(maxWidth: 110, alignment: .leading)
                     .contentShape(Rectangle())
@@ -1062,8 +1058,8 @@ struct PageSectionHeader: View {
                     .frame(minHeight: 44).padding(.leading, 12).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                // R33ArtistScrolled: the 44pt target overflows the 28pt header row, so the title sits where it would
-                // without the link (guardian on final50).
+                // The 44pt target overflows the 28pt header row, so the title sits where it would
+                // without the link.
                 .padding(.vertical, -8)
                 .accessibilityLabel("See all \(title)")
             }
@@ -1073,22 +1069,22 @@ struct PageSectionHeader: View {
     }
 }
 
-/// R17: Play in the accent, Shuffle in glass; 44pt pills, 17pt semibold.
+/// Play in the accent, Shuffle in glass; 44pt pills, 17pt semibold.
 struct PlayShuffle: View {
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
     @Environment(Player.self) private var player
     let name: String
-    /// R68: on the page the queue was started from, Play shows Pause while playing and resumes in place while paused.
+    /// On the page the queue was started from, Play shows Pause while playing and resumes in place while paused.
     var context: PlaybackContext? = nil
     let play: () -> Void
     let shuffle: () -> Void
-    /// R26: two equal pills across the page.
+    /// Two equal pills across the page.
     var fill = false
     var body: some View {
         let light = scheme == .light
         HStack(spacing: fill ? 12 : 8) {
-            // Finding 49/50: a More like this pick or autoplay isn't this page's playback any more.
+            // A More like this pick or autoplay isn't this page's playback any more.
             let here = context != nil && player.context == context && player.current != nil && player.current?.auto != true
             let pause = here && !player.paused
             Button { here ? player.toggle() : play() } label: {
@@ -1122,14 +1118,14 @@ struct PagePill: ViewModifier {
         content.font(.headline)
             .padding(.leading, 16).padding(.trailing, 20).padding(.vertical, 6).frame(minHeight: 44)
     }
-    /// Rule final43: on dark, white .13 over an rgba(10,12,16,.20) layer, so text passes over a bright Wash.
+    /// On dark, white .13 over an rgba(10,12,16,.20) layer, so text passes over a bright Wash.
     /// The two layers flattened into one: alpha 1 − .87 × .8 = .304, colour (.13 × 255 + .174 × ink) / .304.
     static let darkGlass = Color(red: 114.8 / 255, green: 115.9 / 255, blue: 118.2 / 255).opacity(0.304)
-    /// R16/R17 glass pill: white .13 (over final43's dark layer) on dark, ink .07 on light.
+    /// Glass pill: white .13 (over the dark layer) on dark, ink .07 on light.
     static func fill(_ light: Bool) -> Color {
         light ? Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255).opacity(0.07) : darkGlass
     }
-    /// R20Settings' Done and R36QueueLight's Shuffle/Clear: white .13 (over final43's dark layer) on dark, ink .091 on light.
+    /// Settings' Done and the Queue's Shuffle/Clear: white .13 (over the dark layer) on dark, ink .091 on light.
     static func glass(_ light: Bool) -> Color {
         light ? Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255).opacity(0.091) : darkGlass
     }
@@ -1158,12 +1154,12 @@ struct FavouriteButton: View {
     }
 }
 
-/// R8 scrim over the top of full-bleed art: 170pt, rgba(8,10,14) at .66 / .46 / .18 / 0.
+/// Scrim over the top of full-bleed art: 170pt, rgba(8,10,14) at .66 / .46 / .18 / 0.
 struct ArtScrim: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         if scheme == .light {
-            // R59AlbumLightOverArt: a soft scrim so the light status bar reads on any cover.
+            // Light mode: a soft scrim so the light status bar reads on any cover.
             LinearGradient(stops: [.init(color: .black.opacity(0.42), location: 0), .init(color: .black.opacity(0.18), location: 0.5),
                                    .init(color: .black.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
                 .frame(height: 120).allowsHitTesting(false)
@@ -1182,7 +1178,7 @@ struct ArtScrim: View {
     }
 }
 
-/// R12HubTabBar: content fades into the ground behind the mini player and tab bar.
+/// Content fades into the ground behind the mini player and tab bar.
 struct BottomScrim: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
@@ -1196,9 +1192,8 @@ struct BottomScrim: View {
     }
 }
 
-/// R17PageError: the server's message and a Try again pill (R16HomeLoadError's pattern).
-/// R90 (task 105): a page couldn't reach the server (or not in time) and shows what's on the phone under this.
-/// R17PageError's type: 15pt subheadline in the cover-tinted secondary, then Try again. VoiceOver hears it once as
+/// Task 105: a page couldn't reach the server (or not in time) and shows what's on the phone under this.
+/// The page error's type: 15pt subheadline in the cover-tinted secondary, then Try again. VoiceOver hears it once as
 /// a status when it appears.
 struct LoadFailedNotice: View {
     @Environment(AppModel.self) private var app
@@ -1210,7 +1205,7 @@ struct LoadFailedNotice: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(text).font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            // R90: the pill sits 14pt under the text and 16pt over the rows; its 44pt touch area stays.
+            // The pill sits 14pt under the text and 16pt over the rows; its 44pt touch area stays.
             PillButton(title: "Try again", action: retry).padding(.vertical, -6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1234,8 +1229,8 @@ struct PageError: View {
     }
 }
 
-/// The art as the panel covers it: darkened in dark mode (R17AlbumSimilar, brightness .15), faded into the
-/// ground in light mode (R17AlbumSimilarLight, opacity .25).
+/// The art as the panel covers it: darkened in dark mode (brightness .15), faded into the
+/// ground in light mode (opacity .25).
 struct ArtCover: View {
     @Environment(\.colorScheme) private var scheme
     let progress: CGFloat

@@ -1,5 +1,7 @@
 # Coral iOS design rules
 
+iOS sets Coral's design language. The web and desktop apps take it and adapt it to their platform.
+
 These rules and the code are the design of the Coral iPhone app (`src/clients/Coral.iOS`). Read them before you
 change any UI. The tokens live in `Coral/UI/Theme.swift` and the shared parts in `Coral/UI/Components.swift`. When
 this text and the code differ, ask which one is right before you build on either.

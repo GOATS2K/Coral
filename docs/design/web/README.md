@@ -471,7 +471,7 @@ Sign in and Sign out share one button.
   - Skeleton rows: 8 rows, 52 tall, padding 0 12, gap 16. Each has a 24×14 bar, a title bar between 200 and 360 wide (lengths vary per row), and a 36×14 bar at the right. All r6.
 - **Page error:** every page that fails to load shows, under its h1, the server's message (or "Couldn’t reach the server.") 15/22 secondary, at most 520 wide, with 16 below. Then a glass "Try again" pill, 40 tall, padding 0 20, 15/600, that reads "Trying…" while it runs.
 - **Server unreachable mid-session (web):** a 56px card above the h1 on whatever page is open. It shows a warning icon in the error colour, "**Can’t reach the server.**", and Try again. It goes away by itself on reconnect. Controls that need the server (play something new, favourite) show the same card.
-  - The card has 28 below, padding 0 8 0 16, gap 14, r12, the Card fill with an inset 1px hairline. The first sentence is 600 in the text colour. The rest is 15px secondary on the same line. Try again is the glass pill.
+  - The card has 28 below, padding 0 8 0 16, gap 14, r12, the Card fill with an inset 1px hairline. The text is 15px, 600, in the text colour. Try again is the glass pill.
   - Development builds add the proxy line (see "Can't reach Coral") under the card's text.
   - Desktop shows the Offline pill in its place (see "Offline on desktop").
 - **Can't play a track:** the artist line in the player bar and in Now playing becomes "Can’t play this track · skipping" in the error colour, on one line. Then skip to the next track after 2 seconds. It uses the artist line's size: 13/18 in the player bar, 15/20 in the panel.

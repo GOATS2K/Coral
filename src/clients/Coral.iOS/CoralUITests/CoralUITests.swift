@@ -178,8 +178,10 @@ final class CoralUITests: XCTestCase {
 
     /// Taps the first button with this label that can be tapped. On a fresh simulator the first match is
     /// sometimes a copy that isn't on screen (hit point {-1,-1}), so `firstMatch.tap()` silently does nothing.
-    func tapButton(_ label: String, timeout: TimeInterval = 10) {
-        let matches = app.buttons.matching(identifier: label)
+    /// `byLabel` matches the label: the system Back button's identifier is "chevron.left".
+    func tapButton(_ label: String, timeout: TimeInterval = 10, byLabel: Bool = false) {
+        let matches = byLabel ? app.buttons.matching(NSPredicate(format: "label == %@", label))
+                              : app.buttons.matching(identifier: label)
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
             // iOS's "Save Password?" prompt can come up seconds after sign-in and cover everything.
@@ -432,7 +434,7 @@ final class CoralUITests: XCTestCase {
         launch(offline: false)
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 20), "the library didn't load")
         openTrackMenu(seed)
-        tapButton("Go to Album", timeout: 5)
+        tapButton("Go to album", timeout: 5)
         XCTAssertTrue(app.buttons["More options"].firstMatch.waitForExistence(timeout: 10), "the album didn't open")
 
         launch(offline: true)
@@ -986,7 +988,7 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(playing.exists, "Up next lost its rows")
     }
 
-    /// Go to Album from a search track menu leaves search and opens the album.
+    /// Go to album from a search track menu leaves search and opens the album.
     func testGoToAlbumFromSearch() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
@@ -997,8 +999,8 @@ final class CoralUITests: XCTestCase {
         let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '")).firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 10), "no track with a menu in the results")
         more.tap()
-        let go = app.buttons["Go to Album"].firstMatch
-        XCTAssertTrue(go.waitForExistence(timeout: 3), "no Go to Album")
+        let go = app.buttons["Go to album"].firstMatch
+        XCTAssertTrue(go.waitForExistence(timeout: 3), "no Go to album")
         go.tap(); sleep(3)
         shot("go-to-album-from-search")
         XCTAssertFalse(field.exists && field.isHittable, "search stayed open")
@@ -1111,7 +1113,7 @@ final class CoralUITests: XCTestCase {
         // Not on the album's own page.
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '")).element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["Play next"].firstMatch.waitForExistence(timeout: 3))
-        XCTAssertFalse(app.buttons["Go to Album"].exists, "Go to Album on the album's own page")
+        XCTAssertFalse(app.buttons["Go to album"].exists, "Go to album on the album's own page")
         shot("go-to-album-own-menu")
         app.buttons["Play next"].firstMatch.tap(); sleep(1)
         app.buttons["Play \(albumName)"].firstMatch.tap()
@@ -1120,10 +1122,10 @@ final class CoralUITests: XCTestCase {
         for _ in 0..<3 where !(rows.element(boundBy: 0).exists && rows.element(boundBy: 0).isHittable) { app.swipeUp(); sleep(1) }
         let title = rows.element(boundBy: 0).label.components(separatedBy: ", ").first ?? ""
         app.buttons["More options for \(title)"].firstMatch.tap()
-        // Plain "Go to Album" / "Go to Artist" here.
-        let go = app.buttons["Go to Album"].firstMatch
-        XCTAssertTrue(go.waitForExistence(timeout: 3), "no Go to Album in the menu")
-        XCTAssertTrue(app.buttons["Go to Artist"].exists, "no Go to Artist in the menu")
+        // Plain "Go to album" / "Go to artist" here.
+        let go = app.buttons["Go to album"].firstMatch
+        XCTAssertTrue(go.waitForExistence(timeout: 3), "no Go to album in the menu")
+        XCTAssertTrue(app.buttons["Go to artist"].exists, "no Go to artist in the menu")
         shot("go-to-album-menu")
         go.tap(); sleep(3)
         XCTAssertFalse(app.buttons["np-play"].exists, "the player didn't close")
@@ -1525,7 +1527,8 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(done.exists, "album did not finish downloading")
         shot("dl-done")
         // Settings → Downloads lists it.
-        tapWhenReady(app.buttons["Back"].firstMatch, "Back on the album page")
+        // The album page can have an off-screen copy of Back first, so tap one that is on screen.
+        tapButton("Back", byLabel: true)
         tapWhenReady(app.buttons["Account"].firstMatch, "Account button on the hub")
         tapWhenReady(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Downloads")).firstMatch, "Downloads in Settings")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", albumName)).firstMatch.waitForExistence(timeout: 10),

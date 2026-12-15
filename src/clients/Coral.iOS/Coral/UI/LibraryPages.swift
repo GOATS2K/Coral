@@ -196,7 +196,7 @@ struct AlbumView: View {
             VStack(alignment: .leading, spacing: 0) {
                 PageSectionHeader(title: "Sonically similar")
                 if similar.isEmpty {
-                    Text("Coral hasn’t analysed how this album sounds yet. Similar albums show up here once it has.")
+                    Text("Similar albums appear here after Coral analyses this album.")
                         .font(.subheadline).lineSpacing(4).foregroundStyle(accent.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.trailing, 16)
@@ -926,23 +926,23 @@ struct TrackMenuItems: View {
         Button { app.favourites.set(.track, track.id, !favourite) } label: {
             Label(favourite ? "Remove from favourites" : "Add to favourites", systemImage: favourite ? "heart.slash" : "heart")
         }
-        // Fixed labels in every track menu, "Go to Album" above "Go to Artist", never the
-        // names. Go to Album closes the player first, and isn't on the album's own page.
+        // Fixed labels in every track menu, "Go to album" above "Go to artist", never the
+        // names. Go to album closes the player first, and isn't on the album's own page.
         if !onAlbumPage {
             Button { app.nowPlayingOpen = false; app.path.append(.album(track.album.id)) } label: {
                 // The album glyph: the Albums tab's icon.
-                Label { Text("Go to Album") } icon: { Image("menu-albums") }
+                Label { Text("Go to album") } icon: { Image("menu-albums") }
             }
         }
         let credited = track.artists.filter { $0.name != variousArtists }
         let artists = credited.filter(\.isMain).isEmpty ? credited : credited.filter(\.isMain)
         if artists.count == 1, let a = artists.first {
-            Button { go(a.id, a.name) } label: { Label("Go to Artist", systemImage: "person") }
+            Button { go(a.id, a.name) } label: { Label("Go to artist", systemImage: "person") }
         } else if artists.count > 1 {
             // Several artists open a submenu (the system draws its trailing chevron).
             Menu {
                 ForEach(artists, id: \.id) { a in Button(a.name) { go(a.id, a.name) } }
-            } label: { Label("Go to Artist", systemImage: "person") }
+            } label: { Label("Go to artist", systemImage: "person") }
         }
         // Don't recommend / Recommend again: the last group. Offline the tap says why nothing changes. A system
         // menu draws no greyed item that still taps (opacity is ignored; only .disabled dims), so it looks as online.
@@ -969,7 +969,7 @@ struct TrackMenuItems: View {
             do { try await player.startRadio(track) } catch {
                 console("Start radio for \(track.title) failed: \(error)")
                 let none = if case APIError.notFound = error { true } else { false }
-                app.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: none ? "No similar tracks yet" : "Can’t start radio right now")
+                app.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: none ? "No similar tracks yet" : "Can’t start radio. Try again.")
             }
         }
     }

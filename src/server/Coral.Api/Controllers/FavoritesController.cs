@@ -48,7 +48,7 @@ public class FavoritesController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult> FavoriteTrack(Guid trackId) =>
-        ToResponse(await _favoritesService.AddTrack(trackId), "No track has that id.");
+        ToResponse(await _favoritesService.AddTrack(trackId), "Track not found.");
 
     [HttpDelete]
     [Route("tracks/{trackId}")]
@@ -65,7 +65,7 @@ public class FavoritesController : ControllerBase
     public async Task<ActionResult> ReorderFavoriteTrack(Guid playlistTrackId, [FromBody] int newPosition) =>
         await _playlistService.ReorderTrack(playlistTrackId, newPosition)
             ? Ok()
-            : NotFound(new ApiError("No liked-songs entry has that id."));
+            : NotFound(new ApiError("This track isn’t in your favourites."));
 
     // Album favorites
 
@@ -82,7 +82,7 @@ public class FavoritesController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult> FavoriteAlbum(Guid albumId) =>
-        ToResponse(await _favoritesService.AddAlbum(albumId), "No album has that id.");
+        ToResponse(await _favoritesService.AddAlbum(albumId), "Album not found.");
 
     [HttpDelete]
     [Route("albums/{albumId}")]
@@ -108,7 +108,7 @@ public class FavoritesController : ControllerBase
     [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult> FavoriteArtist(Guid artistId) =>
-        ToResponse(await _favoritesService.AddArtist(artistId), "No artist has that id.",
+        ToResponse(await _favoritesService.AddArtist(artistId), "Artist not found.",
             "Various Artists can't be a favourite artist.");
 
     [HttpDelete]

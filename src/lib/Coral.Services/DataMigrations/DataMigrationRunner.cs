@@ -87,7 +87,7 @@ public class DataMigrationRunner
             }
             catch (Exception ex)
             {
-                var reason = ex is DataMigrationException ? ex.Message : $"{ex.GetType().Name}; see the log";
+                var reason = ex is DataMigrationException ? ex.Message : "Check the server log.";
                 _status.Fail(new DataMigrationFailure(migration.Id, reason));
                 _logger.LogError(ex, "Data migration {Id} failed; it runs again on the next start, and later ones wait for it",
                     migration.Id);

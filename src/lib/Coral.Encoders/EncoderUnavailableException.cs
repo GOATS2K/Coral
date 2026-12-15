@@ -11,13 +11,13 @@ public class EncoderUnavailableException(OutputFormat format, IReadOnlyList<stri
     private static string Describe(OutputFormat format, IReadOnlyList<string> programs)
     {
         // Remux copies the audio into another container (HLS of a lossless source): nothing is encoded
-        var what = format == OutputFormat.Remux ? "This server can't package this track" : $"This server can't encode {format}";
+        var what = format == OutputFormat.Remux ? "This server can’t prepare this track" : $"This server can’t encode {format}";
         return programs.Count switch
         {
             0 => $"{what}.",
-            1 => $"{what}: {programs[0]} isn't installed.",
-            2 => $"{what}: neither {programs[0]} nor {programs[1]} is installed.",
-            _ => $"{what}: none of {string.Join(", ", programs)} is installed.",
+            1 => $"{what}. Install {programs[0]} on the server.",
+            2 => $"{what}. Install {programs[0]} or {programs[1]} on the server.",
+            _ => $"{what}. Install one of these on the server: {string.Join(", ", programs)}.",
         };
     }
 }

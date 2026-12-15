@@ -31,7 +31,7 @@ public class DataMigrationWorker : BackgroundService
         }
         catch (Exception ex)
         {
-            _status.Fail(new DataMigrationFailure("(runner)", $"{ex.GetType().Name}; see the log"));
+            _status.Fail(new DataMigrationFailure("(runner)", "Check the server log."));
             _logger.LogError(ex, "Data migrations couldn't run");
         }
         finally
@@ -46,6 +46,6 @@ public class DataMigrationHealthCheck(DataMigrationStatus status) : IHealthCheck
 {
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default) =>
         Task.FromResult(status.Failure is { } failure
-            ? HealthCheckResult.Degraded($"Data migration {failure.Id} failed: {failure.Reason}")
+            ? HealthCheckResult.Degraded($"Coral couldn’t update its data (step {failure.Id}). {failure.Reason}")
             : HealthCheckResult.Healthy());
 }

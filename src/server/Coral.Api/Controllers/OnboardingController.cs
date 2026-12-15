@@ -77,7 +77,7 @@ namespace Coral.Api.Controllers
         public async Task<ActionResult<MusicLibrary>> RegisterMusicLibrary([FromQuery] string path)
         {
             var library = await _libraryService.AddMusicLibrary(path);
-            return library != null ? Ok(library) : BadRequest(new ApiError("Failed to register library"));
+            return library != null ? Ok(library) : BadRequest(new ApiError("Couldn’t add that folder."));
         }
     }
 }

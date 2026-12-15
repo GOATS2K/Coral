@@ -13,7 +13,7 @@ public static class InferenceConcurrency
         var maxCores = Environment.ProcessorCount;
         if (maxConcurrentInstances < 1 || maxConcurrentInstances > maxCores)
         {
-            return $"MaxConcurrentInstances must be between 1 and {maxCores}";
+            return $"Choose between 1 and {maxCores} tracks at once.";
         }
 
         var config = new ServerConfiguration();

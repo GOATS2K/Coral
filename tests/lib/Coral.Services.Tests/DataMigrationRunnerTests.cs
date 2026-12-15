@@ -74,7 +74,7 @@ public class DataMigrationRunnerTests(DatabaseFixture fixture) : TransactionTest
 
         await runner.RunPending(null!, CancellationToken.None);
 
-        Assert.Equal("IOException; see the log", status.Failure!.Reason);
+        Assert.Equal("Check the server log.", status.Failure!.Reason);
     }
 
     [Fact]

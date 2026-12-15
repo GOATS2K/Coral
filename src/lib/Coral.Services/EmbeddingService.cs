@@ -72,7 +72,7 @@ public class EmbeddingService : IEmbeddingService
         catch (Exception ex)
         {
             // A fixed sentence: health is anonymous, so the path and error stay in the log
-            Unavailable = "Recommendations are unavailable: the embeddings database can't be opened. See the server log.";
+            Unavailable = "Recommendations are off. Check the server log.";
             _logger.LogError(ex, "The embeddings database can't be opened; no tracks will be analysed");
         }
     }

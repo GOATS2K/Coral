@@ -129,14 +129,14 @@ public class PlaylistsController : ControllerBase
 
     private ActionResult Failure(PlaylistOutcome outcome) => outcome switch
     {
-        PlaylistOutcome.NotFound => NotFound(new ApiError("Playlist or entry not found.")),
+        PlaylistOutcome.NotFound => NotFound(new ApiError("Playlist or track not found.")),
         PlaylistOutcome.UnknownTracks => BadRequest(new ApiError("Some of those tracks aren't in the library.")),
         PlaylistOutcome.BadPosition => BadRequest(new ApiError("That position is outside the playlist.")),
         PlaylistOutcome.BadName => BadRequest(new ApiError("A playlist needs a name.")),
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, null),
     };
 
-    private ActionResult InvalidClaims() => Unauthorized(new ApiError("Invalid user claims"));
+    private ActionResult InvalidClaims() => Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
 
     private bool TryGetUserId(out Guid userId) =>
         Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out userId);

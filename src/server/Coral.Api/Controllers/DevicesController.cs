@@ -33,7 +33,7 @@ public class DevicesController : ControllerBase
 
         if (!Guid.TryParse(userIdClaim, out var userId))
         {
-            return Unauthorized(new ApiError("Invalid user claims"));
+            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
         }
 
         Guid? currentDeviceId = Guid.TryParse(deviceIdClaim, out var deviceId) ? deviceId : null;
@@ -55,7 +55,7 @@ public class DevicesController : ControllerBase
         var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         if (!Guid.TryParse(userIdClaim, out var userId))
         {
-            return Unauthorized(new ApiError("Invalid user claims"));
+            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
         }
         if (request.Name?.Trim().Length > 100)
         {
@@ -83,7 +83,7 @@ public class DevicesController : ControllerBase
         var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         if (!Guid.TryParse(userIdClaim, out var userId))
         {
-            return Unauthorized(new ApiError("Invalid user claims"));
+            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
         }
 
         var success = await _deviceService.DeleteDeviceAsync(userId, id);
@@ -106,7 +106,7 @@ public class DevicesController : ControllerBase
         var deviceIdClaim = User.FindFirst(AuthConstants.ClaimTypes.DeviceId)?.Value;
         if (!Guid.TryParse(userIdClaim, out var userId) || !Guid.TryParse(deviceIdClaim, out var deviceId))
         {
-            return Unauthorized(new ApiError("Invalid user claims"));
+            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
         }
 
         await _deviceService.DeleteOtherDevicesAsync(userId, deviceId);

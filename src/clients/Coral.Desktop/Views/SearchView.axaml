@@ -8,7 +8,7 @@
              x:DataType="vm:SearchPageViewModel">
   <StackPanel Margin="32,0,32,24">
     <!-- Pills: All / Tracks / Albums / Artists. -->
-    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,24">
+    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,32">
       <Button Classes="plain filter" Classes.selected="{Binding Filter, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:SearchFilter.All}}"
               Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:SearchFilter.All}">All</Button>
       <Button Classes="plain filter" Classes.selected="{Binding Filter, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:SearchFilter.Tracks}}"
@@ -27,28 +27,31 @@
     <!-- No results. -->
     <StackPanel Width="440" Margin="0,96,0,0" HorizontalAlignment="Center" IsVisible="{Binding NoResults, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
       <TextBlock Text="{Binding NoResults}" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
-      <TextBlock Text="Check the spelling, or try an artist, album or track name." FontSize="15" Foreground="{DynamicResource Secondary}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+      <TextBlock Text="Check the spelling, or try an artist, album or track name." FontSize="15" Foreground="{DynamicResource Secondary}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" LineHeight="22" />
     </StackPanel>
 
     <!-- Top result (no Play) beside Tracks; either can be alone. -->
-    <Grid ColumnDefinitions="*,*" ColumnSpacing="32" Margin="0,0,0,48" IsVisible="{Binding ShowTopRow}">
+    <Grid ColumnDefinitions="2*,3*" ColumnSpacing="32" Margin="0,0,0,48" IsVisible="{Binding ShowTopRow}">
       <StackPanel Grid.Column="0" IsVisible="{Binding ShowTop}">
         <TextBlock Classes="h2" Text="Top result" Margin="0,0,0,16" />
-        <Button Classes="plain" CornerRadius="12" Background="{DynamicResource Tile}" Padding="24" Height="216" Command="{Binding OpenTopCommand}"
-                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
-          <DockPanel>
-            <Panel DockPanel.Dock="Top" Width="96" Height="96" HorizontalAlignment="Left">
-              <Border CornerRadius="8" Background="{DynamicResource Pill}" IsVisible="{Binding TopIsArtist}">
-                <c:Icon Data="{x:Static t:Icons.Person}" Size="44" StrokeWidth="1.25" Foreground="{DynamicResource Secondary}" />
-              </Border>
-              <c:Cover Source="{Binding TopCover}" Radius="8" Edge="{DynamicResource ArtEdge}" IsVisible="{Binding !TopIsArtist}" />
-            </Panel>
-            <StackPanel VerticalAlignment="Bottom">
-              <TextBlock Text="{Binding TopTitle}" FontSize="28" FontWeight="Bold" LetterSpacing="-0.4" TextTrimming="CharacterEllipsis" />
-              <TextBlock Classes="t13 dim" Text="{Binding TopKind}" />
+        <!-- The Pill fill with the glass pill edge; the tile, name and kind at the bottom, gap 16. -->
+        <Border CornerRadius="12" Background="{DynamicResource Pill}" BoxShadow="{DynamicResource PillEdge}" Height="216">
+          <Button Classes="plain" CornerRadius="12" Padding="24" Command="{Binding OpenTopCommand}"
+                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Bottom">
+            <StackPanel Spacing="16">
+              <Panel Width="96" Height="96" HorizontalAlignment="Left">
+                <Border CornerRadius="12" Background="{DynamicResource Tile}" IsVisible="{Binding TopIsArtist}">
+                  <c:Icon Data="{x:Static t:Icons.Person}" Size="44" StrokeWidth="1.25" Foreground="{DynamicResource Secondary}" />
+                </Border>
+                <c:Cover Source="{Binding TopCover}" Radius="8" Edge="{DynamicResource ArtEdge}" IsVisible="{Binding !TopIsArtist}" />
+              </Panel>
+              <StackPanel>
+                <TextBlock Text="{Binding TopTitle}" FontSize="28" LineHeight="34" FontWeight="Bold" LetterSpacing="-0.56" TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="t13 dim" Text="{Binding TopKind}" />
+              </StackPanel>
             </StackPanel>
-          </DockPanel>
-        </Button>
+          </Button>
+        </Border>
       </StackPanel>
       <StackPanel Grid.Column="{Binding ShowTop, Converter={x:Static c:Converters.Column}}" Grid.ColumnSpan="{Binding ShowTop, Converter={x:Static c:Converters.Span}}"
                   IsVisible="{Binding ShowTracks}">
@@ -78,14 +81,9 @@
           </ItemsPanelTemplate>
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
+          <!-- The album card (hover play, ···, focus ring), as everywhere else. -->
           <DataTemplate DataType="vm:CardViewModel">
-            <Button Classes="plain card" Command="{Binding OpenCommand}" Margin="0,0,24,24">
-              <StackPanel>
-                <c:Square><c:Cover Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" /></c:Square>
-                <TextBlock Classes="t15 b" Text="{Binding Title}" Margin="0,12,0,0" />
-                <TextBlock Classes="t13 dim" Text="{Binding Subtitle}" />
-              </StackPanel>
-            </Button>
+            <v:CardTile Margin="0,0,24,24" />
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>

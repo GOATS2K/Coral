@@ -14,8 +14,8 @@
             <!-- Rename this computer where other rows have Sign out. -->
             <Button DockPanel.Dock="Right" Classes="plain smallPill" Height="32" CornerRadius="16" Content="Rename" Command="{Binding RenameCommand}" />
             <StackPanel VerticalAlignment="Center">
-              <TextBlock Text="{Binding Current.Name, FallbackValue=''}" FontSize="15" TextTrimming="CharacterEllipsis" />
-              <TextBlock Classes="t13 dim" Text="{Binding Current.Line, FallbackValue=''}" />
+              <TextBlock Text="{Binding Current.Name, FallbackValue=''}" FontSize="15" LineHeight="20" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="t13 dim num" Text="{Binding Current.Line, FallbackValue=''}" />
             </StackPanel>
           </DockPanel>
         </Border>
@@ -34,8 +34,8 @@
                     <DockPanel>
                       <Button DockPanel.Dock="Right" Classes="plain smallPill" Content="Sign out" Command="{Binding SignOutCommand}" />
                       <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Name}" FontSize="15" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Classes="t13 dim" Text="{Binding Line}" />
+                        <TextBlock Text="{Binding Name}" FontSize="15" LineHeight="20" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="t13 dim num" Text="{Binding Line}" />
                       </StackPanel>
                     </DockPanel>
                   </Border>

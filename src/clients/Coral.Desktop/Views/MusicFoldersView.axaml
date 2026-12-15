@@ -14,10 +14,10 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:FolderRow">
               <StackPanel>
-                <Border Classes="setRow" Height="56">
+                <Border Classes="setRow" Height="52">
                   <DockPanel>
                     <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Folder}" Size="20" />
-                    <TextBlock DockPanel.Dock="Right" Classes="t13 dim" Text="{Binding Detail}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <TextBlock DockPanel.Dock="Right" Classes="t13 dim num" Text="{Binding Detail}" VerticalAlignment="Center" Margin="12,0,0,0" />
                     <TextBlock Text="{Binding Path}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                   </DockPanel>
                 </Border>
@@ -26,10 +26,10 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <Border Classes="setRow" Height="56" Padding="16,0,8,0">
+        <Border Classes="setRow" Height="52" Padding="16,0,8,0">
           <DockPanel>
             <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Plus}" Size="20" />
-            <Button DockPanel.Dock="Right" Classes="plain smallPill" Height="40" CornerRadius="20" Padding="24,0" Content="Add" Command="{Binding AddCommand}" />
+            <Button DockPanel.Dock="Right" Classes="plain smallPill" Height="40" CornerRadius="20" Padding="24,0" FontSize="15" Content="Add" Command="{Binding AddCommand}" />
             <TextBox Classes="bare" Watermark="{Binding FolderPlaceholder}" Text="{Binding NewPath}" />
           </DockPanel>
         </Border>

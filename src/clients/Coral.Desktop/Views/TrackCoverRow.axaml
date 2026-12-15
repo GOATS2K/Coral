@@ -8,19 +8,21 @@
              x:DataType="vm:TrackRowViewModel">
   <!-- A 52px row with 40px art (Artist's most played, Search, Queue); the playing one shows bars over its art. -->
   <Button Classes="plain tr" Command="{Binding PlayCommand}" c:Offline.Target="{Binding Target}">
-    <Grid ColumnDefinitions="Auto,40,*,Auto" ColumnSpacing="16">
-      <ContentPresenter Grid.Column="0" Content="{Binding $parent[v:TrackCoverRow].Leading}" />
+    <!-- No ColumnSpacing: Grid adds it after an empty Leading column too, which pushed the art 16 right. -->
+    <Grid ColumnDefinitions="Auto,40,*,Auto">
+      <ContentPresenter Grid.Column="0" Content="{Binding $parent[v:TrackCoverRow].Leading}" Margin="0,0,16,0"
+                        IsVisible="{Binding $parent[v:TrackCoverRow].Leading, Converter={x:Static ObjectConverters.IsNotNull}}" />
       <Panel Grid.Column="1" Width="40" Height="40">
         <c:Cover Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" />
-        <Border CornerRadius="4" Background="#80000000" IsVisible="{Binding IsPlaying}">
+        <Border CornerRadius="4" Background="#73000000" IsVisible="{Binding IsPlaying}">
           <v:PlayingBars Foreground="White" HorizontalAlignment="Center" IsVisible="{Binding IsPlaying}" Paused="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Player.Paused, FallbackValue=False}" />
         </Border>
       </Panel>
-      <StackPanel Grid.Column="2" VerticalAlignment="Center">
+      <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="16,0,0,0">
         <TextBlock Classes="t15 title" Classes.playing="{Binding IsPlaying}" Text="{Binding Title}" />
         <TextBlock Classes="t13 pageDim" Text="{Binding Subtitle}" IsVisible="{Binding HasSubtitle}" />
       </StackPanel>
-      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="12">
+      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="12" Margin="16,0,0,0">
         <c:DownloadMark TrackId="{Binding Track.Id}" Foreground="{DynamicResource Page.Secondary}" />
         <TextBlock Classes="num t13 pageDim" Text="{Binding Duration}" VerticalAlignment="Center" />
         <ContentPresenter Content="{Binding $parent[v:TrackCoverRow].Trailing}" VerticalAlignment="Center"

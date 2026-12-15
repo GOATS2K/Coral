@@ -30,14 +30,14 @@
         <Button Classes="plain filter" Classes.selected="{Binding OnArtists}" Command="{Binding SetTabCommand}" CommandParameter="{x:Static vm:FavouritesTab.Artists}">Artists</Button>
       </StackPanel>
     </DockPanel>
-    <TextBlock Text="{Binding EmptyLine}" IsVisible="{Binding TabEmpty}" FontSize="15" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" Margin="0,4,0,0" />
+    <TextBlock Text="{Binding EmptyLine}" IsVisible="{Binding TabEmpty}" FontSize="15" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
     <ItemsControl ItemsSource="{Binding Tracks}" Margin="-12,0" IsVisible="{Binding OnTracks}">
       <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate DataType="vm:TrackRowViewModel"><v:TrackCoverRow /></DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
-    <ItemsControl ItemsSource="{Binding AlbumRows}" IsVisible="{Binding OnAlbums}" Margin="0,4,0,0">
+    <ItemsControl ItemsSource="{Binding AlbumRows}" IsVisible="{Binding OnAlbums}">
       <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate DataType="vm:CardGridRow"><v:CardGridRowView /></DataTemplate>

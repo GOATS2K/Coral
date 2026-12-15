@@ -6,8 +6,9 @@
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.ArtistCellRowView"
              x:DataType="vm:ArtistCellRow">
-  <!-- Four 64px Artists cells: 48px person tile r6, name 17/400, "N albums" 13. -->
-  <ItemsControl ItemsSource="{Binding Cells}" Margin="-12,0,-12,4">
+  <!-- Four 64px Artists cells: 48px person tile r4, name 17/400, "N albums" 13. −12 on both sides: each cell keeps 24
+       on its right for the column gap, so the right margin takes that back too. -->
+  <ItemsControl ItemsSource="{Binding Cells}" Margin="-12,0,-36,4">
     <ItemsControl.ItemsPanel>
       <ItemsPanelTemplate><UniformGrid Rows="1" Columns="4" /></ItemsPanelTemplate>
     </ItemsControl.ItemsPanel>

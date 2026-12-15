@@ -6,7 +6,7 @@
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.ListRowView"
              x:DataType="vm:ListRowViewModel">
-  <!-- A 64px list row: 48px art r6, title 15, subtitle 13, hairline under the text. -->
+  <!-- A 64px list row: 48px art r4, title 15, subtitle 13, hairline under the text. -->
   <Button Classes="plain lr" Command="{Binding OpenCommand}" c:Offline.Target="{Binding Target}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
     <DockPanel>
       <c:Cover DockPanel.Dock="Left" Width="48" Height="48" Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Margin="0,0,16,0" />

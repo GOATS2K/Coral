@@ -30,11 +30,18 @@ Kinds:
 - **Design rulings and reviews tied to a round or the README's history**: `Rulings after W3`, `Rulings (835357b)`,
   `README 996c25a`, `shared offline rulings, README 77ee02c`, `Web design ruling (2026-12-05)`,
   `Web design review of aae2c35`, `W8 ruling (2026-12-06)`, `2026-12-04 ruling`.
+- **Commit hashes**: 103 hashes in 44 files. They cite design history: `spec 05aabd0, 483eb5f, 87deb81`,
+  `spec 5b206ef`, `spec b4f24cd`, `spec 8675823`, `spec f945cd5`, `README fbac92c/1b1a650`, `backend 8e195c3`,
+  `Linux QA (main 4d805453)`, `a server older than 5e43ad8`. The user asked on #193 to remove these too.
+- **Dated design citations**: 11 lines, like `The user's decision (2026-12-06)` (DownloadTests.cs),
+  `The 2026-12-04 album card line` (CardLayoutTests.cs), `README 2026-12-04` (TailFitText.cs).
 
 Not references, kept as they are:
 - `r6`, `r10`, `r12`, `r16`, `r20`, `r24` in comments are corner radii (`a 68px r12 box`).
 - `keyboard`, `rounded`, `round down`, `SystemParametersInfoW`.
-- `spec <hash>` and `docs/plans/…` cite plans and API specs. They stay.
+- `docs/plans/…` paths. Those files exist.
+- GUIDs (`app.manifest` OS ids, test ids like `5b0e6e9e-4d0a-…`) and colours (`#7C403C`).
+- Real data dates in test JSON (`"updatedAt":"2026-12-14T10:00:00+00:00"`).
 
 ## Changes
 
@@ -63,6 +70,14 @@ Per comment, one of:
   thing: `the audio engine dialog and the can't-play banner`.
 - **Points to the design rules** (`docs/design/web/README.md "Tokens"`) → drop the path. The CLAUDE.md "Design rules"
   section already says where the rules live.
+- **Commit hash or date citation** → drop the hash or date, keep the rule in plain words.
+  - `<!-- Manage artists (spec 05aabd0, 483eb5f, 87deb81; board WebManageArtists): the intro, … -->` →
+    `<!-- Manage artists: the intro, … -->`
+  - `/// Album order (2026-12-04 ruling): disc, then track number; …` → `/// Album order: disc, then track number; …`
+  - `/// <summary>The user's decision (2026-12-06): a configurable folder; …` →
+    `/// <summary>A configurable folder; …`
+  - `/// … null from a server older than 5e43ad8.` → `/// … null from an older server.` (the compatibility fact
+    stays).
 
 ### 2. Identifiers
 
@@ -108,7 +123,15 @@ the view tests' PNG names (`hidden-tracks.png`, `view-shell-dialog.png`, …) ha
      '[Bb]oards?\b|\bR[0-9]{2,3}[A-Za-z]*\b|\bW[0-9]{1,2}\b|[a-z]W[0-9]{1,2}|\bw[0-9]{1,2}\b|docs/design|\bRound\b|Rulings?\b|design (review|ruling)' \
      src/clients/Coral.Desktop tests/clients src/tools/libmpv-build
    ```
-   Must print nothing (hits like `Keyboard` do not match these patterns).
+   Plus commit hashes (7 to 40 hex characters with a letter and a digit, not after `#` and not part of a GUID) and
+   dates that are not data timestamps:
+   ```
+   grep -rPnI --exclude-dir={bin,obj} \
+     '(?<![#\w-])(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{7,40}(?![\w-])|20[0-9]{2}-[0-9]{2}-[0-9]{2}(?![T0-9])' \
+     src/clients/Coral.Desktop tests/clients src/tools/libmpv-build
+   ```
+   Both must print nothing (hits like `Keyboard` do not match). The report gives the count of each kind before and
+   after: about 540 round, board and path hits, 103 hashes, 11 dates.
 2. **Only comments and names changed**: a small script strips `//`, `///` and `<!-- -->` comments from each changed
    file at `main` and at the branch, applies the rename table, and diffs. The diff must be empty.
 3. `dotnet build src/clients/Coral.Desktop` and the test project: no new warnings.
@@ -118,7 +141,5 @@ the view tests' PNG names (`hidden-tracks.png`, `view-shell-dialog.png`, …) ha
 
 ## Open questions
 
-- **Design rulings with a date or hash** (`2026-12-04 ruling`, `Rulings (835357b)`, `README 996c25a`). I treat them as
-  the same kind of citation and remove the tag, keeping the rule. Plain `spec <hash>` and backend commit hashes
-  stay.
+- None on scope: all hashes and dated design citations go (the user's call on #193).
 - **New test names** in the table above. Simple descriptive names; easy to change.

@@ -87,7 +87,7 @@ The narrow layout (<768) follows iOS by rule. Its two differences are listed too
 | Menu separators | margin 5 10 | 8 12 | Code | On the scale; lines up with the items |
 | Toast padding | 0 8 0 10 with an action, 0 16 0 10 without | 0 24 0 9 always | New: 0 4 0 8 with Undo, 0 16 0 8 without | On the scale. With Undo, the 12 inside the button plus 4 puts the text 16 from the edge, the same as without |
 | Toast cover | r5 | r4 | Code | Small art is r4 |
-| Toast surface and shadow | Menu glass, own shadow | Floating glass (the phone tab bar's) | README surface, level 2 shadow | Menus and toasts share one glass on big screens; the Shadows rule puts toasts at level 2 |
+| Toast surface and shadow | Menu glass, own shadow | Floating glass (`--float-glass`, blur 14 saturate 1.8, `--float-edge`: top highlight, 1px edge, level 2 shadow) | Code | The user's choice (design review): keep the glassy glow. Banners use it too. The README's toast line names the floating glass |
 | Undo | text button 34 tall, padding 0 14 | text with padding 4 0 4 8 | New: 32 tall, padding 0 12, r8 | A real click target on the grid |
 | Banner padding | 10 12 10 14 with a button, 10 20 10 14 without, 10 16 10 14 offline | 12 12 12 16 always | 12 12 12 16 with a button, 12 16 without | On the scale; one rule, no offline special case |
 | Offline banner width | 480 | 520 | Code | One banner width |
@@ -119,7 +119,7 @@ The narrow layout (<768) follows iOS by rule. Its two differences are listed too
 | Top result tile | r12 | cover r8, person r12 | Code | Covers are r8 |
 | Skeleton bars | r6 | r4 | Code | On the radius scale |
 | Offline card | padding 0 8 0 16, gap 14, 28 below | 8 8 8 16, gap 16, 32 below | Code | On the scale; the vertical 8 lets it wrap |
-| Sign-in field row gap, separators | 14, from 50 | 16, from 50 | Gap: code. Separators from 54 (code changes) | 54 is where the text starts |
+| Sign-in field row gap, separators | 14, from 50 | 16, from 50 | Gap: code. Separators span the full width of the group (code changes) | The user's choice (design review): rules in cards run edge to edge |
 | Step indicator | gap 6, full-radius pill and dot, light dot `.22` | gap 8, r2, light `.2` | Gap and light colour: code. Shape: README (code changes to full radius) | Pills and dots are round in Coral |
 | Add button (setup) | padding 0 10 | 0 12 | Code | On the scale |
 | Can't reach Coral line | 6 under the title | 8 | Code | On the scale |
@@ -130,11 +130,11 @@ The narrow layout (<768) follows iOS by rule. Its two differences are listed too
 | No playlists row | 72 tall, 56 tile, 17/600, padding 0 4 | 56 tall, 40 tile, 15/600, padding 0 12 | Code | The same row size as other rows on the page |
 | Tracks count line | 20 below | 24 | Code | On the scale |
 | Find in tracks | padding 0 10, r10 | 0 12, r8 | Code | Same as the search field |
-| Settings rows | gap 14, separators from 52 | gap 16, from 52 | Gap: code. Separators from 54 (code changes) | 54 is where the text starts |
+| Settings rows | gap 14, separators from 52 (16 on cards without icons) | gap 16, from 52 (16 without icons) | Gap: code. Every separator spans the full card width (code changes) | The user's choice (design review): rules in cards run edge to edge. This covers Settings, Account, Sessions, Music folders and Manage artists cards. The desktop Downloads cards follow in the desktop task |
 | Streaming quality ⌄ gap | 6 | 8 | Code | On the scale |
 | Account page circle gap | 20 | 24 | Code | On the scale |
 | Rename footnote | 12 under the field | 8 | Code | It belongs to the field |
-| Hidden track rows | gap 14, separators from 70 | 14, 70 | 16 and 72 (code changes) | On the scale; 72 is where the text starts |
+| Hidden track rows | gap 14, separators from 70 | 14, 70 | Gap 16; separators full width (code changes) | On the scale; rules in cards run edge to edge |
 | + Merge other artists… row | gap not given | 10 | 12 (code changes) | On the scale |
 | Play on pill | padding 0 12 0 10, gap 6 | 0 12, gap 8 | Code | On the scale |
 | Device rows | padding 0 10 | 0 12 | Code | On the scale |
@@ -158,7 +158,7 @@ The narrow layout (<768) follows iOS by rule. Its two differences are listed too
 - `docs/design/ios/README.md`: one line near the top (— → after): "iOS sets Coral's design language. The web and desktop apps take it and adapt it to their platform."
 
 ### Code (built already as the design, in this commit)
-- `src/clients/Coral.Web/src/index.css`: toast, Undo, banner padding; Up next toggle; tooltip offset; field focus ring (and the unused `--coral-ring` goes); chooser, sign-in, Settings, hidden-track separators; step dots; dev card fill; no-music light glow; Play on insets; chosen radio row; merge-other gap.
+- `src/clients/Coral.Web/src/index.css`: toast and Undo padding (the toast keeps the floating glass); banner padding; Up next toggle; tooltip offset; field focus ring (and the unused `--coral-ring` goes); chooser separators from 68; separators in cards (Settings rows, sign-in group, hidden tracks) span the full width, and the now unneeded `left: 0 !important` on the merge-other row goes; step dots; dev card fill; no-music light glow; Play on insets; chosen radio row; merge-other gap.
 - `src/clients/Coral.Web/src/pages/Queue.tsx`: the header uses `hero top`, like album and playlist.
 
 No copy changes. No endpoints change.
@@ -190,3 +190,8 @@ Most useful first.
 ## Open questions
 
 - Light mode: the chosen radio row's Pill fill (`.07`) is close to the hover fill (`.06`). Default if there is no answer: keep `.07`. The radio dot shows the choice, and the Pill fill is the token used for chosen things elsewhere.
+
+## Design review changes (2026-12-15)
+
+- Toasts and banners keep the floating glass with its glow. Only the padding and the Undo button change.
+- Separators inside cards run the full width of the card: Settings rows, the sign-in and setup field group, hidden tracks, Manage artists. Menus, the Play on menu and the artist chooser dialog keep their inset separators, since they are not cards. The README's lines for these cards say "full width" (Settings, Account page, Sessions, Music folders, sign-in field group, Hidden from recommendations).

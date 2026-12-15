@@ -11,7 +11,7 @@ using NSubstitute;
 
 namespace Coral.Desktop.Tests;
 
-/// <summary>W7 offline album page, rendered: Play and Shuffle follow whether anything is on this computer.</summary>
+/// <summary>Offline album page, rendered: Play and Shuffle follow whether anything is on this computer.</summary>
 [Collection(nameof(Snapshots))]
 public class OfflineViewTests
 {
@@ -93,7 +93,7 @@ public class OfflineViewTests
         shell.Offline = true;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal("2021 · 0 of 2 tracks downloaded", details.Text);
-        // Greyed at .4 but still clickable: a click says nothing here is downloaded (shared offline rulings).
+        // Greyed at .4 but still clickable: a click says nothing here is downloaded (as on web and iOS).
         Assert.All(pills, b => Assert.Equal(0.4, b.Opacity));
         Assert.All(rows, r => Assert.Equal(0.4, r.Opacity));
 

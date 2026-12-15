@@ -2,7 +2,7 @@ import type { PlaylistSummary, SimpleAlbum, Track } from '../api/client'
 import type { PlaybackContext } from '../state/atoms'
 
 /**
- * Where the player bar's title goes (Round W12): the place playback started, named for the "Playing from …" tooltip.
+ * Where the player bar's title goes: the place playback started, named for the "Playing from …" tooltip.
  * A place with no page or that's gone (a deleted playlist, recommendations, none) falls back to the album, unnamed.
  */
 export function playingFrom(track: Track, context: PlaybackContext | null, albums: Map<string, SimpleAlbum>, playlists: PlaylistSummary[]):
@@ -27,7 +27,7 @@ export function playingFrom(track: Track, context: PlaybackContext | null, album
     case 'favourites': return { to: '/favourites', name: 'Favourites' }
     case 'tracks': return { to: '/tracks', name: 'Tracks' }
     case 'search': return id ? { to: `/search?q=${encodeURIComponent(id)}`, name: 'Search' } : album
-    // A radio has no page: the title opens the album, and the tooltip names the radio (Round W21)
+    // A radio has no page: the title opens the album, and the tooltip names the radio
     case 'radio': return context.name ? { to: album.to, name: `${context.name} radio` } : album
     default: return album
   }

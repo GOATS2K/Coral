@@ -84,7 +84,7 @@ function addMusic() {
   else go('/search')
 }
 
-/** An empty playlist (rulings after W6, iOS R19): the note tile on the coral wash, + Add music, and the ··· circle. */
+/** An empty playlist: the note tile on the coral wash, + Add music, and the ··· circle. */
 function EmptyPlaylist({ p }: { p: Playlist }) {
   const style = useCoverStyle(undefined)
   return (
@@ -154,7 +154,7 @@ function dayGroup(when: Date, now: Date) {
   const weekStart = start - ((now.getDay() + 6) % 7) * day
   if (t >= weekStart) return 'Earlier this week'
   if (t >= new Date(now.getFullYear(), now.getMonth(), 1).getTime()) return 'Earlier this month'
-  // Then one group per month: "November", or "November 2025" when it isn't this year (W3 rulings).
+  // Then one group per month: "November", or "November 2025" when it isn't this year.
   return when.toLocaleDateString('en-GB', when.getFullYear() === now.getFullYear() ? { month: 'long' } : { month: 'long', year: 'numeric' })
 }
 
@@ -229,7 +229,7 @@ const artistSorts = [{ value: 'name', label: 'Name' }, { value: 'albums', label:
 
 export function Artists() {
   const [sort, setSort] = useAtom(artistsSortAtom)
-  // The server sorts (README b7c40c4): Most releases is releaseCount, highest first, ties by name. 'albums' is the stored value.
+  // The server sorts: Most releases is releaseCount, highest first, ties by name. 'albums' is the stored value.
   const version = useAtomValue(artistNamesVersionAtom)
   const list = useLoad(async () => (await get(api.GET('/api/artists', { params: { query: { limit: 100_000, sort: sort === 'albums' ? 'Releases' : 'Name' } } }))).data, [sort, version])
   const artists = list.data ?? []
@@ -291,7 +291,7 @@ export function Discography() {
   const style = useCoverStyle(art(latest?.artworks, 'small'))
   const order = (list: SimpleAlbum[]) => sort === 'title' ? [...list].sort((x, y) => byName(x.name, y.name)) : sort === 'oldest' ? [...list].sort(newest).reverse() : [...list].sort(newest)
   const releases = a?.releases ?? []
-  // Round W14 (README 91fca83, iOS R87): own releases by type, then other artists' releases, each listed once.
+  // Own releases by type, then other artists' releases, each listed once.
   const seen = new Set(releases.map((r) => r.id))
   const fresh = (list: SimpleAlbum[]) => list.filter((r) => !seen.has(r.id) && seen.add(r.id))
   const eps = ['EP', 'MiniAlbum']
@@ -303,7 +303,7 @@ export function Discography() {
     { id: 'remixer', title: 'Remixer in', list: fresh(a?.remixerIn ?? []), sub: 'artist' as const },
     { id: 'appears', title: 'Appears in', list: fresh(a?.inCompilation ?? []), sub: 'compilation' as const },
   ].filter((s) => s.list.length)
-  // Round W14: the pills filter. All (the default) shows every type under its heading; one type shows only its cards.
+  // The pills filter. All (the default) shows every type under its heading; one type shows only its cards.
   // The choice lives in this history entry, so opening the page starts at All and back/forward restores it.
   const location = useLocation()
   const navigate = useNavigate()

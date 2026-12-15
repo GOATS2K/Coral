@@ -64,7 +64,7 @@ public sealed class ImageStore
     /// <summary>The encoded image at <paramref name="url"/> (cached briefly), e.g. for the OS media controls.</summary>
     public Task<byte[]> Bytes(Uri url)
     {
-        // An album without artwork answers 404: asked once a session, not on every track change (Linux QA).
+        // An album without artwork answers 404: asked once a session, not on every track change.
         if (_missing.Contains(url))
             return Task.FromException<byte[]>(new HttpRequestException("Not found (remembered)", null, System.Net.HttpStatusCode.NotFound));
         if (_bytes.TryGetValue(url, out var t) && !t.IsFaulted) return t;
@@ -110,7 +110,7 @@ public sealed class ImageStore
     private readonly Dictionary<string, Task<PlayColours?>> _dominant = [];
 
     /// <summary>
-    /// W15's play circle colours for a cover (48px), or a playlist mosaic (its covers at 24px each, as the 2×2 image);
+    /// The card play circle's colours for a cover (48px), or a playlist mosaic (its covers at 24px each, as the 2×2 image);
     /// computed once per cover and cached. Null when nothing could be read.
     /// </summary>
     public Task<PlayColours?> Dominant(IReadOnlyList<Uri> urls)

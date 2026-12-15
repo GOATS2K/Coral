@@ -8,7 +8,7 @@ using Coral.Desktop.Views;
 
 namespace Coral.Desktop.Tests;
 
-/// <summary>The 2026-12-04 album card line: the artist truncates, the year stays whole beside it.</summary>
+/// <summary>The album card line: the artist truncates, the year stays whole beside it.</summary>
 [Collection(nameof(Snapshots))]
 public class CardLayoutTests
 {

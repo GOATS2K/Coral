@@ -14,7 +14,7 @@ export interface MenuItem {
   checked?: boolean
   /** Secondary text at the right (the album's name, an artist's role). */
   detail?: string
-  /** A small heading row, not an item ("Artists", Round W12). */
+  /** A small heading row, not an item ("Artists"). */
   header?: boolean
 }
 
@@ -68,7 +68,7 @@ export function isMenuKey(e: React.KeyboardEvent) {
 }
 
 
-/** Right-click and Shift+F10 / the Menu key on a card open its menu (Round W4). */
+/** Right-click and Shift+F10 / the Menu key on a card open its menu. */
 export function menuProps(menu: () => MenuSpec) {
   return {
     onContextMenu: (e: React.MouseEvent<HTMLElement>) => openMenuAtPointer(menu(), e, e.currentTarget),
@@ -80,7 +80,7 @@ export function menuProps(menu: () => MenuSpec) {
   }
 }
 
-/** Below 768px a held finger opens the menu (README aecfeea); iOS Safari never fires contextmenu. */
+/** Below 768px a held finger opens the menu; iOS Safari never fires contextmenu. */
 let press: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | null = null
 /** The row a long press opened the menu for, until the next touch: Android's contextmenu that follows doesn't open it again. */
 let pressed: HTMLElement | null = null

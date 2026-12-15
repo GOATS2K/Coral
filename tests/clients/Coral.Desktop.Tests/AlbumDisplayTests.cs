@@ -6,17 +6,17 @@ using NSubstitute;
 
 namespace Coral.Desktop.Tests;
 
-/// <summary>The 2026-12-04 rulings from the iOS bug report (docs/design/web/README.md).</summary>
-public class RulingsTests
+/// <summary>Album cards, track numbers and disc order.</summary>
+public class AlbumDisplayTests
 {
     private readonly Player _player;
     private readonly ShellViewModel _shell;
     private readonly ICoralApi _api = Make.Api();
 
-    public RulingsTests()
+    public AlbumDisplayTests()
     {
         _player = new Player(new FakeEngine(), () => _shell?.Api) { Autoplay = false };
-        _shell = new ShellViewModel(_player, new SessionStore(Path.Combine(TestTemp.Root, "coral-rulings-tests", Guid.NewGuid().ToString("N"))), null)
+        _shell = new ShellViewModel(_player, new SessionStore(Path.Combine(TestTemp.Root, "coral-album-display-tests", Guid.NewGuid().ToString("N"))), null)
         {
             Api = _api,
         };

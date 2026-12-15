@@ -12,7 +12,7 @@ using Coral.Desktop.ViewModels;
 namespace Coral.Desktop.Views;
 
 /// <summary>
-/// A card. Album and playlist cards (W15) also have the hover play circle, in the cover's dominant colour, and ···.
+/// A card. Album and playlist cards also have the hover play circle, in the cover's dominant colour, and ···.
 /// While playback started from this release, the card has class "here" (the circle stays) and "playing" (it shows
 /// pause); the circle then pauses and resumes instead of starting over.
 /// </summary>
@@ -30,7 +30,7 @@ public partial class CardTile : UserControl
         _circle = this.FindControl<Border>("PlayCircle")!;
         _circle.Tag = Brushes.White;
         this.FindControl<Button>("PlayButton")!.Click += Play;
-        // Web design ruling (2026-12-05): the art's focus ring shows for keyboard focus, and stays while a menu opened
+        // The art's focus ring shows for keyboard focus, and stays while a menu opened
         // from the keyboard is up; a menu opened with the pointer never shows it.
         // How the menu was opened is the last input inside the card: a key (Enter on ···, the menu key, Shift+F10)
         // or the pointer (click on ···, right-click). Focus arriving by Tab is neither, so it counts as the pointer.

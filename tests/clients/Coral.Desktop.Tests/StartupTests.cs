@@ -108,7 +108,7 @@ public class RenameDeviceTests
     }
 
     [Fact]
-    public void WithoutAudioTheW11DialogShowsOncePerLaunch()
+    public void WithoutAudioTheAudioDialogShowsOncePerLaunch()
     {
         var player = new Player(new NoAudioEngine(), () => null) { Autoplay = false };
         var shell = new Coral.Desktop.ViewModels.ShellViewModel(player,
@@ -122,7 +122,7 @@ public class RenameDeviceTests
     }
 
     [Fact]
-    public void WithAudioThereIsNoW11Dialog()
+    public void WithAudioThereIsNoAudioDialog()
     {
         var player = new Player(new FakeEngine(), () => null) { Autoplay = false };
         var shell = new Coral.Desktop.ViewModels.ShellViewModel(player,
@@ -228,7 +228,7 @@ public class RenameDeviceTests
         Assert.Equal("libmpv said", start.DetailHead);
         Assert.Equal("unsupported parameter", start.DetailBody);
 
-        // Nothing said anything: one line, no "libmpv said" (README, W11 gaps).
+        // Nothing said anything: one line, no "libmpv said".
         var silent = new Coral.Desktop.ViewModels.AudioEngineDialog(new AudioEngineFailure(AudioEngineProblem.StartFailed, "libmpv-2.dll", []), () => { });
         Assert.False(silent.HasDetailHead);
         Assert.Equal("It couldn’t create a player.", silent.DetailBody);

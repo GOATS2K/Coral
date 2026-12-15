@@ -41,7 +41,7 @@ function useTheme() {
   useEffect(() => { document.documentElement.dataset.theme = light ? 'light' : 'dark' }, [light])
 }
 
-/** A route whose screen has no board yet: kept blank until the design session draws it. */
+/** A route whose screen is not built yet: it stays blank. */
 function Pending({ title }: { title: string }) {
   return <Page title={title}><h1 className="page-title">{title}</h1></Page>
 }
@@ -120,13 +120,13 @@ async function loadSession(): Promise<Session> {
     return { setup: false, user: status.isAuthenticated ? await get(api.GET('/api/Auth/me')) : null }
   } catch (e) {
     console.warn('[app] status', e)
-    // No server behind /api (Round W10): the can't-reach state until it answers.
+    // No server behind /api: the can't-reach state until it answers.
     return { setup: false, user: null, unreachable: e instanceof APIError && e.status === 0 }
   }
 }
 
 // A 401 anywhere signs the app out.
-/** Server settings pages are admin only: anyone else opening one directly goes back to Settings (Overseer finding). */
+/** Server settings pages are admin only: anyone else opening one directly goes back to Settings. */
 function AdminOnly({ children }: { children: ReactNode }) {
   const user = useAtomValue(userAtom)
   return user?.role === 'Admin' ? children : <Navigate to="/settings" replace />

@@ -3,7 +3,7 @@ using Coral.Desktop.Api;
 namespace Coral.Desktop.Tests;
 
 /// <summary>
-/// W19 against a real server: the suggestions and Done decode, the picker finds artists, and a merge undoes cleanly.
+/// Artist names against a real server: the suggestions and Done decode, the picker finds artists, and a merge undoes cleanly.
 /// Opt-in: set CORAL_NAMES_SERVER (with CORAL_SNAPSHOT_USER and CORAL_SNAPSHOT_PASSWORD); it merges and unmerges
 /// one spelling group, so point it at a scratch server only.
 /// </summary>

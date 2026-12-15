@@ -3,7 +3,7 @@
              xmlns:vm="using:Coral.Desktop.ViewModels"
              x:Class="Coral.Desktop.Views.SessionsView"
              x:DataType="vm:SessionsPageViewModel">
-  <!-- W5 Sessions: "This computer", then other sessions with Sign out each and "Sign out all other sessions". -->
+  <!-- Sessions: "This computer", then other sessions with Sign out each and "Sign out all other sessions". -->
   <StackPanel Classes="settings">
     <TextBlock Classes="h1" Text="Sessions" Margin="0,0,0,24" />
     <StackPanel IsVisible="{Binding Current, Converter={x:Static ObjectConverters.IsNotNull}}">
@@ -11,7 +11,7 @@
       <Border Classes="setCard">
         <Border Classes="setRow" Height="64">
           <DockPanel>
-            <!-- W8 (iOS R85): rename this computer where other rows have Sign out. -->
+            <!-- Rename this computer where other rows have Sign out. -->
             <Button DockPanel.Dock="Right" Classes="plain smallPill" Height="32" CornerRadius="16" Content="Rename" Command="{Binding RenameCommand}" />
             <StackPanel VerticalAlignment="Center">
               <TextBlock Text="{Binding Current.Name, FallbackValue=''}" FontSize="15" TextTrimming="CharacterEllipsis" />

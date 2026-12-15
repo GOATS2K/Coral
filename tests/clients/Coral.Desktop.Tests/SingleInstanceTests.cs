@@ -2,7 +2,7 @@ using Coral.Desktop.Services;
 
 namespace Coral.Desktop.Tests;
 
-/// <summary>Windows QA: a second launch brings the running Coral forward instead of starting another process.</summary>
+/// <summary>A second launch brings the running Coral forward instead of starting another process.</summary>
 public class SingleInstanceTests
 {
     [Fact]

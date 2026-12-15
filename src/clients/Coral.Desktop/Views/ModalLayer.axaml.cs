@@ -33,11 +33,11 @@ public partial class ModalLayer : UserControl
         if (controls.OfType<TextBox>().FirstOrDefault() is { } field)
         {
             field.Focus();
-            // W8 rename: the caret after the name, as the board shows; elsewhere the name is selected to type over.
+            // Rename: the caret after the name; elsewhere the name is selected to type over.
             if (Shell?.Modal is RenameDeviceDialog or MakeOneArtistDialog) field.CaretIndex = field.Text?.Length ?? 0;
             else field.SelectAll();
         }
-        // W11 starts on Continue; the others on Cancel.
+        // The audio engine dialog starts on Continue; the others on Cancel.
         else (controls.OfType<Button>().FirstOrDefault(b => b.Classes.Contains("continue") || b.Classes.Contains("cancel")) ?? controls.OfType<Button>().FirstOrDefault())?.Focus();
     }
 

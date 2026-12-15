@@ -5,7 +5,7 @@
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.SignInView"
              x:DataType="vm:SignInViewModel">
-  <!-- Round W2 desktop sign-in: a centred 360px column on the coral Wash and the dot grid. -->
+  <!-- Desktop sign-in: a centred 360px column on the coral Wash and the dot grid. -->
   <Panel Background="{DynamicResource Ground}">
     <c:Wash Height="503" VerticalAlignment="Top" Brush="{DynamicResource SignIn.Wash}" />
     <c:DotGrid DotA="{DynamicResource DotA}" DotB="{DynamicResource DotB}" Opacity="0.35" />
@@ -30,7 +30,7 @@
             <Style Selector="Border.field.problem">
               <Setter Property="BorderBrush" Value="{DynamicResource Error}" />
             </Style>
-            <!-- Field icons and placeholders: the cover-hue secondary (README fe4f7c1) with the sign-in wash's hue (README ae0f9da). -->
+            <!-- Field icons and placeholders: the cover-hue secondary with the sign-in wash's hue. -->
             <Style Selector="Border.field c|Icon.lead">
               <Setter Property="Foreground" Value="{DynamicResource SignIn.Secondary}" />
             </Style>
@@ -75,7 +75,7 @@
 
         <TextBlock Text="{Binding Message}" IsVisible="{Binding ShowsMessage}" Margin="4,12,4,0" FontSize="15" TextWrapping="Wrap"
                    Foreground="{DynamicResource Error}" />
-        <!-- Not set up (README ac51782): the address is a link to the default browser, Coral's text colour, underlined. -->
+        <!-- Not set up: the address is a link to the default browser, Coral's text colour, underlined. -->
         <TextBlock IsVisible="{Binding IsNotSetUp}" Margin="4,12,4,0" FontSize="15" TextWrapping="Wrap" Foreground="{DynamicResource Error}">
           <Run Text="This server isn’t set up yet. Finish setting it up in a browser at " />
           <InlineUIContainer BaselineAlignment="TextBottom">
@@ -85,7 +85,7 @@
           </InlineUIContainer>
           <Run Text="." />
         </TextBlock>
-        <!-- Sign in shares Settings' Sign out button (README 756c9de); busy: a spinner in the label's place. -->
+        <!-- Sign in shares Settings' Sign out button; busy: a spinner in the label's place. -->
         <Button Classes="authButton" Margin="0,24,0,0" Command="{Binding SubmitCommand}" IsDefault="True">
           <Panel>
             <TextBlock Text="Sign in" IsVisible="{Binding !SubmitCommand.IsRunning}" />

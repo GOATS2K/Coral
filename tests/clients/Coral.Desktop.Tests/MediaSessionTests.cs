@@ -58,7 +58,7 @@ public class MediaSessionTests
         Assert.True(_session.States[^1].Playing);
     }
 
-    /// <summary>Linux QA (189656f): with no system controls, the cover and album artist aren't fetched for each track.</summary>
+    /// <summary>With no system controls, the cover and album artist aren't fetched for each track.</summary>
     [Fact]
     public void WithoutSystemControlsNothingIsFetched()
     {

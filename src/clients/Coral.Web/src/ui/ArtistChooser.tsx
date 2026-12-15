@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import * as I from './icons'
 
 /**
- * Album artist chooser (Round W4): a centred 400px dialog listing the album's artists. A native modal <dialog>, so
+ * Album artist chooser: a centred 400px dialog listing the album's artists. A native modal <dialog>, so
  * focus is trapped and Esc closes it; a click on the scrim closes it too.
  */
 export function ArtistChooser({ artists, onClose }: { artists: { id: string; name: string }[]; onClose: () => void }) {

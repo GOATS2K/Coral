@@ -4,7 +4,7 @@ import { toastAtom } from '../state/toast'
 import { Cover } from './Cover'
 
 /**
- * Toasts (Round W4; timing spec f945cd5): 8 s with Undo, 4 s without. Held while hovered or while its button has
+ * Toasts: 8 s with Undo, 4 s without. Held while hovered or while its button has
  * keyboard focus; the full time starts again when the pointer or focus leaves.
  */
 export function ToastHost() {
@@ -22,7 +22,7 @@ export function ToastHost() {
     const t = setTimeout(() => setToast((cur) => cur?.id === toast.id ? null : cur), toast.undo ? 8000 : 4000)
     return () => clearTimeout(t)
   }, [toast, hover, focus, setToast])
-  // Esc dismisses a sticky banner, unless a menu or dialog is open to take it first (README acaf816).
+  // Esc dismisses a sticky banner, unless a menu or dialog is open to take it first.
   useEffect(() => {
     if (!toast?.sticky) return
     const esc = (e: KeyboardEvent) => {

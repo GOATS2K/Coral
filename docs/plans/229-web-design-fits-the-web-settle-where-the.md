@@ -29,6 +29,7 @@ The narrow layout (<768) follows iOS by rule. Its two differences are listed too
 | What | README | Code | Choice | Why |
 |---|---|---|---|---|
 | Sidebar padding | 20 12 16 | 24 12 16 | Code | On the scale |
+| Regions table: "Coral", search field, nav rows | 20/700, r10, r10 | 22/700, r8, r8 | Code | The same values as the Sidebar lines below it |
 | Brand row gap | 10 | 12 | Code | On the scale |
 | "Coral" in the brand row | 20/700 | 22/700 | Code | The type sizes map 20 to 22 |
 | Search field | r10, padding 0 10 | r8, padding 0 12 | Code | Fields are r8; on the scale |
@@ -63,6 +64,7 @@ The narrow layout (<768) follows iOS by rule. Its two differences are listed too
 | Queue header layout | Same as album (title at the top, buttons at the bottom) | Everything at the bottom | README | One page header for album, playlist and Queue |
 | Artist cell tile (48px) | r8 | r4 | Code | Small art in rows is r4, the same as the 48px art in the album list next to it |
 | Artist cell gap | 14 | 16 | Code | On the scale |
+| Tablet album header | buttons 16 below the text, 28 below the header | buttons level with the cover's bottom (the `hero top` layout), 32 below | Code | The same header as at desktop width; on the scale |
 
 ### Player bar and Up next
 
@@ -114,7 +116,10 @@ The narrow layout (<768) follows iOS by rule. Its two differences are listed too
 |---|---|---|---|---|
 | Small pills, segment pills | padding 0 14 | 0 16 | Code | On the scale |
 | Search pills | 28 below | 32 | Code | On the scale |
-| Discography pills, Favourites empty | 28 below | 24 | Code | One tab-row spacing |
+| Discography pills | 28 below | 32 (the search pills' row) | Code | On the scale; the same pill row as Search |
+| Favourites pill row, empty page | 28 below | 24 | Code | One tab-row spacing |
+| Page title on list pages, Discography h1 | 20 below | 24 | Code | No page uses 20; on the scale |
+| Hidden from recommendations h1 | 8 below | 12 | Code | On the scale |
 | Top result | padding 20 | 24 | Code | On the scale |
 | Top result tile | r12 | cover r8, person r12 | Code | Covers are r8 |
 | Skeleton bars | r6 | r4 | Code | On the radius scale |

@@ -180,7 +180,7 @@ Read the app's design rules before you change any UI.
 - **Screenshots with fake data**, for those designs and to compare what you built with the rules:
   - Coral.Web: run `bun dev` against the scratch server (`$KIRUNA_SERVICE_CORAL_URL`) or your own scratch API, and shoot it with `kiruna-render` or `kiruna-browse`.
   - Coral.iOS: a `#Preview` with fake data, rendered on the simulator.
-  - Coral.Desktop: a headless render in `tests/clients/Coral.Desktop.Tests`: start from `ViewShell.Create()` (its fake API) and save `window.CaptureRenderedFrame()` as a PNG (the view tests do this when `CORAL_VIEW_OUT` is set).
+  - Coral.Desktop: a headless render in `tests/clients/Coral.Desktop.Tests`: start from `ViewShell.Create()` (its fake API) and save `window.CaptureRenderedFrame()` as a PNG (the view tests do this when `CORAL_VIEW_OUT` is set). For real music, pass `await RealServer.SignIn()` (the `coral` server) to `ViewShell.Create`, as `RealServerViewTests` does.
 - Design images and boards never go in the repo. Screenshots live on the kiruna task.
 
 ## Development Workflow
@@ -211,7 +211,7 @@ Read the app's design rules before you change any UI.
 - Always use eslint for linting the codebase, do not use `tsc` for type-checks. Use `bunx eslint`.
 - Always use the APIError type when returning API errors.
 - Use `System.Threading.Channels` for queues in C# (background work, job queues, producer/consumer). Don't hand-roll queues with lists, locks and semaphores.
-- kiruna agents in the server and web areas have a scratch Coral with real music (albums with embeddings and covers) at `$KIRUNA_SERVICE_CORAL_URL` (`http://coral:5000`). Sign in with `POST /api/auth/local` (no password); `bun dev` uses it when `CORAL_API` isn't set, and `bun .kiruna/check-coral-service.ts` checks it. It runs main's server, so test your own API changes on your own scratch server in the box (`dotnet run --no-launch-profile`, see Build & Development). See `.kiruna/README.md`. Never use 5031.
+- kiruna agents in the server, web and desktop areas have a scratch Coral with real music (albums with embeddings and covers) at `$KIRUNA_SERVICE_CORAL_URL` (`http://coral:5000`). Sign in with `POST /api/auth/local` (no password); `bun dev` uses it when `CORAL_API` isn't set, and `bun .kiruna/check-coral-service.ts` checks it. It runs main's server, so test your own API changes on your own scratch server in the box (`dotnet run --no-launch-profile`, see Build & Development). Desktop tasks reach it from the headless view tests with `RealServer.SignIn()`. Use fake data for unit tests and exact states that are hard to reach; use the real server for screenshots and to check how a change looks and behaves. See `.kiruna/README.md`. Never use 5031.
 
 ## Notes from tasks
 

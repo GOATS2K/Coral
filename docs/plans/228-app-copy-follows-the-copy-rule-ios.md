@@ -59,10 +59,10 @@ track menu now using the same words, it still finds the player menu item (only t
 - Play on "saturn went offline" (line 19): `testPlayOn` (CoralUITests.swift:218–323) already reaches this banner and
   saves `play-on-went-offline`. It needs the fake "saturn" device (`CORAL_TEST_FAKE_DIR`: a SignalR client steered
   through a `cmd` file, logging to `log`), and that fake is not in the repo. I write a small stand-in in the task folder,
-  outside the repo and not committed, on the SignalR client package Coral.Desktop already uses. It joins as "saturn",
-  takes over playback and answers `deaf`, `problem none` and `quit`. Then I run `testPlayOn` with `CORAL_TEST_SHOTS` and
-  use its `play-on-went-offline` shot. If the stand-in can't be made to work, I check the line by reading the code and
-  say so in the report.
+  outside the repo and not committed. It joins as "saturn", takes over playback and quits on `quit`.
+  Built: the SignalR client package was not in the offline NuGet cache, so the stand-in is a Bun script that speaks
+  SignalR's JSON protocol over a WebSocket. It answers only `quit`, so the throwaway shot test does testPlayOn's last
+  steps (Play on saturn, quit, wait for the banner) in place of the whole `testPlayOn`.
 - Radio failure toast (line 18): `testTrackRadioOffline` can't show it. Offline, `startRadio` shows "You’re offline"
   and sends no request. The toast needs a failed radio request while the app is online. To force it with no app change,
   the throwaway shot test points `CORAL_DEBUG_SERVER` at a small proxy in the task folder (bun, a free port). It

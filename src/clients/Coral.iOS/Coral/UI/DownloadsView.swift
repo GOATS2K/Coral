@@ -100,7 +100,7 @@ struct DownloadSheet: View {
             .accessibilityLabel("Quality")
             if !showsAAC {
                 // Lossy files: only Original quality, and why.
-                Text("This \(album == nil && tracks?.count == 1 ? "track" : "album") is already compressed, so Coral downloads it as it is.")
+                Text("This \(album == nil && tracks?.count == 1 ? "track" : "album") downloads in its original quality.")
                     .font(.footnote).foregroundStyle(accent.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 10).padding(.horizontal, 4)
@@ -281,7 +281,7 @@ struct DownloadsPage: View {
                 Toggle(isOn: $app.downloadOnMobile) { Text("Download on mobile data").font(.body) }
                     .tint(accent.coral)
                     .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52)
-            } footer: { "Ask lets you choose Original quality or AAC each time. Downloads keep playing when you’re offline." }
+            } footer: { "With Ask, you choose the quality each time. Downloads play when you’re offline." }
             if !d.items.isEmpty {
                 SettingsCard {
                     Button { confirmAll = true } label: {

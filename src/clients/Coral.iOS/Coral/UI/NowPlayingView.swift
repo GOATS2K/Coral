@@ -366,7 +366,7 @@ struct NowPlayingView: View {
                 .padding(.top, 16).id("similar")
                 let similar = player.shownRecommendations
                 if similar.isEmpty, player.recommendationsLoaded {
-                    Text("Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has.")
+                    Text("Similar tracks appear here after Coral analyses this track.")
                         .font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary).padding(.top, 12)
                 } else {
                     ForEach(similar) { t in
@@ -398,7 +398,7 @@ struct NowPlayingView: View {
     }
 
     /// "Playing from <title> radio ›" under Up next while a radio plays. A radio has no page,
-    /// so it opens the playing track's album, as Go to Album does.
+    /// so it opens the playing track's album, as Go to album does.
     private func playingFrom(_ album: String) -> some View {
         let text = "Playing from \(player.source)"
         return Button { app.nowPlayingOpen = false; app.path.append(.album(album)) } label: {

@@ -22,9 +22,9 @@ enum APIError: LocalizedError, Equatable {
         switch self {
         case .unreachable: "Couldn’t reach the server. Check the address and that Coral is running."
         case .timedOut: "The server took too long to answer."
-        case .unauthorized: "Wrong username or password."
+        case .unauthorized: "Username or password is incorrect"
         case .server(let m), .notFound(let m): m
-        case .needsSetup: "This server hasn’t been set up yet. Finish setup in Coral on the web first."
+        case .needsSetup: "This server isn’t set up yet. Finish setting it up in a browser."
         }
     }
 }
@@ -154,7 +154,7 @@ final class CoralAPI: Sendable {
         case let e as URLError: return e.code == .timedOut ? .timedOut : .unreachable
         default:
             console("\((error as? ClientError)?.operationID ?? "request") failed: \(cause)")
-            return .server("The server sent something this app doesn’t understand.")
+            return .server("Coral couldn’t read the server’s answer. Update the app and the server.")
         }
     }
 

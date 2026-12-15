@@ -155,21 +155,21 @@ struct FavouritesView: View {
                         LibraryTrackRow(track: t) { startPlaying(player, list, at: i, from: "Favourites") }
                     }
                 }
-                status(loaded: tracks != nil, empty: list.isEmpty, hint: "Tracks you favourite show up here. Tap ♡ on Now playing or in any track’s ··· menu.")
+                status(loaded: tracks != nil, empty: list.isEmpty, hint: "No favourite tracks yet. Tap ♡ on Now playing or in any track’s ··· menu.")
             case .albums:
                 let list = albums ?? []
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 20) {
                     ForEach(list) { a in AlbumCard(album: a, tinted: true) }
                 }
                 .padding(.top, 18)
-                status(loaded: albums != nil, empty: list.isEmpty, hint: "Albums you favourite show up here. Tap ♡ on any album.")
+                status(loaded: albums != nil, empty: list.isEmpty, hint: "No favourite albums yet. Tap ♡ on any album.")
             case .artists:
                 let list = artists ?? []
                 LazyVStack(spacing: 0) {
                     ForEach(list, id: \.id) { a in FavouriteArtistRow(id: a.id, name: a.name, count: plural(Int(a.releaseCount), "release"), artwork: a.artwork) }
                 }
                 .padding(.top, 8)
-                status(loaded: artists != nil, empty: list.isEmpty, hint: "Artists you favourite show up here. Tap ♡ on any artist.")
+                status(loaded: artists != nil, empty: list.isEmpty, hint: "No favourite artists yet. Tap ♡ on any artist.")
             }
         }
         .onAppear { accent.lightPage(app.api?.url(tracks?.first.flatMap { app.artwork($0.album.id) }?.medium)) }

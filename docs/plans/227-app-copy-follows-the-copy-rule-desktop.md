@@ -38,6 +38,7 @@ list go in the report.
   artists to merge." ("Coral found artists you can merge." stays.)
 - **30** `ViewModels/ArtistNames.cs:191` Merge dialog: "All {n} releases will be under {name}. Your music files aren’t
   changed, and you can unmerge in Settings." → "All {n} releases move to {name}. You can undo this in Manage artists."
+  With 1 release: "1 release moves to {name}. You can undo this in Manage artists." (as the web, #231)
 - **31–33** `ViewModels/ArtistNames.cs:240–249` Make one artist dialog:
   - no name typed: "Your music files aren’t changed." → cut (empty body; the box keeps its 44px min height, so the
     dialog does not jump).
@@ -46,6 +47,7 @@ list go in the report.
   - from a suggestion: "{n} tracks move to {name}, and tags reading “{tag}” stay one artist on every rescan. {artist}
     keeps their solo tracks. Your music files aren’t changed." → "{n} tracks move to {name}. {artist} keeps their solo
     tracks." (the 2+ artists form "A and B keep their solo tracks." stays the same shape).
+    With 1 track: "1 track moves to {name}." (as the web, #231)
 - **37** `Views/DownloadsView.axaml:217`: "Ask shows the quality choice each time. Downloads keep playing when Coral can’t
   reach the server." → "With Ask, you choose the quality each time. Downloads play when you’re offline."
 - **39–43** `ViewModels/Dialogs.cs:75–91` Audio engine dialog:

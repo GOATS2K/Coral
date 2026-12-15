@@ -100,6 +100,23 @@ public class ArtistNamesTests
     }
 
     [Fact]
+    public void MergeOfOneReleaseSaysMoves()
+    {
+        _shell.OpenMergeDialog([A("L-Side", 1), A("L-side", 0)]);
+        var d = Assert.IsType<MergeArtistsDialog>(_shell.Modal);
+        Assert.Equal("1 release moves to L-Side. You can undo this in Manage artists.", d.Body);
+    }
+
+    [Fact]
+    public void MakeOneArtistOfOneTrackSaysMoves()
+    {
+        var page = new ArtistNamesPageViewModel(_shell);
+        page.MakeOne(new TogetherSuggestion("together:" + Guid.NewGuid(), "Pola & Bryson", 1, [Pola], null));
+        var d = Assert.IsType<MakeOneArtistDialog>(_shell.Modal);
+        Assert.Equal("1 track moves to Pola & Bryson. Pola keeps their solo tracks.", d.Body);
+    }
+
+    [Fact]
     public async Task MergeKeepsTheNameWithTheMostReleasesUnlessAnotherIsChosen()
     {
         NamedArtist main = A("L-Side", 3), b = A("L-Side", 1), c = A("L-side", 1);

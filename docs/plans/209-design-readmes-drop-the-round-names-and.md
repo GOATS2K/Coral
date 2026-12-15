@@ -190,8 +190,9 @@ The web README has no "Not designed" lines. The iOS "Approved but not built" sec
 - Line counts before and after (`wc -l`).
 - A grep for round names, codes, hashes and dates over the three files, with no hits:
   ```
-  grep -nE '\b[RW][0-9]{1,3}[A-Za-z]*\b|[Rr]ounds? [0-9W]|final ?[0-9]+|(^|[^#0-9A-Fa-f])[0-9a-f]{7,}\b|20[0-9]{2}-[0-9]{2}-[0-9]{2}|[Rr]uling|Overseer|[Ff]inding [0-9]|\bQA\b|Stop [0-9]+|delegated|[Bb]oards?\b'
+  grep -nE '\b[RW][0-9]{1,3}[A-Za-z]*\b|[Rr]ounds? [0-9W]|final ?[0-9]+|(^|[^#0-9A-Fa-f])[0-9a-f]{7,}\b|20[0-9]{2}-[0-9]{2}-[0-9]{2}|[Rr]uling|Overseer|[Ff]inding [0-9]|\bQA\b|Stop [0-9]+|delegated|\b[Bb]oards?\b'
   ```
+  `\b` before "board" keeps "keyboard" and "onboarding" out, so the grep can come back empty.
 - A rule check: a script lists every number with a unit, every hex and rgba/hsl colour, and every quoted string in
   the old and new web README, and diffs the two sets. Each value that is gone must be an earlier rule that a later
   one replaced, or history. The report lists them.

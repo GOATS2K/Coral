@@ -82,3 +82,4 @@ changes the server, run `docker pull ghcr.io/goats2k/coral:latest` on the machin
 ## Notes from tasks
 
 - kiruna-render's browser keeps cookies between renders. When you compare signed-in states, give each scratch server run a fresh CORAL_Paths__Data folder. If you reuse one, an old cookie can still be valid and make a broken run look signed in.
+- To give a scratch Coral.Api music in the box: make FLAC albums with ffmpeg (lavfi sine plus a color cover as attached_pic, with album/artist/track tags), register the first user with POST /api/auth/register, sign in with POST /api/auth/local, then POST /api/music-folders {"path": "..."} (the route has a dash). The scan takes a few seconds. No embeddings are made, so recommendations are 404.

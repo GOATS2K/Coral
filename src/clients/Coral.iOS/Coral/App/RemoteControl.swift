@@ -240,7 +240,7 @@ final class RemoteControl {
                 // Went offline: the playing device dropped off (after the server's 20 s grace).
                 player.remote = nil
                 mirrorNow(playing: false)
-                banner = RemoteBanner(kind: gone.kind, title: "\(gone.name) went offline", detail: "Pick up where it stopped.",
+                banner = RemoteBanner(kind: gone.kind, title: "\(gone.name) went offline", detail: "Continue here from where it stopped.",
                                       action: "Play here", sticky: true, deviceId: gone.id)
             }
             playingOn = nil

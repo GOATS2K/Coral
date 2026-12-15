@@ -1,16 +1,16 @@
 import Foundation
 import Observation
 
-/// What a local-first page shows (R90).
+/// What a local-first page shows.
 enum LoadState<Value> {
-    /// Nothing on the phone yet, and the server hasn't answered: the page's spinner (R17PageLoading).
+    /// Nothing on the phone yet, and the server hasn't answered: the page's spinner.
     case loading
     /// What's on the phone, while the server is asked.
     case local(Value)
     /// The server's answer.
     case loaded(Value)
     /// The server didn't answer (in time). `local` is what stays on screen: what was showing, or what's on the
-    /// phone. With it the page shows the R90 notice; without it R17PageError with `message`.
+    /// phone. With it the page shows the "Couldn’t reach" notice; without it the page error with `message`.
     case failed(local: Value?, message: String)
 }
 
@@ -33,13 +33,13 @@ final class LocalFirst<Value> {
         }
     }
 
-    /// The server didn't answer and there's something to show: R90's "Couldn’t reach <server>." above it.
+    /// The server didn't answer and there's something to show: "Couldn’t reach <server>." above it.
     var failedWithContent: Bool {
         if case .failed(let v, _) = state { return v != nil }
         return false
     }
 
-    /// The server didn't answer and there's nothing to show: R17PageError's message.
+    /// The server didn't answer and there's nothing to show: the page error's message.
     var errorMessage: String? {
         if case .failed(nil, let m) = state { return m }
         return nil

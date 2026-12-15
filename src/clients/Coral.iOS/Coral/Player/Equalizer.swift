@@ -2,7 +2,7 @@ import AVFoundation
 import Foundation
 import Observation
 
-/// R17 equalizer: one 10-band curve per output device, so AirPods, the car and the iPhone speaker each keep their
+/// Equalizer: one 10-band curve per output device, so AirPods, the car and the iPhone speaker each keep their
 /// own. The curve of whatever iOS is playing through is applied through mpv's audio filters (FFmpeg `equalizer`
 /// peaking bands plus a `volume` preamp), and swaps in when the route changes.
 @MainActor @Observable
@@ -24,7 +24,7 @@ final class Equalizer {
 
     enum Preset: String, Codable, CaseIterable {
         case custom = "Custom", flat = "Flat", bass = "Bass", warm = "Warm", vocal = "Vocal", bright = "Bright"
-        /// Shapes as the R17 boards draw them (their sparklines); the boards give no exact values.
+        /// Approximate shapes; there are no exact values.
         var gains: [Double]? {
             switch self {
             case .custom: nil
@@ -48,9 +48,9 @@ final class Equalizer {
         var autoPreamp = true
         var manualPreamp = 0.0
 
-        /// Auto: lowered by the biggest boost, so nothing clips (R17Equalizer).
+        /// Auto: lowered by the biggest boost, so nothing clips.
         var preamp: Double { autoPreamp ? -max(0, gains.max() ?? 0) : manualPreamp }
-        /// Manual preamp: how far the biggest boost can still push peaks over 0 dB (R17EqPreampManual).
+        /// Manual preamp: how far the biggest boost can still push peaks over 0 dB.
         var headroomShortfall: Double { max(0, (gains.max() ?? 0) + manualPreamp) }
         var summary: String { on ? preset.rawValue : "Off" }
     }
@@ -59,7 +59,7 @@ final class Equalizer {
     private(set) var curves: [String: Curve]
     /// The device iOS is playing through now.
     private(set) var current: String = ""
-    /// Set when playback moves to a device whose equalizer is on (R17EqSwitched); the banner clears it.
+    /// Set when playback moves to a device whose equalizer is on; the banner clears it.
     var announced: String?
     @ObservationIgnored var apply: ((String) -> Void)?
 

@@ -1,10 +1,8 @@
 import SwiftUI
 
-// Offline, from the Final page: R24HubOffline, R24OfflineInfo, R24AlbumOffline, R24AlbumOfflineTap, R24BackOnline.
-
 /// The small pill at the top of a page: "Offline" (tap for what it means) or, briefly, "Back online".
 struct OfflinePill: View {
-    /// VoiceOver's label while offline, where the page needs more than "Offline" (R82SearchOffline).
+    /// VoiceOver's label while offline, where the page needs more than "Offline".
     var label: String? = nil
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
@@ -31,7 +29,7 @@ struct OfflinePill: View {
     }
 }
 
-/// R24OfflineInfo: what offline means, with Downloads and Try again: a glass card under the pill, the page dimmed.
+/// What offline means, with Downloads and Try again: a glass card under the pill, the page dimmed.
 /// Drawn over the whole app (a popover inside the hub's paging scroll view reset its page).
 struct OfflineInfo: View {
     @Environment(AppModel.self) private var app
@@ -57,7 +55,7 @@ struct OfflineInfo: View {
             Text("Only downloaded music plays until Coral reaches the server.")
                 .font(.subheadline).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
-                // Bug 5: Downloads opens the downloads page itself, not the top of Settings.
+                // Downloads opens the downloads page itself.
                 Button { close(); app.settingsOpensDownloads = true; app.accountOpen = true } label: { pill("Downloads") }
                 Button {
                     trying = true
@@ -83,7 +81,7 @@ struct OfflineInfo: View {
     }
 }
 
-/// R24AlbumOfflineTap's banner: .lg glass, radius 20, 16pt from the sides, its bottom edge 180pt up the screen (above
+/// A banner: .lg glass, radius 20, 16pt from the sides, its bottom edge 180pt up the screen (above
 /// the mini player and tab bar), gone after three seconds.
 struct ToastView: View {
     @Environment(AppModel.self) private var app
@@ -99,7 +97,7 @@ struct ToastView: View {
                     }
                     if let d = t.detail { Text(d).font(.footnote).foregroundStyle(Theme.accessoryDim).lineLimit(t.suffix == nil ? nil : 1) }
                 }
-                // R24AlbumOfflineTap: the text column fills the banner (flex-grow), so lines wrap at its full width.
+                // The text column fills the banner (flex-grow), so lines wrap at its full width.
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .layoutPriority(1)
             }
@@ -117,7 +115,7 @@ struct ToastView: View {
     }
 }
 
-/// R23PlayingNextAdded: a 44pt glass pill centred above the mini player: the track's round thumb, the action,
+/// A 44pt glass pill centred above the mini player: the track's round thumb, the action,
 /// a hairline and Undo in the accent. Gone after four seconds.
 struct QueueNoticeView: View {
     @Environment(AppModel.self) private var app
@@ -129,7 +127,7 @@ struct QueueNoticeView: View {
         if let n = app.queueNotice {
             HStack(spacing: 10) {
                 Cover(url: app.api?.url(n.artwork?.small), radius: 16).frame(width: 32, height: 32).clipShape(Circle())
-                // R59AddedToPlaylist: long playlist names truncate past ~220pt. R91HiddenNotice's line is whole.
+                // Long playlist names truncate past ~220pt. The hidden-track notice's line is whole.
                 Text(n.text).font(.subheadline.weight(.semibold)).lineLimit(1)
                     .frame(maxWidth: n.undoRecommend == nil ? 220 : nil, alignment: .leading)
                     .fixedSize(horizontal: n.undoRecommend != nil, vertical: true)
@@ -158,8 +156,8 @@ struct QueueNoticeView: View {
     }
 }
 
-/// R82NotDownloaded: offline, a page for something that isn't on the phone says so, in place of the server error.
-/// Downloads opens the downloads page (bug 5); Try again asks the server and, if it answers, the page reloads.
+/// Offline, a page for something that isn't on the phone says so, in place of the server error.
+/// Downloads opens the downloads page; Try again asks the server and, if it answers, the page reloads.
 struct NotDownloaded: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
@@ -187,7 +185,7 @@ struct NotDownloaded: View {
     }
 }
 
-/// R82 (revised): offline, anything with no files on the phone stays listed, at 40%, and says so to VoiceOver.
+/// Offline, anything with no files on the phone stays listed, at 40%, and says so to VoiceOver.
 struct Greyed: ViewModifier {
     let on: Bool
     func body(content: Content) -> some View {
@@ -199,7 +197,7 @@ extension View {
     func greyed(_ on: Bool) -> some View { modifier(Greyed(on: on)) }
 }
 
-/// R63HomeOfflineEmpty: offline before the library has ever loaded (Home, and the tabs, R82). Centred, 32pt from each
+/// Offline before the library has ever loaded (Home, and the tabs). Centred, 32pt from each
 /// side, about a third of the way down; body #C9D0D8 (accessoryDim); Try again asks the server.
 struct OfflineEmpty: View {
     @Environment(AppModel.self) private var app
@@ -226,7 +224,7 @@ struct OfflineEmpty: View {
     }
 }
 
-/// R24AlbumOfflineTap (ruling): the whole title, "(feat. …)" included, on up to two lines; when title and suffix don't
+/// The whole title, "(feat. …)" included, on up to two lines; when title and suffix don't
 /// fit, only the title is shortened with "…", so the suffix (" isn't downloaded") always shows.
 struct FittedTitle: View {
     let subject: String
@@ -260,7 +258,7 @@ struct FittedTitle: View {
     }
 }
 
-/// final49: "Downloaded only" keeps two settings per tab, one for online (default off) and one for offline (default
+/// "Downloaded only" keeps two settings per tab, one for online (default off) and one for offline (default
 /// on, key + "Offline"). The toggle reads and writes whichever is in effect, so neither changes the other.
 @MainActor @propertyWrapper struct DownloadedOnly: DynamicProperty {
     @Environment(AppModel.self) private var app
@@ -280,8 +278,8 @@ struct FittedTitle: View {
     var projectedValue: Binding<Bool> { Binding(get: { wrappedValue }, set: { wrappedValue = $0 }) }
 }
 
-/// R83SearchNoneDownloaded / R83AlbumsNoneDownloaded: "Downloaded only" left nothing. R28SearchNothing's centred block
-/// with a 44pt download glyph, a 22/28 title and, 20pt under it, a pill (R63's Try again) that turns the filter off.
+/// "Downloaded only" left nothing. The centred block of Search's nothing-found state, with a 44pt download glyph,
+/// a 22/28 title and, 20pt under it, a pill that turns the filter off.
 /// No body text (the user: "Remove the subtitle copy. The button is enough.").
 struct DownloadedOnlyEmpty: View {
     @Environment(\.colorScheme) private var scheme
@@ -309,7 +307,7 @@ struct DownloadedOnlyEmpty: View {
     }
 }
 
-/// R84TransferFailed, R84WentOffline and the R83/R84 one-track problem: an opaque card 180pt up the screen with the
+/// Transfer failed, Went offline and the one-track problem: an opaque card 180pt up the screen with the
 /// device's glyph, a title and a line, and for WentOffline a Play here pill. Sticky banners stay until something
 /// plays; the others go after four seconds. Tap to dismiss.
 struct RemoteBannerView: View {
@@ -364,7 +362,7 @@ struct RemoteBannerView: View {
                 try? await Task.sleep(for: .seconds(4))
                 if remote.banner?.id == b.id { withAnimation(Theme.ease) { remote.banner = nil } }
             }
-            // A tap dismisses a passing banner; went offline only goes with Play here or a swipe (bec42ee).
+            // A tap dismisses a passing banner; went offline only goes with Play here or a swipe.
             .onTapGesture { if !b.sticky { withAnimation(Theme.ease) { remote.banner = nil } } }
             .gesture(DragGesture(minimumDistance: 20).onEnded { g in
                 if abs(g.translation.width) > 60 || g.translation.height > 40 { withAnimation(Theme.ease) { remote.banner = nil } }

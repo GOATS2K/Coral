@@ -6,12 +6,12 @@ import Foundation
 typealias Artwork = Components.Schemas.ArtworkDto
 /// An album's or a search result's artist. Carries no role: album artists are all credited as main.
 typealias ArtistRef = Components.Schemas.SimpleArtistDto
-/// GET /api/artists and /api/favorites/artists: every artist with their release count and artwork (final44 revised).
+/// GET /api/artists and /api/favorites/artists: every artist with their release count and artwork.
 typealias ArtistListItem = Components.Schemas.ArtistListItemDto
 /// A track's artist, with its role on the track (main, guest, remixer).
 typealias TrackArtist = Components.Schemas.ArtistWithRoleDto
 
-/// final45: "Various Artists" isn't an artist: never a link or a Go to target.
+/// "Various Artists" isn't an artist: never a link or a Go to target.
 let variousArtists = "Various Artists"
 typealias ArtistRole = Components.Schemas.ArtistRole
 typealias Album = Components.Schemas.SimpleAlbumDto
@@ -23,7 +23,7 @@ typealias SearchResult = Components.Schemas.SearchResult
 typealias Playlist = Components.Schemas.PlaylistDto
 typealias PlaylistTrack = Components.Schemas.PlaylistTrackDto
 typealias AlbumRecommendation = Components.Schemas.AlbumRecommendationDto
-/// R91: a track hidden from recommendations, with its album art and when it was hidden.
+/// A track hidden from recommendations, with its album art and when it was hidden.
 typealias ExcludedTrack = Components.Schemas.ExcludedTrackDto
 typealias LoginResponse = Components.Schemas.LoginResponse
 
@@ -41,7 +41,7 @@ protocol Credited {
 extension ArtistRef: Credited {
     var isMain: Bool { true }
 
-    /// The main artists (or everyone, when none is marked main) as R17 writes them: "DJ Marky, Pola & Bryson".
+    /// The main artists (or everyone, when none is marked main), written as "DJ Marky, Pola & Bryson".
     static func line(_ artists: [some Credited]) -> String {
         let main = artists.filter(\.isMain)
         let names = (main.isEmpty ? artists : main).map(\.name)
@@ -58,10 +58,10 @@ extension Album {
     /// The generator names the `type` property `_type`.
     var type: AlbumType? { _type }
 
-    /// final45: a compilation is typed Compilation, or has more than 3 Main album artists (`artists` holds only Main).
+    /// A compilation is typed Compilation, or has more than 3 Main album artists (`artists` holds only Main).
     var isCompilation: Bool { type == .compilation || artists.count > 3 }
 
-    /// R17 (bug 3, title case), final45: compilations read "Various Artists"; otherwise the main artists, the last two
+    /// Compilations read "Various Artists"; otherwise the main artists, the last two
     /// joined with "&".
     var artistLine: String {
         isCompilation ? variousArtists : ArtistRef.line(artists)
@@ -125,7 +125,7 @@ extension Track {
 }
 
 extension Track {
-    /// final47: an untagged disc (0) is disc 1, for headers and play order alike.
+    /// An untagged disc (0) is disc 1, for headers and play order alike.
     var disc: Int { max(1, Int(discNumber)) }
 
     /// An album's tracks in play order: the server's `sortIndex` (disc, then track number, then file path), the

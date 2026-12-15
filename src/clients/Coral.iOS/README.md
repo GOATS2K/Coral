@@ -1,7 +1,6 @@
 # Coral for iOS
 
-Native SwiftUI client for Coral, following the "Quiet Y2K" design in `docs/design/ios-prototype`
-(`index.html` for the main screens, `screens-native.html` for sign in, playlist and account).
+Native SwiftUI client for Coral, following the "Quiet Y2K" design.
 Audio plays through libmpv ([MPVKit](https://github.com/mpvkit/MPVKit)); lock screen and Control Center
 controls go through `MPNowPlayingInfoCenter` / `MPRemoteCommandCenter`.
 

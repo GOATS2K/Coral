@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// R17Equalizer over Now playing (from More options): its own navigation stack, with "Now playing" as the back button.
+/// The equalizer over Now playing (from More options): its own navigation stack, with "Now playing" as the back button.
 struct EqualizerScreen: View {
     let close: () -> Void
     @Environment(Player.self) private var player
@@ -164,7 +164,7 @@ struct EqualizerPage: View {
     static func freqHz(_ f: Double) -> String { f >= 1000 ? "\(Int(f / 1000)) kHz" : "\(Int(f)) Hz" }
 }
 
-/// R17Equalizer / R29EqualizerLight tokens.
+/// The equalizer's colours, dark and light.
 private enum EqColor {
     static func dyn(_ light: UIColor, _ dark: UIColor) -> Color { Color(UIColor { $0.userInterfaceStyle == .light ? light : dark }) }
     static let ink = UIColor(hex: 0x111821)
@@ -175,7 +175,7 @@ private enum EqColor {
     static let tileRing = dyn(ink.withAlphaComponent(0.07), .white.withAlphaComponent(0.1))
     static let grid = dyn(ink.withAlphaComponent(0.08), .white.withAlphaComponent(0.08))
     static let zero = dyn(ink.withAlphaComponent(0.2), .white.withAlphaComponent(0.22))
-    /// Points: #F4F6F8 on dark, ink on light (R29EqualizerLight).
+    /// Points: #F4F6F8 on dark, ink on light.
     static let point = dyn(ink, UIColor(hex: 0xF4F6F8))
     /// Preset pills: ground .24 with a white .12 ring; light: ink .091 with a white .8 ring.
     static let pill = dyn(UIColor(hex: 0xE3E9EF, alpha: 0.54), UIColor(hex: 0x080A0E, alpha: 0.24))
@@ -184,7 +184,7 @@ private enum EqColor {
     static let spark0 = dyn(ink.withAlphaComponent(0.112), .white.withAlphaComponent(0.16))
     /// Lines under the Other devices rows.
     static let rowLine = dyn(ink.withAlphaComponent(0.112), .white.withAlphaComponent(0.16))
-    /// Secondary text: #4F5A67 on light (R29EqualizerLight); the cover-tinted secondary on dark.
+    /// Secondary text: #4F5A67 on light; the cover-tinted secondary on dark.
     static func secondary(_ accent: Accent) -> Color { Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x4F5A67) : UIColor(accent.secondary) }) }
     /// The drag bubble: rgba(30,36,44,.82) glass.
     static let bubble = Color(UIColor(hex: 0x1E242C, alpha: 0.82))
@@ -199,8 +199,8 @@ private struct EqCard: ViewModifier {
     }
 }
 
-/// The 10-band graph (R17Equalizer): ±12 dB grid from x 14 to 318, bands 32pt apart from x 22, a smooth coral
-/// curve with a fill down to the 0 line, and a point per band to drag in 0.5 dB steps. While dragging (R17EqDrag):
+/// The 10-band graph: ±12 dB grid from x 14 to 318, bands 32pt apart from x 22, a smooth coral
+/// curve with a fill down to the 0 line, and a point per band to drag in 0.5 dB steps. While dragging:
 /// a bigger point with a halo, a dashed guide, the band's label in bold and a glass bubble with the value.
 private struct EqGraph: View {
     @Environment(Accent.self) private var accent
@@ -319,7 +319,7 @@ struct Sparkline: View {
             let pt = { (i: Int) in CGPoint(x: 2 + CGFloat(i) * step, y: g.size.height / 2 - CGFloat(gains[i] / 12) * (g.size.height / 2 - 3)) }
             ZStack {
                 EqColor.spark0.frame(height: 1).position(x: g.size.width / 2, y: g.size.height / 2)
-                // The same smooth curve as the big graph (R17Equalizer's device rows).
+                // The same smooth curve as the big graph.
                 Path { p in
                     p.move(to: pt(0))
                     for i in 1..<gains.count {
@@ -333,7 +333,7 @@ struct Sparkline: View {
     }
 }
 
-/// R17EqSwitched: when playback moves to a device with its own curve, a glass pill names it and its preset, with
+/// When playback moves to a device with its own curve, a glass pill names it and its preset, with
 /// the curve and Edit. Dark glass in either appearance (it sits over the cover).
 struct EqSwitchedBanner: View {
     @Environment(Accent.self) private var accent
@@ -369,7 +369,7 @@ struct EqSwitchedBanner: View {
     }
 }
 
-/// R17EqPreampManual: a 6pt track with a 24pt thumb, −12 to 0 dB in 0.5 dB steps.
+/// The preamp: a 6pt track with a 24pt thumb, −12 to 0 dB in 0.5 dB steps.
 private struct PreampSlider: View {
     @Environment(Accent.self) private var accent
     let value: Double

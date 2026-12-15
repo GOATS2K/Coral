@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// R36 Queue: the whole queue as a playlist, opened from "See all" on Up next. The queue's mosaic heads the list
+/// Queue: the whole queue as a playlist, opened from "See all" on Up next. The queue's mosaic heads the list
 /// and scrolls away with it; press and hold a song to move it, swipe it to remove it.
 struct QueueView: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
-    /// R64QueueScrolled: the art has scrolled away, so the compact bar shows (Now playing sets the status bar from it).
+    /// The art has scrolled away, so the compact bar shows (Now playing sets the status bar from it).
     @Binding var compact: Bool
     let close: () -> Void
     /// Glass after the last row: enough to fill the screen when the queue is short, else room for the bottom fade.
@@ -23,19 +23,19 @@ struct QueueView: View {
                      height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
                     .ignoresSafeArea()
                 List {
-                    // R36Queue / R64QueueScrolled: the mosaic is the page's header and scrolls away with the rows,
+                    // The mosaic is the page's header and scrolls away with the rows,
                     // so every row sits over the Wash and its glass reads the same.
                     Mosaic(artworks: mine.map(\.element.artwork)).frame(width: w, height: w).clipped()
                         .listRowBackground(Color.clear).listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
                         .accessibilityHidden(true)
                     header.listRowBackground(PanelGlass()).listRowSeparator(.hidden)
-                    // The user's queue; autoplayed tracks (R56) live in More like this below.
+                    // The user's queue; autoplayed tracks live in More like this below.
                     ForEach(Array(mine.enumerated()), id: \.element.element.id) { n, e in
                         row(e.offset, n, e.element).listRowBackground(PanelGlass()).listRowSeparator(.hidden)
                     }
                     .onMove { player.move(fromOffsets: $0, toOffset: $1) }
-                    // R56QueueAutoplay: More like this with its ∞ switch; no handles, swipe skips, ··· moves into the queue.
-                    // R82: offline, More like this is hidden here too.
+                    // More like this with its ∞ switch; no handles, swipe skips, ··· moves into the queue.
+                    // Offline, More like this is hidden here too.
                     if !app.offline {
                     similarHeader.listRowBackground(PanelGlass()).listRowSeparator(.hidden)
                     ForEach(player.shownRecommendations) { t in
@@ -43,14 +43,13 @@ struct QueueView: View {
                             .accessibilityFocused($similarFocus, equals: t.id)
                     }
                     if player.canShowMore {
-                        // R70 on R57QueueSimilarMenu: the same Show more.
                         ShowMorePill(loading: !player.recommendationsLoaded) {
                             let first = player.shownRecommendations.count
                             player.showMoreRecommendations()
                             let next = player.shownRecommendations
                             if next.count > first { DispatchQueue.main.async { similarFocus = next[next.startIndex + first].id } }
                         }
-                        // R79: 16pt below the pill too, then the glass tail.
+                        // 16pt below the pill too, then the glass tail.
                         .padding(.bottom, 16)
                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                         .listRowBackground(PanelGlass()).listRowSeparator(.hidden)
@@ -88,7 +87,7 @@ struct QueueView: View {
                 }
                 .ignoresSafeArea(edges: .bottom).allowsHitTesting(false).accessibilityHidden(true)
                 if compact {
-                    // R64QueueScrolled / Light: a frosted 91pt bar (status bar included), a plain chevron, "Queue" inline.
+                    // A frosted 91pt bar (status bar included), a plain chevron, "Queue" inline.
                     ZStack(alignment: .bottom) {
                         Rectangle().fill(.ultraThinMaterial)
                             .overlay(Color(UIColor(hex: scheme == .light ? 0xECF1F6 : 0x0F1318, alpha: scheme == .light ? 0.78 : 0.72)))
@@ -100,7 +99,7 @@ struct QueueView: View {
                     .transition(.opacity)
                 }
                 Button(action: close) {
-                    // R36QueueLight: a light glass circle with an ink chevron.
+                    // Light: a light glass circle with an ink chevron.
                     if compact {
                         Image(systemName: "chevron.left").font(.system(size: 19, weight: .medium))
                             .foregroundStyle(scheme == .light ? Color(UIColor(hex: 0x111821)) : Color(UIColor(hex: 0xF4F6F8)))
@@ -151,7 +150,7 @@ struct QueueView: View {
             }
             .buttonStyle(RowStyle())
             Menu {
-                // R57QueueSimilarMenu: the whole track menu.
+                // The whole track menu.
                 TrackMenuItems(track: t)
             } label: {
                 Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(playing ? accent.playingDots : accent.secondary)
@@ -175,12 +174,12 @@ struct QueueView: View {
         let total = mine.reduce(0) { $0 + Int($1.element.track.durationInSeconds) }
         return VStack(alignment: .leading, spacing: 0) {
             Text("Queue").font(.title.weight(.bold)).tracking(-0.5)
-            // final46 addendum: nothing to time shows no length, never "0 sec".
+            // Nothing to time shows no length, never "0 sec".
             Text(total > 0 ? "\(plural(mine.count, "track")) · \(durationText(total))" : plural(mine.count, "track"))
                 .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 4)
                 .accessibilityLabel(total > 0 ? "\(plural(mine.count, "track")), \(durationText(total, spoken: true))" : plural(mine.count, "track"))
             HStack(spacing: 8) {
-                // R68 (QA ruling): the queue is always the playing context, so the pill shows Pause while playing
+                // The queue is always the playing context, so the pill shows Pause while playing
                 // and Play while paused, which resumes in place rather than restarting from the top.
                 let pause = player.current != nil && !player.paused
                 Button {
@@ -247,17 +246,17 @@ struct QueueView: View {
     }
 }
 
-/// Swipe a row left to show a red Remove block; a long swipe removes it straight away. R36UpNextSwipe: 96pt with
-/// "Remove" in 15/600. R36QueueSwipe: 104pt, a trash icon over "Remove" in 13/600, running out to the screen edge.
+/// Swipe a row left to show a red Remove block; a long swipe removes it straight away. Up next: 96pt with
+/// "Remove" in 15/600. Queue: 104pt, a trash icon over "Remove" in 13/600, running out to the screen edge.
 /// The swipe is a UIKit pan that only starts on a sideways move, so vertical scrolling is untouched and the row's
 /// tap is cancelled once the swipe begins (a SwiftUI drag let the tap through).
 struct SwipeToRemove: ViewModifier {
     static let red = Color(UIColor(hex: 0xC4343F))
     let enabled: Bool
     var queue = false
-    /// R64PlaylistsSwipe: the row moves 88pt; the 104pt block includes the 16pt margin; #B8333D on light.
+    /// Playlists: the row moves 88pt; the 104pt block includes the 16pt margin; #B8333D on light.
     var playlist = false
-    /// R20Sessions reuses the Up next block as "Sign out".
+    /// Sessions reuse the Up next block as "Sign out".
     var title = "Remove"
     var actionName = "Remove from the queue"
     let remove: () -> Void
@@ -268,7 +267,7 @@ struct SwipeToRemove: ViewModifier {
     private var bleed: CGFloat { queue ? 16 : 0 }
 
     /// One structure whether or not it's enabled: switching branches gave the row a new identity whenever the
-    /// playing track moved, which reset the row's R78 fade (QA on 36b2651).
+    /// playing track moved, which reset the row's track-change fade.
     func body(content: Content) -> some View {
             content.offset(x: x)
             .background(alignment: .trailing) {
@@ -284,7 +283,7 @@ struct SwipeToRemove: ViewModifier {
                         }
                     }
                     .foregroundStyle(.white).lineLimit(1).fixedSize()
-                    // R64PlaylistsSwipe: 88pt of red at the screen edge (the board clips the block's last 16pt).
+                    // Playlists: 88pt of red at the screen edge (the block's last 16pt is clipped).
                     .frame(width: x < 0 ? -x + (playlist ? 0 : bleed) : 0, alignment: .center).frame(maxHeight: .infinity)
                     .clipped()
                     .background(red)
@@ -294,7 +293,7 @@ struct SwipeToRemove: ViewModifier {
                 .accessibilityHidden(true) }
             }
             // The row slides under its own edge; the queue's block runs on to the screen edge.
-            // R64PlaylistsSwipe: the sliding row runs on past the left margin to the screen edge too.
+            // Playlists: the sliding row runs on past the left margin to the screen edge too.
             .mask(Rectangle().padding(.trailing, -bleed).padding(.leading, playlist ? -16 : 0))
             .gesture(SidewaysPan { t in
                 guard enabled else { return }
@@ -342,7 +341,7 @@ private struct SidewaysPan: UIGestureRecognizerRepresentable {
     }
 }
 
-/// R36's reorder handle: two 14pt lines, 6pt apart, stroke 2.
+/// The reorder handle: two 14pt lines, 6pt apart, stroke 2.
 private struct ReorderHandle: Shape {
     func path(in r: CGRect) -> Path {
         let s = r.width / 24
@@ -355,7 +354,7 @@ private struct ReorderHandle: Shape {
     }
 }
 
-/// R36QueueLight's lines: the one above the list is white .8 on light, the row lines ink .056; Theme.line on dark.
+/// The queue's lines: the one above the list is white .8 on light, the row lines ink .056; Theme.line on dark.
 enum QueueColor {
     static let headerLine = Color(UIColor { $0.userInterfaceStyle == .light ? .white.withAlphaComponent(0.8) : UIColor(Theme.line) })
     static let rowLine = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.056) : UIColor(Theme.line) })

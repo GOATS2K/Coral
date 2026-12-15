@@ -59,7 +59,7 @@ final class CoralAPI: Sendable {
     }
 
     /// A server address as typed: "saturn", "100.80.166.36:5031", "https://coral.example.com", "[::1]:5031".
-    /// nil (R20LoginBadAddress) for anything else: spaces, other schemes, characters a host can't have, a bad
+    /// nil for anything else: spaces, other schemes, characters a host can't have, a bad
     /// port. URL(string:) would percent-encode "ht!tp:/bad server" into a URL that only fails as unreachable.
     static func normalize(_ server: String) -> URL? {
         var s = server.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -96,7 +96,7 @@ final class CoralAPI: Sendable {
 
     /// The offline check's limit: a dead or trickling link counts as down after this long (two probes, 2 s apart).
     static let probeTimeout: Double = 4
-    /// A page's first load (album, playlist, Tracks): after this long the page keeps what's on the phone (R90).
+    /// A page's first load (album, playlist, Tracks): after this long the page keeps what's on the phone.
     static let firstLoadTimeout: Double = 4
 
     /// For the offline check: asks /api/status with this client's own session (a real API path, not the server
@@ -181,7 +181,7 @@ final class CoralAPI: Sendable {
         return URLSessionTransport(configuration: .init(session: URLSession(configuration: config)))
     }()
 
-    /// R84: the playback hub's WebSocket address. Native clients sign in with the access token in the query string.
+    /// The playback hub's WebSocket address. Native clients sign in with the access token in the query string.
     func hubURL() -> URL? {
         guard var c = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return nil }
         c.scheme = c.scheme == "https" ? "wss" : "ws"
@@ -267,7 +267,7 @@ private struct ServerDates: DateTranscoder {
     }
 }
 
-/// Track-change timing (R69/R78): milliseconds since the last `trace(reset: true)`.
+/// Track-change timing: milliseconds since the last `trace(reset: true)`.
 @MainActor var traceStart = CACurrentMediaTime()
 @MainActor func trace(_ s: String, reset: Bool = false) {
     #if DEBUG

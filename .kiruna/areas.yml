@@ -53,6 +53,7 @@ areas:
   ios:
     paths: src/clients/Coral.iOS
     runner: host
+    launcher: host # runner: goes away after kiruna #198
     needs: [os:macos, xcode]
     setup: .kiruna/setup-ios.sh
     qa: true # client change: waits as Ready for QA (screenshots) before the PR

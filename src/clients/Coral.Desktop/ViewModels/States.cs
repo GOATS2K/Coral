@@ -30,7 +30,7 @@ public sealed partial class ShellViewModel
 
     /// <summary>The pill's popover and accessibility label.</summary>
     public string OfflineExplanation =>
-        $"Coral can’t reach {Api?.Base.Authority ?? "the server"}. Downloaded music plays; the rest comes back when it reconnects.";
+        $"Coral can’t reach {Api?.Base.Authority ?? "the server"}. Only downloaded music plays until Coral reaches the server.";
 
     /// <summary>The desktop names the server it can't reach.</summary>
     public string OfflineTitle => Api?.Base is { } b ? $"Can’t reach {b.Authority}." : "Can’t reach the server.";

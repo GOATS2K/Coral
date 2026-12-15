@@ -95,8 +95,8 @@ public class TrackRadioTests
 
     [Theory]
     [InlineData(HttpStatusCode.NotFound, "No similar tracks yet")]
-    [InlineData(HttpStatusCode.ServiceUnavailable, "Can’t start radio right now")]
-    [InlineData(HttpStatusCode.InternalServerError, "Can’t start radio right now")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "Can’t start radio. Try again.")]
+    [InlineData(HttpStatusCode.InternalServerError, "Can’t start radio. Try again.")]
     public async Task AFailureLeavesTheQueueAndSaysWhy(HttpStatusCode status, string text)
     {
         _api.RadioForTrack(_seed.Id, Arg.Any<CancellationToken>())
@@ -137,7 +137,7 @@ public class TrackRadioTests
         await _shell.StartRadio(_seed);
 
         Assert.True(_shell.Offline);
-        Assert.Equal("Can’t start radio right now", _shell.Toast?.Line);
+        Assert.Equal("Can’t start radio. Try again.", _shell.Toast?.Line);
     }
 
     [Fact]

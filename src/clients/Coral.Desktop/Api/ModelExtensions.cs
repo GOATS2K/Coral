@@ -32,7 +32,7 @@ public static class ModelExtensions
 
     /// <summary>
     /// As on web: a compilation is type Compilation or has more than 3 album artists. It reads
-    /// "Various Artists", its artist line isn't a link and its album menu has no Go to Artist.
+    /// "Various Artists", its artist line isn't a link and its album menu has no Go to artist.
     /// </summary>
     public static bool IsCompilation(AlbumType? type, int albumArtists) => type == AlbumType.Compilation || albumArtists > 3;
 

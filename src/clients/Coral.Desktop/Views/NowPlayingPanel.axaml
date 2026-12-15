@@ -57,7 +57,7 @@
             </Button>
             <TextBlock Text="More like this" FontSize="17" LineHeight="22" FontWeight="Bold" VerticalAlignment="Center" />
           </DockPanel>
-          <TextBlock Text="Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has." IsVisible="{Binding NoMoreLikeThis}"
+          <TextBlock Text="Similar tracks appear here after Coral analyses this track." IsVisible="{Binding NoMoreLikeThis}"
                      Margin="12,4" FontSize="15" LineHeight="20" Foreground="{DynamicResource Now.Secondary}" TextWrapping="Wrap" />
           <ItemsControl Name="SimilarRows" ItemsSource="{Binding MoreLikeThis}">
             <ItemsControl.ItemTemplate>

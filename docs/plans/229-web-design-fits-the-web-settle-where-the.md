@@ -158,7 +158,7 @@ The narrow layout (<768) follows iOS by rule. Its two differences are listed too
 
 ### Docs
 - `docs/design/web/README.md`:
-  - A new first rule under the title, in the README's short words: "Coral looks like Coral on every platform and feels at home on each one. Colour, materials, type, tone and the look of each component come from iOS. Density, control sizes, menus, hover, focus, keyboard, pointer, dialogs and windows come from the web." (Line: — → this.)
+  - A new first rule under the title, in the README's short words: "Coral has one look, and each app fits its platform. Colour, materials, type, tone and the look of each component come from iOS. Density, control sizes, menus, hover, focus, keyboard, pointer, dialogs and windows come from the platform." (Line: — → this.)
   - The intro drops "Where the web code … uses another value, the line says so with "code:"" for the web. The Palette.cs part stays until the desktop follow-up.
   - Every line in the table gets the chosen value. All web "(code: …)" and "Code:" remarks go. The desktop ones (Offline pill gap, Offline popover, Windows caption buttons, Palette.cs) stay for the follow-up.
 - `docs/design/ios/README.md`: one line near the top (— → after): "iOS sets Coral's design language. The web and desktop apps take it and adapt it to their platform."

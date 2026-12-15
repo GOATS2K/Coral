@@ -48,11 +48,16 @@ Why it stays:
 - `OfflineGrace` (20 s) and SignalR's 15 s / 30 s stay. See "Killed browser" below.
 - Rebuild writes `openapi.json`; `bun generate-client` updates `src/api/schema.d.ts`.
 
-### Coral.Web (`src/remote/hub.ts`)
-- On `pagehide` (every tab, `persisted` or not): `navigator.sendBeacon('/api/remote/leave', …)` with the hub's
-  `connectionId`, when connected.
-- On `pageshow` with `persisted` (back from the back/forward cache): `register()` again, since the server dropped
-  this connection. If the socket closed meanwhile, the automatic reconnect registers as today.
+### Coral.Web
+- New `src/remote/pageLifecycle.ts`, with no Jotai, DOM or API client imports, so the bun test runner can load it.
+  It takes what it needs as arguments:
+  - `onPageHide({ connectionId, connected, sendBeacon })`: when connected and there is a connection id, sends
+    `/api/remote/leave` with `{ connectionId }` as JSON through the given `sendBeacon`. Otherwise it sends nothing.
+  - `onPageShow({ persisted, register })`: on `persisted` (back from the back/forward cache) it calls `register()`,
+    since the server dropped this connection. Otherwise it does nothing; a fresh load registers as today.
+- `src/remote/hub.ts` only wires it up: its `pagehide` listener (every tab, `persisted` or not) calls `onPageHide`
+  with the hub's `connectionId`, its state and `navigator.sendBeacon`; a new `pageshow` listener calls `onPageShow`
+  with `register`. If the socket closed meanwhile, the automatic reconnect registers as today.
 - The existing localStorage handling on pagehide stays.
 
 ### Docs
@@ -72,7 +77,8 @@ Why it stays:
 - `src/lib/Coral.Services/RemoteControl/PlaybackSessions.cs`
 - `src/server/Coral.Api/Controllers/RemoteControlController.cs`
 - `src/server/Coral.Api/openapi.json` (build output), `src/clients/Coral.Web/src/api/schema.d.ts` (generated)
-- `src/clients/Coral.Web/src/remote/hub.ts`
+- `src/clients/Coral.Web/src/remote/pageLifecycle.ts` (new), `src/clients/Coral.Web/src/remote/hub.ts`
+- `tests/clients/Coral.Web.Tests/pageLifecycle.test.ts` (new)
 - `tests/lib/Coral.Services.Tests/PlaybackSessionsTests.cs`
 - `tests/lib/Coral.Api.Tests/` (a controller test, if the coordinator can run there with a fake hub context)
 - `docs/plans/remote-control-api.md`
@@ -90,15 +96,19 @@ Server, `PlaybackSessionsTests` (every call takes `now`, so the clock is the tes
 - A device that isn't the player leaves: it goes offline; the player is unchanged.
 - Controller: `POST /api/remote/leave` answers 204 and runs Leave for the signed-in user's device.
 
-Web, end to end with kiruna-browse against my own scratch server (my branch's API, `bun dev` with `CORAL_API`) and the
+Web, also end to end with kiruna-browse against my own scratch server (my branch's API, `bun dev` with `CORAL_API`) and the
 watcher client, by events, with no sleeps:
 - Play, then open another page in the tab: the watcher gets "no active device" and the device offline within 1 s.
 - Play, then reload: the device is active again and the queue is shown, paused.
 - A page that is not the player closes while the player tab stays: playback is unchanged.
-- `bunx eslint .`, `dotnet test` for the two test projects.
+- `bunx eslint .`, `bun run test`, `dotnet test` for the two test projects.
 
-No Coral.Web unit test: the change is in `hub.ts`, which imports Jotai and the API client, so the bun test runner
-can't load it (tests/clients/Coral.Web.Tests takes pure modules only). Time plays no part on the web side.
+Web, `tests/clients/Coral.Web.Tests/pageLifecycle.test.ts` (`bun run test` in src/clients/Coral.Web), with a
+fake `sendBeacon` and `register`:
+- pagehide while connected: one beacon to `/api/remote/leave` with the connection id in the body.
+- pagehide while disconnected, or with no connection id: no beacon.
+- pageshow with `persisted`: `register` runs once. Without `persisted`: it does not run.
+Time plays no part on the web side, so these tests need no clock.
 
 ## Copy
 No new or changed copy. No new log lines.

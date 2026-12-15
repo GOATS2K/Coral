@@ -37,7 +37,7 @@ public class PlayerBarTests
     };
 
     [Fact]
-    public void MenuHasTheW12Rows()
+    public void MenuHasThePlayerBarRows()
     {
         var t = Featuring();
         var menu = _shell.PlayerBarMenu(t with { Artists = [t.Artists[1], t.Artists[0]] }); // the API's order: Guest first

@@ -108,7 +108,7 @@ public class RenameDeviceTests
     }
 
     [Fact]
-    public void WithoutAudioTheW11DialogShowsOncePerLaunch()
+    public void WithoutAudioTheAudioDialogShowsOncePerLaunch()
     {
         var player = new Player(new NoAudioEngine(), () => null) { Autoplay = false };
         var shell = new Coral.Desktop.ViewModels.ShellViewModel(player,
@@ -122,7 +122,7 @@ public class RenameDeviceTests
     }
 
     [Fact]
-    public void WithAudioThereIsNoW11Dialog()
+    public void WithAudioThereIsNoAudioDialog()
     {
         var player = new Player(new FakeEngine(), () => null) { Autoplay = false };
         var shell = new Coral.Desktop.ViewModels.ShellViewModel(player,

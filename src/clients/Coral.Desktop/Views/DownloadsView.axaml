@@ -170,7 +170,7 @@
                     <ContentControl DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource RowTile}" Margin="0,0,16,0" VerticalAlignment="Center" />
                     <Button DockPanel.Dock="Right" Classes="plain ib trash" Width="32" Height="32" Margin="8,0,0,0" Foreground="{DynamicResource Error}"
                             Command="{Binding RemoveCommand}" AutomationProperties.Name="{Binding Title, StringFormat='Remove download of {0}'}">
-                      <c:Icon Data="{x:Static t:Icons.TrashW7}" Size="18" />
+                      <c:Icon Data="{x:Static t:Icons.TrashOutline}" Size="18" />
                     </Button>
                     <TextBlock DockPanel.Dock="Right" Classes="num" Text="{Binding Size}" FontSize="15" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center" />
                     <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">

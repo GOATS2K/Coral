@@ -1,6 +1,6 @@
 import { atom, getDefaultStore } from 'jotai'
 
-/** The server stopped answering mid-session (Round W6): the offline card shows until it answers again. */
+/** The server stopped answering mid-session: the offline card shows until it answers again. */
 export const offlineAtom = atom(false)
 /** A page is showing its own "couldn't load" message, so the offline card would repeat it. */
 export const pageErrorAtom = atom(0)
@@ -23,7 +23,7 @@ function schedule(ms: number) {
   timer = setTimeout(() => void ping(), ms)
 }
 
-/** Whether the server answers at all (Round W10's Try again and its 10 s retry before sign-in). */
+/** Whether the server answers at all (Try again and the 10 s retry before sign-in). */
 export async function reachable() {
   try {
     return !unreachable((await fetch('/api/Auth/status', { credentials: 'include' })).status)

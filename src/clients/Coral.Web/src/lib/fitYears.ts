@@ -1,6 +1,6 @@
 /**
  * "Artist · Year" subtitles: when the artist truncates, the year follows the ellipsis directly ("Long Arti… · 1993")
- * instead of after a gap (Web design, option b). The text stays whole in the DOM, so screen readers read it all; the
+ * instead of after a gap. The text stays whole in the DOM, so screen readers read it all; the
  * artist span gets the width of the longest prefix + "…" that fits, and CSS draws that same ellipsis.
  * One ResizeObserver entry per grid, not per card; subtitles that don't overflow are left alone.
  */

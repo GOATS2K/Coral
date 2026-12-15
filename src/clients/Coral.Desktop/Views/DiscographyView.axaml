@@ -23,7 +23,7 @@
     <ItemsControl ItemsSource="{Binding Sections}">
       <ItemsControl.ItemTemplate>
         <DataTemplate DataType="vm:DiscographySection">
-          <!-- Sections 32 apart: the last grid row's 24 (or the list's 24) plus 8. -->
+          <!-- Sections 32 apart: the last grid row's 24 (or the list's 24) plus 8. The list hides in grid view. -->
           <StackPanel Margin="0,0,0,8">
             <TextBlock Classes="h2" Text="{Binding Title}" Margin="0,0,0,16" IsVisible="{Binding ShowTitle}" />
             <ItemsControl ItemsSource="{Binding GridRows}">
@@ -31,7 +31,7 @@
                 <DataTemplate DataType="vm:CardGridRow"><v:CardGridRowView /></DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <ItemsControl ItemsSource="{Binding ListRows}" Margin="-12,0,-12,24">
+            <ItemsControl ItemsSource="{Binding ListRows}" IsVisible="{Binding HasList}" Margin="-12,0,-12,24">
               <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="vm:ListRowViewModel"><v:ListRowView /></DataTemplate>
               </ItemsControl.ItemTemplate>

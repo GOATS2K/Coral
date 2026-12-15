@@ -359,7 +359,7 @@ final class AppModel {
         guard let url = CoralAPI.normalize(server) else { throw APIError.server("That doesn’t look like a server address.") }
         let deviceId = UserDefaults.standard.string(forKey: "deviceId")
         let res = try await CoralAPI.login(server: url, username: username, password: password, deviceId: deviceId)
-        guard let token = res.accessToken else { throw APIError.server("The server didn’t return a token.") }
+        guard let token = res.accessToken else { throw APIError.server("Couldn’t sign in. Try again.") }
         Keychain.set(token, for: "token")
         Keychain.set(res.refreshToken, for: "refreshToken")
         UserDefaults.standard.set(url.absoluteString, forKey: "server")

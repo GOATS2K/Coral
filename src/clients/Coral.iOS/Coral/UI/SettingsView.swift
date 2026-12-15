@@ -298,7 +298,7 @@ private struct PlaybackPage: View {
                 SettingsCard {
                     SettingsLink(title: "Wi-Fi", value: app.wifiQuality.rawValue) { QualityPage(title: "Wi-Fi", mobile: false) }
                     SettingsLink(title: "Mobile data", value: app.mobileQuality.rawValue, last: true) { QualityPage(title: "Mobile data", mobile: true) }
-                } footer: { "Mobile data is also used in Low Data Mode." }
+                } footer: { "Low Data Mode uses the Mobile data quality." }
             }
         }
         .navigationTitle("Playback")
@@ -316,7 +316,7 @@ private struct QualityPage: View {
             SettingsCard {
                 Checklist(options: StreamQuality.allCases, selection: mobile ? $app.mobileQuality : $app.wifiQuality)
             } footer: {
-                "Original quality plays your files as they are. AAC uses less data. Choose its bitrate below."
+                "Original quality plays your files as they are. AAC uses less data."
             }
         }
         .navigationTitle(title)
@@ -542,7 +542,7 @@ private struct HiddenTracksPage: View {
         SettingsPage(largeTitle: false) {
             if let items {
                 Text(items.isEmpty ? "To hide a track, open its menu and choose “Don’t recommend this track”."
-                     : "Coral leaves these tracks out of More like this, radio and playlist suggestions.")
+                     : "These tracks don’t appear in More like this, radio or playlist suggestions.")
                     .font(.subheadline).foregroundStyle(SettingsColor.value)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 16)
@@ -877,7 +877,7 @@ private struct MusicFoldersPage: View {
                         .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
                     }
                     .buttonStyle(RowStyle())
-                } footer: { "Folders on the server that Coral watches for music. New files show up on their own." }
+                } footer: { "Folders on the server with your music. Coral adds new files from them." }
                 SettingsCard {
                     Button { scanAll() } label: {
                         Text("Scan all folders now").font(.body)
@@ -983,7 +983,7 @@ private struct SoundAnalysisPage: View {
                     }
                     .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52)
                 } footer: {
-                    "More is faster but uses more of the server’s processor. The server has \(plural(Int(status.cpuCores), "core"))."
+                    "More is faster. It uses more of the server’s processor. The server has \(plural(Int(status.cpuCores), "core"))."
                 }
             } else {
                 Spinner().frame(maxWidth: .infinity).padding(.top, 40)

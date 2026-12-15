@@ -55,9 +55,21 @@ track menu now using the same words, it still finds the player menu item (only t
 - Screenshots: a throwaway UI test (not committed) with `CORAL_TEST_SHOTS` against that server shoots sign-in
   (invalid address), track menu, More like this empty, album More like this empty, empty playlist, the three empty
   Favourites tabs, Settings (Playback, Music folders, Sound analysis, Hidden from recommendations) and the Downloads
-  sheet. The repo has no `#Preview`s, so the real app against the fixture server is the screenshot source. States the
-  server can't give (radio toast failure, Play on offline banner, no-token, bad answer) are checked by reading the code.
-  Stop the server by PID at the end.
+  sheet. The repo has no `#Preview`s, so the real app against the fixture server is the screenshot source.
+- Play on "saturn went offline" (line 19): `testPlayOn` (CoralUITests.swift:218–323) already reaches this banner and
+  saves `play-on-went-offline`. It needs the fake "saturn" device (`CORAL_TEST_FAKE_DIR`: a SignalR client steered
+  through a `cmd` file, logging to `log`), and that fake is not in the repo. I write a small stand-in in the task folder,
+  outside the repo and not committed, on the SignalR client package Coral.Desktop already uses. It joins as "saturn",
+  takes over playback and answers `deaf`, `problem none` and `quit`. Then I run `testPlayOn` with `CORAL_TEST_SHOTS` and
+  use its `play-on-went-offline` shot. If the stand-in can't be made to work, I check the line by reading the code and
+  say so in the report.
+- Radio failure toast (line 18): `testTrackRadioOffline` can't show it. Offline, `startRadio` shows "You’re offline"
+  and sends no request. The toast needs a failed radio request while the app is online. To force it with no app change,
+  the throwaway shot test points `CORAL_DEBUG_SERVER` at a small proxy in the task folder (bun, a free port). It
+  forwards every request to the fixture server and answers 500 for `/api/…/radio`. Then Start radio shows
+  "Can’t start radio. Try again." and I shoot it.
+- No-token (line 8) and the bad-answer error (line 10) need a broken server. I check them by reading the code.
+- Stop the fixture server, the proxy and the stand-in by PID at the end.
 
 ## Found, not in the list (report only, not changed)
 - `UI/HubView.swift:269` "Play a few albums. Artists you play often show up here." · idiom ("show up").

@@ -2,9 +2,9 @@
 
 `areas.yml` says which areas kiruna runs Coral's tasks in, their image and setup script, and their services.
 
-## The `coral` scratch server (server and web areas)
+## The `coral` scratch server (server, web and desktop areas)
 
-Every run in the server and web areas gets its own Coral server with real music, next to the box on the run's
+Every run in the server, web and desktop areas gets its own Coral server with real music, next to the box on the run's
 network: `http://coral:5000`, also in the box as `$KIRUNA_SERVICE_CORAL_URL`. It is thrown away when the run ends.
 
 - **Image**: `ghcr.io/goats2k/coral:latest`, main's server built from the repo's `Dockerfile` by
@@ -41,6 +41,21 @@ network: `http://coral:5000`, also in the box as `$KIRUNA_SERVICE_CORAL_URL`. It
 - **Web**: `bun dev` in src/clients/Coral.Web proxies to `$KIRUNA_SERVICE_CORAL_URL` when `CORAL_API` isn't set. In a
   box (`KIRUNA=1`) the proxy sends the API's own origin, so the page signs in by itself, and kiruna-render shows real
   albums and covers.
+- **Desktop**: the app has no screen in the box, so the headless view tests in `tests/clients/Coral.Desktop.Tests`
+  draw it. `RealServer.SignIn()` signs in to `$KIRUNA_SERVICE_CORAL_URL` with `POST /api/auth/local` and returns a
+  `CoralApi`. Pass it to `ViewShell.Create(await RealServer.SignIn(), name: "...")`. `RealServerViewTests` is the
+  example: it draws Home and the first album and saves `real-home.png` and `real-album.png` to `CORAL_VIEW_OUT`.
+  Copy it for the screens a task changes, and send the PNGs with `add_screenshot`:
+
+  ```bash
+  CORAL_VIEW_OUT=/job/shots dotnet test tests/clients/Coral.Desktop.Tests --filter RealServerViewTests
+  ```
+
+  Without the variable these tests return at once, so CI and a plain `dotnet test` need no server. To try them
+  elsewhere, set `KIRUNA_SERVICE_CORAL_URL` to your own scratch server.
+- **Fake data or the real server**: use fake data (`Make.Api()` in the desktop tests) for unit tests and for exact
+  states that are hard to reach, like errors, empty pages and offline. Use the real server for screenshots and to
+  check how a change looks and behaves with real covers, long titles, big albums and real recommendations.
 - **Check it**: `bun .kiruna/check-coral-service.ts` (health, sign-in, the album count, which must be above 0,
   recommendations for an album). `bun .kiruna/check-coral-service.ts <url> <n>` requires exactly n albums.
 
@@ -67,3 +82,4 @@ changes the server, run `docker pull ghcr.io/goats2k/coral:latest` on the machin
 ## Notes from tasks
 
 - kiruna-render's browser keeps cookies between renders. When you compare signed-in states, give each scratch server run a fresh CORAL_Paths__Data folder. If you reuse one, an old cookie can still be valid and make a broken run look signed in.
+- To give a scratch Coral.Api music in the box: make FLAC albums with ffmpeg (lavfi sine plus a color cover as attached_pic, with album/artist/track tags), register the first user with POST /api/auth/register, sign in with POST /api/auth/local, then POST /api/music-folders {"path": "..."} (the route has a dash). The scan takes a few seconds. No embeddings are made, so recommendations are 404.

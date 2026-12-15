@@ -370,7 +370,7 @@ struct RecentlyPlayedView: View {
             } else if items == nil {
                 Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30)
             } else if items?.isEmpty == true {
-                Text("Albums and playlists you play show up here.").font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 20)
+                Text("Albums and playlists you play appear here.").font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 20)
             }
         }
         .task { await load() }

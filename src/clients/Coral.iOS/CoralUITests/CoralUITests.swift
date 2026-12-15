@@ -41,7 +41,13 @@ final class CoralUITests: XCTestCase {
 
     func shot(_ name: String) {
         guard let shots else { return }
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: shots.appending(path: "\(name).png"))
+        let file = shots.appending(path: "\(name).png")
+        do {
+            try FileManager.default.createDirectory(at: shots, withIntermediateDirectories: true)
+            try XCUIScreen.main.screenshot().pngRepresentation.write(to: file)
+        } catch {
+            XCTFail("Could not write screenshot \(file.path): \(error.localizedDescription)")
+        }
     }
 
     /// Signs in and waits for a usable hub (see waitForHub). Waits on what the sign-in screen shows, not a clock:

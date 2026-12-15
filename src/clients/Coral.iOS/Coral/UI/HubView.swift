@@ -266,7 +266,7 @@ struct HomePage: View {
         VStack(alignment: .leading, spacing: 0) {
             SectionTitle(title: "Favourites", hig: true)
             if favs.isEmpty {
-                Text("Play a few albums. Artists you play often show up here.")
+                Text("Play a few albums. Artists you play often appear here.")
                     .font(.subheadline).foregroundStyle(Theme.dim).lineSpacing(2)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {

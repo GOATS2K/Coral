@@ -75,10 +75,10 @@ part with a `::notice::` to confirm.
 the app and the test runner, starts the runner, runs the unit tests and the 6 UI tests. Each UI test launches the
 app with `-uitest-reset` and terminates it in `tearDown`.
 
-- Add timings as `::notice::` annotations: the time before the first test starts (install and start), and the time
-  of each test from the result bundle (`xcresulttool get test-results tests` already runs on failure; it also gives
-  each test's duration). The notice runs on success too. A small change to `scripts/ci-test-failures.py`, or a second
-  small script next to it, prints the durations. The failure output stays the same.
+- Add timings as `::notice::` annotations: the time of each test from the result bundle, and the step's time in
+  all (the difference is install, start and gaps) (`xcresulttool get test-results tests` already runs on failure; it also gives
+  each test's duration). The notice runs on success too. A second small script next to `ci-test-failures.py`
+  (`ci-test-times.py`) prints the durations. The failure output stays the same.
 - With the boot moved out, the step no longer pays for any boot that is not done yet.
 - Fix what is simple once the numbers are in. Report the rest in the PR. Things I will look at: sign-in in the UI
   tests ("CI sign-ins take 20 s and more", `CoralUITests.swift`), tests that relaunch the app more than once, and
@@ -102,10 +102,11 @@ app with `-uitest-reset` and terminates it in `tearDown`.
 ## Copy (log lines and step names)
 
 - — → "Wait for the simulator" (step name)
-- — → "Simulator: create 4 s, boot 120 s" (notice; numbers vary)
-- — → "Simulator not booted after 600 s" (error)
-- — → "Tests started after 95 s" (notice)
-- — → "testDownloadAlbum: 84 s" (notice, one line per test or one line for all)
+- — → "Simulator: create 4 s, boot 120 s, waited 0 s" (notice; numbers vary)
+- — → "Simulator not booted after 900 s" (error)
+- — → "Simulator did not boot" (error)
+- — → "Test times: testDownloadAlbum 74 s, …, CoralTests 3 s. Tests 331 s of 400 s" (one notice; the second number
+  is the whole step, so the difference is install, start and gaps)
 
 ## How I will test it
 

@@ -1,8 +1,35 @@
 #!/usr/bin/env bash
 # Creates and boots a fresh iPhone simulator on the newest iOS runtime, ready for UI tests. Prints its UDID.
-#   scripts/ci-simulator.sh [name]
+#   scripts/ci-simulator.sh [name]             boots and waits, then prints the UDID
+#   scripts/ci-simulator.sh <name> <dir>       prints the UDID right after creating the simulator and boots it in the
+#                                              background: <dir>/boot.log, then <dir>/done (boot seconds) or <dir>/failed
+#   scripts/ci-simulator.sh --wait <dir> [s]   waits up to s seconds (default 900) for that boot; prints the log and
+#                                              fails if it failed
+# Timings go to stderr as ::notice:: lines (GitHub shows them as annotations; elsewhere they're plain log lines).
 set -euo pipefail
+
+if [ "${1:-}" = "--wait" ]; then
+  dir="$2"; limit="${3:-900}"; start=$SECONDS
+  until [ -e "$dir/done" ] || [ -e "$dir/failed" ]; do
+    if [ $((SECONDS - start)) -ge "$limit" ]; then
+      cat "$dir/boot.log" >&2 || true
+      echo "::error::Simulator not booted after $limit s" >&2
+      exit 1
+    fi
+    sleep 1
+  done
+  if [ -e "$dir/failed" ]; then
+    cat "$dir/boot.log" >&2 || true
+    echo "::error::Simulator did not boot" >&2
+    exit 1
+  fi
+  echo "::notice::Simulator: create $(cat "$dir/created") s, boot $(cat "$dir/done") s, waited $((SECONDS - start)) s" >&2
+  exit 0
+fi
+
 name="${1:-Coral CI}"
+dir="${2:-}"
+t0=$SECONDS
 read -r runtime device < <(xcrun simctl list -j runtimes devicetypes | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
@@ -19,8 +46,31 @@ if not ids:
 print(rt["identifier"], ids[-1]["identifier"])
 print("simulator: %s on %s" % (ids[-1]["name"], rt["name"]), file=sys.stderr)')
 udid=$(xcrun simctl create "$name" "$device" "$runtime")
-xcrun simctl boot "$udid"
-xcrun simctl bootstatus "$udid" > /dev/null
-# Without this XCTest waits ~5 min after every test for a crash report that never comes.
-xcrun simctl spawn "$udid" defaults write NSGlobalDomain XCTCrashReportCollectionTimeout -float 5
+created=$((SECONDS - t0))
+
+boot() {
+  # Explicit returns: set -e doesn't apply inside an if condition, where the background boot runs this.
+  local t=$SECONDS
+  xcrun simctl boot "$udid" || return 1
+  xcrun simctl bootstatus "$udid" > /dev/null || return 1
+  # Without this XCTest waits ~5 min after every test for a crash report that never comes.
+  xcrun simctl spawn "$udid" defaults write NSGlobalDomain XCTCrashReportCollectionTimeout -float 5 || return 1
+  echo $((SECONDS - t))
+}
+
+if [ -z "$dir" ]; then
+  booted=$(boot)
+  echo "::notice::Simulator: create $created s, boot $booted s" >&2
+else
+  mkdir -p "$dir"
+  rm -f "$dir/done" "$dir/failed"
+  echo "$created" > "$dir/created"
+  # Ignores hangups (as nohup does) and has its own stdout: the step that runs this ends while the boot goes on,
+  # and the caller's $(...) must not wait for it.
+  (
+    trap '' HUP
+    if secs=$(boot); then echo "$secs" > "$dir/done.tmp" && mv "$dir/done.tmp" "$dir/done"
+    else touch "$dir/failed"; fi
+  ) > "$dir/boot.log" 2>&1 < /dev/null &
+fi
 echo "$udid"

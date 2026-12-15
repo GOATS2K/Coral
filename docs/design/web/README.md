@@ -1,6 +1,6 @@
 # Coral big-screen design: web and Avalonia desktop
 
-**Coral looks like Coral on every platform and feels at home on each one.** Colour, materials, type, tone and the look of each component come from iOS. Density, control sizes, menus, hover, focus, keyboard, pointer, dialogs and windows come from the web.
+**Coral has one look, and each app fits its platform.** Colour, materials, type, tone and the look of each component come from iOS. Density, control sizes, menus, hover, focus, keyboard, pointer, dialogs and windows come from the platform.
 
 These rules and the code are the design of Coral.Web and Coral.Desktop. Read them before you change any UI. There are no pictures: every size, colour and state is written here. The web code (`src/clients/Coral.Web/src/index.css`) uses these values. Where the desktop palette (`src/clients/Coral.Desktop/Theme/Palette.cs`) uses another value, the line says so with "code:".
 

@@ -4,7 +4,7 @@ import * as engine from '../player/engine'
 import { indexAtom, moreLikeThisAtom, queueAtom } from '../state/atoms'
 import { showToast } from '../state/toast'
 
-/** Round W22: the signed-in user's tracks hidden from recommendations, by id (loaded once after sign-in). */
+/** The signed-in user's tracks hidden from recommendations, by id (loaded once after sign-in). */
 export const excludedTrackIdsAtom = atom(new Set<string>())
 /** Bumped on every change, so Settings › Hidden from recommendations reloads its list. */
 export const excludedVersionAtom = atom(0)

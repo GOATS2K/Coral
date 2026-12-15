@@ -2,7 +2,7 @@ import { atom, getDefaultStore } from 'jotai'
 import type { RemoteClock } from '../player/mediaSessionMapping'
 import type { PlaybackCommand, PlaybackDevice } from '../remote/types'
 
-/** Play on (Round W8): who's playing, from the playback hub. */
+/** Play on: who's playing, from the playback hub. */
 
 /** The user's devices that can play, online, last used first. */
 export const devicesAtom = atom<PlaybackDevice[]>([])
@@ -19,7 +19,7 @@ export const playingOnAtom = atom<PlaybackDevice | null>(null)
 export const wentOfflineAtom = atom<PlaybackDevice | null>(null)
 /** The device a transfer is waiting on: its menu row shows a spinner until it reports. */
 export const transferringAtom = atom<string | null>(null)
-/** Bumped when a transfer fails: an open Play on menu closes before the banner shows (README acaf816). */
+/** Bumped when a transfer fails: an open Play on menu closes before the banner shows. */
 export const transferFailedAtom = atom(0)
 /**
  * The remote player's reported position, for the OS media controls, while this tab controls another player (another

@@ -15,7 +15,7 @@ import { go } from './nav'
 import { hideFromRecommendations, isExcluded, recommendAgain } from './recommendations'
 import { albumTracks, artistTracks } from './tracks'
 
-/** Menus for tracks, queue rows, albums, artists and playlists (Round W4). */
+/** Menus for tracks, queue rows, albums, artists and playlists. */
 
 const store = getDefaultStore()
 type Load = Track[] | (() => Promise<Track[]>)
@@ -68,7 +68,7 @@ function favouriteItem(kind: FavouriteKind, id: string, initial: boolean): MenuI
   return { label: on ? 'Remove from favourites' : 'Add to favourites', icon: <I.Heart filled={on} />, onSelect: () => void setFavourite(kind, id, !on) }
 }
 
-/** Go to Artist; with 2+ artists a submenu of their names (iOS R79). Never Various Artists; none left, no item (README 1b1a650). */
+/** Go to Artist; with 2+ artists a submenu of their names. Never Various Artists; none left, no item. */
 function artistItem(all: { id: string; name: string }[]): MenuItem | null {
   const artists = all.filter((a) => !isVariousArtists(a.name))
   if (!artists.length) return null
@@ -86,7 +86,7 @@ const mainArtists = (t: Track) => {
 const artworkOf = (t: Track) => trackArtwork(t, store.get(albumsAtom))
 const compact = (items: (MenuItem | null | false)[]) => items.filter((x): x is MenuItem => !!x)
 
-/** Start radio (Round W21): the track, then up to 50 similar tracks, replace the queue and play. Nothing is saved. */
+/** Start radio: the track, then up to 50 similar tracks, replace the queue and play. Nothing is saved. */
 async function startRadio(t: Track) {
   try {
     const tracks = await get(api.GET('/api/tracks/{trackId}/radio', { params: { path: { trackId: t.id } } }))
@@ -131,11 +131,11 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
         .then(() => { onRemoved(); void refreshPlaylists() }, (e: unknown) => console.warn('[menu] remove from playlist', e)),
     }])
   }
-  // W22: 272 wide so 'Don’t recommend this track' fits
+  // 272 wide so 'Don’t recommend this track' fits
   return { label: `Options for ${t.title}`, width: 272, groups }
 }
 
-/** Main artists first, then guests, then remixers (iOS R9TrackMenu); guests read "Featured" (W12 board). */
+/** Main artists first, then guests, then remixers, as on iOS; guests read "Featured". */
 const roleRank = { Main: 0, Guest: 1, Remixer: 2 } as const
 const roleLabel = { Main: 'Main', Guest: 'Featured', Remixer: 'Remixer' } as const
 
@@ -152,7 +152,7 @@ function findSimilar() {
 }
 
 /**
- * The player bar's ··· (Round W12): the iOS Now playing items, less Play next (it's playing), Download (not on web)
+ * The player bar's ···: the iOS Now playing items, less Play next (it's playing), Download (not on web)
  * and Equalizer; then the album and every artist with their role.
  */
 export function playerMenu(t: Track): MenuSpec {
@@ -231,7 +231,7 @@ export function artistMenu(a: { id: string; name: string; favorited: boolean }):
       ],
       compact([
         { label: 'Discography', icon: <I.Grid />, onSelect: () => go(`/artists/${a.id}/discography`) },
-        // Round W19: admins only, last.
+        // Admins only, last.
         store.get(userAtom)?.role === 'Admin' && { label: 'Merge with…', icon: <I.Merge />, onSelect: () => openMerge({ kind: 'pick', artist: { id: a.id, name: a.name } }) },
       ]),
     ],
@@ -246,7 +246,7 @@ export function playlistMenu(p: Pick<PlaylistSummary, 'id' | 'name' | 'artworks'
     groups: [
       compact([
         { label: 'Rename', icon: <I.Pencil />, onSelect: () => openDialog({ kind: 'rename', playlist: p }) },
-        // Hidden while the playlist is empty (rulings after W6).
+        // Hidden while the playlist is empty.
         p.trackCount !== 0 && { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue(load, false, p.artworks.find((x) => x.small)) },
       ]),
       [{ label: 'Delete playlist', icon: <I.Trash />, destructive: true, onSelect: () => openDialog({ kind: 'delete', playlist: p }) }],

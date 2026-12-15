@@ -228,7 +228,7 @@ public class RenameDeviceTests
         Assert.Equal("libmpv said", start.DetailHead);
         Assert.Equal("unsupported parameter", start.DetailBody);
 
-        // Nothing said anything: one line, no "libmpv said" (README, W11 gaps).
+        // Nothing said anything: one line, no "libmpv said".
         var silent = new Coral.Desktop.ViewModels.AudioEngineDialog(new AudioEngineFailure(AudioEngineProblem.StartFailed, "libmpv-2.dll", []), () => { });
         Assert.False(silent.HasDetailHead);
         Assert.Equal("It couldn’t create a player.", silent.DetailBody);

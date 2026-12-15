@@ -10,7 +10,7 @@ public enum DownloadScope { Track, Album, Artist, Playlist }
 
 public enum DownloadState { None, Downloading, Downloaded }
 
-/// <summary>What New downloads (W7 Downloads page) is set to.</summary>
+/// <summary>What New downloads (Downloads page) is set to.</summary>
 public enum DownloadQuality { Ask, Original, Aac320 }
 
 /// <summary>One track of a download, as the server's sync job planned it.</summary>
@@ -40,7 +40,7 @@ public sealed record DownloadProgress(int Done, int Total, long BytesDone, long 
 internal sealed record DownloadIndex(IReadOnlyList<DownloadItem> Items);
 
 /// <summary>
-/// W7 downloads (iOS Downloads.swift, R21/R62/R82): albums, playlists, artists and tracks kept on this computer to play
+/// Downloads (as iOS Downloads.swift): albums, playlists, artists and tracks kept on this computer to play
 /// when the server can't be reached. Downloading creates a sync job on the server (POST /api/downloads/{scope}/{id}),
 /// which plans each track at one quality and gives it a signed link. One worker fetches the missing files, one at a
 /// time, oldest download first; a <see cref="Channel{T}"/> wakes it when there's new work. Files are
@@ -68,7 +68,7 @@ public sealed partial class DownloadStore : ObservableObject
     /// <summary>Mirrors the shell: the server can't be reached, so only what's on disk plays.</summary>
     [ObservableProperty] private bool _offline;
 
-    /// <summary>The folder the music goes to (W7 Location).</summary>
+    /// <summary>The folder the music goes to (Downloads › Location).</summary>
     public string Location { get; private set; }
     /// <summary>Bytes of the file downloading now.</summary>
     public long Written { get; private set; }
@@ -139,7 +139,7 @@ public sealed partial class DownloadStore : ObservableObject
         if (_local is null)
         {
             // One listing of the folder. When it can't be read (an unplugged drive, no permission), what was on disk
-            // stays on disk: finished downloads don't turn back into downloads (Linux QA).
+            // stays on disk: finished downloads don't turn back into downloads.
             HashSet<string>? files = null;
             try
             {
@@ -179,7 +179,7 @@ public sealed partial class DownloadStore : ObservableObject
         _items.SelectMany(i => i.Entries).Where(e => Local(e.Track.Id) is not null).DistinctBy(e => e.Track.Id).Select(e => e.Track);
 
     /// <summary>
-    /// W7 offline: whether anything of an album, artist, playlist or track is on disk (else it greys and won't play).
+    /// Offline: whether anything of an album, artist, playlist or track is on disk (else it greys and won't play).
     /// </summary>
     public bool HasLocal(DownloadScope scope, Guid id) => scope switch
     {
@@ -238,7 +238,7 @@ public sealed partial class DownloadStore : ObservableObject
         }
     }
 
-    /// <summary>The server's sizes; a transcode's size is known only once it's on disk (Linux QA: rows read 0 KB).</summary>
+    /// <summary>The server's sizes; a transcode's size is known only once it's on disk (else rows read 0 KB).</summary>
     public long Size(DownloadItem item) => item.Entries.Sum(e => e.Size ?? (IsOnDisk(e) ? FileLength(FileOf(e)) : 0));
 
     private static long FileLength(string path)
@@ -299,7 +299,7 @@ public sealed partial class DownloadStore : ObservableObject
         Changed();
     }
 
-    /// <summary>A track's Remove download (W7 menus): off this computer, from every download that has it.</summary>
+    /// <summary>A track's Remove download: off this computer, from every download that has it.</summary>
     public void RemoveTrack(Guid trackId)
     {
         if (Fetching == trackId) _current?.Cancel();
@@ -315,13 +315,13 @@ public sealed partial class DownloadStore : ObservableObject
         Changed();
     }
 
-    /// <summary>W7 Remove all downloads (after the confirmation).</summary>
+    /// <summary>Remove all downloads (after the confirmation).</summary>
     public void RemoveAll()
     {
         foreach (var key in _items.Select(i => i.Key).ToList()) Remove(key);
     }
 
-    /// <summary>W7 Location → Change…: moves the files already downloaded into the new folder.</summary>
+    /// <summary>Location → Change…: moves the files already downloaded into the new folder.</summary>
     /// <returns>Why the folder can't be used (nothing changes then), or null once moved.</returns>
     public string? MoveTo(string folder)
     {
@@ -439,8 +439,8 @@ public sealed partial class DownloadStore : ObservableObject
                     _ = Task.Delay(LocationRetry).ContinueWith(_ => Wake(), TaskScheduler.Default);
                     break;
                 }
-                // Nothing one download throws stops the rest: log it, and look again soon (Linux QA: a permission
-                // error mid-transfer ended this loop until a restart).
+                // Nothing one download throws stops the rest: log it, and look again soon (a permission
+                // error mid-transfer used to end this loop until a restart).
                 try
                 {
                     await Fetch(next.Key, next.Entry);
@@ -491,7 +491,7 @@ public sealed partial class DownloadStore : ObservableObject
     /// <summary>Checks the folder, and tells the page when that changes.</summary>
     internal bool CheckLocation()
     {
-        // A folder that held downloads and is gone (the default too) isn't made again, empty: it says so (Linux QA).
+        // A folder that held downloads and is gone (the default too) isn't made again, empty: it says so.
         var problem = Unwritable(Location, create: !HoldsDownloads);
         if (problem != LocationProblem)
         {
@@ -595,7 +595,7 @@ public sealed partial class DownloadStore : ObservableObject
 
     /// <summary>
     /// The entry's status once its file is saved: downloads.json then says what's on disk, with the file's size, which is
-    /// the truth while the folder can't be read (Linux QA: a restart with the drive away turned them back into downloads).
+    /// the truth while the folder can't be read (else a restart with the drive away turns them back into downloads).
     /// </summary>
     public const string Downloaded = "Downloaded";
 

@@ -9,7 +9,7 @@ using Coral.Desktop.Services;
 namespace Coral.Desktop.ViewModels;
 
 /// <summary>
-/// W5 Settings: a 640px column of cards. Account (76px row, "host · role") and Sessions; Server (admins only): Music
+/// Settings: a 640px column of cards. Account (76px row, "host · role") and Sessions; Server (admins only): Music
 /// folders and Sound analysis; App: Appearance (Match system / Light / Dark) and Streaming quality; Sign out.
 /// </summary>
 public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageViewModel(shell)
@@ -24,7 +24,7 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
     [ObservableProperty] private string _sessions = "";
     [ObservableProperty] private string _folders = "";
     [ObservableProperty] private string _analysis = "";
-    /// <summary>W19: the number of suggestions; the row hides when there are none and nothing is done (or the server has no merges).</summary>
+    /// <summary>The number of suggestions; the row hides when there are none and nothing is done (or the server has no merges).</summary>
     [ObservableProperty] private string _artistNames = "";
     [ObservableProperty] private bool _hasArtistNames;
 
@@ -56,7 +56,7 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
             var analysis = Api.SoundAnalysis();
             Folders = (await folders).Count.ToString("N0");
             Analysis = $"{(await analysis).MaxConcurrentInstances} at once";
-            // Manage artists is always there for admins (spec 05aabd0); the value is the number of suggestions, if any.
+            // Manage artists is always there for admins; the value is the number of suggestions, if any.
             HasArtistNames = true;
             try
             {
@@ -72,7 +72,7 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
         Sessions = (await devices).Count(d => d.HasActiveSession).ToString("N0");
     }
 
-    /// <summary>Streaming quality: the W4 menu with a checkmark column.</summary>
+    /// <summary>Streaming quality: the menu with a checkmark column.</summary>
     public IReadOnlyList<MenuEntry> QualityMenu() =>
         new int?[] { null, 320, 256, 192, 128 }.Select(br => new MenuEntry(br is { } b ? $"{b} kbps" : "Original", null, () =>
         {
@@ -86,7 +86,7 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
     [RelayCommand] private void OpenAnalysis() => Shell.Navigate(new SoundAnalysisPageViewModel(Shell));
     [RelayCommand] private void OpenArtistNames() => Shell.Navigate(new ArtistNamesPageViewModel(Shell));
 
-    /// <summary>W22 Hidden from recommendations; offline the row is greyed and shows why (W23).</summary>
+    /// <summary>Hidden from recommendations; offline the row is greyed and shows why.</summary>
     [RelayCommand]
     private void OpenHiddenTracks()
     {
@@ -97,7 +97,7 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
     partial void OnUsernameChanged(string value) => OnPropertyChanged(nameof(Initial));
 }
 
-/// <summary>W5 Account: 88px initial, name 22/700 and role; a Username / Role card; Change password.</summary>
+/// <summary>Account: 88px initial, name 22/700 and role; a Username / Role card; Change password.</summary>
 public sealed partial class AccountPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override string Heading => "Account";
@@ -167,7 +167,7 @@ public sealed partial class SessionRow(DeviceDto device, Func<SessionRow, Task> 
     private Task SignOut() => signOut(this);
 }
 
-/// <summary>W5 Sessions: "This computer", then "Other sessions" with Sign out each and "Sign out all other sessions".</summary>
+/// <summary>Sessions: "This computer", then "Other sessions" with Sign out each and "Sign out all other sessions".</summary>
 public sealed partial class SessionsPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override string Heading => "Sessions";
@@ -188,7 +188,7 @@ public sealed partial class SessionsPageViewModel(ShellViewModel shell) : PageVi
         HasOthers = Others.Count > 0;
     }
 
-    /// <summary>W8 (iOS R85): the This computer row's Rename pill.</summary>
+    /// <summary>The This computer row's Rename pill.</summary>
     [RelayCommand]
     private void Rename()
     {
@@ -216,7 +216,7 @@ public sealed partial class SessionsPageViewModel(ShellViewModel shell) : PageVi
         HasOthers = false;
     });
 
-    /// <summary>The board's kinds: Web for browsers, the platform for phone apps, Desktop for computer apps.</summary>
+    /// <summary>Device kinds: Web for browsers, the platform for phone apps, Desktop for computer apps.</summary>
     public static string Kind(DeviceDto d) => d switch
     {
         { Type: DeviceType.Web } => "Web",
@@ -246,7 +246,7 @@ public sealed partial class SessionsPageViewModel(ShellViewModel shell) : PageVi
 /// <summary>A music folder row: path, then its track count or "Scanning · n of m".</summary>
 public sealed record FolderRow(string Path, string Detail);
 
-/// <summary>W5 Music folders: the folders, the add row (/path/to/music and Add), and "Scan all folders now".</summary>
+/// <summary>Music folders: the folders, the add row (/path/to/music and Add), and "Scan all folders now".</summary>
 public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override string Heading => "Music folders";
@@ -260,7 +260,7 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
     private bool _watching;
 
     /// <summary>
-    /// The new-folder field's placeholder follows the server's OS (README c2f5904). The server doesn't report its OS
+    /// The new-folder field's placeholder follows the server's OS. The server doesn't report its OS
     /// yet, so it's known only when the server runs on this computer; otherwise the neutral one.
     /// </summary>
     [ObservableProperty] private string _folderPlaceholder = "/path/to/music";
@@ -335,7 +335,7 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
 }
 
 /// <summary>
-/// W5 Sound analysis (iOS R20): progress or "Up to date", then "Tracks at once" with − and +. Changing it writes the
+/// Sound analysis: progress or "Up to date", then "Tracks at once" with − and +. Changing it writes the
 /// server's config, so it's sent only from the user's own press, 400ms after the last one.
 /// </summary>
 public sealed partial class SoundAnalysisPageViewModel(ShellViewModel shell) : PageViewModel(shell)
@@ -445,8 +445,8 @@ public sealed partial class HiddenTrackRow(ExcludedTrackDto excluded, Uri? cover
 }
 
 /// <summary>
-/// W22 Settings › Hidden from recommendations: the lede and a card of hidden tracks, newest first, each with Recommend
-/// again. Empty: how to hide one. A failed load: "Couldn’t load your hidden tracks." (board AvaHiddenTracksFailed).
+/// Settings › Hidden from recommendations: the lede and a card of hidden tracks, newest first, each with Recommend
+/// again. Empty: how to hide one. A failed load: "Couldn’t load your hidden tracks."
 /// </summary>
 public sealed partial class HiddenTracksPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {

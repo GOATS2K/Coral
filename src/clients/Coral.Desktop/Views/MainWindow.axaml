@@ -78,7 +78,7 @@
               <Button Classes="plain nav" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Playlists}}" Command="{Binding GoPlaylistsCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="12"><c:Icon Data="{x:Static t:Icons.Playlists}" /><TextBlock Text="Playlists" VerticalAlignment="Center" /></StackPanel>
               </Button>
-              <!-- W7: Downloads after Playlists, with a 16px ring at the right while anything downloads. -->
+              <!-- Downloads after Playlists, with a 16px ring at the right while anything downloads. -->
               <Button Classes="plain nav" HorizontalContentAlignment="Stretch" IsVisible="{Binding HasDownloads}" Command="{Binding GoDownloadsCommand}"
                       Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Downloads}}">
                 <DockPanel>
@@ -150,8 +150,8 @@
         <c:DotGrid DotA="{DynamicResource DotA}" DotB="{DynamicResource DotB}" Opacity="{DynamicResource DotOpacity}" />
         <ScrollViewer Name="Scroller" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Name="PageColumn" Margin="0,64,0,0">
-            <!-- W6: the server stopped answering mid-session. Goes away by itself on reconnect. -->
-            <!-- With downloads (W7) the Offline pill in the top bar takes its place. -->
+            <!-- The server stopped answering mid-session. Goes away by itself on reconnect. -->
+            <!-- With downloads the Offline pill in the top bar takes its place. -->
             <Border Classes="offline" Margin="32,0,32,32" IsVisible="{Binding ShowOfflineCard}">
               <DockPanel>
                 <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Warning}" Size="22" Foreground="{DynamicResource Error}" Margin="0,0,16,0" />
@@ -183,9 +183,9 @@
                 <c:Icon Data="{x:Static t:Icons.Forward}" Size="18" />
               </Button>
             </StackPanel>
-            <!-- Page actions (W3): sort menu and the grid/list switch. -->
+            <!-- Page actions: sort menu and the grid/list switch. -->
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-              <!-- W7: offline, an "Offline" pill; a click opens the explanation and Try again. -->
+              <!-- Offline: an "Offline" pill; a click opens the explanation and Try again. -->
               <Button Name="OfflinePill" Classes="plain pill offlinePill" IsVisible="{Binding ShowOfflinePill}"
                       AutomationProperties.Name="{Binding OfflineExplanation}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -194,7 +194,7 @@
                 </StackPanel>
                 <Button.Flyout>
                   <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="coral">
-                    <!-- The W4 menu surface, 8px under the pill, right edges aligned (the left and bottom margins are shadow room). -->
+                    <!-- The menu surface, 8px under the pill, right edges aligned (the left and bottom margins are shadow room). -->
                     <Border Classes="menuPanel" Background="{DynamicResource MenuBg}" Padding="16" Margin="24,8,0,40" Width="300">
                       <StackPanel Spacing="16">
                         <TextBlock Text="{Binding OfflineExplanation}" FontSize="13" LineHeight="20" TextWrapping="Wrap" />
@@ -236,7 +236,7 @@
           </DockPanel>
         </Border>
 
-        <!-- W4 toast: centred over the content, 20px above the player bar; 8 s with Undo, 4 without, held while hovered or focused (f945cd5). -->
+        <!-- Toast: centred over the content, 20px above the player bar; 8 s with Undo, 4 without, held while hovered or focused. -->
         <Border Name="ToastPill" Classes="toast" Classes.wide="{Binding Toast.OpensMenu, FallbackValue=False}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,24"
                 IsVisible="{Binding Toast, Converter={x:Static ObjectConverters.IsNotNull}}">
           <!-- A DockPanel, not a horizontal StackPanel, so the text gets a finite width to wrap in. -->
@@ -266,10 +266,10 @@
       <v:PlayerBar Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Height="88" IsVisible="{Binding NowPlaying.ShowsBar}" />
     </Grid>
 
-    <!-- W4 artist chooser and W5 dialogs over everything. -->
+    <!-- The artist chooser and dialogs over everything. -->
     <v:ModalLayer IsVisible="{Binding IsSignedIn}" />
 
-    <!-- Signed out: Round W2 sign-in inside the window chrome. -->
+    <!-- Signed out: sign-in inside the window chrome. -->
     <v:SignInView DataContext="{Binding SignIn}" IsVisible="{Binding !$parent[Window].((vm:ShellViewModel)DataContext).IsSignedIn}" />
 
     <!-- Windows: own caption buttons, 46×32 at the top right. -->

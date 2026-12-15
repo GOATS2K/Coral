@@ -4,7 +4,7 @@
         xmlns:t="using:Coral.Desktop.Theme"
         xmlns:v="using:Coral.Desktop.Views">
 
-  <!-- No tooltip ever takes a click (Linux QA): overlay popups put a bottom-row tooltip over the cursor, and the press
+  <!-- No tooltip ever takes a click: overlay popups put a bottom-row tooltip over the cursor, and the press
        went to the tooltip, not the Play on or Up next button under it. -->
   <Style Selector="ToolTip">
     <Setter Property="IsHitTestVisible" Value="False" />
@@ -55,7 +55,7 @@
     <Setter Property="Opacity" Value="0.4" />
   </Style>
 
-  <!-- W13 ∞ autoplay toggle, a 32px circle: off is the text colour on the pill, on the accent fill with its ink. Here,
+  <!-- ∞ autoplay toggle, a 32px circle: off is the text colour on the pill, on the accent fill with its ink. Here,
        after Button.plain, so its Transparent background can't win (a local style on the button lost to it). -->
   <Style Selector="Button.plain.autoplay">
     <Setter Property="Background" Value="{DynamicResource Pill}" />
@@ -85,7 +85,7 @@
   <Style Selector="Button.ib.glass">
     <Setter Property="Background" Value="{DynamicResource Pill}" />
   </Style>
-  <!-- W20: a playlist's More like this + circle turns into the accent ✓ once added (after Button.plain and Button.ib.glass, so it wins). -->
+  <!-- A playlist's More like this + circle turns into the accent ✓ once added (after Button.plain and Button.ib.glass, so it wins). -->
   <Style Selector="Button.plain.addRec.added">
     <Setter Property="Background" Value="{DynamicResource Page.AccentFill}" />
     <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
@@ -184,7 +184,7 @@
     <Setter Property="RenderTransform" Value="scale(0.98)" />
   </Style>
 
-  <!-- W15 card hover: overlay, play circle and ··· appear on hover, keyboard focus or while the menu is open; the
+  <!-- Card hover: overlay, play circle and ··· appear on hover, keyboard focus or while the menu is open; the
        circle also stays while its release is playing. Hidden by opacity, so Tab still reaches them. -->
   <Style Selector="Button.card :is(Control).hov">
     <Setter Property="Opacity" Value="0" />
@@ -255,7 +255,7 @@
   <Style Selector="TextBlock.link:pointerover">
     <Setter Property="TextDecorations" Value="Underline" />
   </Style>
-  <!-- W12 player bar links: text that underlines on hover, with room for the 2px focus ring outside the text. -->
+  <!-- Player bar links: text that underlines on hover, with room for the 2px focus ring outside the text. -->
   <Style Selector="Button.textLink">
     <Setter Property="Margin" Value="-2" />
     <Setter Property="CornerRadius" Value="4" />
@@ -342,7 +342,7 @@
     <Setter Property="RenderTransform" Value="none" />
   </Style>
 
-  <!-- W4 menus (MenuHost): 248px (submenus 232), padding 6, r12, a .5px edge and a shadow; 36px items, r8, 18px icon in
+  <!-- Menus (MenuHost): 248px (submenus 232), padding 6, r12, a .5px edge and a shadow; 36px items, r8, 18px icon in
        the secondary colour, 15px text; the highlighted item gets the pill background; separators 1px inset 10. -->
   <Style Selector="ContextMenu.coral">
     <Setter Property="Background" Value="{DynamicResource MenuBg}" />
@@ -411,7 +411,7 @@
   <Style Selector="ContextMenu.coral MenuItem:disabled">
     <Setter Property="Opacity" Value="0.4" />
   </Style>
-  <!-- Shared offline rulings: greyed but clickable, so the click shows the offline toast. -->
+  <!-- Offline: greyed but clickable, so the click shows the offline toast. -->
   <Style Selector="ContextMenu.coral MenuItem.greyed">
     <Setter Property="Opacity" Value="0.4" />
   </Style>
@@ -447,7 +447,7 @@
     <Setter Property="Foreground" Value="{DynamicResource Text}" />
   </Style>
 
-  <!-- W4/W5 dialogs: r16, a .5px edge and a deep shadow. -->
+  <!-- Dialogs: r16, a .5px edge and a deep shadow. -->
   <Style Selector="Border.dialog">
     <Setter Property="Background" Value="{DynamicResource DialogBg}" />
     <Setter Property="CornerRadius" Value="16" />
@@ -495,7 +495,7 @@
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Background" Value="{DynamicResource Pill}" />
   </Style>
-  <!-- README 4f1682a: the playing cover's accent (coral, hue 5, when nothing plays); destructive keeps the error fill. -->
+  <!-- The playing cover's accent (coral, hue 5, when nothing plays); destructive keeps the error fill. -->
   <Style Selector="Button.dlgButton.primary">
     <Setter Property="Background" Value="{DynamicResource Now.AccentFill}" />
     <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
@@ -509,7 +509,7 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Text}" />
   </Style>
 
-  <!-- W5 text field: 44px, r10, 17px; a hairline at rest, a 2px brand ring when focused. -->
+  <!-- Text field: 44px, r10, 17px; a hairline at rest, a 2px brand ring when focused. -->
   <Style Selector="TextBox.field">
     <Setter Property="Height" Value="44" />
     <Setter Property="FontSize" Value="17" />
@@ -536,7 +536,7 @@
     <Setter Property="Opacity" Value="1" />
   </Style>
 
-  <!-- W4 toast: 48px glass pill, r24. -->
+  <!-- Toast: 48px glass pill, r24. -->
   <!-- 48px, growing taller when its first line wraps (two lines at most), never wider than 480. -->
   <Style Selector="Border.toast">
     <Setter Property="MinHeight" Value="48" />
@@ -548,7 +548,7 @@
     <Setter Property="BorderThickness" Value="0.5" />
     <Setter Property="BoxShadow" Value="{DynamicResource ToastShadow}" />
   </Style>
-  <!-- W9: the "can't play audio" banner keeps its second line on one line (board AvaCantPlay). -->
+  <!-- The "can't play audio" banner keeps its second line on one line. -->
   <Style Selector="Border.toast.wide">
     <Setter Property="MaxWidth" Value="560" />
   </Style>
@@ -564,7 +564,7 @@
     <Setter Property="Background" Value="{DynamicResource Pill}" />
   </Style>
 
-  <!-- README 1d0d0fc: rows have no ···; right-click, the Menu key or Shift+F10 opens the W4 menu, and the row stays lit
+  <!-- Rows have no ···; right-click, the Menu key or Shift+F10 opens the menu, and the row stays lit
        while it's open. -->
   <Style Selector="Button.tr.menuOpen">
     <Setter Property="Background" Value="{DynamicResource RowHover}" />
@@ -578,7 +578,7 @@
   <Style Selector="Button.cell.menuOpen, Button.lr.menuOpen">
     <Setter Property="Background" Value="{DynamicResource RowHover}" />
   </Style>
-  <!-- A card's keyboard focus (Web design ruling, 2026-12-05): a 2px ring in the text colour around the art only, 2px
+  <!-- A card's keyboard focus: a 2px ring in the text colour around the art only, 2px
        out (radius 10 inside), not the generic border around art and text; it stays while a menu opened from the
        keyboard is up. The pointer never shows it. -->
   <Style Selector="Border.ring">
@@ -603,7 +603,7 @@
     <Setter Property="AllowAutoHide" Value="True" />
   </Style>
 
-  <!-- W5 Settings: a 640px column of cards (r12, hairline edge), 52px rows with a 22px icon, 15px text, value, chevron. -->
+  <!-- Settings: a 640px column of cards (r12, hairline edge), 52px rows with a 22px icon, 15px text, value, chevron. -->
   <Style Selector="StackPanel.settings">
     <Setter Property="Width" Value="640" />
     <Setter Property="HorizontalAlignment" Value="Left" />
@@ -634,7 +634,7 @@
     <Setter Property="Padding" Value="16,0" />
     <Setter Property="TextElement.FontSize" Value="15" />
   </Style>
-  <!-- Sign in and Sign out share one button (README 756c9de): a full-width 52px card, r12, in the settings-group fill
+  <!-- Sign in and Sign out share one button: a full-width 52px card, r12, in the settings-group fill
        and edge; the label 15/600 in Coral's text colour, centred. Hover: the row hover overlay. Disabled: the label at
        .4. Keyboard focus: a 2px ring, 2px out (radius 14 inside). -->
   <Style Selector="Button.authButton">
@@ -746,7 +746,7 @@
   <Style Selector="ContentPresenter:nth-last-child(1) > Border.nameRow">
     <Setter Property="BorderThickness" Value="0" />
   </Style>
-  <!-- W19 dialog choice rows (Keep the name, Merge with… results): 44px (52 for the picker), r8; the chosen one on a tile. -->
+  <!-- Dialog choice rows (Keep the name, Merge with… results): 44px (52 for the picker), r8; the chosen one on a tile. -->
   <Style Selector="Button.choiceRow">
     <Setter Property="Height" Value="44" />
     <Setter Property="Padding" Value="12,0" />
@@ -779,7 +779,7 @@
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="Background" Value="Transparent" />
   </Style>
-  <!-- W19 Keep apart: a quiet text button, 13/600 secondary. -->
+  <!-- Keep apart: a quiet text button, 13/600 secondary. -->
   <Style Selector="Button.quietText">
     <Setter Property="Height" Value="34" />
     <Setter Property="Padding" Value="12,0" />
@@ -834,7 +834,7 @@
     <Setter Property="Foreground" Value="{DynamicResource BrandNav}" />
   </Style>
 
-  <!-- W6 spinner: a 22px ring whose arc turns. -->
+  <!-- Spinner: a 22px ring whose arc turns. -->
   <Style Selector="Path.spinner">
     <Setter Property="RenderTransform" Value="rotate(0deg)" />
     <Style.Animations>
@@ -844,7 +844,7 @@
       </Animation>
     </Style.Animations>
   </Style>
-  <!-- W6 offline card: 56px, r12, the card fill and hairline. -->
+  <!-- Offline card: 56px, r12, the card fill and hairline. -->
   <Style Selector="Border.offline">
     <Setter Property="Height" Value="56" />
     <Setter Property="Padding" Value="16,0,8,0" />
@@ -854,14 +854,13 @@
     <Setter Property="BorderThickness" Value="1" />
   </Style>
 
-  <!-- W7 -->
   <Style Selector="Button.offlinePill">
     <Setter Property="Height" Value="32" />
     <Setter Property="Padding" Value="12,0" />
     <Setter Property="CornerRadius" Value="16" />
     <Setter Property="FontSize" Value="13" />
   </Style>
-  <!-- W8 Play on: the device pill (32px) the control becomes while another device plays. -->
+  <!-- Play on: the device pill (32px) the control becomes while another device plays. -->
   <Style Selector="Button.playOnPill">
     <Setter Property="Height" Value="32" />
     <Setter Property="Padding" Value="12,0,12,0" />
@@ -872,7 +871,7 @@
     <Setter Property="Foreground" Value="{DynamicResource Now.AccentText}" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <!-- W8 device menu rows: 44px, r8, 22px glyph in the secondary colour, 15px name; the active one in accent text. -->
+  <!-- Device menu rows: 44px, r8, 22px glyph in the secondary colour, 15px name; the active one in accent text. -->
   <Style Selector="Button.deviceRow">
     <Setter Property="Height" Value="44" />
     <Setter Property="Padding" Value="12,0" />
@@ -897,7 +896,7 @@
   <Style Selector="Button.deviceRow.active c|Icon.glyph">
     <Setter Property="Foreground" Value="{DynamicResource Now.AccentText}" />
   </Style>
-  <!-- W8 banner pill ("Play here"): 32px, accent fill. -->
+  <!-- Banner pill ("Play here"): 32px, accent fill. -->
   <Style Selector="Button.bannerPill">
     <Setter Property="Height" Value="32" />
     <Setter Property="Padding" Value="16,0" />
@@ -908,7 +907,7 @@
     <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <!-- W9 "Play on…": the quiet pill (board AvaCantPlay); after .bannerPill so it wins. -->
+  <!-- "Play on…": the quiet pill; after .bannerPill so it wins. -->
   <Style Selector="Button.bannerPill.quiet">
     <Setter Property="Background" Value="{DynamicResource Pill}" />
     <Setter Property="Foreground" Value="{DynamicResource Text}" />
@@ -939,7 +938,7 @@
     <Setter Property="BorderBrush" Value="{DynamicResource BrandRing}" />
     <Setter Property="BorderThickness" Value="2" />
   </Style>
-  <!-- R83: Downloaded only is on: a Text-coloured circle with a Ground glyph. -->
+  <!-- Downloaded only is on: a Text-coloured circle with a Ground glyph. -->
   <Style Selector="Button.ib.filled">
     <Setter Property="Background" Value="{DynamicResource Text}" />
     <Setter Property="Foreground" Value="{DynamicResource Ground}" />

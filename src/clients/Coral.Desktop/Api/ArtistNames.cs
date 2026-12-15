@@ -1,6 +1,6 @@
 namespace Coral.Desktop.Api;
 
-// W19 artist merge and never-split names: what the desktop shows, mapped by CoralApi from the server's DTOs below
+// Artist merge and never-split names: what the desktop shows, mapped by CoralApi from the server's DTOs below
 // (backend 8e195c3).
 
 /// <summary>An artist as the merge screens show it: name and release count.</summary>

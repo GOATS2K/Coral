@@ -6,7 +6,7 @@
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.SettingsView"
              x:DataType="vm:SettingsPageViewModel">
-  <!-- W5 Settings: Account and Sessions; Server (admins); App (Appearance, Streaming quality); Sign out. -->
+  <!-- Settings: Account and Sessions; Server (admins); App (Appearance, Streaming quality); Sign out. -->
   <StackPanel Classes="settings">
     <TextBlock Classes="h1" Text="Settings" Margin="0,0,0,24" />
 
@@ -34,7 +34,7 @@
           </DockPanel>
         </Button>
         <Border Classes="setRule" />
-        <!-- W22: hidden tracks, with their count; greyed offline (W23), and the click says why. -->
+        <!-- Hidden tracks, with their count; greyed offline, and the click says why. -->
         <Button Classes="plain setRow" Command="{Binding OpenHiddenTracksCommand}"
                 Opacity="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Offline, Converter={x:Static c:Converters.DimWhen}, FallbackValue=1}">
           <DockPanel>

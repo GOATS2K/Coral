@@ -9,11 +9,11 @@ using Coral.Desktop.Views.Controls;
 
 namespace Coral.Desktop.Views;
 
-/// <summary>W12 section label in a menu. A Separator, so the menu doesn't wrap it in a MenuItem or focus it.</summary>
+/// <summary>A section label in a menu. A Separator, so the menu doesn't wrap it in a MenuItem or focus it.</summary>
 public sealed class MenuHeader : Separator;
 
 /// <summary>
-/// W4 menus, drawn by the app (a styled ContextMenu, not the native one) so they look the same on macOS and Windows:
+/// Menus, drawn by the app (a styled ContextMenu, not the native one) so they look the same on macOS and Windows:
 /// 248px, r12, padding 6; 36px items with an 18px icon and 15px text; submenus beside their item. ··· anchors under
 /// the button with right edges aligned; right-click opens at the pointer. Popups are overlays, so the menu flips to
 /// stay inside the window.
@@ -28,14 +28,14 @@ public static class MenuHost
 
     /// <param name="owner">The control that shows "menuOpen" while the menu is open (default: the anchor).</param>
     /// <param name="above">Open above the anchor instead: X is the panel's inset from the anchor's left edge, Y the gap
-    /// between the panel and the anchor's top (W12's player bar menu).</param>
+    /// between the panel and the anchor's top (the player bar menu).</param>
     /// <param name="underStart">Hang from the anchor's bottom-left (a row opened by the Menu key or Shift+F10) instead
     /// of its bottom-right (a ··· button).</param>
     public static ContextMenu Show(Control anchor, IReadOnlyList<MenuEntry> entries, bool atPointer, double? width = null, Control? owner = null,
         bool underStart = false, Vector? above = null)
     {
         owner ??= anchor;
-        // W22: a menu with a long item (Don’t recommend this track) is 272px; the rest are 248.
+        // A menu with a long item (Don’t recommend this track) is 272px; the rest are 248.
         var w = width ?? (entries.Any(e => e.Wide) ? 272 : 248);
         // A row's ··· only shows on hover; opened any other way, the menu hangs from the row instead.
         if (!anchor.IsEffectivelyVisible || anchor.Bounds.Width <= 0) anchor = owner;

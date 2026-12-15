@@ -4,13 +4,13 @@ using Coral.Desktop.Api;
 
 namespace Coral.Desktop.Playback;
 
-/// <summary>A W8 banner (the W4 toast, two lines with the kind glyph), with an optional accent pill.</summary>
-/// <param name="OpensMenu">W9: the pill opens the Play on menu from the banner, which stays while the menu is open.</param>
+/// <summary>A banner (the toast, two lines with the kind glyph), with an optional accent pill.</summary>
+/// <param name="OpensMenu">The pill opens the Play on menu from the banner, which stays while the menu is open.</param>
 public sealed record Banner(string Icon, string Title, string Detail, string? Pill = null, Action? PillAction = null, bool Sticky = false,
     bool OpensMenu = false);
 
 /// <summary>
-/// W8 Play on (docs/plans/remote-control-api.md, draft 4): connects this computer's <see cref="Player"/> to the user's
+/// Play on (docs/plans/remote-control-api.md, draft 4): connects this computer's <see cref="Player"/> to the user's
 /// other devices through the playback hub.
 ///
 /// While this computer plays, it reports its queue and state, and runs the commands remotes send it. While another
@@ -21,7 +21,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
 {
     /// <summary>
     /// The client's own give-up, past the server's: it answers a device that doesn't respond with TransferFailed(Timeout)
-    /// 10–11 s after the request (a 10 s timeout, a 1 s tick), and Failed() needs Connecting still set (Linux QA).
+    /// 10–11 s after the request (a 10 s timeout, a 1 s tick), and Failed() needs Connecting still set.
     /// </summary>
     private static readonly TimeSpan ConnectingFor = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan Heartbeat = TimeSpan.FromSeconds(10);
@@ -67,11 +67,11 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     }
 
     /// <summary>
-    /// W9: playing here was tried, but the audio engine didn't load. With another device online, a pill opens this menu.
+    /// Playing here was tried, but the audio engine didn't load. With another device online, a pill opens this menu.
     /// </summary>
     private void CantPlayHere() =>
         Notify?.Invoke(new Banner(Glyph(PlaybackDeviceKind.Desktop), "This computer can’t play audio",
-            // W11 (4e7e4b2): the banner names libmpv and what went wrong; on Linux, the package manager (8168e05).
+            // The banner names libmpv and what went wrong; on Linux, the package manager.
             ViewModels.AudioEngineDialog.BannerFor(_player.EngineFailure, OperatingSystem.IsLinux()),
             NoOtherDevices ? null : "Play on…", NoOtherDevices ? null : () => MenuRequested?.Invoke(), OpensMenu: true));
 
@@ -83,7 +83,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
 
     /// <summary>
     /// A row was picked: the menu (and the banner it came from) closes now, after the pick has run. Closing it from the
-    /// row's Click instead dropped the pick (Linux QA): Button raises Click before running its Command, and the closed
+    /// row's Click instead dropped the pick: Button raises Click before running its Command, and the closed
     /// popup's Command binding had gone by then.
     /// </summary>
     public event Action? RowPicked;
@@ -143,18 +143,18 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     {
         Console.Error.WriteLine($"[PlayOn] pick {row.Name} ({row.Id.ToString()[..8]}){(row.IsActive ? ", already playing" : row.CantPlay ? ", can't play" : "")}");
         var picked = row.IsActive || row.CantPlay ? Task.CompletedTask
-            // W9: this computer can't play, so the device plays what was just tried here.
+            // This computer can't play, so the device plays what was just tried here.
             : !_player.CanPlayHere && PlayingOn is null && _player.Attempted is { } attempted ? PlayOn(row.Id, attempted)
             : PlayOn(row.Id);
         RowPicked?.Invoke();
         return picked;
     }
 
-    /// <summary>W9: the commands to send once the device picked from the banner's menu has taken over.</summary>
+    /// <summary>The commands to send once the device picked from the banner's menu has taken over.</summary>
     private PlayAfterTransfer? _afterTransfer;
     private sealed record PlayAfterTransfer(Guid Device, IReadOnlyList<PlaybackCommandDto> Commands);
 
-    /// <summary>W9: takes over there (without playing the old queue), then plays <paramref name="commands"/>.</summary>
+    /// <summary>Takes over there (without playing the old queue), then plays <paramref name="commands"/>.</summary>
     public Task PlayOn(Guid deviceId, IReadOnlyList<PlaybackCommandDto> commands)
     {
         _afterTransfer = new PlayAfterTransfer(deviceId, commands);
@@ -640,12 +640,12 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         Connecting = null;
         var device = Devices.FirstOrDefault(d => d.Id == deviceId);
         var name = device?.Name ?? "that device";
-        // README 6826c86: "Click in the Coral tab" is for browsers only; otherwise the music stayed where it was.
+        // "Click in the Coral tab" is for browsers only; otherwise the music stayed where it was.
         var detail = reason switch
         {
             TransferFailureReason.Timeout => "It didn’t respond. Check that Coral is open there.",
             TransferFailureReason.NeedsUserGesture when device?.Kind is PlaybackDeviceKind.Web => "Click in the Coral tab there, then try again.",
-            // Nothing loaded anywhere (a W9 pick, a cold Play on): no music stayed anywhere, so the title only. Paused
+            // Nothing loaded anywhere (a pick from the can't-play banner, a cold Play on): no music stayed anywhere, so the title only. Paused
             // with a queue here, the music did stay here.
             _ when PlayingOn is null && _player.Current is null => "",
             _ => $"The music stayed on {PlayingOn?.Name ?? "this computer"}.",
@@ -666,7 +666,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             Notify?.Invoke(new Banner(glyph, $"Couldn’t play on {name}", "Click in the Coral tab there, then try again."));
             return;
         }
-        // The whole request (README acaf816).
+        // The whole request.
         if (problem.TrackId is null)
         {
             Notify?.Invoke(problem.Reason == PlaybackProblemReason.NotDownloaded
@@ -754,6 +754,6 @@ public sealed record DeviceRow(Guid Id, string Name, PlaybackDeviceKind Kind, bo
     public string Glyph => RemoteControl.Glyph(Kind);
     public bool ShowsCheck => IsActive && !IsConnecting;
     public bool ShowsVolume => IsActive && SupportsVolume;
-    /// <summary>W9: this computer when its audio engine didn't load: .4 with "Can’t play", and not pickable.</summary>
+    /// <summary>This computer when its audio engine didn't load: .4 with "Can’t play", and not pickable.</summary>
     public bool IsEnabled => !CantPlay;
 }

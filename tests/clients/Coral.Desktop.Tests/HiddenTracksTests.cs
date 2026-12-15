@@ -8,7 +8,7 @@ using NSubstitute.ExceptionExtensions;
 
 namespace Coral.Desktop.Tests;
 
-/// <summary>W22/W23: hide a track from recommendations (menu, toast, player, Settings).</summary>
+/// <summary>Hide a track from recommendations (menu, toast, player, Settings).</summary>
 public class HiddenTracksTests
 {
     private readonly FakeEngine _engine = new();

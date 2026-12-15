@@ -16,9 +16,9 @@ using NSubstitute.ExceptionExtensions;
 namespace Coral.Desktop.Tests;
 
 /// <summary>
-/// W21 on desktop (plan 120) drawn by the real views, in dark and light: the right-click menu with Start radio (and
+/// Track radio on desktop (plan 120) drawn by the real views, in dark and light: the right-click menu with Start radio (and
 /// greyed offline), the toasts and the "Playing from … radio" tooltip. With CORAL_VIEW_OUT set, each frame is saved as a
-/// PNG to compare with the Ava*Radio* boards.
+/// PNG.
 /// </summary>
 [Collection(nameof(Snapshots))]
 public class TrackRadioViewTests

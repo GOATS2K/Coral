@@ -15,7 +15,7 @@ using NSubstitute;
 namespace Coral.Desktop.Tests;
 
 /// <summary>
-/// Desktop QA (106): Settings › Manage artists › "+ Merge other artists…" did nothing. The whole flow in a real window,
+/// Settings › Manage artists › "+ Merge other artists…" once did nothing. The whole flow in a real window,
 /// by mouse and keyboard only: open the wizard, search, tick two, Next, Next, Merge.
 /// </summary>
 [Collection(nameof(Snapshots))]

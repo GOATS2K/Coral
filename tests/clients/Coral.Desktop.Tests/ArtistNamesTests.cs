@@ -6,7 +6,7 @@ using NSubstitute;
 
 namespace Coral.Desktop.Tests;
 
-/// <summary>W19 artist merge and never-split names (README "Round W19", edbe9fa).</summary>
+/// <summary>Artist merge and never-split names.</summary>
 public class ArtistNamesTests
 {
     private readonly ShellViewModel _shell;
@@ -279,7 +279,7 @@ public class ArtistNamesTests
         Assert.NotNull(_shell.Toast?.UndoAction);
     }
 
-    /// <summary>Windows QA: after a merge the open artist page loads again; a page for an artist merged away opens the kept one.</summary>
+    /// <summary>After a merge the open artist page loads again; a page for an artist merged away opens the kept one.</summary>
     [Fact]
     public async Task MergingRefreshesTheOpenArtistPage()
     {
@@ -302,7 +302,7 @@ public class ArtistNamesTests
         Assert.Equal(kept.Id, Assert.IsType<ArtistPageViewModel>(_shell.CurrentPage).Id);
     }
 
-    /// <summary>Spec f945cd5: 8 s with Undo, 4 without.</summary>
+    /// <summary>8 s with Undo, 4 without.</summary>
     [Fact]
     public void AToastWithUndoLastsEightSecondsOthersFour()
     {
@@ -310,7 +310,7 @@ public class ArtistNamesTests
         Assert.Equal(TimeSpan.FromSeconds(4), ShellViewModel.Lifetime(new ToastViewModel(null, "Saved", null)));
     }
 
-    /// <summary>Spec f945cd5: held (hover or focus), it stays; let go, its time starts again.</summary>
+    /// <summary>Held (hover or focus), it stays; let go, its time starts again.</summary>
     [Fact]
     public async Task AHeldToastStaysAndItsTimeStartsAgainWhenLetGo()
     {

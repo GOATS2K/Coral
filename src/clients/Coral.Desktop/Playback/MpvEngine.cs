@@ -106,7 +106,7 @@ public sealed unsafe class MpvEngine : IAudioEngine
         if (status != OptionNotFound) Check(status, $"option {name}");
     }
 
-    /// <summary>W11: libmpv loaded but didn't start; <paramref name="error"/> is mpv's own error string, if it gave one.</summary>
+    /// <summary>Libmpv loaded but didn't start; <paramref name="error"/> is mpv's own error string, if it gave one.</summary>
     private static AudioEngineException StartFailed(string? error) =>
         new(new AudioEngineFailure(AudioEngineProblem.StartFailed, LibMpv.FileName, [], Detail: error),
             $"libmpv didn’t start: {error ?? "mpv_create returned nothing"}");

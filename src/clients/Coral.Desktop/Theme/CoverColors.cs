@@ -3,7 +3,7 @@ using Avalonia.Media;
 namespace Coral.Desktop.Theme;
 
 /// <summary>
-/// Colours taken from the cover lighting the screen (docs/design/web/README.md "Tokens", ported from the iOS
+/// Colours taken from the cover lighting the screen (ported from the iOS
 /// CoverColors): the cover's main colour picks the hue; accent, cover-tinted secondary text and the Wash follow
 /// from it, with lightness held so text on them keeps 4.5:1.
 /// </summary>
@@ -21,7 +21,7 @@ public readonly record struct CoverColors(double Hue, double Saturation)
     public Color AccentText(bool light) => light ? LightAccent() : Hsl(Hue, 0.85, 0.85);
 
     /// <summary>
-    /// Light mode's accent, for fill and text (README Tokens, 54c646c): hsl(h 35% L), L from 36% down in 0.5% steps
+    /// Light mode's accent, for fill and text: hsl(h 35% L), L from 36% down in 0.5% steps
     /// until it reaches 4.5:1 on the light Wash top hsl(h 32% 84%). Reds, blues and purples keep 36%.
     /// </summary>
     private Color LightAccent() => Hsl(Hue, 0.35, LightAccentLightness());
@@ -35,7 +35,7 @@ public readonly record struct CoverColors(double Hue, double Saturation)
     }
 
     /// <summary>
-    /// The playing track's title and bars. Dark: the accent text. Light (iOS R77, README 996c25a): hsl(h 35% L),
+    /// The playing track's title and bars. Dark: the accent text. Light: hsl(h 35% L),
     /// L from 36% down in 0.25% steps until luminance is at most 0.11, so yellow, green and cyan clear 5:1;
     /// never lighter than the light accent, so it still reads on the Wash. Reds and blues keep 36%.
     /// </summary>
@@ -48,7 +48,7 @@ public readonly record struct CoverColors(double Hue, double Saturation)
     }
 
     /// <summary>
-    /// Secondary text on cover-tinted surfaces (README "Refactoring UI rules", fe4f7c1): dark hsl(h 22% L), L the
+    /// Secondary text on cover-tinted surfaces (README "Refactoring UI rules"): dark hsl(h 22% L), L the
     /// lowest that reaches 4.6:1 on the wash's top band (luminance .075); light hsl(h 25% L), L the highest that
     /// reaches 4.6:1 on the light wash top hsl(h 32% 84%).
     /// </summary>

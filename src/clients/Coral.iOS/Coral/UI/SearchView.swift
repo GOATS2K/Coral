@@ -34,7 +34,7 @@ struct SearchView: View {
         .background { AppBackground(active: true).ignoresSafeArea() }
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { focused = true }
-        // A track menu's Go to Album / Go to Artist pushes onto search's (stackless) path; leave search
+        // A track menu's Go to album / Go to artist pushes onto search's (stackless) path; leave search
         // so the page opens on the section's stack, as results do.
         .onChange(of: app.paths[.search]?.count ?? 0) { _, n in if n > 0, app.searchOpen { close() } }
         .task(id: "\(query) \(app.offline)") { await search() }

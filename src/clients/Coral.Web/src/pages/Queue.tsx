@@ -42,7 +42,7 @@ export function Queue() {
 
   return (
     <Page title="Queue" wash="cover" washHeight={600} coverUrl={playingCover}>
-      <div className="hero">
+      <div className="hero top">
         <MosaicOf className="art mosaic" srcs={covers} />
         <div className="meta">
           <h1>Queue</h1>

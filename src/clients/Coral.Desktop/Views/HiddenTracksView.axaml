@@ -12,7 +12,7 @@
     <TextBlock Name="Empty" IsVisible="{Binding IsEmpty}" Text="To hide a track, open its menu and choose “Don’t recommend this track”."
                FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" />
     <StackPanel IsVisible="{Binding HasRows}">
-      <TextBlock Text="Coral leaves these tracks out of More like this, radio and playlist suggestions."
+      <TextBlock Text="These tracks don’t appear in More like this, radio or playlist suggestions."
                  FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,0,0,24" />
       <Border Classes="setCard">
         <ItemsControl Name="List" ItemsSource="{Binding Rows}">

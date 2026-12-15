@@ -134,6 +134,8 @@ Server → client:
   state and becomes active; the previous player gets `Stop()`. Last one to play wins, like Spotify.
 - **Active device goes offline:** 20 s of grace for a reconnect (phones switching networks). After that,
   `activeDeviceId` becomes null, but the last queue and position stay, so any device can "Play here" and resume.
+  The grace is for lost connections. A page that closes tells the server (`POST /api/remote/leave`), so it leaves at
+  once; see "As built".
 - **Two remotes at once:** the server forwards commands in arrival order. Each `StateChanged` has a higher
   revision, and clients drop states older than the one they have. A command with `targetRevision` that is already
   stale for a position-relative action (Next, Previous, Seek) still applies; queue edits are safe through itemId.
@@ -167,4 +169,11 @@ Group playback (several devices at once), guests or other users' devices, and ca
 - REST: `GET /api/remote/snapshot` (devices, state, queue without a hub connection), `PATCH /api/devices/{id}`
   `{ name }` (empty: back to the system default), and `GET /api/remote/hub-types`, which only exists to put the
   hub's types into openapi.json.
+- Leaving (2026-12-15, #244): on `pagehide` Coral.Web sends `POST /api/remote/leave` `{ connectionId }` with
+  `navigator.sendBeacon`. The server drops that connection; if it was the device's last one and the device is the
+  active player, playback ends at once (paused, queue kept) without the 20 s grace. If the same device registers
+  again within the grace (a reload, a page back from the back/forward cache) and nothing else played meanwhile, it
+  is the player again, paused. A page back from the back/forward cache registers again on `pageshow`.
+  A connection that only drops (killed browser, lost network) keeps the grace. SignalR's server defaults stay
+  (keep-alive 15 s, client timeout 30 s), so a silent client is noticed within 30 s, then gets the 20 s grace.
 - Native clients pass the access token as `access_token` in the hub URL's query string; web uses its cookie.

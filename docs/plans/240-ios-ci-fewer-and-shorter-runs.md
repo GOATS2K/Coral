@@ -125,3 +125,14 @@ app with `-uitest-reset` and terminates it in `tearDown`.
   push. I assume the PR run that kiruna starts gives the "after" numbers, and the table gets them then.
 - A server-only PR no longer runs the iOS app's tests before merge. A break shows on main afterwards. The user
   approved this.
+
+## Measured locally (this Mac, 8 cores)
+
+- Fresh `build-for-testing` (empty derived data): 44 s with the index store, 38 s without, and 39 MB less written.
+  Clean builds with the module caches kept: 33 and 43 s with it, 37 and 37 s without, so within noise there. No other
+  build setting is changed: none showed a gain worth the change.
+- Smoke step on a booted simulator: 400 s. 67 s pass before the first test (install, start of the runner). Tests:
+  testDownloadAlbum 74, testDownloadedOnlyFilter 82, testPlaylistFlow 80, testTrackRadio 49, testStaleTokenRefreshes
+  29, testWrongPasswordShowsError 14, CoralTests 3 (seconds). No test has a long fixed wait. The time is spread over
+  many taps of 1.5 to 2 s each, and each test signs in through the UI (about 17 s in testDownloadAlbum). Signing in
+  with a token would save about 1.5 minutes, but it changes what the tests cover, so it is left for a later task.

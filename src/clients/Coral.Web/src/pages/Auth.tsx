@@ -8,9 +8,9 @@ import { isLightAtom } from '../state/atoms'
 import { reachable } from '../state/net'
 import { proxyLine } from '../ui/States'
 
-/** Round W2: a centred column on the coral Wash with one glass field group and a 50px button. */
+/** Sign in: a centred column on the coral Wash with one glass field group and a 50px button. */
 function Column({ wide, children }: { wide?: boolean; children: ReactNode }) {
-  // A cover-tinted surface in Coral's own hue (README ae0f9da): placeholders and icons use its hue-tinted secondary.
+  // A cover-tinted surface in Coral's own hue: placeholders and icons use its hue-tinted secondary.
   const light = useAtomValue(isLightAtom)
   const style = { '--wash-secondary': coverVars(coral, light)['--wash-secondary'] } as CSSProperties
   return (
@@ -29,7 +29,7 @@ function Column({ wide, children }: { wide?: boolean; children: ReactNode }) {
 const isUnreachable = (err: unknown) => err instanceof APIError && err.status === 0
 
 /**
- * Round W10: the server isn't answering before sign-in. Replaces the form; Try again, and every 10 s on its own.
+ * The server isn't answering before sign-in. Replaces the form; Try again, and every 10 s on its own.
  * Development builds add where the dev proxy points.
  */
 function CantReach({ onBack }: { onBack: () => void }) {
@@ -54,7 +54,7 @@ function CantReach({ onBack }: { onBack: () => void }) {
   )
 }
 
-/** The first status check found no server: the W10 state on its own until it answers. */
+/** The first status check found no server: the can't-reach state on its own until it answers. */
 export function CantReachPage({ onBack }: { onBack: () => void }) {
   return <Column><CantReach onBack={onBack} /></Column>
 }
@@ -128,7 +128,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
       setBusy(false)
     }
   }
-  // Back from W10: the username stays, the password is cleared.
+  // Back from the can't-reach state: the username stays, the password is cleared.
   if (down) return <Column><CantReach onBack={() => { setDown(false); setPassword('') }} /></Column>
   return (
     <Column>
@@ -138,7 +138,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
           setPassword={(s) => { setPassword(s); setWrong(false); setError(null) }} />
         {error && <p role="alert" className="auth-error">{error}</p>}
         <div style={{ height: 20 }} />
-        {/* Sign in and Sign out share one button (README 756c9de). */}
+        {/* Sign in and Sign out share one button. */}
         <button className="card-button" disabled={!ready} aria-busy={busy}>
           {busy ? <span className="spin" role="status" aria-label="Signing in" /> : <span className="label">Sign in</span>}
         </button>

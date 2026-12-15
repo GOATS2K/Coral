@@ -5,7 +5,7 @@
 # server, web and desktop run Coral's own image, ghcr.io/goats2k/coral-agent:latest: the .NET SDK, Bun, ffmpeg, the
 # desktop tests' native libs and the embedding model, built from .kiruna/Dockerfile.agent by agent-image.yml.
 #
-# The server and web areas get `coral`: a scratch Coral server with real music, on the run's network at
+# The server, web and desktop areas get `coral`: a scratch Coral server with real music, on the run's network at
 # http://coral:5000 ($KIRUNA_SERVICE_CORAL_URL in the box). See .kiruna/README.md. Its test data, coral-lib, is a
 # folder on the machine (machine.yml testData): music/ (real FLAC albums, registered at /music;
 # it differs per machine), config/
@@ -64,3 +64,5 @@ areas:
     image: ghcr.io/goats2k/coral-agent:latest
     setup: .kiruna/setup-desktop.sh
     qa: true # client change: waits as Ready for QA (screenshots) before the PR
+    services:
+      coral: *coral # the headless view tests draw real screens with it (RealServer in Coral.Desktop.Tests)

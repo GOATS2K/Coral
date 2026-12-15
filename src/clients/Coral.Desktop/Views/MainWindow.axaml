@@ -163,7 +163,6 @@
                 </Button>
                 <TextBlock FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0">
                   <Run Text="{Binding OfflineTitle}" FontWeight="SemiBold" />
-                  <Run Text="What’s already loaded keeps playing, and Coral reconnects on its own." Foreground="{DynamicResource Secondary}" />
                 </TextBlock>
               </DockPanel>
             </Border>

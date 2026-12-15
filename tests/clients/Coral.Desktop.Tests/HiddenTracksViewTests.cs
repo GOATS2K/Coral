@@ -45,7 +45,7 @@ public class HiddenTracksViewTests
             await Pump(() => shell.CurrentPage is HiddenTracksPageViewModel { IsLoading: false } p && p.HasRows);
             var page = window.GetVisualDescendants().OfType<HiddenTracksView>().Single();
             var texts = page.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
-            Assert.Contains("Coral leaves these tracks out of More like this, radio and playlist suggestions.", texts);
+            Assert.Contains("These tracks don’t appear in More like this, radio or playlist suggestions.", texts);
             Assert.Contains("Starlight", texts);
             Assert.Contains("Lenzman · Album", texts);
             Assert.DoesNotContain("Couldn’t load your hidden tracks.", texts);

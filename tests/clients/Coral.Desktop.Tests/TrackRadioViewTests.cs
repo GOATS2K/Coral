@@ -91,7 +91,7 @@ public class TrackRadioViewTests
             api.RadioForTrack(seed.Id, Arg.Any<CancellationToken>()).ThrowsAsync(new CoralApiException(new ApiError { Error = "none" }, System.Net.HttpStatusCode.ServiceUnavailable));
             await shell.StartRadio(seed);
             await Pump(() => false, TimeSpan.FromMilliseconds(300));
-            Assert.Equal("Can’t start radio right now", shell.Toast?.Line);
+            Assert.Equal("Can’t start radio. Try again.", shell.Toast?.Line);
             Snap(window, $"radio-unavailable-{theme}");
 
             // Offline: the entry greyed to .4, and its click says why.

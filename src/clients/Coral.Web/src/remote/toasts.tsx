@@ -46,7 +46,7 @@ export function problemToast(d: D & { id?: string }, p: PlaybackProblem, title?:
 
 /** The playing device went offline: stays until Play here, anything plays, the device is back, or Esc. */
 export function wentOfflineBanner(d: D, playHere: () => void) {
-  showToast({ icon: icon(d), text: `${nameOf(d)} went offline`, detail: 'Pick up where it stopped.', sticky: true, tag: 'went-offline',
+  showToast({ icon: icon(d), text: `${nameOf(d)} went offline`, detail: 'Continue here from where it stopped.', sticky: true, tag: 'went-offline',
     action: { label: 'Play here', onClick: playHere } })
 }
 

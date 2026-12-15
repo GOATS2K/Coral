@@ -40,7 +40,7 @@ public class RecommendationExclusionsControllerTests(DatabaseFixture fixture) : 
 
         var result = Assert.IsType<NotFoundObjectResult>(await Controller().ExcludeTrack(Guid.NewGuid()));
 
-        Assert.Equal("No track has that id.", Assert.IsType<ApiError>(result.Value).Error);
+        Assert.Equal("Track not found.", Assert.IsType<ApiError>(result.Value).Error);
     }
 
     [Fact]

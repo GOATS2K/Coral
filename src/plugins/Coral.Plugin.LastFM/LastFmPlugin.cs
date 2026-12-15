@@ -9,7 +9,7 @@ namespace Coral.Plugin.LastFM
     {
         public string Name => "Last.fm";
 
-        public string Description => "A simple track scrobbler.";
+        public string Description => "Sends the tracks you play to Last.fm.";
 
         public IConfiguration AddConfiguration()
         {

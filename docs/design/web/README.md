@@ -348,14 +348,14 @@ A 360px right column on mouse layouts, opened by the player bar's toggle. The pl
 - **Up next:** the next six tracks, autoplay items hidden. Rows are numbered by their position in the queue and listed in queue order. On a Various Artists album each row shows the track's own artist.
   - Rows are the 52px rows with 40px art (r4), the title 15/20 400 and the artist 13/18 in the wash secondary.
   - Rows reorder by dragging the whole row with the pointer, with no handle. It uses the Queue page's drop line and auto-scroll, and only within Up next. Dragging a More like this row into Up next queues it there. More like this rows can't be reordered. On touch, press and hold opens the row menu, so drag starts only with a mouse or pen.
-  - Rows use the Queue row menu: Remove from queue, Go to Album, and Play next moves the item.
+  - Rows use the Queue row menu: Remove from queue, Go to album, and Play next moves the item.
 - **More like this** (17/22) with the ∞ autoplay toggle and its tracks. The header has 16 above and 4 below (code: 24 above), padding 0 12. The ∞ toggle is 32px.
   - A clicked track plays from More like this and never joins the queue.
   - 10 rows, then the "Show more" pill (+10, up to 90). It is the playlist page's Show more pill.
   - Autoplay (∞) is on by default. On: the accent fill with the on-accent glyph. Off: the pill fill with the text-colour glyph (≥3:1). It is never white on a pale fill. A track with no analysis keeps the toggle enabled and shows the setting as it is.
 - **Empty lines** (15/20 secondary, aligned with the row text):
-  - Nothing queued after the current track: "Nothing up next. More like this keeps playing when this track ends." With autoplay off: "Nothing up next."
-  - No analysis for the track: "Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has."
+  - Nothing queued after the current track: "Nothing up next. More like this plays after this track." With autoplay off: "Nothing up next."
+  - No analysis for the track: "Similar tracks appear here after Coral analyses this track."
 - Contrast, measured on rendered pixels: track titles are 8.2:1 dark and 12:1 light.
 
 ### Menus
@@ -371,16 +371,16 @@ At narrow widths every menu is the iOS-style menu from the ··· (see "Track ro
 - **Keyboard:** arrow keys move, Enter picks, → and ← open and close a submenu, and Esc closes and returns focus to whatever opened the menu.
 - **Avalonia:** the same menu, drawn by the app as a styled ContextMenu, so it looks the same on macOS and Windows.
 - **Track menu** (272px wide so its longest label fits; its right edge stays on the button's):
-  - Play next, Add to queue, Start radio (radio glyph), Add to playlist ›, Download (desktop), Add to favourites / Remove from favourites, a separator, then Go to Album and Go to Artist.
-  - Hide Go to Album on that album's own page.
-  - With 2+ main artists, Go to Artist becomes a submenu of their names. On a compilation track it opens that track's own artist (the chooser when there are several), never Various Artists.
+  - Play next, Add to queue, Start radio (radio glyph), Add to playlist ›, Download (desktop), Add to favourites / Remove from favourites, a separator, then Go to album and Go to artist.
+  - Hide Go to album on that album's own page.
+  - With 2+ main artists, Go to artist becomes a submenu of their names. On a compilation track it opens that track's own artist (the chooser when there are several), never Various Artists.
   - Then a group with "Don’t recommend this track" (circle-slash glyph). On a hidden track it reads "Recommend this track again" (sparkle glyph).
   - In a playlist, a last group holds "Remove from playlist" (destructive), after the recommend group.
   - Start radio is on library rows only. Queue and Up next rows have no Start radio.
 - **Add to playlist ›:** New playlist, a separator, then the playlists with 24px mosaics, most recently changed first. Mosaics have r4 and 12px quarters.
-- **Queue row:** Play next, Add to playlist ›, Add to favourites, a separator, Go to Album, Go to Artist, a separator, then Remove from queue (destructive, no confirmation). Play next moves the item. On desktop the recommend group sits before Remove from queue.
-- **Album (card or page ···):** Play next, Add to queue, Add to playlist ›, Download (desktop), Add to favourites, a separator, then Go to Artist (a submenu with 2+ artists).
-  - Go to Artist lists the album's artists without Various Artists. It is left out for compilations and whenever no artist remains. Each track's own artist stays reachable from the track menu.
+- **Queue row:** Play next, Add to playlist ›, Add to favourites, a separator, Go to album, Go to artist, a separator, then Remove from queue (destructive, no confirmation). Play next moves the item. On desktop the recommend group sits before Remove from queue.
+- **Album (card or page ···):** Play next, Add to queue, Add to playlist ›, Download (desktop), Add to favourites, a separator, then Go to artist (a submenu with 2+ artists).
+  - Go to artist lists the album's artists without Various Artists. It is left out for compilations and whenever no artist remains. Each track's own artist stays reachable from the track menu.
   - A focused card gets a 2px ring in the text colour while its menu is open.
 - **Artist:** Play next, Add to queue, Download (desktop), Add to favourites, a separator, then Discography. For admins, a separator and "Merge with…" (merge glyph) come last.
 - **Playlist header ···** (220px wide): Rename, Add to queue, Download (desktop), a separator, then Delete playlist (destructive).
@@ -470,8 +470,8 @@ Sign in and Sign out share one button.
   - Skeleton header: the page header row. A 232px block, r8. A column with gap 12: a 420×44 title bar (r8), a 160×18 artist bar and a 240×14 details bar (r6). Then, 12 lower, two pills: 104×40 and 118×40 (full radius), gap 12.
   - Skeleton rows: 8 rows, 52 tall, padding 0 12, gap 16. Each has a 24×14 bar, a title bar between 200 and 360 wide (lengths vary per row), and a 36×14 bar at the right. All r6.
 - **Page error:** every page that fails to load shows, under its h1, the server's message (or "Couldn’t reach the server.") 15/22 secondary, at most 520 wide, with 16 below. Then a glass "Try again" pill, 40 tall, padding 0 20, 15/600, that reads "Trying…" while it runs.
-- **Server unreachable mid-session (web):** a 56px card above the h1 on whatever page is open. It shows a warning icon in the error colour, "**Can’t reach the server.** What’s already loaded keeps playing, and Coral reconnects on its own.", and Try again. It goes away by itself on reconnect. Controls that need the server (play something new, favourite) show the same card.
-  - The card has 28 below, padding 0 8 0 16, gap 14, r12, the Card fill with an inset 1px hairline. The first sentence is 600 in the text colour. The rest is 15px secondary on the same line. Try again is the glass pill.
+- **Server unreachable mid-session (web):** a 56px card above the h1 on whatever page is open. It shows a warning icon in the error colour, "**Can’t reach the server.**", and Try again. It goes away by itself on reconnect. Controls that need the server (play something new, favourite) show the same card.
+  - The card has 28 below, padding 0 8 0 16, gap 14, r12, the Card fill with an inset 1px hairline. The text is 15px, 600, in the text colour. Try again is the glass pill.
   - Development builds add the proxy line (see "Can't reach Coral") under the card's text.
   - Desktop shows the Offline pill in its place (see "Offline on desktop").
 - **Can't play a track:** the artist line in the player bar and in Now playing becomes "Can’t play this track · skipping" in the error colour, on one line. Then skip to the next track after 2 seconds. It uses the artist line's size: 13/18 in the player bar, 15/20 in the panel.
@@ -511,7 +511,7 @@ Sign in and Sign out share one button.
 ### Home
 
 - Card rows with section headers and See all.
-- **No music on the server:** a coral wash, then a centred 420px column about 120px below the h1. It holds the stacked-squares illustration, "Add your music" 22/700, and "Point Coral at the folder on the server where your music lives. It finds new files on its own after that." A 50px accent pill, "Add a music folder", opens Settings › Music folders. Non-admins see the same text without the button, plus "Ask the server’s admin to add one."
+- **No music on the server:** a coral wash, then a centred 420px column about 120px below the h1. It holds the stacked-squares illustration, "Add your music" 22/700, and "Add the folder on the server that has your music. Coral adds new files from it." A 50px accent pill, "Add a music folder", opens Settings › Music folders. Non-admins see the same text without the button, plus "Ask the server’s admin to add one."
   - Wash: dark `hsl(5 40% 34%)` at 0, `hsl(3 36% 29.5%)` at 279, `hsl(359 30% 19%)` at 434, the ground at 620. Light `hsl(5 32% 84%)` to `hsl(5 22% 88%)` at 341, the ground at 620.
   - Illustration: a 130×120 box with 28 below. Four shapes, back to front:
     - a 64px square, r12, at (4, 0), `#2A313A` dark / `#3A434E` light;
@@ -520,7 +520,7 @@ Sign in and Sign out share one button.
     - a 64px square, r12, at (46, 46), `#2A313A` dark / `#3A434E` light.
     - Each square has a .5px inner edge and the shadow `0 10px 24px rgba(0,0,0,.4)` (light .18).
   - The title has 8 below. The body is 15/22 secondary with 24 below. The button is 50 tall, padding 0 28, full radius, 17/600, the Accent fill with `0 8px 24px hsla(5,70%,55%,.3)` (light .2).
-- **Nothing played yet:** sections with data render normally. A section waiting on plays keeps its header and shows one secondary line in place of cards. "New to you": "Play a few albums and music you haven’t heard yet that sounds like them will show up here." A section that's empty for any other reason stays hidden.
+- **Nothing played yet:** sections with data render normally. A section waiting on plays keeps its header and shows one secondary line in place of cards. "New to you": "Play a few albums. New music like them appears here." A section that's empty for any other reason stays hidden.
 
 ### Search
 
@@ -580,7 +580,7 @@ Sign in and Sign out share one button.
   - Header: the 232px tile with the note glyph replaces the mosaic, and the wash is coral.
   - Details line: "Playlist · 0 tracks".
   - Buttons: an accent "+ Add music" pill replaces Play and Shuffle. It focuses the sidebar Search field. Every result's menu has Add to playlist. The ··· circle stays, with Rename, then a separator, then Delete playlist. Add to queue is hidden while the playlist is empty.
-  - Body: "You can also add tracks with Add to playlist in any track’s ··· menu." (15px secondary), 16px under the pills.
+  - Body: "Or use Add to playlist in any track’s ··· menu." (15px secondary), 16px under the pills.
 - **More like this** (desktop): under the track list, 48 above. Hidden for an empty playlist and offline.
   - Header: "More like this" 22/700, with a 36px glass refresh circle on the right ("New recommendations"). The refresh glyph is 18px. The header row centres its items.
   - Rows: the playlist's 52px rows (40px art, title, artist, duration), then a 32px glass + circle ("Add <title> to this playlist"). Once added it is an accent circle with ✓ ("<title> added") until refresh. Click plays the track. Right-click opens the track menu.
@@ -609,9 +609,9 @@ Sign in and Sign out share one button.
 - No art header. Segment pills Tracks / Albums / Artists, with Play and Shuffle on the right of the same row. The row has 24 below (28 on the empty page).
 - The Albums tab is the card grid. The Artists tab uses the Artists-page cells.
 - **Empty tab:** the pills stay, and Play and Shuffle hide.
-  - Tracks: "Tracks you favourite show up here. Click ♡ in the player, on Now playing or in any track’s ··· menu."
-  - Albums: "Albums you favourite show up here. Click ♡ on any album."
-  - Artists: "Artists you favourite show up here. Click ♡ on any artist."
+  - Tracks: "No favourite tracks yet. Click ♡ in the player, on Now playing or in any track’s ··· menu."
+  - Albums: "No favourite albums yet. Click ♡ on any album."
+  - Artists: "No favourite artists yet. Click ♡ on any artist."
 
 ### Recently played
 
@@ -653,7 +653,7 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - Rename fails: the dialog stays open and "Couldn’t rename this browser. Try again." ("this computer" on desktop) replaces the footnote, in the error colour.
 - **Music folders page:** the setup folder list (path, count or "Scanning · n of m") ending in the add row (/path/to/music and Add), then a card with "Scan all folders now". Sound analysis follows the iOS Sound analysis page in the same column.
   - Rows are 56 tall with the path 15px. Add is a 40px glass pill, .4 while disabled. "Scan all folders now" is a 52px row, centred 15/600 in the brand text colour.
-- **Hidden from recommendations:** the row (circle-slash glyph, count, chevron) opens a page with the h1 (8 below), then 15/22 secondary "Coral leaves these tracks out of More like this, radio and playlist suggestions." (24 below), then a card of 64px rows, newest first: 40px cover (r4), title 15/20, "Artist · Album" 13/18 secondary, and a small "Recommend again" pill. A row leaves the list at once and the toast shows.
+- **Hidden from recommendations:** the row (circle-slash glyph, count, chevron) opens a page with the h1 (8 below), then 15/22 secondary "These tracks don’t appear in More like this, radio or playlist suggestions." (24 below), then a card of 64px rows, newest first: 40px cover (r4), title 15/20, "Artist · Album" 13/18 secondary, and a small "Recommend again" pill. A row leaves the list at once and the toast shows.
   - Rows have padding 0 16 and gap 14. The title and the detail are each on one line with "…". Separators start 70 from the left (past the cover).
   - Empty: the h1, then "To hide a track, open its menu and choose “Don’t recommend this track”." 15/22 secondary. The Settings row shows no count.
   - Failed load (desktop): the h1, then "Couldn’t load your hidden tracks." 13/18 secondary.
@@ -667,7 +667,7 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - **Frequent collaborators:** the same rows for names the indexer splits ("Pola & Bryson"), with "Credited together on 84 tracks" under them, most first. **Keep apart** and **Merge** (opens the Make one artist dialog). The card ends with a "+ Make one artist…" row, styled like "+ Merge other artists…", which opens the Make one artist dialog with an empty name. The section always shows.
   - **Merged artists:** every merge and make-one-artist together, newest first, showing the latest 3. Row: the kept name, "From <other names, joined with and> · 5 Dec", and **Undo** (unmerges, or splits again). Under the card, left: "N groups kept apart · **Show**" ("1 group kept apart"; a group can hold 2 or more names). Right: **Show all N** when there are more than 3. Both expand in place and change to **Hide** / **Show fewer**. Show adds a "Kept apart" card (17/600 heading) below with the same rows (the names joined with " · ", the date, Undo, which returns the group to its suggestions list).
     - Undo, Show, Hide, Show all N and Show fewer are 13/600 in the brand text colour. "N groups kept apart" is 13px secondary.
-  - With no suggestions in a list, its card holds only its + row. With none in either, the intro reads "Coral checks your library for artists you can merge."
+  - With no suggestions in a list, its card holds only its + row. With none in either, the intro reads "No artists to merge."
   - Toasts: "Merged into X", "X is one artist", "Kept apart: <names>", each with Undo.
 - **Merge wizard:** a dialog, 520px, top about 120, with "Step N of 3" (13/600 secondary) above each title. Opened from "Merge with…" in an artist's menu, with that artist ticked, and from "+ Merge other artists…", with nothing ticked. The search field is the dialog text field with its focus ring.
   1. **Choose artists to merge:** "Search for artists. Tick the ones to merge." A search field, then up to 8 results: checkbox, person tile, name, release count. Ticked artists stay ticked when the search changes. Footer left: "N artists chosen" (13px secondary). Cancel / Next. Next is disabled until two are ticked.
@@ -678,7 +678,7 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - After Merge: the dialog closes, the toast "Merged into <name>" with Undo shows, and the merge is listed under Merged artists.
 - **Make one artist dialog** ("Make Pola & Bryson one artist"), 480 wide: a Name field (the label "Name" 13/600 above a 44px field), prefilled with the tag's spelling and editable. A checked box "Also merge “Pola and Bryson”" (15px label, with "Same duo, spelled differently · 1 release" in 13px secondary under it) when another spelling exists. Then "84 tracks move to Pola & Bryson. Pola and Bryson keep their solo tracks." Cancel / Make one artist (accent). Toast: "Pola & Bryson is one artist" with Undo.
 - **Make one artist by name** uses the same dialog without the count or the Also merge box. The title is "Make one artist" while the name is empty and "Make <name> one artist" once typed. The body reads "Tracks tagged “<name>” will show as one artist.", and is hidden while the name is empty. Make one artist is disabled while the name is empty. If no tags contain the name, the field shows "No tracks have an artist tag containing “<name>”." in the error colour, and nothing is saved.
-- **Merge dialog** ("Merge 3 artists"), 440 wide: "Keep the name" (13/600 label) radio rows, each with its release count, the one with the most releases selected first. Then "All 5 releases will be under L-Side." Cancel / Merge (accent).
+- **Merge dialog** ("Merge 3 artists"), 440 wide: "Keep the name" (13/600 label) radio rows, each with its release count, the one with the most releases selected first. Then "All 5 releases move to L-Side. You can undo this in Manage artists." Cancel / Merge (accent).
 - **After merging:** links to a merged-away artist open the kept one. Merges are per server, so every client shows the result after a refresh. The kept artist's `releaseCount` counts the releases of all merged artists together, from the server. iOS has no merge controls. There, merged artists and never-split names show as one artist everywhere.
 
 ### Play on
@@ -704,7 +704,7 @@ Web and desktop alike. The contract is `docs/plans/remote-control-api.md`.
   - Track lists, the Up next panel and the Queue show the remote state as usual.
   - The music keeps playing where it was. The old device stops only once the new one has started.
 - **Banners** (with the kind glyph):
-  - **Playing device went offline** (after the 20 s grace): "<device> went offline" / "Pick up where it stopped.", with a 32px accent "Play here" pill. It stays until Play here, until anything plays, until the device comes back, or until Esc dismisses it. Clicking its body does nothing. The player bar shows paused, and its Play also resumes here.
+  - **Playing device went offline** (after the 20 s grace): "<device> went offline" / "Continue here from where it stopped.", with a 32px accent "Play here" pill. It stays until Play here, until anything plays, until the device comes back, or until Esc dismisses it. Clicking its body does nothing. The player bar shows paused, and its Play also resumes here.
   - **Timeout:** "Couldn’t play on <device>" / "It didn’t respond. Check that Coral is open there."
   - **Any other transfer failure** (other than Timeout, and NeedsUserGesture from a device that isn't a browser): "Couldn’t play on <device>" / "The music stayed on this browser." ("this computer" on desktop). If the music was playing on a third device, the line reads "The music stayed on <that device>." If nothing was playing anywhere (for example a pick from the can't-play banner), the banner is the title only.
   - **NeedsUserGesture** (browsers only; from any other device it uses the line above, or "Couldn’t play this on <device>" for a whole request): "Couldn’t play on <browser name>" / "Click in the Coral tab there, then try again." The same copy shows when a Play, PlayTracks or other command reaches a tab nobody has clicked, and that tab reports a NeedsUserGesture problem. It never falls through to "Nothing here is downloaded".
@@ -718,7 +718,7 @@ Web and desktop alike. The contract is `docs/plans/remote-control-api.md`.
 
 - **Start radio** in the track menu replaces the queue with the track, then up to 50 similar tracks, and plays the track. Nothing is saved.
 - **Playing from:** the title tooltip reads "Playing from <track title> radio". A radio has no page, so the title opens the playing track's album. Pages show Play while a radio plays.
-- **Radio can't start:** the toast with the track's cover, no action, 4 seconds, padding 0 16 0 10. No similar tracks (404): "No similar tracks yet". Sound analysis unavailable (503) or another error: "Can’t start radio right now". The queue stays as it was.
+- **Radio can't start:** the toast with the track's cover, no action, 4 seconds, padding 0 16 0 10. No similar tracks (404): "No similar tracks yet". Sound analysis unavailable (503) or another error: "Can’t start radio. Try again.". The queue stays as it was.
 
 ### Offline on the web
 
@@ -796,14 +796,14 @@ Downloads exist only when the desktop app talks to a server on **another machine
     - **Folder unavailable** (drive unplugged, no permission): downloading pauses. At the top of Downloading, a notice with an alert icon: "Downloads paused. Coral can’t save to <path>. Connect the drive or choose another folder." (path middle-truncated to one line). Location has no line under it in this state, so the message appears once. Items read "Paused · 5 of 8 downloaded" and "Paused · 188 MB". The notice and the Paused states clear by themselves when the folder returns.
       - The notice is a card in the Pill fill, r12, a 16px alert icon in the error colour, and 13/18 text in the text colour. The paused item's ring shows a small dot in its middle in place of the stop square.
     - **Change to a folder Coral can't write:** the folder stays as it was, with no dialog. The line under Location reads "Coral can’t write to “<folder name>”. Choose another folder." until the next Change. It is 13px in the error colour, inside the card under Location.
-    - The footnote reads "Ask shows the quality choice each time. Downloads keep playing when Coral can’t reach the server." It is 13/18 secondary under the card, padding 0 16, 28 below.
+    - The footnote reads "With Ask, you choose the quality each time. Downloads play when you’re offline." It is 13/18 secondary under the card, padding 0 16, 28 below.
   - **Last:** "Remove all downloads", a 52px card, centred 15/600 in the error colour. It opens the dialog "Remove all downloads?" with the body "This removes <size> of music from this Mac. You can download it again later." and Cancel and a destructive "Remove all".
 
 ### Offline on desktop
 
 With a server on another machine, when the server can't be reached.
 - **Offline pill:** on every page, first in the top bar's right group, with no text beside it. 32 tall, padding 0 12, full radius, gap 6 (code: 8), the Pill fill with the glass pill edge, a 16px cloud-slash glyph and "Offline" 13/600 in the text colour. It replaces the server-unreachable card.
-  - Clicking it opens an anchored popover reading "Coral can’t reach <server>. Downloaded music plays; the rest comes back when it reconnects.", with a Try again button. The pill's accessibility label carries the same text.
+  - Clicking it opens an anchored popover reading "Coral can’t reach <server>. Only downloaded music plays until Coral reaches the server.", with a Try again button. The pill's accessibility label carries the same text.
   - Code: the popover is the menu surface (r12, .5px menu edge, menu shadow), 300 wide, padding 16, 8 under the pill with its right edge on the pill's. It holds the text in 13/20, then Try again 16 below. Try again is the 40px dialog button in the Pill fill and reads "Trying…" while it retries.
 - **Every list and page shows the whole collection:** the sidebar playlists, Artists, Albums, Playlists, Search, and album and artist pages. Items with no local files are greyed (opacity .4), don't play, and still open. Partly downloaded items look normal.
 - On an album page, missing tracks are greyed, and downloaded tracks keep their ↓. The details line reads "<year> · N of M tracks downloaded". A playlist page reads "Playlist · N of M tracks downloaded".
@@ -855,7 +855,7 @@ When the audio engine (libmpv) doesn't load (the DLL is missing, broken or the w
   - The detail box: 12 above, padding 10 12, r8, the Card fill with a hairline edge, 13/18 secondary, the first line 600 in the text colour, wrapping anywhere, no monospace. The last line has 12 above.
   - On Linux, where libmpv comes from the distribution, the last line is "Install libmpv with your package manager, then reopen Coral." (NotFound and LoadFailed) or "Update libmpv with your package manager, then reopen Coral." (the older-version reason). No distro-specific command, since package names differ (libmpv2, mpv-libs, mpv). StartFailed keeps "Reinstall Coral to fix it." everywhere.
 - **Copy by the engine's `Kind`:**
-  - **NotFound:** title "Coral can’t find libmpv". Body: "libmpv is the library Coral plays audio with. Without it, music can’t play on this computer, but you can still browse and play on your other devices." Box: "Looked for libmpv-2.dll in" / "<Coral’s folder> and the system’s library path". The file name follows the platform.
-  - **LoadFailed:** title "Coral can’t load libmpv". Body: "libmpv is the library Coral plays audio with. It’s installed but didn’t load, so music can’t play on this computer. You can still browse and play on your other devices." Box: the path, then a plain reason ("It was built for a different processor." / "It’s missing a library it needs." / "The system blocked it."). The raw loader text goes to the log only. An unrecognised error shows the path alone. A missing symbol (an older libmpv) gives the reason "It’s an older version Coral can’t use."
-  - **StartFailed:** title "Coral can’t start libmpv". Body: "libmpv is the library Coral plays audio with. It loaded but didn’t start, so music can’t play on this computer. You can still browse and play on your other devices." Box: "libmpv said" / the mpv error string. With no error string, the box is the single line "It couldn’t create a player."
+  - **NotFound:** title "Coral can’t find libmpv". Body: "Coral needs libmpv to play music on this computer. You can browse and play on your other devices." Box: "Looked for libmpv-2.dll in" / "<Coral’s folder> and the system’s library path". The file name follows the platform.
+  - **LoadFailed:** title "Coral can’t load libmpv". Body: "Coral needs libmpv to play music. It didn’t load, so music can’t play on this computer. You can browse and play on your other devices." Box: the path, then a plain reason ("It was built for a different processor." / "It’s missing a library it needs." / "The system blocked it."). The raw loader text goes to the log only. An unrecognised error shows the path alone. A missing symbol (an older libmpv) gives the reason "It’s an older version Coral can’t use."
+  - **StartFailed:** title "Coral can’t start libmpv". Body: "Coral needs libmpv to play music. It didn’t start, so music can’t play on this computer. You can browse and play on your other devices." Box: "libmpv said" / the mpv error string. With no error string, the box is the single line "It couldn’t create a player."
 - **Buttons:** "Show log" (glass) opens the log folder with coral-desktop.log selected, and the dialog stays open. "Continue" (accent) closes it. Enter and Esc close it, and focus starts on Continue.

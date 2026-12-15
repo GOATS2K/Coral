@@ -40,7 +40,7 @@ public class ConfigurationController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new ApiError($"Failed to update configuration: {ex.Message}"));
+            return StatusCode(500, new ApiError("Couldn’t save the settings. Check the server log."));
         }
     }
 

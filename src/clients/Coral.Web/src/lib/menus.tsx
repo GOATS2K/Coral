@@ -68,13 +68,13 @@ function favouriteItem(kind: FavouriteKind, id: string, initial: boolean): MenuI
   return { label: on ? 'Remove from favourites' : 'Add to favourites', icon: <I.Heart filled={on} />, onSelect: () => void setFavourite(kind, id, !on) }
 }
 
-/** Go to Artist; with 2+ artists a submenu of their names. Never Various Artists; none left, no item. */
+/** Go to artist; with 2+ artists a submenu of their names. Never Various Artists; none left, no item. */
 function artistItem(all: { id: string; name: string }[]): MenuItem | null {
   const artists = all.filter((a) => !isVariousArtists(a.name))
   if (!artists.length) return null
-  if (artists.length === 1) return { label: 'Go to Artist', icon: <I.Person />, onSelect: () => go(`/artists/${artists[0].id}`) }
+  if (artists.length === 1) return { label: 'Go to artist', icon: <I.Person />, onSelect: () => go(`/artists/${artists[0].id}`) }
   return {
-    label: 'Go to Artist', icon: <I.Person />, submenuLabel: 'Artists',
+    label: 'Go to artist', icon: <I.Person />, submenuLabel: 'Artists',
     submenu: [artists.map((a) => ({ label: a.name, icon: <I.Person />, onSelect: () => go(`/artists/${a.id}`) }))],
   }
 }
@@ -95,12 +95,12 @@ async function startRadio(t: Track) {
   } catch (e) {
     console.warn('[menu] start radio', e)
     const none = e instanceof APIError && e.status === 404
-    showToast({ text: none ? 'No similar tracks yet' : 'Can’t start radio right now', artwork: artworkOf(t) })
+    showToast({ text: none ? 'No similar tracks yet' : 'Can’t start radio. Try again.', artwork: artworkOf(t) })
   }
 }
 
 export interface TrackMenuOptions {
-  /** On the album's own page Go to Album is hidden. */
+  /** On the album's own page Go to album is hidden. */
   albumId?: string
   /** In a playlist: a last group with Remove from playlist. */
   playlist?: { id: string; entryId: string; onRemoved: () => void }
@@ -116,7 +116,7 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
       favouriteItem('track', t.id, t.favorited),
     ],
     compact([
-      opts.albumId !== t.album.id && { label: 'Go to Album', icon: <I.Albums />, onSelect: () => go(`/albums/${t.album.id}`) },
+      opts.albumId !== t.album.id && { label: 'Go to album', icon: <I.Albums />, onSelect: () => go(`/albums/${t.album.id}`) },
       artistItem(mainArtists(t)),
     ]),
   ]
@@ -197,7 +197,7 @@ export function queueMenu(q: QueueItem): MenuSpec {
     label: `Options for ${t.title}`,
     groups: [
       [{ label: 'Play next', icon: <I.PlayNext />, onSelect: playNext }, playlistItems([t]), favouriteItem('track', t.id, t.favorited)],
-      compact([{ label: 'Go to Album', icon: <I.Albums />, onSelect: () => go(`/albums/${t.album.id}`) }, artistItem(mainArtists(t))]),
+      compact([{ label: 'Go to album', icon: <I.Albums />, onSelect: () => go(`/albums/${t.album.id}`) }, artistItem(mainArtists(t))]),
       [{ label: 'Remove from queue', icon: <I.Trash />, destructive: true, onSelect: () => engine.removeFromQueue(q.key) }],
     ],
   }

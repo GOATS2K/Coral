@@ -33,9 +33,9 @@ public static class LocalSignInPolicy
         if (!LocalNetwork.IsLocal(request.RemoteAddress))
             return new("Signing in without a password is only possible from this machine or the local network");
         if (!IsTrustedHost(request.Host, settings))
-            return new($"Signing in without a password needs the server's IP address or a trusted host name, not \"{request.Host}\" (Auth:TrustedHostNames)");
+            return new($"To sign in without a password, open Coral by its IP address, or add {request.Host} to Auth:TrustedHostNames.");
         if (!IsTrustedOrigin(request, settings))
-            return new($"Web pages from {request.Origin} can't sign in without a password (Auth:TrustedOrigins)");
+            return new($"Web pages from {request.Origin} can’t sign in without a password. To allow it, add {request.Origin} to Auth:TrustedOrigins.");
         return new((string?)null);
     }
 

@@ -36,15 +36,15 @@ public class HistoryController : ControllerBase
     public async Task<ActionResult> LogPlay([FromBody] LogPlayRequest request)
     {
         if (!TryGetUserId(out var userId))
-            return Unauthorized(new ApiError("Invalid user claims"));
+            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
 
         var playedAt = request.PlayedAt?.UtcDateTime;
         if (playedAt > DateTime.UtcNow + HistoryService.LivePlayWindow)
-            return BadRequest(new ApiError("playedAt is in the future"));
+            return BadRequest(new ApiError("The play time is in the future."));
 
         var logged = await _historyService.LogPlay(userId, GetDeviceId(), request.TrackId, playedAt, request.PlaylistId);
         if (!logged)
-            return NotFound(new ApiError($"Track {request.TrackId} not found"));
+            return NotFound(new ApiError("Track not found."));
 
         return NoContent();
     }
@@ -61,7 +61,7 @@ public class HistoryController : ControllerBase
     public async Task<ActionResult<List<RecentlyPlayedDto>>> RecentlyPlayed([FromQuery] int limit = 50)
     {
         if (!TryGetUserId(out var userId))
-            return Unauthorized(new ApiError("Invalid user claims"));
+            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
         if (limit is < 1 or > 100)
             return BadRequest(new ApiError("limit must be between 1 and 100"));
 
@@ -80,7 +80,7 @@ public class HistoryController : ControllerBase
     public async Task<ActionResult<List<SimpleAlbumDto>>> MostPlayedAlbums([FromQuery] int limit = 20)
     {
         if (!TryGetUserId(out var userId))
-            return Unauthorized(new ApiError("Invalid user claims"));
+            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
         if (limit is < 1 or > 100)
             return BadRequest(new ApiError("limit must be between 1 and 100"));
 
@@ -102,7 +102,7 @@ public class HistoryController : ControllerBase
     public async Task<ActionResult<List<AlbumRecommendationDto>>> AlbumRecommendations([FromQuery] int limit = 20)
     {
         if (!TryGetUserId(out var userId))
-            return Unauthorized(new ApiError("Invalid user claims"));
+            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
 
         return Ok(await _historyService.GetAlbumRecommendations(userId, limit));
     }
@@ -123,11 +123,11 @@ public class HistoryController : ControllerBase
         [FromQuery] int offset = 0)
     {
         if (!TryGetUserId(out var userId))
-            return Unauthorized(new ApiError("Invalid user claims"));
+            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
 
         var result = await _historyService.GetMostPlayedTracksByArtist(userId, artistId, offset, limit);
         if (result == null)
-            return NotFound(new ApiError($"Artist {artistId} not found"));
+            return NotFound(new ApiError("Artist not found."));
 
         return Ok(result);
     }

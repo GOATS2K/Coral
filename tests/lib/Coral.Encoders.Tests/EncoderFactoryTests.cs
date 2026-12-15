@@ -47,7 +47,7 @@ public class EncoderFactoryTests
 
         Assert.Equal(["qaac", "ffmpeg"], factory.GetPrograms(OutputFormat.AAC));
         Assert.Equal(["ffmpeg"], factory.GetPrograms(OutputFormat.Remux));
-        Assert.Equal("This server can't package this track: ffmpeg isn't installed.",
+        Assert.Equal("This server can’t prepare this track. Install ffmpeg on the server.",
             new EncoderUnavailableException(OutputFormat.Remux, ["ffmpeg"]).Message);
     }
 

@@ -92,7 +92,7 @@ public class StreamController : ControllerBase
         catch (Exception ex) when (ex is ApplicationException or ArgumentException)
         {
             _logger.LogError(ex, "Couldn't start the stream for track {TrackId}", trackId);
-            return StatusCode(StatusCodes.Status500InternalServerError, new ApiError($"Couldn't start the stream: {ex.Message}"));
+            return StatusCode(StatusCodes.Status500InternalServerError, new ApiError("Couldn’t start this track. Check the server log."));
         }
     }
 
@@ -123,7 +123,7 @@ public class StreamController : ControllerBase
                      && _signedUrlService.ValidateSignature(trackId, expires.Value, signature);
         if (!signed && User.Identity?.IsAuthenticated != true)
         {
-            return Unauthorized(new ApiError("A valid signature or sign-in is required."));
+            return Unauthorized(new ApiError("This link has expired. Sign in, or get a new link."));
         }
 
         var parsed = DeliveryResolver.Parse(delivery, codecs, quality, isDownload: true);
@@ -154,7 +154,7 @@ public class StreamController : ControllerBase
         catch (Exception ex) when (ex is ApplicationException or ArgumentException)
         {
             _logger.LogError(ex, "Couldn't make the file for track {TrackId}", trackId);
-            return StatusCode(StatusCodes.Status500InternalServerError, new ApiError($"Couldn't make the file: {ex.Message}"));
+            return StatusCode(StatusCodes.Status500InternalServerError, new ApiError("Couldn’t prepare this track. Check the server log."));
         }
 
         var stream = new FileStream(file.Path, FileMode.Open, FileAccess.Read, FileShare.Read);

@@ -210,7 +210,7 @@ public class AuthController : ControllerBase
 
         if (!Guid.TryParse(userIdClaim, out var userId))
         {
-            return Unauthorized(new ApiError("Invalid user claims"));
+            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
         }
 
         var user = await _userService.GetUserByIdAsync(userId);
@@ -231,7 +231,7 @@ public class AuthController : ControllerBase
 
         if (!Guid.TryParse(userIdClaim, out var userId))
         {
-            return Unauthorized(new ApiError("Invalid user claims"));
+            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
         }
 
         var success = await _userService.ChangePasswordAsync(userId, request.CurrentPassword, request.NewPassword);

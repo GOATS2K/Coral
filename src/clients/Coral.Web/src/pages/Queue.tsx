@@ -81,7 +81,7 @@ export function Queue() {
         ))}
       </div>
       {queue.length > 0 && index + 1 >= queue.length && (
-        <EmptyLine>{autoplay ? 'Nothing up next. More like this keeps playing when this track ends.' : 'Nothing up next.'}</EmptyLine>
+        <EmptyLine>{autoplay ? 'Nothing up next. More like this plays after this track.' : 'Nothing up next.'}</EmptyLine>
       )}
     </Page>
   )

@@ -215,7 +215,7 @@ public static class CoralServer
             context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Coral.Api.UnhandledException")
                 .LogError(exception, "Unhandled exception on {Method} {Path}", context.Request.Method, context.Request.Path);
             context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-            await context.Response.WriteAsJsonAsync(new Coral.Dto.ApiError("Something went wrong on the server; see its log."));
+            await context.Response.WriteAsJsonAsync(new Coral.Dto.ApiError("Something went wrong on the server. Check the server log."));
         }));
 
         // API responses that carry no body (a bad or expired token, an unknown route) get an ApiError too
@@ -226,7 +226,7 @@ public static class CoralServer
                 return;
             var error = http.Response.StatusCode switch
             {
-                StatusCodes.Status401Unauthorized => "Not signed in, or the sign-in is invalid or has expired.",
+                StatusCodes.Status401Unauthorized => "You’re signed out. Sign in again.",
                 StatusCodes.Status403Forbidden => "Not allowed.",
                 StatusCodes.Status404NotFound => "Not found.",
                 StatusCodes.Status405MethodNotAllowed => "This route doesn't take that method.",

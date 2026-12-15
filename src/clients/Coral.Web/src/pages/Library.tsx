@@ -100,7 +100,7 @@ function EmptyPlaylist({ p }: { p: Playlist }) {
           </div>
         </div>
       </div>
-      <p className="empty-line playlist-empty">You can also add tracks with Add to playlist in any track’s ··· menu.</p>
+      <p className="empty-line playlist-empty">Or use Add to playlist in any track’s ··· menu.</p>
     </Page>
   )
 }
@@ -110,9 +110,9 @@ function EmptyPlaylist({ p }: { p: Playlist }) {
 type FavTab = 'Tracks' | 'Albums' | 'Artists'
 
 const favEmpty: Record<FavTab, string> = {
-  Tracks: 'Tracks you favourite show up here. Click ♡ in the player, on Now playing or in any track’s ··· menu.',
-  Albums: 'Albums you favourite show up here. Click ♡ on any album.',
-  Artists: 'Artists you favourite show up here. Click ♡ on any artist.',
+  Tracks: 'No favourite tracks yet. Click ♡ in the player, on Now playing or in any track’s ··· menu.',
+  Albums: 'No favourite albums yet. Click ♡ on any album.',
+  Artists: 'No favourite artists yet. Click ♡ on any artist.',
 }
 
 export function Favourites() {

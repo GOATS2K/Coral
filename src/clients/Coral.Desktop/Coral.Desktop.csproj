@@ -39,7 +39,7 @@
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
 		<!-- MPRIS (Linux media controls); the version Avalonia.FreeDesktop already brings. -->
 		<PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
-		<PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.0" />
+		<PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.1" />
 	</ItemGroup>
 
 	<!-- Coral's audio-only libmpv (src/tools/libmpv-build): the library for this RID next to the app, its licenses in

@@ -27,6 +27,9 @@ The first part finds boards and rounds. The second part finds design history: co
   - `r4` in `index.css:907` and `r16` in `ui/Dialog.tsx:4` are corner radii.
   - `b3c97a9` in `lib/tracks.ts:5` names the server commit that started sending `sortIndex`. It is a
     server version, so it stays. The `user ruling 2026-12-04` on the same line goes.
+- `tests/clients/Coral.Web.Tests/mediaSession.test.ts` has three date matches (`'2026-12-14T12:00:00.000Z'`,
+  twice on line 15 and once on line 43). They are test data, not design history. They stay, and the test
+  file is not edited. The counts above (243, 155, 47) are for `src/clients/Coral.Web` only and leave these out.
 - No other hash or date in Coral.Web matches (no library versions or bug links in comments).
 - No identifiers, class names, test names or screenshot names use round codes. Coral.Web has no UI
   screenshot tests (`tests/clients/Coral.Web.Tests` holds only `mediaSession.test.ts`, which has none).
@@ -96,7 +99,9 @@ No other part of the repo changes. Commit in a few commits by folder (css, lib/s
 - `git diff main --stat` touches only `src/clients/Coral.Web` (and this plan).
 - **Grep proof** in the report: the pattern above, plus the task's
   `\bR[0-9]{2,3}\b`, `\bW[0-9]{1,2}\b`, `board`, `docs/design`, and the hash and date patterns on their own,
-  return only the three kept matches (`r4`, `r16`, `b3c97a9`), and `board` only inside `keyboard`.
+  return only the kept matches: `r4`, `r16`, `b3c97a9` in `src/clients/Coral.Web`, and the three test-data
+  dates in `mediaSession.test.ts`. `board` shows only inside `keyboard`. The proof runs over both folders and
+  lists the test dates as kept.
 - Report the count of references removed (expected 240 matches: 243 minus the three kept),
   split into boards and rounds, and design history.
 

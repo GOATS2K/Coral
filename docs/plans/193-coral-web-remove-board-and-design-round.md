@@ -4,7 +4,9 @@
 
 The design boards and images left the repo in #190. Coral.Web's comments still cite them: rounds
 (`Round W5`, `W8`, `iOS R84`), board names (`R9TrackMenu`, `WebMergeWizard3Grouped`), "rulings after W6",
-`docs/design/web/boards`. Take them out. Keep the facts that explain a value or a why, said plainly.
+`docs/design/web/boards`. They also cite design history by commit hash (`README 756c9de`, `spec 483eb5f`,
+`(1779eef)`) and by date and source (`user ruling 2026-12-04`). Take all of these out. Keep the facts that
+explain a value or a why, said plainly.
 
 ## What was found
 
@@ -13,12 +15,19 @@ Scope: `src/clients/Coral.Web` (tracked files, without `bun.lock`) and `tests/cl
 Pattern used for the count:
 
 ```
-\b[Bb]oards?\b|\b[RrWw][0-9]{1,3}[A-Za-z]*\b|docs/design|guardian|design session|[Rr]ulings? after|final[0-9]+
+[Bb]oards?|[RrWw][0-9]{1,3}[A-Za-z]*|docs/design|guardian|design session|[Rr]ulings?|final[0-9]+|[0-9a-f]{7}|20[0-9]{2}-[0-9]{2}-[0-9]{2}|README|spec's|[Ww]eb design
 ```
 
-- 111 lines, 139 matches, in 42 files. All of them are comments (JS/TS, JSX `{/* */}` and CSS).
+The first part finds boards and rounds. The second part finds design history: commit hashes, dates,
+"ruling", "README" (the design README), "the spec's", "Web design".
+
+- 155 lines, 243 matches, in 47 files. All of them are comments. All of them are comments (JS/TS, JSX `{/* */}` and CSS).
   Biggest: `src/index.css` (22 lines), `src/lib/menus.tsx` (8), `src/pages/Settings.tsx` (7).
-- Two matches are radii, not rounds: `r4` in `index.css:907` and `r16` in `ui/Dialog.tsx:4`. They stay.
+- Three matches have nothing to do with design. They stay:
+  - `r4` in `index.css:907` and `r16` in `ui/Dialog.tsx:4` are corner radii.
+  - `b3c97a9` in `lib/tracks.ts:5` names the server commit that started sending `sortIndex`. It is a
+    server version, so it stays. The `user ruling 2026-12-04` on the same line goes.
+- No other hash or date in Coral.Web matches (no library versions or bug links in comments).
 - No identifiers, class names, test names or screenshot names use round codes. Coral.Web has no UI
   screenshot tests (`tests/clients/Coral.Web.Tests` holds only `mediaSession.test.ts`, which has none).
   So step 3 of the task has nothing to rename here.
@@ -51,13 +60,25 @@ Comments only. Per comment, one of:
      The task bans `docs/design` in the code, and CLAUDE.md already points to the rules.
    - "as iOS R84", "(iOS R9TrackMenu)", "(R16NoCover)", "(iOS R32AlbumsList)", "iOS final46" → "as on iOS" or dropped.
 
-Mentions of the design README and its commits (`README 756c9de`, `spec 05aabd0`, `(1779eef)`) and dated
-"user ruling 2026-12-04" are not boards or rounds. They stay, except where the same parenthesis also holds a
-round (then only the round goes). See open questions.
+4. **Design history** (commit hashes, `README …`, `spec …`, `user ruling <date>`, `copy final in …`,
+   `(Web design, option b)`, `desktop rulings`) → remove the citation. Keep the rule or the reason in plain
+   words when the code does not already show it. Delete the comment when nothing is left.
+   - `/* One disabled opacity (shared ruling 77ee02c): anything disabled or greyed is drawn at .4. */`
+     → `/* One disabled opacity: anything disabled or greyed is drawn at .4. */`
+   - `/** Compilations read "Various Artists", title-cased (user ruling 2026-12-04). */`
+     → `/** Compilations read "Various Artists", title-cased. */`
+   - `// Spec 483eb5f: both links expand in place (Show → Hide, Show all N → Show fewer).`
+     → `// Both links expand in place (Show → Hide, Show all N → Show fewer).`
+   - `// One track (b8ba102): the same copy for every reason.` → `// One track: the same copy for every reason.`
+   - `// Stays open; the footnote says so (README f6ca339).` → `// Stays open; the footnote says so.`
+   - `/** Keep apart (Round W19, Undo added 2026-12-06): …` → `/** Keep apart: …`
+   - `// Copy per 978b2c4 (the user's copy rule): brief, no reassurance lines; hidden while the name is empty.`
+     → `// Hidden while the name is empty.` (the copy rule lives in CLAUDE.md).
 
 ## Files
 
-The 42 files from the grep, all under `src/clients/Coral.Web`:
+The 47 files from the grep, all under `src/clients/Coral.Web`. The design-history pass adds
+`src/lib/{fitYears,folders,format}.ts`, `src/ui/{Shell,TrackRow}.tsx` to this list:
 `vite.config.ts`, `src/App.tsx`, `src/env.d.ts`, `src/index.css`, `src/lib/{artistNames,color,device,hooks,menus,playingFrom,recommendations,tracks}`,
 `src/pages/{Album,Auth,Library,NowPlaying,Settings}.tsx`, `src/player/engine.ts`, `src/remote/{hub.ts,toasts.tsx}`,
 `src/state/{artistNames,atoms,dialog,menu,net,remote,toast}.ts`,
@@ -74,12 +95,11 @@ No other part of the repo changes. Commit in a few commits by folder (css, lib/s
 - `bun run test` passes, as on main.
 - `git diff main --stat` touches only `src/clients/Coral.Web` (and this plan).
 - **Grep proof** in the report: the pattern above, plus the task's
-  `\bR[0-9]{2,3}\b`, `\bW[0-9]{1,2}\b`, `board`, `docs/design`, returns nothing except the two radii (`r4`, `r16`),
-  and `board` only inside `keyboard`.
-- Report the count of references removed (expected 137 matches: 139 minus the two radii).
+  `\bR[0-9]{2,3}\b`, `\bW[0-9]{1,2}\b`, `board`, `docs/design`, and the hash and date patterns on their own,
+  return only the three kept matches (`r4`, `r16`, `b3c97a9`), and `board` only inside `keyboard`.
+- Report the count of references removed (expected 240 matches: 243 minus the three kept),
+  split into boards and rounds, and design history.
 
 ## Open questions
 
-- Commit-hash citations (`README 756c9de`, `spec 483eb5f`, `(1779eef)`, about 40) point at design history,
-  not at boards. Assumed out of scope: they stay. Say if they should go in the same pass.
-- No round-coded test or screenshot names exist in Coral.Web, so nothing is renamed there.
+- None. No round-coded test or screenshot names exist in Coral.Web, so nothing is renamed there.

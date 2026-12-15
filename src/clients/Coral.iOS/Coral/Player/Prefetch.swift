@@ -1,6 +1,6 @@
 import Foundation
 
-/// R20Playback "Load ahead": downloads the next few songs to disk before they play, so a patchy connection doesn't
+/// "Load ahead": downloads the next few songs to disk before they play, so a patchy connection doesn't
 /// stall them. Only whole files can be fetched ahead today (Original quality). Transcoded streams are HLS that the
 /// server encodes as they're played; those will come ahead once the app moves to GetStream's file delivery.
 @MainActor

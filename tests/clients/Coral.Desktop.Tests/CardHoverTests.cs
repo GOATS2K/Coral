@@ -8,7 +8,7 @@ using NSubstitute;
 
 namespace Coral.Desktop.Tests;
 
-/// <summary>W15: the card's play circle colour, and its play-from-start action.</summary>
+/// <summary>The card's play circle colour, and its play-from-start action.</summary>
 public class CardHoverTests
 {
     private static Rgb C(int r, int g, int b) => new(r / 255.0, g / 255.0, b / 255.0);

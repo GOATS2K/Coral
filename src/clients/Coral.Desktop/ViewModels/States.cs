@@ -6,7 +6,7 @@ namespace Coral.Desktop.ViewModels;
 
 public sealed partial class ShellViewModel
 {
-    // MARK: Server unreachable mid-session (W6)
+    // MARK: Server unreachable mid-session
 
     /// <summary>
     /// The server stopped answering: a 56px card above the page's h1. What's loaded keeps playing; Coral checks
@@ -22,10 +22,10 @@ public sealed partial class ShellViewModel
         OnPropertyChanged(nameof(OfflineExplanation));
     }
 
-    /// <summary>W6's card, only where there are no downloads (embedded mode).</summary>
+    /// <summary>The unreachable card, only where there are no downloads (embedded mode).</summary>
     public bool ShowOfflineCard => Offline && !HasDownloads;
 
-    /// <summary>W7's Offline pill.</summary>
+    /// <summary>The Offline pill.</summary>
     public bool ShowOfflinePill => Offline && HasDownloads;
 
     /// <summary>The pill's popover and accessibility label.</summary>

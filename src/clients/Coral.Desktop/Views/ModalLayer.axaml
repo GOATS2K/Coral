@@ -19,7 +19,7 @@
       </Border>
     </DataTemplate>
   </UserControl.Resources>
-  <!-- W4 artist chooser and W5 dialogs: a scrim over the whole window (a click on it closes), the dialog near the top. -->
+  <!-- The artist chooser and dialogs: a scrim over the whole window (a click on it closes), the dialog near the top. -->
   <Panel IsVisible="{Binding Modal, Converter={x:Static ObjectConverters.IsNotNull}}">
     <Border Name="Scrim" Background="{DynamicResource Scrim}" />
     <ContentControl Name="Dialog" Content="{Binding Modal}" HorizontalAlignment="Center" VerticalAlignment="Top">
@@ -58,7 +58,7 @@
           </Border>
         </DataTemplate>
 
-        <!-- W5 New playlist / Rename: 420px, padding 24, title 22/700, a 72px tile next to the 44px field. -->
+        <!-- New playlist / Rename: 420px, padding 24, title 22/700, a 72px tile next to the 44px field. -->
         <DataTemplate DataType="vm:PlaylistNameDialog">
           <Border Classes="dialog" Width="420" Margin="0,260,0,0" Padding="24">
             <StackPanel>
@@ -83,13 +83,13 @@
           </Border>
         </DataTemplate>
 
-        <!-- W8 Rename this computer: the W5 dialog, the name field and a 13px secondary footnote. -->
+        <!-- Rename this computer: the standard dialog, the name field and a 13px secondary footnote. -->
         <DataTemplate DataType="vm:RenameDeviceDialog">
           <Border Classes="dialog" Width="420" Margin="0,260,0,0" Padding="24">
             <StackPanel>
               <TextBlock Classes="h2" Text="Rename this computer" Margin="0,0,0,16" />
               <TextBox Classes="field" Text="{Binding Name}" AutomationProperties.Name="Name" />
-              <!-- The footnote; when saving fails, the error in its place (README f6ca339). -->
+              <!-- The footnote; when saving fails, the error in its place. -->
               <TextBlock Classes="t13 dim" Text="Your other devices show this name in Play on." Margin="0,12,0,0" TextWrapping="Wrap"
                          IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
               <TextBlock Classes="t13" Foreground="{DynamicResource Error}" Text="{Binding Error}" Margin="0,12,0,0" TextWrapping="Wrap"
@@ -103,7 +103,7 @@
           </Border>
         </DataTemplate>
 
-        <!-- W5 Delete: title, a 15px secondary body, Cancel and the destructive button. -->
+        <!-- Delete: title, a 15px secondary body, Cancel and the destructive button. -->
         <DataTemplate DataType="vm:ConfirmDialog">
           <Border Classes="dialog" Width="420" Margin="0,260,0,0" Padding="24">
             <StackPanel>
@@ -119,9 +119,9 @@
             </StackPanel>
           </Border>
         </DataTemplate>
-        <!-- W11 libmpv (4e7e4b2): the W5 dialog at 440px; a 32px warning glyph in the error colour, the title in the
+        <!-- Audio engine (libmpv) failed: the standard dialog at 440px; a 32px warning glyph in the error colour, the title in the
              text colour, 15/21 secondary body, a hairline detail box (13/18, first line 600 in the text colour, wrapping
-             anywhere), "Reinstall Coral to fix it." (on Linux, the package manager: 8168e05), Show log (glass) and Continue (accent). -->
+             anywhere), "Reinstall Coral to fix it." (on Linux, the package manager), Show log (glass) and Continue (accent). -->
         <DataTemplate DataType="vm:AudioEngineDialog">
           <Border Classes="dialog" Width="440" Margin="0,240,0,0" Padding="24">
             <StackPanel>
@@ -145,7 +145,7 @@
             </StackPanel>
           </Border>
         </DataTemplate>
-        <!-- W7 quality: the W5 dialog at 440px; 68px r12 options, the chosen one with a 2px accent ring. -->
+        <!-- Download quality: the standard dialog at 440px; 68px r12 options, the chosen one with a 2px accent ring. -->
         <DataTemplate DataType="vm:DownloadQualityDialog">
           <Border Classes="dialog" Width="440" Margin="0,240,0,0" Padding="24">
             <StackPanel>
@@ -179,7 +179,7 @@
             </StackPanel>
           </Border>
         </DataTemplate>
-        <!-- W19 Merge: 440px; "Keep the name" 13/600, 44px r8 radio rows (the chosen one on a tile), the body, Cancel / Merge. -->
+        <!-- Merge: 440px; "Keep the name" 13/600, 44px r8 radio rows (the chosen one on a tile), the body, Cancel / Merge. -->
         <DataTemplate DataType="vm:MergeArtistsDialog">
           <Border Classes="dialog" Width="440" Margin="0,240,0,0" Padding="24">
             <StackPanel>
@@ -214,14 +214,14 @@
           </Border>
         </DataTemplate>
 
-        <!-- W19 Make one artist: 480px; "Name" 13/600 over the 44px field; the Also merge box; the body; Cancel / Make one artist. -->
+        <!-- Make one artist: 480px; "Name" 13/600 over the 44px field; the Also merge box; the body; Cancel / Make one artist. -->
         <DataTemplate DataType="vm:MakeOneArtistDialog">
           <Border Classes="dialog" Width="480" Margin="0,240,0,0" Padding="24">
             <StackPanel>
               <TextBlock Classes="h2" Text="{Binding Title}" Margin="0,0,0,16" TextWrapping="Wrap" />
               <TextBlock Text="Name" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8" />
               <TextBox Classes="field" Text="{Binding Name}" AutomationProperties.Name="Name" />
-              <!-- Space kept for the error and two lines of body, so the button doesn't move under the pointer (Linux QA). -->
+              <!-- Space kept for the error and two lines of body, so the button doesn't move under the pointer. -->
               <TextBlock Classes="t13" Foreground="{DynamicResource Error}" Text="{Binding Error}" Margin="0,8,0,0" TextWrapping="Wrap" MinHeight="18" />
               <Button Classes="plain checkRow" Margin="0,16,0,0" IsVisible="{Binding HasOtherSpelling}"
                       Command="{Binding ToggleAlsoMergeCommand}" AutomationProperties.Name="{Binding AlsoMergeLabel}">
@@ -243,11 +243,11 @@
           </Border>
         </DataTemplate>
 
-        <!-- Merge wizard (spec b4f24cd, boards WebMergeWizard1–3): 520px; "Step N of 3" 13/600 secondary over the title and lead.
+        <!-- Merge wizard: 520px; "Step N of 3" 13/600 secondary over the title and lead.
              1: the search field, up to 8 52px rows (tick, 32px person tile, name, releases), "N artists chosen" · Cancel / Next.
              2: Keep the name radios · Back / Next. 3: the releases (max 400px, scrolls) · Back / Merge.
              Taller than the window (8 results in a 640px window), the dialog scrolls and keeps 24px below it, as the web's
-             &lt;dialog&gt; does, so Next stays reachable (Desktop QA 106). -->
+             &lt;dialog&gt; does, so Next stays reachable. -->
         <DataTemplate DataType="vm:MergeWizardDialog">
           <Border Classes="dialog" Width="520" Margin="0,120,0,24">
             <ScrollViewer Name="WizardScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
@@ -300,7 +300,7 @@
                 </ItemsControl>
   
                 <ScrollViewer IsVisible="{Binding IsReview}" MaxHeight="400" HorizontalScrollBarVisibility="Disabled">
-                  <!-- Spec ff46920: "Changes artist", then "No change · N"; 13/600 secondary labels, each group newest first. -->
+                  <!-- "Changes artist", then "No change · N"; 13/600 secondary labels, each group newest first. -->
                   <StackPanel Margin="0,0,14,0">
                     <TextBlock Classes="t13 dim" FontWeight="SemiBold" Text="Changes artist" Margin="4,0,0,4" IsVisible="{Binding HasChanging}" />
                     <ItemsControl ItemsSource="{Binding Changing}" ItemTemplate="{StaticResource PreviewRowTemplate}" IsVisible="{Binding HasChanging}" />

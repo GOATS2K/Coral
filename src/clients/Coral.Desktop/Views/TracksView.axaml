@@ -6,7 +6,7 @@
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.TracksView"
              x:DataType="vm:TracksPageViewModel">
-  <!-- W3 Tracks: h1, count line 13, "Find in tracks" (320px) left of Play and Shuffle, then every track. -->
+  <!-- Tracks: h1, count line 13, "Find in tracks" (320px) left of Play and Shuffle, then every track. -->
   <StackPanel Margin="32,0,32,24">
     <TextBlock Classes="h1" Text="Tracks" Margin="0,0,0,4" />
     <TextBlock Classes="num t13 pageDim" Text="{Binding CountLine}" Margin="0,0,0,24" />

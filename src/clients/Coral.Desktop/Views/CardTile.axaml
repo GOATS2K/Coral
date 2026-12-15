@@ -7,7 +7,7 @@
              x:Class="Coral.Desktop.Views.CardTile"
              x:DataType="vm:CardViewModel"
              ClipToBounds="False">
-  <!-- A W1 card: square art (or mosaic, or person tile), title 15/600, subtitle 13. -->
+  <!-- A card: square art (or mosaic, or person tile), title 15/600, subtitle 13. -->
   <Button Classes="plain card" Command="{Binding OpenCommand}" c:Offline.Target="{Binding Target}">
     <StackPanel>
       <c:Square>
@@ -17,7 +17,7 @@
           <Border CornerRadius="8" Background="{DynamicResource Tile}" IsVisible="{Binding IsPerson}">
             <c:Icon Data="{x:Static t:Icons.Person}" Size="64" StrokeWidth="1.25" Foreground="{DynamicResource Secondary}" />
           </Border>
-          <!-- W15 (albums and playlists): on hover or focus, a 30% black overlay, the 48px play circle in the cover's
+          <!-- Albums and playlists: on hover or focus, a 30% black overlay, the 48px play circle in the cover's
                dominant colour, and a 32px ··· 8px from the top-right corner. -->
           <Panel IsVisible="{Binding HasHoverActions}">
             <Border Classes="hov" CornerRadius="8" Background="#4D000000" IsHitTestVisible="False" />
@@ -26,7 +26,7 @@
               <Button Name="PlayButton" Classes="plain cardPlay" Width="48" Height="48" CornerRadius="24" Padding="0"
                       HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Play" AutomationProperties.Name="Play">
                 <Panel>
-                  <!-- The play path's box sits right of centre: nudged left by 0.9 of 24 (README W15). -->
+                  <!-- The play path's box sits right of centre: nudged left by 0.9 of 24. -->
                   <c:Icon Classes="playGlyph" Data="{x:Static t:Icons.Play}" Size="22" Foreground="{Binding #PlayCircle.Tag}">
                     <c:Icon.RenderTransform><TranslateTransform X="-0.825" /></c:Icon.RenderTransform>
                   </c:Icon>

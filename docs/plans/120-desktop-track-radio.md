@@ -53,19 +53,19 @@ shuffle off. The radio is never saved. No server change: `GET /api/tracks/{track
 - `tests/clients/Coral.Desktop.Tests/Fakes.cs`: a default `RadioForTrack` stub.
 - `tests/clients/Coral.Desktop.Tests/TrackRadioTests.cs`: new tests (below).
 
-## Boards (docs/design/web/boards)
+## Screens (rules in `docs/design/web/README.md`)
 
 Copied from `AvaTrackMenu` / `AvaTrackMenuLight` at the same size (1520×980, macOS window). The rows have no
 hover ···, following the rule "Track rows lose the ···".
-- `AvaTrackMenuRadio.dc.html`, `AvaTrackMenuRadioLight.dc.html`: the right-click menu with "Start radio"
+- `AvaTrackMenuRadio`, `AvaTrackMenuRadioLight`: the right-click menu with "Start radio"
   highlighted after Add to queue.
-- `AvaPlayingFromRadio.dc.html`, `AvaPlayingFromRadioLight.dc.html`: the underlined player bar title with the
+- `AvaPlayingFromRadio`, `AvaPlayingFromRadioLight`: the underlined player bar title with the
   tooltip "Playing from Lil Souljah (feat. Slay) radio". The album page shows Play, not Pause.
-- `AvaRadioNoSimilar.dc.html`, `AvaRadioUnavailable.dc.html` and their Light variants: the W4 toast with the track's
+- `AvaRadioNoSimilar`, `AvaRadioUnavailable` and their Light variants: the W4 toast with the track's
   cover, "No similar tracks yet" / "Can’t start radio right now", with no Undo.
-- `AvaTrackMenuRadioOffline.dc.html`, `AvaTrackMenuRadioOfflineLight.dc.html`: offline (W7) on the album page, the
+- `AvaTrackMenuRadioOffline`, `AvaTrackMenuRadioOfflineLight`: offline (W7) on the album page, the
   right-click menu of a downloaded track with "Start radio" greyed to .4. Copied from `AvaOfflineAlbum`.
-- `AvaRadioOffline.dc.html`, `AvaRadioOfflineLight.dc.html`: the cloud-slash toast "You’re offline" / "You can start a
+- `AvaRadioOffline`, `AvaRadioOfflineLight`: the cloud-slash toast "You’re offline" / "You can start a
   radio when you’re back online." after clicking it.
 - Listed in `docs/design/web/README.md` under "Round W21 on desktop: track radio".
 

@@ -14,10 +14,9 @@ so the desktop only calls the endpoints and updates what is already on screen.
 - `PUT api/recommendations/excluded-tracks/{trackId}`: hide. 404 ApiError on an unknown track.
 - `DELETE api/recommendations/excluded-tracks/{trackId}`: recommend again. 404 ApiError when it isn't hidden.
 
-## Boards (Round W23, drawn first, draft for approval)
+## Screens (Round W23, designed first, draft for approval)
 
-In `docs/design/web/boards/`, each with a Light variant, 1520×980 (the size of the Ava boards they copy).
-Listed in `docs/design/web/README.md` as Round W23.
+Each in dark and light, at 1520×980. Their rules are in `docs/design/web/README.md`, Round W23.
 - `AvaTrackMenuDontRecommend`: `AvaTrackMenu` (macOS, right-click at the pointer) with the W22 last group,
   "Don’t recommend this track" (circle-slash glyph). The menu is 272px, as W22.
 - `AvaTrackMenuRecommendAgain`: the same on a hidden track, "Recommend this track again" (sparkle glyph).

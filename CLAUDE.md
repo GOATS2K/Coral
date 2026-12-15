@@ -173,10 +173,15 @@ The backend uses custom operation IDs based on controller method names for clean
 ## Design rules
 
 Read the app's design rules before you change any UI.
-- **Coral.Web and Coral.Desktop** (big screen): `docs/design/web/README.md`. Board source is in `docs/design/web/boards/`, renders in `docs/design/review/web/`.
-- **Coral.iOS**: the iOS canvas's Final page. Its PNGs are the numbered files in `docs/design/review/` (`36-r74-go-to-labels.png` to `65-r89-island-expanded.png`). Approved boards and rule notes are in `docs/design/approved-boards.txt`.
+- **Coral.Web and Coral.Desktop** (big screen): `docs/design/web/README.md`.
+- **Coral.iOS**: `docs/design/ios/README.md`.
 - **Copy**: the copy rule in `docs/design/web/README.md` applies to every app.
-- **No board, no UI**: a screen, state or dialog with no board gets designed first. Never invent UI.
+- **New UI is designed in code first**: a screen, state or dialog the design rules do not cover is designed first in code on its kiruna task (requireDesigns). The agent builds it with the real styles and fake data, shows screenshots, and the user approves before the rest is built. Never invent UI.
+- **Screenshots with fake data**, for those designs and to compare what you built with the rules:
+  - Coral.Web: run `bun dev` against the scratch server (`$KIRUNA_SERVICE_CORAL_URL`) or your own scratch API, and shoot it with `kiruna-render` or `kiruna-browse`.
+  - Coral.iOS: a `#Preview` with fake data, rendered on the simulator.
+  - Coral.Desktop: a headless render in `tests/clients/Coral.Desktop.Tests`: start from `ViewShell.Create()` (its fake API) and save `window.CaptureRenderedFrame()` as a PNG (the view tests do this when `CORAL_VIEW_OUT` is set).
+- Design images and boards never go in the repo. Screenshots live on the kiruna task.
 
 ## Development Workflow
 

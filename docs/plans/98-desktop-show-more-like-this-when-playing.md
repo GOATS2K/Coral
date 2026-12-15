@@ -49,7 +49,7 @@ More like this; Up next belongs to task #99.
 
 ## Board (approved)
 
-- `docs/design/web/boards/AvaPlaylistMoreLikeThis.html` and `AvaPlaylistMoreLikeThisLight.html` (1440×900).
+- `AvaPlaylistMoreLikeThis` and `AvaPlaylistMoreLikeThisLight` (1440×900).
   Copied from `WebPlaylist`, with the W3 playlist page, the rows without ··· (rule "Track rows lose the ···").
 - Listed in `docs/design/web/README.md` as Round W20. **Approval is not pending:** the user approved the designs
   on 2026-12-14 ("The designs are approved"). The W20 header now says so, and the boards stay as drawn.

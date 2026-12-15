@@ -10,9 +10,8 @@ API (already in `src/server/Coral.Api/openapi.json`, not yet in the iOS generate
 - `PUT api/recommendations/excluded-tracks/{trackId}` (`ExcludeTrack`), `DELETE …/{trackId}` (`IncludeTrack`); 404 `ApiError` on an unknown track / not excluded.
 
 ## Design (no board, no UI)
-iOS rules: CLAUDE.md "Design rules" (iOS canvas Final page, `docs/design/review/*.png`, `docs/design/approved-boards.txt`),
-the user's rule to follow Apple's HIG, and the shared copy rule in `docs/design/web/README.md`. New boards, round R91,
-dark and light, in `docs/design/ios/boards/` (the folder task 105 uses), each copied from the closest board (R34/R79 track menu,
+iOS rules: `docs/design/ios/README.md`, the user's rule to follow Apple's HIG, and the shared copy rule. New screens,
+round R91, dark and light, each copied from the closest screen (R34/R79 track menu,
 R23PlayingNextAdded notice, R24AlbumOfflineTap banner, R17PageError, R20Settings, R20Sessions), 402×874:
 
 | Board | What it shows |
@@ -32,8 +31,7 @@ R23PlayingNextAdded notice, R24AlbumOfflineTap banner, R17PageError, R20Settings
 Copy is the web’s, word for word, plus one line from task #118: offline follows #118’s rule for every player (greyed
 controls, “You’re offline” / “You can change recommendations when you’re back online.”), so iOS and desktop behave the same
 (#98). The web has no offline state, so that line is the one piece of copy the web doesn’t have. If #118 changes the rule, iOS follows.
-These boards are not on `approved-boards.txt`: they wait for the user’s approval (design-guardian / the iOS design agent),
-and only then is the UI built.
+These screens wait for the user’s approval, and only then is the UI built.
 
 ## What changes (code, after the boards are approved)
 1. **Generated client**: add `ExcludedTracks`, `ExcludeTrack`, `IncludeTrack` to `openapi/openapi-generator-config.yaml`
@@ -71,7 +69,6 @@ Boards draw the SF Symbols the plan names as outlines: `circle.slash`, `sparkles
 - `src/clients/Coral.iOS/Coral/Player/Player.swift`
 - `src/clients/Coral.iOS/Coral/UI/LibraryPages.swift`, `PlaylistViews.swift`, `OfflineViews.swift`, `SettingsView.swift`
 - `src/clients/Coral.iOS/CoralTests/RecommendationsTests.swift` (new)
-- `docs/design/ios/boards/R91*.dc.html` (22 boards)
 
 ## Tests
 - Unit (`CoralTests`, real `Player` as `PlayerQueueTests` does): a queue with autoplay items before and after the playing
@@ -83,7 +80,7 @@ Boards draw the SF Symbols the plan names as outlines: `circle.slash`, `sparkles
 - Manual/UI against a scratch Coral API on a free port with its own data folder: hide a track from a menu → notice,
   Undo; Settings count and list; Recommend again; menu label flips; More like this loses the track; offline: greyed item, row
   and pills, the R91OfflineNotice on tap and nothing changed; server stopped while online: R91HiddenTracksFailed. Screenshots of each R91
-  state for design-guardian.
+  state for the user.
 
 ## Open questions (my default in brackets)
 - Now playing’s More options: add the item there too? The web’s player bar menu has none [none, as on the web; track menus only].
@@ -107,6 +104,6 @@ Boards draw the SF Symbols the plan names as outlines: `circle.slash`, `sparkles
 - The notices (R91HiddenNotice, R91OfflineNotice) also show over Settings, which covers the app's own.
 - UI test `CoralUITests.testHideFromRecommendations` (debug session: CORAL_TEST_SERVER, CORAL_TEST_DEBUG_TOKEN) runs
   the whole flow, online and offline, with screenshots.
-- The R91 boards the user approved were never committed by the first agent and were lost. They are redrawn in
-  `docs/design/ios/boards/` from the table above and the user's ruling (artists-only subtitle), and also show the three
-  build findings above. They are not yet on `approved-boards.txt`: the user (or the iOS design agent) records that.
+- The R91 designs the user approved were never committed by the first agent and were lost. They were redrawn from
+  the table above and the user's ruling (artists-only subtitle), with the three build findings above. Their rules
+  are now in `docs/design/ios/README.md`.

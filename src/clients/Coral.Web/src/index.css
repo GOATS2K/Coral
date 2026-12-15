@@ -1,4 +1,4 @@
-/* Coral web: Round W1 (docs/design/web/README.md, docs/design/web/boards/*.html). */
+/* Coral web */
 @import '@fontsource-variable/inter';
 
 :root {
@@ -79,7 +79,7 @@ body { background: var(--ground); color: var(--text); overflow: hidden; }
 a { color: inherit; text-decoration: none; }
 a:hover { text-decoration: underline; }
 button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
-/* One disabled opacity (shared ruling 77ee02c): anything disabled or greyed is drawn at .4. */
+/* One disabled opacity: anything disabled or greyed is drawn at .4. */
 button:disabled { opacity: .4; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 h1, h2, h3, p { margin: 0; }
@@ -149,7 +149,7 @@ i.split .yr { flex: none; white-space: pre; }
   filter: blur(60px) saturate(1.8); mix-blend-mode: overlay; opacity: .5; pointer-events: none;
   /* Turned 180°: the mask's start is drawn at the bottom. Its first 20% fades in so the box's drawn bottom edge has no step. */
   mask-image: linear-gradient(180deg, transparent, #000 20%, #000 30%, transparent); }
-/* Light (README e86bfb2): the glow rises from 0 at its top edge to full at 60% of the header (at least 24px in), then
+/* Light: the glow rises from 0 at its top edge to full at 60% of the header (at least 24px in), then
    falls to 0 by the header's bottom, so there's no step at either edge and none under the track list. The image is
    turned 180°, so its mask runs 0deg (from its own bottom, drawn at the top); stops are distances from the drawn top. */
 :root[data-theme='light'] .wash-art { --glow-at: calc(var(--glow-end, calc(var(--wash-h) * .5)) - var(--wash-h) * .25);
@@ -184,7 +184,7 @@ i.split .yr { flex: none; white-space: pre; }
 
 /* MARK: track rows */
 .tracks { margin: 0 -12px 48px; }
-/* Round W18: disc headers, aligned with the track numbers; 8 above the first, 24 above each later one. */
+/* Disc headers, aligned with the track numbers; 8 above the first, 24 above each later one. */
 .tracks .disc { height: 32px; margin: 8px 0 0; padding: 7px 12px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--secondary); }
 .tracks .disc ~ .disc { margin-top: 24px; }
 .tr { display: flex; align-items: center; gap: 16px; height: 52px; padding: 0 12px; border-radius: 8px; cursor: default; user-select: none; }
@@ -201,7 +201,7 @@ i.split .yr { flex: none; white-space: pre; }
 .tr .d { font-size: 13px; color: var(--secondary); flex: none; }
 .tr .more { width: 32px; height: 32px; color: var(--secondary); opacity: 0; }
 .tr:hover .more, .tr .more:focus-visible, .tr .more[aria-expanded='true'] { opacity: 1; }
-/* Right-click replaces the hover ··· on wide screens; rows keep no space for it (README 1d0d0fc). Touch keeps it. */
+/* Right-click replaces the hover ··· on wide screens; rows keep no space for it. Touch keeps it. */
 @media (min-width: 768px) { .tr .more { display: none; } }
 .tr .thumb { width: 40px; height: 40px; border-radius: 4px; flex: none; position: relative; }
 .tr .thumb > div { width: 40px; height: 40px; border-radius: 4px; }
@@ -312,7 +312,7 @@ i.split .yr { flex: none; white-space: pre; }
 /* MARK: Narrow (<768): the iOS layout */
 .tabbar, .mini, .search-circle, .narrow-title { display: none; }
 
-/* MARK: Library pages (Round W3) */
+/* MARK: Library pages */
 .menu-anchor { position: relative; }
 .topbar .ib.plain, .narrow-actions .ib.plain { background: none; }
 .menu { position: absolute; right: 0; top: 44px; z-index: 20; min-width: 220px; padding: 4px 0; border-radius: 12px; text-align: left;
@@ -347,15 +347,15 @@ i.split .yr { flex: none; white-space: pre; }
 .disco { scroll-margin-top: 72px; }
 .narrow-actions { display: none; }
 
-/* MARK: Narrow Now playing (iOS R35, web cut) */
+/* MARK: Narrow Now playing */
 .npp { position: relative; min-height: 100%; padding-bottom: 48px; }
 .npp-wash { position: absolute; inset: 0; background: linear-gradient(180deg, var(--wash-0) 0, var(--wash-1) 35%, var(--wash-2) 65%, var(--ground) 100%); }
 .npp-art { position: relative; aspect-ratio: 1; max-width: 640px; margin: 0 auto; }
 .npp-art img, .npp-art .tile { width: 100%; height: 100%; object-fit: cover; }
 .npp-buttons { position: absolute; left: 16px; right: 16px; top: 16px; display: flex; justify-content: space-between; }
 .npp-buttons .group { display: flex; gap: 8px; align-items: center; }
-/* iOS R84: on the cover, the pill is 44px glass like the round buttons, the name in accent. */
-/* Over cover art the fill is .82 in every state, so the accent name keeps 4.5:1 on bright covers (iOS eaa4825, README f6ca339). */
+/* On the cover, the pill is 44px glass like the round buttons, the name in accent. */
+/* Over cover art the fill is .82 in every state, so the accent name keeps 4.5:1 on bright covers. */
 .npp-buttons .playon-pill { height: 44px; padding: 0 16px 0 16px; border-radius: 999px; font-size: 15px; background: rgba(10, 12, 16, .82); color: var(--accent-text-art); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
 .npp-buttons .ib { color: #F4F6F8; background: rgba(10, 12, 16, .55); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
 .npp-body { position: relative; max-width: 640px; margin: 0 auto; padding: 24px 16px 0; }
@@ -385,7 +385,7 @@ i.split .yr { flex: none; white-space: pre; }
 .npp-compact .line { position: absolute; left: 16px; right: 16px; bottom: 6px; height: 3px; border-radius: 2px; background: var(--track); }
 .npp-compact .line div { height: 100%; border-radius: 2px; background: var(--accent); }
 
-/* MARK: Menus, toast, artist chooser (Round W4) */
+/* MARK: Menus, toast, artist chooser */
 /* Elevation (Refactoring UI rules): 1 raised, 2 menus and toasts, 3 panels over content, 4 dialogs. Inner hairlines are separate. */
 :root {
   --shadow-1: 0 1px 2px rgba(0, 0, 0, .30), 0 4px 12px rgba(0, 0, 0, .22);
@@ -523,7 +523,7 @@ dialog.chooser::backdrop { background: var(--scrim); }
 .narrow-only { display: none; }
 @media (max-width: 767px) { .narrow-only { display: flex; } }
 
-/* MARK: Round W2 sign-in and setup */
+/* MARK: Sign-in and setup */
 .auth { position: fixed; inset: 0; overflow: auto; background: var(--ground); --wash-0: hsl(5 40% 34%); --wash-1: hsl(3 36% 29.5%); --wash-2: hsl(359 30% 19%); }
 :root[data-theme='light'] .auth { --wash-0: hsl(5 32% 84%); --wash-1: hsl(5 22% 88%); }
 .auth-wash { position: absolute; left: 0; right: 0; top: 0; height: 630px; background: linear-gradient(180deg, var(--wash-0) 0, var(--wash-1) 45%, var(--wash-2) 70%, var(--ground) 100%); }
@@ -564,7 +564,7 @@ dialog.chooser::backdrop { background: var(--scrim); }
 :root[data-theme='light'] { --error: #A3352E; }
 @media (max-width: 767px) { .auth-mark img { width: 120px; height: 120px; } .auth-col { margin-top: 120px; } }
 
-/* MARK: Dialogs and Settings (Round W5) */
+/* MARK: Dialogs and Settings */
 :root { --error: #FF8A80; --error-ink: #10141A; --coral: hsl(5 85% 66%); --coral-ink: #10141A; --coral-ring: hsl(5 85% 85%);
   --set-card: rgba(255, 255, 255, .05); --field-bg: rgba(255, 255, 255, .06); }
 :root[data-theme='light'] { --error: #A3352E; --error-ink: #FFFFFF; --coral: hsl(5 35% 36%); --coral-ink: #FFFFFF; --coral-ring: hsl(5 35% 36%);
@@ -642,12 +642,12 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
   .set-col { max-width: none; }
 }
 @media (max-width: 767px) {
-  /* Narrow: New playlist is a + circle beside the sort button (iOS R19). */
+  /* Narrow: New playlist is a + circle beside the sort button. */
   .narrow-actions .new { width: 36px; height: 36px; padding: 0; border-radius: 50%; justify-content: center; background: var(--pill); box-shadow: var(--pill-edge); }
   .narrow-actions .new .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
-/* MARK: Loading, empty and error states (Round W6) */
+/* MARK: Loading, empty and error states */
 :root { --skeleton: rgba(255, 255, 255, .06); --illo-tile: #2A313A; --illo-shadow: 0 10px 24px rgba(0, 0, 0, .4), inset 0 0 0 .5px rgba(255, 255, 255, .12); }
 :root[data-theme='light'] { --skeleton: rgba(17, 24, 33, .07); --illo-tile: #3A434E; --illo-shadow: 0 10px 24px rgba(0, 0, 0, .18), inset 0 0 0 .5px rgba(17, 24, 33, .10); }
 .state-loading { display: flex; align-items: center; gap: 12px; font-size: 15px; color: var(--secondary); }
@@ -697,7 +697,7 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .hero .art.note-art { display: flex; align-items: center; justify-content: center; background: var(--tile); color: var(--secondary); }
 .playlist-empty { margin-top: -16px; }
 
-/* Appearance: a segmented row on wide screens, a row to its own page below 768 (rulings after W6). */
+/* Appearance: a segmented row on wide screens, a row to its own page below 768. */
 .set-row.narrow-row { display: none; }
 @media (max-width: 767px) {
   .set-row.narrow-row { display: flex; }
@@ -726,7 +726,7 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .switch[aria-checked='true'] { background: var(--coral); }
 .switch[aria-checked='true']::after { transform: translateX(20px); }
 
-/* Track change on Now playing (iOS R78): cover crossfade 240 ms, text out 120 / in 180 ms, Wash and accent 400 ms. */
+/* Track change on Now playing: cover crossfade 240 ms, text out 120 / in 180 ms, Wash and accent 400 ms. */
 @property --wash-0 { syntax: '<color>'; inherits: true; initial-value: transparent; }
 @property --wash-1 { syntax: '<color>'; inherits: true; initial-value: transparent; }
 @property --wash-2 { syntax: '<color>'; inherits: true; initial-value: transparent; }
@@ -748,7 +748,7 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
   .xfade > .in, .swap-out, .swap-in { animation: none; }
 }
 
-/* MARK: Play on (Round W8, revised to iOS R84) */
+/* MARK: Play on */
 .toast.banner { height: auto; padding: 12px 12px 12px 16px; border-radius: 12px; max-width: min(520px, calc(100% - 24px)); min-width: 0; }
 .toast.banner .toast-icon { display: flex; color: var(--secondary); }
 .toast.banner .lines { display: flex; flex-direction: column; white-space: nowrap; min-width: 0; flex: 1; }
@@ -780,10 +780,10 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .playon-menu .ring { width: 18px; height: 18px; }
 .dlg-note { margin: 8px 0 0; font-size: 13px; line-height: 18px; color: var(--secondary); }
 .dlg-note.error { color: var(--error); }
-/* Primary buttons take the playing cover's accent, coral when nothing plays (README 4f1682a). */
+/* Primary buttons take the playing cover's accent, coral when nothing plays. */
 .dlg-buttons .pill.accent, .set-actions .pill.accent { box-shadow: none; padding: 0 24px; }
 
-/* Round W16: the frosted cover tile. Loading is the tile alone; no cover adds the note. Each place keeps its radius. */
+/* The frosted cover tile. Loading is the tile alone; no cover adds the note. Each place keeps its radius. */
 .art-tile {
   --art-edge: rgba(255, 255, 255, .10);
   display: grid; place-items: center; grid-template-columns: 100%;
@@ -800,7 +800,7 @@ div.art-tile { container-type: inline-size; }
 /* The tile draws its own edge; the covers' hairline outline would double it. :not(#_) outranks each place's outline rule. */
 .art-tile:not(#_) { outline: none; }
 
-/* Round W15: album and playlist card hover, mouse layouts only. The buttons sit beside the card's link, over its art. */
+/* Album and playlist card hover, mouse layouts only. The buttons sit beside the card's link, over its art. */
 .card-wrap { position: relative; min-width: 0; }
 .card-hover { display: none; }
 @media (hover: hover) and (pointer: fine) {
@@ -819,7 +819,7 @@ div.art-tile { container-type: inline-size; }
 .card-wrap:has(.menu-open) .card-more { background: rgba(10, 12, 16, .75); }
 .card.menu-key :is(.cover, .mosaic).art-tile:not(#_) { outline: 2px solid var(--text); }
 
-/* Round W17: album and playlist headers put the title block at the top of the cover and the buttons level with its
+/* Album and playlist headers put the title block at the top of the cover and the buttons level with its
    bottom; titles wrap to two lines. A rule separates Sonically similar from More by. */
 @media (min-width: 768px) {
   .hero.top { align-items: stretch; }
@@ -829,7 +829,7 @@ div.art-tile { container-type: inline-size; }
 }
 .section-rule { height: 1px; margin: 0 0 32px; border: 0; background: var(--hairline); }
 
-/* Sign in and Sign out share one button (README 756c9de): the settings-group card with the label centred in Coral. */
+/* Sign in and Sign out share one button: the settings-group card with the label centred in Coral. */
 .card-button { display: flex; align-items: center; justify-content: center; width: 100%; height: 52px; margin: 0 0 32px; padding: 0 16px; border: 0; border-radius: 12px;
   background: var(--set-card); color: var(--brand-text); font-size: 15px; line-height: 20px; font-weight: 600; cursor: pointer; }
 :root[data-theme='light'] .card-button { box-shadow: inset 0 0 0 1px var(--hairline); }
@@ -840,15 +840,15 @@ div.art-tile { container-type: inline-size; }
 form .card-button { margin: 0; }
 .spin { width: 18px; height: 18px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-/* Card keyboard focus (README 756c9de, desktop rulings, shared with web): a 2px ring around the artwork only, offset 2,
+/* Card keyboard focus (shared with desktop): a 2px ring around the artwork only, offset 2,
    the same as a keyboard-opened menu's; never the square around art and text. */
 .card:focus-visible { outline: none; }
 .card:focus-visible :is(.cover, .mosaic), .card:focus-visible :is(.cover, .mosaic).art-tile:not(#_) { outline: 2px solid var(--text); outline-offset: 2px; }
 
-/* Up next panel drag (README ac51782): the Queue page's drop line; an empty Up next shows it above "Nothing up next." */
+/* Up next panel drag: the Queue page's drop line; an empty Up next shows it above "Nothing up next." */
 .np .drop-empty { box-shadow: inset 0 2px 0 var(--accent); }
 
-/* Round W19: Settings › Artist names and the merge dialogs (admin only). */
+/* Settings › Artist names and the merge dialogs (admin only). */
 .set-sub { margin: -8px 0 12px; font-size: 13px; line-height: 18px; color: var(--secondary); }
 .set-group > .set-sub + .set-card { margin-bottom: 16px; }
 .names .set-group { margin-bottom: 48px; }
@@ -858,7 +858,7 @@ form .card-button { margin: 0; }
 .set-row.suggest .pill { flex: none; }
 .set-row .quiet { flex: none; height: 32px; padding: 0 12px; font-size: 13px; font-weight: 600; color: var(--secondary); border-radius: 16px; }
 .set-row .quiet:hover:not(:disabled) { color: var(--text); }
-/* Manage artists (Round W19, spec 05aabd0 and 483eb5f). */
+/* Manage artists */
 .set-row.merge-other { min-height: 48px; gap: 10px; font-size: 15px; line-height: 20px; font-weight: 600; color: var(--brand-text); }
 .set-row.merge-other::before { left: 0 !important; }
 .set-row .quiet.accent { color: var(--brand-text); }
@@ -886,7 +886,7 @@ form .card-button { margin: 0; }
 .dlg-check b + span { font-size: 13px; line-height: 18px; color: var(--secondary); }
 .dlg .field.bad { box-shadow: 0 0 0 1.5px var(--error); }
 .dlg .join-body { margin-top: 16px; }
-/* The merge wizard (Round W19, boards WebMergeWizard1–3): 520px, "Step N of 3" above the title, a note left of the buttons. */
+/* The merge wizard: 520px, "Step N of 3" above the title, a note left of the buttons. */
 dialog.dlg.wizard { width: 520px; margin-top: 120px; }
 .dlg-step { margin: 0 0 4px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--secondary); }
 .dlg.wizard h2 { margin-bottom: 4px; }
@@ -904,7 +904,7 @@ dialog.dlg.wizard { width: 520px; margin-top: 120px; }
 .wiz-rel small, .wiz-rel .change { font-size: 13px; line-height: 18px; color: var(--secondary); }
 .wiz-rel .change { flex: none; white-space: nowrap; }
 
-/* Round W22: Settings › Hidden from recommendations rows (40px cover, r4) */
+/* Settings › Hidden from recommendations rows (40px cover, r4) */
 .set-row.hidden-track { gap: 14px; }
 .set-row.hidden-track .hidden-art { width: 40px; height: 40px; flex: none; border-radius: 4px; object-fit: cover; }
 .set-row.hidden-track + .set-row.hidden-track::before { left: 70px; }

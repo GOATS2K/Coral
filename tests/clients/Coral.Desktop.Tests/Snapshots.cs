@@ -54,7 +54,7 @@ public class Snapshots
     private readonly List<string> _report = [];
 
     [AvaloniaFact]
-    public async Task EveryW1Screen()
+    public async Task EveryScreen()
     {
         if (string.IsNullOrEmpty(Server) || Out.Length == 0) return;
         Directory.CreateDirectory(Out);
@@ -131,20 +131,20 @@ public class Snapshots
                 continue;
             }
             // CORAL_SNAPSHOT_ONLY=w7-location: Downloads › Location states (spec 8675823), frames 100–102.
-            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w7-location")
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "download-location")
             {
                 await SnapDownloadLocation(window, shell, firstAlbum,
                     home.Sections.SelectMany(c => c.Cards).Where(c => !c.IsPerson).Skip(1).First(), t);
                 continue;
             }
             // CORAL_SNAPSHOT_ONLY=w19: Manage artists and the merge wizard (47–59).
-            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w19")
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "artist-names")
             {
                 await SnapArtistNames(window, shell, t);
                 continue;
             }
             // CORAL_SNAPSHOT_ONLY=w12: only the player bar frames (95–96).
-            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w12")
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "player-bar")
             {
                 await SnapPlayerBar(window, shell, firstAlbum, t);
                 continue;
@@ -160,14 +160,14 @@ public class Snapshots
                 continue;
             }
             // CORAL_SNAPSHOT_ONLY=w15: card hover, keyboard focus, the playing release's card, and a card's ··· menu.
-            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w15")
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "card-hover")
             {
                 await SnapCardHover(window, shell, firstAlbum, t);
                 continue;
             }
             // CORAL_SNAPSHOT_ONLY=w14: the artist page (card row gaps) and Discography, All then one type.
             // CORAL_SNAPSHOT_ARTIST picks an artist with several kinds of release.
-            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w14")
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "discography")
             {
                 await SnapDiscography(window, shell, album.Album!.Artists[0], t);
                 continue;

@@ -24,7 +24,7 @@ public class MenuTests
     private static IReadOnlyList<string> Labels(IReadOnlyList<MenuEntry> menu) => menu.Select(m => m.IsSeparator ? "—" : m.Label).ToList();
 
     [Fact]
-    public void TrackMenuHasTheW4Order()
+    public void TrackMenuHasTheRightOrder()
     {
         var menu = _shell.TrackMenu(new TrackTarget(Make.Track("A")));
         Assert.Equal(["Play next", "Add to queue", "Start radio", "Add to playlist", "Download", "Add to favourites", "—", "Go to Album", "Go to Artist", "—", "Don’t recommend this track"], Labels(menu));

@@ -243,7 +243,7 @@ public sealed partial class ShellViewModel
         var r = DownloadMarks.Of(target)!;
         var on = r.Scope == DownloadScope.Track ? Downloads.Local(r.Id) is not null : Downloads.Find(r.Scope, r.Id) is not null;
         if (on)
-            return new MenuEntry("Remove download", Theme.Icons.TrashW7, () =>
+            return new MenuEntry("Remove download", Theme.Icons.TrashOutline, () =>
             {
                 if (r.Scope == DownloadScope.Track) Downloads.RemoveTrack(r.Id);
                 else Downloads.Remove($"{r.Scope}:{r.Id}");

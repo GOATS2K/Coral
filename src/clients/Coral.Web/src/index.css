@@ -245,7 +245,7 @@ i.split .yr { flex: none; white-space: pre; }
 .player .now .art > * { transition: filter .15s; }
 .player .now .art:hover > * { filter: brightness(.85); }
 .player .now .art > div { width: 56px; height: 56px; border-radius: 8px; }
-.tip { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 20; padding: 8px 12px; border-radius: 8px; font-size: 13px; line-height: 18px;
+.tip { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 20; padding: 8px 12px; border-radius: 8px; font-size: 13px; line-height: 18px;
   white-space: nowrap; pointer-events: none; color: var(--text); background: var(--menu-bg); box-shadow: var(--menu-shadow);
   backdrop-filter: blur(30px) saturate(1.6); -webkit-backdrop-filter: blur(30px) saturate(1.6); }
 .player .now a.artist { display: block; font-size: 13px; line-height: 18px; color: var(--secondary); }
@@ -255,7 +255,8 @@ i.split .yr { flex: none; white-space: pre; }
 .player .seekrow { display: flex; align-items: center; gap: 12px; width: 100%; font-size: 12px; color: var(--secondary); }
 .player .seekrow > span { width: 36px; flex: none; }
 .player .right { display: flex; align-items: center; gap: 4px; justify-content: flex-end; width: 300px; }
-.player .right .ib[aria-pressed='true'] { background: var(--pill); color: var(--text); }
+/* Up next on: the Pill fill shows it is on; the glyph takes the cover's accent like the other on states. */
+.player .right .ib[aria-pressed='true'] { background: var(--pill); color: var(--accent-text); }
 .player .error { font-size: 12px; color: var(--secondary); }
 
 .slider { position: relative; height: 16px; display: flex; align-items: center; cursor: pointer; flex: 1; touch-action: none; }
@@ -427,11 +428,12 @@ i.split .yr { flex: none; white-space: pre; }
 .hero .by.link { text-align: left; font: inherit; font-size: 17px; line-height: 24px; font-weight: 600; color: var(--text); }
 .hero .by.link:hover { text-decoration: underline; }
 .toast-lane { position: fixed; left: var(--side); right: 0; bottom: calc(var(--player-h) + 20px); z-index: 30; display: flex; justify-content: center; pointer-events: none; }
-.toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 24px 0 9px; border-radius: 12px;
-  background: var(--float-glass); backdrop-filter: blur(14px) saturate(1.8); -webkit-backdrop-filter: blur(14px) saturate(1.8); box-shadow: var(--float-edge); }
+.toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 16px 0 8px; border-radius: 12px;
+  background: var(--menu-bg); backdrop-filter: blur(30px) saturate(1.6); -webkit-backdrop-filter: blur(30px) saturate(1.6); box-shadow: var(--menu-shadow); }
+.toast:has(> .undo) { padding-right: 4px; }
 .toast .toast-art { width: 30px; height: 30px; border-radius: 4px; object-fit: cover; flex: none; }
 .toast b { font-size: 15px; font-weight: 600; white-space: nowrap; }
-.toast .undo { font-size: 15px; font-weight: 600; color: var(--accent-text); padding: 4px 0 4px 8px; }
+.toast .undo { height: 32px; padding: 0 12px; border-radius: 8px; font-size: 15px; font-weight: 600; color: var(--accent-text); }
 dialog.chooser { margin: auto; width: 400px; max-width: calc(100vw - 32px); padding: 0; border: 0; border-radius: 16px; color: var(--text);
   background: var(--dialog-bg); box-shadow: var(--menu-hairline), var(--shadow-4); }
 dialog.chooser::backdrop { background: var(--scrim); }
@@ -441,7 +443,7 @@ dialog.chooser::backdrop { background: var(--scrim); }
 .chooser-head .ib { width: 32px; height: 32px; background: var(--pill); }
 .chooser-row { display: flex; align-items: center; gap: 16px; height: 60px; padding: 0 12px; border-radius: 8px; color: var(--text); position: relative; }
 .chooser-row:hover, .chooser-row:focus-visible { background: var(--row-hover); text-decoration: none; }
-.chooser-row + .chooser-row::before { content: ''; position: absolute; left: 66px; right: 12px; top: 0; height: 1px; background: var(--hairline); }
+.chooser-row + .chooser-row::before { content: ''; position: absolute; left: 68px; right: 12px; top: 0; height: 1px; background: var(--hairline); }
 .chooser-row .person { width: 40px; height: 40px; border-radius: 4px; flex: none; }
 .chooser-row .name { flex: 1; font-size: 17px; min-width: 0; }
 .chooser-row svg:last-child { color: var(--secondary); }
@@ -543,7 +545,7 @@ dialog.chooser::backdrop { background: var(--scrim); }
 .auth-row.folder { height: 56px; padding: 0 16px; box-shadow: inset 0 -1px 0 var(--hairline); }
 .auth-row.folder:last-child { box-shadow: none; }
 .auth-row .count { font-size: 13px; color: var(--secondary); }
-.auth-sep { height: 1px; background: var(--hairline); margin-left: 50px; }
+.auth-sep { height: 1px; background: var(--hairline); margin-left: 54px; }
 .auth-error { margin: 12px 4px 0; font-size: 15px; color: var(--error); }
 .auth-button { width: 100%; height: 50px; border-radius: 999px; font-size: 17px; font-weight: 600; background: hsl(5 85% 66%); color: #10141A; box-shadow: 0 8px 24px hsla(5, 70%, 55%, .3); }
 :root[data-theme='light'] .auth-button { background: #7C403C; color: #fff; box-shadow: 0 8px 24px hsla(5, 50%, 40%, .2); }
@@ -552,12 +554,11 @@ dialog.chooser::backdrop { background: var(--scrim); }
 .auth-cant h2 { margin: 0 0 8px; font-size: 22px; line-height: 28px; font-weight: 700; }
 .auth-cant > p { margin: 0 0 24px; font-size: 15px; line-height: 20px; color: var(--secondary); }
 .auth-dev { margin-top: 24px; padding: 12px 16px; border-radius: 12px; text-align: left; font-size: 13px; line-height: 18px; color: var(--secondary);
-  background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px var(--hairline); }
-:root[data-theme='light'] .auth-dev { background: rgba(255, 255, 255, .55); }
+  background: var(--set-card); box-shadow: inset 0 0 0 1px var(--hairline); }
 .auth-dev b { display: block; color: var(--text); font-weight: 600; }
 .auth-h2 { margin: 0 0 16px; font-size: 22px; line-height: 28px; font-weight: 700; text-align: center; }
 .auth-steps { display: flex; gap: 8px; justify-content: center; margin: -12px 0 24px; }
-.auth-steps span { width: 6px; height: 6px; border-radius: 2px; background: rgba(255, 255, 255, .28); }
+.auth-steps span { width: 6px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .28); }
 :root[data-theme='light'] .auth-steps span { background: rgba(17, 24, 33, .2); }
 .auth-steps span.on { width: 20px; background: var(--brand-text); }
 :root { --error: #FF8A80; }
@@ -565,9 +566,9 @@ dialog.chooser::backdrop { background: var(--scrim); }
 @media (max-width: 767px) { .auth-mark img { width: 120px; height: 120px; } .auth-col { margin-top: 120px; } }
 
 /* MARK: Dialogs and Settings */
-:root { --error: #FF8A80; --error-ink: #10141A; --coral: hsl(5 85% 66%); --coral-ink: #10141A; --coral-ring: hsl(5 85% 85%);
+:root { --error: #FF8A80; --error-ink: #10141A; --coral: hsl(5 85% 66%); --coral-ink: #10141A;
   --set-card: rgba(255, 255, 255, .05); --field-bg: rgba(255, 255, 255, .06); }
-:root[data-theme='light'] { --error: #A3352E; --error-ink: #FFFFFF; --coral: hsl(5 35% 36%); --coral-ink: #FFFFFF; --coral-ring: hsl(5 35% 36%);
+:root[data-theme='light'] { --error: #A3352E; --error-ink: #FFFFFF; --coral: hsl(5 35% 36%); --coral-ink: #FFFFFF;
   --set-card: rgba(255, 255, 255, .55); --field-bg: #FFFFFF; }
 .pill.danger { background: var(--error); color: var(--error-ink); box-shadow: none; padding: 0 24px; }
 .pill.small { height: 32px; padding: 0 16px; border-radius: 16px; font-size: 13px; }
@@ -583,7 +584,8 @@ dialog.dlg::backdrop { background: var(--scrim); }
 .field { flex: 1; min-width: 0; width: 100%; height: 44px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--field-bg); color: var(--text);
   font: inherit; font-size: 17px; box-shadow: inset 0 0 0 1px var(--hairline); outline: none; box-sizing: border-box; }
 .field::placeholder { color: var(--secondary); }
-.field:focus { box-shadow: 0 0 0 2px var(--coral-ring); }
+/* The ring takes the cover accent, as the dialog's primary button does. */
+.field:focus { box-shadow: 0 0 0 2px var(--accent-text); }
 .sidebar .gear[aria-current='page'] { background: var(--tile); color: var(--brand-text); }
 .set-col { max-width: 640px; }
 .set-card { border-radius: 12px; background: var(--set-card); overflow: hidden; margin: 0 0 32px; }
@@ -596,7 +598,7 @@ dialog.dlg::backdrop { background: var(--scrim); }
   font-size: 15px; color: var(--text); text-align: left; text-decoration: none; }
 a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; background: var(--row-hover); }
 .set-row + .set-row::before, form > .set-row + .set-row::before { content: ''; position: absolute; top: 0; left: 16px; right: 0; height: 1px; background: var(--hairline); }
-.set-row.with-icon + .set-row.with-icon::before { left: 52px; }
+.set-row.with-icon + .set-row.with-icon::before { left: 54px; }
 .set-row .ico { color: var(--secondary); display: flex; flex: none; }
 .set-row .title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .set-row .title > span:not(.ell) { font-size: 13px; line-height: 18px; color: var(--secondary); }
@@ -678,6 +680,7 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .no-music h2 { margin: 0 0 8px; font-size: 22px; line-height: 28px; font-weight: 700; }
 .no-music p { margin: 0 0 24px; font-size: 15px; line-height: 22px; color: var(--secondary); }
 .no-music .big { height: 50px; padding: 0 32px; border-radius: 999px; font-size: 17px; font-weight: 600; background: var(--coral); color: var(--coral-ink); box-shadow: 0 8px 24px hsl(5 70% 55% / .3); }
+:root[data-theme='light'] .no-music .big { box-shadow: 0 8px 24px hsl(5 70% 55% / .2); }
 .search-none { margin: 120px auto 0; text-align: center; }
 .search-none h2 { margin: 0 0 8px; font-size: 22px; line-height: 28px; font-weight: 700; }
 .search-none p { margin: 0; font-size: 15px; line-height: 22px; color: var(--secondary); }
@@ -749,7 +752,8 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 }
 
 /* MARK: Play on */
-.toast.banner { height: auto; padding: 12px 12px 12px 16px; border-radius: 12px; max-width: min(520px, calc(100% - 24px)); min-width: 0; }
+.toast.banner { height: auto; padding: 12px 16px; border-radius: 12px; max-width: min(520px, calc(100% - 24px)); min-width: 0; }
+.toast.banner:has(> .toast-action) { padding-right: 12px; }
 .toast.banner .toast-icon { display: flex; color: var(--secondary); }
 .toast.banner .lines { display: flex; flex-direction: column; white-space: nowrap; min-width: 0; flex: 1; }
 .toast.banner .lines b { line-height: 20px; }
@@ -773,10 +777,10 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .playon-menu .dev .end { margin-left: auto; display: flex; color: var(--accent-text); font-size: 13px; }
 .playon-menu .dev.active, .playon-menu .dev.active .g { color: var(--accent-text); }
 .playon-menu .dev:hover, .playon-menu .dev:focus-visible { background: var(--row-hover); outline: none; }
-.playon-menu .vol-row { display: flex; align-items: center; gap: 12px; height: 32px; padding: 0 12px 4px 44px; color: var(--secondary); }
+.playon-menu .vol-row { display: flex; align-items: center; gap: 12px; height: 32px; padding: 0 12px 4px 46px; color: var(--secondary); }
 .playon-menu .vol-row .slider { flex: 1; }
 .playon-menu .sep { height: 1px; background: var(--hairline); margin: 8px 12px; }
-.playon-menu .hint { padding: 8px 12px 12px 44px; font-size: 13px; line-height: 18px; color: var(--secondary); }
+.playon-menu .hint { padding: 8px 12px 12px 46px; font-size: 13px; line-height: 18px; color: var(--secondary); }
 .playon-menu .ring { width: 18px; height: 18px; }
 .dlg-note { margin: 8px 0 0; font-size: 13px; line-height: 18px; color: var(--secondary); }
 .dlg-note.error { color: var(--error); }
@@ -859,7 +863,7 @@ form .card-button { margin: 0; }
 .set-row .quiet { flex: none; height: 32px; padding: 0 12px; font-size: 13px; font-weight: 600; color: var(--secondary); border-radius: 16px; }
 .set-row .quiet:hover:not(:disabled) { color: var(--text); }
 /* Manage artists */
-.set-row.merge-other { min-height: 48px; gap: 10px; font-size: 15px; line-height: 20px; font-weight: 600; color: var(--brand-text); }
+.set-row.merge-other { min-height: 48px; gap: 12px; font-size: 15px; line-height: 20px; font-weight: 600; color: var(--brand-text); }
 .set-row.merge-other::before { left: 0 !important; }
 .set-row .quiet.accent { color: var(--brand-text); }
 .set-row .quiet.accent:hover:not(:disabled) { color: var(--brand-text); text-decoration: underline; }
@@ -871,7 +875,9 @@ form .card-button { margin: 0; }
 .dlg-label { display: block; margin: 0 0 8px; font-size: 13px; line-height: 18px; font-weight: 600; }
 .dlg-choices { display: flex; flex-direction: column; gap: 4px; margin: 0 0 16px; }
 .dlg-choice { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; font-size: 15px; text-align: left; cursor: default; }
-.dlg-choice:hover, .dlg-choice.on { background: var(--row-hover); }
+/* Hover is the Row hover fill; the chosen row is the stronger Pill fill, so the two never look alike. */
+.dlg-choice:hover { background: var(--row-hover); }
+.dlg-choice.on { background: var(--pill); }
 .dlg-choice > .ell { flex: 1; min-width: 0; }
 .dlg-choice .rel { flex: none; font-size: 13px; color: var(--secondary); }
 .dlg-choice input[type='radio'], .dlg-check input[type='checkbox'] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
@@ -905,7 +911,7 @@ dialog.dlg.wizard { width: 520px; margin-top: 120px; }
 .wiz-rel .change { flex: none; white-space: nowrap; }
 
 /* Settings › Hidden from recommendations rows (40px cover, r4) */
-.set-row.hidden-track { gap: 14px; }
+.set-row.hidden-track { gap: 16px; }
 .set-row.hidden-track .hidden-art { width: 40px; height: 40px; flex: none; border-radius: 4px; object-fit: cover; }
-.set-row.hidden-track + .set-row.hidden-track::before { left: 70px; }
+.set-row.hidden-track + .set-row.hidden-track::before { left: 72px; }
 .set-row.hidden-track .title > .ell + .ell { font-size: 13px; line-height: 18px; color: var(--secondary); }

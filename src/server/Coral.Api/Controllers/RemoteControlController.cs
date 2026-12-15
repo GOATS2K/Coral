@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Coral.Api.RemoteControl;
+using Coral.Dto.Auth;
 using Coral.Dto;
 using Coral.Dto.RemoteControl;
 using Microsoft.AspNetCore.Authorization;
@@ -35,6 +36,23 @@ public class RemoteControlController : ControllerBase
         await _coordinator.Run((now, sessions) => sessions.UpdateKnownDevices(userId, known, now));
         var snapshot = await _coordinator.Run((now, sessions) => sessions.Snapshot(userId, now), _ => []);
         return Ok(snapshot ?? EmptySnapshot(known));
+    }
+
+    [HttpPost("leave")]
+    [EndpointSummary("A page that goes away (it closed, or went into the back/forward cache) gives up its hub connection.")]
+    [EndpointDescription("Made for navigator.sendBeacon on pagehide. If it was the device's last connection and the "
+        + "active player, playback ends at once, without the grace for lost connections. If the same device registers "
+        + "again within the grace (a reload), it is the player again, paused. Unknown connections are ignored.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> Leave(LeaveRequestDto request)
+    {
+        if (!Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId)
+            || !Guid.TryParse(User.FindFirst(AuthConstants.ClaimTypes.DeviceId)?.Value, out var deviceId))
+            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
+
+        await _coordinator.Run((now, sessions) => sessions.Leave(userId, deviceId, request.ConnectionId, now));
+        return NoContent();
     }
 
     [HttpGet("hub-types")]

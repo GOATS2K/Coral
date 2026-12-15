@@ -228,8 +228,8 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   1. Play next (`text.line.first.and.arrowtriangle.forward`), Add to queue
      (`text.line.last.and.arrowtriangle.forward`), Start radio (`dot.radiowaves.left.and.right`), Add to playlist
      (`text.badge.plus`), Download (`arrow.down.to.line`) or Remove download (the slashed glyph), Add to favourites.
-  2. Go to Album, then Go to Artist. These labels are fixed in every track menu. Several artists open an Artists
-     submenu. No Go to Album on the track's own album page. Never offer Various Artists.
+  2. Go to album, then Go to artist. These labels are fixed in every track menu. Several artists open an Artists
+     submenu. No Go to album on the track's own album page. Never offer Various Artists.
   3. Don't recommend this track (`circle.slash`), or Recommend this track again (`sparkles`).
   4. On a playlist page: Remove from playlist, in its own group.
   - Queue and Up next rows have no Start radio.
@@ -269,7 +269,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Glass notice**: a 44pt glass pill centred above the mini player. The track's 32pt round cover, the line,
   a hairline, Undo in the accent. Lines: "Added to queue", "Playing next", "Added to <playlist>" (the name truncates
   past about 220pt), "Hidden from recommendations" (whole), "Recommended again". Without Undo it has no hairline
-  (radio errors: "No similar tracks yet", "Can’t start radio right now"). It goes after 4 seconds. VoiceOver announces
+  (radio errors: "No similar tracks yet", "Can’t start radio. Try again."). It goes after 4 seconds. VoiceOver announces
   it.
 - **Banner**: neutral glass, radius 20, 16pt from the sides, bottom edge 180pt up. An SF Symbol, a title and a
   smaller line. The text fills the banner's width. It goes after 3 seconds or on a tap. Offline lines:
@@ -278,7 +278,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   - "<title> isn't downloaded" / "It opens when Coral can reach <server> again." The whole title shows on up to two
     lines. Only the title shortens; " isn't downloaded" stays.
 - **Problem card**: an opaque card 180pt up, the device glyph, a title, a line, and an optional accent pill on
-  the right. "saturn went offline" / "Pick up where it stopped." with Play here stays until Play here, a swipe or the
+  the right. "saturn went offline" / "Continue here from where it stopped." with Play here stays until Play here, a swipe or the
   device coming back. A tap on the card does not close it.
 - **Page error**: the message in 15pt subheadline, cover-tinted secondary, then Try again 14pt under
   it and 16pt over the rows. No spinner.
@@ -299,8 +299,8 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **First run**: Home empty, scanning, and empty for a non-admin user, each with one line and one action.
 - **Search nothing**: a 44pt magnifier over the title and hint, centred, 156pt under the bar. Hint: "Check the
   spelling, or try an artist, album or track name."
-- **More like this empty**: "Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it
-  has." Album page: the same line for albums.
+- **More like this empty**: "Similar tracks appear here after Coral analyses this track." Album
+  page: "Similar albums appear here after Coral analyses this album."
 - **Empty playlist**: outlined notes in white on a dark accent field, hsl(h 40% 30%) to hsl(h 30% 16%), with the
   16pt margin.
 
@@ -425,8 +425,8 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - Offline, rows that need the server are at .4 and still tappable. A tap shows the offline banner.
 - **Sessions**: "This iPhone" (opens Rename this iPhone), then "Other sessions", 64pt rows "iOS app · 2 h ago". Swipe
   to Sign out. "Sign out all other sessions" in the accent at the bottom, with an action sheet.
-- **Hidden from recommendations**: an inline title, the lede "Coral leaves these tracks out of More like this, radio
-  and playlist suggestions.", then 64pt rows (40pt cover, title, artists only, Recommend again pill), newest first.
+- **Hidden from recommendations**: an inline title, the lede "These tracks don’t appear in More like this, radio or
+  playlist suggestions.", then 64pt rows (40pt cover, title, artists only, Recommend again pill), newest first.
   Empty: "To hide a track, open its menu and choose “Don’t recommend this track”." Failed: "Couldn’t load your hidden
   tracks." and Try again.
 - **Music folders**: each folder with "Checked 2 h ago" or "Scanning · 840 of 1,350" and a bar. Add folder in the
@@ -471,9 +471,9 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - The disabled Sign in text is at 58% opacity.
 - An error outlines its field and shows one line under the group:
   - "Username or password is incorrect"
-  - "Please enter a valid server address"
-  - "This server hasn’t been set up yet. Use Coral’s web UI to complete setup."
-  - "Something went wrong signing you in. Check your server logs for details."
+  - "Enter a valid server address"
+  - "This server isn’t set up yet. Finish setting it up in a browser."
+  - "Couldn’t sign in. Check the server log."
 - The page has a warm glow from the top over the ground, with the dot grid.
 
 ### Lock screen, Control Center and CarPlay

@@ -22,11 +22,12 @@ leaving out the generated API client:
 | One-digit rounds | `R4`, `R8 .tb`, `R9's track menu` (team id `R4VYPXZC7T` left out) | 7 lines |
 | Commit hashes | `(bec42ee)`, `(QA on 36b2651)`, `df82ba1`, `5e43ad8 or later` | 9 lines |
 | Dated rulings | `(2026-12-04, the user's call: ...)`, `R84 2026-12-04:`, `approved 2026-12-04, canvas ...` | 7 lines |
+| Canvas and ruling ids | `1796428544-c5a9`, `(canvas 1796345721-ce1f)`, `(35% saturation, 1796343978-2806)` | 6 lines |
 | Bug, finding and QA labels | `BUG 36`, `Finding 49`, `bug 5`, `QA batch 2`, `QA ruling`, `Overseer QA` | ~60 lines |
 
 A first grep finds about 740 lines and 917 matches in 43 files for the round, board, guardian and design-file
 kinds (CoralUITests.swift 172 lines, LibraryPages.swift 81, NowPlayingView.swift 75, PlaylistViews.swift 51).
-The one-digit rounds, hashes, dates and labels add about 80 lines; some share a line with a round code. The
+The one-digit rounds, hashes, canvas ids, dates and labels add about 85 lines; some share a line with a round code. The
 final count, per kind, goes in the report.
 
 Not references (left as they are): `keyboard`, `springboard`, `Onboarding`, the team id `R4VYPXZC7T`, PNG bytes,
@@ -59,6 +60,12 @@ CoralAPI.swift), and hex colours.
      (5e43ad8 or later)` → `Needs a server that lists artists with their release counts`; AppModel's
      "a server older than 5e43ad8 gives no count" → "an older server without the artist list gives no count".
    - `.55 fill for 3:1 over white, df82ba1` → `.55 fill for 3:1 contrast over white`.
+   - Canvas and ruling ids go; the rule they back stays:
+     `// Nothing loaded anywhere: no "stayed on" line (1796428544-c5a9 and its clarification).` →
+     `// Nothing loaded anywhere: no "stayed on" line.`;
+     `// Names the device that was playing (1796428483-d880).` → `// Names the device that was playing.`;
+     `on light the cover's accent (35% saturation, 1796343978-2806)` → `on light the cover's accent at 35%
+     saturation`; `(canvas 1796345721-ce1f)` in SettingsView.swift goes.
 6. `Theme.swift` and `README.md` drop the removed `docs/design/ios-prototype` path and keep no `docs/design`
    path. CLAUDE.md already links the design rules. Example: `following the "Quiet Y2K" design in
    docs/design/ios-prototype (...)` → `following the "Quiet Y2K" design.`
@@ -81,6 +88,8 @@ CoralAPI.swift), and hex colours.
 | `testRound78` | `testNextChangesTrackInPlace` |
 | `testRound82` | `testOfflineLibrary` |
 | `testRound83` | `testDownloadedOnlyFilter` |
+| `testFinding42` | `testPreviousFromAutoplayGoesToQueue` |
+| `testFinding43` | `testGoToAlbumFromSearch` |
 | `testGuardianAlbumHero` | `testShotsAlbumHero` |
 | `testGuardianGlass` | `testShotsGlassSurfaces` |
 | `testGuardianNowPlaying` | `testShotsNowPlaying` |
@@ -137,6 +146,7 @@ Old plans in `docs/plans` that name `testGuardianAlbumHero` or `testRound83` sta
     by hand, each shown)
   - dated rulings: `20[0-9]{2}-[0-9]{2}-[0-9]{2}` (only the server date example in CoralAPI.swift may match)
   - labels: `\b[Bb][Uu][Gg] ?[0-9]`, `[Ff]inding ?[0-9]`, `\bQA\b`
+  - canvas and ruling ids: `\b1[0-9]{9}-[0-9a-f]{4}\b`
   - `[Gg]uardian`, `Overseer`, `canvas`, `docs/design`
 
 ## Left for later

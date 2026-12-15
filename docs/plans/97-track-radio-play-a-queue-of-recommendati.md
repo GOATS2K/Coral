@@ -39,14 +39,14 @@ not quite enough. More like this (`player/engine.ts`) uses it, so I won't change
   "Playing from" for it, the same as today for `Other`.
 - Album, playlist and artist pages show Play (not Pause) while a radio plays, because the context is the radio.
 
-## Boards (docs/design/web/boards)
+## Screens (rules in `docs/design/web/README.md`)
 
-- `WebTrackMenuRadio.dc.html`, `WebTrackMenuRadioLight.dc.html`: the W4 track menu with "Start radio" highlighted
+- `WebTrackMenuRadio`, `WebTrackMenuRadioLight`: the W4 track menu with "Start radio" highlighted
   after Add to queue (copied from `WebTrackMenu`).
-- `WebPlayingFromRadio.dc.html`, `WebPlayingFromRadioLight.dc.html`: the player bar title tooltip
+- `WebPlayingFromRadio`, `WebPlayingFromRadioLight`: the player bar title tooltip
   "Playing from Lil Souljah (feat. Slay) radio"; the album page behind shows Play, not Pause
   (copied from `WebPlayerBarTitleHover`).
-- `WebRadioNoSimilar.dc.html`, `WebRadioUnavailable.dc.html` and their Light variants: the toast when a radio can't
+- `WebRadioNoSimilar`, `WebRadioUnavailable` and their Light variants: the toast when a radio can't
   start (404 and 503), copied from `WebQueueToast` without Undo.
 - Listed in `docs/design/web/README.md` under "Round W21: track radio". Task #98 keeps W20.
 

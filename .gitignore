@@ -588,6 +588,3 @@ src/inference/Coral.Essentia.Cli/include
 src/inference/Coral.Essentia.Cli/bin
 src/inference/Coral.Essentia.Cli/Coral.Es.*/
 .claude/settings.local.json
-
-# mpv
-.claude/state/

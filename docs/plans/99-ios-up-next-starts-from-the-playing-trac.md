@@ -53,10 +53,10 @@ index 10 (track 11, 12, …). The user: scrolling up in Up next shows the playin
 ## Board first
 Up next as its own scroll area (to the bottom of the screen, opened part-way down) is a new UI state with no board, so per
 CLAUDE.md ("no board, no UI") and the task ("if a UI change is needed, stop and ask") it isn't built on spec:
-- design-guardian asks the iOS design agent for boards, with the user's reference screenshot as the behaviour
+- The design is asked for first, with the user's reference screenshot as the behaviour
   brief (link above): Now playing at rest, track 10 of 30 playing, Up next showing a cut-off row 9, the playing
   row 10, then 11, 12, …; the same scrolled up to 1–9; numbers as queue positions, not -1/0/1.
-- The user approves the board. Only then is change 2 built, to that board, and design-guardian checks it.
+- The user approves the design. Only then is change 2 built, to that design, and checked against the iOS design rules.
 - Built now, without waiting: change 1 (Player), change 3 (QueueView uses `queueRows`), the unit tests. Until the board is approved Now playing's Up next looks and behaves as today; the report says so.
 
 ## Files
@@ -93,7 +93,7 @@ Run with the project's own scripts:
 
 Up next on screen (once the board is approved): checked in the simulator (playlist started at track 10: Up next
 opens with 9 peeking, 10 playing, 11 next; scrolling it up shows 1–9 greyed; skipping moves it to 11 playing,
-12 next), screenshots to design-guardian. UI tests need a
+12 next), screenshots to the user. UI tests need a
 server and aren't run here.
 
 ## Open questions
@@ -103,7 +103,7 @@ server and aren't run here.
 2. Desktop parity. Desktop's Up next (`Player.UpNext`, `NowPlayingViewModel.UpNext`) shows only the tracks after
    the playing one. After this task iOS shows the played history above the playing row (the user's choice,
    twice). On #98 the user asked for the iOS and desktop players to behave the same, so they shouldn't stay
-   apart. This task changes iOS only (its area; desktop needs a web/desktop board under `docs/design/web` first).
+   apart. This task changes iOS only (its area; desktop needs a web/desktop design first).
    Default: list it as follow-up work: "Desktop: Up next keeps the played tracks above the playing one and opens
    at the playing row, like iOS #99", for a new task after the iOS board is approved, so both follow the same
    design. The user can instead ask for it to be added to this task.

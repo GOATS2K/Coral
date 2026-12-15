@@ -75,20 +75,20 @@ Files: `openapi/openapi-generator-config.yaml`, `Coral/API/Generated/*`, `Coral/
 `Coral/Player/Player.swift`, `Coral/App/RemoteControl.swift`, `Coral/App/PlaybackHub.swift`,
 `Coral/UI/LibraryPages.swift`, `Coral/UI/NowPlayingView.swift`, tests in `CoralTests/`.
 
-## Boards (docs/design/ios/boards, 402×874, as task 105's R90 boards; round R92, since #119 has R91)
+## Screens (402×874, as task 105's R90 screens; round R92, since #119 has R91; rules in `docs/design/ios/README.md`)
 
-- `R92TrackMenuRadio.dc.html`, `R92TrackMenuRadioLight.dc.html`: R79SearchTrackMenu with "Start radio"
+- `R92TrackMenuRadio`, `R92TrackMenuRadioLight`: R79SearchTrackMenu with "Start radio"
   after Add to queue.
-- `R92TrackMenuRadioOffline.dc.html`, `R92TrackMenuRadioOfflineLight.dc.html`: the same menu offline; Start radio
+- `R92TrackMenuRadioOffline`, `R92TrackMenuRadioOfflineLight`: the same menu offline; Start radio
   greyed (.4) and tappable, as #119 draws its item in this menu.
-- `R92NowPlayingRadio.dc.html`, `R92NowPlayingRadioLight.dc.html`: Now Playing during a radio, with the
+- `R92NowPlayingRadio`, `R92NowPlayingRadioLight`: Now Playing during a radio, with the
   "Playing from Dragonforce radio ›" line under Up next.
-- `R92RadioOffline.dc.html`, `R92RadioOfflineLight.dc.html`: R24's banner "You’re offline" / "You can start a
+- `R92RadioOffline`, `R92RadioOfflineLight`: R24's banner "You’re offline" / "You can start a
   radio when you’re back online." (#120's copy).
-- `R92RadioNoSimilar.dc.html`, `R92RadioNoSimilarLight.dc.html`: the R23 notice "No similar tracks yet" with
+- `R92RadioNoSimilar`, `R92RadioNoSimilarLight`: the R23 notice "No similar tracks yet" with
   the track's cover, no Undo, over the album page.
-- `R92RadioUnavailable.dc.html`, `R92RadioUnavailableLight.dc.html`: the same with "Can’t start radio right now".
-- Approved by the user (2026-12-14). The build adds them to `docs/design/approved-boards.txt` with that date.
+- `R92RadioUnavailable`, `R92RadioUnavailableLight`: the same with "Can’t start radio right now".
+- Approved by the user (2026-12-14).
 
 ### Board review notes for the build
 

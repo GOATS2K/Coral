@@ -140,3 +140,23 @@ No code changes, so no test suite runs are needed for behaviour. Checks:
 - `web-refactoring-ui-audit.md` is kept as a text doc next to the web README. It could be dropped instead, since its
   rules are in the README.
 - The repo has no iOS `#Preview` yet. CLAUDE.md will say to add one with fake data. That is the user's wording.
+
+## Build notes
+
+- Size of `docs/design` in git: before 691 files, 133,804,085 bytes (about 128 MB); after 3 files, 169,306 bytes
+  (about 165 KB): `ios/README.md`, `web/README.md`, `web/refactoring-ui-audit.md`.
+- `.gitignore`: the `.claude/state/` line went with the `# mpv` comment above it, which only headed that line.
+- The iOS README ends with "Approved but not built": ABX test, Last.fm, Users and Add user, CarPlay. The app has no
+  code for them and only their names survive, so they are designed in code on their own task.
+- iOS board details not expressed in text: the exact look of the cover-lit Wash and glow on a given cover (the
+  formulas are written), the hand-drawn tab bar and Play on device glyphs (named, not drawn), the boards on the old
+  canvas that were never in the repo (their rules come from the approval notes and the code).
+- Web board details not expressed in text: the T1 logo art, the exact SVG glyph shapes (sizes and colours are
+  written), the blurred cover behind the desktop sidebar, the conic-gradient disc on the empty Home, and the
+  dominant-colour result on a given cover. W17, W19 and the download-location screens existed only as renders, so
+  their values are pixel reads. Not drawn at all: the Offline popover, Windows caption hover and pressed states, the
+  W20 Show more pill. The README gives a short expected look for the first two, to check before building.
+- Where a web board and the code differ, the web README says so with "code:" (radii, sidebar spacing, pill padding,
+  player bar gaps and others). Later rulings win over older boards.
+- Left as they are (per the user): `src/` comments that cite boards or old paths (`index.css`, `icons.tsx`,
+  `Icons.cs`, `Theme.swift`, `Coral.iOS/README.md`) and the "Overseer QA" comments in `tests/lib`.

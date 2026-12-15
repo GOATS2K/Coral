@@ -1000,7 +1000,7 @@ final class CoralUITests: XCTestCase {
         let go = app.buttons["Go to Album"].firstMatch
         XCTAssertTrue(go.waitForExistence(timeout: 3), "no Go to Album")
         go.tap(); sleep(3)
-        shot("f43-after")
+        shot("go-to-album-from-search")
         XCTAssertFalse(field.exists && field.isHittable, "search stayed open")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.waitForExistence(timeout: 10), "the album page didn't open")
     }
@@ -1033,7 +1033,7 @@ final class CoralUITests: XCTestCase {
         let autoTitle = title.label
         XCTAssertNotEqual(autoTitle, last, "Next didn't move to the autoplayed track")
         app.buttons["Previous track"].firstMatch.tap(); sleep(3)
-        shot("f42-after-previous")
+        shot("previous-from-autoplay")
         XCTAssertEqual(title.label, last, "Previous stayed on \(autoTitle)")
     }
 

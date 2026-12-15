@@ -48,7 +48,7 @@ public readonly record struct CoverColors(double Hue, double Saturation)
     }
 
     /// <summary>
-    /// Secondary text on cover-tinted surfaces (README "Refactoring UI rules"): dark hsl(h 22% L), L the
+    /// Secondary text on cover-tinted surfaces: dark hsl(h 22% L), L the
     /// lowest that reaches 4.6:1 on the wash's top band (luminance .075); light hsl(h 25% L), L the highest that
     /// reaches 4.6:1 on the light wash top hsl(h 32% 84%).
     /// </summary>

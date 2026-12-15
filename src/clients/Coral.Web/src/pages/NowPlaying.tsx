@@ -23,9 +23,9 @@ import { EmptyLine } from '../ui/States'
 import { playerKnownAtom } from '../state/remote'
 
 /**
- * Narrow Now playing (iOS R35, web cut): full-bleed art with close and ···, title, artist and heart, the seek bar,
+ * Narrow Now playing: full-bleed art with close and ···, title, artist and heart, the seek bar,
  * five controls, then one list: Up next (the whole queue, the playing row in accent) and More like this with ∞ and
- * Show more. Scrolled past the controls, a compact header keeps the track and Play/Pause in view (iOS R13).
+ * Show more. Scrolled past the controls, a compact header keeps the track and Play/Pause in view.
  */
 export function NowPlayingPage() {
   const current = useAtomValue(currentAtom)

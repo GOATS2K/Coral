@@ -17,10 +17,10 @@ import { Page } from '../ui/Shell'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { PageState } from '../ui/States'
 
-/** The details line starts with the genre when more than half the tracks share it (iOS R73). */
+/** The details line starts with the genre when more than half the tracks share it. */
 function details(a: AlbumDto) {
   const counts = new Map<string, number>()
-  // Finding 39: until every server splits multi-value tags, count the part before the first ';', '/' or ','.
+  // Until every server splits multi-value tags, count the part before the first ';', '/' or ','.
   for (const t of a.tracks) {
     const g = t.genre?.name.split(/[;/,]/)[0].trim()
     if (g) counts.set(g, (counts.get(g) ?? 0) + 1)
@@ -31,7 +31,7 @@ function details(a: AlbumDto) {
   return [genre, a.releaseYear || null, plural(a.tracks.length, 'track'), length ? totalLength(length) : null].filter(Boolean).join(' · ')
 }
 
-/** "Lenzman & Children of Zeus", "A, B & C" (the W4 board's artist line). */
+/** "Lenzman & Children of Zeus", "A, B & C": the album's artist line. */
 const andList = (names: string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`
 
 export function Album() {
@@ -60,7 +60,7 @@ export function Album() {
   const discs = byDisc(tracks)
   const compilation = isCompilation(a)
   const playingHere = context?.kind === 'album' && context.id === a.id
-  // "More by <artist>" (iOS R71): at most 4 other releases.
+  // "More by <artist>": at most 4 other releases.
   const more = (artist.data?.releases ?? []).filter((r) => r.id !== a.id).slice(0, 4)
   const isPlaying = (trackId: string) => current?.track.id === trackId && (playingHere || current.track.album.id === a.id)
 
@@ -88,7 +88,7 @@ export function Album() {
       <div className="tracks">
         {discs.map((d) => (
           <Fragment key={d.disc}>
-            {/* Round W18: "Disc N" only when the album has more than one disc. */}
+            {/* "Disc N" only when the album has more than one disc. */}
             {discs.length > 1 && <h3 className="disc">Disc {d.disc}</h3>}
             <div role="list">
               {d.tracks.map((t) => {
@@ -109,7 +109,7 @@ export function Album() {
         </Section>
       )}
       {!compilation && mainArtist && more.length > 0 && <>
-        {/* Round W17: a rule between Sonically similar and More by. */}
+        {/* A rule between Sonically similar and More by. */}
         {!!similar.data?.length && <hr className="section-rule" aria-hidden="true" />}
         <Section title={`More by ${mainArtist.name}`} more={{ to: `/artists/${mainArtist.id}/discography`, label: 'See discography' }}>
           <div className="cards one-row">{more.map((s) => <AlbumCard key={s.id} album={s} subtitle="type" />)}</div>

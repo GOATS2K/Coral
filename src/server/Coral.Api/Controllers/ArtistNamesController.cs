@@ -52,7 +52,7 @@ public class ArtistNamesController : ControllerBase
     public async Task<ActionResult<KeepApartResultDto>> KeepArtistsApart([FromBody] KeepApartRequest request) =>
         await _artistNames.KeepApart(request.Id) is { } ruleId
             ? Ok(new KeepApartResultDto(ruleId))
-            : BadRequest(new ApiError("Unknown suggestion id."));
+            : BadRequest(new ApiError("This suggestion is gone. Reload the list."));
 
     /// <summary>
     /// Preview a merge (wizard step 3): every release of the chosen artists, newest first, with the artist name it shows
@@ -75,7 +75,7 @@ public class ArtistNamesController : ControllerBase
     public async Task<ActionResult> UndoKeepArtistsApart(Guid ruleId) =>
         await _artistNames.UndoKeepApart(ruleId)
             ? NoContent()
-            : NotFound(new ApiError("Keep apart not found."));
+            : NotFound(new ApiError("There’s nothing to undo."));
 
     /// <summary>Merge artists: the merged ones are credited as the kept one, on this and every later scan.</summary>
     [HttpPost("merge")]
@@ -127,7 +127,7 @@ public class ArtistNamesController : ControllerBase
     public async Task<ActionResult> SplitArtistAgain(Guid ruleId) =>
         await _artistNames.Undo(ruleId, ArtistNameRuleKind.NoSplit)
             ? NoContent()
-            : NotFound(new ApiError("Never-split name not found."));
+            : NotFound(new ApiError("There’s nothing to undo."));
 
     private ActionResult Failure(ArtistNamesResult result) => result.Outcome switch
     {

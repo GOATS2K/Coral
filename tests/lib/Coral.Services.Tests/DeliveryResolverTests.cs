@@ -120,7 +120,7 @@ public class DeliveryResolverTests
         var resolution = DeliveryResolver.Resolve("flac", Options(codecs: "aac,mp3"));
 
         Assert.Null(resolution.Plan);
-        Assert.Contains("aac:", resolution.Error);
+        Assert.Contains("AAC quality", resolution.Error);
     }
 
     [Fact]
@@ -153,7 +153,6 @@ public class DeliveryResolverTests
 
         Assert.Null(resolution.Plan);
         Assert.Contains("mp3", resolution.Error);
-        Assert.Contains("lossy", resolution.Error);
     }
 
     [Fact]

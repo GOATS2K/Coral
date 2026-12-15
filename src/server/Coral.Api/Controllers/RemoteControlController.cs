@@ -29,7 +29,7 @@ public class RemoteControlController : ControllerBase
     public async Task<ActionResult<PlaybackSnapshotDto>> Snapshot()
     {
         if (!Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId))
-            return Unauthorized(new ApiError("Invalid user claims"));
+            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
 
         var known = await _coordinator.KnownDevices(userId);
         await _coordinator.Run((now, sessions) => sessions.UpdateKnownDevices(userId, known, now));

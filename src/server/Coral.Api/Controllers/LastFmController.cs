@@ -31,7 +31,7 @@ public class LastFmController : ControllerBase
         var userId = GetCurrentUserId();
         if (userId == null)
         {
-            return Unauthorized(new ApiError("Invalid user claims"));
+            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
         }
 
         var config = await _lastFmService.GetConfigAsync(userId.Value);
@@ -59,7 +59,7 @@ public class LastFmController : ControllerBase
         var userId = GetCurrentUserId();
         if (userId == null)
         {
-            return Unauthorized(new ApiError("Invalid user claims"));
+            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
         }
 
         // Get existing config to preserve session if it exists
@@ -83,13 +83,13 @@ public class LastFmController : ControllerBase
         var userId = GetCurrentUserId();
         if (userId == null)
         {
-            return Unauthorized(new ApiError("Invalid user claims"));
+            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
         }
 
         var config = await _lastFmService.GetConfigAsync(userId.Value);
         if (config == null || string.IsNullOrEmpty(config.ApiKey))
         {
-            return BadRequest(new ApiError("Last.fm API credentials not configured. Please save your API key first."));
+            return BadRequest(new ApiError("Save your Last.fm API key first."));
         }
 
         // Generate callback token
@@ -153,11 +153,11 @@ public class LastFmController : ControllerBase
     {
         var userId = GetCurrentUserId();
         if (userId == null)
-            return Unauthorized(new ApiError("Invalid user claims"));
+            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
 
         var disconnected = await _lastFmService.DisconnectSessionAsync(userId.Value);
         if (!disconnected)
-            return NotFound(new ApiError("No Last.fm session to disconnect."));
+            return NotFound(new ApiError("Last.fm isn’t connected."));
 
         return NoContent();
     }
@@ -168,13 +168,13 @@ public class LastFmController : ControllerBase
         var userId = GetCurrentUserId();
         if (userId == null)
         {
-            return Unauthorized(new ApiError("Invalid user claims"));
+            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
         }
 
         var deleted = await _lastFmService.DeleteConfigAsync(userId.Value);
         if (!deleted)
         {
-            return NotFound(new ApiError("No Last.fm configuration to delete."));
+            return NotFound(new ApiError("There are no Last.fm settings to delete."));
         }
 
         return NoContent();

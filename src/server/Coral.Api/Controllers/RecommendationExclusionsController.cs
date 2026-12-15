@@ -32,7 +32,7 @@ public class RecommendationExclusionsController : ControllerBase
     public async Task<ActionResult> ExcludeTrack(Guid trackId) =>
         await _exclusions.Add(trackId) == ExclusionResult.Done
             ? Ok()
-            : NotFound(new ApiError("No track has that id."));
+            : NotFound(new ApiError("Track not found."));
 
     [HttpDelete("{trackId}")]
     [EndpointSummary("Lets a hidden track be recommended again.")]

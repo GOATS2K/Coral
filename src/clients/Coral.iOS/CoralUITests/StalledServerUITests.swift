@@ -4,7 +4,7 @@ import XCTest
 /// Task 105: a server that accepts connections and never answers (a poor network, a dropped Tailscale link).
 /// Before, every request waited out a 15 s idle limit (and had no total limit), and the app needed two failed
 /// probes to go offline: 30 s and more of spinners. Now the probe gives up after 4 s, so the app shows Offline
-/// (R24) within a few seconds. Needs no Coral server: the test runs its own silent listener.
+/// within a few seconds. Needs no Coral server: the test runs its own silent listener.
 final class StalledServerUITests: XCTestCase {
     /// Accepts every connection and holds it open, sending nothing.
     private final class SilentServer {

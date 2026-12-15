@@ -1,6 +1,6 @@
 import Foundation
 
-// R84 Play on: the server's playback hub at /hubs/playback (docs/plans/remote-control-api.md, draft 4). The types mirror
+// Play on: the server's playback hub at /hubs/playback (docs/plans/remote-control-api.md, draft 4). The types mirror
 // Coral.Dto/RemoteControl/RemoteControlDtos.cs; the hub sends camelCase JSON with string enums and lowercase Guids.
 
 enum HubDeviceKind: String, Codable { case Phone, Tablet, Desktop, Web }

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// First launch and after signing out (canvas R18Login): the Coral mark, one glass group, one coral button.
-/// The boards are dark only, so this screen is always dark.
+/// First launch and after signing out: the Coral mark, one glass group, one coral button.
+/// This screen is always dark.
 struct SignInView: View {
     @Environment(AppModel.self) private var app
     @State private var server = UserDefaults.standard.string(forKey: "server") ?? ""
@@ -14,10 +14,10 @@ struct SignInView: View {
     @Namespace private var ns
     enum Field { case server, username, password }
 
-    /// Which field an error points at (R18LoginError outlines it) and the one line under the group.
+    /// Which field an error points at (outlined) and the one line under the group.
     struct SignInError { let field: Field?; let message: String }
 
-    // R18Login colours.
+    // Sign in colours.
     static let coral = Color(uiColor: UIColor(hex: 0xFF6B5E))
     static let onCoral = Color(uiColor: UIColor(hex: 0x10141A))
     static let label = Color(uiColor: UIColor(hex: 0x9AA4B0))
@@ -25,7 +25,7 @@ struct SignInView: View {
     static let alert = Color(uiColor: UIColor(hex: 0xFF9B90))
 
     private var filled: Bool { !server.isEmpty && !username.isEmpty && !password.isEmpty }
-    /// R18LoginTyping: with the keyboard up the mark shrinks into a header.
+    /// With the keyboard up the mark shrinks into a header.
     private var compact: Bool { field != nil }
 
     var body: some View {
@@ -114,7 +114,7 @@ struct SignInView: View {
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
 
             if let error {
-                // 15/20 like the boards: SF sets 15pt lines about 18pt apart, so 2pt between lines and half of it above and below.
+                // 15/20: SF sets 15pt lines about 18pt apart, so 2pt between lines and half of it above and below.
                 Text(error.message).font(.subheadline).lineSpacing(2).padding(.vertical, 1).foregroundStyle(Self.alert)
                     .padding(.top, 12).padding(.horizontal, 4)
                     .accessibilityAddTraits(.isStaticText)
@@ -156,7 +156,7 @@ struct SignInView: View {
                 if bad {
                     Image("field-warning").resizable().frame(width: 20, height: 20).foregroundStyle(Self.alert)
                         .accessibilityLabel("Problem with this field")
-                        // R20LoginWrongPassword: 6pt between the warning and a button after it.
+                        // 6pt between the warning and a button after it.
                         .padding(.trailing, T.self == EmptyView.self ? 0 : 6)
                 }
                 trailing()
@@ -197,7 +197,7 @@ struct SignInView: View {
         }
     }
 
-    /// R18Login's wash: a warm glow from the top over the ground, with the dot grid.
+    /// The wash: a warm glow from the top over the ground, with the dot grid.
     private struct Background: View {
         var body: some View {
             GeometryReader { g in
@@ -221,7 +221,7 @@ struct SignInView: View {
         }
     }
 
-    /// R18LoginSigningIn: an 18pt ring inside the button.
+    /// Signing in: an 18pt ring inside the button.
     private struct Spinner: View {
         @State private var turning = false
         var body: some View {
@@ -230,7 +230,7 @@ struct SignInView: View {
                 Circle().inset(by: 1.25).trim(from: 0, to: 0.25).stroke(SignInView.onCoral, style: StrokeStyle(lineWidth: 2.5, lineCap: .butt))
                     .rotationEffect(.degrees(turning ? 360 : 0))
             }
-            // The board's span is 18px plus its 2.5px border on each side (content-box): 23pt outside.
+            // 18pt plus a 2.5pt border on each side: 23pt outside.
             .frame(width: 23, height: 23)
             .onAppear { withAnimation(.linear(duration: 0.8).repeatForever(autoreverses: false)) { turning = true } }
             .accessibilityHidden(true)

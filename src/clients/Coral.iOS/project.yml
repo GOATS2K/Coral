@@ -45,7 +45,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         OTHER_LDFLAGS: ["-ObjC"]
-  # The download Live Activity (R22Live*, R89).
+  # The download Live Activity.
   CoralWidgets:
     type: app-extension
     platform: iOS

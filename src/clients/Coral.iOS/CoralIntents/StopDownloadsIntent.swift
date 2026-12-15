@@ -4,7 +4,7 @@ import AppIntents
 ///
 /// It lives in this framework so the app and the widget share one type. Compiled into both (as before), the button
 /// carried the widget's copy (CoralWidgets.StopDownloadsIntent) and iOS ran that one, where `stop` is nil: Stop did
-/// nothing until Coral came to the foreground (Overseer QA). With one type, iOS runs it in the app, in the background.
+/// nothing until Coral came to the foreground. With one type, iOS runs it in the app, in the background.
 public struct StopDownloadsIntent: LiveActivityIntent {
     public static let title: LocalizedStringResource = "Stop downloads"
     /// Set by the app at launch. Awaited, so the activity has ended before iOS suspends the app again.

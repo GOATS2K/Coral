@@ -344,7 +344,7 @@ public class TranscoderService : ITranscoderService, IDisposable
                 // FFmpeg's output is for the log; clients get the exit code only
                 _logger.LogError("Transcode {JobId} of {FilePath} exited with code {ExitCode}: {Output}",
                     job.Id, job.Request.SourceTrack.AudioFile.FilePath, result.ExitCode, errors.ToString().Trim());
-                // Controllers prefix it ("Couldn't start the stream: …")
+                // Clients get a fixed message; this one is for the log
                 throw new ApplicationException(
                     $"the transcoder exited with code {result.ExitCode}; the server log has details.");
             }

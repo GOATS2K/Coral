@@ -175,21 +175,19 @@ public static class DeliveryResolver
 
     private static string DescribeFailure(string sourceCodec, bool isLossless, DeliveryOptions options)
     {
-        var delivery = FormatDelivery(options.Delivery);
         if (options.Quality == QualityMode.Original)
         {
-            return $"The source codec is {sourceCodec}, and the client can't take it unchanged over {delivery}.";
+            return $"This app can’t play {sourceCodec} at original quality. Choose another quality.";
         }
 
         if (!isLossless)
         {
-            return $"The source codec is {sourceCodec}, which is lossy and never re-encoded, " +
-                   $"and the client can't take it over {delivery}.";
+            return $"This app can’t play {sourceCodec} files.";
         }
 
         return options.Quality == QualityMode.Aac
-            ? $"The client can't take AAC over {delivery}."
-            : $"The client can't take any lossless codec over {delivery}. Request quality=aac:<bitrate> instead.";
+            ? "This app can’t play AAC. Choose another quality."
+            : "This app can’t play lossless audio. Choose an AAC quality.";
     }
 
     public static string FormatDelivery(DeliveryMode delivery) => delivery switch

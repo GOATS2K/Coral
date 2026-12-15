@@ -76,7 +76,7 @@ public class DownloadsController : ControllerBase
         }
 
         var job = _deliveryService.GetSyncJob(userId, syncJobId, LinkContext());
-        return job != null ? job : NotFound(new ApiError("Sync job not found."));
+        return job != null ? job : NotFound(new ApiError("Download not found."));
     }
 
     /// <summary>Deletes a sync job and cancels the transcodes only it was waiting for.</summary>
@@ -93,7 +93,7 @@ public class DownloadsController : ControllerBase
 
         return _deliveryService.CancelSyncJob(userId, syncJobId)
             ? NoContent()
-            : NotFound(new ApiError("Sync job not found."));
+            : NotFound(new ApiError("Download not found."));
     }
 
     private async Task<ActionResult<SyncJobDto>> CreateSyncJob(SyncJobScope scope, Guid id, string? codecs, string? quality)

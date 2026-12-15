@@ -25,7 +25,7 @@ public class AdminOnlyAttribute : Attribute, IAsyncAuthorizationFilter
         var userIdClaim = context.HttpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         if (!Guid.TryParse(userIdClaim, out var userId))
         {
-            context.Result = new UnauthorizedObjectResult(new ApiError("Invalid user claims"));
+            context.Result = new UnauthorizedObjectResult(new ApiError("Your sign-in isn’t valid. Sign in again."));
             return;
         }
 

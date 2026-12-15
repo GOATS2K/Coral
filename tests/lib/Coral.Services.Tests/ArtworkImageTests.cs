@@ -117,13 +117,13 @@ public class ArtworkImageTests
     {
         // Allocates nothing: safe where the library is missing
         if (ArtworkImage.Unavailable is { } reason)
-            Assert.StartsWith("Cover art is off:", reason);
+            Assert.StartsWith("Cover art is off.", reason);
     }
 
     [Fact]
     public void UnavailableReason_NamesFontconfig()
     {
-        Assert.Equal("Cover art is off: libfontconfig1 is missing (install it with your package manager)",
+        Assert.Equal("Cover art is off. Install libfontconfig1 with your package manager.",
             ArtworkImage.UnavailableReason(
                 "Unable to load shared library 'libSkiaSharp' or one of its dependencies. libfontconfig.so.1: cannot open shared object file"));
     }

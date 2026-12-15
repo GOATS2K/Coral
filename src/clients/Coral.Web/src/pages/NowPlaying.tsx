@@ -129,14 +129,14 @@ export function NowPlayingPage() {
               ))}
               {sentinel}
             </div>
-            {index + 1 >= queue.length && <EmptyLine>{autoplay ? 'Nothing up next. More like this keeps playing when this track ends.' : 'Nothing up next.'}</EmptyLine>}
+            {index + 1 >= queue.length && <EmptyLine>{autoplay ? 'Nothing up next. More like this plays after this track.' : 'Nothing up next.'}</EmptyLine>}
           </>
         )}
         <div className="h2" style={{ alignItems: 'center' }}>
           <h2>More like this</h2>
           <button className="ib autoplay" aria-label="Autoplay" aria-pressed={autoplay} onClick={() => engine.setAutoplay(!autoplay)}><I.Autoplay size={18} /></button>
         </div>
-        {!recs.length && recsFor === track.id && <EmptyLine>Coral hasn’t analysed how this track sounds yet. Similar tracks show up here once it has.</EmptyLine>}
+        {!recs.length && recsFor === track.id && <EmptyLine>Similar tracks appear here after Coral analyses this track.</EmptyLine>}
         <div role="list" className="npp-list">
           {recs.slice(0, n).map((t) => (
             <TrackRow key={t.id} track={t} playing={interlude?.track.id === t.id} subtitle={<TrackSubtitle track={t} album />} onPlay={() => engine.playInterlude(t)} menu={() => trackMenu(t)} />

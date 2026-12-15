@@ -256,7 +256,7 @@ export function Sessions() {
         {devices.error && <p className="set-footer" role="alert">Couldn’t load your sessions.</p>}
         {current && <Group title="This browser"><Card>{row(current, false)}</Card></Group>}
         {others.length > 0 && (
-          <Group title="Other sessions" footer="Signing out a session means that device has to sign in again.">
+          <Group title="Other sessions" footer="A device you sign out must sign in again.">
             <Card>
               {others.map((d) => row(d, true))}
               <button className="set-row centred brand" onClick={() => setConfirmAll(true)}>Sign out all other sessions</button>
@@ -381,7 +381,7 @@ export function ManageArtists() {
     <Page title="Manage artists">
       <div className="set-col names">
         <h1 className="page-title">Manage artists</h1>
-        <p className="set-lede">{none ? 'Coral checks your library for artists you can merge.' : 'Coral found artists you can merge.'}</p>
+        <p className="set-lede">{none ? 'No artists to merge.' : 'Coral found artists you can merge.'}</p>
         {names.error && <p className="set-footer" role="alert">Couldn’t load artists.</p>}
         {names.data && (
           <section className="set-group">
@@ -516,7 +516,7 @@ export function SoundAnalysis() {
                 </div>
               </div>
             </Card>
-            <p className="set-footer">More is faster but uses more of the server’s processor. The server has {plural(s.cpuCores, 'core')}.</p>
+            <p className="set-footer">More is faster. It uses more of the server’s processor. The server has {plural(s.cpuCores, 'core')}.</p>
           </>
         )}
       </div>
@@ -601,7 +601,7 @@ export function HiddenTracks() {
         {list.data && !rows.length && <p className="set-lede">To hide a track, open its menu and choose “Don’t recommend this track”.</p>}
         {rows.length > 0 && (
           <>
-            <p className="set-lede">Coral leaves these tracks out of More like this, radio and playlist suggestions.</p>
+            <p className="set-lede">These tracks don’t appear in More like this, radio or playlist suggestions.</p>
             <Card>
               {rows.map(({ track, artworks }) => (
                 <div key={track.id} className="set-row session hidden-track">

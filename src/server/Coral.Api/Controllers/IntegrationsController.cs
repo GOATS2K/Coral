@@ -36,7 +36,7 @@ public class IntegrationsController : ControllerBase
         var userId = GetCurrentUserId();
         if (userId == null)
         {
-            return Unauthorized(new ApiError("Invalid user claims"));
+            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
         }
 
         var integrations = await _integrationService.GetUserIntegrationsAsync(userId.Value);
@@ -65,7 +65,7 @@ public class IntegrationsController : ControllerBase
             {
                 Name = LastFmIntegrationService.IntegrationName,
                 DisplayName = "Last.fm",
-                Description = "Scrobble your music listening history to Last.fm"
+                Description = "Send the tracks you play to Last.fm."
             }
         };
 

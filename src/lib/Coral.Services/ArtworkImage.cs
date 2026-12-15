@@ -47,8 +47,8 @@ public static class ArtworkImage
     /// <summary>The friendly line for a loader message.</summary>
     public static string UnavailableReason(string loaderMessage) =>
         loaderMessage.Contains("fontconfig", StringComparison.OrdinalIgnoreCase)
-            ? "Cover art is off: libfontconfig1 is missing (install it with your package manager)"
-            : "Cover art is off: the image library (libSkiaSharp) couldn't load";
+            ? "Cover art is off. Install libfontconfig1 with your package manager."
+            : "Cover art is off. The image library libSkiaSharp couldn’t load.";
 
     /// <summary>The image's width and height, read from its header without decoding it.</summary>
     public static (int Width, int Height) Dimensions(string path)

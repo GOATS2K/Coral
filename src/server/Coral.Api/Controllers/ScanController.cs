@@ -68,7 +68,7 @@ public class ScanController : ControllerBase
         var progress = _scanReporter.GetProgress(requestId);
         if (progress == null)
         {
-            return NotFound(new ApiError($"No active scan found with RequestId: {requestId}"));
+            return NotFound(new ApiError("This scan isn’t running."));
         }
         return Ok(progress);
     }

@@ -42,7 +42,7 @@ public class SessionAuthMiddleware
             !Guid.TryParse(tokenIdClaim, out var tokenId))
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            await context.Response.WriteAsJsonAsync(new ApiError("Invalid session claims"));
+            await context.Response.WriteAsJsonAsync(new ApiError("Your sign-in isn’t valid. Sign in again."));
             return;
         }
 
@@ -50,7 +50,7 @@ public class SessionAuthMiddleware
         if (!result.IsValid)
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            await context.Response.WriteAsJsonAsync(new ApiError("Session expired or revoked"));
+            await context.Response.WriteAsJsonAsync(new ApiError("This session has ended. Sign in again."));
             return;
         }
 

@@ -67,6 +67,7 @@ READMEs already have the new words (#226); a grep found no old desktop text left
 - Add asserts for texts with no test yet: Audio engine dialog bodies (3 kinds), Make one artist body (empty name,
   typed name), Favourites tracks/artists empty lines.
 - `dotnet test tests/clients/Coral.Desktop.Tests`, and a grep that no old line is left in `src/clients/Coral.Desktop`.
+- New `CopyViewTests.cs` draws the changed screens and saves them to `CORAL_VIEW_OUT`.
 - Screenshots with real music (`ViewShell.Create(await RealServer.SignIn())`, `CORAL_VIEW_OUT`): Home, a track menu
   (Go to album/artist), Now playing with More like this, Settings › Sound analysis, Hidden tracks, Manage artists,
   the merge dialog, Downloads. Fake data (`Make.Api()`) for states the server can't show: offline card and pill,
@@ -75,8 +76,8 @@ READMEs already have the new words (#226); a grep found no old desktop text left
 ## Coral test server checks (first desktop task with it)
 - `KIRUNA_SERVICE_CORAL_URL` is set in the box: `http://coral:5000`.
 - `bun .kiruna/check-coral-service.ts` passes: health 200, sign-in as `kiruna`, 31 albums, recommendations 200.
-- Still to check while building: `RealServerViewTests` saves `real-home.png` and `real-album.png` with real covers, and
-  sign-in through the `coral` host name works from the test.
+- `RealServerViewTests` saves `real-home.png` and `real-album.png` with real covers. Sign-in through the `coral` host
+  name works from the test.
 
 ## Open questions
 - Line 31 cuts the Make one artist body when no name is typed, so the dialog shows an empty line there. Keep it empty

@@ -266,7 +266,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   "Couldn’t rename this iPhone. Try again." under the field.
 
 ### Notices
-- **Glass notice**: a 44pt glass pill centred above the mini player. The track's round 32pt cover, the line,
+- **Glass notice**: a 44pt glass pill centred above the mini player. The track's 32pt round cover, the line,
   a hairline, Undo in the accent. Lines: "Added to queue", "Playing next", "Added to <playlist>" (the name truncates
   past about 220pt), "Hidden from recommendations" (whole), "Recommended again". Without Undo it has no hairline
   (radio errors: "No similar tracks yet", "Can’t start radio right now"). It goes after 4 seconds. VoiceOver announces

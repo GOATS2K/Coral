@@ -105,11 +105,11 @@ The iOS README's order, with a last part for desktop:
 | Rulings from the iOS bug report | Components › Cards; Copy; Components › Track rows; Screens › Queue |
 | Catch-up from iOS rounds 77–78 | Colour (playing row, light); Motion (track change); Screens › album page (genre); Components › Player bar (Previous) |
 | iOS Round 82: offline shows downloads only | Removed: the offline rules in "Round W7" replace it (see conflicts) |
-| Round W7: Downloads on desktop | Desktop › Downloads; Screens › Offline |
+| Round W7: Downloads on desktop | Desktop › Downloads; Desktop › Offline on desktop |
 | iOS Round 83 on desktop: "Downloaded only" | Desktop › Downloaded only |
 | iOS R75 caption update | Components › Track rows; Components › Up next panel |
-| Rulings after W7 | Desktop › Downloads; Screens › Offline |
-| Shared offline rulings from iOS | Colour (disabled opacity); Desktop › Offline toasts; Screens › Playlists |
+| Rulings after W7 | Desktop › Downloads; Desktop › Offline on desktop |
+| Shared offline rulings from iOS | Colour (disabled opacity); Desktop › Offline on desktop; Screens › Playlists |
 | Round W8: Play on | Screens › Play on; Components › Toasts and banners |
 | Round W9: can't play audio | Desktop › This computer can't play audio |
 | Round W10: can't reach Coral before sign-in | Screens › Sign in and setup |

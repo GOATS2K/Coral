@@ -44,11 +44,11 @@ Comments only. Per comment, one of:
 3. **Points at a board or a design that is gone** → reword.
    - `App.tsx:44` "A route whose screen has no board yet: kept blank until the design session draws it."
      → "A route whose screen is not built yet: it stays blank."
-   - `Player.tsx:94` "stays hidden on web until it has a board" → "stays hidden on web for now" is banned wording
-     in copy but this is a code comment; written as "Expand (full-window Now playing) is hidden on web."
+   - `Player.tsx:94` "Expand (full-window Now playing) stays hidden on web until it has a board."
+     → "Expand (full-window Now playing) is hidden on web."
    - `icons.tsx:3` "The board's icon set (docs/design/web/boards), 24-unit grid." → "Icon set, 24-unit grid."
-   - `index.css:1` header → `/* Coral web. Design rules: docs/design/web/README.md */`? No: the task bans
-     `docs/design` in the code too, so → `/* Coral web */` (CLAUDE.md already points to the rules).
+   - `index.css:1` "Coral web: Round W1 (docs/design/web/README.md, docs/design/web/boards/*.html)." → `/* Coral web */`.
+     The task bans `docs/design` in the code, and CLAUDE.md already points to the rules.
    - "as iOS R84", "(iOS R9TrackMenu)", "(R16NoCover)", "(iOS R32AlbumsList)", "iOS final46" → "as on iOS" or dropped.
 
 Mentions of the design README and its commits (`README 756c9de`, `spec 05aabd0`, `(1779eef)`) and dated

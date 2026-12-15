@@ -3,7 +3,7 @@
              xmlns:vm="using:Coral.Desktop.ViewModels"
              x:Class="Coral.Desktop.Views.PageStateView"
              x:DataType="vm:PageViewModel">
-  <!-- W6: a page still loading after 300ms (spinner or skeleton), or one that couldn't load (message + Try again). -->
+  <!-- A page still loading after 300ms (spinner or skeleton), or one that couldn't load (message + Try again). -->
   <Panel Margin="32,0,32,24">
     <StackPanel IsVisible="{Binding !ShowSkeleton}" HorizontalAlignment="Left">
       <TextBlock Classes="h1" Text="{Binding Heading}" Margin="0,0,0,24" IsVisible="{Binding Heading, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

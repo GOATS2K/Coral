@@ -34,7 +34,7 @@ public class CoverColorsTests
     public void SecondaryOnWash_Reaches46OnTheWashTop(double hue)
     {
         var c = new CoverColors(hue, 1);
-        // Dark: against the top band's luminance cap, .075 (README fe4f7c1); light: against hsl(h 32% 84%).
+        // Dark: against the top band's luminance cap, .075; light: against hsl(h 32% 84%).
         var dark = CoverColors.Luminance(c.SecondaryOnWash(light: false));
         Assert.True((dark + 0.05) / (0.075 + 0.05) >= 4.6, $"dark {dark}");
         Assert.True(CoverColors.Contrast(c.SecondaryOnWash(light: true), CoverColors.Hsl(hue, 0.32, 0.84)) >= 4.6);
@@ -162,7 +162,7 @@ public class FormattingTests
         };
 
         Assert.Equal("Drum & Bass · 2021 · 3 tracks · 15 min", AlbumPageViewModel.DetailsLine(Album("Drum & Bass", "Drum & Bass", null)));
-        Assert.Equal("2021 · 2 tracks · 10 min", AlbumPageViewModel.DetailsLine(Album("Drum & Bass", "House")));        // Finding 39: a multi-value tag counts as its first value.
+        Assert.Equal("2021 · 2 tracks · 10 min", AlbumPageViewModel.DetailsLine(Album("Drum & Bass", "House")));        // A multi-value tag counts as its first value.
         Assert.Equal("Dancehall · 2021 · 3 tracks · 15 min", AlbumPageViewModel.DetailsLine(Album("Dancehall; Reggae", "Dancehall/Ragga", " Dancehall , Pop")));
     }
 

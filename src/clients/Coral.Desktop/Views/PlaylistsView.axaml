@@ -40,7 +40,7 @@
     </ItemsControl>
 
     <TextBlock Classes="h2" Text="Your playlists" Margin="0,0,0,16" />
-    <!-- W6: none yet. -->
+    <!-- No playlists yet. -->
     <StackPanel IsVisible="{Binding NoPlaylists}">
       <Button Classes="plain" Padding="4" CornerRadius="8" HorizontalAlignment="Left" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).NewPlaylistCommand}"
               Opacity="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Offline, Converter={x:Static c:Converters.DimWhen}, FallbackValue=1}">

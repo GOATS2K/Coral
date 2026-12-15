@@ -8,7 +8,7 @@ using Coral.Desktop.Theme;
 
 namespace Coral.Desktop.Tests;
 
-/// <summary>iOS R77 playing text and the R78 colour tween's premise.</summary>
+/// <summary>The playing text and the premise of the colour tween, as on iOS.</summary>
 [Collection(nameof(Snapshots))]
 public class MotionTests
 {

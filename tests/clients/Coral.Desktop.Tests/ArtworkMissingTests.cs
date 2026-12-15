@@ -4,7 +4,7 @@ using Coral.Desktop.Services;
 
 namespace Coral.Desktop.Tests;
 
-/// <summary>Linux QA (4fc3cad): an album without artwork was asked for on every track change; MPRIS logged libX11.</summary>
+/// <summary>An album without artwork was asked for on every track change; MPRIS logged libX11.</summary>
 public class ArtworkMissingTests
 {
     private sealed class Counting(HttpStatusCode status) : HttpMessageHandler

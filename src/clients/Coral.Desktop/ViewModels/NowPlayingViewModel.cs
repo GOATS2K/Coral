@@ -66,18 +66,18 @@ public sealed partial class NowPlayingViewModel : ObservableObject
 
     public bool HasTrack => Player.Current is not null;
 
-    /// <summary>W8 Play on (the mini player's artist line shows the device playing).</summary>
+    /// <summary>Play on (the mini player's artist line shows the device playing).</summary>
     public Coral.Desktop.Playback.RemoteControl PlayOn => _shell.PlayOn;
 
     /// <summary>The player bar shows from the first queued track on and then stays, even if the queue is cleared.</summary>
     public bool ShowsBar { get; private set; }
     public SimpleTrackDto? Track => Player.Current?.Track;
-    /// <summary>The playing queue entry: a new one is a track change (R78 animates it).</summary>
+    /// <summary>The playing queue entry: a new one is a track change (animated).</summary>
     public Guid? Entry => Player.Current?.Id;
     public string Title => Track?.Title ?? "";
     public string Artist => Track?.ArtistLine() ?? "";
 
-    // MARK: W12 player bar links
+    // MARK: Player bar links
 
     /// <summary>"Playing from Late night rollers"; null (no tooltip) when the title falls back to the album.</summary>
     public string? PlayingFromTip => Track is not null && _shell.PlayingFromPlace() is { Name: { } name } ? $"Playing from {name}" : null;
@@ -103,7 +103,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
     public Uri? Cover => Track is { } t ? _shell.AlbumArt(t.Album.Id, "Medium") : null;
     public Uri? LargeCover => Track is { } t ? _shell.AlbumArt(t.Album.Id, "Original") : null;
     public bool IsPlaying => !Player.Paused;
-    /// <summary>W6: replaces the artist line, in the error colour, until the player skips on.</summary>
+    /// <summary>Replaces the artist line, in the error colour, until the player skips on.</summary>
     public string? Error => Player.Error;
     public bool HasError => Player.Error is not null;
 
@@ -165,11 +165,11 @@ public sealed partial class NowPlayingViewModel : ObservableObject
 
     // MARK: Up next and More like this (Now playing panel)
 
-    /// <summary>W13: the next six queued tracks (autoplay items hidden).</summary>
+    /// <summary>The next six queued tracks (autoplay items hidden).</summary>
     public ObservableCollection<TrackRowViewModel> UpNext { get; } = [];
 
     /// <summary>
-    /// Drag in the panel (README ac51782): moves Up next row <paramref name="from"/> to before row
+    /// Drag in the panel: moves Up next row <paramref name="from"/> to before row
     /// <paramref name="slot"/> (the row count: after the last).
     /// </summary>
     public void MoveUpNext(int from, int slot)
@@ -204,12 +204,12 @@ public sealed partial class NowPlayingViewModel : ObservableObject
     public ObservableCollection<TrackRowViewModel> MoreLikeThis { get; } = [];
     public bool HasMoreLikeThis => MoreLikeThis.Count > 0;
 
-    /// <summary>W6: nothing queued after this track. With autoplay on, More like this carries on.</summary>
+    /// <summary>Nothing queued after this track. With autoplay on, More like this carries on.</summary>
     public bool NoUpNext => HasTrack && !HasUpNext;
-    /// <summary>W13: one line under the header; More like this follows.</summary>
+    /// <summary>One line under the header; More like this follows.</summary>
     public string UpNextEmpty => "Nothing up next.";
 
-    /// <summary>W6: the recommendations came back empty: the track hasn't been analysed.</summary>
+    /// <summary>The recommendations came back empty: the track hasn't been analysed.</summary>
     public bool NoMoreLikeThis => HasTrack && !HasMoreLikeThis && Player.RecommendationsLoaded;
     public bool CanShowMore => Player.CanShowMore;
 
@@ -251,7 +251,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
                 var item = Player.Queue[k];
                 if (item.Auto) continue;
                 var index = k;
-                // QA: a queue row, so its menu is the Queue's (Remove from queue; Play next moves it, no second copy).
+                // A queue row, so its menu is the Queue's (Remove from queue; Play next moves it, no second copy).
                 UpNext.Add(new TrackRowViewModel(item.Track, n++, item.Track.ArtistLine(), _shell.AlbumArt(item.Track.Album.Id), () => Player.Jump(index))
                 {
                     QueueId = item.Id,
@@ -281,7 +281,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
     }
 }
 
-/// <summary>W12: one artist name on the player bar's artist line, after its separator (", " or " & ").</summary>
+/// <summary>One artist name on the player bar's artist line, after its separator (", " or " & ").</summary>
 public sealed partial class ArtistLink(string name, string before, Action open)
 {
     public string Name { get; } = name;

@@ -8,7 +8,7 @@ namespace Coral.Desktop.ViewModels;
 /// <summary>What a download is of.</summary>
 public sealed record ScopeRef(DownloadScope Scope, Guid Id);
 
-/// <summary>W7 offline marks for anything with a menu target.</summary>
+/// <summary>Offline marks for anything with a menu target.</summary>
 public static class DownloadMarks
 {
     public static ScopeRef? Of(MenuTarget? target) => target switch
@@ -112,9 +112,9 @@ public sealed partial class QualityOption(string value, string title, string? de
 }
 
 /// <summary>
-/// W7 quality dialog (the W5 dialog at 440px): "Download &lt;name&gt;", "N tracks · X GB free on this Mac", Original
+/// Quality dialog (the playlist name dialog at 440px): "Download &lt;name&gt;", "N tracks · X GB free on this Mac", Original
 /// quality (format, size) and AAC 320 kbps ("Converts lossless tracks"), Cancel and Download. Already-lossy music
-/// offers Original quality only (iOS R62).
+/// offers Original quality only (as on iOS).
 /// </summary>
 public sealed partial class DownloadQualityDialog : ObservableObject
 {
@@ -185,7 +185,7 @@ public sealed partial class ShellViewModel
         }
     }
 
-    // MARK: Offline toasts (shared offline rulings, README 77ee02c)
+    // MARK: Offline toasts (same as iOS)
 
     private const string BackOnline = "It’ll play when you’re back online.";
 
@@ -214,7 +214,7 @@ public sealed partial class ShellViewModel
     /// <summary>The download circle (or a menu's Download) while offline.</summary>
     public void ShowOfflineDownload() => OfflineToast("You’re offline", "You can download music when you’re back online.");
 
-    /// <summary>W23: Don’t recommend / Recommend again (menu, Settings row or pill) while offline.</summary>
+    /// <summary>Don’t recommend / Recommend again (menu, Settings row or pill) while offline.</summary>
     public void ShowOfflineRecommendations() => OfflineToast("You’re offline", "You can change recommendations when you’re back online.");
 
     public void DownloadAlbum(AlbumDto album) =>
@@ -237,7 +237,7 @@ public sealed partial class ShellViewModel
         _ => "Album",
     };
 
-    /// <summary>The menus' Download / Remove download row for anything with a target (W7: never hidden).</summary>
+    /// <summary>The menus' Download / Remove download row for anything with a target (never hidden).</summary>
     internal MenuEntry DownloadEntry(MenuTarget target)
     {
         var r = DownloadMarks.Of(target)!;
@@ -267,7 +267,7 @@ public sealed partial class ShellViewModel
 }
 
 /// <summary>
-/// W7 album and playlist pages: the 40px download circle after Shuffle (↓ idle, an accent ring with a stop square
+/// Album and playlist pages: the 40px download circle after Shuffle (↓ idle, an accent ring with a stop square
 /// while downloading, ✓ once done), dimmed offline; and the offline state of the page (details line, Play/Shuffle).
 /// </summary>
 public sealed partial class PageDownload : ObservableObject

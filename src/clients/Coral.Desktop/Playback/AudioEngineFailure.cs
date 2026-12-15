@@ -1,6 +1,6 @@
 namespace Coral.Desktop.Playback;
 
-/// <summary>Why there's no audio engine (W11): libmpv wasn't found, was found but didn't load, or loaded but didn't start.</summary>
+/// <summary>Why there's no audio engine: libmpv wasn't found, was found but didn't load, or loaded but didn't start.</summary>
 public enum AudioEngineProblem
 {
     NotFound,

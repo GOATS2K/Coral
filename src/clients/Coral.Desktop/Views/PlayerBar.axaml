@@ -8,14 +8,14 @@
              x:Class="Coral.Desktop.Views.PlayerBar"
              x:DataType="vm:ShellViewModel">
   <UserControl.Styles>
-    <!-- At the window's bottom edge: tooltips open above the buttons, clear of the cursor (Linux QA). -->
+    <!-- At the window's bottom edge: tooltips open above the buttons, clear of the cursor. -->
     <Style Selector="Button">
       <Setter Property="ToolTip.Placement" Value="Top" />
       <Setter Property="ToolTip.VerticalOffset" Value="-8" />
     </Style>
   </UserControl.Styles>
-  <!-- 88px, glass with a top hairline. Left 300 / centre 520 / right 300; below 1184 wide the centre gives way (Linux QA:
-       at 1024 the volume and mini player were cut off), staying centred. -->
+  <!-- 88px, glass with a top hairline. Left 300 / centre 520 / right 300; below 1184 wide the centre gives way (at 1024
+       the volume and mini player were cut off), staying centred. -->
   <Border Name="Bar" Background="{DynamicResource Glass}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0" Padding="16,0">
     <Grid DataContext="{Binding NowPlaying}" x:DataType="vm:NowPlayingViewModel">
       <Grid.ColumnDefinitions>
@@ -25,7 +25,7 @@
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="300" />
       </Grid.ColumnDefinitions>
-      <!-- W12 track: artwork → album, title → where playback started, each artist → that artist, then ···. 56px art r6,
+      <!-- Track: artwork → album, title → where playback started, each artist → that artist, then ···. 56px art r6,
            12 to the text (title 15/600, artist line 13 secondary), 12 to the ···. -->
       <Grid Grid.Column="0" ColumnDefinitions="Auto,*" IsVisible="{Binding HasTrack}" VerticalAlignment="Center" Classes="menuSource" Background="Transparent">
         <Button Name="CoverButton" Classes="plain coverLink" CornerRadius="8" Command="{Binding OpenAlbumCommand}"
@@ -41,7 +41,7 @@
             <c:Icon Data="{x:Static t:Icons.More}" Size="18" />
           </Button>
           <StackPanel VerticalAlignment="Center">
-            <!-- Rulings (835357b): the tooltip after 500 ms of hover, at once on keyboard focus (code-behind); hidden on
+            <!-- The tooltip after 500 ms of hover, at once on keyboard focus (code-behind); hidden on
                  leave, blur or click. Screen readers get it as the description. -->
             <Button Name="TitleButton" Classes="plain textLink" HorizontalAlignment="Left" Command="{Binding OpenPlayingFromCommand}"
                     ToolTip.Tip="{Binding PlayingFromTip}" ToolTip.ShowDelay="500" AutomationProperties.HelpText="{Binding PlayingFromTip}">
@@ -106,7 +106,7 @@
 
       <!-- Up next toggle, volume, mini player. -->
       <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
-        <!-- W8 Play on: a 36px icon button; while another device plays, a pill with its glyph and name in accent. -->
+        <!-- Play on: a 36px icon button; while another device plays, a pill with its glyph and name in accent. -->
         <Panel DataContext="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn}" x:DataType="pb:RemoteControl"
                VerticalAlignment="Center">
           <Button Name="PlayOnButton" Classes="plain" Classes.ib="{Binding !IsElsewhere}" Classes.dim="{Binding !IsElsewhere}"

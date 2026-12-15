@@ -2,14 +2,14 @@ using Avalonia.Media;
 
 namespace Coral.Desktop.Theme;
 
-/// <summary>The W15 play circle's colour and glyph.</summary>
+/// <summary>The card play circle's colour and glyph.</summary>
 public sealed record PlayColours(Color Fill, Color Glyph);
 
 /// <summary>Hue 0…1, lightness and saturation, as Python's colorsys.</summary>
 public readonly record struct HlsColour(double H, double L, double S);
 
 /// <summary>
-/// W15: a cover's dominant colour for the card's play circle (README "Round W15", reference dom.py). Pixels with
+/// A cover's dominant colour for the card's play circle (reference dom.py). Pixels with
 /// lightness under 8% or over 95% are skipped; the rest fall into 18 hue bins or grey (chroma &lt; .08). The hue bin
 /// with the most area, counting half of each neighbour, wins, unless coloured pixels are under 12% (then grey). Its
 /// hue is the circular mean; saturation is capped at 40% and lightness clamped to 32–72%. The glyph is #10141A or

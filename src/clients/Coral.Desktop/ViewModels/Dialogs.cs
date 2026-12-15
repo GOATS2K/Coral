@@ -6,7 +6,7 @@ using Coral.Desktop.Playback;
 namespace Coral.Desktop.ViewModels;
 
 /// <summary>
-/// W5 New playlist / Rename playlist: a 420px dialog with a 72px tile (note glyph, or the playlist's mosaic) next to
+/// New playlist / Rename playlist: a 420px dialog with a 72px tile (note glyph, or the playlist's mosaic) next to
 /// the "Playlist name" field. The primary button stays disabled until the name has text.
 /// </summary>
 public sealed partial class PlaylistNameDialog(string title, string confirmLabel, string name, IReadOnlyList<Uri>? mosaic, Func<string, Task> confirm)
@@ -38,9 +38,9 @@ public sealed partial class PlaylistNameDialog(string title, string confirmLabel
 }
 
 /// <summary>
-/// W8 "Rename this computer" (from Sessions): the W5 dialog with the name field (prefilled, focused) and the footnote.
+/// "Rename this computer" (from Sessions): the playlist name dialog with the name field (prefilled, focused) and the footnote.
 /// An empty name restores the system default, so Save is always available. When saving fails the dialog stays open
-/// and the footnote becomes the error (README f6ca339).
+/// and the footnote becomes the error.
 /// </summary>
 public sealed partial class RenameDeviceDialog(string name, Func<string?, Task> save) : ObservableObject
 {
@@ -66,9 +66,9 @@ public sealed partial class RenameDeviceDialog(string name, Func<string?, Task> 
 }
 
 /// <summary>
-/// W11: libmpv couldn't be found, loaded or started. Shown on every launch where it fails, once signed in, over Home.
+/// libmpv couldn't be found, loaded or started. Shown on every launch where it fails, once signed in, over Home.
 /// The detail box says where Coral looked, which file didn't load and why, or what libmpv said. "Show log" reveals
-/// the log file and keeps the dialog open; Continue, Enter and Esc close it, and W9 carries on.
+/// the log file and keeps the dialog open; Continue, Enter and Esc close it, and the can't-play banner carries on.
 /// </summary>
 public sealed partial class AudioEngineDialog(AudioEngineFailure failure, Action showLog)
 {
@@ -132,7 +132,7 @@ public sealed partial class AudioEngineDialog(AudioEngineFailure failure, Action
         };
     }
 
-    /// <summary>The last line (README 8168e05): on Linux libmpv comes from the distribution's packages.</summary>
+    /// <summary>The last line: on Linux libmpv comes from the distribution's packages.</summary>
     public string Fix => FixFor(Failure, OperatingSystem.IsLinux());
 
     internal static string FixFor(AudioEngineFailure f, bool linux) => (linux, f.Kind) switch
@@ -142,7 +142,7 @@ public sealed partial class AudioEngineDialog(AudioEngineFailure failure, Action
         _ => "Install libmpv with your package manager, then reopen Coral.",
     };
 
-    /// <summary>W9's banner line for the same failure.</summary>
+    /// <summary>The can't-play banner's line for the same failure.</summary>
     internal static string BannerFor(AudioEngineFailure? f, bool linux)
     {
         var kind = f?.Kind ?? AudioEngineProblem.NotFound;
@@ -161,7 +161,7 @@ public sealed partial class AudioEngineDialog(AudioEngineFailure failure, Action
     [RelayCommand] private void ShowLog() => showLog();
 }
 
-/// <summary>W5 Delete: "Delete &lt;name&gt;?", the iOS body, Cancel and a destructive button.</summary>
+/// <summary>Delete: "Delete &lt;name&gt;?", the iOS body, Cancel and a destructive button.</summary>
 public sealed partial class ConfirmDialog(string title, string body, string confirmLabel, Func<Task> confirm) : ObservableObject
 {
     public string Title { get; } = title;

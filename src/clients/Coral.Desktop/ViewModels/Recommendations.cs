@@ -4,12 +4,12 @@ using Coral.Desktop.Theme;
 
 namespace Coral.Desktop.ViewModels;
 
-/// <summary>Round W22/W23: tracks hidden from recommendations ("Don’t recommend this track").</summary>
+/// <summary>Tracks hidden from recommendations ("Don’t recommend this track").</summary>
 public sealed partial class ShellViewModel
 {
     private readonly HashSet<Guid> _excluded = [];
 
-    /// <summary>Settings › Hidden from recommendations: the count, or nothing when none are hidden (W22).</summary>
+    /// <summary>Settings › Hidden from recommendations: the count, or nothing when none are hidden.</summary>
     public string ExcludedCount => _excluded.Count > 0 ? _excluded.Count.ToString("N0") : "";
 
     public bool IsExcluded(Guid trackId) => _excluded.Contains(trackId);
@@ -44,7 +44,7 @@ public sealed partial class ShellViewModel
         OnPropertyChanged(nameof(ExcludedCount));
     }
 
-    /// <summary>The track menu's last group (W22): hide, or recommend again on a hidden track. Greyed offline (W23).</summary>
+    /// <summary>The track menu's last group: hide, or recommend again on a hidden track. Greyed offline.</summary>
     private MenuEntry RecommendEntry(SimpleTrackDto t)
     {
         var entry = IsExcluded(t.Id)

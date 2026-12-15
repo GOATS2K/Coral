@@ -7,7 +7,7 @@ using NSubstitute;
 
 namespace Coral.Desktop.Tests;
 
-/// <summary>W12 player bar links and ··· menu, and W7's rule that a server on this computer offers no downloads.</summary>
+/// <summary>Player bar links and ··· menu, and the rule that a server on this computer offers no downloads.</summary>
 public class PlayerBarTests
 {
     private readonly FakeEngine _engine = new();
@@ -175,7 +175,7 @@ public class PlayerBarTests
         foreach (var c in contexts) Assert.Equal(c, Player.FromHub(Player.Hub(c)));
     }
 
-    /// <summary>Windows QA (189656f): after sign-out the next user saw the last track and queue in the bar.</summary>
+    /// <summary>After sign-out the next user must not see the last track and queue in the bar.</summary>
     [Fact]
     public void SigningOutLeavesNothingOfTheLastUsersListening()
     {

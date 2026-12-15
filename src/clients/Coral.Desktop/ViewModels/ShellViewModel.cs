@@ -16,7 +16,7 @@ public sealed partial class SidebarPlaylist(PlaylistSummaryDto playlist, IReadOn
     public PlaylistSummaryDto Playlist { get; } = playlist;
     public string Name => Playlist.Name;
     public IReadOnlyList<Uri> Mosaic { get; } = mosaic;
-    /// <summary>W7 offline: greyed when none of it is on disk.</summary>
+    /// <summary>Offline: greyed when none of it is on disk.</summary>
     public MenuTarget Target => new PlaylistTarget(Playlist.Id, Playlist.Name);
 }
 
@@ -28,7 +28,7 @@ public sealed partial class ShellViewModel : ObservableObject
     private readonly SessionStore _sessions;
     private readonly PreferencesStore? _preferences;
 
-    /// <summary>Server address, appearance and streaming quality (W5); saved apart from the session.</summary>
+    /// <summary>Server address, appearance and streaming quality; saved apart from the session.</summary>
     public Preferences Prefs { get; private set; }
 
     public void SavePrefs(Preferences prefs)
@@ -48,7 +48,7 @@ public sealed partial class ShellViewModel : ObservableObject
     private readonly List<PageViewModel> _history = [];
     private int _at = -1;
 
-    /// <summary>Where GET answers are cached for offline browsing (W7); null keeps no cache (tests).</summary>
+    /// <summary>Where GET answers are cached for offline browsing; null keeps no cache (tests).</summary>
     private readonly string? _cacheRoot;
 
     public ShellViewModel(Player player, SessionStore sessions, Lighting? lighting, PreferencesStore? preferences = null,
@@ -69,7 +69,7 @@ public sealed partial class ShellViewModel : ObservableObject
         DownloadStore.Current = Downloads;
         Player.LocalFile = Downloads.Local;
         DownloadMarks.Blocked = ShowNotDownloaded;
-        // R83: a filtered screen picks up music as it lands on (or leaves) this computer.
+        // A filtered screen picks up music as it lands on (or leaves) this computer.
         var local = -1;
         Downloads.PropertyChanged += (_, e) =>
         {
@@ -89,14 +89,14 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public Player Player { get; }
 
-    /// <summary>W8 Play on: this computer and the user's other devices, through the server's playback hub.</summary>
+    /// <summary>Play on: this computer and the user's other devices, through the server's playback hub.</summary>
     public Coral.Desktop.Playback.RemoteControl PlayOn { get; }
     public Lighting? Lighting { get; }
-    /// <summary>W7 downloads.</summary>
+    /// <summary>Downloads.</summary>
     public DownloadStore Downloads { get; }
 
     /// <summary>
-    /// W7: Downloads exist only for a server on another computer; a server on this one already has the music on this
+    /// Downloads exist only for a server on another computer; a server on this one already has the music on this
     /// disk. Downloads made while the server counted as remote stay on disk, hidden.
     /// </summary>
     public bool HasDownloads => Api is not null && !_serverIsLocal;
@@ -145,7 +145,7 @@ public sealed partial class ShellViewModel : ObservableObject
             Open(server, saved);
             return;
         }
-        // Signed out before: the sign-in form keeps the server (W5), and nothing signs in on its own.
+        // Signed out before: the sign-in form keeps the server, and nothing signs in on its own.
         if (Prefs.Server is { } last) SignIn.Server = last;
 #if DEBUG
         if (Environment.GetEnvironmentVariable("CORAL_DEV_SERVER") is { Length: > 0 } dev)
@@ -187,7 +187,7 @@ public sealed partial class ShellViewModel : ObservableObject
         WarnIfNoAudio();
     }
 
-    /// <summary>W11: when the audio engine didn't load, the dialog over Home, once per launch.</summary>
+    /// <summary>When the audio engine didn't load, the dialog over Home, once per launch.</summary>
     internal void WarnIfNoAudio()
     {
         if (Player.CanPlayHere || _warnedNoAudio) return;
@@ -197,7 +197,7 @@ public sealed partial class ShellViewModel : ObservableObject
     }
     private bool _warnedNoAudio;
 
-    /// <summary>W5 Sign out: ends this device's session on the server, then shows the sign-in screen and stays there.</summary>
+    /// <summary>Sign out: ends this device's session on the server, then shows the sign-in screen and stays there.</summary>
     [RelayCommand]
     private async Task SignOutHere()
     {
@@ -217,7 +217,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Modal = null;
         Toast = null;
         Offline = false;
-        // Nothing of this user's listening is left for the next one (Windows QA: the bar kept the last track and queue).
+        // Nothing of this user's listening is left for the next one: the player bar and the queue are cleared.
         Player.Reset();
         Api = null;
         CurrentPage = null;
@@ -362,7 +362,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public Uri? Art(ArtworkDto? artwork, bool large = false) => Api?.Resolve(large ? artwork?.Original : artwork?.Medium);
 
-    /// <summary>An album card reads "Artist · Year" unless a page gives its own subtitle (2026-12-04 ruling).</summary>
+    /// <summary>An album card reads "Artist · Year" unless a page gives its own subtitle.</summary>
     public CardViewModel AlbumCard(SimpleAlbumDto a, string? subtitle = null) =>
         new(a.Name, subtitle ?? a.ArtistLine(), Art(a.Artworks), null, () => OpenAlbum(a.Id))
         {

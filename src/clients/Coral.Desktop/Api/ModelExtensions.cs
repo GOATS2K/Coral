@@ -25,13 +25,13 @@ public static class ModelExtensions
         return ArtistLine((main.Count > 0 ? main : artists).Select(a => a.Name));
     }
 
-    /// <summary>README fbac92c/1b1a650: "Various Artists" isn't an artist; nothing offers or opens it.</summary>
+    /// <summary>"Various Artists" isn't an artist; nothing offers or opens it.</summary>
     public static bool IsVariousArtists(this SimpleArtistDto a) => string.Equals(a.Name.Trim(), "Various Artists", StringComparison.OrdinalIgnoreCase);
 
     public static bool IsVariousArtists(this ArtistWithRoleDto a) => string.Equals(a.Name.Trim(), "Various Artists", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// README 1e0920a, as web tests it: a compilation is type Compilation or has more than 3 album artists. It reads
+    /// As on web: a compilation is type Compilation or has more than 3 album artists. It reads
     /// "Various Artists", its artist line isn't a link and its album menu has no Go to Artist.
     /// </summary>
     public static bool IsCompilation(AlbumType? type, int albumArtists) => type == AlbumType.Compilation || albumArtists > 3;
@@ -83,7 +83,7 @@ public static class ModelExtensions
     }
 
     /// <summary>
-    /// A total length (README "Total lengths", dd7f8e9): "24 sec" under a minute, "39 min" under an hour, else
+    /// A total length: "24 sec" under a minute, "39 min" under an hour, else
     /// "1 h 15 min" or "2 h"; minutes round down. Never "0 min" or "2 h 0 min".
     /// </summary>
     public static string Length(int totalSeconds)
@@ -132,7 +132,7 @@ public static class Recommend
     private sealed record TrackStat(SimpleTrackDto Track, int Count, int Rank);
 
     /// <summary>
-    /// Album order (2026-12-04 ruling): disc, then track number; an untagged track (0) uses its index in the album.
+    /// Album order: disc, then track number; an untagged track (0) uses its index in the album.
     /// Servers since b3c97a9 send it as sortIndex; older servers don’t, so this sorts the same way itself.
     /// Queues built from an album use the same order.
     /// </summary>

@@ -4,7 +4,7 @@ using Coral.Desktop.Views.Controls;
 
 namespace Coral.Desktop.Tests;
 
-/// <summary>W16: a release without artwork shows "No cover"; the player bar with nothing playing shows the plain tile.</summary>
+/// <summary>A release without artwork shows "No cover"; the player bar with nothing playing shows the plain tile.</summary>
 public class NoCoverTests
 {
     [AvaloniaFact]

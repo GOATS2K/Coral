@@ -6,13 +6,13 @@
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.PlaylistView"
              x:DataType="vm:PlaylistPageViewModel">
-  <!-- W3 Playlist: 232px 2×2 mosaic, title 48/700, "Playlist · N tracks · M min", Play / Shuffle; 52px rows with 40px art. -->
+  <!-- Playlist: 232px 2×2 mosaic, title 48/700, "Playlist · N tracks · M min", Play / Shuffle; 52px rows with 40px art. -->
   <StackPanel Margin="32,0,32,24">
     <DockPanel Margin="0,8,0,32">
       <Border DockPanel.Dock="Left" Width="232" Height="232" CornerRadius="8" BoxShadow="{DynamicResource RaisedShadow}" VerticalAlignment="Top">
         <c:Cover Sources="{Binding Mosaic}" Radius="8" Edge="{DynamicResource ArtEdge}" />
       </Border>
-      <!-- W17: title, artist and details at the top (the title's cap height on the cover's top edge), the buttons
+      <!-- Title, artist and details at the top (the title's cap height on the cover's top edge), the buttons
            level with its bottom edge; titles wrap to two lines, then end in "…". -->
       <Grid Margin="32,0,0,0" Height="232" RowDefinitions="Auto,*,Auto">
         <StackPanel Grid.Row="0" Margin="0,-8,0,0" Spacing="4">
@@ -35,7 +35,7 @@
               <TextBlock Text="Shuffle" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <!-- W7: the download circle (↓, a ring with a stop square while downloading, ✓); dims offline. -->
+          <!-- The download circle (↓, a ring with a stop square while downloading, ✓); dims offline. -->
           <Button Classes="plain ib glass circle40" IsVisible="{Binding Download, Converter={x:Static ObjectConverters.IsNotNull}}"
                   Command="{Binding Download.ClickCommand, FallbackValue={x:Null}}" ToolTip.Tip="{Binding Download.Label, FallbackValue=''}"
                   AutomationProperties.Name="{Binding Download.Label, FallbackValue=''}"
@@ -57,7 +57,7 @@
         <DataTemplate DataType="vm:TrackRowViewModel"><v:TrackCoverRow /></DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
-    <!-- W20 More like this (AvaPlaylistMoreLikeThis): 48 above, header 22/700 with a 36px glass refresh circle, the
+    <!-- More like this: 48 above, header 22/700 with a 36px glass refresh circle, the
          playlist's rows plus a 32px + circle (accent ✓ once added), 10 rows then Show more. -->
     <StackPanel Margin="0,48,0,0" IsVisible="{Binding ShowRecommendations}">
       <DockPanel Margin="0,0,0,16">

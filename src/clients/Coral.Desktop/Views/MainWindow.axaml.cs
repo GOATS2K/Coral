@@ -10,7 +10,7 @@ using Coral.Desktop.ViewModels;
 namespace Coral.Desktop.Views;
 
 /// <summary>
-/// The main window's chrome (docs/design/web/README.md "Avalonia desktop"): the client area extends under the title bar.
+/// The main window's chrome: the client area extends under the title bar.
 /// macOS keeps the traffic lights (52px of the sidebar) with native AcrylicBlur behind the sidebar; Windows 11 gets
 /// Mica behind the sidebar and our own 46×32 caption buttons; Linux, or no blur, gets a solid sidebar.
 /// </summary>
@@ -29,7 +29,7 @@ public partial class MainWindow : Window
         ConfigureChrome();
         FitToScreen();
         SortButton.Click += (_, _) => ShowSortMenu();
-        // W4: right-click on rows, cards, artist cells and the player bar's track, and every ··· button.
+        // Right-click on rows, cards, artist cells and the player bar's track, and every ··· button.
         AddHandler(ContextRequestedEvent, OnContextRequested);
         AddHandler(Button.ClickEvent, OnMoreClicked);
         // Touch: press-and-hold raises ContextRequested at the finger (Avalonia's Control.OnHoldEvent). The row is a
@@ -40,7 +40,7 @@ public partial class MainWindow : Window
         {
             if (e is { HoldingState: HoldingState.Started, Handled: true }) _pressing?.Capture(null);
         }, handledEventsToo: true);
-        // W8: Esc takes a banner that stays (went offline) away; a dialog's Esc is handled first.
+        // Esc takes a banner that stays (went offline) away; a dialog's Esc is handled first.
         KeyDown += (_, e) =>
         {
             if (e.Handled || e.Key != Key.Escape || Shell is not { Toast.Sticky: true } shell) return;
@@ -63,9 +63,9 @@ public partial class MainWindow : Window
             _spaceTaken = false;
             e.Handled = true;
         }, RoutingStrategies.Tunnel);
-        // Spec f945cd5: a toast stays while hovered or while its button has keyboard focus.
-        // Its open menu holds it too: focus moving into the menu (another popup) leaves the banner (Linux QA: it closed
-        // the banner and its menu 4 s later).
+        // A toast stays while hovered or while its button has keyboard focus.
+        // Its open menu holds it too: focus moving into the menu (another popup) leaves the banner, so it
+        // doesn't close the banner and its menu 4 s later.
         void Held() => Shell?.HoverToast(ToastPill.IsPointerOver || KeyboardInToast() || _bannerMenu is { IsOpen: true });
         ToastPill.PointerEntered += (_, _) => Shell?.HoverToast(true);
         ToastPill.PointerExited += (_, _) => Held();
@@ -86,7 +86,7 @@ public partial class MainWindow : Window
             shell.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(ShellViewModel.CurrentPage)) Scroller.Offset = default;
-                // W9: the banner's menu goes with the banner.
+                // The banner's menu goes with the banner.
                 if (e.PropertyName == nameof(ShellViewModel.Toast) && shell.Toast is not { OpensMenu: true }) _bannerMenu?.Hide();
             };
             shell.PlayOn.MenuRequested += ShowBannerMenu;
@@ -111,7 +111,7 @@ public partial class MainWindow : Window
         ToastPill.IsKeyboardFocusWithin && FocusManager?.GetFocusedElement() is Control c && c.Classes.Contains(":focus-visible");
 
     /// <summary>
-    /// W9: the "can't play audio" banner's Play on… pill opens the device menu right-aligned with the pill, its bottom 8px
+    /// The "can't play audio" banner's Play on… pill opens the device menu right-aligned with the pill, its bottom 8px
     /// above the banner. The banner stays while it's open; picking a device closes both.
     /// </summary>
     private void ShowBannerMenu()
@@ -122,10 +122,10 @@ public partial class MainWindow : Window
             var menu = new PlayOnMenu { DataContext = shell.PlayOn };
             _bannerMenu = new Flyout { Placement = PlacementMode.TopEdgeAlignedRight, Content = menu };
             _bannerMenu.FlyoutPresenterClasses.Add("coral");
-            // Closed by the mouse, focus comes back to the pill without a ring: that doesn't hold it (Linux QA: the
+            // Closed by the mouse, focus comes back to the pill without a ring: that doesn't hold it (else the
             // banner stayed for good); a keyboard user's focus does.
             // A menu used from the keyboard (Escape, the arrows) gives focus back to the pill with its ring, so the
-            // banner holds while the user is still on it (Linux QA: after Escape it timed out).
+            // banner holds while the user is still on it (after Escape it timed out).
             menu.AddHandler(KeyDownEvent, (_, _) => _bannerMenuByKeyboard = true, RoutingStrategies.Tunnel, handledEventsToo: true);
             _bannerMenu.Closed += (_, _) =>
             {
@@ -146,12 +146,12 @@ public partial class MainWindow : Window
         _bannerMenu.ShowAt(BannerPill);
     }
 
-    /// <summary>The top bar's sort menu: the W4 menu at 220px with a checkmark column, right edges aligned.</summary>
+    /// <summary>The top bar's sort menu: the app menu at 220px with a checkmark column, right edges aligned.</summary>
     public void ShowSortMenu()
     {
         if (Shell?.CurrentPage is not { HasSort: true } page) return;
         var entries = page.SortChoices.Select(c => new MenuEntry(c.Label, null, () => c.PickCommand.Execute(null)) { Checked = c.IsSelected }).ToList();
-        // W7 (iOS R83): a separator, then the Downloaded only checkbox row.
+        // A separator, then the Downloaded only checkbox row.
         if (page.HasDownloadedOnly)
         {
             entries.Add(MenuEntry.Separator);
@@ -198,7 +198,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// QA (Windows, 1366×768): the 1440×900 default was larger than the work area, so the caption buttons were off
+    /// On a 1366×768 Windows screen the 1440×900 default was larger than the work area, so the caption buttons were off
     /// screen. Shrink to the work area of the screen the window opens on (never under the minimum), and centre it there.
     /// </summary>
     private void FitToScreen()
@@ -234,7 +234,7 @@ public partial class MainWindow : Window
             TransparencyLevelHint = [WindowTransparencyLevel.Mica, WindowTransparencyLevel.None];
             SidebarPanel.Margin = new Thickness(12, 44, 12, 16);
             CaptionButtons.IsVisible = true;
-            // README afd496c: the top bar moves below the 32px caption strip, its back/forward row centred at y=60
+            // The top bar moves below the 32px caption strip, its back/forward row centred at y=60
             // (with the Up next header). The strip above is part of the bar: page background, draggable.
             TopBar.Height = 92;
             TopBar.Padding = new Thickness(24, 28, 32, 0);

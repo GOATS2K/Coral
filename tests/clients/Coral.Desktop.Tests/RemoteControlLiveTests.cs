@@ -6,7 +6,7 @@ using Coral.Desktop.Playback;
 namespace Coral.Desktop.Tests;
 
 /// <summary>
-/// W8 Play on end to end: two of this app's players, signed in as two devices of one user, drive each other through
+/// Play on end to end: two of this app's players, signed in as two devices of one user, drive each other through
 /// a real /hubs/playback. Opt-in: set CORAL_HUB_SERVER (with CORAL_SNAPSHOT_USER and CORAL_SNAPSHOT_PASSWORD).
 /// </summary>
 [Collection(nameof(Snapshots))]

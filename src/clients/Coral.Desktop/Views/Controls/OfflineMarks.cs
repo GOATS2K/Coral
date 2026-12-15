@@ -8,7 +8,7 @@ using Coral.Desktop.ViewModels;
 namespace Coral.Desktop.Views.Controls;
 
 /// <summary>
-/// W7 offline: <c>c:Offline.Target</c> greys a card, row or cell at .4 while Coral is offline and none of it is
+/// Offline: <c>c:Offline.Target</c> greys a card, row or cell at .4 while Coral is offline and none of it is
 /// on this computer. It still opens; the player skips what can't play.
 /// </summary>
 public static class Offline
@@ -54,7 +54,7 @@ public static class Offline
 }
 
 /// <summary>
-/// W7 track rows: a 16px ↓ in the secondary colour once the track is on this computer, a 16px ring while it's
+/// Track rows: a 16px ↓ in the secondary colour once the track is on this computer, a 16px ring while it's
 /// downloading now; nothing otherwise. Sits before the duration.
 /// </summary>
 public sealed class DownloadMark : Panel

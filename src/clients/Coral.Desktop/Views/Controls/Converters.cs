@@ -26,10 +26,10 @@ public static class Converters
     public static readonly IValueConverter Is = new FuncValueConverter<object?, object?, bool>((v, p) => Equals(v, p));
 
     /// <summary>
-    /// W7 offline: .4 for anything with nothing on disk. Values: the store's Offline and Version (so it re-reads),
+    /// Offline: .4 for anything with nothing on disk. Values: the store's Offline and Version (so it re-reads),
     /// then the item's menu target.
     /// </summary>
-    /// <summary>W7: server-only actions dim to .4 offline.</summary>
+    /// <summary>Server-only actions dim to .4 offline.</summary>
     public static readonly IValueConverter DimWhen = new FuncValueConverter<bool, double>(b => b ? 0.4 : 1.0);
 
     /// <summary>The other way round: .4 unless it can be used (Play/Shuffle offline with nothing downloaded).</summary>
@@ -41,7 +41,7 @@ public static class Converters
         return v is [true, _, MenuTarget target] && DownloadStore.Current is { } store && store.Missing(target) ? 0.4 : 1.0;
     });
 
-    /// <summary>W7 offline: true while the item can play (or online). Same values as <see cref="Dim"/>.</summary>
+    /// <summary>Offline: true while the item can play (or online). Same values as <see cref="Dim"/>.</summary>
     public static readonly IMultiValueConverter Available = new FuncMultiValueConverter<object?, bool>(values =>
         Dim.Convert(values.ToList(), typeof(double), null, CultureInfo.InvariantCulture) is not 0.4);
 

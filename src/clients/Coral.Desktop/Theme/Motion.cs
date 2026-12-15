@@ -3,7 +3,7 @@ using Avalonia.Animation.Easings;
 
 namespace Coral.Desktop.Theme;
 
-/// <summary>Track-change timing (iOS R78, README 996c25a) and the OS's reduced-motion setting.</summary>
+/// <summary>Track-change timing and the OS's reduced-motion setting.</summary>
 public static partial class Motion
 {
     public static readonly TimeSpan CoverFade = TimeSpan.FromMilliseconds(240);

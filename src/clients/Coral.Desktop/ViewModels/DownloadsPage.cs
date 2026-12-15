@@ -32,7 +32,7 @@ public sealed partial class DownloadRow(DownloadsPageViewModel page, DownloadIte
 }
 
 /// <summary>
-/// W7 Downloads: storage, Downloading (the current one with progress, then the waiting ones), On this Mac,
+/// Downloads: storage, Downloading (the current one with progress, then the waiting ones), On this Mac,
 /// the settings card (New downloads, Location) and Remove all downloads.
 /// </summary>
 public sealed partial class DownloadsPageViewModel : PageViewModel
@@ -41,7 +41,7 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
     {
         Store = shell.Downloads;
         Store.PropertyChanged += OnStoreChanged;
-        // A folder deleted or unplugged while nothing downloads says so as soon as the page opens (Linux QA).
+        // A folder deleted or unplugged while nothing downloads says so as soon as the page opens.
         Store.CheckLocation();
         Rebuild();
     }
@@ -112,10 +112,10 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
     /// <summary>Downloading waits: the folder is unavailable (an unplugged drive, no permission).</summary>
     public bool IsPaused => Store.LocationProblem is not null;
 
-    /// <summary>Paused with nothing downloading: the notice sits above On this Mac instead (Linux QA).</summary>
+    /// <summary>Paused with nothing downloading: the notice sits above On this Mac instead.</summary>
     public bool IsPausedIdle => IsPaused && !HasDownloading;
 
-    /// <summary>Spec 5b206ef: the notice says it once, with the action; the path shortened to its first and last folders.</summary>
+    /// <summary>The notice says it once, with the action; the path shortened to its first and last folders.</summary>
     public string PausedNotice => $"Downloads paused. Coral can’t save to {ShortPath(Location)}. Connect the drive or choose another folder.";
 
     /// <summary>"/Volumes/Archive/Coral" as is; longer ones as "/private/…/downloads".</summary>

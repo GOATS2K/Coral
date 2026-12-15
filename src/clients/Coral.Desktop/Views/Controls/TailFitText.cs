@@ -8,7 +8,7 @@ namespace Coral.Desktop.Views.Controls;
 /// <summary>
 /// Text made of a head and a tail ("&lt;title&gt;" + " isn’t downloaded") that wraps to at most
 /// <see cref="TextBlock.MaxLines"/> lines; when it still doesn't fit, only the head is shortened with "…", so the
-/// tail always shows (shared toast rule, README 2026-12-04).
+/// tail always shows (shared toast rule).
 /// </summary>
 public sealed class TailFitText : TextBlock
 {

@@ -14,7 +14,7 @@ using NSubstitute;
 
 namespace Coral.Desktop.Tests;
 
-/// <summary>W20 drawn by the real view: the header, 10 rows with their + circles, Show more; + turns into the ✓.</summary>
+/// <summary>The playlist page's More like this, drawn by the real view: the header, 10 rows with their + circles, Show more; + turns into the ✓.</summary>
 [Collection(nameof(Snapshots))]
 public class PlaylistMoreLikeThisViewTests
 {

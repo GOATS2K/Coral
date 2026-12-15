@@ -72,8 +72,9 @@ CoralAPI.swift), and hex colours.
 
 ## Names that change (not user-facing)
 
-- `enum R69` in `NowPlayingView.swift` (the More like this cover flight timing) → `enum CoverFlight`, with its
-  uses in the same file.
+- `enum R69` in `NowPlayingView.swift` (the More like this tap timing) → `enum MoreLikeThisTap`, with its
+  uses in the same file. `CoverFlight` is taken: a `struct CoverFlight` (the flying cover view) is in
+  Components.swift.
 - UI test methods:
 
 | Before | After |

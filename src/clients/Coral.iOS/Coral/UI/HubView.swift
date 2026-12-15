@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Hub: the library sections side by side, swipeable, under the Liquid Glass tab bar (canvas round 12).
+/// Hub: the library sections side by side, swipeable, under the Liquid Glass tab bar.
 /// Every section tab hosts its own copy, opened at that section; when a swipe settles on another section the tab
 /// bar switches to it, so the bar and the swipe always agree.
 struct HubView: View {
@@ -11,7 +11,7 @@ struct HubView: View {
     @State private var pull: CGFloat = 0
     /// The A–Z index's latest pick on the Artists page (a fresh value each time, so the same letter jumps again).
     @State private var artistJump: LetterJump?
-    /// Sections whose large title has scrolled under the top bar (R15HomeSections: frosted inline bar).
+    /// Sections whose large title has scrolled under the top bar (frosted inline bar).
     @State private var scrolledUnder: Set<Section> = []
     @Environment(\.colorScheme) private var scheme
     private let pullThreshold: CGFloat = 84
@@ -46,7 +46,7 @@ struct HubView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
                 OfflinePill().padding(.leading, -4)
-                if !app.offline { DownloadPill() }   // R22LiveInApp: on the 16pt page margin
+                if !app.offline { DownloadPill() }   // on the 16pt page margin
                 Spacer()
                 switch s {
                 case .artists: ArtistsSortButton()
@@ -63,7 +63,7 @@ struct HubView: View {
         .padding(.bottom, 16)
     }
 
-    /// R16PullSearch: a glass circle with "Pull to search" grows in the gap; past the threshold it turns into
+    /// A glass circle with "Pull to search" grows in the gap; past the threshold it turns into
     /// the accent circle with "Release to search".
     private var pullIndicator: some View {
         let ready = pull >= pullThreshold
@@ -74,7 +74,7 @@ struct HubView: View {
                     Circle().fill(accent.coral).frame(width: 44, height: 44)
                         .shadow(color: accent.coralGlow, radius: 9, y: 6)
                 } else {
-                    // R12/R16 `.lg` glass: tint, a 1pt ring, a lit top edge and a soft drop shadow.
+                    // `.lg` glass: tint, a 1pt ring, a lit top edge and a soft drop shadow.
                     let ink = Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255)
                     Circle().fill(.ultraThinMaterial)
                         .overlay(Circle().fill(light ? Color.white.opacity(0.55) : Color(red: 28 / 255, green: 33 / 255, blue: 40 / 255).opacity(0.42)))
@@ -136,7 +136,7 @@ struct HubView: View {
         .id(s.rawValue)
     }
 
-    /// Once the large title is under it: a frosted 44pt bar with the title inline and a hairline (R15HomeSections).
+    /// Once the large title is under it: a frosted 44pt bar with the title inline and a hairline.
     private func inlineBar(_ s: Section) -> some View {
         let light = scheme == .light
         return ZStack {
@@ -155,7 +155,7 @@ struct HubView: View {
         .transition(.opacity)
     }
 
-    /// R12HubTabBar: the content fades into the ground behind the mini player and tab bar.
+    /// The content fades into the ground behind the mini player and tab bar.
     private var bottomScrim: some View {
         let g = scheme == .light ? Color(UIColor(hex: 0xE3E9EF)) : Color(UIColor(hex: 0x0F1318))
         return LinearGradient(stops: [.init(color: g.opacity(0), location: 0), .init(color: g.opacity(0.7), location: 0.55),
@@ -207,7 +207,7 @@ struct HomePage: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        // final49: offline, every section keeps only what's downloaded, and empty sections drop out.
+        // Offline, every section keeps only what's downloaded, and empty sections drop out.
         let offline = app.offline
         let albums = offline ? app.albums.filter { app.hasFiles(album: $0.id) } : app.albums
         LazyVStack(alignment: .leading, spacing: 28) {
@@ -219,7 +219,7 @@ struct HomePage: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    // R12HubTabBar: the accent "See all", on the title's baseline.
+                    // The accent "See all", on the title's baseline.
                     HStack(alignment: .firstTextBaseline) {
                         Text("Recently added").font(.title2.weight(.bold)).tracking(-0.2).accessibilityAddTraits(.isHeader)
                         Spacer()
@@ -293,7 +293,7 @@ struct HomePage: View {
     }
 
     /// A fresh handful of albums you haven't played, beyond the ones already in Recently added.
-    /// final49: offline, picked from the downloaded albums.
+    /// Offline, picked from the downloaded albums.
     private func pickSample() {
         let pool = app.offline ? app.albums.filter { app.hasFiles(album: $0.id) } : app.albums
         let recent = Set(pool.prefix(24).map(\.id))
@@ -308,13 +308,13 @@ struct HomePage: View {
     }
 }
 
-/// R16HomeLoading / R16HomeLoadError: a ring and "Loading your library…", or the server's message and Try again.
+/// A ring and "Loading your library…", or the server's message and Try again.
 struct LibraryStatus: View {
     @Environment(AppModel.self) private var app
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if app.offline {
-                // R82: an offline tab before the library has ever loaded shows R63HomeOfflineEmpty as drawn.
+                // An offline tab before the library has ever loaded.
                 OfflineEmpty()
             } else if let e = app.libraryError {
                 Text(e).font(.subheadline).lineSpacing(2).foregroundStyle(Theme.dim)
@@ -333,10 +333,10 @@ struct LibraryStatus: View {
 
 /// 22pt ring, 2.5pt, a quarter in the dim colour over the rest at .25.
 struct Spinner: View {
-    /// R17PageLoading draws the ring in the separator token and the head in the cover-tinted secondary.
+    /// Pages draw the ring in the separator token and the head in the cover-tinted secondary.
     var ring: Color = Theme.dim.opacity(0.25)
     var head: Color = Theme.dim
-    /// R31MiniLoading: 15.6pt with a 2.2pt line.
+    /// The mini player's: 15.6pt with a 2.2pt line.
     var diameter: CGFloat = 19.5
     var line: CGFloat = 2.5
     @State private var spin = false

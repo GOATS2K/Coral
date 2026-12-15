@@ -2,7 +2,7 @@ import Observation
 import SwiftUI
 import UIKit
 
-/// The "Quiet Y2K" tokens from docs/design/ios-prototype: Soft Club palette, frosted glass lit by the cover,
+/// The "Quiet Y2K" tokens: Soft Club palette, frosted glass lit by the cover,
 /// Starlight Dynamics dot grid. Every colour follows light/dark on its own.
 enum Theme {
     private static func dyn(_ dark: UInt32, _ light: UInt32, _ da: CGFloat = 1, _ la: CGFloat = 1) -> Color {
@@ -22,15 +22,14 @@ enum Theme {
     static let press = dyn(0xFFFFFF, 0x111821, 0.08, 0.07)
     static let line = dyn(0xFFFFFF, 0x111821, 0.08, 0.08)
     static let onCoral = dyn(0x10141A, 0xFFFFFF)
-    /// Secondary text in the tab bar's accessory (R12HubTabBar).
+    /// Secondary text in the tab bar's accessory.
     static let accessoryDim = dyn(0xC9D0D8, 0x4F5A67)
     static let glowOpacity = 0.8
     static let onArt = Color(red: 0.957, green: 0.965, blue: 0.973)
     static let ease = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.5)
 }
 
-/// Colours taken from whatever cover is lighting the screen, by the canvas rules (round 6–8 render_matrix.py,
-/// round 13 gen_r13.py): the cover's main colour picks the hue; accent, cover-tinted secondary text and the Wash
+/// Colours taken from whatever cover is lighting the screen: the cover's main colour picks the hue; accent, cover-tinted secondary text and the Wash
 /// behind Now playing all follow from it, with lightness capped so text on them keeps its contrast.
 struct CoverColors: Equatable {
     var hue = 5.0          // degrees
@@ -39,8 +38,7 @@ struct CoverColors: Equatable {
 
     static let none = CoverColors()
 
-    /// Saturation as round 13 picks it (gen_r13.py). Round 17's library pages always use 85% (r17/gen.py `T`): `page: true`.
-    /// Light mode is a flat 35% everywhere (approved 2026-12-04, canvas 1796343978-2806: "Yes, looks good!").
+    /// The library pages always use 85% on dark (`page: true`). Light mode is a flat 35% everywhere.
     private func accentS(light: Bool, page: Bool) -> Double {
         light ? 0.35 : page ? 0.85 : min(0.85, max(0.35, saturation * 1.6))
     }
@@ -57,7 +55,7 @@ struct CoverColors: Equatable {
 
     /// The Wash: the cover's colour runs down from the art and fades into the ground at the bottom. Stops at
     /// 0, 390 and 600pt (of an 844pt screen), with relative luminance capped (dark) or floored (light).
-    /// `page`: the album, artist and discography pages (r17/gen.py `wash`): in light mode fixed 80/83/86% lightness
+    /// `page`: the album, artist and discography pages: in light mode fixed 80/83/86% lightness
     /// with saturation s, .88s, .72s; in dark mode at most 35/31/23%, then held under the luminance cap.
     func washStops(light: Bool, page: Bool = false) -> [(UIColor, Double)] {
         let clamp = { (x: Double, a: Double, b: Double) in min(b, max(a, x)) }
@@ -110,29 +108,29 @@ final class Accent {
     @ObservationIgnored private var cache: [URL: CoverColors] = [:]
 
     var coral: Color { let c = colors; return Color(UIColor { c.accent(light: $0.userInterfaceStyle == .light) }) }
-    /// R23NowPlayingModes / R56: active shuffle, repeat and ∞: hsl(hue 85% 70%) on dark, the accent on light.
+    /// Active shuffle, repeat and ∞: hsl(hue 85% 70%) on dark, the accent on light.
     var lit: Color {
         let c = colors
         return Color(UIColor { $0.userInterfaceStyle == .light ? c.accent(light: true) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.70) })
     }
-    /// A colour in the cover's hue (R38PlaylistEmpty's field: hsl(h 40% 30%) → hsl(h 30% 16%)).
+    /// A colour in the cover's hue (the empty playlist's field: hsl(h 40% 30%) → hsl(h 30% 16%)).
     func hsl(_ saturation: Double, _ lightness: Double) -> Color {
         Color(UIColor(hue: colors.hue, saturation: saturation, lightness: lightness))
     }
-    /// Accent text over washes and glass (See all, the playing title): hsl(hue 85% 85%) on dark (Round 65: ≥4.5:1 for every hue
+    /// Accent text over washes and glass (See all, the playing title): hsl(hue 85% 85%) on dark (≥4.5:1 for every hue
     /// at wash luminance 0.075); the accent on light.
     var litText: Color {
         let c = colors
         return Color(UIColor { $0.userInterfaceStyle == .light ? c.accent(light: true) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.85) })
     }
-    /// The playing title on artwork lists (R62PlaylistPlaying): litText on dark, hsl(hue 35% 36%) on light.
+    /// The playing title on artwork lists: litText on dark, hsl(hue 35% 36%) on light.
     var playingText: Color {
         let c = colors
         return Color(UIColor { $0.userInterfaceStyle == .light ? Accent.playingLight(c.hue) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.85) })
     }
-    /// R77LightPlayingText: hsl(h 35% 36%), its lightness lowered in 0.25% steps until relative luminance ≤ 0.11
+    /// Light mode: hsl(h 35% 36%), its lightness lowered in 0.25% steps until relative luminance ≤ 0.11
     /// (≥ 5.1:1 on the light glass), so yellow, green and cyan covers stay readable; reds and blues stay at 36%.
-    /// R77: a playing More like this row's ··· (light: the playing text colour; dark: the secondary).
+    /// A playing More like this row's ··· (light: the playing text colour; dark: the secondary).
     var playingDots: Color {
         let c = colors
         return Color(UIColor { $0.userInterfaceStyle == .light ? Accent.playingLight(c.hue) : c.secondary(light: false) })
@@ -146,16 +144,16 @@ final class Accent {
         while l > 0.24, CoverColors.relativeLuminance(hue, 0.35, l) > 0.09 { l -= 0.02 }
         return UIColor(hue: hue, saturation: 0.35, lightness: l)
     }
-    /// R68AlbumPlaying's bars: hsl(hue 85% 66%) on dark, hsl(hue 35% 36%) on light.
+    /// The playing bars on album pages: hsl(hue 85% 66%) on dark, hsl(hue 35% 36%) on light.
     var playingBars: Color {
         let c = colors
         return Color(UIColor { $0.userInterfaceStyle == .light ? Accent.playingLight(c.hue) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.66) })
     }
     var coralGlow: Color { let c = colors; return Color(UIColor { c.accentGlow(light: $0.userInterfaceStyle == .light) }) }
-    /// The accent on the round 17 album, artist and discography pages: hsl(h 85% L).
+    /// The accent on the album, artist and discography pages: hsl(h 85% L).
     var pageCoral: Color { let c = colors; return Color(UIColor { c.accent(light: $0.userInterfaceStyle == .light, page: true) }) }
     var pageCoralGlow: Color { let c = colors; return Color(UIColor { c.accentGlow(light: $0.userInterfaceStyle == .light, page: true) }) }
-    /// Accent text on the dark glass over the art, in either appearance (R35PlayingElsewhere): hsl(h 85% 72%), raised
+    /// Accent text on the dark glass over the art, in either appearance (Playing elsewhere): hsl(h 85% 72%), raised
     /// to relative luminance .39 so 15pt text keeps 4.5:1 on the .55 glass over a white-topped cover (lum ≤ .047).
     var onDarkGlass: Color {
         Color(UIColor(hue: colors.hue, saturation: 0.85, lightness: max(0.72, CoverColors.lightness(colors.hue, 0.85, atLeast: 0.39))))
@@ -185,13 +183,13 @@ final class Accent {
         }
     }
 
-    /// R69MoreLikeThisTap: a scrolled tap settles the accent over 600 ms, cubic-bezier(.2,.8,.2,1), instead of
-    /// R78's 400 ms. Set by the tap; used by the next change only.
+    /// A scrolled More like this tap settles the accent over 600 ms, cubic-bezier(.2,.8,.2,1), in place of
+    /// the usual 400 ms. Set by the tap; used by the next change only.
     var nextChange: Animation?
 
     private func apply(_ c: CoverColors) {
         trace("accent apply")
-        // R78TrackChange: the accent (Pause, seek fill and knob, playing rows) settles over 400 ms, ease-in-out.
+        // A track change: the accent (Pause, seek fill and knob, playing rows) settles over 400 ms, ease-in-out.
         let a = nextChange ?? .easeInOut(duration: UIAccessibility.isReduceMotionEnabled ? 0.2 : 0.4)
         nextChange = nil
         withAnimation(a) { colors = c }
@@ -239,7 +237,7 @@ struct Glass<S: InsettableShape>: ViewModifier {
     }
 }
 
-/// The canvas's neutral ".lg" glass capsule (R17Discography's layout switch): it doesn't take on the Wash's colour.
+/// A neutral glass capsule (the Discography's layout switch): it doesn't take on the Wash's colour.
 /// Dark: rgba(28,33,40,.42), white .12 ring, .28 top light, .06 bottom light. Light: white .55, ink .08 ring, white .9 top light.
 struct LgGlass<S: InsettableShape>: View {
     var shape: S
@@ -299,7 +297,7 @@ struct DotGrid: View {
     }
 }
 
-/// The cover as light source behind the hub (R4/R12): a blurred, saturated, upside-down copy in the top left
+/// The cover as light source behind the hub: a blurred, saturated, upside-down copy in the top left
 /// at .35. Crossfades when it changes.
 struct CoverGlow: View {
     @Environment(Accent.self) private var accent
@@ -311,7 +309,7 @@ struct CoverGlow: View {
             BlurredCover(url: accent.glow)
                 .frame(width: 560 * k, height: 560 * k)
                 .rotationEffect(.degrees(180))
-                // R15HubLight: softer in light mode so #4F5A67 text over it keeps 4.5:1.
+                // Softer in light mode so #4F5A67 text over it keeps 4.5:1.
                 .opacity(scheme == .light ? 0.22 : 0.35)
                 .position(x: (-120 + 280) * k, y: (-160 + 280) * k)
         }
@@ -321,7 +319,7 @@ struct CoverGlow: View {
     }
 }
 
-/// Round 44pt icon button with the press shrink from the prototype.
+/// A 44pt circular icon button that shrinks when pressed.
 struct IconButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

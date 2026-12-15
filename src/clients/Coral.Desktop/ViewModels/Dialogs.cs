@@ -72,8 +72,8 @@ public sealed partial class RenameDeviceDialog(string name, Func<string?, Task> 
 /// </summary>
 public sealed partial class AudioEngineDialog(AudioEngineFailure failure, Action showLog)
 {
-    private const string Lead = "libmpv is the library Coral plays audio with.";
-    private const string Elsewhere = "You can still browse and play on your other devices.";
+    private const string Lead = "Coral needs libmpv to play music.";
+    private const string Elsewhere = "You can browse and play on your other devices.";
 
     public AudioEngineFailure Failure { get; } = failure;
 
@@ -86,9 +86,9 @@ public sealed partial class AudioEngineDialog(AudioEngineFailure failure, Action
 
     public string Body => Failure.Kind switch
     {
-        AudioEngineProblem.LoadFailed => $"{Lead} It’s installed but didn’t load, so music can’t play on this computer. {Elsewhere}",
-        AudioEngineProblem.StartFailed => $"{Lead} It loaded but didn’t start, so music can’t play on this computer. {Elsewhere}",
-        _ => $"{Lead} Without it, music can’t play on this computer, but you can still browse and play on your other devices.",
+        AudioEngineProblem.LoadFailed => $"{Lead} It didn’t load, so music can’t play on this computer. {Elsewhere}",
+        AudioEngineProblem.StartFailed => $"{Lead} It didn’t start, so music can’t play on this computer. {Elsewhere}",
+        _ => $"Coral needs libmpv to play music on this computer. {Elsewhere}",
     };
 
     /// <summary>The detail box's first line (600, text colour); null when nothing said anything.</summary>

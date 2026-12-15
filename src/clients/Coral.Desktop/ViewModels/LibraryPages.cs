@@ -327,9 +327,9 @@ public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : Page
     public bool ShowPlay => !TabEmpty && CanPlay;
     public string EmptyLine => Tab switch
     {
-        FavouritesTab.Albums => "Albums you favourite show up here. Click ♡ on any album.",
-        FavouritesTab.Artists => "Artists you favourite show up here. Click ♡ on any artist.",
-        _ => "Tracks you favourite show up here. Click ♡ in the player, on Now playing or in any track’s ··· menu.",
+        FavouritesTab.Albums => "No favourite albums yet. Click ♡ on any album.",
+        FavouritesTab.Artists => "No favourite artists yet. Click ♡ on any artist.",
+        _ => "No favourite tracks yet. Click ♡ in the player, on Now playing or in any track’s ··· menu.",
     };
     private bool IsLoaded { get; set; }
 

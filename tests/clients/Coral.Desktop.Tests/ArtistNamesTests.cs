@@ -74,7 +74,7 @@ public class ArtistNamesTests
         _api.ArtistNames(Arg.Any<CancellationToken>()).Returns(new ArtistNames([], [], []));
         var page = new ArtistNamesPageViewModel(_shell);
         await page.EnsureLoaded();
-        Assert.Equal("Coral checks your library for artists you can merge.", page.Intro);
+        Assert.Equal("No artists to merge.", page.Intro);
         Assert.False(page.HasSuggestions);
         Assert.False(page.HasMergedSection);
         page.MergeOthersCommand.Execute(null);
@@ -100,6 +100,23 @@ public class ArtistNamesTests
     }
 
     [Fact]
+    public void MergeOfOneReleaseSaysMoves()
+    {
+        _shell.OpenMergeDialog([A("L-Side", 1), A("L-side", 0)]);
+        var d = Assert.IsType<MergeArtistsDialog>(_shell.Modal);
+        Assert.Equal("1 release moves to L-Side. You can undo this in Manage artists.", d.Body);
+    }
+
+    [Fact]
+    public void MakeOneArtistOfOneTrackSaysMoves()
+    {
+        var page = new ArtistNamesPageViewModel(_shell);
+        page.MakeOne(new TogetherSuggestion("together:" + Guid.NewGuid(), "Pola & Bryson", 1, [Pola], null));
+        var d = Assert.IsType<MakeOneArtistDialog>(_shell.Modal);
+        Assert.Equal("1 track moves to Pola & Bryson. Pola keeps their solo tracks.", d.Body);
+    }
+
+    [Fact]
     public async Task MergeKeepsTheNameWithTheMostReleasesUnlessAnotherIsChosen()
     {
         NamedArtist main = A("L-Side", 3), b = A("L-Side", 1), c = A("L-side", 1);
@@ -110,10 +127,10 @@ public class ArtistNamesTests
 
         Assert.Equal("Merge 3 artists", d.Title);
         Assert.Same(main, d.Kept.Artist);
-        Assert.Equal("All 5 releases will be under L-Side. Your music files aren’t changed, and you can unmerge in Settings.", d.Body);
+        Assert.Equal("All 5 releases move to L-Side. You can undo this in Manage artists.", d.Body);
         d.ChooseCommand.Execute(d.Options.Single(o => o.Artist == c));
         Assert.Same(c, d.Kept.Artist);
-        Assert.Contains("under L-side.", d.Body);
+        Assert.Contains("move to L-side.", d.Body);
 
         await d.ConfirmCommand.ExecuteAsync(null);
         await _api.Received(1).MergeArtists(c.Id, Arg.Is<IReadOnlyList<Guid>>(o => o.Count == 2 && o.Contains(main.Id) && o.Contains(b.Id)), Arg.Any<CancellationToken>());
@@ -137,8 +154,7 @@ public class ArtistNamesTests
         Assert.True(d.AlsoMerge);
         Assert.Equal("Also merge “Pola and Bryson”", d.AlsoMergeLabel);
         Assert.Equal("Same duo, spelled differently · 1 release", d.AlsoMergeDetail);
-        Assert.Equal("84 tracks move to Pola & Bryson, and tags reading “Pola & Bryson” stay one artist on every rescan. "
-            + "Pola and Bryson keep their solo tracks. Your music files aren’t changed.", d.Body);
+        Assert.Equal("84 tracks move to Pola & Bryson. Pola and Bryson keep their solo tracks.", d.Body);
 
         await d.ConfirmCommand.ExecuteAsync(null);
         await _api.Received(1).MakeOneArtist("Pola & Bryson", Arg.Is<IReadOnlyList<Guid>>(x => x.Single() == PolaAnd.Id), Arg.Any<CancellationToken>());
@@ -153,11 +169,13 @@ public class ArtistNamesTests
         page.MakeOne(null);
         var d = Assert.IsType<MakeOneArtistDialog>(_shell.Modal);
         Assert.Equal("", d.Name);
+        Assert.Equal("", d.Body);
         Assert.False(d.HasOtherSpelling);
         Assert.False(d.ConfirmCommand.CanExecute(null));
         d.Name = "Bop & Subwave";
         Assert.True(d.ConfirmCommand.CanExecute(null));
         Assert.Equal("Make Bop & Subwave one artist", d.Title);
+        Assert.Equal("Tracks tagged “Bop & Subwave” will show as one artist.", d.Body);
     }
 
     [Fact]

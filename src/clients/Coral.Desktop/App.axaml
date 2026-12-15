@@ -13,7 +13,7 @@
           <SolidColorBrush x:Key="Brand" Color="#FF6B5E" />
           <SolidColorBrush x:Key="BrandNav" Color="#FF8A7F" />
           <SolidColorBrush x:Key="Hairline" Color="#14FFFFFF" />
-          <!-- Refactoring UI: dark Settings groups keep their fill and drop the hairline; light keeps it. -->
+          <!-- Dark Settings groups keep their fill and drop the hairline; light keeps it. -->
           <SolidColorBrush x:Key="SettingsGroupEdge" Color="Transparent" />
           <SolidColorBrush x:Key="Glass" Color="#B8161B22" />
           <SolidColorBrush x:Key="Pill" Color="#21FFFFFF" />
@@ -33,7 +33,7 @@
                little more opaque. -->
           <SolidColorBrush x:Key="MenuBg" Color="#1E232B" />
           <SolidColorBrush x:Key="MenuEdge" Color="#1FFFFFFF" />
-          <!-- Refactoring UI elevation (README "Refactoring UI rules"): 1 raised, 2 menus and toasts, 3 panels, 4 dialogs. -->
+          <!-- Elevation: 1 raised, 2 menus and toasts, 3 panels, 4 dialogs. -->
           <BoxShadows x:Key="RaisedShadow">0 1 2 0 #4D000000, 0 4 12 0 #38000000</BoxShadows>
           <BoxShadows x:Key="MenuShadow">0 2 6 0 #47000000, 0 12 40 0 #73000000</BoxShadows>
           <BoxShadows x:Key="ToastShadow">0 2 6 0 #47000000, 0 12 40 0 #73000000</BoxShadows>

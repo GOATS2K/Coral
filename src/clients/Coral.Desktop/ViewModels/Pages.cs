@@ -405,7 +405,7 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
 
     /// <summary>The sort menu (Recently changed, Recently added, Name) and the "New playlist" pill.</summary>
     public override IReadOnlyList<string> SortOrders => ["Recently changed", "Recently added", "Name"];
-    /// <summary>Refactoring UI: with no playlists, the New playlist row is the only call to action (no sort, no pill).</summary>
+    /// <summary>With no playlists, the New playlist row is the only call to action (no sort, no pill).</summary>
     public override bool HasNewPlaylist => !NoPlaylists;
     public override bool HasSort => !NoPlaylists;
     public override string? FilterKey => "Playlists";

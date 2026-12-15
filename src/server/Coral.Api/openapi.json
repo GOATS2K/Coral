@@ -3290,6 +3290,41 @@
         }
       }
     },
+    "/api/remote/leave": {
+      "post": {
+        "tags": [
+          "RemoteControl"
+        ],
+        "summary": "A page that goes away (it closed, or went into the back/forward cache) gives up its hub connection.",
+        "description": "Made for navigator.sendBeacon on pagehide. If it was the device's last connection and the active player, playback ends at once, without the grace for lost connections. If the same device registers again within the grace (a reload), it is the player again, paused. Unknown connections are ignored.",
+        "operationId": "Leave",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/remote/hub-types": {
       "get": {
         "tags": [
@@ -5144,6 +5179,17 @@
           },
           "hasCredentials": {
             "type": "boolean"
+          }
+        }
+      },
+      "LeaveRequestDto": {
+        "required": [
+          "connectionId"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string"
           }
         }
       },

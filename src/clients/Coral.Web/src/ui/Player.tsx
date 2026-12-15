@@ -53,7 +53,7 @@ export function PlayerBar() {
   return (
     <div className="player" role="region" aria-label="Player">
       <div className="now" onContextMenu={(e) => openMenuAtPointer(playerMenu(track), e)}>
-        {/* Round W12: artwork → album, title → where playback started, each artist → their page, ··· → the menu. */}
+        {/* Artwork → album, title → where playback started, each artist → their page, ··· → the menu. */}
         <Link to={`/albums/${track.album.id}`} className="art">
           <Cover artwork={trackArtwork(track, albums)} alt={`Cover of ${track.album.name}`} size="small" className="" />
         </Link>
@@ -91,7 +91,7 @@ export function PlayerBar() {
             <Slider className="volume vol" value={volume} max={1} onChange={engine.setVolume} label="Volume" valueText={`${Math.round(volume * 100)}%`} />
           </>
         )}
-        {/* Expand (full-window Now playing) stays hidden on web until it has a board. */}
+        {/* Expand (full-window Now playing) is hidden on web. */}
       </div>
     </div>
   )

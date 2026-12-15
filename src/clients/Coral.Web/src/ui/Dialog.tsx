@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 
 /**
- * The shared dialog (Round W5): 420px, r16, title 22/700, body, pill buttons on the right. A native modal <dialog>,
+ * The shared dialog: 420px, r16, title 22/700, body, pill buttons on the right. A native modal <dialog>,
  * so focus is trapped and Esc cancels; Enter confirms through the form. Focus goes to the field, or to Cancel.
  */
 export function Dialog({ title, children, onCancel, onConfirm, confirm, confirmDisabled, destructive, busy, step, onBack, aside, className }: {

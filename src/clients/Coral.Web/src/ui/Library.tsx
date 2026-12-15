@@ -12,7 +12,7 @@ import * as I from './icons'
 
 export type SortOption = { value: string; label: string }
 
-/** The top-bar sort button: opens the W4 menu (220px) with a checkmark column (Round W5 ruling for every sort). */
+/** The top-bar sort button: opens the menu (220px) with a checkmark column, as for every sort. */
 export function SortMenu({ options, value, onChange }: { options: SortOption[]; value: string; onChange: (v: string) => void }) {
   const spec = (): MenuSpec => ({
     label: 'Sort by', width: 220,
@@ -35,7 +35,7 @@ export function ViewSwitch({ value, onChange }: { value: View; onChange: (v: Vie
 }
 
 /** Artists-page cell: 48px person tile, name 17/400, "N albums". */
-/** "N releases" from the server's releaseCount (README b7c40c4): every album the artist is linked to, any role or type. */
+/** "N releases" from the server's releaseCount: every album the artist is linked to, any role or type. */
 export function ArtistCell({ id, name, releases, favorited = false }: { id: string; name: string; releases?: number; favorited?: boolean }) {
   const line = releases ? plural(releases, 'release') : null
   return (
@@ -49,7 +49,7 @@ export function ArtistCell({ id, name, releases, favorited = false }: { id: stri
   )
 }
 
-/** List-view album row (iOS R32AlbumsList): 64px, 48px art, title, then "Artist · 2023" or "Album · 2019". */
+/** List-view album row: 64px, 48px art, title, then "Artist · 2023" or "Album · 2019". */
 export function AlbumRow({ album, subtitle = 'artist' }: { album: SimpleAlbum; subtitle?: 'artist' | 'type' | 'compilation' }) {
   const sub = subtitle !== 'artist'
     ? [subtitle === 'type' ? kindLabel(album.type) : 'Compilation', album.releaseYear || null].filter(Boolean).join(' · ')

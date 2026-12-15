@@ -1,14 +1,14 @@
 # Coral web and desktop design against *Refactoring UI* (Wathan & Schoger, 2018)
 
-Audit of 2026-12-05. Input: the 81 web and desktop designs of that day, in dark and light, and a count of every font
+Input: 81 web and desktop designs, in dark and light, and a count of every font
 size, weight, radius, gap, padding and shadow in them. The designs are no longer in the repo.
 
-The rules the user approved from this audit are in `README.md`, "Refactoring UI rules". This file keeps the
-reasons.
+The rules the user approved from this audit are in `README.md`: "Spacing", "Corner radii", "Type", "Shadows",
+"Secondary text on washes" and "Cards" (See all). This file keeps the reasons.
 
 ## What already follows the book
 
-- **Hierarchy through weight and colour, not size alone** (ch. "Size isn't everything"). Body text is 15/400, titles 15/600, secondary text uses the secondary colour, and only two weights are used (600 and 700) besides regular.
+- **Hierarchy through weight and colour as well as size** (ch. "Size isn't everything"). Body text is 15/400, titles 15/600, secondary text uses the secondary colour, and only two weights are used (600 and 700) besides regular.
 - **Action hierarchy** ("Semantics are secondary"). The album, playlist and artist headers have one solid primary button (Play), a lower-contrast secondary (Shuffle), and round tertiary icons (♡, ···).
 - **No labels on data** ("Labels are a last resort"). "Drum & Bass · 2021 · 8 tracks · 39 min" and "86 tracks · 14 albums · 9 artists" combine each value and label into one unit.
 - **Mixed sizes align on the baseline** ("Baseline, not center"). Section headers and their See all links use `align-items: baseline`.
@@ -21,15 +21,15 @@ reasons.
   - the playing row swaps its number for the bars glyph;
   - the active sidebar item gets a pill as well as the accent;
   - offline tracks are dimmed and carry a download marker.
-- **Small icons go inside a shape rather than being scaled up** ("Everything has an intended size"). The artist placeholder, the New playlist tile and the sidebar tiles all do this.
+- **Small icons go inside a shape at their own size** ("Everything has an intended size"). The artist placeholder, the New playlist tile and the sidebar tiles all do this.
 
 ## Findings, most important first
 
 ### 1. Grey text on coloured washes (ch. "Don't use grey text on colored backgrounds")
-All secondary text uses one fixed grey, even where it sits on a cover-tinted wash. That covers the details line, track numbers, durations, card subtitles and the More like this rows. The book says grey on colour looks washed out. It recommends a hand-picked colour in the background's hue, with the saturation and lightness adjusted instead.
+All secondary text uses one fixed grey, even where it sits on a cover-tinted wash. That covers the details line, track numbers, durations, card subtitles and the More like this rows. The book says grey on colour looks washed out. It recommends a hand-picked colour in the background's hue, with the saturation and lightness adjusted.
 - It also explains today's light-glow bug: on dark covers (Double Cup), the fixed #4F5A67 falls to 2.4–4.3:1.
 - **Proposal:** make the wash's secondary text a shade of the wash hue. In dark it would be lighter and slightly saturated. In light it would be darker, and darkened further until it measures ≥4.5:1 on the darkest pixel behind it.
-- The light accent cap already works this way (54c646c), so this extends that rule to secondary text. The user has approved fading the light glow above the rows, which fixes that case. The tinted secondary would also fix grey-on-colour wherever else text sits on a wash.
+- The light accent cap already works this way, so this extends that rule to secondary text. The user has approved fading the light glow above the rows, which fixes that case. The tinted secondary would also fix grey-on-colour wherever else text sits on a wash.
 
 ### 2. Too many corner radii (ch. "Choose a personality", "Limit your choices")
 There are 20 different radii: 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 16, 17, 20, 22, 24, 25, 27, 28, 31px and 50%. The book says to pick a few and stay consistent.
@@ -50,7 +50,7 @@ There are 12 font sizes in use: 10, 12, 13, 14, 15, 17, 20, 22, 28, 34, 37 and 4
 - **Proposal:** use 12, 13, 15, 17, 22, 28, 34 and 48, plus 10 for the tablet rail labels. That matches iOS's text styles. Drop 14, 20 and 37.
 
 ### 5. "See all" styles don't match (ch. "Not every link needs a color")
-Home's See all is plain text-colour 600, but the new Up next panel's See all (W13) is accent-coloured. In a UI full of links, the book says keep navigational links quiet.
+Home's See all is plain text-colour 600, and the Up next panel's See all is accent-coloured. In a UI full of links, the book says keep navigational links quiet.
 - **Proposal:** Up next's See all becomes text-colour 600 like Home's. That also removes its 4.55:1 near-miss on light teal.
 
 ### 6. Destructive confirmations use the cover accent (ch. "Semantics are secondary", "Destructive actions")
@@ -69,7 +69,7 @@ There are 25 shadow strings. Menus use three versions (16/48, 12/40, 12/36), dia
 
 ### 8. Borders where the background already separates (ch. "Use fewer borders")
 Settings groups and the Playlists tiles have a lighter fill and a 1px border. The book says to drop the border when the background already separates the element.
-- **Proposal:** in dark, the groups keep only their fill. In light, where the fill difference is small (#F6F8FA on #E3E9EF), keep the hairline, or use the level-1 shadow instead.
+- **Proposal:** in dark, the groups keep only their fill. In light, where the fill difference is small (#F6F8FA on #E3E9EF), keep the hairline or use the level-1 shadow.
 
 ### 9. The empty Playlists page (ch. "Don't overlook empty states")
 "New playlist" appears twice: the top-right button and the row. The sort button shows with nothing to sort, and the page is a plain line of text. The book says to hide controls that do nothing until there's content, and to make the call to action the focus.

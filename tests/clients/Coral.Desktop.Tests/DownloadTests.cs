@@ -211,7 +211,7 @@ public class DownloadTests : IDisposable
         Assert.Null(_store.LocationProblem);
     }
 
-    /// <summary>Spec 8675823 (AvaDlLocUnwritable, AvaDlLocCustom): the line stays until the next Change…; Use default moves back.</summary>
+    /// <summary>A folder Coral can't write, and a custom one: the line stays until the next Change…; Use default moves back.</summary>
     [AvaloniaFact]
     public void AnUnwritableChoiceSaysSoUntilTheNextChange()
     {
@@ -231,7 +231,7 @@ public class DownloadTests : IDisposable
         Assert.Equal(Path.Combine(_root, "elsewhere"), _store.Location);
     }
 
-    /// <summary>Spec 8675823 (AvaDlLocMissing): the notice, the error line and "Paused · …" clear by themselves.</summary>
+    /// <summary>A missing folder: the notice, the error line and "Paused · …" clear by themselves.</summary>
     [AvaloniaFact]
     public async Task AMissingFolderShowsPausedAndClearsByItself()
     {

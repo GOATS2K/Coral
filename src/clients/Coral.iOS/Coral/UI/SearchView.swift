@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// R28 search: Recent while the field is empty; then All / Songs / Albums / Artists over the results, with a Top
+/// Search: Recent while the field is empty; then All / Songs / Albums / Artists over the results, with a Top
 /// result card, Songs (See all), Artists and Albums; one plain message when nothing matches. The server ranks the
 /// results and picks the top result; each chip pages its own list.
 struct SearchView: View {
@@ -13,7 +13,7 @@ struct SearchView: View {
     @State private var error: String?
     @State private var filter = Filter.all
     @State private var page = SearchPage()
-    /// R83SearchFilter: remembered on its own, like each library tab's.
+    /// "Downloaded only": remembered on its own, like each library tab's.
     @DownloadedOnly("searchDownloadedOnly") private var downloadedOnly
     @State private var recent = RecentSearches.load()
     @FocusState private var focused: Bool
@@ -34,7 +34,7 @@ struct SearchView: View {
         .background { AppBackground(active: true).ignoresSafeArea() }
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { focused = true }
-        // Finding 43: a track menu's Go to Album / Go to Artist pushes onto search's (stackless) path; leave search
+        // A track menu's Go to Album / Go to Artist pushes onto search's (stackless) path; leave search
         // so the page opens on the section's stack, as results do.
         .onChange(of: app.paths[.search]?.count ?? 0) { _, n in if n > 0, app.searchOpen { close() } }
         .task(id: "\(query) \(app.offline)") { await search() }
@@ -69,7 +69,7 @@ struct SearchView: View {
             Button("Cancel") { close() }
                 .font(.body).foregroundStyle(accent.coral).frame(height: 44)
         }
-        // R72: the field's top sits 8pt under the safe area on every device (the 44pt row centres the 40pt
+        // The field's top sits 8pt under the safe area on every device (the 44pt row centres the 40pt
         // field, so 6pt here); Cancel stays centred on it, and the content keeps its gap below.
         .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8)
     }
@@ -89,11 +89,11 @@ struct SearchView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     pills.padding(.top, 8).padding(.bottom, app.offline ? 4 : 16)
                     if app.offline {
-                        // R82SearchOffline: the Offline pill alone under the filters; VoiceOver says what it means.
+                        // Offline: the Offline pill alone under the filters; VoiceOver says what it means.
                         OfflinePill(label: "Offline. Only downloaded music plays.").padding(.bottom, 8)
                     }
                     if k.artists.isEmpty && k.albums.isEmpty && k.tracks.isEmpty {
-                        // R83SearchNoneDownloaded: 120pt under the scopes, counting the pills' 16pt bottom padding (guardian 31). The scopes and the filled toggle stay, so it can be turned off.
+                        // Nothing downloaded: 120pt under the scopes, counting the pills' 16pt bottom padding. The scopes and the filled toggle stay, so it can be turned off.
                         DownloadedOnlyEmpty(title: "Nothing downloaded matches “\(term)”", action: "Show everything", top: app.offline ? 120 : 104) { downloadedOnly = false }
                     } else {
                         results(k)
@@ -120,7 +120,7 @@ struct SearchView: View {
                 .buttonStyle(PressStyle())
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
-            // R83SearchFilter: after the scopes, behind a hairline, a 32pt "Downloaded only" toggle.
+            // After the scopes, behind a hairline, a 32pt "Downloaded only" toggle.
             (light ? Color(UIColor(hex: 0x111821, alpha: 0.16)) : Color.white.opacity(0.24)).frame(width: 0.5, height: 20).padding(.horizontal, 2)
                 .accessibilityHidden(true)
             Button { downloadedOnly.toggle() } label: {
@@ -138,7 +138,7 @@ struct SearchView: View {
         .padding(.vertical, -6)
     }
 
-    /// R83SearchDownloadedOnly: with the filter on, only what has files on the phone (the top result too).
+    /// With the filter on, only what has files on the phone (the top result too).
     private func kept(_ r: SearchResult) -> SearchResult {
         guard downloadedOnly else { return r }
         var r = r
@@ -245,7 +245,7 @@ struct SearchView: View {
         .greyed(greyed(top))
     }
 
-    /// R82SearchOffline: offline, results with no files on the phone are greyed.
+    /// Offline, results with no files on the phone are greyed.
     private func greyed(_ top: TopResult) -> Bool {
         switch top.target {
         case .artist(let a): app.greyed(artist: a.id)
@@ -313,7 +313,7 @@ struct SearchView: View {
         }
     }
 
-    /// R28SearchNothing: a 44pt magnifier over the title and hint, centred, 156pt below the bar.
+    /// Nothing found: a 44pt magnifier over the title and hint, centred, 156pt below the bar.
     private func message(_ title: String, _ detail: String?) -> some View {
         VStack(spacing: 0) {
             Image(systemName: "magnifyingglass").font(.system(size: 40, weight: .light)).foregroundStyle(Theme.accessoryDim)
@@ -393,7 +393,7 @@ struct SearchView: View {
 
     private func loadPage() async {
         if app.offline {
-            // R82: the saved library is searched whole; there's no next page.
+            // The saved library is searched whole; there's no next page.
             let r = app.offlineLibrary.search(term)
             page.tracks = r.tracks; page.albums = r.albums; page.artists = r.artists
             page.hasMore = false
@@ -421,7 +421,7 @@ struct SearchView: View {
         page = SearchPage()
         guard !term.isEmpty, let api = app.api else { result = nil; return }
         if app.offline {
-            // R82SearchOffline: offline, search the library saved on the phone.
+            // Offline, search the library saved on the phone.
             result = app.offlineLibrary.search(term)
             error = nil
             return
@@ -468,14 +468,14 @@ struct TopResult {
     var title: String {
         switch target { case .artist(let a): a.name; case .album(let a): a.name; case .song(let t): t.title }
     }
-    /// "Artist" alone: the API has no release count (R28SearchResults).
+    /// "Artist" alone: the API has no release count.
     var kind: String {
         switch target { case .artist: "Artist"; case .album(let a): "Album · \(a.artistLine)"; case .song(let t): "Track · \(t.artistLine)" }
     }
     var round: Bool { if case .artist = target { true } else { false } }
 }
 
-/// Recent searches (R28SearchRecent): what was opened from search, newest first, ten at most.
+/// Recent searches: what was opened from search, newest first, ten at most.
 struct RecentSearches {
     enum Kind: String, Codable { case artist, album, song }
     struct Item: Codable, Identifiable, Equatable {
@@ -551,12 +551,12 @@ private struct SearchSongRow: View {
                 Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(Theme.accessoryDim)
                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
-            // R79SearchTrackMenu: the menu's icons in the text colour, like every other track menu.
+            // The menu's icons in the text colour, like every other track menu.
             .tint(Theme.fg)
             .padding(.trailing, -12)
             .accessibilityLabel("More options for \(track.title)")
         }
-        // R28SearchResults: no line under the section's last row. R82SearchOffline: the line greys with its row.
+        // No line under the section's last row. Offline, the line greys with its row.
         .overlay(alignment: .bottom) { if !last { Hairline() } }
         .greyed(app.greyed(track: track.id))
     }

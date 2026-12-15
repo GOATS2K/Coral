@@ -59,7 +59,7 @@ struct SleeveHead: View {
     }
 }
 
-/// final46: one duration format for album, playlist and queue headers. "1 h 15 min", a whole hour "2 h", under an hour
+/// One duration format for album, playlist and queue headers. "1 h 15 min", a whole hour "2 h", under an hour
 /// whole minutes floored ("59 min"), under a minute seconds ("24 sec", never "0 min"). Spoken, the words are in full
 /// ("1 hour 15 minutes", "24 seconds").
 func durationText(_ seconds: Int, spoken: Bool = false) -> String {

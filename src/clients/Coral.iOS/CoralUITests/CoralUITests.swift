@@ -5,7 +5,7 @@ import XCTest
 private extension String { func repeated(_ n: Int) -> String { String(repeating: self, count: n) } }
 
 final class CoralUITests: XCTestCase {
-    /// Play no longer opens Now playing (R17AlbumPlaying); tap the mini player.
+    /// Play no longer opens Now playing; tap the mini player.
     func openNowPlaying() {
         let mini = app.buttons["Open now playing"].firstMatch
         XCTAssertTrue(mini.waitForExistence(timeout: 10), "no mini player after Play")
@@ -21,7 +21,7 @@ final class CoralUITests: XCTestCase {
         continueAfterFailure = false
         shots = env["CORAL_TEST_SHOTS"].map { URL(fileURLWithPath: $0) }
         app = XCUIApplication()
-        // CORAL_TEST_NO_RESET keeps the signed-in session from the previous run (design review shots).
+        // CORAL_TEST_NO_RESET keeps the signed-in session from the previous run (for screenshot runs).
         app.launchArguments = env["CORAL_TEST_NO_RESET"] == nil ? ["-uitest-reset"] : []
         if let ao = env["CORAL_TEST_MPV_AO"] { app.launchEnvironment["MPV_AO"] = ao }
         app.launch()
@@ -95,7 +95,7 @@ final class CoralUITests: XCTestCase {
     /// Waits until the hub can be used: the keyboard is gone, the library is listed (Recently added) and the Search
     /// tab can be tapped.
     /// The library's first load can time out on a busy server; Home then shows the error and Try again
-    /// (R16HomeLoadError), which a user would tap, so the test taps it too.
+    /// which a user would tap, so the test taps it too.
     func waitForHub(timeout: TimeInterval = 90) {
         let recent = app.staticTexts["Recently added"]
         let tryAgain = app.buttons["Try again"]
@@ -212,7 +212,7 @@ final class CoralUITests: XCTestCase {
         f.typeText(pw)
     }
 
-    /// R84 Play on against a pretend second device, "saturn" (a SignalR client the test steers through a command
+    /// Play on against a pretend second device, "saturn" (a SignalR client the test steers through a command
     /// file). Local only: needs CORAL_TEST_FAKE_DIR (the fake's work folder), CORAL_TEST_DEBUG_TOKEN (a native iOS
     /// session on CORAL_TEST_SERVER) and CORAL_TEST_DEBUG_ALBUM. Ends with saturn quitting.
     func testPlayOn() throws {
@@ -244,20 +244,20 @@ final class CoralUITests: XCTestCase {
         app.buttons["Open now playing"].tap()
         XCTAssertTrue(app.buttons["np-play"].waitForExistence(timeout: 10))
 
-        // R84PlayOnMenu: this iPhone (ticked), then saturn.
+        // The Play on menu: this iPhone (ticked), then saturn.
         app.buttons["Play on"].tap()
         XCTAssertTrue(app.buttons["saturn"].waitForExistence(timeout: 5), "saturn isn't in Play on")
-        shot("r84-menu")
+        shot("play-on-menu")
         var mark = log().count
         app.buttons["saturn"].tap()
         let pill = app.buttons["Playing on saturn. Change where music plays"]
         XCTAssertTrue(pill.waitForExistence(timeout: 10), "no saturn pill after Play on saturn")
         XCTAssertTrue(saturnLogs("TakeOver play true", from: mark), "saturn wasn't asked to take over")
-        shot("r84-menu-elsewhere")
+        shot("play-on-menu-elsewhere")
         app.buttons["Close Play on"].tap()
-        shot("r84-playing-elsewhere")
+        shot("play-on-playing-elsewhere")
 
-        // R84PlayingElsewhere: the controls drive saturn.
+        // Playing elsewhere: the controls drive saturn.
         mark = log().count
         app.buttons["np-play"].tap()
         XCTAssertTrue(saturnLogs(#""kind":"Pause""#, from: mark), "Pause didn't reach saturn")
@@ -269,7 +269,7 @@ final class CoralUITests: XCTestCase {
         let mini = app.buttons["Second Tone, playing on saturn"].exists ? app.buttons["Second Tone, playing on saturn"]
             : app.buttons.matching(NSPredicate(format: "label ENDSWITH ', playing on saturn'")).firstMatch
         XCTAssertTrue(mini.waitForExistence(timeout: 5), "the mini player doesn't say saturn")
-        shot("r84-mini-elsewhere")
+        shot("play-on-mini-elsewhere")
 
         // Back to this iPhone.
         mini.tap()
@@ -281,46 +281,46 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Play on"].waitForExistence(timeout: 10), "the pill stayed after This iPhone")
         app.buttons["Close Play on"].tap()
 
-        // R84TransferFailed: saturn doesn't answer.
+        // Transfer failed: saturn doesn't answer.
         fake("deaf")
         app.buttons["Play on"].tap()
         app.buttons["saturn"].tap()
-        // R84PlayOnConnecting: the spinner on saturn's row while it doesn't answer.
+        // Connecting: the spinner on saturn's row while it doesn't answer.
         XCTAssertTrue(app.descendants(matching: .any)["Connecting to saturn"].waitForExistence(timeout: 3), "no connecting spinner")
-        shot("r84-connecting")
+        shot("play-on-connecting")
         XCTAssertTrue(banner("Couldn’t play on saturn").waitForExistence(timeout: 15), "no Couldn't play banner")
-        // R84TransferFailed: the menu closes so the banner isn't under its dimming.
+        // Transfer failed: the menu closes so the banner isn't under its dimming.
         XCTAssertTrue(app.buttons["Close Play on"].waitForNonExistence(timeout: 3), "Play on stayed open after the failure")
-        shot("r84-transfer-failed")
+        shot("play-on-transfer-failed")
         fake("deaf off")
 
-        // R84WentOffline: saturn plays, then quits; after the server's 20 s grace the phone offers Play here.
+        // Went offline: saturn plays, then quits; after the server's 20 s grace the phone offers Play here.
         app.buttons["Play on"].tap()
         app.buttons["saturn"].tap()
         XCTAssertTrue(pill.waitForExistence(timeout: 10))
         app.buttons["Close Play on"].tap()
-        // A whole-request problem for another reason than NotDownloaded: one line (bec42ee).
+        // A whole-request problem for another reason than NotDownloaded: one line.
         fake("problem none")
         XCTAssertTrue(banner("Couldn’t play this on saturn").waitForExistence(timeout: 10), "no whole-request problem banner")
-        shot("r84-problem")
+        shot("play-on-problem")
         fake("quit")
         XCTAssertTrue(banner("saturn went offline").waitForExistence(timeout: 40), "no went offline banner")
-        shot("r84-went-offline")
-        // It stays when its text is tapped (bec42ee).
+        shot("play-on-went-offline")
+        // It stays when its text is tapped.
         banner("saturn went offline").tap()
         XCTAssertTrue(app.buttons["Play here"].exists, "tapping went offline dismissed it")
         app.buttons["Play here"].tap()
         XCTAssertTrue(app.buttons["Play on"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["np-play"].wait(for: \.label, toEqual: "Pause", timeout: 10), "Play here didn't play")
-        shot("r84-played-here")
+        shot("play-on-played-here")
 
-        // R84PlayOnMenuAlone: nobody else online.
+        // The Play on menu alone: nobody else online.
         app.buttons["Play on"].tap()
         XCTAssertTrue(app.staticTexts["Open Coral on another device to play there."].waitForExistence(timeout: 5), "no alone line")
-        shot("r84-alone")
+        shot("play-on-alone")
     }
 
-    /// R85RenameDevice: This iPhone's row in Sessions opens Rename; the new name shows in Sessions. Ends by
+    /// This iPhone's row in Sessions opens Rename; the new name shows in Sessions. Ends by
     /// clearing the name, which goes back to the one it signed in with.
     func testRenameDevice() {
         if let theme = env["CORAL_TEST_THEME"] {
@@ -336,13 +336,13 @@ final class CoralUITests: XCTestCase {
         mine.tap()
         let field = app.textFields["Name"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        shot("r85-rename")
+        shot("rename-device")
         app.buttons["Clear"].tap()
         field.typeText("Kitchen iPhone")
         app.buttons["Save"].tap()
         let renamed = app.buttons["Kitchen iPhone, iOS app, now. Rename"]
         XCTAssertTrue(renamed.waitForExistence(timeout: 10), "Sessions doesn't show the new name")
-        shot("r85-sessions-renamed")
+        shot("rename-device-sessions")
         renamed.tap()
         XCTAssertTrue(app.buttons["Clear"].waitForExistence(timeout: 5))
         app.buttons["Clear"].tap()
@@ -351,8 +351,8 @@ final class CoralUITests: XCTestCase {
         XCTAssertFalse(renamed.exists, "clearing the name didn't restore it")
     }
 
-    /// Design review: an album hero (OverArtIcon circles over the cover) in the session given by CORAL_TEST_DEBUG_TOKEN.
-    func testGuardianAlbumHero() throws {
+    /// Screenshots: an album hero (OverArtIcon circles over the cover) in the session given by CORAL_TEST_DEBUG_TOKEN.
+    func testShotsAlbumHero() throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_ALBUM"] else {
             throw XCTSkip("needs a debug session")
         }
@@ -372,7 +372,7 @@ final class CoralUITests: XCTestCase {
         shot("album-hero")
     }
 
-    /// R92 track radio (task 121), in the session given by CORAL_TEST_DEBUG_TOKEN. CORAL_TEST_RADIO_TRACK has sound
+    /// Track radio (task 121), in the session given by CORAL_TEST_DEBUG_TOKEN. CORAL_TEST_RADIO_TRACK has sound
     /// analysis and similar tracks on other albums; CORAL_TEST_RADIO_NONE has none (the server answers 404).
     func testTrackRadio() throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"],
@@ -384,38 +384,38 @@ final class CoralUITests: XCTestCase {
         if let ao = env["CORAL_TEST_MPV_AO"] { app.launchEnvironment["MPV_AO"] = ao }
         app.launch()
         let loaded = app.staticTexts["Recently added"].waitForExistence(timeout: 20)
-        shot("r92-launch")
+        shot("radio-launch")
         XCTAssertTrue(loaded, "the library didn't load")
 
         // No similar tracks: the queue stays empty and the notice says so.
         openTrackMenu(none)
         tapButton("Start radio", timeout: 5)
         XCTAssertTrue(app.staticTexts["No similar tracks yet"].waitForExistence(timeout: 10), "no 404 notice")
-        shot("r92-no-similar")
+        shot("radio-no-similar")
         XCTAssertFalse(app.buttons["Open now playing"].exists, "the queue changed")
 
-        // R92TrackMenuRadio: after Add to queue.
+        // Start radio in the track menu: after Add to queue.
         openTrackMenu(seed)
         let items = app.buttons.allElementsBoundByIndex.map(\.label)
         let queue = items.firstIndex(of: "Add to queue"), radio = items.firstIndex(of: "Start radio")
         XCTAssertNotNil(radio, "no Start radio in the track menu")
         if let queue, let radio { XCTAssertEqual(radio, queue + 1, "Start radio isn't right after Add to queue") }
-        shot("r92-menu")
+        shot("radio-menu")
         tapButton("Start radio", timeout: 5)
         // Search keeps the keyboard up over the mini player; leave search first.
         tapButton("Cancel", timeout: 5)
         openNowPlaying()
-        // R92NowPlayingRadio: Playing from under Up next; it opens the playing track's album.
+        // Now playing on a radio: Playing from under Up next; it opens the playing track's album.
         let from = app.buttons["Playing from \(seed) radio"]
         for _ in 0..<4 where !(from.exists && from.isHittable) { app.swipeUp() }
         XCTAssertTrue(from.waitForExistence(timeout: 5), "no Playing from line")
-        shot("r92-now-playing")
+        shot("radio-now-playing")
         from.tap()
         XCTAssertTrue(app.buttons["More options"].firstMatch.waitForExistence(timeout: 10), "the album didn't open")
-        shot("r92-album")
+        shot("radio-album")
     }
 
-    /// R92TrackMenuRadioOffline and R92RadioOffline (as desktop, #120): offline, Start radio stays in the menu and
+    /// Start radio offline (as desktop, #120): offline, Start radio stays in the menu and
     /// tappable; a tap shows the offline banner and leaves the queue alone. The seed's album is opened online first,
     /// so offline search finds the track in the library saved on the phone.
     func testTrackRadioOffline() throws {
@@ -439,11 +439,11 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 20), "no Offline pill")
         openTrackMenu(seed)
         XCTAssertTrue(app.buttons["Start radio"].waitForExistence(timeout: 5), "no Start radio offline")
-        shot("r92-menu-offline")
+        shot("radio-menu-offline")
         tapButton("Start radio", timeout: 5)
         XCTAssertTrue(app.staticTexts["You’re offline"].waitForExistence(timeout: 5), "no offline banner")
         XCTAssertTrue(app.staticTexts["You can start a radio when you’re back online."].exists, "wrong offline detail")
-        shot("r92-radio-offline")
+        shot("radio-offline-banner")
         XCTAssertFalse(app.buttons["Open now playing"].exists, "the queue changed offline")
     }
 
@@ -460,7 +460,7 @@ final class CoralUITests: XCTestCase {
         tapButton("More options for \(title)", timeout: 10)
     }
 
-    /// R87Discography: every type by default in sections; a chip filters to one, ✕ returns to all.
+    /// The Discography: every type by default in sections; a chip filters to one, ✕ returns to all.
     func testDiscographyAllTypes() throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
         let artist = env["CORAL_TEST_ARTIST"] ?? "Coral Test Artist"
@@ -482,18 +482,18 @@ final class CoralUITests: XCTestCase {
         tapButton("Discography", timeout: 5)
         let sections = ["EPs", "Singles", "Featured in", "Remixer in", "Appears in"]
         XCTAssertTrue(app.staticTexts["Featured in"].waitForExistence(timeout: 10), "others aren't shown by default")
-        shot("r87-all")
+        shot("discography-all")
         for title in sections { XCTAssertTrue(app.buttons[title].exists, "no \(title) chip") }
         XCTAssertFalse(app.buttons["All"].exists, "there's no All chip")
         app.swipeUp()
-        shot("r87-scrolled")
+        shot("discography-scrolled")
         app.swipeDown()
         app.buttons["Featured in"].tap()
         XCTAssertTrue(app.buttons["Show all releases"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Singles"].exists, "the filter left other sections")
-        // The back button still names the artist while a chip is picked (guardian/QA finding).
+        // The back button still names the artist while a chip is picked.
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Back to \(artist)")).firstMatch.exists, "the back title changed with the filter")
-        shot("r87-featured")
+        shot("discography-featured")
         app.buttons["Show all releases"].tap()
         XCTAssertTrue(app.buttons["Singles"].waitForExistence(timeout: 5))
     }
@@ -510,8 +510,8 @@ final class CoralUITests: XCTestCase {
         shot("refresh-relaunch")
     }
 
-    /// final44 (revised): every artist the server lists, each with the server's release count (all roles, all types).
-    /// Needs a server with the artist list (5e43ad8 or later) and the scratch data.
+    /// Every artist the server lists, each with the server's release count (all roles, all types).
+    /// Needs a server that lists artists with their release counts, and the scratch data.
     func testArtistReleaseCount() throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
         app.terminate()
@@ -523,11 +523,11 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Coral Test Artist, 8 releases"].waitForExistence(timeout: 10), "Coral Test Artist doesn't read 8 releases")
         XCTAssertTrue(app.buttons["Akemi Fox, 1 release"].exists, "Akemi Fox doesn't read 1 release")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Appears on'")).firstMatch.exists, "an Appears on line is left")
-        shot("final44r-artists")
+        shot("artists-release-counts")
         let guest = app.buttons["The Kinetic Harbour Orchestra, 1 release"]
         for _ in 0..<4 where !guest.exists { app.swipeUp() }
         XCTAssertTrue(guest.waitForExistence(timeout: 5), "a featured-only artist isn't listed")
-        shot("final44r-guest")
+        shot("artists-guest")
     }
 
     /// Offline artist pages come from what's downloaded, like offline search: Juno Park is only credited on a track
@@ -581,7 +581,7 @@ final class CoralUITests: XCTestCase {
         }
     }
 
-    /// final49: offline, "Downloaded only" is on by default (its own setting), Home keeps only downloaded items, and
+    /// Offline, "Downloaded only" is on by default (its own setting), Home keeps only downloaded items, and
     /// turning the filter off offline is remembered offline without touching the online setting.
     func testOfflineDownloadedOnlyByDefault() throws {
         try downloadAlbums(["Summer Sampler", "Glass Hours"])
@@ -603,12 +603,12 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 20), "not offline")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Summer Sampler'")).firstMatch.waitForExistence(timeout: 10), "Home offline lost the downloaded album")
         XCTAssertEqual(greyed.count, 0, "Home offline shows albums that aren't downloaded")
-        shot("final49-home")
+        shot("offline-downloaded-only-home")
         albumsTab()
         XCTAssertTrue(app.buttons["Offline"].firstMatch.exists, "the app went back online")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Long Night'")).firstMatch.exists, "offline Albums lists an album that isn't downloaded")
         XCTAssertEqual(greyed.count, 0, "offline Albums isn't downloaded-only by default: \(greyed.allElementsBoundByIndex.map(\.label))")
-        shot("final49-albums")
+        shot("offline-downloaded-only-albums")
         toggleDownloadedOnly()
         XCTAssertTrue(greyed.firstMatch.waitForExistence(timeout: 5), "turning Downloaded only off offline doesn't show everything greyed")
 
@@ -635,7 +635,7 @@ final class CoralUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This artist isn’t downloaded'")).firstMatch.exists, "the page says the artist isn't downloaded")
         shot("offline-artist-appears-in")
         XCTAssertTrue(app.buttons["Play Juno Park"].firstMatch.isEnabled, "Play is off for a track-only artist")
-        // final50: See all works offline and opens the Discography on Appears in.
+        // See all works offline and opens the Discography on Appears in.
         app.buttons["See all Appears in"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Discography"].waitForExistence(timeout: 5), "See all didn't open the Discography offline")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Summer Sampler'")).firstMatch.waitForExistence(timeout: 5), "the offline Discography doesn't list the compilation")
@@ -648,7 +648,7 @@ final class CoralUITests: XCTestCase {
         shot("offline-artist-releases")
     }
 
-    /// final47: an untagged disc (0) is disc 1, so an album on discs 0 and 1 has no disc headers. Needs a fixture where
+    /// An untagged disc (0) is disc 1, so an album on discs 0 and 1 has no disc headers. Needs a fixture where
     /// Glass Hours' "Glass 3" is on disc 1 and the rest are untagged.
     func testUntaggedDiscIsDiscOne() throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
@@ -667,10 +667,10 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Glass 3'")).firstMatch.waitForExistence(timeout: 10), "the album's tracks didn't load")
         XCTAssertFalse(app.staticTexts["Disc 0"].exists, "an untagged disc shows a Disc 0 header")
         XCTAssertFalse(app.staticTexts["Disc 1"].exists, "discs 0 and 1 are split into two")
-        shot("final47-album")
+        shot("untagged-disc-album")
     }
 
-    /// final45: on a compilation, "Various Artists" is plain text and the album menu has no Go to for it.
+    /// On a compilation, "Various Artists" is plain text and the album menu has no Go to for it.
     func testVariousArtistsNotALink() throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
         app.terminate()
@@ -688,18 +688,18 @@ final class CoralUITests: XCTestCase {
         let line = app.staticTexts["Various Artists"].firstMatch
         XCTAssertTrue(line.waitForExistence(timeout: 10), "the compilation's artist line is missing")
         XCTAssertFalse(app.buttons["Various Artists"].exists, "Various Artists is a button")
-        // final46: the 24-second album reads "24 sec", spoken "24 seconds", never "0 min".
+        // The 24-second album reads "24 sec", spoken "24 seconds", never "0 min".
         XCTAssertTrue(app.staticTexts["2022 · 6 tracks · 24 sec"].waitForExistence(timeout: 5), "the header doesn't read 24 sec")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '6 tracks · 24 seconds'")).firstMatch.exists, "VoiceOver doesn't read 24 seconds")
-        shot("final45-album")
+        shot("compilation-album")
         app.buttons["More options"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Add to playlist"].firstMatch.waitForExistence(timeout: 5) || app.buttons.matching(NSPredicate(format: "label CONTAINS 'ownload'")).firstMatch.waitForExistence(timeout: 5), "the album menu didn't open")
         XCTAssertFalse(app.buttons["Go to Various Artists"].exists, "the album menu goes to Various Artists")
-        shot("final45-menu")
+        shot("compilation-menu")
     }
 
-    /// final43: shots of the dark glass surfaces outside the Wash (segment, Playlists, Settings' Done, Downloads, Queue).
-    func testGuardianGlass() throws {
+    /// Screenshots of the dark glass surfaces outside the Wash (segment, Playlists, Settings' Done, Downloads, Queue).
+    func testShotsGlassSurfaces() throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {
             throw XCTSkip("needs a debug session")
         }
@@ -732,7 +732,7 @@ final class CoralUITests: XCTestCase {
         shot("glass-queue")
     }
 
-    /// R86NowPlayingMenu: Now playing's ··· has Add to playlist, which opens the sheet for the playing track.
+    /// Now playing's ··· has Add to playlist, which opens the sheet for the playing track.
     func testNowPlayingAddToPlaylist() throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {
             throw XCTSkip("needs a debug session")
@@ -747,14 +747,14 @@ final class CoralUITests: XCTestCase {
         let add = app.buttons["Add to playlist"]
         XCTAssertTrue(add.waitForExistence(timeout: 5), "no Add to playlist in More options")
         XCTAssertFalse(app.buttons["Play next"].exists, "Play next shouldn't be in Now playing's menu")
-        shot("r86-menu")
+        shot("now-playing-menu")
         add.tap()
         XCTAssertTrue(app.staticTexts["New playlist"].waitForExistence(timeout: 5), "the Add to playlist sheet didn't open")
-        shot("r86-sheet")
+        shot("now-playing-add-to-playlist")
         app.swipeDown(velocity: .fast)
         // The fixture's tracks are 20 s: pause so the menu stays on the same track while it downloads.
         if app.buttons["np-play"].label == "Pause" { app.buttons["np-play"].tap() }
-        // R86 Download: the playing track only; then Remove download (R86NowPlayingMenuDownloaded).
+        // Download: the playing track only; then Remove download.
         XCTAssertTrue(app.buttons["More options"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["More options"].firstMatch.tap()
         let menuButton = { (label: String) in self.app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch }
@@ -774,7 +774,7 @@ final class CoralUITests: XCTestCase {
             if !downloaded { app.buttons["Close options"].firstMatch.tap(); _ = menuButton("Download").waitForNonExistence(timeout: 2) }
         }
         XCTAssertTrue(downloaded, "the track didn't download")
-        shot("r86-menu-downloaded")
+        shot("now-playing-menu-downloaded")
         menuButton("Remove download").tap()
     }
 
@@ -790,7 +790,7 @@ final class CoralUITests: XCTestCase {
         shot("refresh-hub")
     }
 
-    /// The bugs from the user's screenshots (2026-12-04): an artist opened from search stays open; picking another
+    /// The bugs from the user's screenshots: an artist opened from search stays open; picking another
     /// track while one plays keeps the playing state; More like this has no tracks from the playing album and
     /// every row has a ··· menu.
     func testScreenshotBugs() {
@@ -818,7 +818,7 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(album.waitForExistence(timeout: 10))
         album.tap(); sleep(3)
         app.buttons["Play \(albumName)"].firstMatch.tap()
-        // R17AlbumPlaying: Play keeps the album page; the mini player opens Now playing.
+        // Play keeps the album page; the mini player opens Now playing.
         openNowPlaying()
         sleep(4)
         let third = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "3, ")).firstMatch
@@ -835,8 +835,8 @@ final class CoralUITests: XCTestCase {
         XCTAssertEqual(sameAlbum.count, 0, "More like this lists tracks from the playing album")
     }
 
-    /// R56: the last track of an album hands over to More like this; the playing recommendation is highlighted.
-    /// R26: Favourites (three segments), Recently played, Tracks, and Home's Recently added.
+    /// The last track of an album hands over to More like this; the playing recommendation is highlighted.
+    /// Favourites (three segments), Recently played, Tracks, and Home's Recently added.
     func testCollectionPages() {
         signIn()
         func open(_ prefix: String) {
@@ -868,7 +868,7 @@ final class CoralUITests: XCTestCase {
         shot("c-added")
     }
 
-    /// R23PlayingNextAdded: Play next confirms with a pill, and Undo takes the track back out.
+    /// Play next confirms with a pill, and Undo takes the track back out.
     func testPlayNextUndo() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
@@ -895,9 +895,9 @@ final class CoralUITests: XCTestCase {
         shot("pn-undone")
     }
 
-    /// Round 68: the album the queue was started from shows Pause; it pauses and resumes in place, and Play next
+    /// The album the queue was started from shows Pause; it pauses and resumes in place, and Play next
     /// doesn't change the context.
-    func testRound68() {
+    func testPlayingContextPause() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
         tapButton("Search")
@@ -907,15 +907,15 @@ final class CoralUITests: XCTestCase {
         let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
         XCTAssertTrue(album.waitForExistence(timeout: 10))
         album.tap(); sleep(3)
-        shot("r68-album-idle")
+        shot("playing-context-idle")
         app.buttons["Play \(albumName)"].firstMatch.tap()
         let pause = app.buttons["Pause \(albumName)"].firstMatch
         XCTAssertTrue(pause.waitForExistence(timeout: 10), "Play didn't become Pause")
-        sleep(2); shot("r68-album-playing")
+        sleep(2); shot("playing-context-playing")
         pause.tap()
         let resume = app.buttons["Play \(albumName)"].firstMatch
         XCTAssertTrue(resume.waitForExistence(timeout: 5), "Pause didn't go back to Play")
-        sleep(1); shot("r68-album-paused")
+        sleep(1); shot("playing-context-paused")
         resume.tap()
         XCTAssertTrue(pause.waitForExistence(timeout: 5), "Play didn't resume")
         let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
@@ -924,8 +924,8 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(pause.exists, "Play next changed the context")
     }
 
-    /// Round 69: a tapped More like this track plays now, highlighted in place, and Up next is left as it was.
-    func testRound69() {
+    /// A tapped More like this track plays now, highlighted in place, and Up next is left as it was.
+    func testMoreLikeThisTapPlaysInPlace() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
         for _ in 0..<3 where !app.textFields["Artists, albums, tracks"].exists { tapButton("Search"); sleep(2) }
@@ -947,23 +947,23 @@ final class CoralUITests: XCTestCase {
         let probes = ["np-title", "np-play"].map { app.descendants(matching: .any)[$0].firstMatch }
         let upHead = app.staticTexts["Up next"].firstMatch, simHead = app.staticTexts["More like this"].firstMatch
         let y0 = (rec.frame.minY, upHead.frame.minY, simHead.frame.minY, probes.map(\.frame.height))
-        shot("r69-before")
+        shot("more-like-this-tap-before")
         rec.tap()
         sleep(2)
         let after = app.buttons.matching(identifier: "similar-row").matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
-        print("R69-PROBE before \(y0) after \((after.frame.minY, upHead.frame.minY, simHead.frame.minY, probes.map(\.frame.height)))")
-        usleep(200_000); shot("r69-mid")
-        sleep(3); shot("r69-after")
+        print("FLIGHT-PROBE before \(y0) after \((after.frame.minY, upHead.frame.minY, simHead.frame.minY, probes.map(\.frame.height)))")
+        usleep(200_000); shot("more-like-this-tap-mid")
+        sleep(3); shot("more-like-this-tap-after")
         let same = app.buttons.matching(identifier: "similar-row").matching(NSPredicate(format: "label == %@", label + ", Playing")).firstMatch
         XCTAssertTrue(same.exists && same.isSelected, "the tapped row isn't the one playing, in place")
         XCTAssertEqual(same.frame.minY, y0.0, accuracy: 0.5, "the tapped row moved")
         app.buttons["Back to the top"].firstMatch.tap(); sleep(2)
         XCTAssertTrue(upNext.waitForExistence(timeout: 5), "Up next changed")
-        shot("r69-top")
+        shot("more-like-this-tap-top")
     }
 
-    /// Round 78: Next on an unscrolled Now playing changes the track in place (recorded for the timing).
-    func testRound78() {
+    /// Next on an unscrolled Now playing changes the track in place (recorded for the timing).
+    func testNextChangesTrackInPlace() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
         for _ in 0..<3 where !app.textFields["Artists, albums, tracks"].exists { tapButton("Search"); sleep(2) }
@@ -977,17 +977,17 @@ final class CoralUITests: XCTestCase {
         openNowPlaying(); sleep(4)
         let title = app.staticTexts["np-title"].firstMatch
         let before = title.label
-        shot("r78-before")
+        shot("next-in-place-before")
         app.buttons["np-next"].tap()
-        usleep(100_000); shot("r78-100ms")
-        sleep(3); shot("r78-after")
+        usleep(100_000); shot("next-in-place-100ms")
+        sleep(3); shot("next-in-place-after")
         XCTAssertNotEqual(title.label, before, "the track didn't change")
         let playing = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '2, ' OR label BEGINSWITH %@", title.label)).firstMatch
         XCTAssertTrue(playing.exists, "Up next lost its rows")
     }
 
-    /// Finding 43: Go to Album from a search track menu leaves search and opens the album.
-    func testFinding43() {
+    /// Go to Album from a search track menu leaves search and opens the album.
+    func testGoToAlbumFromSearch() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
         let field = app.textFields["Artists, albums, tracks"]
@@ -1000,13 +1000,13 @@ final class CoralUITests: XCTestCase {
         let go = app.buttons["Go to Album"].firstMatch
         XCTAssertTrue(go.waitForExistence(timeout: 3), "no Go to Album")
         go.tap(); sleep(3)
-        shot("f43-after")
+        shot("go-to-album-from-search")
         XCTAssertFalse(field.exists && field.isHittable, "search stayed open")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.waitForExistence(timeout: 10), "the album page didn't open")
     }
 
-    /// Finding 42: Previous on the first autoplayed track goes back to the last queued one.
-    func testFinding42() {
+    /// Previous on the first autoplayed track goes back to the last queued one.
+    func testPreviousFromAutoplayGoesToQueue() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
         for _ in 0..<3 where !app.textFields["Artists, albums, tracks"].exists { tapButton("Search"); sleep(2) }
@@ -1033,12 +1033,12 @@ final class CoralUITests: XCTestCase {
         let autoTitle = title.label
         XCTAssertNotEqual(autoTitle, last, "Next didn't move to the autoplayed track")
         app.buttons["Previous track"].firstMatch.tap(); sleep(3)
-        shot("f42-after-previous")
+        shot("previous-from-autoplay")
         XCTAssertEqual(title.label, last, "Previous stayed on \(autoTitle)")
     }
 
-    /// Round 70: More like this shows 10, and Show more adds the next 10.
-    func testRound70() throws {
+    /// More like this shows 10, and Show more adds the next 10.
+    func testMoreLikeThisShowMore() throws {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
         tapButton("Search")
@@ -1056,34 +1056,34 @@ final class CoralUITests: XCTestCase {
         if rows < 10 {
             // A small library: 10 or fewer recommendations, so there's nothing to show more of.
             XCTAssertFalse(more.exists, "Show more with only \(rows) recommendations")
-            shot("r70-few")
+            shot("more-like-this-few")
             throw XCTSkip("only \(rows) recommendations in this library")
         }
         XCTAssertTrue(more.waitForExistence(timeout: 5), "no Show more")
         XCTAssertEqual(app.buttons.matching(identifier: "similar-row").count, 10)
-        shot("r70-ten")
+        shot("more-like-this-ten")
         more.tap(); sleep(1)
         // The next 10, or what's left; with nothing left the pill goes.
         let shown = app.buttons.matching(identifier: "similar-row").count
         XCTAssertGreaterThan(shown, 10)
         if shown < 20 { XCTAssertFalse(more.exists, "Show more with nothing left") }
-        shot("r70-twenty")
-        app.swipeUp(); sleep(1); shot("r70-pill")
+        shot("more-like-this-twenty")
+        app.swipeUp(); sleep(1); shot("more-like-this-pill")
     }
 
-    /// Round 72: the search field sits 8pt under the safe area.
-    func testRound72() {
+    /// The search field sits 8pt under the safe area.
+    func testSearchFieldPosition() {
         signIn()
         let field = app.textFields["Artists, albums, tracks"]
         for _ in 0..<3 where !field.exists { tapButton("Search"); _ = field.waitForExistence(timeout: 3) }
-        if !field.waitForExistence(timeout: 5) { shot("r72-nofield"); XCTFail("no search field") }
+        if !field.waitForExistence(timeout: 5) { shot("search-field-missing"); XCTFail("no search field") }
         sleep(1)
-        print("R72-PROBE field \(field.frame) cancel \(app.buttons["Cancel"].firstMatch.frame) window \(app.windows.firstMatch.frame)")
-        shot("r72-search")
+        print("SEARCH-FIELD-PROBE field \(field.frame) cancel \(app.buttons["Cancel"].firstMatch.frame) window \(app.windows.firstMatch.frame)")
+        shot("search-field")
     }
 
-    /// Round 73: the genre most tracks share leads the album's details line.
-    func testRound73() {
+    /// The genre most tracks share leads the album's details line.
+    func testAlbumGenreFirst() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
         let field = app.textFields["Artists, albums, tracks"]
@@ -1094,12 +1094,12 @@ final class CoralUITests: XCTestCase {
         album.tap(); sleep(3)
         let meta = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' tracks · '")).firstMatch
         XCTAssertTrue(meta.waitForExistence(timeout: 5), "no details line")
-        print("R73-PROBE \(meta.label)")
-        shot("r73-album")
+        print("GENRE-PROBE \(meta.label)")
+        shot("album-genre")
     }
 
-    /// Round 74: Go to <album> in a More like this track's menu closes the player and opens the album.
-    func testRound74() {
+    /// Go to <album> in a More like this track's menu closes the player and opens the album.
+    func testGoToAlbumFromPlayer() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
         let field = app.textFields["Artists, albums, tracks"]
@@ -1112,7 +1112,7 @@ final class CoralUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '")).element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["Play next"].firstMatch.waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["Go to Album"].exists, "Go to Album on the album's own page")
-        shot("r74-own-menu")
+        shot("go-to-album-own-menu")
         app.buttons["Play next"].firstMatch.tap(); sleep(1)
         app.buttons["Play \(albumName)"].firstMatch.tap()
         openNowPlaying(); sleep(3)
@@ -1120,29 +1120,29 @@ final class CoralUITests: XCTestCase {
         for _ in 0..<3 where !(rows.element(boundBy: 0).exists && rows.element(boundBy: 0).isHittable) { app.swipeUp(); sleep(1) }
         let title = rows.element(boundBy: 0).label.components(separatedBy: ", ").first ?? ""
         app.buttons["More options for \(title)"].firstMatch.tap()
-        // R74 update: plain "Go to Album" / "Go to Artist" here.
+        // Plain "Go to Album" / "Go to Artist" here.
         let go = app.buttons["Go to Album"].firstMatch
         XCTAssertTrue(go.waitForExistence(timeout: 3), "no Go to Album in the menu")
         XCTAssertTrue(app.buttons["Go to Artist"].exists, "no Go to Artist in the menu")
-        shot("r74-menu")
+        shot("go-to-album-menu")
         go.tap(); sleep(3)
         XCTAssertFalse(app.buttons["np-play"].exists, "the player didn't close")
         let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch
         XCTAssertTrue(play.waitForExistence(timeout: 10), "the album page didn't open")
-        shot("r74-album")
+        shot("go-to-album-opened")
     }
 
-    /// Round 64: no Edit on the Playlists tab; swipe a playlist left for Delete (asks first). The queue scrolled
+    /// No Edit on the Playlists tab; swipe a playlist left for Delete (asks first). The queue scrolled
     /// shows the compact bar with an inline "Queue".
-    func testRound64() {
+    func testPlaylistSwipeAndQueueBar() {
         signIn()
         let name = "UI swipe \(Int(Date().timeIntervalSince1970) % 100000)"
         tapButton("Playlists"); sleep(2)
-        XCTAssertFalse(app.buttons["Edit playlists"].exists, "Edit mode is gone in Round 64")
+        XCTAssertFalse(app.buttons["Edit playlists"].exists, "Edit mode is gone")
         app.buttons["New playlist"].firstMatch.tap()
         let field = app.textFields["Playlist name"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        shot("r64-new-empty")
+        shot("playlists-new-empty")
         field.typeText(name)
         app.buttons["Create"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Add music"].firstMatch.waitForExistence(timeout: 10))
@@ -1151,7 +1151,7 @@ final class CoralUITests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.swipeLeft(); sleep(1)
-        shot("r64-swipe")
+        shot("playlists-swipe")
         // The red block is hidden from accessibility (VoiceOver gets a Delete action), so tap where it is.
         let y = row.frame.midY, w = app.frame.width
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: w - 40, dy: y)).tap(); sleep(1)
@@ -1172,13 +1172,13 @@ final class CoralUITests: XCTestCase {
         openNowPlaying()
         app.buttons["See all of the queue"].firstMatch.tap(); sleep(2)
         app.swipeUp(); app.swipeUp(); sleep(1)
-        shot("r64-queue-scrolled")
+        shot("queue-scrolled")
         XCTAssertTrue(app.staticTexts["Queue"].exists)
         XCTAssertTrue(app.buttons["Back to now playing"].isHittable)
         app.buttons["Back to now playing"].tap()
     }
 
-    /// R62TrackMenuDownloaded (BUG 31): after Download from a track's ···, the menu offers Remove download,
+    /// After Download from a track's ···, the menu offers Remove download,
     /// also after leaving and re-entering the album; Remove download brings Download back.
     func testRemoveDownload() {
         signIn()
@@ -1218,10 +1218,10 @@ final class CoralUITests: XCTestCase {
         app.buttons["Remove download"].tap()
     }
 
-    /// R82 (revised): offline (forced with -uitest-offline) lists the whole collection and greys what has no files on
+    /// Offline (forced with -uitest-offline) lists the whole collection and greys what has no files on
     /// the phone. One track of the test album is downloaded, then: the tabs, search (the Offline pill under the
     /// filters), and the album page (every track, "1 of N tracks downloaded").
-    func testRound82() {
+    func testOfflineLibrary() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
         let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
@@ -1251,37 +1251,37 @@ final class CoralUITests: XCTestCase {
         app.launch()
         let greyed = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Not downloaded'"))
         XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 20), "no Offline pill")
-        shot("r82-home")
+        shot("offline-home")
         tapButton("Albums"); sleep(2)
-        shot("r82-albums")
+        shot("offline-albums")
         XCTAssertGreaterThan(greyed.count, 0, "nothing greyed on the Albums tab")
         tapButton("Artists"); sleep(2)
-        shot("r82-artists")
+        shot("offline-artists")
         tapButton("Playlists"); sleep(2)
-        shot("r82-playlists")
+        shot("offline-playlists")
         XCTAssertTrue(app.staticTexts["Your playlists"].exists, "offline Playlists hides the library rows")
         XCTAssertTrue(app.buttons["New playlist"].firstMatch.exists, "New playlist is gone offline")
 
-        openAlbum(shotFirst: "r82-search")
-        shot("r82-album")
+        openAlbum(shotFirst: "offline-search")
+        shot("offline-album")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'downloaded'")).firstMatch.exists, "no '… of N tracks downloaded' line")
         XCTAssertGreaterThan(menus.count, 1, "offline album hides tracks that aren't downloaded")
         XCTAssertGreaterThan(greyed.count, 0, "no greyed tracks on the album page")
         XCTAssertFalse(app.staticTexts["Sonically similar"].exists, "Sonically similar shows offline")
 
-        // R24AlbumOfflineTap: a greyed track says why it doesn't play; so does Download offline.
+        // A greyed track says why it doesn't play; so does Download offline.
         greyed.firstMatch.tap()
         let notDownloaded = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'n’t downloaded'")).firstMatch
         XCTAssertTrue(notDownloaded.waitForExistence(timeout: 5), "no banner for a greyed track")
-        shot("r82-banner-track")
+        shot("offline-banner-track")
         _ = notDownloaded.waitForNonExistence(timeout: 6)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Download'")).firstMatch.tap()
         XCTAssertTrue(app.staticTexts["You’re offline"].waitForExistence(timeout: 5), "no banner for Download offline")
-        shot("r82-banner-download")
+        shot("offline-banner-download")
     }
 
-    /// R83: "Downloaded only" on Albums, Artists, Playlists and Search. Waits for each state; no sleeps.
-    func testRound83() {
+    /// "Downloaded only" on Albums, Artists, Playlists and Search. Waits for each state; no sleeps.
+    func testDownloadedOnlyFilter() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
         openAlbum(albumName)
@@ -1323,10 +1323,10 @@ final class CoralUITests: XCTestCase {
             XCTAssertEqual(XCTWaiter().wait(for: [on], timeout: 5), .completed, "\(tab)'s sort button doesn't say it's filtered")
             shot(shotName)
         }
-        filterOn("Albums", shotName: "r83-albums")
+        filterOn("Albums", shotName: "downloaded-only-albums")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", albumName + ",")).firstMatch.waitForExistence(timeout: 5), "the downloaded album isn't kept")
-        filterOn("Artists", shotName: "r83-artists")
-        filterOn("Playlists", shotName: "r83-playlists")
+        filterOn("Artists", shotName: "downloaded-only-artists")
+        filterOn("Playlists", shotName: "downloaded-only-playlists")
         XCTAssertFalse(app.staticTexts["Your playlists"].exists, "Downloaded only still shows the library rows")
         XCTAssertTrue(app.buttons["New playlist"].firstMatch.exists, "New playlist is gone")
 
@@ -1335,12 +1335,12 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(toggle.waitForExistence(timeout: 10), "no Downloaded only toggle in search")
         toggle.tap()
         XCTAssertTrue(toggle.isSelected, "the search toggle doesn't read as on")
-        shot("r83-search")
+        shot("downloaded-only-search")
 
         // Every test's launch (-uitest-reset) clears the filters, so nothing to undo here.
     }
 
-    /// R19/R26: make a playlist, add a track from an album's track menu, open it, remove the track, delete it.
+    /// Make a playlist, add a track from an album's track menu, open it, remove the track, delete it.
     func testPlaylistFlow() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
@@ -1391,12 +1391,12 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Add music"].firstMatch.waitForExistence(timeout: 10), "no Add music on the empty playlist")
         shot("pl-removed")
 
-        // R59AddMusic: search in the sheet, +, Done.
+        // Add music: search in the sheet, +, Done.
         app.buttons["Add music"].firstMatch.tap()
         let find = app.textFields.firstMatch
         XCTAssertTrue(find.waitForExistence(timeout: 5))
         find.enter(albumName, in: app)
-        // R59AddMusic's rows: "Add <title>", then "<title>, added". The page behind has its own "Add music".
+        // Add music's rows: "Add <title>", then "<title>, added". The page behind has its own "Add music".
         let plus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add ' AND label != 'Add music'")).firstMatch
         XCTAssertTrue(plus.waitForExistence(timeout: 20), "no results in Add music")
         let added = String(plus.label.dropFirst("Add ".count))
@@ -1419,7 +1419,7 @@ final class CoralUITests: XCTestCase {
         shot("pl-deleted")
     }
 
-    /// QA batch 3, BUG 9: a favourite set on Now playing shows in the album page's track menu at once.
+    /// A favourite set on Now playing shows in the album page's track menu at once.
     func testFavouriteIsShared() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
@@ -1442,13 +1442,13 @@ final class CoralUITests: XCTestCase {
         shot("fav-menu")
         let expected = wasOn ? "Add to favourites" : "Remove from favourites"
         XCTAssertTrue(app.buttons[expected].firstMatch.waitForExistence(timeout: 3), "the album's track menu didn't pick up the change")
-        // Play next and the other R34 items are there.
+        // Play next and the other track menu items are there.
         XCTAssertTrue(app.buttons["Play next"].firstMatch.exists, "no Play next in the track menu")
         // Put it back.
         app.buttons[expected].firstMatch.tap(); sleep(2)
     }
 
-    /// QA batch 2: Shuffle plays every track once in one random order, then autoplay carries on (R56).
+    /// Shuffle plays every track once in one random order, then autoplay carries on.
     func testShuffleThenAutoplay() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"
@@ -1504,7 +1504,7 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(rec.isSelected, "the first recommendation isn't the one playing")
     }
 
-    /// R21: download an album from its page (asking for the quality), then see it in Settings → Downloads.
+    /// Download an album from its page (asking for the quality), then see it in Settings → Downloads.
     func testDownloadAlbum() {
         signIn()
         let albumName = env["CORAL_TEST_ALBUM"] ?? "A Little While Longer"
@@ -1652,7 +1652,7 @@ final class CoralUITests: XCTestCase {
         unlock()
     }
 
-    /// R91 (task 119): hide a track from a track menu, the notice and Undo, the Settings row and list, Recommend
+    /// Hiding a track from recommendations (task 119): hide a track from a track menu, the notice and Undo, the Settings row and list, Recommend
     /// again, the empty list, and offline (greyed, the banner, nothing changes). Needs a debug session
     /// (CORAL_TEST_SERVER, CORAL_TEST_DEBUG_TOKEN); CORAL_TEST_ALBUM names an album with at least two tracks.
     func testHideFromRecommendations() throws {
@@ -1676,13 +1676,13 @@ final class CoralUITests: XCTestCase {
         openAlbum()
         menus.element(boundBy: 0).tap()
         XCTAssertTrue(item(hide).waitForExistence(timeout: 5), "no Don't recommend in the track menu")
-        shot("r91-menu")
+        shot("hidden-tracks-menu")
         item(hide).tap()
         XCTAssertTrue(app.staticTexts[row].waitForExistence(timeout: 5), "no Hidden from recommendations notice")
-        shot("r91-notice")
+        shot("hidden-tracks-notice")
         menus.element(boundBy: 0).tap()
         XCTAssertTrue(item(again).waitForExistence(timeout: 5), "the menu didn't flip to Recommend this track again")
-        shot("r91-menu-again")
+        shot("hidden-tracks-menu-again")
         item(again).tap()
         XCTAssertTrue(app.staticTexts["Recommended again"].waitForExistence(timeout: 5), "no Recommended again notice")
         app.buttons["Undo"].firstMatch.tap(); sleep(1)
@@ -1697,12 +1697,12 @@ final class CoralUITests: XCTestCase {
         let settingsRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", row)).firstMatch
         XCTAssertTrue(settingsRow.waitForExistence(timeout: 5), "no Hidden from recommendations row")
         XCTAssertTrue(settingsRow.label.contains("2"), "the row doesn't count 2: \(settingsRow.label)")
-        shot("r91-settings")
+        shot("hidden-tracks-settings")
         settingsRow.tap()
         let pills = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Recommend ' AND label ENDSWITH ' again'"))
         XCTAssertTrue(pills.firstMatch.waitForExistence(timeout: 10), "the list didn't load")
         XCTAssertEqual(pills.count, 2)
-        shot("r91-list")
+        shot("hidden-tracks-list")
 
         // Offline: the list as loaded, pills greyed; a tap says why and nothing changes. The album is downloaded
         // first, as offline Search lists only downloaded music.
@@ -1712,16 +1712,16 @@ final class CoralUITests: XCTestCase {
         openAlbum()
         menus.element(boundBy: 0).tap()
         XCTAssertTrue(item(again).waitForExistence(timeout: 5))
-        shot("r91-menu-offline")
+        shot("hidden-tracks-menu-offline")
         item(again).tap()
         XCTAssertTrue(app.staticTexts["You’re offline"].waitForExistence(timeout: 3), "no offline banner")
-        shot("r91-offline-notice")
+        shot("hidden-tracks-offline-notice")
         openSettings()
         XCTAssertTrue(settingsRow.waitForExistence(timeout: 5))
-        shot("r91-settings-offline")
+        shot("hidden-tracks-settings-offline")
         settingsRow.tap()
         XCTAssertTrue(app.staticTexts["You’re offline"].waitForExistence(timeout: 3), "no offline banner in Settings")
-        shot("r91-settings-offline-notice")
+        shot("hidden-tracks-settings-offline-notice")
 
         // Back online: recommend both again; the list ends empty.
         try debugLaunch(offline: false)
@@ -1729,16 +1729,16 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(settingsRow.waitForExistence(timeout: 5))
         settingsRow.tap()
         XCTAssertTrue(pills.firstMatch.waitForExistence(timeout: 10))
-        shot("r91-list-online")
+        shot("hidden-tracks-list-online")
         pills.firstMatch.tap()
-        sleep(1); shot("r91-recommended-again")
+        sleep(1); shot("hidden-tracks-recommended-again")
         XCTAssertTrue(app.staticTexts["Recommended again"].waitForExistence(timeout: 5), "no Recommended again notice in the list")
         let one = pills.count
         XCTAssertEqual(one, 1, "Recommend again didn't take the row away")
         pills.firstMatch.tap()
         let empty = app.staticTexts["To hide a track, open its menu and choose “Don’t recommend this track”."]
         XCTAssertTrue(empty.waitForExistence(timeout: 5), "no empty lede")
-        shot("r91-empty")
+        shot("hidden-tracks-empty")
     }
 }
 
@@ -1800,8 +1800,8 @@ extension CoralUITests {
 }
 
 extension CoralUITests {
-    /// Design review shots: Now playing for one album in one appearance (CORAL_TEST_ALBUM, CORAL_TEST_SCHEME, CORAL_TEST_TAG).
-    func testGuardianNowPlaying() throws {
+    /// Screenshots: Now playing for one album in one appearance (CORAL_TEST_ALBUM, CORAL_TEST_SCHEME, CORAL_TEST_TAG).
+    func testShotsNowPlaying() throws {
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Midnight Marauders"
         let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
         let tag = env["CORAL_TEST_TAG"] ?? "g"
@@ -1831,13 +1831,13 @@ extension CoralUITests {
         if env["CORAL_TEST_EQ"] != nil {
             app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Equalizer")).allElementsBoundByIndex.last { $0.isHittable }?.tap()
             sleep(2)
-            // Existing installs keep stored curves: make sure this device's curve is on (R17Equalizer).
+            // Existing installs keep stored curves: make sure this device's curve is on.
             let devSwitch = app.switches["Equalizer on for this device"].firstMatch
             if devSwitch.exists, (devSwitch.value as? String) == "0" { devSwitch.tap(); sleep(1) }
             let auto = app.switches["Automatic preamp"].firstMatch
             if auto.exists, (auto.value as? String) == "0" { auto.tap(); sleep(1) }
             shot("\(tag)-eq")
-            // R17EqDrag: hold the 125 Hz point at +6 dB for 8 s; the host takes simctl screenshots meanwhile.
+            // Hold the 125 Hz point at +6 dB for 8 s; the host takes simctl screenshots meanwhile.
             let b31 = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "31 Hz")).firstMatch
             if b31.exists {
                 let o = b31.frame.origin
@@ -1847,7 +1847,7 @@ extension CoralUITests {
                 start.press(forDuration: 0.5, thenDragTo: end, withVelocity: 40, thenHoldForDuration: 10)
             }
             sleep(1); shot("\(tag)-eq-after-drag")
-            // R17EqPreampManual: automatic preamp off.
+            // Automatic preamp off.
             if auto.exists { auto.tap(); sleep(1); shot("\(tag)-eq-manual"); auto.tap(); sleep(1) }
             app.swipeUp(); sleep(1); shot("\(tag)-eq-scrolled")
             // Another device's page: back link reads "Equalizer".
@@ -1867,7 +1867,7 @@ extension CoralUITests {
         }
         if env["CORAL_TEST_QUEUE"] != nil {
             let row = { (t: String) in self.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", t)).allElementsBoundByIndex.first { $0.isHittable } }
-            // R36: the full queue. Remove a song that isn't playing, move one, then clear.
+            // The full queue. Remove a song that isn't playing, move one, then clear.
             app.buttons["See all of the queue"].firstMatch.tap(); sleep(2); shot("\(tag)-queue")
             if let r = row("8 Million Stories") { r.swipeLeft(); sleep(1); shot("\(tag)-queue-swipe")
                 // The Remove block bleeds past the screen edge, so tap its visible part.
@@ -1877,7 +1877,7 @@ extension CoralUITests {
                 a.press(forDuration: 1.2, thenDragTo: b); sleep(2); shot("\(tag)-queue-moved")
             }
             app.buttons["Back to now playing"].firstMatch.tap(); sleep(2); shot("\(tag)-after-edit")
-            // R36UpNextSwipe: slide an Up next song left to show Remove.
+            // Slide an Up next song left to show Remove.
             if let r = row("Steve Biko") {
                 r.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).press(forDuration: 0.05, thenDragTo: r.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5)))
                 sleep(1); shot("\(tag)-upnext-swipe")
@@ -1895,9 +1895,9 @@ extension CoralUITests {
         app.buttons["Close player"].tap(); sleep(2); shot("\(tag)-mini")
     }
 
-    /// Design review: Home scrolled (inline bar, R15HomeSections) with the mini player, in the current session.
+    /// Screenshots: Home scrolled (inline bar) with the mini player, in the current session.
     /// Run with CORAL_TEST_NO_RESET=1 after a run that signed in. CORAL_TEST_ALBUM picks what plays.
-    func testGuardianHomeScrolled() throws {
+    func testShotsHomeScrolled() throws {
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Midnight Marauders"
         let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
         let tag = env["CORAL_TEST_TAG"] ?? "h"
@@ -1930,9 +1930,9 @@ extension CoralUITests {
         w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(forDuration: 0.05, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
         sleep(2); shot("\(tag)-home-scrolled2")
     }
-    /// Design review (R16): pull to search held mid-pull and armed, for host-side screenshots (simctl) during the holds.
+    /// Screenshots: pull to search held mid-pull and armed, for host-side screenshots (simctl) during the holds.
     /// Run with CORAL_TEST_NO_RESET=1 after a run that signed in.
-    func testGuardianPull() throws {
+    func testShotsPullToSearch() throws {
         let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
         XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20))
         sleep(3)
@@ -1949,8 +1949,8 @@ extension CoralUITests {
         shot("pull-after-\(scheme)")
     }
 
-    /// Design review (R16CantPlay): play a track whose file is missing (CORAL_TEST_TRACK on CORAL_TEST_ALBUM).
-    func testGuardianCantPlay() throws {
+    /// Screenshots: play a track whose file is missing (CORAL_TEST_TRACK on CORAL_TEST_ALBUM).
+    func testShotsCantPlay() throws {
         let albumName = env["CORAL_TEST_ALBUM"] ?? "Midnight Marauders"
         let trackName = env["CORAL_TEST_TRACK"] ?? "Steve Biko"
         let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
@@ -1979,9 +1979,9 @@ extension CoralUITests {
 }
 
 extension CoralUITests {
-    /// Design review (R17): album, artist and discography pages. Run with CORAL_TEST_NO_RESET=1 after a run that
+    /// Screenshots: album, artist and discography pages. Run with CORAL_TEST_NO_RESET=1 after a run that
     /// signed in. CORAL_TEST_ALBUM picks the album, CORAL_TEST_SCHEME the appearance, CORAL_TEST_TAG the shot prefix.
-    func testGuardianLibraryPages() throws {
+    func testShotsLibraryPages() throws {
         let albumName = env["CORAL_TEST_ALBUM"] ?? "A Little While Longer"
         let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
         let tag = env["CORAL_TEST_TAG"] ?? "lib"
@@ -2049,8 +2049,8 @@ extension CoralUITests {
 }
 
 extension CoralUITests {
-    /// Design review (R32): the Artists and Albums tabs in the current session (CORAL_TEST_NO_RESET=1).
-    func testGuardianLibraryTabs() throws {
+    /// Screenshots: the Artists and Albums tabs in the current session (CORAL_TEST_NO_RESET=1).
+    func testShotsLibraryTabs() throws {
         let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
         let tag = env["CORAL_TEST_TAG"] ?? "tabs"
         XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20)); sleep(3)
@@ -2069,8 +2069,8 @@ extension CoralUITests {
 }
 
 extension CoralUITests {
-    /// Design review (R20/R27/R29): the Settings sheet in the current session (CORAL_TEST_NO_RESET=1).
-    func testGuardianSettings() throws {
+    /// Screenshots: the Settings sheet in the current session (CORAL_TEST_NO_RESET=1).
+    func testShotsSettings() throws {
         let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
         let tag = env["CORAL_TEST_TAG"] ?? "set"
         XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20)); sleep(3)
@@ -2083,7 +2083,7 @@ extension CoralUITests {
         app.navigationBars.buttons.firstMatch.tap(); sleep(1)
         app.navigationBars.buttons.firstMatch.tap(); sleep(1)
         let link = { (t: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", t)).firstMatch }
-        // R20Sessions: open, slide another session left (never tap Sign out), then the sign-out-all dialog (Cancel).
+        // Sessions: open, slide another session left (never tap Sign out), then the sign-out-all dialog (Cancel).
         link("Sessions").tap(); sleep(3); shot("\(tag)-sessions")
         let others = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' ago'")).allElementsBoundByIndex.filter { $0.isHittable }
         if let r = others.first {
@@ -2107,7 +2107,7 @@ extension CoralUITests {
         }
         link("Equalizer").tap(); sleep(2); shot("\(tag)-settings-eq")
         app.navigationBars.buttons.firstMatch.tap(); sleep(1)
-        // R21Downloads / R29DownloadsLight, and R21RemoveAll's dialog (Cancel).
+        // Downloads, and Remove all's dialog (Cancel).
         link("Downloads").tap(); sleep(2); shot("\(tag)-downloads")
         app.swipeUp(); sleep(1); shot("\(tag)-downloads-bottom")
         let removeAll = app.buttons["Remove all downloads"].firstMatch
@@ -2124,8 +2124,8 @@ extension CoralUITests {
 }
 
 extension CoralUITests {
-    /// Design review (R28/R42): Search recent, results and nothing found, in the current session (CORAL_TEST_NO_RESET=1).
-    func testGuardianSearch() throws {
+    /// Screenshots: Search recent, results and nothing found, in the current session (CORAL_TEST_NO_RESET=1).
+    func testShotsSearch() throws {
         let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
         let tag = env["CORAL_TEST_TAG"] ?? "search"
         XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20)); sleep(3)
@@ -2167,7 +2167,7 @@ extension XCUIElement {
 }
 
 extension CoralUITests {
-    /// Design review (final52 copy): the screens whose text final52 changed, in the session given by
+    /// Screenshots: the screens with changed copy, in the session given by
     /// CORAL_TEST_DEBUG_TOKEN. Shots only; it fails only when a screen can't be reached.
     func testCopyScreens() throws {
         try debugLaunch(offline: false)
@@ -2205,7 +2205,7 @@ extension CoralUITests {
 }
 
 extension CoralUITests {
-    /// Overseer nit (final52 QA): each VoiceOver band element sits on its own dot, so a press at the 1 kHz
+    /// Each VoiceOver band element sits on its own dot, so a press at the 1 kHz
     /// element's centre moves 1 kHz and leaves 2 kHz alone. Needs a debug session.
     func testEqBandElementsOnTheirDots() throws {
         try debugLaunch(offline: false)
@@ -2228,8 +2228,8 @@ extension CoralUITests {
 }
 
 extension CoralUITests {
-    /// Design review (R22Live*, R89): the download Live Activity in a fixed state (-uitest-live-demo, or
-    /// CORAL_TEST_LIVE_WAITING for R89LiveWaiting), on the Home Screen's Dynamic Island and the Lock Screen.
+    /// Screenshots: the download Live Activity in a fixed state (-uitest-live-demo, or
+    /// CORAL_TEST_LIVE_WAITING for the waiting state), on the Home Screen's Dynamic Island and the Lock Screen.
     func testLiveActivityShots() throws {
         let waiting = env["CORAL_TEST_LIVE_WAITING"] == "1"
         let tag = waiting ? "live-waiting" : "live"
@@ -2273,7 +2273,7 @@ extension CoralUITests {
         return r - l + 1
     }
 
-    /// Overseer QA: Stop in the expanded Island must work while Coral is in the background, and end the activity.
+    /// Stop in the expanded Island must work while Coral is in the background, and end the activity.
     func testLiveActivityStopInBackground() throws {
         app.terminate()
         app.launchArguments = ["-uitest-live-demo"]

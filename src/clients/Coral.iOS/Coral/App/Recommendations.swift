@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// R91: the tracks the user hid from recommendations (task 107's API). Every track menu reads it to show
+/// The tracks the user hid from recommendations (task 107's API). Every track menu reads it to show
 /// "Don't recommend this track" or "Recommend this track again"; Settings shows the count and the list.
 @MainActor @Observable
 final class Recommendations {
@@ -35,7 +35,7 @@ final class Recommendations {
     }
 
     /// "Don't recommend this track": the server first, then here; the track leaves More like this and autoplay.
-    /// `notice`: post R91HiddenNotice (not when it's an Undo).
+    /// `notice`: post the hidden notice (not when it's an Undo).
     func hide(_ track: Track, player: Player?, notice: Bool = true) {
         if explainOffline() { return }
         Task {
@@ -90,7 +90,7 @@ final class Recommendations {
     }
 }
 
-/// R91HiddenNotice's Undo: hides the track again, or recommends it again.
+/// The hidden notice's Undo: hides the track again, or recommends it again.
 struct RecommendUndo: Equatable {
     let track: Track
     let hides: Bool

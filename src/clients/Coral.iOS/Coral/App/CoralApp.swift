@@ -36,7 +36,7 @@ struct CoralApp: App {
                     guard url.scheme == "coral", url.host == "downloads", app.api != nil else { return }
                     app.settingsOpensDownloads = true; app.accountOpen = true
                 }
-                // R84 Play on: on the playback hub while signed in.
+                // Play on: on the playback hub while signed in.
                 .task(id: app.api.map(ObjectIdentifier.init)) {
                     if let api = app.api { remote.connect(api: api) } else { remote.disconnect() }
                 }
@@ -71,7 +71,7 @@ struct RootView: View {
             } else {
                 TabView(selection: $app.tab) {
                     ForEach(Section.library, id: \.self) { s in
-                        // R12HubTabBar's outline icons, a touch heavier when selected.
+                        // Outline icons, a touch heavier when selected.
                         Tab(s.title, image: s.tabImage + (app.tab == s ? "-on" : ""), value: s) { stack(s) }
                     }
                     Tab(Section.search.title, image: Section.search.tabImage, value: Section.search, role: Self.searchRole) {
@@ -93,7 +93,7 @@ struct RootView: View {
                 }
             }
         }
-        // Above the tab bar and mini player (R23PlayingNextAdded, R24AlbumOfflineTap: their bottom edge 180pt up the screen).
+        // Above the tab bar and mini player: the notices' bottom edge sits 180pt up the screen.
         .overlay(alignment: .bottom) {
             QueueNoticeView().padding(.bottom, 146).animation(Theme.ease, value: app.queueNotice)
         }
@@ -108,7 +108,7 @@ struct RootView: View {
         .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.55), value: app.nowPlayingOpen)
         .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.5), value: player.current == nil)
         .animation(.easeInOut(duration: 0.4), value: app.api == nil)
-        // The boards show Settings as full-page screens, not a sheet.
+        // Settings opens as full-page screens.
         .fullScreenCover(isPresented: $app.accountOpen) {
             // A sheet keeps the scheme it was presented with; Appearance changes it while open.
             SettingsSheet().preferredColorScheme(app.theme == .system ? nil : app.theme == .light ? .light : .dark)
@@ -128,7 +128,7 @@ struct RootView: View {
         #endif
     }
 
-    /// R12HubTabBar draws search as its own glass circle beside the bar. On iOS 27 that is the prominent tab role;
+    /// Search is its own glass circle beside the bar. On iOS 27 that is the prominent tab role;
     /// before it, the search role (which iOS 26 keeps inside the bar).
     private static var searchRole: TabRole {
         if #available(iOS 27, *) { .prominent } else { .search }

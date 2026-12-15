@@ -5,7 +5,7 @@ struct AlbumCard: View {
     let album: Album
     var width: CGFloat? = nil
     var subtitle: String? = nil
-    /// R17 pages tint the caption with the cover (`.card i`: hsl(h 16% 82%) / hsl(h 18% 30%)); the hub keeps it neutral.
+    /// Library pages tint the caption with the cover (`.card i`: hsl(h 16% 82%) / hsl(h 18% 30%)); the hub keeps it neutral.
     var tinted = false
     @Environment(Accent.self) private var accent
 
@@ -17,7 +17,7 @@ struct AlbumCard: View {
                 Text(album.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                 Group {
                     if let subtitle { LeadYear(text: subtitle) } else {
-                        // Bug 1: "Artist · Year"; a long artist truncates and the year stays whole (as R73).
+                        // "Artist · Year": a long artist truncates and the year stays whole.
                         LeadYear(text: [album.artistLine, album.releaseYear > 0 ? String(album.releaseYear) : ""].filter { !$0.isEmpty }.joined(separator: " · "))
                     }
                 }
@@ -31,7 +31,7 @@ struct AlbumCard: View {
     }
 }
 
-/// "Lead · 2020" on one line: the lead truncates and " · 2020" stays whole (R88HomeCards, final41).
+/// "Lead · 2020" on one line: the lead truncates and " · 2020" stays whole.
 struct LeadYear: View {
     let text: String
     var body: some View {
@@ -50,7 +50,7 @@ struct LeadYear: View {
 struct SectionTitle: View {
     let title: String
     var detail: String? = nil
-    /// Round 11/12 HIG metrics (the hub): Title 2 (22/28 bold), 15pt detail, 12pt gap.
+    /// HIG metrics (the hub): Title 2 (22/28 bold), 15pt detail, 12pt gap.
     var hig = false
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
@@ -66,7 +66,7 @@ struct SectionTitle: View {
 struct AlbumRail: View {
     let albums: [Album]
     var small = false
-    /// The page's side margin, which the rail bleeds past. The hub uses round 11/12's HIG metrics:
+    /// The page's side margin, which the rail bleeds past. The hub uses HIG metrics:
     /// 16pt margins, 12pt gaps, 171pt large cards.
     var margin: CGFloat = 24
     var tinted = false
@@ -187,8 +187,8 @@ struct NumberedRow: View {
     }
 }
 
-/// R78TrackChange text: when `value` changes, the old content fades out (120 ms, ease-in), then the new fades in
-/// (180 ms, ease-out). `lift` moves the old up and brings the new in from below (R69's compact bar).
+/// Track change text: when `value` changes, the old content fades out (120 ms, ease-in), then the new fades in
+/// (180 ms, ease-out). `lift` moves the old up and brings the new in from below (the compact bar).
 /// Reduce Motion: a 200 ms crossfade. Runs on keyframes, which keep their own clock: withAnimation here
 /// completed at once (traced: "out done" 11 ms after the change), so the new title snapped in.
 struct SwapFade<Value: Equatable, Content: View>: View {
@@ -205,11 +205,11 @@ struct SwapFade<Value: Equatable, Content: View>: View {
     var body: some View {
         let value = current ?? self.value
         let lift = reduceMotion ? 0 : self.lift
-        // Computed from the time of the change (finding 49), so a view that wasn't being drawn shows its resting state.
+        // Computed from the time of the change, so a view that wasn't being drawn shows its resting state.
         TimelineView(.animation(paused: !fading)) { ctx in
             let t = ctx.date.timeIntervalSince(changedAt)
             if reduceMotion {
-                // R78, Reduce Motion: a 200 ms crossfade, old and new overlapping.
+                // Reduce Motion: a 200 ms crossfade, old and new overlapping.
                 let x = min(1, max(0, t / 0.2)), cross = x * x * (3 - 2 * x)
                 ZStack(alignment: .topLeading) {
                     if let previous, cross < 1 { content(previous).opacity(1 - cross).accessibilityHidden(true) }
@@ -232,11 +232,11 @@ struct SwapFade<Value: Equatable, Content: View>: View {
     }
 }
 
-/// R70MoreLikeThisLoadingMore: a 270° arc in a 20pt box (15pt across, 1.83pt line, round cap, 90%), in the text colour, turning once a second.
+/// A 270° arc in a 20pt box (15pt across, 1.83pt line, round cap, 90%), in the text colour, turning once a second.
 struct ArcSpinner: View {
     @State private var turning = false
     var body: some View {
-        // The board's 20pt svg (viewBox 24, r 9, stroke 2.2): a 15pt arc with a 1.83pt line, at 90%.
+        // Radius 9 and stroke 2.2 on a 24 grid, drawn at 20pt: a 15pt arc with a 1.83pt line.
         Circle().trim(from: 0, to: 0.75)
             .stroke(style: StrokeStyle(lineWidth: 1.83, lineCap: .round))
             .frame(width: 15, height: 15)
@@ -249,7 +249,7 @@ struct ArcSpinner: View {
     }
 }
 
-/// R70MoreLikeThisShowMore: "Show more" under More like this. Centred, 44pt, at least 132 wide, glass; while
+/// "Show more" under More like this. Centred, 44pt, at least 132 wide, glass; while
 /// the next tracks load it shows a spinner and "Loading", at the same size, and can't be pressed.
 struct ShowMorePill: View {
     @Environment(\.colorScheme) private var scheme
@@ -286,7 +286,7 @@ struct EqBars: View {
             HStack(alignment: .bottom, spacing: 2) {
                 ForEach(0..<3) { i in
                     let phase = (t / 1.1 + Double(i) * 0.25) * 2 * .pi
-                    // Paused: all three rest low (R15NowPlayingPaused, scaleY .35).
+                    // Paused: all three rest low (scaleY .35).
                     RoundedRectangle(cornerRadius: 1).fill(color ?? accent.coral)
                         .frame(width: 3, height: paused ? 14 * 0.35 : 14 * (0.65 - 0.35 * cos(phase)))
                 }
@@ -348,7 +348,7 @@ struct IconButton: View {
     let symbol: String
     var size: CGFloat = 20
     var weight: Font.Weight = .regular
-    /// R31's mini player uses 40pt buttons.
+    /// The mini player uses 40pt buttons.
     var box: CGFloat = 44
     let label: String
     let action: () -> Void
@@ -388,7 +388,7 @@ func highlight(_ text: String, _ term: String, _ color: Color) -> Text {
     return Text(a)
 }
 
-/// Album card shadow (R12 `.card img`): 0 8px 20px, black .3 in dark, ink .18 in light.
+/// Album card shadow: 0 8px 20px, black .3 in dark, ink .18 in light.
 struct CardShadow: ViewModifier {
     @Environment(\.colorScheme) private var scheme
     var enabled = true
@@ -397,7 +397,7 @@ struct CardShadow: ViewModifier {
     }
 }
 
-/// A small glass pill button (R16: Skip, Try again): 32pt high, 15pt semibold.
+/// A small glass pill button (Skip, Try again): 32pt high, 15pt semibold.
 struct PillButton: View {
     @Environment(\.colorScheme) private var scheme
     let title: String
@@ -415,7 +415,7 @@ struct PillButton: View {
     }
 }
 
-/// R69MoreLikeThisTap: a copy of a cover flying from one frame to another (450 ms, cubic-bezier(.32,.72,0,1)),
+/// A More like this tap: a copy of a cover flying from one frame to another (450 ms, cubic-bezier(.32,.72,0,1)),
 /// done with Core Animation so it runs on the render server whatever the main thread is doing. Fill the space the
 /// frames were measured in.
 struct CoverFlight: UIViewRepresentable {
@@ -438,7 +438,7 @@ struct CoverFlight: UIViewRepresentable {
     func updateUIView(_ v: UIView, context: Context) {
         guard let r = request, context.coordinator.flying != r.id else { return }
         context.coordinator.flying = r.id
-        // R69 .mlt-fly: the copy carries a 0 8 24 rgba(0,0,0,.35) shadow, on a holder (the image clips).
+        // The copy carries a 0 8 24 rgba(0,0,0,.35) shadow, on a holder (the image clips).
         let copy = UIView(frame: r.from)
         copy.layer.shadowColor = UIColor.black.cgColor
         copy.layer.shadowOpacity = 0.35

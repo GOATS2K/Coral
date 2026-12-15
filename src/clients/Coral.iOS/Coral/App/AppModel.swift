@@ -5,14 +5,14 @@ import SwiftUI
 
 enum ThemeChoice: String, CaseIterable { case system = "System", light = "Light", dark = "Dark" }
 
-/// Streaming quality (R20QualityMobile): the files as they are, or a bitrate.
+/// Streaming quality: the files as they are, or a bitrate.
 enum StreamQuality: String, CaseIterable {
     case original = "Original", k320 = "320 kbps", k256 = "256 kbps", k192 = "192 kbps", k128 = "128 kbps"
     var bitrate: Int? { self == .original ? nil : Int(rawValue.prefix(3)) }
 
     static func stored(_ key: String, default d: StreamQuality) -> StreamQuality {
         let raw = UserDefaults.standard.string(forKey: key) ?? ""
-        // Before R20 there was one setting with "AAC 256" / "AAC 128".
+        // Older versions had one setting with "AAC 256" / "AAC 128".
         return StreamQuality(rawValue: raw) ?? StreamQuality(rawValue: raw.replacingOccurrences(of: "AAC ", with: "") + " kbps") ?? d
     }
 }
@@ -23,7 +23,7 @@ struct LibraryArtist: Identifiable, Hashable {
     let name: String
     /// Albums from the album list that credit the artist as an album artist (the artist page's fallback).
     let albums: [Album]
-    /// The server's count of every album the artist is credited on, any role and type (final44 revised).
+    /// The server's count of every album the artist is credited on, any role and type.
     var releaseCount: Int? = nil
     /// The newest credited album's artwork, from the server's artist list.
     var artwork: Artwork? = nil
@@ -32,8 +32,8 @@ struct LibraryArtist: Identifiable, Hashable {
         self.id = id; self.name = name; self.albums = albums; self.releaseCount = releaseCount; self.artwork = artwork
     }
 
-    /// R26 row, final44 revised: "N releases" from the server's count. A server without the artist list (older than
-    /// 5e43ad8) gives no count; then the album list's albums are counted.
+    /// "N releases" from the server's count. An older server without the artist list gives no count; then the album
+    /// list's albums are counted.
     var countText: String { plural(releaseCount ?? albums.count, "release") }
 }
 
@@ -45,17 +45,17 @@ enum Route: Hashable {
     case tracks
     case recentlyPlayed
     case recentlyAdded
-    /// One of the user's playlists (R19Playlist).
+    /// One of the user's playlists.
     case userPlaylist(String)
 }
 
 @MainActor @Observable
 final class AppModel {
-    /// The offline card's Downloads button (bug 5): Settings opens straight onto its Downloads page.
+    /// The offline card's Downloads button: Settings opens straight onto its Downloads page.
     var settingsOpensDownloads = false
     private(set) var api: CoralAPI? { didSet { if api != nil { watchServer() } else { probing?.cancel(); offline = false } } }
 
-    // MARK: Offline (R24)
+    // MARK: Offline
 
     /// The server can't be reached: no network, or the server (often over Tailscale) dropped while Wi-Fi stays up.
     private(set) var offline = false {
@@ -63,19 +63,19 @@ final class AppModel {
             guard offline != oldValue else { return }
             if !offline {
                 backOnline = true; Task { try? await Task.sleep(for: .seconds(3)); backOnline = false }
-                // R82: lists refill in place when the server is back.
+                // Lists refill in place when the server is back.
                 Task { await playlists.load(); await loadLibrary() }
             }
         }
     }
-    /// R24BackOnline: "Back online" for a few seconds after the server comes back.
+    /// "Back online" for a few seconds after the server comes back.
     private(set) var backOnline = false
-    /// R24AlbumOfflineTap and other short notices.
+    /// The greyed-track notice and other short notices.
     var toast: Toast?
     /// An album or playlist page's art is behind the status bar (see HeroStatusBar).
     var heroStatusBar = false
     var queueNotice: QueueNotice?
-    /// R24OfflineInfo is open.
+    /// The offline info sheet is open.
     var offlineInfo = false
     @ObservationIgnored private var probing: Task<Void, Never>?
     @ObservationIgnored private var failures = FailureCount()
@@ -162,7 +162,7 @@ final class AppModel {
         if first { Task { await checkServer() } }
     }
 
-    /// Bumped when the phone gets a network path back: pages whose load failed (R90) try again.
+    /// Bumped when the phone gets a network path back: pages whose load failed try again.
     private(set) var networkReturned = 0
 
     /// NWPathMonitor's news: the phone has a network path (`up`), on mobile data or Low Data Mode (`mobile`).
@@ -202,7 +202,7 @@ final class AppModel {
     var theme = ThemeChoice(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .dark {
         didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") }
     }
-    /// R20Playback: one quality on Wi-Fi, one on mobile data (also used in Low Data Mode).
+    /// One quality on Wi-Fi, one on mobile data (also used in Low Data Mode).
     var wifiQuality = StreamQuality.stored("quality", default: .original) {
         didSet { UserDefaults.standard.set(wifiQuality.rawValue, forKey: "quality") }
     }
@@ -212,27 +212,27 @@ final class AppModel {
     var gapless = UserDefaults.standard.object(forKey: "gapless") as? Bool ?? true {
         didSet { UserDefaults.standard.set(gapless, forKey: "gapless") }
     }
-    /// R20Playback "Load ahead": how many upcoming songs to download before they play (0–5).
+    /// "Load ahead": how many upcoming songs to download before they play (0–5).
     static let loadAheadRange = 0...5
     var loadAhead = UserDefaults.standard.object(forKey: "loadAhead") as? Int ?? 2 {
         didSet { UserDefaults.standard.set(loadAhead, forKey: "loadAhead") }
     }
-    /// R21: albums kept on this phone.
+    /// Albums kept on this phone.
     let downloads = Downloads()
     let favourites = Favourites()
-    /// R91: the tracks hidden from recommendations.
+    /// The tracks hidden from recommendations.
     let recommendations = Recommendations()
     let playlists = Playlists()
     /// Every track (the Tracks page), loaded when first needed.
     let library = LibraryTracks()
-    /// R82: the downloaded music shown while offline, and the saved album list and details it's built from.
+    /// The downloaded music shown while offline, and the saved album list and details it's built from.
     let offlineLibrary = OfflineLibrary()
-    /// R19NewPlaylist and R19AddToPlaylist, presented over everything.
+    /// New playlist and Add to playlist, presented over everything.
     var newPlaylist: NewPlaylistRequest?
     var addToPlaylist: Track?
-    /// A track's Download when New downloads is Ask: the quality sheet (R21DownloadQuality / R62DownloadLossy).
+    /// A track's Download when New downloads is Ask: the quality sheet.
     var downloadTrack: Track?
-    /// R19PlaylistsEdit, and the Playlists tab's sort ("recent" or "name").
+    /// The Playlists tab's edit mode and sort ("recent" or "name").
     var playlistSort = UserDefaults.standard.string(forKey: "playlistSort") ?? "recent" {
         didSet { UserDefaults.standard.set(playlistSort, forKey: "playlistSort") }
     }
@@ -312,7 +312,7 @@ final class AppModel {
             UserDefaults.standard.removeObject(forKey: "history")
             UserDefaults.standard.removeObject(forKey: "server")
             UserDefaults.standard.removeObject(forKey: "username")
-            // R83: every test starts with Downloaded only off online, and (final49) on offline.
+            // Every test starts with Downloaded only off online, and on offline.
             for k in ["albumsDownloadedOnly", "artistsDownloadedOnly", "playlistsDownloadedOnly", "searchDownloadedOnly"] {
                 UserDefaults.standard.removeObject(forKey: k)
                 UserDefaults.standard.removeObject(forKey: k + "Offline")
@@ -335,7 +335,7 @@ final class AppModel {
         #endif
         AuthLog.add("launch, server \(server.isEmpty ? "none" : "set")")
         if let url = CoralAPI.normalize(server), let token = Keychain.get("token") {
-            // R82: last launch's album list, so a launch with no server still lists what's downloaded.
+            // Last launch's album list, so a launch with no server still lists what's downloaded.
             artistList = OfflineLibrary.savedArtists()
             setAlbums(OfflineLibrary.savedAlbums())
             api = makeAPI(url, token)
@@ -389,7 +389,7 @@ final class AppModel {
         accountOpen = false
     }
 
-    /// Offline-first loading (R90): shows `local` at once, then asks the server for at most `firstLoadTimeout`.
+    /// Offline-first loading: shows `local` at once, then asks the server for at most `firstLoadTimeout`.
     /// A timeout or network failure counts toward offline (CoralAPI's onUnreachable).
     func loadFirst<V: Sendable>(_ loader: LocalFirst<V>, local: V?, _ call: @escaping @Sendable (Client) async throws -> V) async {
         guard let api, !offline else { return loader.show(local: local) }
@@ -405,7 +405,7 @@ final class AppModel {
         do {
             if role == nil { role = try? await api.run { try await $0.getCurrentUser().ok.body.json.role } }
             let all = try await api.run { try await $0.allAlbums().ok.body.json }
-            // final44 revised: every artist the server lists, with release counts and artwork. A server without it
+            // Every artist the server lists, with release counts and artwork. A server without it
             // (or a failed call) keeps the last list, or the album artists.
             if let list = try? await api.run({ try await $0.artists(query: .init(limit: 100_000)).ok.body.json.data }) {
                 artistList = list
@@ -443,14 +443,14 @@ final class AppModel {
 
     func artwork(_ albumId: String) -> Artwork? { albumsById[albumId]?.artworks }
 
-    // R82 (revised): offline, everything stays listed; what has no files on the phone is greyed (.4) and doesn't play.
+    // Offline, everything stays listed; what has no files on the phone is greyed (.4) and doesn't play.
 
     func greyed(album id: String) -> Bool { offline && !downloads.hasAlbum(id) }
 
-    /// R83: what "Downloaded only" keeps: something with files on the phone, online or off.
+    /// What "Downloaded only" keeps: something with files on the phone, online or off.
     func hasFiles(track id: String) -> Bool { downloads.local(id) != nil }
     func hasFiles(album id: String) -> Bool { downloads.hasAlbum(id) }
-    /// Finding 59 (design ruling): an artist counts only when a downloaded track credits them, so a compilation's
+    /// An artist counts only when a downloaded track credits them, so a compilation's
     /// one downloaded track doesn't bring in every artist on it, and "Various Artists" never does.
     /// Cached with the downloads' index (the Airplane Mode freeze: rebuilt per artist row, it was millions of steps
     /// per render with a big library).
@@ -464,7 +464,7 @@ final class AppModel {
         return true
     }
 
-    /// Finding 57: a tap on a greyed track says why it doesn't play (R24AlbumOfflineTap). True when it was greyed.
+    /// A tap on a greyed track says why it doesn't play. True when it was greyed.
     func explainGreyed(_ t: Track) -> Bool {
         guard greyed(track: t.id) else { return false }
         toast = Toast(symbol: "icloud.slash", title: t.title, detail: "It’ll play when you’re back online.", suffix: " isn’t downloaded")
@@ -492,7 +492,7 @@ final class AppModel {
         history.save()
     }
 
-    /// The artist's songs you've played most on this phone (R33ArtistScrolled), most played first.
+    /// The artist's songs you've played most on this phone, most played first.
     func mostPlayed(artist: String) -> [Track] {
         history.songInfo.values
             .filter { t in t.artists.contains { $0.id == artist } }
@@ -515,7 +515,7 @@ struct History: Codable {
     /// Plays per song, and the song itself so the artist page can show it without asking the server.
     var songs: [String: Int] = [:]
     var songInfo: [String: Track] = [:]
-    /// When each album was last played (seconds since 1970), for the Albums tab's Recently played sort (R32AlbumsSort).
+    /// When each album was last played (seconds since 1970), for the Albums tab's Recently played sort.
     var albumPlayed: [String: Double] = [:]
 
     init() {}
@@ -549,7 +549,7 @@ struct History: Codable {
     }
 }
 
-/// Tab bar sections (canvas round 12): four library sections and search.
+/// Tab bar sections: four library sections and search.
 enum Section: Int, CaseIterable, Hashable {
     case home, artists, albums, playlists, search
 
@@ -565,7 +565,7 @@ enum Section: Int, CaseIterable, Hashable {
         }
     }
 
-    /// Outline icon in the asset catalog (canvas R12HubTabBar); "-on" is the selected weight.
+    /// Outline icon in the asset catalog; "-on" is the selected weight.
     var tabImage: String { "tab-\(String(describing: self))" }
 
     var symbol: String {

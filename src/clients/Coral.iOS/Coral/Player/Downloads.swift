@@ -2,7 +2,7 @@ import CoralIntents
 import Foundation
 import Observation
 
-/// R21 downloads: albums (and later playlists) kept on this phone to play offline.
+/// Downloads: albums (and later playlists) kept on this phone to play offline.
 ///
 /// Downloading an album creates a sync job on the server (POST /api/downloads/albums/{id}), which plans every
 /// track at one quality and starts the transcodes it needs. Each track's signed link works at once: when its
@@ -42,10 +42,10 @@ final class Downloads {
     private(set) var items: [Item] = [] { didSet { localIndex = nil } }
     /// Bumped when a file lands, so views asking local() update.
     private(set) var onDisk = 0 { didSet { localIndex = nil } }
-    /// BUG 38: the downloaded file for each track, built once per change to `items` or `onDisk` (instead of a
+    /// The downloaded file for each track, built once per change to `items` or `onDisk` (instead of a
     /// search through every item and a file check per row per render).
     @ObservationIgnored private var localIndex: [String: URL]?
-    /// R82: the albums with at least one file on the phone, built with `localIndex`.
+    /// The albums with at least one file on the phone, built with `localIndex`.
     @ObservationIgnored private var localAlbums: Set<String> = []
     /// Every track with a file on the phone, once each, in download order; and the artists they credit. Built with
     /// `localIndex` (the Airplane Mode freeze: rebuilt on every call, per artist row, they took seconds).
@@ -130,13 +130,13 @@ final class Downloads {
         return localIndex?[trackId]
     }
 
-    /// R82: whether any of an album's tracks is on the phone.
+    /// Whether any of an album's tracks is on the phone.
     func hasAlbum(_ albumId: String) -> Bool { _ = local(""); return localAlbums.contains(albumId) }
 
     /// Every downloaded track, once each (cached with the index).
     var localTracks: [Track] { _ = local(""); return localTrackList }
 
-    /// Finding 59: the artists a downloaded track credits (cached with the index).
+    /// The artists a downloaded track credits (cached with the index).
     var localArtists: Set<String> { _ = local(""); return localArtistIds }
 
     func isOnDisk(_ e: Entry) -> Bool { local(e.track.id) == file(e) }
@@ -183,7 +183,7 @@ final class Downloads {
     }
 
     /// Stop in the Live Activity: cancels what is left of the item downloading now and of everything queued after
-    /// it. Tracks already on the phone stay (Overseer QA: Stop deleted a finished album); an item with none is removed.
+    /// it. Tracks already on the phone stay (Stop used to delete a finished album); an item with none is removed.
     func stopQueue() {
         for i in queue {
             let kept = i.entries.filter { isOnDisk($0) }
@@ -216,13 +216,13 @@ final class Downloads {
                    entries: tracks.map { Entry(track: $0, status: "Queued") }, added: .now))
     }
 
-    /// One track (R34TrackMenu's Download).
+    /// One track (the track menu's Download).
     func download(track t: Track, artwork: Artwork?, quality: String) {
         start(Item(scope: .track, scopeId: t.id, title: t.title, kind: "Track", artistLine: t.artistLine,
                    artwork: artwork, quality: quality, jobId: nil, entries: [Entry(track: t, status: "Queued")], added: .now))
     }
 
-    /// Everything by an artist (R33Artist). The server's job lists the tracks.
+    /// Everything by an artist. The server's job lists the tracks.
     func download(artist id: String, name: String, artwork: Artwork?, quality: String) {
         start(Item(scope: .artist, scopeId: id, title: name, kind: "Artist", artistLine: "",
                    artwork: artwork, quality: quality, jobId: nil, entries: [], added: .now))
@@ -239,7 +239,7 @@ final class Downloads {
         items.insert(item, at: 0)
         save()
         Task { await createJob(item.id) }
-        // R82 / finding 52: its details and covers, for offline.
+        // Its details and covers, for offline.
         Task { await app?.offlineLibrary.sync() }
     }
 
@@ -272,7 +272,7 @@ final class Downloads {
         current = nil
     }
 
-    /// Remove download (R62TrackMenuDownloaded): one track off the phone, from every download that has it.
+    /// Remove download: one track off the phone, from every download that has it.
     func removeTrack(_ trackId: String) {
         for k in items.indices.reversed() {
             guard let j = items[k].entries.firstIndex(where: { $0.track.id == trackId }) else { continue }

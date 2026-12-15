@@ -1,7 +1,7 @@
 import ActivityKit
 import UIKit
 
-/// Keeps the download Live Activity (R22Live*, R89) in step with the queue: started with the first download, updated
+/// Keeps the download Live Activity in step with the queue: started with the first download, updated
 /// about once a second while anything is queued, ended when the queue is empty.
 @MainActor
 final class LiveDownloads {
@@ -18,7 +18,7 @@ final class LiveDownloads {
         for a in Activity<DownloadActivityAttributes>.activities { Task { await a.end(nil, dismissalPolicy: .immediate) } }
     }
 
-    /// Stop: the activity goes at once (Overseer QA: the expanded Island stayed about 4 s).
+    /// Stop: the activity goes at once (the expanded Island used to stay about 4 s).
     func endNow() async {
         ticker?.cancel(); ticker = nil
         activity = nil; last = nil; art = nil
@@ -43,7 +43,7 @@ final class LiveDownloads {
     }
 
     #if DEBUG
-    /// UI tests (-uitest-live-demo / -uitest-live-waiting): the activity in a fixed state, for design review shots.
+    /// UI tests (-uitest-live-demo / -uitest-live-waiting): the activity in a fixed state, for screenshots.
     func demo(waiting: Bool) {
         ticker?.cancel()
         let s = State(title: "A Little While Longer", artist: "Lenzman", more: waiting ? 0 : 2, done: 5, total: 8, fraction: 0.62,

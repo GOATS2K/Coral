@@ -2,8 +2,8 @@ import ActivityKit
 import AppIntents
 import SwiftUI
 
-// The download Live Activity (R22LiveLockScreen, R22LiveIsland, R22LiveIslandExpanded; R89 for the queue, waiting and
-// minimal states) and the in-app pill (R22LiveInApp). Built into the app and the CoralWidgets extension.
+// The download Live Activity (lock screen card, compact, expanded and minimal Island, with queue and waiting
+// states) and the in-app pill. Built into the app and the CoralWidgets extension.
 
 struct DownloadActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
@@ -11,7 +11,7 @@ struct DownloadActivityAttributes: ActivityAttributes {
         var title: String
         /// Its artist line, or its kind ("Artist", "Playlist") when it has none.
         var artist: String
-        /// Items queued after this one (R89LiveQueue).
+        /// Items queued after this one.
         var more: Int
         var done: Int
         var total: Int
@@ -19,7 +19,7 @@ struct DownloadActivityAttributes: ActivityAttributes {
         /// Bytes per second; 0 when not known yet.
         var speed: Double
         var secondsLeft: Double?
-        /// Why it isn't downloading, e.g. "Waiting for Wi-Fi" (R89LiveWaiting).
+        /// Why it isn't downloading, e.g. "Waiting for Wi-Fi".
         var waiting: String?
         /// A small JPEG of the cover (a Live Activity can't load from the network).
         var art: Data?
@@ -33,7 +33,7 @@ struct DownloadActivityAttributes: ActivityAttributes {
         }
         /// "40 s left", or "5 / 8" while waiting.
         var trailing: String? { waiting != nil ? "\(done) / \(total)" : secondsLeft.map(downloadTimeLeft) }
-        /// VoiceOver for the lock card (R89LiveQueue, R89LiveWaiting): tracks, never songs.
+        /// VoiceOver for the lock card: tracks, never songs.
         var spoken: String {
             if let waiting {
                 return "Coral download of \(title) is \(waiting.prefix(1).lowercased() + waiting.dropFirst()), \(done) of \(total) tracks downloaded"
@@ -44,7 +44,7 @@ struct DownloadActivityAttributes: ActivityAttributes {
             if let secondsLeft { s += ", \(downloadTimeLeft(secondsLeft))" }
             return s
         }
-        /// The compact and minimal Island (R22LiveIsland, R89LiveIslandWaiting).
+        /// The compact and minimal Island.
         var spokenShort: String {
             if let waiting { return "Coral download \(waiting.prefix(1).lowercased() + waiting.dropFirst()), \(percent) percent" }
             return "Coral downloading, \(percent) percent"
@@ -52,7 +52,7 @@ struct DownloadActivityAttributes: ActivityAttributes {
     }
 }
 
-/// The colours the boards draw the Live Activity in (always dark).
+/// The Live Activity's colours (always dark).
 enum DownloadInk {
     static let coral = Color(red: 1, green: 0x6B / 255, blue: 0x5E / 255)          // #FF6B5E
     static let percent = Color(red: 1, green: 0x8A / 255, blue: 0x80 / 255)        // #FF8A80
@@ -62,7 +62,7 @@ enum DownloadInk {
     static let waiting = Color.white.opacity(0.55)
 }
 
-/// R22LiveIsland's 20pt ring: a 2.2pt track and coral arc with a down arrow; R89LiveIslandWaiting: the arc grey with
+/// The Island's 20pt ring: a 2.2pt track and coral arc with a down arrow; while waiting, the arc grey with
 /// a pause glyph.
 struct DownloadRing: View {
     var fraction: Double

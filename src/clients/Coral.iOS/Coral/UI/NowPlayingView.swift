@@ -2,9 +2,7 @@ import AVFoundation
 import AVKit
 import SwiftUI
 
-/// Now playing, built from the approved canvas boards R13NowPlayingLight, R13QueueLoadingError,
-/// R13ScrolledMoreLikeThis and R13MoreOptions (round 8's skin on round 11's HIG metrics):
-/// full-bleed square art, a glass panel attached below it over the cover's Wash, one continuous list
+/// Now playing: full-bleed square art, a glass panel attached below it over the cover's Wash, one continuous list
 /// (Up next, then More like this). Scrolling up turns the top bar into a compact header; pull down to close.
 struct NowPlayingView: View {
     @Environment(AppModel.self) private var app
@@ -16,13 +14,12 @@ struct NowPlayingView: View {
     @State private var offset = SheetScroll()
     @State private var scrolled = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// R69MoreLikeThisTap: the compact bar's art slot, and a copy of a tapped recommendation's cover flying to it.
+    /// A More like this tap: the compact bar's art slot, and a copy of a tapped recommendation's cover flying to it.
     @State private var barArt: CGRect = .zero
     @State private var flight: CoverFlight.Request?
-    /// BUG 35: the bar keeps the old cover until the flying copy lands on it.
-    /// BUG 35 / R69: the old cover stays in the compact bar until the flying copy has landed on it.
+    /// The old cover stays in the compact bar until the flying copy has landed on it.
     @State private var barHold: URL?
-    /// BUG 35: the tapped row stays put while the player changes track (its y in the player when tapped).
+    /// The tapped row stays put while the player changes track (its y in the player when tapped).
     @State private var anchor: (id: String, y: CGFloat)?
     @AccessibilityFocusState private var similarFocus: String?
     @State private var topH: CGFloat = 64
@@ -32,7 +29,7 @@ struct NowPlayingView: View {
     @State private var queueOpen = false
     @State private var queueCompact = false
     @State private var eqOpen = false
-    /// The AirPlay speaker the music is playing on, if any (R35PlayingElsewhere).
+    /// The AirPlay speaker the music is playing on, if any.
     @State private var elsewhere = PlayOn.elsewhere()
 
     private var light: Bool { scheme == .light }
@@ -42,7 +39,7 @@ struct NowPlayingView: View {
             let w = geo.size.width
             ZStack(alignment: .top) {
                 Wash(colors: accent.colors, glow: app.api?.url(player.current?.artwork?.medium), height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom,
-                     settle: flight != nil || barHold != nil ? R69.settle : nil)
+                     settle: flight != nil || barHold != nil ? MoreLikeThisTap.settle : nil)
                     .ignoresSafeArea()
                 art(w)
                 ScrollView(showsIndicators: false) {
@@ -66,7 +63,7 @@ struct NowPlayingView: View {
                     if old == .interacting, new != .interacting, offset.y < -60 { app.nowPlayingOpen = false }
                 }
                 if scrolled { compactHeader } else { topBar }
-                // BUG 35: the flying cover is a Core Animation view, so the re-render the new track causes can't
+                // The flying cover is a Core Animation view, so the re-render the new track causes can't
                 // delay or shorten it.
                 CoverFlight(request: flight) { trace("flight landed"); barHold = nil; flight = nil }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -103,7 +100,7 @@ struct NowPlayingView: View {
             }
             .coordinateSpace(.named("np"))
         }
-        // R64QueueScrolledLight: ink status bar over the light compact bar.
+        // Light: ink status bar over the light compact bar.
         .modifier(StatusBarScheme(scheme: queueOpen && queueCompact ? scheme : menuOpen || playOnOpen || !scrolled ? .dark : nil))
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
             elsewhere = PlayOn.elsewhere()
@@ -122,7 +119,7 @@ struct NowPlayingView: View {
             .frame(width: w, height: w)
             .clipped()
             .overlay(alignment: .top) {
-                // R8 scrim: 170pt, rgba(8,10,14) at .66 / .46 / .18 / 0.
+                // Scrim: 170pt, rgba(8,10,14) at .66 / .46 / .18 / 0.
                 LinearGradient(stops: [.init(color: Self.scrim.opacity(0.66), location: 0), .init(color: Self.scrim.opacity(0.46), location: 0.32),
                                        .init(color: Self.scrim.opacity(0.18), location: 0.66), .init(color: Self.scrim.opacity(0), location: 1)],
                                startPoint: .top, endPoint: .bottom)
@@ -136,10 +133,10 @@ struct NowPlayingView: View {
 
     private static let scrim = Color(red: 8 / 255, green: 10 / 255, blue: 14 / 255)
 
-    /// R84PlayingElsewhere: the Coral device playing; else the AirPlay speaker (R35PlayingElsewhere).
+    /// Playing elsewhere: the Coral device playing; else the AirPlay speaker.
     private var playingOn: String? { remote.playingOn?.name ?? elsewhere }
 
-    /// Close on the left; Play on and More options on the right (R35NowPlaying), all in dark frosted circles over the art.
+    /// Close on the left; Play on and More options on the right, all in dark frosted circles over the art.
     private var topBar: some View {
         HStack(spacing: 8) {
             Button { app.nowPlayingOpen = false } label: { OverArtIcon(symbol: "chevron.down") }
@@ -154,8 +151,8 @@ struct NowPlayingView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topH = $0 }
     }
 
-    /// Scrolled: frosted bar with the track, a flat pause button and a 3pt progress line (R13ScrolledMoreLikeThis).
-    /// R69MoreLikeThisTap: play it now without queueing it. On the scrolled player its cover flies to the bar's
+    /// Scrolled: frosted bar with the track, a flat pause button and a 3pt progress line.
+    /// A More like this tap: play it now without queueing it. On the scrolled player its cover flies to the bar's
     /// art (450 ms, cubic-bezier(.32,.72,0,1)); unscrolled, or with Reduce Motion, things only crossfade.
     private func showMore() {
         let first = player.shownRecommendations.count
@@ -174,7 +171,7 @@ struct NowPlayingView: View {
         let img = url.flatMap { ImageStore.shared.cached($0) } ?? NoCoverArt.image
         // The old cover stays in the bar until the copy lands on it (the copy's completion swaps it under it).
         barHold = app.api?.url(player.current?.artwork?.small)
-        accent.nextChange = R69.settle
+        accent.nextChange = MoreLikeThisTap.settle
         flight = CoverFlight.Request(image: img, from: rect, to: barArt)
         // This pass only starts the flight; the new track (and the re-render it costs) comes on the next one.
         trace("flight set")
@@ -190,7 +187,7 @@ struct NowPlayingView: View {
 
     private var compactHeader: some View {
         let item = player.current
-        // R69 + R78: the cover is held until the copy lands; the title, artist and progress change when it
+        // The cover is held until the copy lands; the title, artist and progress change when it
         // takes off: out over 120 ms (ease-in), in over 180 ms (ease-out) from 120 ms.
         let shown: (id: UUID?, title: String, artist: String) = (item?.id, item?.track.title ?? "", item?.track.artistLine ?? "")
         return VStack(spacing: 0) {
@@ -201,11 +198,11 @@ struct NowPlayingView: View {
                 .buttonStyle(IconButtonStyle()).accessibilityLabel("Close player")
                 Button { withAnimation(Theme.ease) { scroll.scrollTo(edge: .top) } } label: {
                     HStack(spacing: 10) {
-                        // BUG 35: the old cover stays until the flying copy has landed on it; never a blank slot.
+                        // The old cover stays until the flying copy has landed on it; never a blank slot.
                         Cover(url: barHold ?? app.api?.url(item?.artwork?.small), radius: 8, crossfade: reduceMotion ? 0.2 : nil)
                             .frame(width: 40, height: 40)
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("np")) } action: { barArt = $0 }
-                        // R69: the old title and artist go up 6pt and out (150 ms); the new come up from 6pt (220 ms, +120 ms).
+                        // The old title and artist go up 6pt and out (150 ms); the new come up from 6pt (220 ms, +120 ms).
                         SwapFade(value: Swap(id: shown.id, title: shown.title, artist: shown.artist), lift: 6) { v in
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(v.title).font(.subheadline.weight(.semibold)).lineLimit(1)
@@ -245,7 +242,7 @@ struct NowPlayingView: View {
         let item = player.current
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
-                // R78TrackChange: the old title and artist fade out (120 ms ease-in), then the new fade in
+                // A track change: the old title and artist fade out (120 ms ease-in), then the new fade in
                 // (180 ms ease-out, from 120 ms). Reduce Motion: a 200 ms crossfade.
                 SwapFade(value: Swap(id: item?.id, title: item?.track.title ?? "", artist: item?.track.artistLine ?? "")) { v in
                     VStack(alignment: .leading, spacing: 1) {
@@ -269,7 +266,7 @@ struct NowPlayingView: View {
             SeekBar().padding(.top, 16)
             controls.padding(.top, 10)
             if let e = player.error {
-                // R13QueueLoadingError, with the room the user asked for: 24pt above, 28pt below.
+                // The loading error, with the room the user asked for: 24pt above, 28pt below.
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.circle").font(.system(size: 18)).padding(.top, 1)
                     Text(e).font(.subheadline).lineSpacing(2).frame(maxWidth: .infinity, alignment: .leading)
@@ -298,8 +295,8 @@ struct NowPlayingView: View {
             }
             .buttonStyle(IconButtonStyle()).accessibilityLabel("Previous track")
             Spacer()
-            // R39's loading ring sits behind the button without taking part in layout: as a sibling it grew the
-            // row by 10pt for the frames it showed (QA on 36b2651).
+            // The loading ring sits behind the button without taking part in layout: as a sibling it grew the
+            // row by 10pt for the frames it showed.
             ZStack {
                 Button { player.toggle() } label: {
                     Image(systemName: player.paused ? "play.fill" : "pause.fill").font(.system(size: 23))
@@ -324,7 +321,7 @@ struct NowPlayingView: View {
                     .foregroundStyle(player.repeatMode != .off ? accent.lit : accent.secondary)
                     .frame(width: 44, height: 44)
                     .background(ModeCircle(on: player.repeatMode != .off))
-                    // R23NowPlayingModes: repeat this track is the repeat glyph with a 14pt accent "1" badge.
+                    // Repeat this track is the repeat glyph with a 14pt accent "1" badge.
                     .overlay(alignment: .topTrailing) {
                         if player.repeatMode == .one {
                             Text("1").font(.system(size: 10, weight: .semibold))
@@ -341,9 +338,9 @@ struct NowPlayingView: View {
 
     /// One continuous list under the controls: the queue (played tracks in the secondary colour), then More like this.
     private var upNext: some View {
-        // Autoplayed tracks (R56) aren't the user's queue: they show, highlighted, in More like this instead.
+        // Autoplayed tracks aren't the user's queue: they show, highlighted, in More like this instead.
         let mine = player.queue.enumerated().filter { !$0.element.auto }
-        // Finding 53: also on a compilation, where the tracks' artists differ (as the Queue page shows them).
+        // Also on a compilation, where the tracks' artists differ (as the Queue page shows them).
         let multiAlbum = Set(mine.map(\.element.track.album.id)).count > 1 || Set(mine.map(\.element.track.artistLine)).count > 1
         let autoplaying = player.current?.auto == true
         return LazyVStack(alignment: .leading, spacing: 0) {
@@ -351,13 +348,13 @@ struct NowPlayingView: View {
             if player.context?.kind == .radio, let album = player.current?.track.album.id { playingFrom(album) }
             ForEach(Array(mine.enumerated()), id: \.element.element.id) { n, e in
                 let (i, q) = (e.offset, e.element)
-                // Bug 2: the number is the track's place in the queue, never its album track number.
+                // The number is the track's place in the queue, never its album track number.
                 QueueRow(number: n + 1, title: q.track.title,
                          subtitle: multiAlbum ? q.track.artistLine : nil, duration: Int(q.track.durationInSeconds),
                          playing: i == player.index, played: (player.index ?? 0) > i) { player.jump(to: i) }
                     .modifier(SwipeToRemove(enabled: i != player.index) { withAnimation(Theme.ease) { player.remove(atOffsets: [i]) } })
             }
-            // R82: offline, More like this is hidden (it's the server's).
+            // Offline, More like this is hidden (it's the server's).
             if !app.offline {
                 HStack(alignment: .center) {
                     Text("More like this").font(.headline)
@@ -378,7 +375,7 @@ struct NowPlayingView: View {
                             .accessibilityFocused($similarFocus, equals: t.id)
                     }
                     if player.canShowMore {
-                        // R70: the next 10 appear below without moving the list; VoiceOver goes to the first of them.
+                        // The next 10 appear below without moving the list; VoiceOver goes to the first of them.
                         ShowMorePill(loading: !player.recommendationsLoaded) { showMore() }
                     }
                 }
@@ -400,7 +397,7 @@ struct NowPlayingView: View {
         .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
     }
 
-    /// R92NowPlayingRadio: "Playing from <title> radio ›" under Up next while a radio plays. A radio has no page,
+    /// "Playing from <title> radio ›" under Up next while a radio plays. A radio has no page,
     /// so it opens the playing track's album, as Go to Album does.
     private func playingFrom(_ album: String) -> some View {
         let text = "Playing from \(player.source)"
@@ -413,7 +410,7 @@ struct NowPlayingView: View {
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        // The board pulls the row 6pt up into the header's bottom padding.
+        // The row moves 6pt up into the header's bottom padding.
         .padding(.top, -6)
         .accessibilityLabel(text)
         .accessibilityHint("Opens the album")
@@ -427,7 +424,7 @@ struct NowPlayingView: View {
 
 }
 
-/// The 44pt control in a dark frosted circle, readable over any cover (R8 `.tb`; .55 fill for 3:1 over white, df82ba1).
+/// The 44pt control in a dark frosted circle, readable over any cover (.55 fill for 3:1 contrast over white).
 struct OverArtIcon: View {
     let symbol: String
     var body: some View {
@@ -439,8 +436,8 @@ struct OverArtIcon: View {
     }
 }
 
-/// The panel's glass: a light blur with a faint tint, no edge or sheen (R8: rgba(15,19,24,.14) dark,
-/// R13 light: rgba(255,255,255,.22)).
+/// The panel's glass: a light blur with a faint tint, no edge or sheen (rgba(15,19,24,.14) dark,
+/// rgba(255,255,255,.22) light).
 struct PanelGlass: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
@@ -449,8 +446,8 @@ struct PanelGlass: View {
     }
 }
 
-enum R69 {
-    /// R69MoreLikeThisTap: the wash, blur and accent settle over 600 ms, cubic-bezier(.2,.8,.2,1).
+enum MoreLikeThisTap {
+    /// The wash, blur and accent settle over 600 ms, cubic-bezier(.2,.8,.2,1).
     static let settle = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.6)
 }
 
@@ -459,7 +456,7 @@ enum Fade {
     static func curve(_ x: Double) -> Double { let x = min(1, max(0, x)); return x * x * (3 - 2 * x) }
 }
 
-/// The title and artist a SwapFade shows (R69, R78).
+/// The title and artist a SwapFade shows.
 struct Swap: Equatable { let id: UUID?; let title: String; let artist: String }
 
 /// The cover's Wash behind everything: its colour running down into the ground, the blurred cover laid over it
@@ -468,12 +465,12 @@ struct Wash: View {
     let colors: CoverColors
     let glow: URL?
     let height: CGFloat
-    /// Where the upside-down blurred cover sits, in board points: below the art on Now playing and the album
-    /// sleeve (330), behind the large title on the artist page (-200, R11Artist).
+    /// Where the upside-down blurred cover sits, in points: below the art on Now playing and the album
+    /// sleeve (330), behind the large title on the artist page (-200).
     var glowY: CGFloat = 330
     /// The library pages' Wash (CoverColors.washStops `page`).
     var page = false
-    /// R69MoreLikeThisTap's 600 ms settle, while a scrolled tap's copy is in the air.
+    /// A More like this tap's 600 ms settle, while a scrolled tap's copy is in the air.
     var settle: Animation? = nil
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -494,14 +491,14 @@ struct Wash: View {
                 DotGrid().opacity(0.35)
             }
         }
-        // R78TrackChange: Now playing's wash and blur settle over 400 ms (ease-in-out); the library pages keep 600 ms.
+        // A track change: Now playing's wash and blur settle over 400 ms (ease-in-out); the library pages keep 600 ms.
         .animation(settle ?? .easeInOut(duration: page ? 0.6 : (reduceMotion ? 0.2 : 0.4)), value: colors)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }
 
-/// Queue row (R8 / R13): 13pt number column, single-line 16pt title, 13pt duration; 58pt with an artist line.
+/// Queue row: 13pt number column, single-line 16pt title, 13pt duration; 58pt with an artist line.
 private struct QueueRow: View {
     @Environment(Accent.self) private var accent
     @Environment(Player.self) private var player
@@ -516,7 +513,7 @@ private struct QueueRow: View {
 
     /// 0 upcoming, 1 played, 2 playing.
     private var state: Int { playing ? 2 : played ? 1 : 0 }
-    /// The states the fade shows, set together when the state changes (R78); `shown` nil until the first change.
+    /// The states the fade shows, set together when the state changes; `shown` nil until the first change.
     @State private var old: Int?
     @State private var shown: Int?
     @State private var changedAt = Date.distantPast
@@ -524,9 +521,9 @@ private struct QueueRow: View {
 
     var body: some View {
         Button(action: action) {
-            // R78TrackChange: when a row's state changes, the old state fades out over 0–180 ms while the new fades
+            // When a row's state changes, the old state fades out over 0–180 ms while the new fades
             // in over 60–240 ms, both ease-in-out, so Up next never goes blank. Reduce Motion: 200 ms crossfade.
-            // Computed from the time of the change, so a row that was offscreen (finding 49: More like this taps
+            // Computed from the time of the change, so a row that was offscreen (More like this taps
             // happen scrolled down) draws its resting state instead of a fade frozen at its start.
             TimelineView(.animation(paused: !fading)) { ctx in
                 let t = ctx.date.timeIntervalSince(changedAt)
@@ -566,8 +563,8 @@ private struct QueueRow: View {
     }
 }
 
-/// More like this row (R13ScrolledMoreLikeThis): 64pt, 48pt art, 17pt title, 15pt "artist · album", inset hairline.
-/// R56: the ∞ Autoplay switch beside More like this. Lit when on; dimmed and disabled while repeat is on.
+/// More like this row: 64pt, 48pt art, 17pt title, 15pt "artist · album", inset hairline.
+/// The ∞ Autoplay switch beside More like this. Lit when on; dimmed and disabled while repeat is on.
 struct AutoplayButton: View {
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
@@ -576,14 +573,14 @@ struct AutoplayButton: View {
         let on = player.autoplay && player.repeatMode == .off
         Button { player.autoplay.toggle() } label: {
             Image(systemName: "infinity").font(.system(size: 17, weight: .semibold))
-                // The cover's accent on the same tinted circle as active shuffle and repeat (R23), not a fixed coral.
+                // The cover's accent on the same tinted circle as active shuffle and repeat, not a fixed coral.
                 .foregroundStyle(on ? accent.lit : accent.secondary)
                 .frame(width: 36, height: 36)
                 .background(ModeCircle(on: on, size: 36))
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
-        // Round 66: the 36pt circle's edge sits on the 16pt margin (its 44pt hit area overhangs by 4).
+        // The 36pt circle's edge sits on the 16pt margin (its 44pt hit area overhangs by 4).
         .padding(.trailing, -4).padding(.vertical, -4)
         .disabled(player.repeatMode != .off)
         .opacity(player.repeatMode != .off ? 0.35 : 1)
@@ -598,16 +595,16 @@ private struct SimilarRow: View {
     @Environment(Accent.self) private var accent
     let track: Track
     var playing = false
-    /// Reports where the row's cover is, so the player can keep a tapped row still (BUG 35).
+    /// Reports where the row's cover is, so the player can keep a tapped row still.
     var moved: (CGRect) -> Void = { _ in }
-    /// Gets the cover's frame in the player, for R69's flight.
+    /// Gets the cover's frame in the player, for a More like this tap's flight.
     let action: (CGRect) -> Void
     @Environment(Player.self) private var player
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var coverRect: CGRect = .zero
-    /// R69: the bars and accent title fade in over 200 ms, cubic-bezier(.2,.8,.2,1), once the copy has landed.
+    /// The bars and accent title fade in over 200 ms, cubic-bezier(.2,.8,.2,1), once the copy has landed.
     private var fadeIn: Animation { reduceMotion ? .easeOut(duration: 0.2) : .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.2).delay(0.45) }
-    /// Finding 49: the row that was playing lets go at once, with R78's 120 ms fade-out (it used the 450 ms delay too).
+    /// The row that was playing lets go at once, with a 120 ms fade-out (it used the 450 ms delay too).
     private var fadeOut: Animation { reduceMotion ? .easeInOut(duration: 0.2) : .easeIn(duration: 0.12) }
 
     var body: some View {
@@ -618,16 +615,16 @@ private struct SimilarRow: View {
                 Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 8).frame(width: 48, height: 48)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("np")) } action: { coverRect = $0; moved($0) }
                     .overlay {
-                        // R69: the bars fade in over 200 ms once the flying cover has landed.
+                        // The bars fade in over 200 ms once the flying cover has landed.
                         if playing { ArtPlayingBars(radius: 8).transition(.asymmetric(insertion: .opacity.animation(fadeIn), removal: .opacity.animation(fadeOut))) }
                     }
                 VStack(alignment: .leading, spacing: 0) {
-                    // R56Autoplaying: the autoplayed track that's playing, in the accent like the other lists.
+                    // The autoplayed track that's playing, in the accent like the other lists.
                     Text(track.title).font(.body.weight(playing ? .semibold : .regular)).lineLimit(1)
                         .foregroundStyle(playing ? accent.playingText : Theme.fg)
                         // Only the colour and weight animate; the row's layout never does.
                         .animation(playing ? fadeIn : fadeOut, value: playing)
-                    // R57SimilarMenu / R13ScrolledMoreLikeThis: the artist only.
+                    // The artist only.
                     Text(track.artistLine).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -636,10 +633,10 @@ private struct SimilarRow: View {
         }
         .buttonStyle(RowStyle())
         .accessibilityAddTraits(playing ? .isSelected : [])
-        // Finding 34: "<title>, <artist>, Playing", like the playing Up next row.
+        // "<title>, <artist>, Playing", like the playing Up next row.
         .accessibilityLabel("\(track.title), \(track.artistLine)\(playing ? ", Playing" : "")")
         .accessibilityIdentifier("similar-row")
-            // R34TrackMenu on a recommendation: Play next and Add to queue move it into the queue.
+            // The track menu on a recommendation: Play next and Add to queue move it into the queue.
             Menu {
                 TrackMenuItems(track: track)
             } label: {
@@ -655,7 +652,7 @@ private struct SimilarRow: View {
     }
 }
 
-/// A 2pt ring that spins around the play button while a track loads (R13QueueLoadingError).
+/// A 2pt ring that spins around the play button while a track loads.
 private struct LoadingRing: View {
     @Environment(Accent.self) private var accent
     @State private var spin = false
@@ -681,7 +678,7 @@ private struct ProgressLine: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(Theme.track)
                 Capsule().fill(accent.coral).frame(width: g.size.width * CGFloat(min(1, player.position / max(player.duration, 1))))
-                    // R69: a new track sends it back to 0 in 200 ms, cubic-bezier(.2,.8,.2,1).
+                    // A new track sends it back to 0 in 200 ms, cubic-bezier(.2,.8,.2,1).
                     .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.2), value: shownId)
             }
         }
@@ -692,7 +689,7 @@ private struct ProgressLine: View {
     }
 }
 
-/// What More options opens (R13MoreOptions): R9's track menu anchored under the button, over a dimmed blur.
+/// What More options opens: the track menu anchored under the button, over a dimmed blur.
 private struct MoreOptionsMenu: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
@@ -723,10 +720,10 @@ private struct MoreOptionsMenu: View {
                         Theme.line.frame(height: 1)
                         row("text.line.last.and.arrowtriangle.forward", "Add to queue") { close(); player.enqueue(t) }
                         Theme.line.frame(height: 1)
-                        // R86NowPlayingMenu: the R19AddToPlaylist sheet for the playing track (glyphs: rule final40).
+                        // The Add to playlist sheet for the playing track.
                         row("text.badge.plus", "Add to playlist") { close(); app.addToPlaylist = t }
                         Theme.line.frame(height: 1)
-                        // R86NowPlayingMenu(Downloaded): this track only, as R62's track menu.
+                        // Downloaded: this track only, as the track menu.
                         if app.downloads.local(t.id) == nil {
                             row(Image(systemName: "arrow.down.to.line"), "Download") {
                                 close()
@@ -745,11 +742,11 @@ private struct MoreOptionsMenu: View {
                             close(); app.nowPlayingOpen = false; app.path.append(Route.album(t.album.id))
                         }
                         groupGap
-                        // R17EqEntry: names the output and its curve.
+                        // Names the output and its curve.
                         row("slider.horizontal.3", "Equalizer", detail: player.equalizer.currentCurve.map { "\($0.name) · \($0.summary)" }) {
                             close(); onEqualizer()
                         }
-                        // final45: never Various Artists; with nobody else credited the menu ends at Equalizer.
+                        // Never Various Artists; with nobody else credited the menu ends at Equalizer.
                         let credited = Self.ordered(t.artists).filter { $0.name != variousArtists }
                         if !credited.isEmpty {
                             groupGap
@@ -804,7 +801,7 @@ private struct MoreOptionsMenu: View {
 
     private func close() { withAnimation(.easeOut(duration: 0.2)) { open = false } }
 
-    /// Main artists first, then guests, then remixers (R9TrackMenu).
+    /// Main artists first, then guests, then remixers.
     static func ordered(_ artists: [TrackArtist]) -> [TrackArtist] {
         let rank = { (r: ArtistRole) -> Int in switch r { case .main: 0; case .guest: 1; case .remixer: 2 } }
         return artists.enumerated().sorted { (rank($0.element.role), $0.offset) < (rank($1.element.role), $1.offset) }.map(\.element)
@@ -825,7 +822,7 @@ struct SeekBar: View {
                 let p = CGFloat(min(1, max(0, t / d)))
                 ZStack(alignment: .leading) {
                     Capsule().fill(Theme.track).frame(height: 6)
-                    // R39NowPlayingBuffering / R13QueueLoadingError: a glow sweeps the track, under the fill, while loading or retrying.
+                    // A glow sweeps the track, under the fill, while loading or retrying.
                     if player.buffering || (player.error != nil && !player.canSkipError) {
                         BufferSweep(color: accent.coral.opacity(0.45)).frame(height: 6).clipShape(Capsule())
                     }
@@ -859,8 +856,8 @@ struct SeekBar: View {
     }
 }
 
-/// The tab bar's accessory (canvas round 12): the system draws the Liquid Glass capsule around it.
-/// R31 mini player: playing / paused with a 2pt progress line along the pill's top edge, loading (a glow sweeps the
+/// The tab bar's accessory: the system draws the Liquid Glass capsule around it.
+/// Mini player: playing / paused with a 2pt progress line along the pill's top edge, loading (a glow sweeps the
 /// line and a ring replaces Pause; tapping it still pauses), and can't play (art greyed, subtitle in coral, Play
 /// disabled, the player moves on by itself).
 struct MiniPlayer: View {
@@ -879,7 +876,7 @@ struct MiniPlayer: View {
                         .grayscale(failed ? 1 : 0).opacity(failed ? 0.5 : 1)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(item?.track.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
-                        // final51 (replaces R84MiniPlayerElsewhere): the artist line as R31 even while another device
+                        // The artist line stays even while another device
                         // plays; the device shows only in Now Playing's Play on pill and menu (and VoiceOver).
                         Text(failed ? "Can’t play this track · skipping" : item?.track.artistLine ?? "").font(.caption)
                             .foregroundStyle(failed ? coral : Theme.accessoryDim).lineLimit(1)
@@ -926,7 +923,7 @@ struct MiniPlayer: View {
         .accessibilityValue("\(Int(p * 100)) percent")
     }
 
-    /// R31: #FF8A7F on dark; on light the cover's accent (35% saturation, 1796343978-2806). The track is white .2 / ink .2.
+    /// #FF8A7F on dark; on light the cover's accent at 35% saturation. The track is white .2 / ink .2.
     private var coral: Color { Color(UIColor { $0.userInterfaceStyle == .light ? accent.colors.accent(light: true) : UIColor(hex: 0xFF8A7F) }) }
     static let track = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.2) : UIColor(white: 1, alpha: 0.2) })
 }
@@ -955,7 +952,7 @@ struct BufferSweep: View {
 
 @Observable final class SheetScroll { var y: CGFloat = 0 }
 
-/// BUG 38: reads a page's scroll offset in a view of its own, so a scroll frame redraws only what follows the
+/// Reads a page's scroll offset in a view of its own, so a scroll frame redraws only what follows the
 /// offset (the wash's glow, the art's dimming) and not the page with its track list.
 struct OffsetReader<Content: View>: View {
     let scroll: SheetScroll
@@ -998,7 +995,7 @@ struct StatusBarScheme: ViewModifier {
     }
 }
 
-// MARK: Play on (R35)
+// MARK: Play on
 
 enum PlayOn {
     /// The AirPlay output the audio is routed to, or nil while it plays on this iPhone (or its headphones).
@@ -1007,7 +1004,7 @@ enum PlayOn {
     }
 }
 
-/// R35's devices glyph: a phone with a speaker cone beside a narrow speaker.
+/// The devices glyph: a phone with a speaker cone beside a narrow speaker.
 struct DevicesGlyph: Shape {
     func path(in r: CGRect) -> Path {
         let s = r.width / 24
@@ -1021,8 +1018,8 @@ struct DevicesGlyph: Shape {
     }
 }
 
-/// The top bar's Play on button: a dark glass circle, or, while the music plays elsewhere (another Coral device,
-/// R84PlayingElsewhere, or an AirPlay speaker, R35), a pill with its name in the accent. Dark in both modes (R13).
+/// The top bar's Play on button: a dark glass circle, or, while the music plays elsewhere (another Coral device
+/// or an AirPlay speaker), a pill with its name in the accent. Dark in both modes.
 struct PlayOnButton: View {
     @Environment(Accent.self) private var accent
     let elsewhere: String?
@@ -1039,7 +1036,7 @@ struct PlayOnButton: View {
                     }
                     .foregroundStyle(accent.onDarkGlass)
                     .padding(.leading, 11).padding(.trailing, 14).frame(height: 44)
-                    // R84PlayOnMenuElsewhere: .7 while its menu is open.
+                    // .7 while its menu is open.
                     .background(Capsule().fill(.ultraThinMaterial).overlay(Capsule().fill(dark.opacity(0.82))))
                 } else {
                     DevicesGlyph().frame(width: 22, height: 22).foregroundStyle(Theme.onArt)
@@ -1054,7 +1051,7 @@ struct PlayOnButton: View {
     }
 }
 
-/// The SF Symbol for a kind of Coral device (R84: phone, desktop, browser, tablet).
+/// The SF Symbol for a kind of Coral device (phone, desktop, browser, tablet).
 func deviceSymbol(_ kind: HubDeviceKind) -> String {
     switch kind {
     case .Phone: "iphone"
@@ -1064,10 +1061,10 @@ func deviceSymbol(_ kind: HubDeviceKind) -> String {
     }
 }
 
-/// R84PlayOnMenu: where the music plays, in More options' style. This iPhone, the user's other Coral devices that
-/// are online (R84 2026-12-04: offline ones aren't listed), then AirPlay & Bluetooth, which opens the system route
-/// picker (R35AirPlayPicker). A device being switched to shows a spinner (R84PlayOnConnecting); the playing one, a
-/// tick and, if it has one, its volume (R84PlayOnMenuElsewhere). The panel follows light and dark; the scrim and
+/// Where the music plays, in More options' style. This iPhone, the user's other Coral devices that
+/// are online (offline ones aren't listed), then AirPlay & Bluetooth, which opens the system route
+/// picker. A device being switched to shows a spinner; the playing one, a
+/// tick and, if it has one, its volume. The panel follows light and dark; the scrim and
 /// the buttons above it stay dark.
 private struct PlayOnMenu: View {
     @Environment(Accent.self) private var accent
@@ -1105,7 +1102,7 @@ private struct PlayOnMenu: View {
                     }
                     if remote.noOtherDevices, remote.connected {
                         hairline.frame(height: 1)
-                        // R84PlayOnMenuAlone: 15/20, lined up with the device names, not tappable.
+                        // Alone: 15/20, lined up with the device names, not tappable.
                         Text("Open Coral on another device to play there.").font(.subheadline).foregroundStyle(secondary)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1119,7 +1116,7 @@ private struct PlayOnMenu: View {
                         Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium)).foregroundStyle(secondary)
                     }
                     .padding(.horizontal, 16).frame(height: 46)
-                    // The system draws the list (R35AirPlayPicker): an invisible route picker takes the tap.
+                    // The system draws the list: an invisible route picker takes the tap.
                     .overlay { RoutePicker().accessibilityLabel("AirPlay & Bluetooth") }
                 }
                 .frame(width: 300)
@@ -1160,7 +1157,7 @@ private struct PlayOnMenu: View {
         .accessibilityAddTraits(row.active ? .isSelected : [])
     }
 
-    /// R84PlayOnMenuElsewhere: under the playing device, its volume (only for devices that have one).
+    /// Under the playing device, its volume (only for devices that have one).
     private func volumeRow(_ v: Double, name: String) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "speaker.fill").font(.system(size: 10))
@@ -1178,7 +1175,7 @@ private struct PlayOnMenu: View {
     private func close() { withAnimation(.easeOut(duration: 0.2)) { open = false } }
 }
 
-/// R84's volume slider: a 4pt track, the filled part in ink, a 20pt white knob. Sends changes while dragging (at most
+/// The volume slider: a 4pt track, the filled part in ink, a 20pt white knob. Sends changes while dragging (at most
 /// ten a second) and on release.
 private struct VolumeSlider: View {
     let value: Double
@@ -1231,7 +1228,7 @@ private struct RoutePicker: UIViewRepresentable {
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
 }
 
-/// R23NowPlayingModes: an active shuffle or repeat sits on a 44pt glass circle (white .14; ink .091 on light).
+/// An active shuffle or repeat sits on a 44pt glass circle (white .14; ink .091 on light).
 struct ModeCircle: View {
     @Environment(\.colorScheme) private var scheme
     let on: Bool

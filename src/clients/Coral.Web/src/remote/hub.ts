@@ -13,6 +13,7 @@ import {
   transferringAtom, wentOfflineAtom,
 } from '../state/remote'
 import { contextDto, fromContextDto } from './context'
+import { onPageHide, onPageShow } from './pageLifecycle'
 import { dismissWentOffline, failureToast, problemToast, wentOfflineBanner } from './toasts'
 import type {
   PlaybackCommand, PlaybackDevice, PlaybackProblem, PlaybackQueue, PlaybackSnapshot, PlaybackState, PlaybackStateReport,
@@ -59,7 +60,15 @@ const markFocus = () => localStorage.setItem(focusKey, tabId)
 const answersTakeOver = () => localStorage.getItem(focusKey) === tabId
 window.addEventListener('focus', markFocus)
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.hasFocus()) markFocus() })
-window.addEventListener('pagehide', () => { if (answersTakeOver()) localStorage.removeItem(focusKey) })
+window.addEventListener('pagehide', () => {
+  if (answersTakeOver()) localStorage.removeItem(focusKey)
+  onPageHide({
+    connected: conn?.state === HubConnectionState.Connected,
+    connectionId: conn?.connectionId,
+    sendBeacon: (url, data) => navigator.sendBeacon(url, data),
+  })
+})
+window.addEventListener('pageshow', (e) => onPageShow({ persisted: e.persisted, register: () => void register() }))
 if (document.hasFocus() || !localStorage.getItem(focusKey)) markFocus()
 
 type TabMessage = { type: 'claim' | 'who' | 'here'; tab: string }

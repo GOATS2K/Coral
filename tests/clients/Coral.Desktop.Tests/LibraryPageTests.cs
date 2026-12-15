@@ -106,6 +106,7 @@ public class LibraryPageTests
         var only = Assert.Single(page.Sections);
         Assert.Equal("EPs", only.Title);
         Assert.False(only.ShowTitle);
+        Assert.False(only.HasList); // grid view: the list and its 24 below hide
         Assert.Equal([false, false, true, false], page.Filters.Select(f => f.IsSelected));
 
         page.Filters[2].PickCommand.Execute(null); // the active pill again: nothing
@@ -113,6 +114,7 @@ public class LibraryPageTests
 
         page.ListView = true; // the switch applies to what's shown
         Assert.Single(Assert.Single(page.Sections).ListRows);
+        Assert.True(page.Sections[0].HasList);
 
         page.Filters[0].PickCommand.Execute(null);
         Assert.Equal(3, page.Sections.Count);

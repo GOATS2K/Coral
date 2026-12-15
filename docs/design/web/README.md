@@ -2,7 +2,7 @@
 
 **Coral has one look, and each app fits its platform.** Colour, materials, type, tone and the look of each component come from iOS. Density, control sizes, menus, hover, focus, keyboard, pointer, dialogs and windows come from the platform.
 
-These rules and the code are the design of Coral.Web and Coral.Desktop. Read them before you change any UI. There are no pictures: every size, colour and state is written here. The web code (`src/clients/Coral.Web/src/index.css`) uses these values. Where the desktop palette (`src/clients/Coral.Desktop/Theme/Palette.cs`) uses another value, the line says so with "code:".
+These rules and the code are the design of Coral.Web and Coral.Desktop. Read them before you change any UI. There are no pictures: every size, colour and state is written here. The web code (`src/clients/Coral.Web/src/index.css`) and the desktop code (`src/clients/Coral.Desktop/App.axaml` and `Views/Styles.axaml`) use these values. Where the desktop uses another value, the line says "Desktop:".
 
 - **iOS rules:** behaviour, copy and states not covered here come from `docs/design/ios/README.md`.
 - **Anything not covered:** a screen, state, menu or dialog the rules do not cover is designed first in code on its kiruna task (requireDesigns). The user approves it from screenshots. Never invent UI.
@@ -170,7 +170,8 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 | Round buttons over art | `rgba(10,12,16,.32)` blur 16, glyph `#F4F6F8` (`.55` where 3:1 must hold over white covers) | the same |
 | Skeleton bars | `rgba(255,255,255,.06)` | `rgba(17,24,33,.07)` |
 
-- The web keeps these as CSS variables in `index.css` (`--ground`, `--pill`, `--pill-edge`, `--tile`, `--field`, `--row-hover`, `--track`, `--edge`, `--sidebar`, `--chip-on`). Palette.cs holds the fixed ones. Palette.cs `Hover` is `.08` dark and `rgba(17,24,33,.06)` light. The designs draw row hover at `.06` dark. Palette.cs has no menu glass, dialog, error, settings group or scrim colours.
+- The web keeps these as CSS variables in `index.css` (`--ground`, `--pill`, `--pill-edge`, `--tile`, `--field`, `--row-hover`, `--track`, `--edge`, `--sidebar`, `--chip-on`). The desktop keeps them as brushes in `App.axaml` (`Ground`, `Pill`, `PillEdge`, `Tile`, `SearchField`, `RowHover`, `SliderTrack`, `MenuEdge`, `SidebarSolid`, and the rest).
+- **Desktop:** menus, tooltips, toasts and banners are solid, since Avalonia popups can't blur what's behind them: `#1E232B` dark, `#F6F8FA` light, with the menu edge.
 - **Disabled:** everything greyed or disabled uses opacity .4, on web and desktop: buttons, pills, rows, cards and icons.
 
 ### Accent
@@ -189,10 +190,10 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 
 ### Cover glow
 
-- Album, playlist and Queue headers: the cover image, 1200 wide and 480 tall (450 on Queue), from 160px down (150 on Queue), turned 180°, `blur(60px) saturate(1.8)`, blend mode overlay, opacity .5 in both themes.
+- Album, playlist and Queue headers (desktop: album only, see "Not on desktop yet"): the cover image, 1200 wide and 480 tall (450 on Queue), from 160px down (150 on Queue), turned 180°, `blur(60px) saturate(1.8)`, blend mode overlay, opacity .5 in both themes.
 - **Mask:** turned 180° with the image. The mask rules apply wherever the glow is drawn.
   - Light: 0 at the glow's top, full by 60% of the header's height, and 0 at the header bottom (the Play / Shuffle row). The track list and everything below it sit on the plain light wash.
-  - Dark: black to transparent from 30% down, with the last ~20% of the glow box faded to 0 so there's no step.
+  - Dark: black to transparent from 30% down, with the last ~20% of the glow box faded to 0 so there's no step. Desktop: it fades in over the top 25%, holds to 30%, then fades to 0 at the bottom.
   - No visible one-row step bigger than 2 levels.
 - Desktop blur matches the web's blur(60px). Avalonia's σ = 0.289·r + 0.5, so set the radius to match.
 
@@ -243,7 +244,7 @@ glyph = #10141A or #FFFFFF, whichever contrast is higher
 
 ### Focus and keyboard
 
-- **Focus:** a 2px ring, offset 2. Web code draws it in the accent (`outline: 2px solid var(--accent)`).
+- **Focus:** a 2px ring, offset 2. Web code draws it in the accent (`outline: 2px solid var(--accent)`). Desktop: the ring sits on the control's edge, in the text colour (Avalonia has no outline offset).
 - **Card focus:** a 2px ring around the artwork only, offset 2, radius 10 (the art's 8 plus the offset). It's the same whether the card is focused or its menu was opened from the keyboard. Never a square border around art and text, and never shown for the pointer.
 - Rows, cards, artist cells and the player bar's track open their menu with the Menu key or Shift+F10.
 
@@ -275,7 +276,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 
 - A row aligned to the bottom, gap 32, margin 8 0 32 (Artist: 40 below).
 - Cover 232px, r8, the art inner edge, the level 1 shadow.
-- **Text column:** a column the cover's height. The title (48/56, 700, −.025em), the artist (17/24, 600, text colour) and the details line (13/18, wash secondary, tabular, gap 4) sit at the top of the column. The title's cap height lines up with the cover's top edge (margin-top −6 px). Titles wrap to at most two lines, then end in "…".
+- **Text column:** a column the cover's height. The title (48/56, 700, −.025em), the artist (17/24, 600, text colour) and the details line (13/18, wash secondary, tabular, gap 4) sit at the top of the column. The title's cap height lines up with the cover's top edge (margin-top −6 px; −8 on desktop, where the line box sits lower). Titles wrap to at most two lines, then end in "…".
 - **Buttons** sit at the bottom, level with the cover's bottom edge (justify-content: space-between). Button row gap 12. Pills are 40 tall, padding 0 24 0 16, gap 8, full radius, 15/600, 18px glyph.
   - Play / Pause: the Accent fill with on-accent text and the accent glow. The album or playlist page the queue was started from shows Pause on it while playing.
   - Shuffle and Clear: the Pill fill with the glass pill edge. Clear has padding 0 24 and no glyph.
@@ -286,14 +287,14 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 
 ### Track rows
 
-- Lists have −12 side margins so row text lines up with the page edge. 48 below the list.
+- Lists have −12 side margins so row text lines up with the page edge. 48 below the list when another section follows.
 - Row: 52 tall, padding 0 12, gap 16, r8.
 - Number column 24 wide, centred, 15px in the secondary colour.
 - Title 15/20 400 in the text colour, one line with "…". A second line, when the row has one, is 13/18 secondary.
 - Duration 13, tabular, secondary, at the right end.
 - Rows with art (playlist, search, Queue, artist, Up next): a 40px cover, r4, with the art inner edge, in place of the number.
 - **Hover:** the Row hover fill. The number becomes a ▶ glyph in the text colour.
-- **Playing:** the title and the bars use the accent text colour (light: see "Playing row text, light"). The bars are three 3px bars, r1, gap 2, in a 14px box, at 55%, 100% and 70% height. On a row with art, the bars sit on the cover over a `rgba(0,0,0,.45)` layer, in white.
+- **Playing:** the title and the bars use the accent text colour (light: see "Playing row text, light"). The bars are three 3px bars, r1, gap 2, in a 14px box, at 55%, 100% and 70% height. On desktop the bars move, as on iOS. On a row with art, the bars sit on the cover over a `rgba(0,0,0,.45)` layer, in white.
 - **Greyed** (offline, not downloaded) and **disabled:** the whole row at .4.
 - **No ··· on mouse layouts** (web ≥768px, all desktop). That covers album, playlist, artist, search, favourites, recently played, Queue, the playing row, and Up next. Right-click opens the row's menu, anchored at the pointer. Rows keep no space for a button, so the duration sits at the row's right edge.
   - On a focused row, the Menu key or Shift+F10 opens the same menu, anchored at the row. The row's accessible description mentions it ("Actions: Shift+F10").
@@ -343,7 +344,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 ### Up next panel
 
 A 360px right column on mouse layouts, opened by the player bar's toggle. The player bar's toggle, ×, and Esc open and close it. At tablet width it overlays the content.
-- **Surface:** the ground with a full-height wash (dark stops at 0, 45%, 70%, 100%; light `hsl(h 32% 84%)` to `hsl(h 22% 88%)` at 55%, then the ground). A 1px hairline on its left edge. Padding 16 12 24. It has no cover and no title, artist or heart block, since the player bar shows them.
+- **Surface:** the ground with a full-height wash (dark stops at 0, 45%, 70%, 100%; light `hsl(h 32% 84%)` to `hsl(h 22% 88%)` at 55%, then the ground). A 1px hairline on its left edge. Padding 16 12 24 (desktop: 12 on top, so the header lines up with the back/forward row; see "Desktop"). It has no cover and no title, artist or heart block, since the player bar shows them.
 - **Header row** (40px, top padding 16): "Up next" (22/28, 700), then a **See all** link (15/600, text colour) to the Queue page, then the round × button ("Close Up next"). The panel has no ··· button.
   - The header has padding 0 4 0 12, gap 8, 4 below. See all has 4 on its right. The × is a 36px circle in the Pill fill with the glyph in the text colour.
   - See all stays visible when nothing is queued.
@@ -355,7 +356,7 @@ A 360px right column on mouse layouts, opened by the player bar's toggle. The pl
   - A clicked track plays from More like this and never joins the queue.
   - 10 rows, then the "Show more" pill (+10, up to 90). It is the playlist page's Show more pill.
   - Autoplay (∞) is on by default. On: the accent fill with the on-accent glyph. Off: the pill fill with the text-colour glyph (≥3:1). It is never white on a pale fill. A track with no analysis keeps the toggle enabled and shows the setting as it is.
-- **Empty lines** (15/20 secondary, aligned with the row text):
+- **Empty lines** (15/20 secondary, padding 4 12, at the rows' left edge):
   - Nothing queued after the current track: "Nothing up next. More like this plays after this track." With autoplay off: "Nothing up next."
   - No analysis for the track: "Similar tracks appear here after Coral analyses this track."
 - Contrast, measured on rendered pixels: track titles are 8.2:1 dark and 12:1 light.
@@ -371,7 +372,7 @@ At narrow widths every menu is the iOS-style menu from the ··· (see "Track ro
 - **Destructive items** use the error colour (`#FF8A80` / `#A3352E`) for text and icon, also when highlighted.
 - **Submenus:** a 16px secondary chevron at the right end. A submenu opens beside its item (to the left when there's no room on the right) and lines its first item up with its parent item.
 - **Keyboard:** arrow keys move, Enter picks, → and ← open and close a submenu, and Esc closes and returns focus to whatever opened the menu.
-- **Avalonia:** the same menu, drawn by the app as a styled ContextMenu, so it looks the same on macOS and Windows.
+- **Avalonia:** the same menu, drawn by the app as a styled ContextMenu, so it looks the same on macOS, Windows and Linux.
 - **Track menu** (272px wide so its longest label fits; its right edge stays on the button's):
   - Play next, Add to queue, Start radio (radio glyph), Add to playlist ›, Download (desktop), Add to favourites / Remove from favourites, a separator, then Go to album and Go to artist.
   - Hide Go to album on that album's own page.
@@ -404,21 +405,22 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
   - Padding 0 4 0 8 with Undo, 0 16 0 8 without. Gap 12. Radius 12.
   - Surface: the floating glass (`rgba(28,33,40,.42)` dark, `rgba(236,241,246,.55)` light, blur 14 saturate 1.8) with its edge and glow: a top highlight, a 1px edge and the level 2 shadow (see "Floating glass" under Narrow).
   - Undo: a text button, 32 tall, padding 0 12, r8, 15/600, in the accent text colour (light `hsl(h 35% L)`).
+  - Desktop: the menu surface replaces the floating glass (see "Colour"). A desktop toast can wrap to two lines, so it keeps 8 above and below the content.
   - A toast with an action (Undo) lasts 8 seconds. One without lasts 4. Every toast stays while hovered or while its button has keyboard focus, and the timer starts again when it leaves. A new toast replaces the old one.
   - Queue toasts: after Play next or Add to queue, "Playing next" or "Added to queue" with Undo.
 - **Banner:** a toast with two lines and a glyph.
-  - Centred on the content, its bottom 108 from the window bottom. Padding 12 12 12 16 with a button, 12 16 without. Gap 12, at most 520 wide, r12, the toast's floating glass. It grows past 48px when needed.
+  - Centred on the content, its bottom 108 from the window bottom. Padding 12 12 12 16 with a button, 12 16 without. Gap 12, at most 520 wide (the desktop can't-play banner 560, so its second line stays on one line), r12, the toast's floating glass. It grows past 48px when needed.
   - The glyph is 20px, secondary. First line 15/20 600, second line 13/18 secondary.
   - The button is a 32px pill, padding 0 16, full radius, 13/600, 8 from the text. "Play here" uses the Accent fill. "Play on…" uses the Pill fill.
   - A long title wraps the first line to at most two lines. If it still doesn’t fit, only the title shortens with "…", so the rest of the line always shows (for example "For Your Sampling Pleasure A. B… isn’t downloaded"). Use the full title, including "(feat. …)".
 
 ### Dialogs
 
-- **Dialog:** 420px centred, top 260. Background `#1B2027` dark / `#F1F4F7` light, r16, padding 24, over the scrim. The scrim covers the whole window, sidebar and player bar included. Edge: inset .5px `rgba(255,255,255,.12)` (light `rgba(17,24,33,.10)`). Shadow: level 4.
-  - Title 22/700 with 16 below. The body is 15/22 secondary. The button row sits 24 below the body, buttons right-aligned with gap 12.
+- **Dialog:** 420px centred, top 260 (desktop: 240 for the taller ones, libmpv, Download, Merge and Make one artist). Background `#1B2027` dark / `#F1F4F7` light, r16, padding 24, over the scrim. The scrim covers the whole window, sidebar and player bar included. Edge: inset .5px `rgba(255,255,255,.12)` (light `rgba(17,24,33,.10)`). Shadow: level 4.
+  - Title 22/700 with 16 below. The body is 15/22 secondary. The button row sits 24 below the body, buttons right-aligned with gap 12. Cancel comes first and the primary last, on the web, macOS and Linux. On Windows the primary comes first, as Windows dialogs do. The merge wizard keeps Back before Next everywhere.
   - Buttons are 40px pills, padding 0 24, 15/600. Cancel is glass. The primary is the accent fill: the playing cover's accent, or coral (hue 5) when nothing plays. Destructive is the error colour filled, with `#10141A` text dark / white text light. The confirm button in delete and remove dialogs is destructive. Every other dialog keeps the cover accent.
   - Enter confirms, Esc cancels, focus is trapped, and on open focus goes to the field (or to Cancel when there's no field).
-- **Text field:** 44px, r8, 17px, padding 0 16. Background `rgba(255,255,255,.06)` dark / white light. A 1px hairline at rest and a 2px accent ring when focused. The focus ring is the accent text colour in dark (`hsl(h 85% 85%)`) and the accent fill in light, the same accent as the dialog's primary button. The caret is the browser's own.
+- **Text field:** 44px, r8, 17px, padding 0 16. Background `rgba(255,255,255,.06)` dark / white light. A 1px hairline at rest and a 2px accent ring when focused. The focus ring is the accent text colour in dark (`hsl(h 85% 85%)`) and the accent fill in light, the same accent as the dialog's primary button. The caret is the browser's own (desktop: the text colour).
 - **Artist chooser:** clicking the artist line on an album with 2+ album artists opens a centred 400px dialog. Esc, × or a click on the scrim closes it. Focus is trapped inside while it's open.
   - Padding 16 12 12. Header padding 0 4 8 12: the title "Artists" 22/700 and a 32px close circle in the Pill fill with the glyph in the text colour.
   - Rows: 60px, padding 0 12, gap 16, r8 (Row hover fill on hover). A 40px person tile (r4, the Tile fill, an 18px glyph in the secondary colour), the name 17/400 and a chevron in the secondary colour. Separators start 68 from the left, where the name starts, and stop 12 from the right.
@@ -441,7 +443,7 @@ Sign in and Sign out share one button.
 - **Segment pills** (search scopes, Favourites, Discography): 32 tall, padding 0 16, full radius, 13/600, gap 8. The selected pill uses the Selected segment colours. The others use the Pill fill with the glass pill edge. Single-select, with `aria-pressed`.
 - **Segmented control** (Appearance): a group with padding 2, gap 2, full radius, the Pill fill. Each segment is 30 tall, padding 0 12, full radius, 13/600. The selected one uses the Selected segment colours.
 - **Grid/list switch:** a group with padding 2, gap 2, full radius, the Row hover fill. Each button is 32px. The selected one has the Pill fill with the glass pill edge and a text-colour glyph. The other has a secondary glyph. The sort button is 36px with the glyph in the text colour.
-- **Show more:** a 40px pill in the Pill fill (the web adds the pill edge), padding 0 24, 15/600, left-aligned, 8 under the rows.
+- **Show more:** a 40px pill in the Pill fill with the glass pill edge, padding 0 24, 15/600, left-aligned, 8 under the rows.
 
 ### Cover tile (no cover and loading)
 
@@ -488,16 +490,16 @@ Sign in and Sign out share one button.
 - **Logo block:** the mark is 96px (120px at narrow width), with "Coral" 34/700 under it. Gap 8 between the mark and "Coral" (line height 1.2, −.02em), 32 below.
 - **Field group:** one glass group, r12, the Card fill (`rgba(255,255,255,.05)` with an inset 1px `.08` edge; light `rgba(255,255,255,.55)` with a `rgba(17,24,33,.10)` edge).
   - Row: 52 tall, padding 0 12 0 16, gap 16, a 22px icon, 17px text. Icon and placeholder in the secondary colour. Separators span the full width of the group.
-  - Password row: a 32px eye button at the right ("Show password"). Masked dots are 20px with 4px letter spacing.
-  - Error field: a 1.5px ring in the error colour around the group (r12), the field's icon in the error colour, and a trailing warning icon ("Problem with this field"). The error line is 15px in the error colour, margin 12 4 0.
-- **Button:** the card button, 20 below the group. It stays disabled until every field is filled. Enter in the password field submits.
+  - Password row: a 32px eye button at the right ("Show password"). Masked dots are 20px with 4px letter spacing (desktop: the system's dots at 17px).
+  - Error field: a 1.5px ring in the error colour around the group (r12; desktop rings the field row that is wrong), the field's icon in the error colour, and a trailing warning icon ("Problem with this field"). The error line is 15px in the error colour, margin 12 4 0.
+- **Button:** the card button, 20 below the group (desktop: 24). It stays disabled until every field is filled. Enter in the password field submits.
 - **Web sign-in:** Username and Password only. The server serves the web app, so there's no Server field. On a failed login (401), the Password field gets the error ring and warning icon, and "Username or password is incorrect" shows under the group.
 - **Web first run** (`/api/auth/status` → requiresSetup): two steps.
   - Step indicator: gap 8, 24 below. Active: a 20×6 pill, full radius, `#FF8A7F` (light `#7C403C`). Inactive: a round 6px dot, `rgba(255,255,255,.28)` (light `rgba(17,24,33,.2)`). The step title is 22/28 700, centred, 16 below.
   1. "Create the admin account": Username and Password, then Continue. This calls register.
   2. "Add your music": one list of folders, each row showing its track count or "Scanning", then an add field with the placeholder "/path/to/music" and Add (disabled while the field is empty), then Done. Done goes to Home, which shows its scanning state.
   - Folder rows: 56 tall, the path 17px, the count 13px tabular secondary, a hairline under each. The add row has a text "Add" button (17/600, 40 tall, padding 0 12, .4 while disabled).
-- **Desktop sign-in:** inside the window chrome. Fields are Server, Username and Password. The column sits at top 90 in a 1040×720 window. On sign out the Server field stays filled.
+- **Desktop sign-in:** inside the window chrome. Fields are Server, Username and Password. The column sits at top 90 in a 1040×720 window, and the coral wash is 503 tall. On sign out the Server field stays filled.
   - An unreachable server gives a ring on Server and "Can’t reach this server".
   - **Server not set up:** "This server isn’t set up yet. Finish setting it up in a browser at <host:port>." The address is a link that opens the default browser, in Coral's text colour and underlined. It is exactly what the user typed, with http:// added if they left it out. Sign in stays disabled.
 - **Music folder placeholder** (onboarding and Settings › Music folders) follows the server's OS from system-info: Windows "C:\Music", macOS "/Users/you/Music", Linux "/srv/music", and "/path/to/music" if the OS is unknown. It is a placeholder only. Nothing is pre-filled.
@@ -530,7 +532,7 @@ Sign in and Sign out share one button.
 - Then a two-column row (2 : 3, gap 32): "Top result" and "Tracks".
   - Top result card: 216 tall, padding 24, r12, the Pill fill with the glass pill edge. The content sits at the bottom, gap 16: a 96px tile (the cover at r8, or for artists a person glyph tile at r12 in the Tile fill), then the name 28/34 700 (−.02em) and its kind ("Artist") 13px secondary. Top result has no Play button.
   - Tracks: rows with art. The second line reads "Artist · Album".
-- Then "Albums" as a card row with See all.
+- Then "Albums" as a card row with See all. Desktop also has See all on Tracks and an "Artists" card row after Albums.
 - **No results:** centred, 120px down: "No results for “term”" 22/700 and "Check the spelling, or try an artist, album or track name." The column is 440 wide. The title has 8 below. The body is 15/22 secondary.
 - A merged-away spelling stays searchable: "Dj Marky" finds DJ Marky.
 
@@ -644,7 +646,7 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
 - **App:** Appearance as an inline segmented control (Match system / Light / Dark), then Streaming quality with a value ("Original") and a ⌄ (gap 8) that opens a menu: Original, 320 kbps, 256 kbps, 192 kbps, 128 kbps. There's one quality, since big screens have no Wi-Fi/mobile split. No Equalizer, and no Downloads on web.
 - **Sign out:** the card button.
 - **Narrow Appearance:** the segments keep their size. Below 768 the row reads "Appearance › Match system" and opens an Appearance page as on iOS: two light/dark previews, then a "Match system" toggle with the footer "Follows your device’s light and dark setting." No settings text below 13px.
-- **Account page:** an 88px initial circle (the letter 34/600) with the name 22/700 and the role 15px secondary, gap 24. Then a Username / Role card with no icons, separators full width. Then "Change password": a card with three fields (Current, New, Repeat new) and a right-aligned "Change password" pill, disabled until all three are filled and New matches Repeat.
+- **Account page:** an 88px initial circle (the letter 34/600) with the name 22/700 and the role 15px secondary, gap 24. Then a Username / Role card with no icons, labels 15/600, separators full width. Then "Change password": a card with three fields (Current, New, Repeat new) and a right-aligned "Change password" pill, disabled until all three are filled and New matches Repeat.
   - The password card has padding 16. Its three 44px fields are 12 apart, each with an inset 1px hairline.
 - **Sessions page:** "This browser" ("This computer" on desktop) with a Rename pill, then "Other sessions": 64px rows with the device, a "kind · last seen" line, a small Sign out pill, and a last row "Sign out all other sessions".
   - Each group has a 17/600 header. Row: the name 15/20, the line 13/18 tabular secondary ("Web · Active now", "iOS · 2 hours ago").
@@ -673,9 +675,9 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - Toasts: "Merged into X", "X is one artist", "Kept apart: <names>", each with Undo.
 - **Merge wizard:** a dialog, 520px, top about 120, with "Step N of 3" (13/600 secondary) above each title. Opened from "Merge with…" in an artist's menu, with that artist ticked, and from "+ Merge other artists…", with nothing ticked. The search field is the dialog text field with its focus ring.
   1. **Choose artists to merge:** "Search for artists. Tick the ones to merge." A search field, then up to 8 results: checkbox, person tile, name, release count. Ticked artists stay ticked when the search changes. Footer left: "N artists chosen" (13px secondary). Cancel / Next. Next is disabled until two are ticked.
-     - Result rows are 52 tall: the browser's own 18px checkbox, tinted with the accent, a 36px round person tile, the name 15px, and the count 13px secondary at the right.
+     - Result rows are 52 tall: the browser's own 18px checkbox, tinted with the accent (desktop draws its own 20px box), a 36px round person tile, the name 15px, and the count 13px secondary at the right.
   2. **Choose the name to keep:** "The merged artist gets this name." Radios with release counts. The name with the most releases is preselected. Back / Next.
-     - Rows are 44 tall with the browser's own 18px radio, tinted with the accent. Hover is the Row hover fill. The selected row has the Pill fill at r8.
+     - Rows are 44 tall with the browser's own 18px radio, tinted with the accent (desktop draws its own 20px radio). Hover is the Row hover fill. The selected row has the Pill fill at r8.
   3. **Merge into <name>:** "M of N releases will change artist." Two groups, each newest first, under 13/600 secondary labels: "Changes artist" (title; "2022 · Single · 1 track"; on the right "<old name> → <kept name>" in 13px secondary) then "No change · N" (the rest, nothing on the right). Rows have a hairline between them. The list scrolls inside the dialog (max 400px). Back / Merge.
   - After Merge: the dialog closes, the toast "Merged into <name>" with Undo shows, and the merge is listed under Merged artists.
 - **Make one artist dialog** ("Make Pola & Bryson one artist"), the 420 dialog: a Name field (the label "Name" 13/600 above a 44px field), prefilled with the tag's spelling and editable. A checked box "Also merge “Pola and Bryson”" (15px label, with "Same duo, spelled differently · 1 release" in 13px secondary under it) when another spelling exists. Then "84 tracks move to Pola & Bryson. Pola and Bryson keep their solo tracks." Cancel / Make one artist (accent). Toast: "Pola & Bryson is one artist" with Undo.
@@ -738,17 +740,23 @@ Web has no Downloads, so it has no offline mode. It shows the "Can’t reach the
 
 ### Window
 
-- Set `ExtendClientAreaToDecorationsHint=true` and draw your own chrome. The window is drawn at 1440×900. Corners r12 on macOS and r8 on Windows. Edge and shadow: `0 0 0 .5px rgba(255,255,255,.14), 0 30px 80px rgba(0,0,0,.45)` dark. Light uses a `rgba(17,24,33,.16)` edge with the same shadow. The sidebar keeps its right hairline.
+- The window opens at 1440×900, centred, and never below 1024×640. On a smaller screen it shrinks to the work area. The system draws the corners, edge and shadow. The sidebar keeps its right hairline.
+- macOS and Windows set `ExtendClientAreaToDecorationsHint=true`, so the content runs under the title bar.
 - **macOS:** `TransparencyLevelHint=AcrylicBlur` (native blur) shows behind the sidebar only. The content area paints the solid ground. Sidebar tint `rgba(22,26,32,.66)` dark, `rgba(236,240,244,.60)` light. The traffic lights take the sidebar's top 52px.
   - Traffic lights: three 12px circles, gap 8, at left 20 and top 20, over the sidebar. Colours `#FF5F57`, `#FEBC2E`, `#28C840`, each with an inset .5px `rgba(0,0,0,.2)` edge.
 - **Windows 11:** `Mica` behind the sidebar, tint `rgba(15,19,24,.80)` / `rgba(227,233,239,.80)`. The sidebar's top padding is 44px.
-  - Caption buttons: three 46×32 buttons flush at the top right, no gap and no fill at rest. Glyphs are 16px, stroke 1.2, in the text colour: minimize is a line, maximize an 11px square with r1.5, close an ×. Code: glyphs at rest are the secondary colour with stroke 1.25. Hover fills the button with `rgba(255,255,255,.10)` dark or `rgba(17,24,33,.08)` light, and the glyph turns the text colour. Close on hover is `#C42B1C` with a white glyph. Pressed looks the same as hover.
+  - Caption buttons: three 46×32 buttons flush at the top right, no gap and no fill at rest. Glyphs are 16px, stroke 1.25, in the text colour: minimize is a line, maximize an 11px square with r1.5, close an ×. Hover fills the button with `rgba(255,255,255,.10)` dark or `rgba(17,24,33,.08)` light, and the glyph turns the text colour. Close on hover is `#C42B1C` with a white glyph. Pressed looks the same as hover.
+  - A double-click on the top strip maximizes the window, as on Windows.
+- **Linux:** the system's own title bar and buttons, since each desktop draws its own. The sidebar's top padding is 24.
 - **Linux, or no blur available:** a solid sidebar (`rgba(255,255,255,.025)` over the ground, or `#EAEFF4` light).
-- **Sidebar blur** (how the design shows the system blur): macOS blur 60 saturate 1.7, Windows blur 90 saturate 1.3, under the tint.
+- The system blurs behind the sidebar. The app sets only the tint.
 - **Top bar and the Up next panel header:** the panel's header row lines up with the page's back/forward row. Same top inset, with the row's centre on the same line.
   - On Windows the whole top bar moves below the caption strip. The top bar is 92 px tall (28 px more than macOS's 64): the back/forward row and the panel header both centre at y=60, with the header's top at 40 (8 px below the caption buttons) and the back/forward buttons at 42–78. The header's top is at least 8 px below the caption buttons' bottom edge. The strip above the bar stays draggable, with the page background.
   - macOS keeps the top bar at 0, so both centre at y=32 and the header's top is 12.
   - The rows below the header move down by the same amount. Web has no caption buttons, so its top bar stays as it is.
+- **Tooltips:** every tooltip has the title tooltip's look (padding 8 12, r8, 13/18 in the text colour, the menu surface and edge), with no shadow, since the system clips it.
+- **Scrollbars:** the system's overlay scrollbar, which shows while scrolling and on hover, on every scrolling area, the sidebar list too.
+- **Dialog buttons:** primary first on Windows (see "Dialogs").
 - **Touch screens (Windows):** press-and-hold, Windows' own right-click gesture, opens the same anchored menu at the finger, like right-click.
 - **System artwork** (Windows SMTC thumbnail, macOS Now Playing): a release with no cover uses the flat iOS image, a #2A3039 → #1A1F26 vertical gradient with the note at 36% of the width in #9AA3AE.
 
@@ -757,10 +765,10 @@ Web has no Downloads, so it has no offline mode. It shows the "Can’t reach the
 - A 320×440 window. It has no Play on control.
 - The window background is a cover-hue wash over the full 440px (stops at 0, 45%, 70%, 100%).
 - Art 320×320 at the top, square corners. A 72px scrim over its top: `rgba(8,10,14,.45)` to transparent. The traffic lights sit at 20/20 over the art.
-- Expand button ("Back to the full window"): a 32px circle at right 12, top 10, `rgba(10,12,16,.32)` with blur 16, 16px glyph in `#F4F6F8`, in both themes.
+- Expand button ("Back to the full window"): a 32px circle at right 12, top 12, `rgba(10,12,16,.32)` (no blur), 16px glyph in `#F4F6F8`, in both themes.
 - Panel below the art: padding 12 16 0, tint `rgba(15,19,24,.14)` dark, `rgba(236,241,246,.35)` light.
 - Title row, gap 8: title 15/20 600 with "…", artist 13/18 in the wash secondary, then a 32px heart in the text colour. The artist line always stays the artist, also while another device plays.
-- Seek bar 4px, r2, 10 above, the Slider track with the Accent fill. No times.
+- Seek bar 4px, r2, 12 above, the Slider track with the Accent fill. No times.
 - Controls 8 below, spread across the width: shuffle and repeat (36px, wash secondary), previous and next (36px), and the 40px accent play/pause.
 
 ### Downloads
@@ -772,8 +780,8 @@ Downloads exist only when the desktop app talks to a server on **another machine
   - Idle: a ↓ glyph.
   - Downloading: a 24px accent progress ring around a 5×5 stop square (r1), in the accent text colour. Clicking it stops the download and keeps the tracks already done.
   - Downloaded: a ✓ glyph. ··· holds "Remove download".
-- **Track rows:** a downloaded track shows a 16px ↓ before its duration, in the fixed secondary grey `#9AA3AE`, stroke 1.75. The track downloading now shows a 16px ring there.
-- **Quality dialog:** the dialog at 440px, top 230. Its title is "Download <name>", with "N tracks · X GB free on this Mac" below it (15/22 secondary, 8 under the title, 20 above the options).
+- **Track rows:** a downloaded track shows a 16px ↓ before its duration, in the page's secondary colour, stroke 1.75. The track downloading now shows a 16px ring there.
+- **Quality dialog:** the dialog at 440px, top 240. Its title is "Download <name>", with "N tracks · X GB free on this Mac" below it (15/22 secondary, 8 under the title, 20 above the options).
   - Two options: "Original quality", showing the format ("FLAC • 24-bit / 44.1kHz", or "FLAC • Mixed"), and "AAC 320 kbps" / "Converts lossless tracks". Each shows its size on the right.
   - Options are 68 tall, gap 12, padding 0 16, r12, fill `rgba(255,255,255,.06)` dark / white light, with an inset 1px hairline when not selected. The selected option has a 2px ring, the accent text colour in dark and the accent fill in light. Name 17/22 600, format line 13/18 secondary, size 15px secondary tabular.
   - The buttons are Cancel and Download.
@@ -782,31 +790,31 @@ Downloads exist only when the desktop app talks to a server on **another machine
 - **Downloads page:** a 640px column. The h1 has 24 below. Cards use the Settings card style, 32 apart, with 17/22 600 section headers and 12 below them.
   - **Storage card:** "4.2 GB on this Mac" with a bar and a legend: Coral, Other, Free.
     - Padding 16. "4.2 GB" is 28/34 700, then "on this Mac" 15px secondary on the same baseline, gap 8.
-    - The bar is 8 tall, r4, 12 above and 10 below. Coral is the Accent fill. Other is `rgba(255,255,255,.32)` dark, `rgba(17,24,33,.28)` (#47111821) light. Free is `rgba(255,255,255,.13)` dark, `rgba(17,24,33,.07)` (#12111821) light. The legend labels carry the meaning, so the faint Free swatch is fine.
-    - Legend: 13px secondary, gap 20. Each label has an 8px dot, 6 before the text.
+    - The bar is 8 tall, r4, 12 above and below. Coral is the Accent fill. Other is `rgba(255,255,255,.32)` dark, `rgba(17,24,33,.28)` (#47111821) light. Free is `rgba(255,255,255,.13)` dark, `rgba(17,24,33,.07)` (#12111821) light. The legend labels carry the meaning, so the faint Free swatch is fine.
+    - Legend: 13px secondary, gap 24. Each label has an 8px dot, 8 before the text.
   - **Downloading:** the current item shows a ring with a stop square, "5 of 8 downloaded · 4.2 MB/s", time left and a 4px bar. Waiting items show "Waiting · 188 MB" and an ×.
-    - Current item: padding 12 8 14 16, 44px art (r6), gap 14, title 15/20, artist 13/18 secondary, a 36px stop button holding a 28px ring. The status line is 13px secondary, with "40 s left" at the right, margin 10 8 6 0. The bar is 4 tall, r2, track `rgba(255,255,255,.13)`, fill the Accent fill.
+    - Current item: padding 12 8 16 16, 44px art (r4), gap 16, title 15/20, artist 13/18 secondary, a 36px stop button holding a 24px ring. The status line is 13px secondary, with "40 s left" at the right, margin 12 8 8 0. The bar is 4 tall, r2, track `rgba(255,255,255,.13)`, fill the Accent fill.
     - Waiting rows: 64 tall, padding 0 8 0 16. The × is a 32px button with a 16px secondary glyph.
-    - Separators between items start 74 from the left (past the art).
+    - Separators between items start past the art.
   - **On this Mac:** 64px rows showing kind and count, with the size on the right.
-    - Rows: gap 14, 44px art r6. Artists get a 44px round person tile in the Tile fill. Playlists get a 44px mosaic of 22px quarters. The second line reads "Kind · N tracks", plus " · 320 kbps" for converted items, 13px secondary. The size is 15px secondary.
+    - Rows: gap 16, 44px art r4. Artists get a 44px round person tile in the Tile fill. Playlists get a 44px mosaic of 22px quarters. The second line reads "Kind · N tracks", plus " · 320 kbps" for converted items, 13px secondary. The size is 15px secondary.
     - Hover: the Row hover fill and a 32px trash button with an 18px glyph in the error colour. It is hidden at rest.
   - **Settings card:** "New downloads" opens a menu: Ask, Original quality or AAC 320 kbps. "Location" shows the folder path and "Change" (with no ellipsis), which opens the system folder picker.
-    - New downloads: a 52px row, the value 15px secondary, then a 14px ⌄. Location: a 56px row, padding 0 10 0 16, the label, then the path in 15px secondary (right-aligned, middle-truncated), then Use default when it shows, then Change. Separators in this card start 16 from the left.
+    - New downloads: a 52px row, the value 15px secondary, then a 14px ⌄. Location: a 56px row, padding 0 12 0 16, the label, then the path in 15px secondary (right-aligned, middle-truncated), then Use default when it shows, then Change. Separators in this card span its full width.
     - Change is a small glass pill.
     - When the folder isn't the default (~/Music/Coral), a quiet text button **Use default** sits before Change. It moves the files back, as Change does. It is 13/600 secondary text.
     - **Folder unavailable** (drive unplugged, no permission): downloading pauses. At the top of Downloading, a notice with an alert icon: "Downloads paused. Coral can’t save to <path>. Connect the drive or choose another folder." (path middle-truncated to one line). Location has no line under it in this state, so the message appears once. Items read "Paused · 5 of 8 downloaded" and "Paused · 188 MB". The notice and the Paused states clear by themselves when the folder returns.
-      - The notice is a card in the Pill fill, r12, a 16px alert icon in the error colour, and 13/18 text in the text colour. The paused item's ring shows a small dot in its middle in place of the stop square.
+      - The notice is a card in the Settings card style, r12, a 16px alert icon in the error colour, and 13/18 text in the text colour. The paused item's ring shows a small dot in its middle in place of the stop square.
     - **Change to a folder Coral can't write:** the folder stays as it was, with no dialog. The line under Location reads "Coral can’t write to “<folder name>”. Choose another folder." until the next Change. It is 13px in the error colour, inside the card under Location.
-    - The footnote reads "With Ask, you choose the quality each time. Downloads play when you’re offline." It is 13/18 secondary under the card, padding 0 16, 28 below.
+    - The footnote reads "With Ask, you choose the quality each time. Downloads play when you’re offline." It is 13/18 secondary under the card, padding 0 16, 32 below.
   - **Last:** "Remove all downloads", a 52px card, centred 15/600 in the error colour. It opens the dialog "Remove all downloads?" with the body "This removes <size> of music from this Mac. You can download it again later." and Cancel and a destructive "Remove all".
 
 ### Offline on desktop
 
 With a server on another machine, when the server can't be reached.
-- **Offline pill:** on every page, first in the top bar's right group, with no text beside it. 32 tall, padding 0 12, full radius, gap 6 (code: 8), the Pill fill with the glass pill edge, a 16px cloud-slash glyph and "Offline" 13/600 in the text colour. It replaces the server-unreachable card.
+- **Offline pill:** on every page, first in the top bar's right group, with no text beside it. 32 tall, padding 0 12, full radius, gap 8, the Pill fill with the glass pill edge, a 16px cloud-slash glyph and "Offline" 13/600 in the text colour. It replaces the server-unreachable card.
   - Clicking it opens an anchored popover reading "Coral can’t reach <server>. Only downloaded music plays until Coral reaches the server.", with a Try again button. The pill's accessibility label carries the same text.
-  - Code: the popover is the menu surface (r12, .5px menu edge, menu shadow), 300 wide, padding 16, 8 under the pill with its right edge on the pill's. It holds the text in 13/20, then Try again 16 below. Try again is the 40px dialog button in the Pill fill and reads "Trying…" while it retries.
+  - The popover is the menu surface (r12, .5px menu edge, menu shadow), 300 wide, padding 16, 8 under the pill with its right edge on the pill's. It holds the text in 13/20, then Try again 16 below. Try again is the 40px dialog button in the Pill fill and reads "Trying…" while it retries.
 - **Every list and page shows the whole collection:** the sidebar playlists, Artists, Albums, Playlists, Search, and album and artist pages. Items with no local files are greyed (opacity .4), don't play, and still open. Partly downloaded items look normal.
 - On an album page, missing tracks are greyed, and downloaded tracks keep their ↓. The details line reads "<year> · N of M tracks downloaded". A playlist page reads "Playlist · N of M tracks downloaded".
 - With nothing downloaded on the page, Play and Shuffle are disabled at .4. Play then takes the Pill fill in place of the accent.
@@ -851,13 +859,21 @@ When the audio engine (libmpv) doesn't load (the DLL is missing, broken or the w
 
 ### libmpv dialog
 
-- **When and where:** every launch where libmpv fails. The dialog (440px, r16) on the scrim over Home, after the main window appears. The dialog top is 250. No player bar shows behind it. Afterwards the can't-play banner applies.
+- **When and where:** every launch where libmpv fails. The dialog (440px, r16) on the scrim over Home, after the main window appears. The dialog top is 240. No player bar shows behind it. Afterwards the can't-play banner applies.
 - **Error look:** a 32px warning glyph in the error colour above the title, 12 above it. The title is in the text colour, with 16 below.
 - **Body:** 15/21 secondary text, then a hairline detail box, then "Reinstall Coral to fix it."
-  - The detail box: 12 above, padding 10 12, r8, the Card fill with a hairline edge, 13/18 secondary, the first line 600 in the text colour, wrapping anywhere, no monospace. The last line has 12 above.
+  - The detail box: 12 above, padding 12, r8, the Card fill with a hairline edge, 13/18 secondary, the first line 600 in the text colour, wrapping anywhere, no monospace. The last line has 12 above.
   - On Linux, where libmpv comes from the distribution, the last line is "Install libmpv with your package manager, then reopen Coral." (NotFound and LoadFailed) or "Update libmpv with your package manager, then reopen Coral." (the older-version reason). No distro-specific command, since package names differ (libmpv2, mpv-libs, mpv). StartFailed keeps "Reinstall Coral to fix it." everywhere.
 - **Copy by the engine's `Kind`:**
   - **NotFound:** title "Coral can’t find libmpv". Body: "Coral needs libmpv to play music on this computer. You can browse and play on your other devices." Box: "Looked for libmpv-2.dll in" / "<Coral’s folder> and the system’s library path". The file name follows the platform.
   - **LoadFailed:** title "Coral can’t load libmpv". Body: "Coral needs libmpv to play music. It didn’t load, so music can’t play on this computer. You can browse and play on your other devices." Box: the path, then a plain reason ("It was built for a different processor." / "It’s missing a library it needs." / "The system blocked it."). The raw loader text goes to the log only. An unrecognised error shows the path alone. A missing symbol (an older libmpv) gives the reason "It’s an older version Coral can’t use."
   - **StartFailed:** title "Coral can’t start libmpv". Body: "Coral needs libmpv to play music. It didn’t start, so music can’t play on this computer. You can browse and play on your other devices." Box: "libmpv said" / the mpv error string. With no error string, the box is the single line "It couldn’t create a player."
 - **Buttons:** "Show log" (glass) opens the log folder with coral-desktop.log selected, and the dialog stays open. "Continue" (accent) closes it. Enter and Esc close it, and focus starts on Continue.
+
+### Not on desktop yet
+
+The desktop app doesn't have these yet. They follow in their own task.
+- The cover glow on the playlist and Queue pages.
+- The empty playlist's "+ Add music" pill and its line.
+- The Queue page's drop line and auto-scroll.
+- The dot in a paused download's ring.

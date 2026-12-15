@@ -17,9 +17,9 @@
             <Border DockPanel.Dock="Left" Width="52" Height="52" CornerRadius="26" Background="{DynamicResource AvatarFill}" Margin="0,0,16,0">
               <TextBlock Text="{Binding Initial}" Foreground="{DynamicResource AvatarText}" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
-            <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="18" Foreground="{DynamicResource Secondary}" />
+            <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="16" Foreground="{DynamicResource Secondary}" />
             <StackPanel VerticalAlignment="Center">
-              <TextBlock Text="{Binding Username}" FontSize="17" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Username}" FontSize="17" LineHeight="22" FontWeight="SemiBold" />
               <TextBlock Classes="t13 dim" Text="{Binding AccountLine}" />
             </StackPanel>
           </DockPanel>
@@ -28,8 +28,8 @@
         <Button Classes="plain setRow" Command="{Binding OpenSessionsCommand}">
           <DockPanel>
             <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Devices}" />
-            <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="18" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
-            <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding Sessions}" />
+            <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="16" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
+            <TextBlock DockPanel.Dock="Right" Classes="setValue num" Text="{Binding Sessions}" />
             <TextBlock Text="Sessions" VerticalAlignment="Center" />
           </DockPanel>
         </Button>
@@ -39,8 +39,8 @@
                 Opacity="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Offline, Converter={x:Static c:Converters.DimWhen}, FallbackValue=1}">
           <DockPanel>
             <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.NoRecommend}" />
-            <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="18" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
-            <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding $parent[Window].((vm:ShellViewModel)DataContext).ExcludedCount, FallbackValue=''}" />
+            <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="16" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
+            <TextBlock DockPanel.Dock="Right" Classes="setValue num" Text="{Binding $parent[Window].((vm:ShellViewModel)DataContext).ExcludedCount, FallbackValue=''}" />
             <TextBlock Text="Hidden from recommendations" VerticalAlignment="Center" />
           </DockPanel>
         </Button>
@@ -54,26 +54,26 @@
           <Button Classes="plain setRow" Command="{Binding OpenFoldersCommand}">
             <DockPanel>
               <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Folder}" />
-              <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="18" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
-              <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding Folders}" />
+              <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="16" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
+              <TextBlock DockPanel.Dock="Right" Classes="setValue num" Text="{Binding Folders}" />
               <TextBlock Text="Music folders" VerticalAlignment="Center" />
             </DockPanel>
           </Button>
-          <Border Classes="setRule inset" />
+          <Border Classes="setRule" />
           <Button Classes="plain setRow" Command="{Binding OpenAnalysisCommand}">
             <DockPanel>
               <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Waveform}" />
-              <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="18" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
-              <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding Analysis}" />
+              <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="16" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
+              <TextBlock DockPanel.Dock="Right" Classes="setValue num" Text="{Binding Analysis}" />
               <TextBlock Text="Sound analysis" VerticalAlignment="Center" />
             </DockPanel>
           </Button>
-          <Border Classes="setRule inset" IsVisible="{Binding HasArtistNames}" />
+          <Border Classes="setRule" IsVisible="{Binding HasArtistNames}" />
           <Button Classes="plain setRow" Command="{Binding OpenArtistNamesCommand}" IsVisible="{Binding HasArtistNames}">
             <DockPanel>
               <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Person}" />
-              <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="18" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
-              <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding ArtistNames}" />
+              <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="16" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
+              <TextBlock DockPanel.Dock="Right" Classes="setValue num" Text="{Binding ArtistNames}" />
               <TextBlock Text="Manage artists" VerticalAlignment="Center" />
             </DockPanel>
           </Button>
@@ -103,12 +103,12 @@
             <TextBlock Text="Appearance" VerticalAlignment="Center" />
           </DockPanel>
         </Border>
-        <Border Classes="setRule inset" />
+        <Border Classes="setRule" />
         <Button Name="QualityButton" Classes="plain setRow" Click="OnQuality">
           <DockPanel>
             <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Note}" />
             <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.ChevronDown}" Size="14" StrokeWidth="2" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
-            <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding Quality}" />
+            <TextBlock DockPanel.Dock="Right" Classes="setValue num" Text="{Binding Quality}" />
             <TextBlock Text="Streaming quality" VerticalAlignment="Center" />
           </DockPanel>
         </Button>

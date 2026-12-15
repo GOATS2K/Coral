@@ -73,7 +73,7 @@
       <StackPanel Grid.Column="2" Spacing="8" VerticalAlignment="Center" IsEnabled="{Binding HasTrack}">
         <StackPanel Orientation="Horizontal" Spacing="24" HorizontalAlignment="Center">
           <Button Classes="plain ib dim" Classes.on="{Binding Shuffle}" Command="{Binding ToggleShuffleCommand}" ToolTip.Tip="Shuffle">
-            <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="20" />
+            <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="18" />
           </Button>
           <Button Classes="plain ib" Command="{Binding PreviousCommand}" ToolTip.Tip="Previous track">
             <c:Icon Data="{x:Static t:Icons.Previous}" Size="20" />
@@ -91,7 +91,7 @@
           </Button>
           <Button Classes="plain ib dim" Classes.on="{Binding RepeatOn}" Command="{Binding CycleRepeatCommand}" ToolTip.Tip="Repeat">
             <Panel>
-              <c:Icon Data="{x:Static t:Icons.Repeat}" Size="20" />
+              <c:Icon Data="{x:Static t:Icons.Repeat}" Size="18" />
               <TextBlock Text="1" FontSize="9" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding RepeatOne}" />
             </Panel>
           </Button>
@@ -127,7 +127,8 @@
             </Button.Flyout>
           </Button>
         </Panel>
-        <Button Name="UpNextButton" Classes="plain ib dim" ToolTip.Tip="Up next" IsEnabled="{Binding HasTrack}">
+        <Button Name="UpNextButton" Classes="plain ib dim" ToolTip.Tip="Up next" IsEnabled="{Binding HasTrack}"
+                Classes.toggled="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).NowPlayingOpen}">
           <c:Icon Data="{x:Static t:Icons.UpNext}" Size="20" />
         </Button>
         <Button Classes="plain ib dim" ToolTip.Tip="Volume" Name="MuteButton" IsVisible="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn.ShowsVolume}">

@@ -74,6 +74,11 @@ public partial class MainWindow : Window
             if (e.Property == IsKeyboardFocusWithinProperty) Held();
         };
         Scroller.ScrollChanged += (_, _) => UpdateTopBar();
+        // Card grids take as many columns as the content width holds.
+        ContentArea.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == BoundsProperty && Shell is { } shell && ContentArea.Bounds.Width > 0) shell.ContentWidth = ContentArea.Bounds.Width;
+        };
         DragArea.PointerPressed += BeginDrag;
         TopBar.PointerPressed += BeginDrag;
         Brand.PointerPressed += BeginDrag;

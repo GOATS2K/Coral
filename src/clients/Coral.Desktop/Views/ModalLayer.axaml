@@ -74,11 +74,11 @@
               </DockPanel>
               <TextBlock Classes="t13" Foreground="{DynamicResource Error}" Text="{Binding Error}" Margin="0,12,0,0"
                          IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-              <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" Margin="0,24,0,0">
+              <c:DialogButtons Margin="0,24,0,0">
                 <Button Classes="plain dlgButton cancel" Content="Cancel"
                         Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
                 <Button Classes="plain dlgButton primary" Content="{Binding ConfirmLabel}" Command="{Binding ConfirmCommand}" />
-              </StackPanel>
+              </c:DialogButtons>
             </StackPanel>
           </Border>
         </DataTemplate>
@@ -94,11 +94,11 @@
                          IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
               <TextBlock Classes="t13" Foreground="{DynamicResource Error}" Text="{Binding Error}" Margin="0,12,0,0" TextWrapping="Wrap"
                          IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-              <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" Margin="0,24,0,0">
+              <c:DialogButtons Margin="0,24,0,0">
                 <Button Classes="plain dlgButton cancel" Content="Cancel"
                         Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
                 <Button Classes="plain dlgButton primary" Content="Save" Command="{Binding SaveCommand}" />
-              </StackPanel>
+              </c:DialogButtons>
             </StackPanel>
           </Border>
         </DataTemplate>
@@ -111,11 +111,11 @@
               <TextBlock Text="{Binding Body}" FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" />
               <TextBlock Classes="t13" Foreground="{DynamicResource Error}" Text="{Binding Error}" Margin="0,12,0,0"
                          IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-              <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" Margin="0,24,0,0">
+              <c:DialogButtons Margin="0,24,0,0">
                 <Button Classes="plain dlgButton cancel" Content="Cancel"
                         Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
                 <Button Classes="plain dlgButton destructive" Content="{Binding ConfirmLabel}" Command="{Binding ConfirmCommand}" />
-              </StackPanel>
+              </c:DialogButtons>
             </StackPanel>
           </Border>
         </DataTemplate>
@@ -137,11 +137,11 @@
                 </StackPanel>
               </Border>
               <TextBlock Text="{Binding Fix}" FontSize="15" LineHeight="21" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,12,0,0" />
-              <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" Margin="0,24,0,0">
+              <c:DialogButtons Margin="0,24,0,0">
                 <Button Classes="plain dlgButton" Content="Show log" Command="{Binding ShowLogCommand}" />
                 <Button Classes="plain dlgButton primary continue" Content="Continue"
                         Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
-              </StackPanel>
+              </c:DialogButtons>
             </StackPanel>
           </Border>
         </DataTemplate>
@@ -171,17 +171,17 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" Margin="0,24,0,0">
+              <c:DialogButtons Margin="0,24,0,0">
                 <Button Classes="plain dlgButton cancel" Content="Cancel"
                         Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
                 <Button Classes="plain dlgButton primary" Content="Download" Command="{Binding ConfirmCommand}" />
-              </StackPanel>
+              </c:DialogButtons>
             </StackPanel>
           </Border>
         </DataTemplate>
-        <!-- Merge: 440px; "Keep the name" 13/600, 44px r8 radio rows (the chosen one on a tile), the body, Cancel / Merge. -->
+        <!-- Merge: 420px; "Keep the name" 13/600, 44px r8 radio rows (the chosen one on a tile), the body, Cancel / Merge. -->
         <DataTemplate DataType="vm:MergeArtistsDialog">
-          <Border Classes="dialog" Width="440" Margin="0,240,0,0" Padding="24">
+          <Border Classes="dialog" Width="420" Margin="0,240,0,0" Padding="24">
             <StackPanel>
               <TextBlock Classes="h2" Text="{Binding Title}" Margin="0,0,0,16" TextWrapping="Wrap" />
               <TextBlock Text="Keep the name" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8" />
@@ -205,18 +205,18 @@
               <TextBlock Text="{Binding Body}" FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,16,0,0" />
               <TextBlock Classes="t13" Foreground="{DynamicResource Error}" Text="{Binding Error}" Margin="0,12,0,0" TextWrapping="Wrap"
                          IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-              <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" Margin="0,24,0,0">
+              <c:DialogButtons Margin="0,24,0,0">
                 <Button Classes="plain dlgButton cancel" Content="Cancel"
                         Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
                 <Button Classes="plain dlgButton primary" Content="Merge" Command="{Binding ConfirmCommand}" />
-              </StackPanel>
+              </c:DialogButtons>
             </StackPanel>
           </Border>
         </DataTemplate>
 
-        <!-- Make one artist: 480px; "Name" 13/600 over the 44px field; the Also merge box; the body; Cancel / Make one artist. -->
+        <!-- Make one artist: 420px; "Name" 13/600 over the 44px field; the Also merge box; the body; Cancel / Make one artist. -->
         <DataTemplate DataType="vm:MakeOneArtistDialog">
-          <Border Classes="dialog" Width="480" Margin="0,240,0,0" Padding="24">
+          <Border Classes="dialog" Width="420" Margin="0,240,0,0" Padding="24">
             <StackPanel>
               <TextBlock Classes="h2" Text="{Binding Title}" Margin="0,0,0,16" TextWrapping="Wrap" />
               <TextBlock Text="Name" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8" />
@@ -234,11 +234,11 @@
                 </DockPanel>
               </Button>
               <TextBlock Text="{Binding Body}" FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,8,0,0" MinHeight="44" />
-              <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" Margin="0,24,0,0">
+              <c:DialogButtons Margin="0,24,0,0">
                 <Button Classes="plain dlgButton cancel" Content="Cancel"
                         Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
                 <Button Classes="plain dlgButton primary" Content="Make one artist" Command="{Binding ConfirmCommand}" />
-              </StackPanel>
+              </c:DialogButtons>
             </StackPanel>
           </Border>
         </DataTemplate>

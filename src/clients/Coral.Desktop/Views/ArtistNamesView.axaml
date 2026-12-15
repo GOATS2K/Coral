@@ -23,9 +23,9 @@
     </DataTemplate>
   </UserControl.Resources>
   <StackPanel Classes="settings">
-    <!-- 16px title to intro, 40px intro to the first heading. -->
-    <TextBlock Classes="h1" Text="Manage artists" Margin="0,0,0,18" />
-    <TextBlock Text="{Binding Intro}" FontSize="15" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,0,0,44" />
+    <!-- 24px title to intro, 24px intro to the first heading. -->
+    <TextBlock Classes="h1" Text="Manage artists" Margin="0,0,0,24" />
+    <TextBlock Text="{Binding Intro}" FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,0,0,24" />
 
     <TextBlock Classes="setHeader" Text="Different spellings for the same artist" AutomationProperties.HeadingLevel="2" />
     <Border Classes="setCard" Margin="0,0,0,48">
@@ -49,7 +49,7 @@
         <Border Height="1" Background="{DynamicResource Hairline}" IsVisible="{Binding HasSpellings}" />
         <Button Classes="plain mergeOthers"
                 Command="{Binding MergeOthersCommand}" AutomationProperties.Name="Merge other artists…">
-          <StackPanel Orientation="Horizontal" Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="12">
             <c:Icon Data="{x:Static t:Icons.Plus}" Size="16" StrokeWidth="2" Foreground="{DynamicResource BrandNav}" VerticalAlignment="Center" />
             <TextBlock Text="Merge other artists…" VerticalAlignment="Center" />
           </StackPanel>
@@ -78,7 +78,7 @@
         </ItemsControl>
         <Border Height="1" Background="{DynamicResource Hairline}" IsVisible="{Binding HasTogether}" />
         <Button Classes="plain mergeOthers" Command="{Binding MakeOneByNameCommand}" AutomationProperties.Name="Make one artist…">
-          <StackPanel Orientation="Horizontal" Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="12">
             <c:Icon Data="{x:Static t:Icons.Plus}" Size="16" StrokeWidth="2" Foreground="{DynamicResource BrandNav}" VerticalAlignment="Center" />
             <TextBlock Text="Make one artist…" VerticalAlignment="Center" />
           </StackPanel>

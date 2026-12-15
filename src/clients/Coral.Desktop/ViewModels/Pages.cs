@@ -31,6 +31,7 @@ public sealed partial class CardSection(string title, IReadOnlyList<CardViewMode
 /// <summary>Home: Recently added, Most played, New to you, Playlists. Empty sections are hidden.</summary>
 public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
+    public override double WashHeight => 520;
     public override string Heading => "Home";
     public override string? LoadingText => "Loading your library…";
     public override NavSection Section => NavSection.Home;
@@ -287,6 +288,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
 /// <summary>Artist: person-glyph tile, Releases, Your most played (two columns), Appears on.</summary>
 public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, string name) : PageViewModel(shell)
 {
+    public override double WashHeight => 560;
     public override bool HasSkeleton => true;
     public override NavSection Section => NavSection.Artists;
     public Guid Id { get; } = id;
@@ -508,6 +510,13 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
 
     /// <summary>Downloaded only changed: search again.</summary>
     public override void Resort() => _ = Run();
+
+    /// <summary>All shows one row of albums: the row and See all follow the columns, with no new search.</summary>
+    public override void ColumnsChanged()
+    {
+        OnPropertyChanged(nameof(ShownAlbums));
+        OnPropertyChanged(nameof(MoreAlbums));
+    }
     [ObservableProperty] private string _query = "";
     [ObservableProperty] private SearchFilter _filter = SearchFilter.All;
     [ObservableProperty] private SearchTopResult? _top;
@@ -660,6 +669,7 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
 /// <summary>Queue: 2×2 mosaic header, Pause / Shuffle / Clear, the whole user queue with drag handles.</summary>
 public sealed partial class QueuePageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
+    public override double WashHeight => 600;
     public override string Heading => "Queue";
     public ObservableCollection<TrackRowViewModel> Rows { get; } = [];
     public IReadOnlyList<Uri> Mosaic { get; private set; } = [];

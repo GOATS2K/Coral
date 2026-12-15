@@ -602,7 +602,11 @@ public sealed partial class AlbumsPageViewModel(ShellViewModel shell) : PageView
 public sealed record ReleaseGroup(string Title, IReadOnlyList<SimpleAlbumDto> Albums);
 
 /// <summary>A Discography section ("Albums", "EPs"...): its cards as grid rows, or its list rows; no heading when filtered.</summary>
-public sealed record DiscographySection(string Title, bool ShowTitle, IReadOnlyList<CardGridRow> GridRows, IReadOnlyList<ListRowViewModel> ListRows);
+public sealed record DiscographySection(string Title, bool ShowTitle, IReadOnlyList<CardGridRow> GridRows, IReadOnlyList<ListRowViewModel> ListRows)
+{
+    // Grid view has no list rows; the list (and its 24 below) hides so sections stay 32 apart.
+    public bool HasList => ListRows.Count > 0;
+}
 
 /// <summary>A discography filter pill: All, or one type of release.</summary>
 public sealed partial class DiscographyFilter(string title, Action<DiscographyFilter> pick) : ObservableObject
@@ -623,6 +627,7 @@ public sealed partial class DiscographyFilter(string title, Action<DiscographyFi
 /// </summary>
 public sealed partial class DiscographyPageViewModel(ShellViewModel shell, Guid artistId, string name) : PageViewModel(shell)
 {
+    public override double WashHeight => 600;
     public override string Heading => "Discography";
     public override NavSection Section => NavSection.Artists;
     public override IReadOnlyList<string> SortOrders => ["Newest", "Oldest", "Title"];

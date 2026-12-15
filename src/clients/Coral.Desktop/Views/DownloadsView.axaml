@@ -31,7 +31,7 @@
       <Setter Property="MinHeight" Value="4" />
       <Setter Property="CornerRadius" Value="2" />
       <Setter Property="Background" Value="{DynamicResource StorageFree}" />
-      <Setter Property="Foreground" Value="{DynamicResource BrandFill}" />
+      <Setter Property="Foreground" Value="{DynamicResource Page.AccentFill}" />
     </Style>
     <Style Selector="Border.dot">
       <Setter Property="Width" Value="8" />
@@ -46,7 +46,7 @@
       <Panel Width="44" Height="44">
         <c:Cover Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" IsVisible="{Binding IsCover}" />
         <c:Cover Radius="4" Sources="{Binding Mosaic}" Edge="{DynamicResource ArtEdge}" IsVisible="{Binding IsMosaic}" />
-        <Border CornerRadius="22" Background="{DynamicResource Pill}" IsVisible="{Binding IsArtist}">
+        <Border CornerRadius="22" Background="{DynamicResource Tile}" IsVisible="{Binding IsArtist}">
           <c:Icon Data="{x:Static t:Icons.Person}" Size="22" Foreground="{DynamicResource Secondary}" />
         </Border>
       </Panel>
@@ -66,13 +66,13 @@
         <Border Height="8" CornerRadius="4" ClipToBounds="True" Background="{DynamicResource StorageFree}" Margin="0,12,0,12"
                 AutomationProperties.Name="{Binding StorageLabel}">
           <StackPanel Orientation="Horizontal">
-            <Border Width="{Binding CoralWidth}" Background="{DynamicResource BrandFill}" />
+            <Border Width="{Binding CoralWidth}" Background="{DynamicResource Page.AccentFill}" />
             <Border Width="{Binding OtherWidth}" Background="{DynamicResource StorageOther}" />
           </StackPanel>
         </Border>
         <StackPanel Orientation="Horizontal" Spacing="24" TextElement.FontSize="13">
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <Border Classes="dot" Background="{DynamicResource BrandFill}" />
+            <Border Classes="dot" Background="{DynamicResource Page.AccentFill}" />
             <TextBlock Classes="num" Text="{Binding CoralSize, StringFormat='Coral {0}'}" Foreground="{DynamicResource Secondary}" />
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="8">
@@ -116,7 +116,7 @@
                 <ContentControl DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource RowTile}" Margin="0,0,16,0" />
                 <Button DockPanel.Dock="Right" Classes="plain ib" Command="{Binding StopCommand}" AutomationProperties.Name="Stop download">
                   <c:ProgressRing Width="24" Height="24" Value="{Binding Fraction}" Stop="True"
-                                  Foreground="{DynamicResource BrandRing}" Track="{DynamicResource RingTrack}" />
+                                  Foreground="{DynamicResource Page.AccentText}" Track="{DynamicResource RingTrack}" />
                 </Button>
                 <StackPanel VerticalAlignment="Center">
                   <TextBlock Text="{Binding Title}" FontSize="15" LineHeight="20" TextTrimming="CharacterEllipsis" />
@@ -196,7 +196,7 @@
             <TextBlock Text="New downloads" VerticalAlignment="Center" />
           </DockPanel>
         </Button>
-        <Border Height="1" Background="{DynamicResource Hairline}" Margin="16,0,0,0" />
+        <Border Height="1" Background="{DynamicResource Hairline}" />
         <StackPanel>
           <Border Height="56" Padding="16,0,12,0">
             <DockPanel>

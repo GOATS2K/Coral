@@ -376,12 +376,33 @@ public sealed partial class ShellViewModel : ObservableObject
 
     // MARK: Player
 
-    partial void OnNowPlayingOpenChanged(bool value) => CurrentPage?.Resort();
+    partial void OnNowPlayingOpenChanged(bool value) => CurrentPage?.ColumnsChanged();
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CardColumns))] private bool _nowPlayingOpen;
 
-    /// <summary>Card rows: 6 per row, 4 while the Now playing panel takes 360px.</summary>
-    public int CardColumns => NowPlayingOpen ? 4 : 6;
+    private double? _contentWidth;
+
+    /// <summary>The content column's width (the window less the sidebar and the Up next panel), set by the main window.</summary>
+    public double ContentWidth
+    {
+        get => _contentWidth ?? (NowPlayingOpen ? 840 : 1200);
+        set
+        {
+            var before = CardColumns;
+            if (!SetProperty(ref _contentWidth, value)) return;
+            if (CardColumns == before) return;
+            OnPropertyChanged(nameof(CardColumns));
+            CurrentPage?.ColumnsChanged();
+        }
+    }
+
+    /// <summary>
+    /// Card grids fill the content width: 150px minimum cards with a 24 gap, inside the 32 gutters. 6 columns at 1440
+    /// wide, 4 with the Up next panel open or at the 1024 minimum.
+    /// </summary>
+    public int CardColumns => Columns(ContentWidth);
+
+    public static int Columns(double contentWidth) => Math.Max(1, (int)((contentWidth - 2 * 32 + 24) / (150 + 24)));
 
     [RelayCommand]
     private void ToggleNowPlaying() => NowPlayingOpen = !NowPlayingOpen && Player.Current is not null;

@@ -9,10 +9,10 @@ using Coral.Desktop.Theme;
 namespace Coral.Desktop.Views.Controls;
 
 /// <summary>
-/// Cover art, loaded asynchronously and drawn cropped to fill, with rounded corners and the boards' .5px inner edge.
+/// Cover art, loaded asynchronously and drawn cropped to fill, with rounded corners and a .5px inner edge.
 /// With several <see cref="Sources"/> it draws the 2×2 mosaic used for playlists and the queue.
 /// <para>
-/// W16 (iOS R16NoCover): until a cover arrives it shows the frosted tile; a release with no artwork, or a cover that
+/// Until a cover arrives it shows the frosted tile; a release with no artwork, or a cover that
 /// fails to load, shows the tile with the outline note ("No cover"). In a mosaic each missing quarter is the tile with
 /// square corners.
 /// </para>
@@ -28,7 +28,7 @@ public sealed class Cover : Control
 
     /// <summary>
     /// Single covers only: when the source changes, keep the old cover until the new one has loaded, then fade it in
-    /// over this long, ease-out (iOS R78: 240 ms on Now playing). Zero, or reduced motion, swaps at once.
+    /// over this long, ease-out (240 ms on Now playing). Zero, or reduced motion, swaps at once.
     /// </summary>
     public static readonly StyledProperty<TimeSpan> CrossfadeProperty = AvaloniaProperty.Register<Cover, TimeSpan>(nameof(Crossfade));
 
@@ -228,7 +228,7 @@ public sealed class Cover : Control
             context.DrawGeometry(null, new Pen(ink, 1.5, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), Note);
     }
 
-    /// <summary>iOS R16NoCover's note, in its 24-unit box: the stems and beam, and the two heads.</summary>
+    /// <summary>The "No cover" note, in its 24-unit box: the stems and beam, and the two heads.</summary>
     private static readonly Geometry Note = Geometry.Parse("M9 18V6l10-2v12 M4 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0 M14 16a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0");
 
     /// <summary>object-fit: cover.</summary>

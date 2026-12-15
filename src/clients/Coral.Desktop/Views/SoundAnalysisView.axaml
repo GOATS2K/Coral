@@ -5,7 +5,7 @@
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.SoundAnalysisView"
              x:DataType="vm:SoundAnalysisPageViewModel">
-  <!-- W5 Sound analysis (iOS R20): what it does, progress or "Up to date", then "Tracks at once" with − and +. -->
+  <!-- Sound analysis: what it does, progress or "Up to date", then "Tracks at once" with − and +. -->
   <StackPanel Classes="settings">
     <TextBlock Classes="h1" Text="Sound analysis" Margin="0,0,0,8" />
     <TextBlock Text="Coral listens to each track once to find music that sounds alike." FontSize="15" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,0,0,24" />

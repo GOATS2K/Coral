@@ -7,7 +7,7 @@ using Avalonia.Media;
 namespace Coral.Desktop.Views.Controls;
 
 /// <summary>
-/// The boards' 4px seek and volume bars: a rounded track with a filled part. Click or drag sets <see cref="Value"/>
+/// The 4px seek and volume bars: a rounded track with a filled part. Click or drag sets <see cref="Value"/>
 /// (0...1); while dragging, <see cref="IsDragging"/> is set so the bound value can hold off live updates.
 /// </summary>
 public sealed class Bar : Control

@@ -9,7 +9,7 @@ using Coral.Desktop.ViewModels;
 
 namespace Coral.Desktop.Views;
 
-/// <summary>W13 Up next panel: the next tracks and More like this (the player bar shows the playing track).</summary>
+/// <summary>Up next panel: the next tracks and More like this (the player bar shows the playing track).</summary>
 public partial class NowPlayingPanel : UserControl
 {
     public NowPlayingPanel()
@@ -19,7 +19,7 @@ public partial class NowPlayingPanel : UserControl
         var shell = () => TopLevel.GetTopLevel(this)?.DataContext as ShellViewModel;
         this.FindControl<Button>("CloseButton")!.Click += (_, _) => { if (shell() is { } s) s.NowPlayingOpen = false; };
         this.FindControl<Button>("SeeAllButton")!.Click += (_, _) => shell()?.GoQueueCommand.Execute(null);
-        // W12 Find similar tracks: bring More like this to the top of the panel once it has laid out.
+        // Find similar tracks: bring More like this to the top of the panel once it has laid out.
         Action scroll = () => Dispatcher.UIThread.Post(ScrollToSimilar, DispatcherPriority.Background);
         AttachedToVisualTree += (_, _) => { if (shell() is { } s) s.SimilarRequested += scroll; };
         DetachedFromVisualTree += (_, _) => { if (shell() is { } s) s.SimilarRequested -= scroll; };
@@ -37,7 +37,7 @@ public partial class NowPlayingPanel : UserControl
         AddHandler(PointerCaptureLostEvent, (_, _) => EndDrag(), RoutingStrategies.Bubble, handledEventsToo: true);
     }
 
-    // MARK: Drag (README ac51782): whole rows, the drop line, auto-scroll near the panel's edges.
+    // MARK: Drag: whole rows, the drop line, auto-scroll near the panel's edges.
 
     private const double Threshold = 4;
     private const double Edge = 40;

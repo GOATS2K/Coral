@@ -7,12 +7,10 @@ using Coral.Desktop.Playback;
 
 namespace Coral.Desktop.ViewModels;
 
-// Round W3 library pages (docs/design/web/README.md "Round W3" and "Rulings after W3").
-
 /// <summary>One row of a card grid; grids are built from rows so long libraries can be virtualised.</summary>
 public sealed record CardGridRow(IReadOnlyList<CardViewModel> Cards);
 
-/// <summary>A 64px list row with 48px art (iOS R32AlbumsList): title and "Artist · 2021".</summary>
+/// <summary>A 64px list row with 48px art (as on iOS): title and "Artist · 2021".</summary>
 public sealed partial class ListRowViewModel(string title, string subtitle, Uri? cover, Action open)
 {
     public string Title { get; } = title;
@@ -25,7 +23,7 @@ public sealed partial class ListRowViewModel(string title, string subtitle, Uri?
 }
 
 /// <summary>
-/// An Artists-page cell: 48px person tile, name 17/400, "N releases" (README b7c40c4). The count is the server's
+/// An Artists-page cell: 48px person tile, name 17/400, "N releases". The count is the server's
 /// releaseCount: every album the artist is credited on, in any role, of any type, so a listed artist has at least 1.
 /// </summary>
 public sealed partial class ArtistCellViewModel(string name, int? releases, Action open)
@@ -37,7 +35,7 @@ public sealed partial class ArtistCellViewModel(string name, int? releases, Acti
     /// <summary>Only a server without the count leaves the name alone.</summary>
     public bool HasAlbums => releases is not null;
     public Guid? Id { get; init; }
-    /// <summary>W7 offline: greyed when none of the artist's music is on this computer.</summary>
+    /// <summary>Offline: greyed when none of the artist's music is on this computer.</summary>
     public MenuTarget? Target => Id is { } id ? new ArtistTarget(id, Name) : null;
 
     [RelayCommand]
@@ -56,7 +54,7 @@ internal static class Grid
 
 // MARK: Playlist
 
-/// <summary>W3 Playlist: like the album page; 2×2 mosaic header, "Playlist · N tracks · M min", rows with 40px art.</summary>
+/// <summary>Playlist: like the album page; 2×2 mosaic header, "Playlist · N tracks · M min", rows with 40px art.</summary>
 public sealed partial class PlaylistPageViewModel : PageViewModel
 {
     public override bool HasSkeleton => true;
@@ -84,7 +82,7 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
     public Guid Id { get; }
     [ObservableProperty] private string _title;
     private string _details = "";
-    /// <summary>Offline (W7): "Playlist · N of M tracks downloaded".</summary>
+    /// <summary>Offline: "Playlist · N of M tracks downloaded".</summary>
     public string Details => Download is { Offline: true } d
         ? $"Playlist · {d.LocalCount} of {ModelExtensions.Count(_tracks.Count, "track")} downloaded"
         : _details;
@@ -92,7 +90,7 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
     public ObservableCollection<TrackRowViewModel> Tracks { get; } = [];
     private List<SimpleTrackDto> _tracks = [];
 
-    /// <summary>W7: the download circle and the page's offline state; null in embedded mode.</summary>
+    /// <summary>The download circle and the page's offline state; null in embedded mode.</summary>
     public PageDownload? Download { get; private set; }
 
     private PlaybackContext Ctx => new(PlaybackContextKind.Playlist, Id);
@@ -102,7 +100,7 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
     protected override async Task Load()
     {
         Show(await Api.Playlist(Id));
-        // The tracks are the page; More like this arrives when it does (W20). Fetched once per visit: a reload after
+        // The tracks are the page; More like this arrives when it does. Fetched once per visit: a reload after
         // a change elsewhere keeps the list and its ✓ rows. Refresh asks again.
         if (!_recommendationsAsked && _tracks.Count > 0 && !Shell.Offline) Extras = FetchRecommendations();
         else ShownChanged();
@@ -143,7 +141,7 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
         PlayerChanged();
     }
 
-    // MARK: More like this (W20, iOS R19PlaylistRecs)
+    // MARK: More like this
 
     /// <summary>The server sends up to 50; Show more adds 10 at a time up to that.</summary>
     public const int RecommendationsMax = 50;
@@ -214,7 +212,7 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
         OnPropertyChanged(nameof(CanShowMore));
     }
 
-    /// <summary>W22: a track hidden from recommendations leaves the list at once.</summary>
+    /// <summary>A track hidden from recommendations leaves the list at once.</summary>
     public void DropRecommendation(Guid trackId)
     {
         if (_recommendations.RemoveAll(r => r.Track.Id == trackId) > 0) RefreshMoreLikeThis();
@@ -281,7 +279,7 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
     }
 }
 
-/// <summary>A W20 More like this row on the playlist page: the track row plus its + circle (✓ once added).</summary>
+/// <summary>A More like this row on the playlist page: the track row plus its + circle (✓ once added).</summary>
 public sealed partial class PlaylistRecommendationViewModel(TrackRowViewModel row, Func<PlaylistRecommendationViewModel, Task> add) : ObservableObject
 {
     public TrackRowViewModel Row { get; } = row;
@@ -299,7 +297,7 @@ public sealed partial class PlaylistRecommendationViewModel(TrackRowViewModel ro
 
 public enum FavouritesTab { Tracks, Albums, Artists }
 
-/// <summary>W3 Favourites: no art header; pills Tracks / Albums / Artists with Play and Shuffle on the same row.</summary>
+/// <summary>Favourites: no art header; pills Tracks / Albums / Artists with Play and Shuffle on the same row.</summary>
 public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override string Heading => "Favourites";
@@ -319,7 +317,7 @@ public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : Page
     public bool OnArtists => Tab == FavouritesTab.Artists;
     public bool CanPlay => _tracks.Count > 0;
 
-    /// <summary>W6: an empty tab keeps the pills, hides Play and Shuffle, and says how to fill it.</summary>
+    /// <summary>An empty tab keeps the pills, hides Play and Shuffle, and says how to fill it.</summary>
     public bool TabEmpty => IsLoaded && Tab switch
     {
         FavouritesTab.Albums => _albums.Count == 0,
@@ -399,7 +397,7 @@ public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : Page
 // MARK: Recently played
 
 /// <summary>
-/// W3 Recently played: card grids grouped Today, Yesterday, Earlier this week, Earlier this month, then one group
+/// Recently played: card grids grouped Today, Yesterday, Earlier this week, Earlier this month, then one group
 /// per month ("November", "November 2025" outside this year). Playlists show their mosaic and "Playlist".
 /// </summary>
 public sealed partial class RecentlyPlayedPageViewModel(ShellViewModel shell) : PageViewModel(shell)
@@ -441,7 +439,7 @@ public sealed partial class RecentlyPlayedPageViewModel(ShellViewModel shell) : 
 
 // MARK: Tracks
 
-/// <summary>W3 Tracks: count line, "Find in tracks" (320px) beside Play and Shuffle; sort Title / Artist / Album.</summary>
+/// <summary>Tracks: count line, "Find in tracks" (320px) beside Play and Shuffle; sort Title / Artist / Album.</summary>
 public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override string Heading => "Tracks";
@@ -511,14 +509,14 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
 
 // MARK: Artists
 
-/// <summary>W3 Artists: a 4-column grid of 64px cells; sort Name / Most releases.</summary>
+/// <summary>Artists: a 4-column grid of 64px cells; sort Name / Most releases.</summary>
 public sealed partial class ArtistsPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override string Heading => "Artists";
     public override NavSection Section => NavSection.Artists;
     public override bool HasWash => false;
     public override IReadOnlyList<string> SortOrders => ["Name", "Most releases"];
-    /// <summary>README c4638c3: Most albums became Most releases; whoever picked it keeps it.</summary>
+    /// <summary>Most albums became Most releases; whoever picked it keeps it.</summary>
     protected override IReadOnlyDictionary<string, string> RenamedSorts { get; } = new Dictionary<string, string> { ["Most albums"] = "Most releases" };
     public override string? FilterKey => "Artists";
     public ObservableCollection<ArtistCellRow> Rows { get; } = [];
@@ -553,7 +551,7 @@ public sealed partial class ArtistsPageViewModel(ShellViewModel shell) : PageVie
 
 // MARK: Albums
 
-/// <summary>W3 Albums: the 6-column card grid (row gap 28) or the R32 list; sort Recently added / Title / Artist / Year.</summary>
+/// <summary>Albums: the 6-column card grid (row gap 28) or the list; sort Recently added / Title / Artist / Year.</summary>
 public sealed partial class AlbumsPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override string Heading => "Albums";
@@ -606,7 +604,7 @@ public sealed record ReleaseGroup(string Title, IReadOnlyList<SimpleAlbumDto> Al
 /// <summary>A Discography section ("Albums", "EPs"...): its cards as grid rows, or its list rows; no heading when filtered.</summary>
 public sealed record DiscographySection(string Title, bool ShowTitle, IReadOnlyList<CardGridRow> GridRows, IReadOnlyList<ListRowViewModel> ListRows);
 
-/// <summary>A W14 filter pill: All, or one type of release.</summary>
+/// <summary>A discography filter pill: All, or one type of release.</summary>
 public sealed partial class DiscographyFilter(string title, Action<DiscographyFilter> pick) : ObservableObject
 {
     public string Title { get; } = title;
@@ -617,7 +615,7 @@ public sealed partial class DiscographyFilter(string title, Action<DiscographyFi
 }
 
 /// <summary>
-/// W3 Discography (from See discography), with W14's filters: h1, then pills All / Albums / EPs / Singles / Featured in /
+/// Discography (from See discography), with filters: h1, then pills All / Albums / EPs / Singles / Featured in /
 /// Remixer in / Appears in (only types with releases; no row with fewer than 2 types). All, the default, lists every
 /// type under its 22/700 heading; one type shows only its cards, without a heading. The filter starts at All each time
 /// the page opens (back/forward keeps this page, so it keeps its filter). The Wash takes the newest release's hue.
@@ -671,7 +669,7 @@ public sealed partial class DiscographyPageViewModel(ShellViewModel shell, Guid 
     private static bool OwnOrCompilation(string group, SimpleAlbumDto a) =>
         group is "Albums" or "EPs" or "Singles" || a.Type == AlbumType.Compilation;
 
-    /// <summary>W14 card subtitles: own releases "Album · 2019"; other artists' releases their artist line, "Charli Brix · 2023"; compilations "Compilation · 2019".</summary>
+    /// <summary>Discography card subtitles: own releases "Album · 2019"; other artists' releases their artist line, "Charli Brix · 2023"; compilations "Compilation · 2019".</summary>
     internal static string Subtitle(string group, SimpleAlbumDto a)
     {
         if (OwnOrCompilation(group, a)) return a.TypeAndYear();

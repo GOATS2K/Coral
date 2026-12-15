@@ -4,7 +4,7 @@ using Avalonia.Media;
 
 namespace Coral.Desktop.Views.Controls;
 
-/// <summary>A 20px radio mark (W19 Keep the name): a 1.5px ring; on, an accent ring around an accent dot.</summary>
+/// <summary>A 20px radio mark (Keep the name): a 1.5px ring; on, an accent ring around an accent dot.</summary>
 public sealed class Radio : Control
 {
     public static readonly StyledProperty<bool> OnProperty = AvaloniaProperty.Register<Radio, bool>(nameof(On));
@@ -27,7 +27,7 @@ public sealed class Radio : Control
     }
 }
 
-/// <summary>A 20px r5 checkbox mark (W19 Also merge): a 1.5px outline; on, an accent fill with a tick.</summary>
+/// <summary>A 20px r5 checkbox mark (Also merge): a 1.5px outline; on, an accent fill with a tick.</summary>
 public sealed class Check : Control
 {
     public static readonly StyledProperty<bool> OnProperty = AvaloniaProperty.Register<Check, bool>(nameof(On));

@@ -5,14 +5,14 @@ using System.Net.Sockets;
 namespace Coral.Desktop.Services;
 
 /// <summary>
-/// W7: whether a server runs on this computer. Its music is already on this disk, so it offers no downloads. On this
+/// Whether a server runs on this computer. Its music is already on this disk, so it offers no downloads. On this
 /// computer: localhost and loopback addresses, this machine's name, and any address of this machine's own network
 /// interfaces (a LAN or Tailscale address that points back here).
 /// </summary>
 public static class LocalServer
 {
     /// <summary>
-    /// The snapshot harness signs in to a server on this Mac but draws the boards' remote-server case; QA sets
+    /// The snapshot harness signs in to a server on this Mac but draws the remote-server case; testers set
     /// CORAL_DESKTOP_ASSUME_REMOTE=1 to test Downloads against a server on the same machine.
     /// </summary>
     internal static bool AssumeRemote { get; set; } = Environment.GetEnvironmentVariable("CORAL_DESKTOP_ASSUME_REMOTE") == "1";

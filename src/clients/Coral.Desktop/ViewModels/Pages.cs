@@ -9,13 +9,13 @@ namespace Coral.Desktop.ViewModels;
 /// <summary>A titled card row ("Recently added", "Releases"...), hidden when empty.</summary>
 public sealed partial class CardSection(string title, IReadOnlyList<CardViewModel> cards, string? seeAll = null, Action? openAll = null, string? emptyLine = null) : ObservableObject
 {
-    /// <summary>W17: a 1px rule 32px above the heading, between the album's Sonically similar and More by.</summary>
+    /// <summary>A 1px rule 32px above the heading, between the album's Sonically similar and More by.</summary>
     [ObservableProperty] private bool _ruleAbove;
 
     public string Title { get; } = title;
-    /// <summary>W7: recommendations hide offline (Sonically similar, More like this).</summary>
+    /// <summary>Recommendations hide offline (Sonically similar, More like this).</summary>
     public bool ServerOnly { get; init; }
-    /// <summary>W6: a section waiting on plays keeps its header and says so in one line.</summary>
+    /// <summary>A section waiting on plays keeps its header and says so in one line.</summary>
     public string? EmptyLine { get; } = cards.Count == 0 ? emptyLine : null;
     public IReadOnlyList<CardViewModel> Cards { get; } = cards;
     public string? SeeAll { get; } = seeAll;
@@ -28,7 +28,7 @@ public sealed partial class CardSection(string title, IReadOnlyList<CardViewMode
 
 // MARK: Home
 
-/// <summary>W1 Home: Recently added, Most played, New to you, Playlists. Empty sections are hidden.</summary>
+/// <summary>Home: Recently added, Most played, New to you, Playlists. Empty sections are hidden.</summary>
 public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override string Heading => "Home";
@@ -36,7 +36,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
     public override NavSection Section => NavSection.Home;
     public ObservableCollection<CardSection> Sections { get; } = [];
 
-    /// <summary>W6 (R27): the server has no music yet.</summary>
+    /// <summary>The server has no music yet.</summary>
     [ObservableProperty] private bool _noMusic;
     [ObservableProperty] private bool _isAdmin;
 
@@ -79,7 +79,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
 
 // MARK: Album
 
-/// <summary>W1 Album: Wash header, tracks, Sonically similar, More by.</summary>
+/// <summary>Album: Wash header, tracks, Sonically similar, More by.</summary>
 public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : PageViewModel(shell)
 {
     public override bool HasSkeleton => true;
@@ -93,17 +93,17 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
     public Uri? Cover => Shell.AlbumArt(Id, "Original");
     public string Title => Album?.Name ?? "";
     public string ArtistLine => Album?.ArtistLine() ?? "";
-    /// <summary>README fbac92c: a compilation's "Various Artists" isn't an artist, so it's plain text (no hand, no underline).</summary>
+    /// <summary>A compilation's "Various Artists" isn't an artist, so it's plain text (no hand, no underline).</summary>
     public bool ArtistLinks => Album is { } a && !a.IsCompilation() && a.Artists.Any(x => !x.IsVariousArtists());
     private string _details = "";
-    /// <summary>Offline (W7): "&lt;year&gt; · N of M tracks downloaded".</summary>
+    /// <summary>Offline: "&lt;year&gt; · N of M tracks downloaded".</summary>
     public string Details => Download is { Offline: true } d && Album is { } a
         ? string.Join(" · ", new[] { a.ReleaseYear > 0 ? a.ReleaseYear.ToString() : null, $"{d.LocalCount} of {ModelExtensions.Count(a.Tracks.Count, "track")} downloaded" }.OfType<string>())
         : _details;
     public ObservableCollection<TrackRowViewModel> Tracks { get; } = [];
     public ObservableCollection<CardSection> Sections { get; } = [];
 
-    /// <summary>W7: the download circle and the page's offline state; null in embedded mode.</summary>
+    /// <summary>The download circle and the page's offline state; null in embedded mode.</summary>
     public PageDownload? Download { get; private set; }
 
     public bool IsContext => Shell.Player.Context is { Kind: PlaybackContextKind.Album } c && c.Id == Id;
@@ -136,9 +136,9 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
             var newDisc = discs && (i == 0 || Disc(tracks[i]) != Disc(tracks[i - 1]));
             Tracks.Add(new TrackRowViewModel(tracks[i], i, compilation ? tracks[i].ArtistLine() : null, null, () => PlayAt(index))
             {
-                // An untagged track (0) shows no number (2026-12-04 ruling).
+                // An untagged track (0) shows no number.
                 Number = tracks[i].TrackNumber > 0 ? tracks[i].TrackNumber.ToString() : "",
-                // W18: only when the tracks have more than one distinct disc number; play order is unchanged.
+                // Only when the tracks have more than one distinct disc number; play order is unchanged.
                 DiscHeader = newDisc ? $"Disc {Disc(tracks[i])}" : null,
             });
         }
@@ -174,14 +174,14 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         }
     }
 
-    /// <summary>W17: sections after Sonically similar get the rule (it hides with Sonically similar offline).</summary>
+    /// <summary>Sections after Sonically similar get the rule (it hides with Sonically similar offline).</summary>
     private void UpdateRules()
     {
         foreach (var section in Sections) section.RuleAbove = section != Sections[0] && Sections[0].ServerOnly;
     }
 
     /// <summary>
-    /// "More by &lt;artist&gt;" (iOS R71): the main artist's other releases, at most 4, with See discography.
+    /// "More by &lt;artist&gt;" (as on iOS): the main artist's other releases, at most 4, with See discography.
     /// Not for compilations.
     /// </summary>
     private async Task AddMoreBy(AlbumDto album)
@@ -215,8 +215,8 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
     }
 
     /// <summary>
-    /// A multi-value genre tag counts as its first value: cut at the first ';', '/' or ',' and trimmed
-    /// (finding 39, README 996c25a), until every server splits genre tags itself.
+    /// A multi-value genre tag counts as its first value: cut at the first ';', '/' or ',' and trimmed,
+    /// until every server splits genre tags itself.
     /// </summary>
     internal static string? FirstGenre(string? genre)
     {
@@ -267,7 +267,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         catch (CoralApiException e) { Favorited = !want; Shell.NoteFavourite(Id, !want); Shell.Failed(e); }
     }
 
-    /// <summary>The artist line: one artist opens; 2+ album artists open the W4 chooser; compilations don't link.</summary>
+    /// <summary>The artist line: one artist opens; 2+ album artists open the artist chooser; compilations don't link.</summary>
     [RelayCommand]
     private void OpenArtist()
     {
@@ -284,7 +284,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
 
 // MARK: Artist
 
-/// <summary>W1 Artist: person-glyph tile, Releases, Your most played (two columns), Appears on.</summary>
+/// <summary>Artist: person-glyph tile, Releases, Your most played (two columns), Appears on.</summary>
 public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, string name) : PageViewModel(shell)
 {
     public override bool HasSkeleton => true;
@@ -393,7 +393,7 @@ public sealed partial class LibraryCard(string title, string? detail, string ico
     }
 }
 
-/// <summary>W1 Playlists: Favourites / Recently played / Tracks cards, then Your playlists.</summary>
+/// <summary>Playlists: Favourites / Recently played / Tracks cards, then Your playlists.</summary>
 public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override string Heading => "Playlists";
@@ -403,9 +403,9 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
     public ObservableCollection<CardViewModel> Playlists { get; } = [];
     private IReadOnlyList<PlaylistSummaryDto> _playlists = [];
 
-    /// <summary>W5: the sort menu (Recently changed, Recently added, Name) and the "New playlist" pill.</summary>
+    /// <summary>The sort menu (Recently changed, Recently added, Name) and the "New playlist" pill.</summary>
     public override IReadOnlyList<string> SortOrders => ["Recently changed", "Recently added", "Name"];
-    /// <summary>Refactoring UI: with no playlists, the New playlist row is the only call to action (no sort, no pill).</summary>
+    /// <summary>With no playlists, the New playlist row is the only call to action (no sort, no pill).</summary>
     public override bool HasNewPlaylist => !NoPlaylists;
     public override bool HasSort => !NoPlaylists;
     public override string? FilterKey => "Playlists";
@@ -470,7 +470,7 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
         Resort();
     }
 
-    /// <summary>W6: none yet: a "New playlist" row and how else to make one.</summary>
+    /// <summary>None yet: a "New playlist" row and how else to make one.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNewPlaylist), nameof(HasSort))]
     private bool _noPlaylists;
@@ -480,7 +480,7 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
     private bool _hooked;
 
     /// <summary>
-    /// Offline (shared rulings): Favourites, Recently played and Tracks stay listed; Recently played and Tracks grey
+    /// Offline (same as iOS): Favourites, Recently played and Tracks stay listed; Recently played and Tracks grey
     /// out when none of their tracks is downloaded. Unknown recents (never cached) count as nothing downloaded only
     /// when nothing at all is.
     /// </summary>
@@ -500,7 +500,7 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
 
 public enum SearchFilter { All, Tracks, Albums, Artists }
 
-/// <summary>W1 Search: pills All / Tracks / Albums / Artists; Top result (no Play), Tracks, Albums.</summary>
+/// <summary>Search: pills All / Tracks / Albums / Artists; Top result (no Play), Tracks, Albums.</summary>
 public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override bool HasWash => false;
@@ -621,7 +621,7 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
         : top.Track is { } t ? new TrackTarget(t.Simple())
         : null;
 
-    /// <summary>W6: "No results for “term”", centred 120px down, with a hint.</summary>
+    /// <summary>"No results for “term”", centred 120px down, with a hint.</summary>
     [ObservableProperty] private string? _noResults;
 
     private void Clear()
@@ -657,7 +657,7 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
 
 // MARK: Queue
 
-/// <summary>W1 Queue: 2×2 mosaic header, Pause / Shuffle / Clear, the whole user queue with drag handles.</summary>
+/// <summary>Queue: 2×2 mosaic header, Pause / Shuffle / Clear, the whole user queue with drag handles.</summary>
 public sealed partial class QueuePageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override string Heading => "Queue";
@@ -695,7 +695,7 @@ public sealed partial class QueuePageViewModel(ShellViewModel shell) : PageViewM
         }
         Mosaic = mine.Select(i => queue[i].Track.Album.Id).Distinct().Take(4).Select(id => Shell.AlbumArt(id, "Medium")).OfType<Uri>().ToList();
         Details = $"{ModelExtensions.Count(mine.Count, "track")} · {ModelExtensions.Length(mine.Sum(i => queue[i].Track.DurationInSeconds))}";
-        // W6: after Clear (or at the end), nothing follows the playing track.
+        // After Clear (or at the end), nothing follows the playing track.
         NoUpNext = Shell.Player.Index is { } at && !mine.Any(i => i > at);
         OnPropertyChanged(nameof(NoUpNext));
         OnPropertyChanged(nameof(UpNextEmpty));

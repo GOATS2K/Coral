@@ -6,7 +6,7 @@
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.RecentlyPlayedView"
              x:DataType="vm:RecentlyPlayedPageViewModel">
-  <!-- W3 Recently played: h1, then card grids grouped by day and month. -->
+  <!-- Recently played: h1, then card grids grouped by day and month. -->
   <StackPanel Margin="32,0,32,24">
     <TextBlock Classes="h1" Text="Recently played" Margin="0,0,0,16" />
     <ItemsControl ItemsSource="{Binding Groups}">

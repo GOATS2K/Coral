@@ -4,7 +4,7 @@ using Avalonia.Media;
 
 namespace Coral.Desktop.Views.Controls;
 
-/// <summary>The boards' dot grid: two 20px lattices of .5px dots, the second offset by 10px.</summary>
+/// <summary>A dot grid: two 20px lattices of .5px dots, the second offset by 10px.</summary>
 public sealed class DotGrid : Control
 {
     public static readonly StyledProperty<IBrush?> DotAProperty = AvaloniaProperty.Register<DotGrid, IBrush?>(nameof(DotA));

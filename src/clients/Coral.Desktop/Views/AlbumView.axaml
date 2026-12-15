@@ -15,7 +15,7 @@
         <Border DockPanel.Dock="Left" Width="232" Height="232" CornerRadius="8" BoxShadow="{DynamicResource RaisedShadow}" VerticalAlignment="Top">
           <c:Cover Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" DecodeWidth="464" />
         </Border>
-        <!-- W17: title, artist and details at the top (the title's cap height on the cover's top edge), the buttons
+        <!-- Title, artist and details at the top (the title's cap height on the cover's top edge), the buttons
              level with its bottom edge; titles wrap to two lines, then end in "…". -->
         <Grid Margin="32,0,0,0" Height="232" RowDefinitions="Auto,*,Auto">
           <StackPanel Grid.Row="0" Margin="0,-8,0,0" Spacing="4">
@@ -39,7 +39,7 @@
                 <TextBlock Text="Shuffle" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-            <!-- W7: the download circle (↓, a ring with a stop square while downloading, ✓); dims offline. -->
+            <!-- The download circle (↓, a ring with a stop square while downloading, ✓); dims offline. -->
             <Button Classes="plain ib glass circle40" IsVisible="{Binding Download, Converter={x:Static ObjectConverters.IsNotNull}}"
                     Command="{Binding Download.ClickCommand, FallbackValue={x:Null}}" ToolTip.Tip="{Binding Download.Label, FallbackValue=''}"
                     AutomationProperties.Name="{Binding Download.Label, FallbackValue=''}"
@@ -67,7 +67,7 @@
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:TrackRowViewModel">
             <StackPanel>
-            <!-- W18: "Disc N" on multi-disc albums, 32 tall, 13/18 SemiBold, aligned with the track numbers. -->
+            <!-- "Disc N" on multi-disc albums, 32 tall, 13/18 SemiBold, aligned with the track numbers. -->
             <TextBlock Classes="t13 b pageDim" Text="{Binding DiscHeader}" IsVisible="{Binding HasDiscHeader}"
                        Height="32" Padding="0,7" Margin="{Binding DiscHeaderMargin}" AutomationProperties.HeadingLevel="3" />
             <Button Classes="plain tr" Command="{Binding PlayCommand}" c:Offline.Target="{Binding Target}">

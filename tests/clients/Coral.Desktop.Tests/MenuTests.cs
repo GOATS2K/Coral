@@ -5,7 +5,7 @@ using Coral.Desktop.ViewModels;
 
 namespace Coral.Desktop.Tests;
 
-/// <summary>W4 menus and the queue actions behind them.</summary>
+/// <summary>Menus and the queue actions behind them.</summary>
 public class MenuTests
 {
     private readonly FakeEngine _engine = new();
@@ -24,7 +24,7 @@ public class MenuTests
     private static IReadOnlyList<string> Labels(IReadOnlyList<MenuEntry> menu) => menu.Select(m => m.IsSeparator ? "—" : m.Label).ToList();
 
     [Fact]
-    public void TrackMenuHasTheW4Order()
+    public void TrackMenuHasTheRightOrder()
     {
         var menu = _shell.TrackMenu(new TrackTarget(Make.Track("A")));
         Assert.Equal(["Play next", "Add to queue", "Start radio", "Add to playlist", "Download", "Add to favourites", "—", "Go to Album", "Go to Artist", "—", "Don’t recommend this track"], Labels(menu));
@@ -94,7 +94,7 @@ public class MenuTests
     {
         Assert.Equal(["Play next", "Add to queue", "Add to playlist", "Download", "Add to favourites"],
             Labels(_shell.AlbumMenu(new AlbumTarget(Guid.NewGuid(), "Comp", [Plain("Zero T"), Plain("Whiney")], null, Type: AlbumType.Compilation))));
-        // More than 3 album artists counts as a compilation too (README 1e0920a).
+        // More than 3 album artists counts as a compilation too.
         Assert.DoesNotContain("Go to Artist", Labels(_shell.AlbumMenu(new AlbumTarget(Guid.NewGuid(), "Four", [Plain("A"), Plain("B"), Plain("C"), Plain("D")], null, Type: AlbumType.Album))));
         var three = _shell.AlbumMenu(new AlbumTarget(Guid.NewGuid(), "Three", [Plain("A"), Plain("B"), Plain("C")], null, Type: AlbumType.Album));
         Assert.Equal(["A", "B", "C"], three.Single(m => m.Label == "Go to Artist").Children!.Select(c => c.Label));
@@ -165,7 +165,7 @@ public class MenuTests
         Assert.Equal(["B"], _player.UpNext.Select(q => q.Track.Title));
     }
 
-    /// <summary>Linux QA: a computer that can't play adds nothing, so no "Playing next" toast replaces the banner;
+    /// <summary>A computer that can't play adds nothing, so no "Playing next" toast replaces the banner;
     /// Play says it can't too; another device's queue gets the toast without Undo.</summary>
     [Fact]
     public void ACantPlayComputerShowsNoQueuedToastAndPlaySaysItCant()

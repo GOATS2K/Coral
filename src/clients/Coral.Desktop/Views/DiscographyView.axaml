@@ -6,7 +6,7 @@
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.DiscographyView"
              x:DataType="vm:DiscographyPageViewModel">
-  <!-- W3 Discography with W14 filters: h1, pills All + one per type (single-select; hidden under 2 types), then the
+  <!-- Discography with type filters: h1, pills All + one per type (single-select; hidden under 2 types), then the
        sections; All shows each type under its 22/700 heading, one type shows only its cards. -->
   <StackPanel Margin="32,0,32,24">
     <TextBlock Classes="h1" Text="Discography" Margin="0,0,0,16" />

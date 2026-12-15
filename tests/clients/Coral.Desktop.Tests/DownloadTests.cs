@@ -25,7 +25,7 @@ internal sealed class FakeFiles : HttpMessageHandler
 }
 
 /// <summary>
-/// W7 downloads: the store, the quality dialog, menus, offline playback and Downloaded only (R83). On the UI thread,
+/// Downloads: the store, the quality dialog, menus, offline playback and Downloaded only. On the UI thread,
 /// as in the app: the store's work continues on the context that created it.
 /// </summary>
 [Collection(nameof(Snapshots))]
@@ -171,7 +171,7 @@ public class DownloadTests : IDisposable
         Assert.Equal(DownloadState.Downloaded, _store.State(DownloadScope.Album, id));
     }
 
-    /// <summary>The user's decision (2026-12-06): a configurable folder; one Coral can't write changes nothing.</summary>
+    /// <summary>A configurable folder; one Coral can't write changes nothing.</summary>
     [AvaloniaFact]
     public async Task MovingToAFolderCoralCantWriteChangesNothing()
     {
@@ -211,7 +211,7 @@ public class DownloadTests : IDisposable
         Assert.Null(_store.LocationProblem);
     }
 
-    /// <summary>Spec 8675823 (AvaDlLocUnwritable, AvaDlLocCustom): the line stays until the next Change…; Use default moves back.</summary>
+    /// <summary>A folder Coral can't write, and a custom one: the line stays until the next Change…; Use default moves back.</summary>
     [AvaloniaFact]
     public void AnUnwritableChoiceSaysSoUntilTheNextChange()
     {
@@ -231,7 +231,7 @@ public class DownloadTests : IDisposable
         Assert.Equal(Path.Combine(_root, "elsewhere"), _store.Location);
     }
 
-    /// <summary>Spec 8675823 (AvaDlLocMissing): the notice, the error line and "Paused · …" clear by themselves.</summary>
+    /// <summary>A missing folder: the notice, the error line and "Paused · …" clear by themselves.</summary>
     [AvaloniaFact]
     public async Task AMissingFolderShowsPausedAndClearsByItself()
     {
@@ -245,7 +245,7 @@ public class DownloadTests : IDisposable
         Plans(DownloadScope.Album, id, a, b);
         _store.Download(Album(id, a, b));
         await Until(() => page.IsPaused);
-        Assert.Null(page.LocationError); // the notice says it once (spec 5b206ef)
+        Assert.Null(page.LocationError); // the notice says it once
         Assert.StartsWith("Downloads paused. Coral can’t save to ", page.PausedNotice);
         Assert.EndsWith(". Connect the drive or choose another folder.", page.PausedNotice);
         Assert.Equal("Paused · 0 of 2 downloaded", page.Current!.Status);
@@ -257,7 +257,7 @@ public class DownloadTests : IDisposable
         Assert.Null(page.LocationError);
     }
 
-    /// <summary>Linux QA (HIGH): an exception no handler expects ended the worker until a restart.</summary>
+    /// <summary>An exception no handler expects used to end the worker until a restart.</summary>
     [AvaloniaFact]
     public async Task AnUnexpectedFailureDoesntStopDownloading()
     {
@@ -271,7 +271,7 @@ public class DownloadTests : IDisposable
         Assert.Equal(2, _files.Requests);
     }
 
-    /// <summary>Linux QA: while the folder can't be read, finished downloads stay finished (and aren't fetched again).</summary>
+    /// <summary>While the folder can't be read, finished downloads stay finished (and aren't fetched again).</summary>
     [AvaloniaFact]
     public async Task AnUnreadableFolderKeepsFinishedDownloadsFinished()
     {
@@ -296,7 +296,7 @@ public class DownloadTests : IDisposable
         Assert.Equal(1, _files.Requests);
     }
 
-    /// <summary>Linux QA: a transcode's row read "0 KB"; its size is the file's once it's on disk.</summary>
+    /// <summary>A transcode's row used to read "0 KB"; its size is the file's once it's on disk.</summary>
     [AvaloniaFact]
     public async Task ATranscodesSizeIsItsFilesOnDisk()
     {
@@ -315,7 +315,7 @@ public class DownloadTests : IDisposable
     [InlineData(@"D:\Music\Somewhere\Very\Deep\Inside\The\Drive\Coral", @"D:\…\Coral")]
     public void ThePausedNoticeShortensLongPaths(string path, string shown) => Assert.Equal(shown, DownloadsPageViewModel.ShortPath(path));
 
-    /// <summary>Linux QA (212ee13): a saved file is recorded with its size and a Downloaded status, and a restart with the
+    /// <summary>A saved file is recorded with its size and a Downloaded status, and a restart with the
     /// folder away keeps it downloaded (no fetching again once it's back).</summary>
     [AvaloniaFact]
     public async Task ARestartWithTheFolderAwayKeepsFinishedDownloads()
@@ -343,7 +343,7 @@ public class DownloadTests : IDisposable
         Assert.Equal(0, files.Requests);
     }
 
-    /// <summary>Linux QA: a chosen folder that held downloads and was deleted isn't made again empty; opening Downloads says so.</summary>
+    /// <summary>A chosen folder that held downloads and was deleted isn't made again empty; opening Downloads says so.</summary>
     [AvaloniaFact]
     public async Task ADeletedFolderIsntMadeAgainAndOpeningDownloadsSaysSo()
     {
@@ -359,7 +359,7 @@ public class DownloadTests : IDisposable
         Assert.False(Directory.Exists(_store.Location));
     }
 
-    /// <summary>Linux QA: the line for a folder Coral can't write stays until the next Change, across pages.</summary>
+    /// <summary>The line for a folder Coral can't write stays until the next Change, across pages.</summary>
     [AvaloniaFact]
     public void TheUnwritableLineOutlivesThePage()
     {
@@ -496,7 +496,7 @@ public class DownloadTests : IDisposable
         Assert.Contains("Downloaded music plays", _shell.OfflineExplanation);
     }
 
-    // MARK: Downloaded only (R83)
+    // MARK: Downloaded only
 
     private static SimpleAlbumDto AlbumDto(Guid id, string name) =>
         new() { Id = id, Name = name, Artists = [], ReleaseYear = 2020, CreatedAt = DateTimeOffset.Now, Favorited = false };
@@ -604,7 +604,7 @@ public class DownloadTests : IDisposable
         Assert.Equal("2021 · 2 of 2 tracks downloaded", page.Details);
     }
 
-    // MARK: Shared offline rulings (README 77ee02c)
+    // MARK: Offline rules shared with web and iOS
 
     [AvaloniaFact]
     public void AGreyedTrackSaysItIsntDownloaded()

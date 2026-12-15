@@ -7,7 +7,7 @@ using NSubstitute;
 namespace Coral.Desktop.Tests;
 
 /// <summary>
-/// W20 More like this on the playlist page (plan 98), and the player rules it shares with iOS: More like this seeds
+/// More like this on the playlist page (plan 98), and the player rules it shares with iOS: More like this seeds
 /// from the queue whatever it was started from, and a playlist-page row plays as a one-track queue named after it.
 /// </summary>
 public class PlaylistMoreLikeThisTests

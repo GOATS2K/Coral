@@ -5,7 +5,7 @@ using Coral.Desktop.ViewModels;
 
 namespace Coral.Desktop.Tests;
 
-/// <summary>Windows QA: Space toggles playback (never re-activates a row) and the media keys drive the player.</summary>
+/// <summary>Space toggles playback (never re-activates a row) and the media keys drive the player.</summary>
 public class KeyTests
 {
     private readonly FakeEngine _engine = new();

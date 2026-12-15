@@ -30,16 +30,21 @@ CI) without touching the user's real Coral config or data. No task needs `-p:Ski
    `/config` and an existing `CORAL_Paths__Data` goes away. The comment says why: the CLI loads the app, which
    must never use the real install's config or data. The folder is under `obj/`, so it is ignored by git and
    removed by `dotnet clean`.
-2. `CLAUDE.md`, "Notes from tasks": the swagger note says the step gets a scratch data folder on every machine
+2. `src/clients/Coral.iOS/scripts/ci-server.sh`: the comment's example build drops `-p:SkipSwaggerGen=true` and
+   says CI adds the flag only to build faster.
+3. `CLAUDE.md`, "Notes from tasks": the swagger note says the step gets a scratch data folder on every machine
    (box and Mac host), so no task builds with `SkipSwaggerGen`.
 
 No C# code changes. CI stays as it is: `ios.yml` and `create-release.yml` keep `SkipSwaggerGen`. The GitHub macOS
-runner has a writable home folder, so its build would pass without the fix and prove nothing. The
-`ci-server.sh` comment matches `ios.yml`, so it stays too.
+runner has a writable home folder, so its build would pass without the fix and prove nothing.
+
+Two builds at the same time in one checkout share the scratch folder under `obj/`. That is fine: they share
+`obj/` anyway.
 
 ## Files
 
 - `src/server/Coral.Api/Coral.Api.csproj`
+- `src/clients/Coral.iOS/scripts/ci-server.sh` (comment)
 - `CLAUDE.md`
 
 ## Testing
@@ -47,13 +52,14 @@ runner has a writable home folder, so its build would pass without the fix and p
 - In the box: `dotnet build src/server/Coral.Api -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true`.
   It passes, `git status` shows no change to `openapi.json`, and
   `obj/Debug/net11.0/swagger-data/config.json` exists with `Paths.Data` pointing at that folder.
-- The box has `/.dockerenv`, so it can't fake a Mac. Instead: build with `HOME=$(mktemp -d)` and
-  `CORAL_Paths__Data=/tmp/other` set in the shell, then check nothing was written under that home or
-  `/tmp/other`. That shows the Exec's own folder wins, with no condition left that depends on the machine.
+- The box has `/.dockerenv`, so it can't fake a Mac. Instead: build with `CORAL_Paths__Data=/tmp/other` set in
+  the shell (HOME left alone), then check nothing was written to `/tmp/other` or `/config`. That shows the
+  Exec's own folder wins, with no condition left that depends on the machine.
 - `dotnet test tests/lib/Coral.Api.Tests` still passes.
 - The Mac case can't be checked in this box, and GitHub's macOS runner does not have the sandbox. The proof is the
   next Mac host task (for example the next iOS task): it builds Coral.Api without `SkipSwaggerGen` and the
-  swagger step passes. The PR says the Mac case is not checked yet.
+  swagger step passes. The PR names `host-swagger-gen-no-data-dir` (note 164, from #237) as fixed and says the
+  Mac case is not checked yet.
 
 ## Open questions
 

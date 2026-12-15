@@ -5,7 +5,8 @@
 The design boards and images left the repo in #190. Coral.Web's comments still cite them: rounds
 (`Round W5`, `W8`, `iOS R84`), board names (`R9TrackMenu`, `WebMergeWizard3Grouped`), "rulings after W6",
 `docs/design/web/boards`. They also cite design history by commit hash (`README 756c9de`, `spec 483eb5f`,
-`(1779eef)`) and by date and source (`user ruling 2026-12-04`). Take all of these out. Keep the facts that
+`(1779eef)`), by date and source (`user ruling 2026-12-04`), and by review labels (`Overseer finding`,
+`Finding 39`). Take all of these out. Keep the facts that
 explain a value or a why, said plainly.
 
 ## What was found
@@ -19,10 +20,21 @@ Pattern used for the count:
 ```
 
 The first part finds boards and rounds. The second part finds design history: commit hashes, dates,
-"ruling", "README" (the design README), "the spec's", "Web design".
+"ruling", "README" (the design README), "the spec's", "Web design". The last part finds review labels:
+`Overseer`, `Finding <n>`, `BUG`, `QA`.
 
 - 155 lines, 243 matches, in 47 files. All of them are comments. All of them are comments (JS/TS, JSX `{/* */}` and CSS).
   Biggest: `src/index.css` (22 lines), `src/lib/menus.tsx` (8), `src/pages/Settings.tsx` (7).
+- Review labels: 5 matches on 5 lines in 4 files, all comments:
+  - `src/App.tsx:129` `(Overseer finding)` on the AdminOnly comment.
+  - `src/lib/folders.ts:17` `(Overseer finding: onboarding stayed at "0 tracks")` and `:33`
+    `(Overseer finding: the count stayed put through scans this page didn't start)`.
+  - `src/pages/Album.tsx:23` `Finding 39:` on the genre count comment.
+  - `src/player/engine.ts:204` `Finding 42:` on the Previous restart rule.
+  - `BUG` and `QA` (whole words) match nothing in Coral.Web or its tests. A looser search for `bug` only finds
+    `npm-debug.log*` and similar lines in `.gitignore`; `\bBUG\b` does not match them, so nothing is kept there.
+- With the review labels the totals are 160 lines, 248 matches, in 47 files (the 4 files above were already
+  in the list).
 - Three matches have nothing to do with design. They stay:
   - `r4` in `index.css:907` and `r16` in `ui/Dialog.tsx:4` are corner radii.
   - `b3c97a9` in `lib/tracks.ts:5` names the server commit that started sending `sortIndex`. It is a
@@ -77,6 +89,13 @@ Comments only. Per comment, one of:
    - `/** Keep apart (Round W19, Undo added 2026-12-06): …` → `/** Keep apart: …`
    - `// Copy per 978b2c4 (the user's copy rule): brief, no reassurance lines; hidden while the name is empty.`
      → `// Hidden while the name is empty.` (the copy rule lives in CLAUDE.md).
+5. **Review labels** (`Overseer finding`, `Finding <n>`) → remove the label. Keep the reason in plain words.
+   - `App.tsx:129` → `/** Server settings pages are admin only: anyone else opening one directly goes back to Settings. */`
+   - `folders.ts:17` → `… so watch() keeps refreshing for a few seconds to catch it. Without this, onboarding stayed at "0 tracks".`
+   - `folders.ts:33` → `// Scans from anywhere (another client, the API, the file watcher) come in over /hubs/library, so the count
+     also moves for scans this page didn't start. Progress reloads at most once a second.`
+   - `Album.tsx:23` → `// Until every server splits multi-value tags, count the part before the first ';', '/' or ','.`
+   - `engine.ts:204` → `* Previous restarts the track only once it has really played 3 s …` (rest unchanged).
 
 ## Files
 
@@ -98,12 +117,14 @@ No other part of the repo changes. Commit in a few commits by folder (css, lib/s
 - `bun run test` passes, as on main.
 - `git diff main --stat` touches only `src/clients/Coral.Web` (and this plan).
 - **Grep proof** in the report: the pattern above, plus the task's
-  `\bR[0-9]{2,3}\b`, `\bW[0-9]{1,2}\b`, `board`, `docs/design`, and the hash and date patterns on their own,
+  `\bR[0-9]{2,3}\b`, `\bW[0-9]{1,2}\b`, `board`, `docs/design`, the hash and date patterns on their own, and
+  `Overseer`, `[Ff]inding [0-9]+`, `\bBUG\b`, `\bQA\b` on their own,
   return only the kept matches: `r4`, `r16`, `b3c97a9` in `src/clients/Coral.Web`, and the three test-data
   dates in `mediaSession.test.ts`. `board` shows only inside `keyboard`. The proof runs over both folders and
   lists the test dates as kept.
-- Report the count of references removed (expected 240 matches: 243 minus the three kept),
-  split into boards and rounds, and design history.
+  The review-label patterns return nothing.
+- Report the count of references removed (expected 245 matches: 248 minus the three kept),
+  split into boards and rounds, design history, and review labels (5).
 
 ## Open questions
 

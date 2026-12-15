@@ -46,6 +46,14 @@ Two builds at the same time in one checkout share the scratch folder under `obj/
 - `src/server/Coral.Api/Coral.Api.csproj`
 - `src/clients/Coral.iOS/scripts/ci-server.sh` (comment)
 - `CLAUDE.md`
+- `src/clients/Coral.iOS/CoralUITests/CoralUITests.swift` (CI fix, see below)
+
+## CI fix on this PR
+
+The iOS `ui-smoke` job failed on this PR in `testDownloadAlbum`. The job builds with `SkipSwaggerGen`, so this
+change can't cause it. The test's Back tap found an off-screen copy of the button (hit point {-1,-1}) and did
+nothing. The test now taps Back through `tapButton`, which waits for a copy it can tap. A `byLabel` option matches
+the system Back button, whose identifier is `chevron.left`.
 
 ## Testing
 

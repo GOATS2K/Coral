@@ -84,10 +84,11 @@
 
 	<Target Name="SwaggerDocumentGeneration" AfterTargets="PostBuildEvent" Condition="'$(SkipSwaggerGen)' != 'true'">
 		<Exec Command="dotnet tool restore" WorkingDirectory="$(ProjectDir)" />
-		<!-- The swagger CLI loads the app, which reads its configuration. In a container with no /config and no
-		     CORAL_Paths__Data (an agent box) that would fail on /config, so it gets a scratch data folder there. -->
+		<!-- The swagger CLI loads the app, which reads its configuration and creates its data folders. It always gets
+		     its own scratch data folder, so a build never uses the real install's config or data (a Mac task's
+		     sandbox can't write there, and an agent box has no /config). -->
 		<PropertyGroup>
-			<SwaggerDataEnv Condition="Exists('/.dockerenv') And !Exists('/config') And '$(CORAL_Paths__Data)' == ''">CORAL_Paths__Data=$(ProjectDir)$(IntermediateOutputPath)swagger-data</SwaggerDataEnv>
+			<SwaggerDataEnv>CORAL_Paths__Data=$(ProjectDir)$(IntermediateOutputPath)swagger-data</SwaggerDataEnv>
 		</PropertyGroup>
 		<Exec Command="dotnet tool run swagger tofile --output openapi.json $(OutputPath)\$(AssemblyName).dll v1" WorkingDirectory="$(ProjectDir)" EnvironmentVariables="$(SwaggerDataEnv)" />
 	</Target>

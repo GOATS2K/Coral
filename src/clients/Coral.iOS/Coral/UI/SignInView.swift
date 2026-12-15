@@ -180,7 +180,7 @@ struct SignInView: View {
         field = nil
         defer { busy = false }
         guard CoralAPI.normalize(server) != nil else {
-            error = SignInError(field: .server, message: "Please enter a valid server address")
+            error = SignInError(field: .server, message: "Enter a valid server address")
             return
         }
         do {
@@ -190,10 +190,10 @@ struct SignInView: View {
         } catch APIError.unauthorized {
             error = SignInError(field: .password, message: "Username or password is incorrect")
         } catch APIError.needsSetup {
-            error = SignInError(field: .server, message: "This server hasn’t been set up yet. Use Coral’s web UI to complete setup.")
+            error = SignInError(field: .server, message: "This server isn’t set up yet. Finish setting it up in a browser.")
         } catch {
             console("sign in failed: \(error)")
-            self.error = SignInError(field: nil, message: "Something went wrong signing you in. Check your server logs for details.")
+            self.error = SignInError(field: nil, message: "Couldn’t sign in. Check the server log.")
         }
     }
 

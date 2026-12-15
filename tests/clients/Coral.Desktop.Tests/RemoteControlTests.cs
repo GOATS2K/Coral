@@ -6,7 +6,7 @@ using static Coral.Desktop.Tests.FakeHubData;
 
 namespace Coral.Desktop.Tests;
 
-/// <summary>W8 Play on, against an in-memory hub: what this computer shows and sends.</summary>
+/// <summary>Play on, against an in-memory hub: what this computer shows and sends.</summary>
 [Collection(nameof(Snapshots))]
 public class RemoteControlTests
 {
@@ -227,7 +227,7 @@ public class RemoteControlTests
     }
 
     /// <summary>
-    /// Linux QA: Play on a queue this computer can't play shows the banner; the device picked there plays that queue
+    /// Play on a queue this computer can't play shows the banner; the device picked there plays that queue
     /// (the transfer, then Play), instead of taking it over paused.
     /// </summary>
     [AvaloniaFact]
@@ -456,13 +456,13 @@ public class RemoteControlTests
             Assert.Null(s.Player.Remote);
             Assert.False(s.Remote.IsElsewhere);
             Assert.True(s.Player.Paused);
-            Assert.Empty(saved); // gone offline isn't playing here yet: nothing saved (Linux QA)
+            Assert.Empty(saved); // gone offline isn't playing here yet: nothing saved
 
             b.PillAction!();
             Until(() => !s.Player.Paused);
             Assert.Equal(s.Items[1].Id, s.Player.Current!.Id);
             Assert.InRange(s.Player.Position, 41, 42); // where it stopped
-            // Linux QA: at the volume it showed (the phone's 70), in mpv and saved.
+            // At the volume it showed (the phone's 70), in mpv and saved.
             Assert.Equal(70, s.Player.Volume);
             Assert.Equal("volume 70", s.Engine!.Calls.Last(c => c.StartsWith("volume")));
             Assert.Equal(70, saved.Last());
@@ -474,7 +474,7 @@ public class RemoteControlTests
     }
 
     /// <summary>
-    /// Linux QA (blocker): a click on a real Play on menu row sends the transfer. Button raises Click before running its
+    /// A click on a real Play on menu row sends the transfer. Button raises Click before running its
     /// Command, and the menu used to close on Click, which dropped the pick. Clicks "This computer" while the phone plays.
     /// </summary>
     [AvaloniaFact]
@@ -497,7 +497,7 @@ public class RemoteControlTests
             var flyout = (Avalonia.Controls.Flyout)button.Flyout!;
             flyout.ShowAt(button);
             Dispatcher.UIThread.RunJobs();
-            // Linux QA: opened by mouse, focus goes to the first enabled row; Up and Down wrap within the rows.
+            // Opened by mouse, focus goes to the first enabled row; Up and Down wrap within the rows.
             var menu = (Coral.Desktop.Views.PlayOnMenu)flyout.Content!;
             var rows = menu.Rows();
             Assert.True(rows.Count >= 2);
@@ -725,7 +725,7 @@ public class RemoteControlTests
     }
 
     /// <summary>
-    /// Linux QA (main 4d805453): signing in while another device plays, with idle mpv saying pause=no, claimed playback
+    /// Signing in while another device plays, with idle mpv saying pause=no, claimed playback
     /// and the server wiped that device's queue. This computer reports nothing playing and no queue, and shows the phone.
     /// </summary>
     [AvaloniaFact]

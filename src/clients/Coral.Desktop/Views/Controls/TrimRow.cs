@@ -5,7 +5,7 @@ namespace Coral.Desktop.Views.Controls;
 
 /// <summary>
 /// A horizontal row that never grows past its width: each child gets what's left, so the one that reaches the edge
-/// trims (its text has TextTrimming) and the ones after it get no room. W12's artist line of separate links.
+/// trims (its text has TextTrimming) and the ones after it get no room. The player bar's artist line of separate links.
 /// </summary>
 public sealed class TrimRow : Panel
 {

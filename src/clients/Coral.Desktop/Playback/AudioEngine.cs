@@ -51,7 +51,7 @@ public interface IAudioEngine : IDisposable
 /// </summary>
 public sealed class NoAudioEngine(AudioEngineFailure? failure = null) : IAudioEngine
 {
-    /// <summary>Why (W11's dialog and W9's banner say so); null when that isn't known.</summary>
+    /// <summary>Why (the audio engine dialog and the can't-play banner say so); null when that isn't known.</summary>
     public AudioEngineFailure? Failure { get; } = failure;
 
     private readonly Channel<EngineEvent> _events = Channel.CreateUnbounded<EngineEvent>();

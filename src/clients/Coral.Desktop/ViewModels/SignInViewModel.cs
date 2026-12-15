@@ -5,7 +5,7 @@ using Coral.Desktop.Api;
 
 namespace Coral.Desktop.ViewModels;
 
-/// <summary>Round W2 desktop sign-in: Server, Username, Password; the button stays disabled until all three are filled.</summary>
+/// <summary>Desktop sign-in: Server, Username, Password; the button stays disabled until all three are filled.</summary>
 public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableObject
 {
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(SubmitCommand))] private string _server = "";
@@ -22,7 +22,7 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
     public bool HasMessage => !string.IsNullOrEmpty(Message);
 
     /// <summary>
-    /// The server isn't set up (README ac51782): the address to finish it in a browser, as the user typed it with
+    /// The server isn't set up: the address to finish it in a browser, as the user typed it with
     /// http:// added if they left it out, and where the link goes. Null otherwise.
     /// </summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsNotSetUp), nameof(ShowsMessage))] private string? _setupAddress;

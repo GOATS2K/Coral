@@ -9,7 +9,7 @@ import { Mosaic } from './Cover'
 import { Dialog } from './Dialog'
 import * as I from './icons'
 
-/** New playlist, Rename and Delete (Round W5). */
+/** New playlist, Rename and Delete. */
 export function PlaylistDialogs() {
   const [d, setD] = useAtom(dialogAtom)
   const [name, setName] = useState('')

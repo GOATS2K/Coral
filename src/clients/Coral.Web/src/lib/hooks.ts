@@ -32,7 +32,7 @@ export function useLoad<T>(load: () => Promise<T>, key: (string | number | boole
   return { data: current?.data, error: current?.error, loading: !current || current.tick !== tick, reload }
 }
 
-/** True once `active` has stayed true for `ms`: loading states show only for slow loads (Round W6). */
+/** True once `active` has stayed true for `ms`: loading states show only for slow loads. */
 export function useDelayed(active: boolean, ms = 300) {
   const [shown, setShown] = useState(false)
   useEffect(() => {

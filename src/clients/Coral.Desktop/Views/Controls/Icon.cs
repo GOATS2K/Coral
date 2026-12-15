@@ -7,8 +7,8 @@ using Coral.Desktop.Theme;
 namespace Coral.Desktop.Views.Controls;
 
 /// <summary>
-/// A 24×24 board icon (<see cref="Icons"/>) drawn at <see cref="Size"/> in the inherited foreground: stroked at
-/// 1.75 like the boards, or filled for the solid glyphs.
+/// A 24×24 icon (<see cref="Icons"/>) drawn at <see cref="Size"/> in the inherited foreground: stroked at
+/// 1.75, or filled for the solid glyphs.
 /// </summary>
 public sealed class Icon : Control
 {

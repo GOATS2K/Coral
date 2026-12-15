@@ -9,7 +9,7 @@ using NSubstitute.ExceptionExtensions;
 
 namespace Coral.Desktop.Tests;
 
-/// <summary>W21 track radio on desktop (plan 120): Start radio, its toasts, Playing from and the hub mapping.</summary>
+/// <summary>Track radio on desktop (plan 120): Start radio, its toasts, Playing from and the hub mapping.</summary>
 public class TrackRadioTests
 {
     private readonly Player _player;

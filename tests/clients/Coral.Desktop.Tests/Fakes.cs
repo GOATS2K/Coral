@@ -88,7 +88,7 @@ internal static class Make
     public static ICoralApi Api(bool admin)
     {
         var api = Substitute.For<ICoralApi>();
-        // A server on another computer (TEST-NET-3), so downloads are offered (W7).
+        // A server on another computer (TEST-NET-3), so downloads are offered.
         api.Base.Returns(new Uri("http://203.0.113.5:5036/"));
         api.Stream(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(ci => Task.FromResult(new StreamDto
@@ -109,7 +109,7 @@ internal static class Make
     }
 }
 
-/// <summary>W8: a playback hub in memory. Register answers with <see cref="Snapshot"/>; pushes go straight to the events.</summary>
+/// <summary>A playback hub in memory. Register answers with <see cref="Snapshot"/>; pushes go straight to the events.</summary>
 internal sealed class FakeHub : Coral.Desktop.Playback.IPlaybackHub
 {
     public Coral.Desktop.Playback.IPlaybackHubEvents? Events { get; private set; }

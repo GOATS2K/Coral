@@ -7,7 +7,7 @@ using Coral.Desktop.Theme;
 namespace Coral.Desktop.ViewModels;
 
 /// <summary>
-/// Settings › Server › Manage artists (admins; spec 05aabd0, 483eb5f, 87deb81): Different spellings for the same artist
+/// Settings › Server › Manage artists (admins): Different spellings for the same artist
 /// (Keep apart / Merge, then "+ Merge other artists…"); Frequent collaborators (Keep apart / Merge); Merged artists (the
 /// latest 3, Show all) with Undo; the kept-apart pairs behind Show. Nothing changes until the admin chooses.
 /// </summary>
@@ -115,7 +115,7 @@ public sealed partial class ArtistNamesPageViewModel(ShellViewModel shell) : Pag
     /// <summary>"+ Merge other artists…": the wizard with nothing ticked.</summary>
     [RelayCommand] private void MergeOthers() => Shell.OpenMergeWizard(null, Refresh);
 
-    /// <summary>"+ Make one artist…" (spec 5b206ef): the Make one artist dialog with an empty name.</summary>
+    /// <summary>"+ Make one artist…": the Make one artist dialog with an empty name.</summary>
     [RelayCommand] private void MakeOneByName() => MakeOne(null);
 
     internal Task Undo(ArtistNameRule rule) => Shell.Guarded(async () =>
@@ -169,7 +169,7 @@ public sealed partial class KeepNameOption(NamedArtist artist) : ObservableObjec
 }
 
 /// <summary>
-/// W19 Merge dialog: "Merge 3 artists", the Keep the name radios (most releases first, and selected), what happens,
+/// Merge dialog: "Merge 3 artists", the Keep the name radios (most releases first, and selected), what happens,
 /// Cancel / Merge.
 /// </summary>
 public sealed partial class MergeArtistsDialog : ObservableObject
@@ -216,7 +216,7 @@ public sealed partial class MergeArtistsDialog : ObservableObject
 }
 
 /// <summary>
-/// W19 Make one artist: "Make Pola &amp; Bryson one artist", the Name field (prefilled, editable), "Also merge" when the
+/// Make one artist: "Make Pola &amp; Bryson one artist", the Name field (prefilled, editable), "Also merge" when the
 /// duo has another spelling (checked), what happens, Cancel / Make one artist. Add a name… opens it empty.
 /// </summary>
 public sealed partial class MakeOneArtistDialog(TogetherSuggestion? suggestion, Func<string, IReadOnlyList<Guid>, Task> confirm) : ObservableObject
@@ -269,7 +269,7 @@ public sealed partial class MakeOneArtistDialog(TogetherSuggestion? suggestion, 
         }
         catch (CoralApiException e)
         {
-            // README aae6577: no tag contains the name, so nothing is saved. PROVISIONAL: the backend's 404 for it.
+            // No tag contains the name, so nothing is saved. PROVISIONAL: the backend's 404 for it.
             Error = e.Status == System.Net.HttpStatusCode.NotFound ? NoTags(Name.Trim()) : e.Message;
         }
     }
@@ -288,7 +288,7 @@ public sealed partial class PickerArtist(NamedArtist artist) : ObservableObject
 public sealed record PreviewRow(string Name, string Detail, string Change);
 
 /// <summary>
-/// The merge wizard (spec b4f24cd, boards WebMergeWizard1–3), one 520px dialog in three steps: tick the artists (search;
+/// The merge wizard, one 520px dialog in three steps: tick the artists (search;
 /// ticks survive new searches; Next needs two), choose the name to keep (most releases preselected), then review what
 /// changes (the server's preview) and Merge.
 /// </summary>
@@ -393,7 +393,7 @@ public sealed partial class MergeWizardDialog : ObservableObject
     // MARK: Step 3
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Lead))] private MergePreviewDto? _preview;
-    /// <summary>Spec ff46920: the releases that change artist first, then the rest; each newest first.</summary>
+    /// <summary>The releases that change artist first, then the rest; each newest first.</summary>
     public ObservableCollection<PreviewRow> Changing { get; } = [];
     public ObservableCollection<PreviewRow> Unchanged { get; } = [];
     public bool HasChanging => Changing.Count > 0;
@@ -486,7 +486,7 @@ public sealed partial class MergeWizardDialog : ObservableObject
 
 public sealed partial class ShellViewModel
 {
-    /// <summary>W19: the signed-in user is the server's admin (Merge with… in artist menus).</summary>
+    /// <summary>The signed-in user is the server's admin (Merge with… in artist menus).</summary>
     [ObservableProperty] private bool _isAdmin;
 
     /// <summary>The merge dialog for <paramref name="artists"/>; after merging, a toast with Undo.</summary>
@@ -507,7 +507,7 @@ public sealed partial class ShellViewModel
     });
 
     /// <summary>
-    /// After a merge or an undo, the open artist page shows the new releases (Windows QA: it kept "1 release" until reopened).
+    /// After a merge or an undo, the open artist page shows the new releases without reopening it.
     /// A page for an artist merged away opens the kept artist instead; Artists reloads.
     /// </summary>
     internal async Task ArtistsChanged(NamedArtist? keep, IReadOnlyList<NamedArtist> gone)

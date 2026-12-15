@@ -4,7 +4,7 @@
              xmlns:c="using:Coral.Desktop.Views.Controls"
              x:Class="Coral.Desktop.Views.HiddenTracksView"
              x:DataType="vm:HiddenTracksPageViewModel">
-  <!-- W22/W23 Settings › Hidden from recommendations (boards AvaHiddenTracks, AvaHiddenTracksEmpty, AvaHiddenTracksFailed). -->
+  <!-- Settings › Hidden from recommendations. -->
   <StackPanel Classes="settings">
     <TextBlock Classes="h1" Text="Hidden from recommendations" Margin="0,0,0,12" />
     <TextBlock Name="Failed" IsVisible="{Binding LoadFailed}" Text="Couldn’t load your hidden tracks."
@@ -22,7 +22,7 @@
                 <Border Classes="setRow" Height="64">
                   <DockPanel>
                     <c:Cover DockPanel.Dock="Left" Width="40" Height="40" Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Margin="0,0,16,0" />
-                    <!-- Greyed offline (W23); the click shows the offline toast. -->
+                    <!-- Greyed offline; the click shows the offline toast. -->
                     <Button DockPanel.Dock="Right" Classes="plain smallPill" Height="32" CornerRadius="16" Content="Recommend again"
                             Command="{Binding RecommendAgainCommand}" AutomationProperties.Name="{Binding RecommendAgainName}" Margin="16,0,0,0"
                             Opacity="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Offline, Converter={x:Static c:Converters.DimWhen}, FallbackValue=1}" />

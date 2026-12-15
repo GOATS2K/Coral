@@ -13,7 +13,7 @@ public partial class PlayOnMenu : UserControl
     public PlayOnMenu()
     {
         AvaloniaXamlLoader.Load(this);
-        // Linux QA: opened by mouse, focus stayed on the pill; the first row takes it (once the rows are laid out).
+        // Opened by mouse, focus stayed on the pill; the first row takes it (once the rows are laid out).
         AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(() => Rows().FirstOrDefault()?.Focus(), DispatcherPriority.Loaded);
         // Up and Down wrap within the rows, so the arrows never leave the menu (Escape then still closes it).
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
@@ -36,7 +36,7 @@ public partial class PlayOnMenu : UserControl
         };
         if (next < 0) return;
         var row = rows[next];
-        // Focus on the focused row is ignored, so its ring wouldn't show (Linux QA: the one-row banner menu had none):
+        // Focus on the focused row is ignored, so its ring wouldn't show (the one-row banner menu had none):
         // let go of it first.
         if (row.IsFocused) TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
         row.Focus(e.Key == Key.Tab ? NavigationMethod.Tab : NavigationMethod.Directional);

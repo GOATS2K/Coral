@@ -2,7 +2,7 @@ using Avalonia.Media;
 
 namespace Coral.Desktop.Theme;
 
-/// <summary>The fixed tokens of docs/design/web/README.md "Tokens", one set per appearance.</summary>
+/// <summary>The fixed colour tokens, one set per appearance.</summary>
 public sealed record Palette(
     Color Ground,
     Color Text,

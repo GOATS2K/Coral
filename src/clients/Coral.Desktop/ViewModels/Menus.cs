@@ -7,7 +7,7 @@ using Coral.Desktop.Theme;
 namespace Coral.Desktop.ViewModels;
 
 /// <summary>
-/// One row of a W4 menu: an 18px icon and a 15px label, or a hairline separator. A row with
+/// One row of a menu: an 18px icon and a 15px label, or a hairline separator. A row with
 /// <see cref="Children"/> opens a submenu; <see cref="Mosaic"/> replaces the icon with a 24px playlist mosaic.
 /// </summary>
 public sealed record MenuEntry(string Label, string? Icon = null, Action? Pick = null)
@@ -18,20 +18,20 @@ public sealed record MenuEntry(string Label, string? Icon = null, Action? Pick =
     public IReadOnlyList<Uri>? Mosaic { get; init; }
     /// <summary>Sort menus: a checkmark column, ticked on the current order.</summary>
     public bool? Checked { get; init; }
-    /// <summary>W12: 13px secondary text at the item's right edge (Go to album's album, an artist's role).</summary>
+    /// <summary>13px secondary text at the item's right edge (Go to album's album, an artist's role).</summary>
     public string? Detail { get; init; }
-    /// <summary>W12: a section label (13/18 secondary, not an item), e.g. "Artists".</summary>
+    /// <summary>A section label (13/18 secondary, not an item), e.g. "Artists".</summary>
     public bool IsHeader { get; init; }
-    /// <summary>W22: the menu is 272px wide so this label fits (default 248).</summary>
+    /// <summary>The menu is 272px wide so this label fits (default 248).</summary>
     public bool Wide { get; init; }
-    /// <summary>Shared offline rulings: greyed at .4 but still clickable, so the click can show why.</summary>
+    /// <summary>Offline (same as iOS): greyed at .4 but still clickable, so the click can show why.</summary>
     public bool Greyed { get; init; }
 
     public static MenuEntry Separator { get; } = new("") { IsSeparator = true };
     public static MenuEntry Header(string label) => new(label) { IsHeader = true };
 }
 
-/// <summary>W12: where playback started, by name, and how to get back there.</summary>
+/// <summary>Where playback started, by name, and how to get back there.</summary>
 /// <param name="Name">For the "Playing from …" tooltip; null shows none.</param>
 public sealed record PlayingFrom(string? Name, Action Open);
 
@@ -48,7 +48,7 @@ public sealed record ArtistTarget(Guid Id, string Name, bool Favorited = false) 
 
 public sealed record PlaylistTarget(Guid Id, string Name) : MenuTarget;
 
-/// <summary>W4 toast: a 48px glass pill above the player bar after Play next, Add to queue or Add to playlist.</summary>
+/// <summary>Toast: a 48px glass pill above the player bar after Play next, Add to queue or Add to playlist.</summary>
 public sealed partial class ToastViewModel(Uri? cover, string text, Func<Task>? undo)
 {
     public Uri? Cover { get; } = cover;
@@ -63,13 +63,13 @@ public sealed partial class ToastViewModel(Uri? cover, string text, Func<Task>? 
     public string Tail { get; init; } = "";
     public string Line => Text + Tail;
     public bool HasDetail => Detail is not null;
-    /// <summary>W8 banners: an accent pill ("Play here") and its action.</summary>
+    /// <summary>Play on banners: an accent pill ("Play here") and its action.</summary>
     public string? Pill { get; init; }
     public Action? PillAction { get; init; }
     public bool HasPill => Pill is not null;
-    /// <summary>Stays until acted on or taken away (W8 "went offline"), instead of 4 seconds.</summary>
+    /// <summary>Stays until acted on or taken away ("went offline"). Other toasts go after 4 seconds.</summary>
     public bool Sticky { get; init; }
-    /// <summary>W9: the pill opens the Play on menu (a quiet pill), and the banner stays while it's open.</summary>
+    /// <summary>The can't-play banner: the pill opens the Play on menu (a quiet pill), and the banner stays while it's open.</summary>
     public bool OpensMenu { get; init; }
 }
 
@@ -82,7 +82,7 @@ public sealed partial class ChooserArtist(string name, Action open)
     private void Open() => open();
 }
 
-/// <summary>W4 album artist chooser: a 400px dialog, "Artists".</summary>
+/// <summary>Album artist chooser: a 400px dialog, "Artists".</summary>
 public sealed class ArtistChooserViewModel(IReadOnlyList<ChooserArtist> artists)
 {
     public IReadOnlyList<ChooserArtist> Artists { get; } = artists;
@@ -90,7 +90,7 @@ public sealed class ArtistChooserViewModel(IReadOnlyList<ChooserArtist> artists)
 
 public sealed partial class ShellViewModel
 {
-    // MARK: Menus (W4)
+    // MARK: Menus
 
     /// <summary>The menu for whatever a ··· or right-click came from, or null when it has none.</summary>
     public IReadOnlyList<MenuEntry>? MenuFor(object? source) => source switch
@@ -113,7 +113,7 @@ public sealed partial class ShellViewModel
 
     /// <summary>
     /// Track: Play next, Add to queue, Start radio, Add to playlist ›, favourite, then Go to Album / Go to Artist; a queue row
-    /// swaps Add to queue for Remove from queue at the end; a playlist row ends with Remove from playlist. Before those, W22's
+    /// swaps Add to queue for Remove from queue at the end; a playlist row ends with Remove from playlist. Before those,
     /// Don’t recommend this track (or Recommend this track again).
     /// </summary>
     public IReadOnlyList<MenuEntry> TrackMenu(TrackTarget target)
@@ -128,22 +128,22 @@ public sealed partial class ShellViewModel
         if (!inQueue)
         {
             menu.Add(new("Add to queue", Icons.AddToQueue, () => QueueTracks([t], next: false, AlbumArt(t.Album.Id))));
-            // W21: not on queue rows, as web's queueMenu. Offline it needs the server, so it greys (#120).
+            // Not on queue rows, as web's queueMenu. Offline it needs the server, so it greys (#120).
             menu.Add(new("Start radio", Icons.Radio, () => _ = StartRadio(t)) { Greyed = Offline });
         }
         menu.Add(AddToPlaylistEntry([t]));
         if (HasDownloads) menu.Add(DownloadEntry(target));
         menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Track, t.Id, !fav)));
         menu.Add(MenuEntry.Separator);
-        // Hidden on the album's own page, but a queue row (Queue page, Up next panel) always has it (README W4).
+        // Hidden on the album's own page, but a queue row (Queue page, Up next panel) always has it.
         if (inQueue || !(CurrentPage is AlbumPageViewModel page && page.Id == t.Album.Id))
             menu.Add(new("Go to Album", Icons.GoToAlbum, () => OpenAlbum(t.Album.Id)));
-        // The track's own artists (README cc765fb), never Various Artists (1b1a650).
+        // The track's own artists, never Various Artists.
         var artists = t.Artists.Where(a => !a.IsVariousArtists()).ToList();
         var main = artists.Where(a => a.Role == ArtistRole.Main).ToList();
         if (artists.Count > 0) menu.Add(GoToArtist((main.Count > 0 ? main : artists.Take(1)).Select(a => new ArtistTarget(a.Id, a.Name)).ToList()));
         if (menu[^1] == MenuEntry.Separator) menu.RemoveAt(menu.Count - 1); // neither Go to entry: no stray rule
-        // W22: a last group, before Remove from queue / Remove from playlist.
+        // A last group, before Remove from queue / Remove from playlist.
         menu.Add(MenuEntry.Separator);
         menu.Add(RecommendEntry(t));
         if (inQueue)
@@ -160,7 +160,7 @@ public sealed partial class ShellViewModel
     }
 
     /// <summary>
-    /// W12 player bar ···: Find similar tracks, Add to queue, Add to playlist ›, Download (another server only), then
+    /// Player bar ···: Find similar tracks, Add to queue, Add to playlist ›, Download (another server only), then
     /// Go to album (its name as detail) and favourite, then an Artists header with each artist and their role. No Play
     /// next: the track is already playing.
     /// </summary>
@@ -180,7 +180,7 @@ public sealed partial class ShellViewModel
         if (t.Artists.Count == 0) return menu;
         menu.Add(MenuEntry.Separator);
         menu.Add(MenuEntry.Header("Artists"));
-        // Rulings (README 835357b): Main, then Featured (Guest), then Remixer.
+        // Main, then Featured (Guest), then Remixer.
         menu.AddRange(t.Artists.OrderBy(a => a.Role switch { ArtistRole.Main => 0, ArtistRole.Guest => 1, _ => 2 }).Select(a => new MenuEntry(a.Name, Icons.Person, () => OpenArtist(a.Id, a.Name)) { Detail = RoleName(a.Role) }));
         return menu;
     }
@@ -196,7 +196,7 @@ public sealed partial class ShellViewModel
     /// <summary>Raised by Find similar tracks once the Now playing panel is open: it scrolls to More like this.</summary>
     public event Action? SimilarRequested;
 
-    /// <summary>W12 Find similar tracks (as on iOS): Now playing's More like this.</summary>
+    /// <summary>Find similar tracks (as on iOS): Now playing's More like this.</summary>
     private void FindSimilar()
     {
         if (Player.Current is null) return;
@@ -205,7 +205,7 @@ public sealed partial class ShellViewModel
     }
 
     /// <summary>
-    /// W12: the page the player bar's title opens, and its name for the "Playing from …" tooltip. Null when playback
+    /// The page the player bar's title opens, and its name for the "Playing from …" tooltip. Null when playback
     /// started somewhere with no page (recommendations, the queue) or the place is gone (a deleted playlist); the title
     /// then opens the album and has no tooltip.
     /// </summary>
@@ -215,13 +215,13 @@ public sealed partial class ShellViewModel
             new(a.Name, () => OpenAlbum(id)),
         { Kind: PlaybackContextKind.Playlist, Id: var id } when Playlists.FirstOrDefault(p => p.Playlist.Id == id) is { } p =>
             new(p.Name, () => OpenPlaylist(id, p.Name)),
-        // An artist context that isn't one of the track's artists still opens, without a tooltip (rulings, 835357b).
+        // An artist context that isn't one of the track's artists still opens, without a tooltip.
         { Kind: PlaybackContextKind.Artist, Id: var id, Name: { Length: > 0 } name } =>
             new(Player.Current?.Track.Artists.Any(a => a.Id == id) == true ? name : null, () => OpenArtist(id, name)),
         { Kind: PlaybackContextKind.Favourites } => new("Favourites", () => GoFavouritesCommand.Execute(null)),
         { Kind: PlaybackContextKind.Tracks } => new("Tracks", () => GoTracksCommand.Execute(null)),
         { Kind: PlaybackContextKind.Search, Name: { Length: > 0 } query } => new($"“{query}”", () => SearchText = query),
-        // W21: a radio has no page, so its title opens the playing track's album.
+        // A radio has no page, so its title opens the playing track's album.
         { Kind: PlaybackContextKind.Radio, Name: { Length: > 0 } seed } when Player.Current?.Track.Album.Id is { } album =>
             new($"{seed} radio", () => OpenAlbum(album)),
         _ => null,
@@ -247,7 +247,7 @@ public sealed partial class ShellViewModel
             ..(HasDownloads ? [DownloadEntry(a)] : Array.Empty<MenuEntry>()),
             new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Album, a.Id, !fav)),
         ];
-        // README 1b1a650/1e0920a: the album's artists minus Various Artists; a compilation, or none left: no Go to
+        // The album's artists minus Various Artists; a compilation, or none left: no Go to
         // Artist and no separator (each track's own artist is in its track menu).
         var artists = a.Artists.Where(x => !x.IsVariousArtists()).ToList();
         if (artists.Count == 0 || ModelExtensions.IsCompilation(a.Type, a.Artists.Count)) return menu;
@@ -256,7 +256,7 @@ public sealed partial class ShellViewModel
         return menu;
     }
 
-    /// <summary>Artist: Play next, Add to queue, favourite, then Discography, and for admins Merge with… (W19).</summary>
+    /// <summary>Artist: Play next, Add to queue, favourite, then Discography, and for admins Merge with….</summary>
     public IReadOnlyList<MenuEntry> ArtistMenu(ArtistTarget a)
     {
         var fav = IsFavourite(a.Id, a.Favorited);
@@ -312,7 +312,7 @@ public sealed partial class ShellViewModel
         var ids = next ? Player.PlayNext(items) : Player.Enqueue(items);
         if (started) return;
         var text = next ? "Playing next" : "Added to queue";
-        // Linux QA: nothing added (this computer can't play) shows no toast, so the banner saying so stays; another
+        // Nothing added (this computer can't play) shows no toast, so the banner saying so stays; another
         // device's queue gets the toast without Undo (the ids are that device's, unknown here).
         if (remote) ShowToast(new ToastViewModel(cover, text, null));
         else if (ids.Count > 0)
@@ -324,7 +324,7 @@ public sealed partial class ShellViewModel
     }
 
     /// <summary>
-    /// W21 Start radio: the track, then up to 50 similar tracks, replace the queue with shuffle off and play the track.
+    /// Start radio: the track, then up to 50 similar tracks, replace the queue with shuffle off and play the track.
     /// Nothing is saved. On failure the queue stays and the toast says why, with the track's cover.
     /// </summary>
     public async Task StartRadio(SimpleTrackDto t)
@@ -371,7 +371,7 @@ public sealed partial class ShellViewModel
         QueueTracks(albums.SelectMany(SortedAlbumTracks).ToList(), next, cover);
     });
 
-    /// <summary>W15's play circle: the album or playlist from its first track, without opening it.</summary>
+    /// <summary>The card's play circle: the album or playlist from its first track, without opening it.</summary>
     public async Task PlayFromStart(MenuTarget target) => await Guarded(async () =>
     {
         switch (target)
@@ -472,7 +472,7 @@ public sealed partial class ShellViewModel
     private bool _toastHovered;
 
     /// <summary>
-    /// Shows a toast (spec f945cd5): 8 seconds with Undo, 4 without; it stays while hovered or while its button has
+    /// Shows a toast: 8 seconds with Undo, 4 without; it stays while hovered or while its button has
     /// keyboard focus, and the time starts again when that ends. A new one replaces the old.
     /// </summary>
     public void ShowToast(ToastViewModel toast)
@@ -485,7 +485,7 @@ public sealed partial class ShellViewModel
     /// <summary>How long a toast shows once nothing holds it.</summary>
     internal static TimeSpan Lifetime(ToastViewModel toast) => TimeSpan.FromSeconds(toast.HasUndo ? 8 : 4);
 
-    /// <summary>W8: a Play on banner as the W4 toast (two lines, the device glyph).</summary>
+    /// <summary>A Play on banner as a toast (two lines, the device glyph).</summary>
     public void ShowBanner(Coral.Desktop.Playback.Banner banner) =>
         ShowToast(new ToastViewModel(null, banner.Title, null)
         {
@@ -497,7 +497,7 @@ public sealed partial class ShellViewModel
             OpensMenu = banner.OpensMenu,
         });
 
-    /// <summary>W8: takes a sticky banner away (anything plays).</summary>
+    /// <summary>Takes a sticky banner away (anything plays).</summary>
     public void DismissBanner()
     {
         if (Toast is { Sticky: true }) Toast = null;
@@ -534,7 +534,7 @@ public sealed partial class ShellViewModel
         if (undo is not null) await undo();
     }
 
-    // MARK: Modals (artist chooser, W5 dialogs)
+    // MARK: Modals (artist chooser, dialogs)
 
     /// <summary>The dialog over the window, or null. The scrim and Esc close it.</summary>
     [ObservableProperty] private object? _modal;

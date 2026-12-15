@@ -52,9 +52,9 @@ public interface ICoralApi
     Task<IReadOnlyList<SimpleTrackDto>> RecommendationsForTrack(Guid id, CancellationToken ct = default);
     /// <summary>Tracks like the playlist's that aren't in it, most shared first (the server ranks them, up to 50).</summary>
     Task<IReadOnlyList<SimpleTrackDto>> RecommendationsForPlaylist(Guid id, CancellationToken ct = default);
-    /// <summary>Track radio (W21): the track, then up to 50 similar tracks. 404 with nothing similar, 503 without sound analysis.</summary>
+    /// <summary>Track radio: the track, then up to 50 similar tracks. 404 with nothing similar, 503 without sound analysis.</summary>
     Task<IReadOnlyList<SimpleTrackDto>> RadioForTrack(Guid id, CancellationToken ct = default);
-    /// <summary>W22: the tracks the user hid from recommendations, newest first.</summary>
+    /// <summary>The tracks the user hid from recommendations, newest first.</summary>
     Task<IReadOnlyList<ExcludedTrackDto>> ExcludedTracks(CancellationToken ct = default);
     /// <summary>"Don’t recommend this track".</summary>
     Task ExcludeTrack(Guid trackId, CancellationToken ct = default);
@@ -67,14 +67,14 @@ public interface ICoralApi
     Task SetFavoriteArtist(Guid artistId, bool favorite, CancellationToken ct = default);
     Task<UserDto> Me(CancellationToken ct = default);
 
-    // Playlists (W4 Add to playlist, W5 dialogs)
+    // Playlists (Add to playlist and the playlist dialogs)
     Task<PlaylistDto> CreatePlaylist(string name, IReadOnlyList<Guid>? trackIds, CancellationToken ct = default);
     Task<PlaylistDto> AddToPlaylist(Guid playlistId, IReadOnlyList<Guid> trackIds, CancellationToken ct = default);
     Task<PlaylistDto> RemoveFromPlaylist(Guid playlistId, Guid playlistTrackId, CancellationToken ct = default);
     Task<PlaylistDto> RenamePlaylist(Guid playlistId, string name, CancellationToken ct = default);
     Task DeletePlaylist(Guid playlistId, CancellationToken ct = default);
 
-    // Settings (W5)
+    // Settings
     Task<IReadOnlyList<DeviceDto>> Devices(CancellationToken ct = default);
     Task SignOutDevice(Guid deviceId, CancellationToken ct = default);
     Task SignOutOtherDevices(CancellationToken ct = default);
@@ -86,7 +86,7 @@ public interface ICoralApi
     Task ScanAll(CancellationToken ct = default);
     Task<SoundAnalysisStatusDto> SoundAnalysis(CancellationToken ct = default);
 
-    // W19 Artist names (admins; others get 403).
+    // Artist names (admins; others get 403).
     Task<ArtistNames> ArtistNames(CancellationToken ct = default);
     /// <summary>Keep apart: the suggestion (either kind, "spelling:…" or "together:…") stops being suggested; the rule's id, for Undo.</summary>
     Task<Guid> KeepApart(string suggestion, CancellationToken ct = default);
@@ -103,7 +103,7 @@ public interface ICoralApi
     /// <summary>Changes the server's config.json: only from the user's own action in Settings.</summary>
     Task SetSoundAnalysisConcurrency(int instances, CancellationToken ct = default);
 
-    // Downloads (W7)
+    // Downloads
     /// <summary>Plans a download: the job lists each track with its signed link and size.</summary>
     Task<SyncJobDto> Sync(Services.DownloadScope scope, Guid id, string quality, CancellationToken ct = default);
     Task CancelSync(Guid jobId, CancellationToken ct = default);
@@ -133,7 +133,7 @@ public sealed class CoralApi : ICoralApi
     public Uri Base { get; }
 
     /// <summary>
-    /// W8: a bearer token for the playback hub, which signs in once per connection. A quick authorized call first
+    /// A bearer token for the playback hub, which signs in once per connection. A quick authorized call first
     /// refreshes it if it expired.
     /// </summary>
     public async Task<string?> HubToken()
@@ -143,12 +143,12 @@ public sealed class CoralApi : ICoralApi
         return _tokens.Access;
     }
 
-    /// <summary>W8 This computer: renames one of the user's devices (an empty name restores the system default).</summary>
+    /// <summary>This computer: renames one of the user's devices (an empty name restores the system default).</summary>
     public Task RenameDevice(Guid deviceId, string? name, CancellationToken ct = default) =>
         Call<DeviceDto>(HttpMethod.Patch, $"api/devices/{deviceId}", new RenameDeviceRequest { Name = name }, ct);
 
     /// <summary>
-    /// W7 offline: GET answers are kept in this folder, and served from it when the server can't be reached
+    /// Offline: GET answers are kept in this folder, and served from it when the server can't be reached
     /// (null: no cache). Session checks, stream links and download jobs are never cached.
     /// </summary>
     private readonly string? _cache;
@@ -402,7 +402,7 @@ public sealed class CoralApi : ICoralApi
     public Task SetSoundAnalysisConcurrency(int instances, CancellationToken ct = default) =>
         Send(() => Request(HttpMethod.Put, "api/sound-analysis/concurrency", new SetSoundAnalysisConcurrencyRequest { MaxConcurrentInstances = instances }), ct);
 
-    // W19 Artist names (backend 8e195c3).
+    // Artist names (backend 8e195c3).
     public async Task<ArtistNames> ArtistNames(CancellationToken ct = default)
     {
         var suggestions = Get<ArtistNameSuggestionsDto>("api/artists/name-suggestions", ct);

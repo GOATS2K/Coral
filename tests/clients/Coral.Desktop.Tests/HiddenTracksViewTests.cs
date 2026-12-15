@@ -15,7 +15,7 @@ using NSubstitute.ExceptionExtensions;
 
 namespace Coral.Desktop.Tests;
 
-/// <summary>W22/W23 drawn by the real views: the Settings row with its count, and the Hidden from recommendations page.</summary>
+/// <summary>Hidden tracks drawn by the real views: the Settings row with its count, and the Hidden from recommendations page.</summary>
 [Collection(nameof(Snapshots))]
 public class HiddenTracksViewTests
 {

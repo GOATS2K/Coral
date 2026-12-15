@@ -82,7 +82,7 @@ public partial class App : Application
         }
     }
 
-    /// <summary>The W11 failure an exception stands for, wherever it was wrapped.</summary>
+    /// <summary>The audio engine failure an exception stands for, wherever it was wrapped.</summary>
     internal static AudioEngineFailure FailureOf(Exception e)
     {
         for (Exception? x = e; x is not null; x = x.InnerException)

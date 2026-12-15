@@ -5,7 +5,7 @@
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.MusicFoldersView"
              x:DataType="vm:MusicFoldersPageViewModel">
-  <!-- W5 Music folders: the folders, the add row, then "Scan all folders now". -->
+  <!-- Music folders: the folders, the add row, then "Scan all folders now". -->
   <StackPanel Classes="settings">
     <TextBlock Classes="h1" Text="Music folders" Margin="0,0,0,24" />
     <Border Classes="setCard">

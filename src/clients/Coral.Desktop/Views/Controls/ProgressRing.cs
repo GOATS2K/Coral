@@ -5,7 +5,7 @@ using Avalonia.Media;
 namespace Coral.Desktop.Views.Controls;
 
 /// <summary>
-/// W7's download ring: a 24-unit circle (r 9, stroke 2.4) with the done part drawn from 12 o'clock, scaled to the
+/// The download ring: a 24-unit circle (r 9, stroke 2.4) with the done part drawn from 12 o'clock, scaled to the
 /// control's size; <see cref="Stop"/> adds the 5-unit stop square in the middle (album circle, Downloads page).
 /// </summary>
 public sealed class ProgressRing : Control

@@ -9,11 +9,11 @@ namespace Coral.Desktop.Playback;
 /// <param name="Playlist">The user playlist it was played from: plays are logged against it.</param>
 public sealed record QueueItem(SimpleTrackDto Track, ArtworkDto? Artwork, bool Auto = false, Guid? Playlist = null)
 {
-    /// <summary>The entry's id (W8 itemId): new for every entry, or the one another device gave it.</summary>
+    /// <summary>The entry's id (the hub's itemId): new for every entry, or the one another device gave it.</summary>
     public Guid Id { get; init; } = Guid.NewGuid();
 }
 
-/// <summary>W8: a whole player state, to show another device's playback or to carry on with it here.</summary>
+/// <summary>A whole player state, to show another device's playback or to carry on with it here.</summary>
 /// <param name="Position">Seconds into the current entry.</param>
 /// <param name="Volume">0...100; null keeps this computer's volume.</param>
 public sealed record PlayerState(
@@ -25,7 +25,7 @@ public enum PlaybackContextKind { Album, Playlist, Queue, Artist, Favourites, Tr
 
 /// <summary>
 /// Where the queue was started from. An album or playlist page shows Pause on its accent pill while it plays; the
-/// player bar's title opens it (W12).
+/// player bar's title opens it.
 /// </summary>
 /// <param name="Name">Artist: the artist's name. Search: the query. Unused (null) for the rest.</param>
 public sealed record PlaybackContext(PlaybackContextKind Kind, Guid Id, string? Name = null);
@@ -52,7 +52,7 @@ public sealed partial class Player : ObservableObject
     private bool _idle = true;
     /// <summary>
     /// Set when Load swaps the track, cleared when the new file has loaded. Until then a position report is the
-    /// old track's, arriving late, so it's ignored (finding 42): Previous must not take it as 3 s played.
+    /// old track's, arriving late, so it's ignored: Previous must not take it as 3 s played.
     /// </summary>
     private bool _awaitingFile;
     private List<Guid> _unshuffled = [];
@@ -76,7 +76,7 @@ public sealed partial class Player : ObservableObject
     public event EventHandler? Seeked;
 
     /// <summary>
-    /// W8 Play on: another device is playing. The controls send it commands instead of playing here, and
+    /// Play on: another device is playing. The controls send it commands instead of playing here, and
     /// <see cref="Mirror"/> shows its state. Null: this computer plays.
     /// </summary>
     public Action<Coral.Desktop.Api.PlaybackCommandDto>? Remote { get; set; }
@@ -94,7 +94,7 @@ public sealed partial class Player : ObservableObject
     /// <summary>
     /// Playback starts here (a load, or unpausing): if the volume shown came from another device (Play here, a transfer
     /// to this computer), mpv plays at it and it's saved. Only then: a disconnect or a device going offline isn't playing
-    /// here yet (Linux QA).
+    /// here yet.
     /// </summary>
     private void PlayingHere()
     {
@@ -107,22 +107,22 @@ public sealed partial class Player : ObservableObject
     /// <summary>The queue's item ids before shuffling, while shuffled.</summary>
     public IReadOnlyList<Guid>? UnshuffledOrder => Shuffle && _unshuffled.Count > 0 ? _unshuffled : null;
 
-    /// <summary>False when the audio engine didn't load (W9): nothing can start playing on this computer.</summary>
+    /// <summary>False when the audio engine didn't load: nothing can start playing on this computer.</summary>
     public bool CanPlayHere
     {
         get => _canPlayHere ?? _engine is not NoAudioEngine;
-        internal set => SetProperty(ref _canPlayHere, value); // snapshots: the W9 frames with a working engine
+        internal set => SetProperty(ref _canPlayHere, value); // snapshots: the can't-play frames with a working engine
     }
     private bool? _canPlayHere;
 
-    /// <summary>W11: why the audio engine didn't load, when it didn't.</summary>
+    /// <summary>Why the audio engine didn't load, when it didn't.</summary>
     public AudioEngineFailure? EngineFailure => (_engine as NoAudioEngine)?.Failure;
 
-    /// <summary>W9: called instead of playing here when <see cref="CanPlayHere"/> is false (the banner).</summary>
+    /// <summary>Called instead of playing here when <see cref="CanPlayHere"/> is false (the banner).</summary>
     public Action? CantPlayHere { get; set; }
 
     /// <summary>
-    /// W9: what the user last tried to play here, as hub commands, so picking a device from the banner's menu plays
+    /// What the user last tried to play here, as hub commands, so picking a device from the banner's menu plays
     /// it there. Null: resume the queue as it is.
     /// </summary>
     public IReadOnlyList<Coral.Desktop.Api.PlaybackCommandDto>? Attempted { get; private set; }
@@ -158,7 +158,7 @@ public sealed partial class Player : ObservableObject
     [ObservableProperty] private bool _buffering;
 
     /// <summary>
-    /// W8 Play on: a track was loaded or a seek made, and the playhead hasn't moved yet (libmpv is still opening or
+    /// Play on: a track was loaded or a seek made, and the playhead hasn't moved yet (libmpv is still opening or
     /// buffering the stream, 0.3–1 s). Reports say paused until it moves, so other devices don't run ahead.
     /// </summary>
     [ObservableProperty] private bool _starting;
@@ -187,7 +187,7 @@ public sealed partial class Player : ObservableObject
     public QueueItem? Current => Index is { } i && i >= 0 && i < _queue.Count ? _queue[i] : null;
 
     /// <summary>The user's tracks after the playing one (Up next), without autoplayed ones.</summary>
-    /// <summary>Streaming quality (W5 Settings): null is Original, otherwise an AAC bitrate in kbps. Applies to tracks loaded next.</summary>
+    /// <summary>Streaming quality (Settings): null is Original, otherwise an AAC bitrate in kbps. Applies to tracks loaded next.</summary>
     public int? Bitrate { get; set; }
 
     public IEnumerable<QueueItem> UpNext => Index is { } i ? _queue.Skip(i + 1).Where(q => !q.Auto) : [];
@@ -220,13 +220,13 @@ public sealed partial class Player : ObservableObject
 
     // MARK: Controls
 
-    /// <summary>W7: a downloaded track's file, played instead of streaming (null: stream it).</summary>
+    /// <summary>A downloaded track's file, played instead of streaming (null: stream it).</summary>
     public Func<Guid, string?>? LocalFile { get; set; }
 
-    /// <summary>W7 offline: the server can't be reached, so only downloaded tracks play.</summary>
+    /// <summary>Offline: the server can't be reached, so only downloaded tracks play.</summary>
     public Func<bool>? IsOffline { get; set; }
 
-    /// <summary>Offline, the tracks that can't play are left out (W7: they don't play); online, all of them.</summary>
+    /// <summary>Offline, the tracks that can't play are left out (they don't play); online, all of them.</summary>
     private IReadOnlyList<QueueItem> Playable(IReadOnlyList<QueueItem> items) =>
         IsOffline?.Invoke() == true ? items.Where(i => LocalFile?.Invoke(i.Track.Id) is not null).ToList() : items;
 
@@ -301,7 +301,7 @@ public sealed partial class Player : ObservableObject
     }
 
     /// <summary>
-    /// W22: a track hidden from recommendations leaves More like this, and its autoplay items that haven't played yet leave
+    /// A track hidden from recommendations leaves More like this, and its autoplay items that haven't played yet leave
     /// the queue (through <see cref="Remove(IReadOnlyCollection{Guid})"/>, so a device this computer controls is told too).
     /// The playing track keeps playing.
     /// </summary>
@@ -433,8 +433,8 @@ public sealed partial class Player : ObservableObject
     {
         if (Current is null) return;
         if (Send(Command(Paused ? Coral.Desktop.Api.PlaybackCommandKind.Play : Coral.Desktop.Api.PlaybackCommandKind.Pause))) return;
-        // Linux QA: Play on a computer that can't play says so, as playing anything else does.
-        // A blocked resume remembers it: the device picked from the banner plays this queue (Linux QA).
+        // Play on a computer that can't play says so, as playing anything else does.
+        // A blocked resume remembers it: the device picked from the banner plays this queue.
         if (Paused && Blocked(Command(Coral.Desktop.Api.PlaybackCommandKind.Play))) return;
         if (_idle && Index is { } i)
         {
@@ -538,7 +538,7 @@ public sealed partial class Player : ObservableObject
 
     private int? NextIndex(int i) => i + 1 < _queue.Count ? i + 1 : Repeat == RepeatMode.All && _queue.Count > 0 ? 0 : null;
 
-    /// <param name="startAt">Seconds into the track (W8: carrying on from another device); not logged as a new play.</param>
+    /// <param name="startAt">Seconds into the track (carrying on from another device); not logged as a new play.</param>
     /// <param name="play">False: load it paused at <paramref name="startAt"/>.</param>
     private void Load(int i, double startAt = 0, bool play = true)
     {
@@ -671,7 +671,7 @@ public sealed partial class Player : ObservableObject
         {
             Error = e.Unreachable ? "Can’t reach your Coral server. Retrying…" : e.Message;
             Buffering = false;
-            // QA: nothing is playing now, so the transport shows Play, not a Pause stuck at 0:00 (the last track, if
+            // Nothing is playing now, so the transport shows Play, not a Pause stuck at 0:00 (the last track, if
             // any, stops too; a retry that works starts playback again through Load).
             _engine.Stop();
             _engine.SetPause(true);
@@ -792,7 +792,7 @@ public sealed partial class Player : ObservableObject
         }
     }
 
-    // MARK: W8 Play on
+    // MARK: Play on
 
     private sealed record PendingStart(double At, bool Play);
     private PendingStart? _pendingStart;
@@ -863,7 +863,7 @@ public sealed partial class Player : ObservableObject
         Reseed();
     }
 
-    /// <summary>Another device took over: stop playing here (W8 Stop) and leave the state as it was.</summary>
+    /// <summary>Another device took over: stop playing here (the hub's Stop) and leave the state as it was.</summary>
     /// <summary>
     /// Sign-out: stops playback and forgets the queue, the track, where it was played from, what was played and the
     /// recommendations, so the next user to sign in sees none of it. Shuffle, repeat and volume are this computer's.
@@ -902,7 +902,7 @@ public sealed partial class Player : ObservableObject
         Starting = false;
     }
 
-    /// <summary>W8 commands for the play queue as items (Move by item id): applied here as the active player.</summary>
+    /// <summary>Hub commands for the play queue as items (Move by item id): applied here as the active player.</summary>
     public void MoveItem(Guid itemId, Guid? afterItemId)
     {
         var mine = _queue.Where(q => !q.Auto).ToList();

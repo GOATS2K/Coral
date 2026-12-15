@@ -9,7 +9,7 @@ using Coral.Desktop.Views;
 
 namespace Coral.Desktop.Tests;
 
-/// <summary>Web design review (2026-12-05): a card's focus ring stays while a menu opened from the keyboard is up, never for one opened with the pointer.</summary>
+/// <summary>A card's focus ring stays while a menu opened from the keyboard is up, never for one opened with the pointer.</summary>
 [Collection(nameof(Snapshots))]
 public class CardRingTests
 {

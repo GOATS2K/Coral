@@ -11,7 +11,7 @@ namespace Coral.Desktop.Theme;
 /// The covers lighting the app, published as dynamic resources so every window follows them:
 /// <c>Now.*</c> from the playing track's cover (player bar, Now playing, mini player), and <c>Page.*</c> from the open
 /// page's own cover (Album) or, for pages without one, the playing cover. Recomputed when the theme flips.
-/// A track change moves the colours over 400 ms ease-in-out (iOS R78) by tweening the published brushes in place;
+/// A track change moves the colours over 400 ms ease-in-out by tweening the published brushes in place;
 /// theme flips, page changes and reduced motion swap them at once.
 /// </summary>
 public sealed class Lighting

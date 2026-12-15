@@ -3,7 +3,7 @@
              xmlns:vm="using:Coral.Desktop.ViewModels"
              x:Class="Coral.Desktop.Views.AccountView"
              x:DataType="vm:AccountPageViewModel">
-  <!-- W5 Account: an 88px initial with the name and role, Username / Role, then Change password. -->
+  <!-- Account: an 88px initial with the name and role, Username / Role, then Change password. -->
   <StackPanel Classes="settings">
     <TextBlock Classes="h1" Text="Account" Margin="0,0,0,24" />
     <StackPanel Orientation="Horizontal" Spacing="24" Margin="0,0,0,32">

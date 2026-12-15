@@ -35,7 +35,7 @@ public static class SnapshotApp
 public sealed class SnapshotsCollection;
 
 /// <summary>
-/// Renders every W1 screen against a running Coral server, in dark and light, with real libmpv playback, and
+/// Renders every screen against a running Coral server, in dark and light, with real libmpv playback, and
 /// measures text contrast on the rendered pixels. Opt-in: set CORAL_SNAPSHOT_SERVER, CORAL_SNAPSHOT_USER,
 /// CORAL_SNAPSHOT_PASSWORD and CORAL_SNAPSHOT_OUT (a folder for the PNGs and contrast.txt).
 /// </summary>
@@ -54,7 +54,7 @@ public class Snapshots
     private readonly List<string> _report = [];
 
     [AvaloniaFact]
-    public async Task EveryW1Screen()
+    public async Task EveryScreen()
     {
         if (string.IsNullOrEmpty(Server) || Out.Length == 0) return;
         Directory.CreateDirectory(Out);
@@ -83,7 +83,7 @@ public class Snapshots
         _ = player.Run();
         Coral.Desktop.Views.Chrome.ForceWindows = Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_WINDOWS") == "1"; // before the window is made
         var window = Window(shell);
-        // The boards draw a server on another computer (W7: Download shows only then).
+        // Draw a server on another computer: Download shows only then.
         Coral.Desktop.Services.LocalServer.AssumeRemote = true;
         shell.SignIn.Server = Server;
         shell.SignIn.Username = Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_USER") ?? "";
@@ -130,21 +130,21 @@ public class Snapshots
                 await SnapSignOutAndIn(window, shell, t);
                 continue;
             }
-            // CORAL_SNAPSHOT_ONLY=w7-location: Downloads › Location states (spec 8675823), frames 100–102.
-            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w7-location")
+            // CORAL_SNAPSHOT_ONLY=download-location: Downloads › Location states, frames 100–102.
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "download-location")
             {
                 await SnapDownloadLocation(window, shell, firstAlbum,
                     home.Sections.SelectMany(c => c.Cards).Where(c => !c.IsPerson).Skip(1).First(), t);
                 continue;
             }
-            // CORAL_SNAPSHOT_ONLY=w19: Manage artists and the merge wizard (47–59).
-            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w19")
+            // CORAL_SNAPSHOT_ONLY=artist-names: Manage artists and the merge wizard (47–59).
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "artist-names")
             {
                 await SnapArtistNames(window, shell, t);
                 continue;
             }
-            // CORAL_SNAPSHOT_ONLY=w12: only the player bar frames (95–96).
-            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w12")
+            // CORAL_SNAPSHOT_ONLY=player-bar: only the player bar frames (95–96).
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "player-bar")
             {
                 await SnapPlayerBar(window, shell, firstAlbum, t);
                 continue;
@@ -159,15 +159,15 @@ public class Snapshots
                 shell.ToggleNowPlayingCommand.Execute(null);
                 continue;
             }
-            // CORAL_SNAPSHOT_ONLY=w15: card hover, keyboard focus, the playing release's card, and a card's ··· menu.
-            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w15")
+            // CORAL_SNAPSHOT_ONLY=card-hover: card hover, keyboard focus, the playing release's card, and a card's ··· menu.
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "card-hover")
             {
                 await SnapCardHover(window, shell, firstAlbum, t);
                 continue;
             }
-            // CORAL_SNAPSHOT_ONLY=w14: the artist page (card row gaps) and Discography, All then one type.
+            // CORAL_SNAPSHOT_ONLY=discography: the artist page (card row gaps) and Discography, All then one type.
             // CORAL_SNAPSHOT_ARTIST picks an artist with several kinds of release.
-            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "w14")
+            if (Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ONLY") == "discography")
             {
                 await SnapDiscography(window, shell, album.Album!.Artists[0], t);
                 continue;
@@ -227,11 +227,7 @@ public class Snapshots
     }
 
     /// <summary>
-    /// Sign-out while a track plays (98, the sign-in screen), then signing in again (99): the bar shows nothing of the
-    /// last session's listening (Windows QA, 189656f).
-    /// </summary>
-    /// <summary>
-    /// Spec 8675823: a folder that isn't the default (Use default), an unavailable one (paused), and Change… to a folder
+    /// A folder that isn't the default (Use default), an unavailable one (paused), and Change… to a folder
     /// Coral can't write. Everything happens in the store's scratch folder.
     /// </summary>
     private async Task SnapDownloadLocation(MainWindow window, ShellViewModel shell, CardViewModel firstAlbum, CardViewModel otherAlbum, string t)
@@ -264,7 +260,7 @@ public class Snapshots
         await Pump(TimeSpan.FromSeconds(10), () => ((DownloadsPageViewModel)shell.CurrentPage!).Current is not null);
         await Pump(TimeSpan.FromSeconds(0.5));
         Snap(window, $"{t}-101-downloads-location-missing");
-        // Nothing queued: the notice still shows (Linux QA).
+        // Nothing queued: the notice still shows.
         foreach (var item in store.Downloading.ToList()) store.Stop(item.Key);
         store.CheckLocation();
         await Pump(TimeSpan.FromSeconds(0.5));
@@ -286,6 +282,10 @@ public class Snapshots
         await Pump(TimeSpan.FromSeconds(0.5));
     }
 
+    /// <summary>
+    /// Sign-out while a track plays (98, the sign-in screen), then signing in again (99): the bar shows nothing of the
+    /// last session's listening.
+    /// </summary>
     private async Task SnapSignOutAndIn(MainWindow window, ShellViewModel shell, string t)
     {
         shell.SignOut();
@@ -302,7 +302,7 @@ public class Snapshots
         Snap(window, $"{t}-99-signed-in-again");
     }
 
-    /// <summary>The W3 library pages: Playlist, Favourites (three tabs), Recently played, Tracks, Artists, Albums (grid, list, sort menu), Discography.</summary>
+    /// <summary>The library pages: Playlist, Favourites (three tabs), Recently played, Tracks, Artists, Albums (grid, list, sort menu), Discography.</summary>
     private async Task SnapLibrary(MainWindow window, ShellViewModel shell, SimpleArtistDto artist, string t)
     {
         var playlist = shell.Playlists.FirstOrDefault();
@@ -352,7 +352,7 @@ public class Snapshots
         Snap(window, $"{t}-18-discography");
     }
 
-    /// <summary>W14: the artist page, then Discography with All and with its second type picked.</summary>
+    /// <summary>The artist page, then Discography with All and with its second type picked.</summary>
     private async Task SnapDiscography(MainWindow window, ShellViewModel shell, SimpleArtistDto fallback, string t)
     {
         var id = Guid.TryParse(Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ARTIST"), out var g) ? g : fallback.Id;
@@ -370,7 +370,7 @@ public class Snapshots
         Snap(window, $"{t}-18b-discography-{page.Filters[2].Title.ToLowerInvariant().Replace(' ', '-')}");
     }
 
-    /// <summary>W15: the album card hover states on Home (the first album is the one playing).</summary>
+    /// <summary>The album card hover states on Home (the first album is the one playing).</summary>
     private async Task SnapCardHover(MainWindow window, ShellViewModel shell, CardViewModel firstAlbum, string t)
     {
         shell.GoHomeCommand.Execute(null);
@@ -396,13 +396,13 @@ public class Snapshots
         CloseMenus(window);
     }
 
-    /// <summary>W4 menus, the toast and the artist chooser; W5 playlist dialogs (never confirmed).</summary>
+    /// <summary>Menus, the toast and the artist chooser; playlist dialogs (never confirmed).</summary>
     private async Task SnapMenus(MainWindow window, ShellViewModel shell, CardViewModel firstAlbum, string t)
     {
         firstAlbum.OpenCommand.Execute(null);
         await Settle(shell);
         var row = Buttons(window, "tr").Skip(2).First();
-        OpenRowMenu(row); // rows have no ··· (README 1d0d0fc): Shift+F10, anchored under the row
+        OpenRowMenu(row); // rows have no ···: Shift+F10, anchored under the row
         await Pump(TimeSpan.FromSeconds(0.6));
         Snap(window, $"{t}-20-track-menu");
         var addTo = window.GetVisualDescendants().OfType<MenuItem>().First(m => m.Header as string == "Add to playlist");
@@ -494,7 +494,7 @@ public class Snapshots
     }
 
     /// <summary>
-    /// W5 Settings and its pages, and the Playlists sort menu. Looks only: nothing here changes the server
+    /// Settings and its pages, and the Playlists sort menu. Looks only: nothing here changes the server
     /// (Sound analysis' − and + write the shared config, so they're never pressed).
     /// </summary>
     private async Task SnapSettings(MainWindow window, ShellViewModel shell, string t)
@@ -530,7 +530,7 @@ public class Snapshots
     }
 
     /// <summary>
-    /// Manage artists, with the board's suggestions put in place: the Settings row (47), the page (48; 48b with Show all
+    /// Manage artists, with sample suggestions put in place: the Settings row (47), the page (48; 48b with Show all
     /// and kept apart open; 48c with nothing to suggest), Merge (49), Make one artist (56), an artist's Merge with… (57),
     /// the merge wizard over the server's artists (58–58c; step 3 needs a server with the preview) and the toast (59).
     /// </summary>
@@ -576,7 +576,7 @@ public class Snapshots
         shell.Navigate(page);
         await Settle(shell);
         page.Show(names with { Spellings = names.Spellings.Take(5).ToList(), Together = names.Together.Take(3).ToList() });
-        page.Error = null; // a server without the merge API: its 404 is not what the board shows
+        page.Error = null; // a server without the merge API: hide its 404
         await Pump(TimeSpan.FromSeconds(0.4));
         Snap(window, $"{t}-48-manage-artists");
         page.ToggleKeptApartCommand.Execute(null);
@@ -647,7 +647,7 @@ public class Snapshots
         shell.Toast = null;
     }
 
-    /// <summary>W6 states, forced on real pages (the server itself stays healthy).</summary>
+    /// <summary>Loading, empty and error states, forced on real pages (the server itself stays healthy).</summary>
     private async Task SnapStates(MainWindow window, ShellViewModel shell, CardViewModel firstAlbum, string t)
     {
         shell.GoHomeCommand.Execute(null);
@@ -687,7 +687,7 @@ public class Snapshots
     }
 
     /// <summary>
-    /// W7: the quality dialog, the album downloading and downloaded, Downloads, Downloaded only (R83), and offline
+    /// The quality dialog, the album downloading and downloaded, Downloads, Downloaded only, and offline
     /// (Albums greyed, the downloaded album, one not downloaded, the Offline popover). Downloads into a scratch folder.
     /// </summary>
     private async Task SnapDownloads(MainWindow window, ShellViewModel shell, CardViewModel firstAlbum, CardViewModel otherAlbum, string t)
@@ -792,7 +792,7 @@ public class Snapshots
     }
 
     /// <summary>
-    /// W8 Play on, with an in-memory hub (other devices: Firefox on Windows, iPhone 17 Pro without volume, iPad Air
+    /// Play on, with an in-memory hub (other devices: Firefox on Windows, iPhone 17 Pro without volume, iPad Air
     /// offline): the menu here, playing on the iPhone (pill, artist line, menu, mini player), a transfer connecting,
     /// went offline, a failed transfer, nothing downloaded there, the menu alone, and Rename on Sessions. Ends playing
     /// here again.
@@ -831,7 +831,7 @@ public class Snapshots
         hub.Events!.StateChanged(FakeHubData.State(2, phone, player.Current?.Id, true, position, context: context));
         await Pump(TimeSpan.FromSeconds(1.5));
         Assert.True(shell.PlayOn.IsElsewhere);
-        // W8 ruling (2026-12-06): the artist line stays; the device shows only in the Play on pill.
+        // The artist line stays; the device shows only in the Play on pill.
         Assert.True(window.GetVisualDescendants().OfType<ItemsControl>().First(c => c.Name == "ArtistLinks").IsEffectivelyVisible);
         Snap(window, $"{t}-81-playing-on-iphone");
         button.Flyout!.ShowAt(button);
@@ -878,13 +878,13 @@ public class Snapshots
         ((SessionsPageViewModel)shell.CurrentPage!).RenameCommand.Execute(null);
         await Pump(TimeSpan.FromSeconds(0.6));
         Snap(window, $"{t}-89-rename-this-computer");
-        // README f6ca339: a failed rename keeps the dialog; the footnote becomes the error.
+        // A failed rename keeps the dialog; the footnote becomes the error.
         ((RenameDeviceDialog)shell.Modal!).Error = RenameDeviceDialog.Failed;
         await Pump(TimeSpan.FromSeconds(0.3));
         Snap(window, $"{t}-89b-rename-failed");
         shell.CloseModalCommand.Execute(null);
 
-        // W9: the audio engine didn't load. Play here starts nothing; the banner offers Play on…
+        // The audio engine didn't load. Play here starts nothing; the banner offers Play on…
         player.SetPaused(true);
         player.CanPlayHere = false;
         hub.Events!.DevicesChanged(Devices(Guid.Empty));
@@ -901,14 +901,14 @@ public class Snapshots
         Snap(window, $"{t}-91-cant-play-menu");
         shell.Toast = null; // the banner's menu goes with it
         await Pump(TimeSpan.FromSeconds(0.3));
-        // W11: the startup dialog over Home.
+        // The startup dialog over Home.
         shell.GoHomeCommand.Execute(null);
         await Settle(shell);
         shell.WarnIfNoAudio();
         await Pump(TimeSpan.FromSeconds(0.6));
         Assert.IsType<AudioEngineDialog>(shell.Modal);
         shell.CloseModalCommand.Execute(null);
-        // The board's three cases, with Windows paths as drawn (4e7e4b2).
+        // The three failure cases, with Windows paths.
         AudioEngineFailure[] failures =
         [
             new(AudioEngineProblem.NotFound, "libmpv-2.dll", [@"C:\Program Files\Coral", AudioEngineFailure.SystemPath]),
@@ -936,8 +936,8 @@ public class Snapshots
     }
 
     /// <summary>
-    /// W12: the player bar's ··· menu, opened above the bar (95), and Find similar tracks opening Now playing at More
-    /// like this (96). Plays from CORAL_SNAPSHOT_ALBUM when set (the board's album), else from the first album on Home.
+    /// The player bar's ··· menu, opened above the bar (95), and Find similar tracks opening Now playing at More
+    /// like this (96). Plays from CORAL_SNAPSHOT_ALBUM when set, else from the first album on Home.
     /// </summary>
     private async Task SnapPlayerBar(MainWindow window, ShellViewModel shell, CardViewModel firstAlbum, string t)
     {

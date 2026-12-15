@@ -1,14 +1,14 @@
 import { NoCoverNote } from './Cover'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
-/** Track change on Now playing (iOS R78). With reduced motion everything swaps at once. */
+/** Track change on Now playing. With reduced motion everything swaps at once. */
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** The cover: the new one fades in over the old one over 240 ms ease-out. */
 export function CrossfadeCover({ src, alt, className }: { src: string | undefined; alt: string; className: string }) {
   const [shown, setShown] = useState(src)
   const [under, setUnder] = useState<string | undefined>()
-  // A cover loads on the frosted tile; one that's missing or fails to load is no cover (Round W16).
+  // A cover loads on the frosted tile; one that's missing or fails to load is no cover.
   const [failed, setFailed] = useState<string | null>(null)
   const [loaded, setLoaded] = useState<string | null>(null)
   if (src !== shown) {

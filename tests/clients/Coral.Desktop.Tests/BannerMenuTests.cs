@@ -19,7 +19,7 @@ namespace Coral.Desktop.Tests;
 public class BannerMenuTests
 {
     /// <summary>
-    /// Linux QA (21557f7a): opened and closed by the mouse, the menu gave focus back to the pill, and that held the banner
+    /// Opened and closed by the mouse, the menu gave focus back to the pill, and that held the banner
     /// for good. Focus without a ring isn't the keyboard: the banner times out as usual.
     /// </summary>
     [AvaloniaFact]
@@ -68,7 +68,7 @@ public class BannerMenuTests
         }
     }
 
-    /// <summary>Linux QA: Escape from the banner's menu gives focus back to the pill with its ring, and the banner holds.</summary>
+    /// <summary>Escape from the banner's menu gives focus back to the pill with its ring, and the banner holds.</summary>
     [AvaloniaFact]
     public async Task EscapeFromTheBannerMenuKeepsTheBannerForTheKeyboard()
     {
@@ -110,7 +110,7 @@ public class BannerMenuTests
     }
 
     /// <summary>
-    /// Linux QA: clicking the Play on icon to close its menu left the next click dead (the light-dismiss layer took the
+    /// Clicking the Play on icon to close its menu left the next click dead (the light-dismiss layer took the
     /// press). Open, close and open again with the mouse.
     /// </summary>
     [AvaloniaFact]
@@ -151,7 +151,7 @@ public class BannerMenuTests
     }
 
     /// <summary>
-    /// Linux QA: with overlay popups a bottom-row tooltip lands on the cursor and took the click meant for the button.
+    /// With overlay popups a bottom-row tooltip lands on the cursor and took the click meant for the button.
     /// A tooltip shown over a button lets the click through.
     /// </summary>
     [AvaloniaFact]

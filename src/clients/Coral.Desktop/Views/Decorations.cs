@@ -13,7 +13,7 @@ using Coral.Desktop.Services;
 namespace Coral.Desktop.Views;
 
 /// <summary>
-/// The page header's light source: the cover upside down, blurred 60px, at .5, fading out downwards (the boards'
+/// The page header's light source: the cover upside down, blurred 60px, at .5, fading out downwards (a
 /// 480px band starting 96px into the page). The image overhangs the band by three σ, so the blur's see-through rim
 /// stays outside (no box edges); the band also fades in at the top, so it has no hard line against the wash above.
 /// <para>
@@ -65,8 +65,8 @@ public sealed class CoverGlow : Control
     public Uri? Source { get => GetValue(SourceProperty); set => SetValue(SourceProperty, value); }
 
     /// <summary>
-    /// Dark: fades in over the first quarter, holds, and fades out to 0 at the band's end. Light (README e86bfb2,
-    /// deb1e9a): 0 at the top, full 60% down the header, and 0 by the bottom of the header (the Play / Shuffle row,
+    /// Dark: fades in over the first quarter, holds, and fades out to 0 at the band's end. Light: 0 at
+    /// the top, full 60% down the header, and 0 by the bottom of the header (the Play / Shuffle row,
     /// 240px into the page, 144px into the band), so the track list sits on the plain wash and its secondary text keeps
     /// 4.5:1 over any cover.
     /// </summary>
@@ -79,7 +79,7 @@ public sealed class CoverGlow : Control
     /// <summary>The header's bottom within the band: (8 + 232 − 96) / 480.</summary>
     private const double HeaderEnd = (8 + 232 - 96) / 480.0;
 
-    /// <summary>Light reaches full strength 60% down the header (README deb1e9a): (8 + .6 × 232 − 96) / 480.</summary>
+    /// <summary>Light reaches full strength 60% down the header: (8 + .6 × 232 − 96) / 480.</summary>
     private const double HeaderFull = (8 + 0.6 * 232 - 96) / 480.0;
 
     protected override async void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -203,7 +203,7 @@ public sealed class CoverGlow : Control
                 // One image pixel per device pixel, so the dither reaches the screen as it is; smooth while stretched.
                 FilterQuality = exact ? SKFilterQuality.None : SKFilterQuality.Low,
                 Color = SKColors.White.WithAlpha((byte)Math.Round(255 * lease.CurrentOpacity)),
-                // The web's mix-blend-mode: overlay, onto the Wash already drawn on this canvas. (QA on Windows: drawn
+                // The web's mix-blend-mode: overlay, onto the Wash already drawn on this canvas. (Drawn
                 // normally, the light band came out ~3× as saturated as the web's.)
                 BlendMode = SKBlendMode.Overlay,
             };

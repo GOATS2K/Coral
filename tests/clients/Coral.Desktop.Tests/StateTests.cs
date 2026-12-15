@@ -7,7 +7,7 @@ using NSubstitute;
 
 namespace Coral.Desktop.Tests;
 
-/// <summary>W5 Settings logic and the W6 loading, empty and error states.</summary>
+/// <summary>Settings logic and the loading, empty and error states.</summary>
 public class StateTests
 {
     private readonly Player _player;
@@ -32,7 +32,7 @@ public class StateTests
 
     private static CoralApiException NotFound() => new(new ApiError { Error = "Not found." }, HttpStatusCode.NotFound);
 
-    // MARK: W6 page states
+    // MARK: Page states
 
     [Fact]
     public async Task AFastLoadShowsNoSpinner()
@@ -110,7 +110,7 @@ public class StateTests
     }
 
     [Fact]
-    public void UpNextLineIsTheSameWithAutoplayOnOrOff() // W13
+    public void UpNextLineIsTheSameWithAutoplayOnOrOff()
     {
         _player.Autoplay = true;
         Assert.Equal("Nothing up next.", _shell.NowPlaying.UpNextEmpty);
@@ -118,7 +118,7 @@ public class StateTests
         Assert.Equal("Nothing up next.", _shell.NowPlaying.UpNextEmpty);
     }
 
-    // MARK: W5 Settings
+    // MARK: Settings
 
     [Theory]
     [InlineData(30, "Active now")]

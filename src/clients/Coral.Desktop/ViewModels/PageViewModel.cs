@@ -6,7 +6,7 @@ namespace Coral.Desktop.ViewModels;
 
 public enum NavSection { None, Home, Artists, Albums, Playlists, Downloads, Settings, Favourites, RecentlyPlayed }
 
-/// <summary>A row of the top bar's sort menu (iOS R32 glass menu): a label, ticked when it's the current order.</summary>
+/// <summary>A row of the top bar's sort menu: a label, ticked when it's the current order.</summary>
 public sealed partial class SortChoice(string label, bool selected, Action pick)
 {
     public string Label { get; } = label;
@@ -23,7 +23,7 @@ public static class PageSkeleton
 }
 
 /// <summary>A page in the content area. Loaded once when first shown; kept in the back/forward history.</summary>
-/// <summary>The W6 empty state for Downloaded only: title, body, and the pill that turns the filter off.</summary>
+/// <summary>The empty state for Downloaded only: title, body, and the pill that turns the filter off.</summary>
 public sealed record FilterEmpty(string Title, string Pill);
 
 public abstract partial class PageViewModel(ShellViewModel shell) : ObservableObject
@@ -40,7 +40,7 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     /// <summary>Whether the page draws the Wash behind its top.</summary>
     public virtual bool HasWash => true;
 
-    // MARK: Top-bar actions (W3: sort, grid/list)
+    // MARK: Top-bar actions (sort, grid/list)
 
     /// <summary>The page's sort orders, first is the default; empty hides the sort button.</summary>
     public virtual IReadOnlyList<string> SortOrders => [];
@@ -49,7 +49,7 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     /// <summary>Whether the top bar shows the grid/list switch.</summary>
     public virtual bool HasViewSwitch => false;
 
-    /// <summary>Whether the top bar shows the "New playlist" pill (W5, Playlists).</summary>
+    /// <summary>Whether the top bar shows the "New playlist" pill (Playlists).</summary>
     public virtual bool HasNewPlaylist => false;
 
     [ObservableProperty] private string? _sort;
@@ -88,7 +88,7 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     [RelayCommand] private void ShowGrid() => ListView = false;
     [RelayCommand] private void ShowList() => ListView = true;
 
-    // MARK: Downloaded only (W7, iOS R83)
+    // MARK: Downloaded only
 
     /// <summary>The screen's key for its remembered Downloaded only switch; null where it doesn't apply.</summary>
     public virtual string? FilterKey => null;
@@ -115,13 +115,13 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     [RelayCommand] private void ToggleDownloadedOnly() => DownloadedOnly = !DownloadedOnly;
 
     /// <summary>
-    /// Downloaded only left nothing to show (shared with iOS, README 8d34829): the W6 empty state with a pill that
+    /// Downloaded only left nothing to show (same as iOS): the empty state with a pill that
     /// turns the filter off. Null otherwise.
     /// </summary>
     [ObservableProperty] private FilterEmpty? _filteredOut;
 
     /// <summary>The page's own copy when Downloaded only hides everything ("albums", "artists", "playlists").</summary>
-    /// <param name="total">Before filtering: an empty library keeps its own W6 state.</param>
+    /// <param name="total">Before filtering: an empty library keeps its own empty state.</param>
     protected void FilterResult(int shown, int total, string things) =>
         FilteredOut = DownloadedOnly && shown == 0 && total > 0
             ? new FilterEmpty("Nothing downloaded yet", $"Show all {things}")
@@ -141,7 +141,7 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     {
     }
 
-    // MARK: Loading and errors (W6)
+    // MARK: Loading and errors
 
     [ObservableProperty] private bool _isLoading;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowContent))] private string? _error;
@@ -150,7 +150,7 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowContent), nameof(ShowSkeleton), nameof(ShowSpinner))]
     private bool _showLoading;
 
-    /// <summary>W7: a page never cached, offline, offers Downloads beside Try again.</summary>
+    /// <summary>A page never cached, offline, offers Downloads beside Try again.</summary>
     [ObservableProperty] private bool _showDownloadsButton;
 
     [RelayCommand] private void OpenDownloads() => Shell.GoDownloadsCommand.Execute(null);

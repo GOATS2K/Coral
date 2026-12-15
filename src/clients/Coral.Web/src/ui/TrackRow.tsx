@@ -17,7 +17,7 @@ export interface TrackRowProps {
   subtitle?: ReactNode
   playing: boolean
   onPlay: () => void
-  /** The row's menu: right-click, Shift+F10 or the Menu key; ··· only below 768px (README 1d0d0fc). */
+  /** The row's menu: right-click, Shift+F10 or the Menu key; ··· only below 768px. */
   menu?: () => MenuSpec
   /** Leading content (the queue's drag handle). */
   lead?: ReactNode
@@ -27,7 +27,7 @@ export interface TrackRowProps {
   alwaysShowMore?: boolean
 }
 
-/** 52px rows: hover turns the number into ▶; the playing row has an accent title and bars. No ··· at 768px and wider (1d0d0fc). */
+/** 52px rows: hover turns the number into ▶; the playing row has an accent title and bars. No ··· at 768px and wider. */
 export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead, rowProps, className = '', alwaysShowMore }: TrackRowProps) {
   const paused = useAtomValue(pausedAtom)
   const albums = useAtomValue(albumsAtom)

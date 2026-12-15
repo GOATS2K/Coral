@@ -178,8 +178,10 @@ final class CoralUITests: XCTestCase {
 
     /// Taps the first button with this label that can be tapped. On a fresh simulator the first match is
     /// sometimes a copy that isn't on screen (hit point {-1,-1}), so `firstMatch.tap()` silently does nothing.
-    func tapButton(_ label: String, timeout: TimeInterval = 10) {
-        let matches = app.buttons.matching(identifier: label)
+    /// `byLabel` matches the label: the system Back button's identifier is "chevron.left".
+    func tapButton(_ label: String, timeout: TimeInterval = 10, byLabel: Bool = false) {
+        let matches = byLabel ? app.buttons.matching(NSPredicate(format: "label == %@", label))
+                              : app.buttons.matching(identifier: label)
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
             // iOS's "Save Password?" prompt can come up seconds after sign-in and cover everything.
@@ -1525,7 +1527,8 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(done.exists, "album did not finish downloading")
         shot("dl-done")
         // Settings → Downloads lists it.
-        tapWhenReady(app.buttons["Back"].firstMatch, "Back on the album page")
+        // The album page can have an off-screen copy of Back first, so tap one that is on screen.
+        tapButton("Back", byLabel: true)
         tapWhenReady(app.buttons["Account"].firstMatch, "Account button on the hub")
         tapWhenReady(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Downloads")).firstMatch, "Downloads in Settings")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", albumName)).firstMatch.waitForExistence(timeout: 10),

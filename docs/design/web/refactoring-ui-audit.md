@@ -1,10 +1,10 @@
-# Coral web and desktop boards against *Refactoring UI* (Wathan & Schoger, 2018)
+# Coral web and desktop design against *Refactoring UI* (Wathan & Schoger, 2018)
 
-Audit of 2026-12-05 by the web/desktop design agent. Input:
-- the 81 boards in `docs/design/web/boards/`, rendered in `docs/design/review/web/`, checked in dark and light;
-- a count of every font size, weight, radius, gap, padding and shadow in the board HTML.
+Audit of 2026-12-05. Input: the 81 web and desktop designs of that day, in dark and light, and a count of every font
+size, weight, radius, gap, padding and shadow in them. The designs are no longer in the repo.
 
-Nothing here is changed yet. Each fix is a proposal for the user to approve.
+The rules the user approved from this audit are in `README.md`, "Refactoring UI rules". This file keeps the
+reasons.
 
 ## What already follows the book
 

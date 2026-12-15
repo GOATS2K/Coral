@@ -1,7 +1,7 @@
 import XCTest
 @testable import Coral
 
-/// Track radio (task 121, R92): the queue it plays, how it goes to the playback hub, and hub kinds this app
+/// Track radio (task 121): the queue it plays, how it goes to the playback hub, and hub kinds this app
 /// doesn't know yet.
 @MainActor
 final class RadioTests: XCTestCase {

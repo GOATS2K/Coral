@@ -188,7 +188,8 @@ public sealed partial class MergeArtistsDialog : ObservableObject
     public int Releases { get; }
     public string Title => $"Merge {Options.Count} artists";
     public KeepNameOption Kept => Options.First(o => o.Selected);
-    public string Body => $"All {ModelExtensions.Count(Releases, "release")} move to {Kept.Name}. You can undo this in Manage artists.";
+    public string Body => (Releases == 1 ? $"1 release moves to {Kept.Name}." : $"All {ModelExtensions.Count(Releases, "release")} move to {Kept.Name}.")
+        + " You can undo this in Manage artists.";
 
     [ObservableProperty] private string? _error;
 
@@ -245,7 +246,8 @@ public sealed partial class MakeOneArtistDialog(TogetherSuggestion? suggestion, 
                 1 => $" {names[0]} keeps their solo tracks.",
                 _ => $" {string.Join(", ", names[..^1])} and {names[^1]} keep their solo tracks.",
             };
-            return $"{ModelExtensions.Count(suggestion.Tracks, "track")} move to {n}.{solo}";
+            var moves = suggestion.Tracks == 1 ? "moves" : "move";
+            return $"{ModelExtensions.Count(suggestion.Tracks, "track")} {moves} to {n}.{solo}";
         }
     }
 

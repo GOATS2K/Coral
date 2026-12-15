@@ -14,10 +14,10 @@
       <StackPanel Width="360" Margin="0,90,0,40" HorizontalAlignment="Center">
         <StackPanel Spacing="8" Margin="0,0,0,32" HorizontalAlignment="Center">
           <Image Source="avares://Coral.Desktop/Assets/logo.png" Width="96" Height="96" />
-          <TextBlock Text="Coral" FontSize="34" FontWeight="Bold" LetterSpacing="-0.68" HorizontalAlignment="Center" />
+          <TextBlock Text="Coral" FontSize="34" LineHeight="41" FontWeight="Bold" LetterSpacing="-0.68" HorizontalAlignment="Center" />
         </StackPanel>
 
-        <!-- One glass group: 52px rows, 22px icons, 17px text, separators inset to the text. -->
+        <!-- One glass group: 52px rows, 22px icons, 17px text, full-width separators between the rows. -->
         <Border CornerRadius="12" Background="{DynamicResource FieldGroup}" BorderBrush="{DynamicResource Hairline}" BorderThickness="1">
           <Border.Styles>
             <Style Selector="Border.field">
@@ -52,13 +52,14 @@
                 <TextBox Name="ServerBox" Classes="bare" Watermark="Server" Text="{Binding Server}" />
               </DockPanel>
             </Border>
+            <Border Height="1" Background="{DynamicResource Hairline}" />
             <Border Classes="field">
               <DockPanel>
                 <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Person}" Margin="0,0,16,0" />
                 <TextBox Classes="bare" Watermark="Username" Text="{Binding Username}" />
               </DockPanel>
             </Border>
-            <Border Height="1" Background="{DynamicResource Hairline}" Margin="50,0,0,0" />
+            <Border Height="1" Background="{DynamicResource Hairline}" />
             <Border Classes="field" Classes.problem="{Binding PasswordProblem}">
               <DockPanel>
                 <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Lock}" Margin="0,0,16,0" />

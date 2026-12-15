@@ -7,8 +7,10 @@
              x:DataType="vm:NowPlayingViewModel">
   <!-- Up next panel (360px): no cover and no title block (the player bar has them). Padding 16,12; a 40px header row
        with Up next 22/28, See all and ×; the next six tracks; then More like this with ∞. The wash stays. -->
+  <!-- A 1px hairline on its left edge. -->
   <Panel Background="{DynamicResource Ground}">
     <c:Wash Brush="{DynamicResource Now.Wash}" />
+    <Border Width="1" HorizontalAlignment="Left" Background="{DynamicResource Hairline}" ZIndex="1" />
     <ScrollViewer Name="Scroller" HorizontalScrollBarVisibility="Disabled">
       <!-- The header row centres on the page's back/forward row: top 12 (macOS), 40 on Windows,
            below the caption buttons (set in code). -->
@@ -48,14 +50,14 @@
         </Panel>
 
           <!-- More like this, with the ∞ autoplay toggle. -->
-          <DockPanel Name="MoreLikeThisHead" Margin="12,24,12,4" IsVisible="{Binding HasTrack}">
+          <DockPanel Name="MoreLikeThisHead" Margin="12,16,12,4" IsVisible="{Binding HasTrack}">
             <!-- Off: the text colour on the pill; on: the accent fill with its ink (Styles.axaml, Button.autoplay). -->
             <Button DockPanel.Dock="Right" Classes="plain autoplay" Width="32" Height="32" CornerRadius="16" HorizontalContentAlignment="Center"
                     Command="{Binding ToggleAutoplayCommand}" ToolTip.Tip="Autoplay"
                     Classes.autoOn="{Binding Autoplay}" AutomationProperties.Name="Autoplay">
               <c:Icon Data="{x:Static t:Icons.Autoplay}" Size="18" StrokeWidth="2" />
             </Button>
-            <TextBlock Text="More like this" FontSize="17" LineHeight="22" FontWeight="Bold" VerticalAlignment="Center" />
+            <TextBlock Text="More like this" FontSize="17" LineHeight="22" FontWeight="SemiBold" VerticalAlignment="Center" />
           </DockPanel>
           <TextBlock Text="Similar tracks appear here after Coral analyses this track." IsVisible="{Binding NoMoreLikeThis}"
                      Margin="12,4" FontSize="15" LineHeight="20" Foreground="{DynamicResource Now.Secondary}" TextWrapping="Wrap" />

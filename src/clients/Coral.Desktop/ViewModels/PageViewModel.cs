@@ -19,7 +19,7 @@ public sealed partial class SortChoice(string label, bool selected, Action pick)
 /// <summary>The skeleton's row bars: varied widths, like titles.</summary>
 public static class PageSkeleton
 {
-    public static IReadOnlyList<double> Rows { get; } = [200, 253, 306, 359, 232, 285, 338, 211];
+    public static IReadOnlyList<double> Rows { get; } = [140, 180, 220, 260, 164, 204, 244, 148];
 }
 
 /// <summary>A page in the content area. Loaded once when first shown; kept in the back/forward history.</summary>
@@ -39,6 +39,9 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
 
     /// <summary>Whether the page draws the Wash behind its top.</summary>
     public virtual bool HasWash => true;
+
+    /// <summary>How tall the Wash is: 640 (album, playlist), Home 520, artist 560, Queue and Discography 600.</summary>
+    public virtual double WashHeight => 640;
 
     // MARK: Top-bar actions (sort, grid/list)
 

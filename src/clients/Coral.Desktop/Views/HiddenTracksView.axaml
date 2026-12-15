@@ -4,16 +4,22 @@
              xmlns:c="using:Coral.Desktop.Views.Controls"
              x:Class="Coral.Desktop.Views.HiddenTracksView"
              x:DataType="vm:HiddenTracksPageViewModel">
+  <UserControl.Styles>
+    <!-- Rules between rows only: none under the last row. -->
+    <Style Selector="ItemsControl#List ContentPresenter:nth-last-child(1) Border.setRule">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+  </UserControl.Styles>
   <!-- Settings › Hidden from recommendations. -->
   <StackPanel Classes="settings">
     <TextBlock Classes="h1" Text="Hidden from recommendations" Margin="0,0,0,12" />
     <TextBlock Name="Failed" IsVisible="{Binding LoadFailed}" Text="Couldn’t load your hidden tracks."
                FontSize="13" LineHeight="18" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" />
     <TextBlock Name="Empty" IsVisible="{Binding IsEmpty}" Text="To hide a track, open its menu and choose “Don’t recommend this track”."
-               FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" />
+               FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
     <StackPanel IsVisible="{Binding HasRows}">
       <TextBlock Text="These tracks don’t appear in More like this, radio or playlist suggestions."
-                 FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,0,0,24" />
+                 FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" Margin="0,0,0,24" />
       <Border Classes="setCard">
         <ItemsControl Name="List" ItemsSource="{Binding Rows}">
           <ItemsControl.ItemTemplate>
@@ -27,7 +33,7 @@
                             Command="{Binding RecommendAgainCommand}" AutomationProperties.Name="{Binding RecommendAgainName}" Margin="16,0,0,0"
                             Opacity="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Offline, Converter={x:Static c:Converters.DimWhen}, FallbackValue=1}" />
                     <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="{Binding Title}" FontSize="15" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Title}" FontSize="15" LineHeight="20" TextTrimming="CharacterEllipsis" />
                       <TextBlock Classes="t13 dim" Text="{Binding Line}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                   </DockPanel>

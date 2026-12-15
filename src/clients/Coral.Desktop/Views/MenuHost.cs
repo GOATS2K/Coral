@@ -46,7 +46,8 @@ public static class MenuHost
             Placement = atPointer ? PlacementMode.Pointer : underStart ? PlacementMode.BottomEdgeAlignedLeft : PlacementMode.BottomEdgeAlignedRight,
             PlacementTarget = anchor,
             HorizontalOffset = atPointer || underStart ? -ShadowRoom.Left : ShadowRoom.Right,
-            VerticalOffset = atPointer ? -ShadowRoom.Top : 6 - ShadowRoom.Top,
+            // 4 under the button, as every menu opened from a button.
+            VerticalOffset = atPointer ? -ShadowRoom.Top : 4 - ShadowRoom.Top,
             ItemsSource = entries.Select(Item).ToList(),
         };
         if (above is { } a)

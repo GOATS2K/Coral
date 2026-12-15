@@ -13,6 +13,7 @@ using Coral.Desktop.Playback;
 using Coral.Desktop.Theme;
 using Coral.Desktop.ViewModels;
 using Coral.Desktop.Views;
+using NSubstitute;
 
 namespace Coral.Desktop.Tests;
 
@@ -57,7 +58,7 @@ public class PlatformDesignViewTests
                 // Album header: the glass pills and circles, back and forward.
                 card.OpenCommand.Execute(null);
                 await Settle(shell);
-                await Crop(window, $"{t}-album-header.png", new Rect(240, 0, 1200, 340));
+                await Crop(window, $"{t}-album-header.png", new Rect(240, 0, 1200, 560));
 
                 // Its ··· menu, under the button.
                 var more = window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("more") && b.IsEffectivelyVisible);
@@ -83,7 +84,7 @@ public class PlatformDesignViewTests
                 var playOn = window.GetVisualDescendants().OfType<Button>().First(b => b.Name == "PlayOnButton");
                 playOn.Flyout!.ShowAt(playOn);
                 await Pump(() => false, TimeSpan.FromMilliseconds(600));
-                await Crop(window, $"{t}-play-on-menu.png", new Rect(1440 - 480, 900 - 400, 480, 400));
+                await Crop(window, $"{t}-play-on-menu.png", new Rect(1440 - 640, 900 - 400, 640, 400));
                 playOn.Flyout.Hide();
 
                 // A toast with Undo, a banner with a button, a banner without.
@@ -104,10 +105,57 @@ public class PlatformDesignViewTests
                 await Crop(window, $"{t}-banner.png", new Rect(240 + 240, 900 - 88 - 110, 720, 110));
                 shell.Toast = null;
 
-                // Albums: the grid/list switch and sort in the top bar.
+                // Albums: the grid/list switch and sort in the top bar, and the grid.
                 shell.GoAlbumsCommand.Execute(null);
                 await Settle(shell);
-                await Crop(window, $"{t}-albums-top-bar.png", new Rect(240, 0, 1200, 160));
+                await Crop(window, $"{t}-albums.png", new Rect(240, 0, 1200, 560));
+
+                // Library pages.
+                shell.GoHomeCommand.Execute(null);
+                await Settle(shell);
+                await Crop(window, $"{t}-home.png", new Rect(240, 0, 1200, 700));
+                if (album.Album?.Artists.FirstOrDefault() is { } artist)
+                {
+                    shell.OpenArtist(artist.Id, artist.Name);
+                    await Settle(shell);
+                    await Crop(window, $"{t}-artist.png", new Rect(240, 0, 1200, 812));
+                    await Open(shell, new DiscographyPageViewModel(shell, artist.Id, artist.Name));
+                    await Crop(window, $"{t}-discography.png", new Rect(240, 0, 1200, 700));
+                }
+                await Open(shell, new QueuePageViewModel(shell));
+                await Crop(window, $"{t}-queue.png", new Rect(240, 0, 1200, 560));
+                shell.SearchText = album.Title.Split(' ')[0];
+                await Settle(shell);
+                await Crop(window, $"{t}-search.png", new Rect(240, 0, 1200, 812));
+                shell.SearchText = "";
+                shell.GoPlaylistsCommand.Execute(null);
+                await Settle(shell);
+                await Crop(window, $"{t}-playlists.png", new Rect(240, 0, 1200, 560));
+                await Open(shell, new FavouritesPageViewModel(shell));
+                await Crop(window, $"{t}-favourites.png", new Rect(240, 0, 1200, 560));
+                await Open(shell, new RecentlyPlayedPageViewModel(shell));
+                await Crop(window, $"{t}-recently-played.png", new Rect(240, 0, 1200, 560));
+                await Open(shell, new SettingsPageViewModel(shell));
+                await Crop(window, $"{t}-settings.png", new Rect(240, 0, 760, 812));
+                await Open(shell, new MusicFoldersPageViewModel(shell));
+                await Crop(window, $"{t}-music-folders.png", new Rect(240, 0, 760, 560));
+                await Open(shell, new SoundAnalysisPageViewModel(shell));
+                await Crop(window, $"{t}-sound-analysis.png", new Rect(240, 0, 760, 560));
+                await Open(shell, new DownloadsPageViewModel(shell));
+                await Crop(window, $"{t}-downloads.png", new Rect(240, 0, 760, 700));
+
+                // The Up next panel, whole.
+                shell.NowPlayingOpen = true;
+                await Pump(() => false, TimeSpan.FromMilliseconds(800));
+                await Crop(window, $"{t}-up-next.png", new Rect(1440 - 380, 0, 380, 812));
+                shell.NowPlayingOpen = false;
+
+                // The mini player.
+                var mini = new MiniPlayerWindow(window) { DataContext = shell.NowPlaying };
+                mini.Show();
+                await Pump(() => false, TimeSpan.FromMilliseconds(800));
+                await Crop(mini, $"{t}-mini-player.png", new Rect(0, 0, 320, 440));
+                mini.Close();
 
                 // New playlist: the focused field.
                 shell.NewPlaylistCommand.Execute(null);
@@ -159,6 +207,48 @@ public class PlatformDesignViewTests
         finally
         {
             ui.Player.ClearQueue();
+            window.Close();
+            Motion.Override = null;
+            app.RequestedThemeVariant = ThemeVariant.Dark;
+        }
+    }
+
+    /// <summary>States the real server can't show: no music, no playlists, sign-in, a page that fails.</summary>
+    [AvaloniaFact]
+    public async Task PlatformStatesWithFakeData()
+    {
+        if (Dir is not { Length: > 0 }) return;
+        Motion.Override = true;
+        var app = Application.Current!;
+        var api = Make.Api();
+        api.Album(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(Task.FromException<AlbumDto>(new HttpRequestException("Couldn’t reach the server.")));
+        var ui = await ViewShell.Create(api, name: "platform-fake");
+        var shell = ui.Shell;
+        var window = ui.Window();
+        try
+        {
+            foreach (var theme in new[] { ThemeVariant.Dark, ThemeVariant.Light })
+            {
+                app.RequestedThemeVariant = theme;
+                var t = theme == ThemeVariant.Light ? "light" : "dark";
+                shell.GoHomeCommand.Execute(null);
+                await Settle(shell);
+                await Crop(window, $"{t}-home-no-music.png", new Rect(240, 0, 1200, 700));
+                shell.GoPlaylistsCommand.Execute(null);
+                await Settle(shell);
+                await Crop(window, $"{t}-playlists-none.png", new Rect(240, 0, 1200, 560));
+                shell.Navigate(new AlbumPageViewModel(shell, Guid.NewGuid()));
+                await Settle(shell);
+                await Crop(window, $"{t}-page-error.png", new Rect(240, 0, 1200, 400));
+                var signedIn = shell.Api;
+                shell.Api = null;
+                await Pump(() => false, TimeSpan.FromMilliseconds(600));
+                await Crop(window, $"{t}-sign-in.png", new Rect(0, 0, 1440, 900));
+                shell.Api = signedIn;
+            }
+        }
+        finally
+        {
             window.Close();
             Motion.Override = null;
             app.RequestedThemeVariant = ThemeVariant.Dark;
@@ -230,7 +320,7 @@ public class PlatformDesignViewTests
     }
 
     /// <summary>Saves the window's frame cut to <paramref name="area"/> (kept inside the window).</summary>
-    private static async Task Crop(Window window, string name, Rect area)
+    private static async Task Crop(TopLevel window, string name, Rect area)
     {
         await Pump(() => false, TimeSpan.FromMilliseconds(400));
         using var frame = window.CaptureRenderedFrame();

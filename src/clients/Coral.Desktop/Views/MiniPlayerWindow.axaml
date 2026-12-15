@@ -26,6 +26,8 @@
             HorizontalAlignment="Right" VerticalAlignment="Top" Background="#520A0C10" Foreground="#F4F6F8" ToolTip.Tip="Back to the full window">
       <c:Icon Data="{x:Static t:Icons.Expand}" Size="16" />
     </Button>
+    <!-- The panel under the art: a light tint over the wash. -->
+    <Border Margin="0,320,0,0" Background="{DynamicResource MiniTint}" />
     <StackPanel Margin="16,332,16,0">
       <DockPanel>
         <Button DockPanel.Dock="Right" Classes="plain ib" Width="32" Height="32" Command="{Binding ToggleFavoriteCommand}" ToolTip.Tip="Add to favourites">
@@ -42,18 +44,18 @@
           <TextBlock Classes="t13" Text="{Binding Error}" Foreground="{DynamicResource Error}" IsVisible="{Binding HasError}" TextTrimming="CharacterEllipsis" />
         </StackPanel>
       </DockPanel>
-      <c:Bar Height="12" Margin="0,4,0,0" Value="{Binding Progress}" Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Now.AccentFill}" />
-      <DockPanel Margin="0,2,0,0" LastChildFill="False">
+      <c:Bar Height="12" Margin="0,8,0,0" Value="{Binding Progress}" Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Now.AccentFill}" />
+      <DockPanel Margin="0,4,0,0" LastChildFill="False">
         <DockPanel.Styles>
           <Style Selector="Button.ib.dim">
             <Setter Property="Foreground" Value="{DynamicResource Now.Secondary}" />
           </Style>
         </DockPanel.Styles>
         <Button DockPanel.Dock="Left" Classes="plain ib dim" Classes.on="{Binding Shuffle}" Command="{Binding ToggleShuffleCommand}" ToolTip.Tip="Shuffle">
-          <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="20" />
+          <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="18" />
         </Button>
         <Button DockPanel.Dock="Right" Classes="plain ib dim" Classes.on="{Binding RepeatOn}" Command="{Binding CycleRepeatCommand}" ToolTip.Tip="Repeat">
-          <c:Icon Data="{x:Static t:Icons.Repeat}" Size="20" />
+          <c:Icon Data="{x:Static t:Icons.Repeat}" Size="18" />
         </Button>
         <StackPanel Orientation="Horizontal" Spacing="34" HorizontalAlignment="Center" Margin="26,0,0,0">
           <Button Classes="plain ib" Command="{Binding PreviousCommand}" ToolTip.Tip="Previous track"><c:Icon Data="{x:Static t:Icons.Previous}" Size="20" /></Button>

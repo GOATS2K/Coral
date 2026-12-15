@@ -623,6 +623,7 @@ public sealed partial class DiscographyFilter(string title, Action<DiscographyFi
 /// </summary>
 public sealed partial class DiscographyPageViewModel(ShellViewModel shell, Guid artistId, string name) : PageViewModel(shell)
 {
+    public override double WashHeight => 600;
     public override string Heading => "Discography";
     public override NavSection Section => NavSection.Artists;
     public override IReadOnlyList<string> SortOrders => ["Newest", "Oldest", "Title"];

@@ -8,6 +8,14 @@
        went to the tooltip, not the Play on or Up next button under it. -->
   <Style Selector="ToolTip">
     <Setter Property="IsHitTestVisible" Value="False" />
+    <!-- Every tooltip has the title tooltip's look: the menu surface and edge, r8, padding 8 12, 13/18 in the text colour. -->
+    <Setter Property="Background" Value="{DynamicResource MenuBg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource MenuEdge}" />
+    <Setter Property="BorderThickness" Value="0.5" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="12,8" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource Text}" />
   </Style>
 
   <Style Selector="Window">
@@ -82,6 +90,11 @@
   <Style Selector="Button.ib.on">
     <Setter Property="Foreground" Value="{DynamicResource Now.AccentText}" />
   </Style>
+  <!-- A toggle that is on (Up next): the Pill fill, the glyph in the accent text colour. -->
+  <Style Selector="Button.ib.toggled">
+    <Setter Property="Background" Value="{DynamicResource Pill}" />
+    <Setter Property="Foreground" Value="{DynamicResource Now.AccentText}" />
+  </Style>
   <Style Selector="Button.ib.glass">
     <Setter Property="Background" Value="{DynamicResource Pill}" />
   </Style>
@@ -105,6 +118,10 @@
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Background" Value="{DynamicResource Pill}" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+  <!-- The glass pill edge on glass pills and round buttons (the accent pill below swaps it for its glow). -->
+  <Style Selector="Button.pill /template/ Border#PART_Border, Button.ib.glass /template/ Border#PART_Border, Button.filter:not(.selected) /template/ Border#PART_Border">
+    <Setter Property="BoxShadow" Value="{DynamicResource PillEdge}" />
   </Style>
   <Style Selector="Button.pill.accent">
     <Setter Property="Background" Value="{DynamicResource Page.AccentFill}" />
@@ -342,8 +359,8 @@
     <Setter Property="RenderTransform" Value="none" />
   </Style>
 
-  <!-- Menus (MenuHost): 248px (submenus 232), padding 6, r12, a .5px edge and a shadow; 36px items, r8, 18px icon in
-       the secondary colour, 15px text; the highlighted item gets the pill background; separators 1px inset 10. -->
+  <!-- Menus (MenuHost): 248px (submenus 232), padding 8, r12, a .5px edge and a shadow; 36px items, r8, 18px icon in
+       the secondary colour, 15px text; the highlighted item gets the pill background; separators 1px, margin 8 12. -->
   <Style Selector="ContextMenu.coral">
     <Setter Property="Background" Value="{DynamicResource MenuBg}" />
     <Setter Property="MaxWidth" Value="448" />
@@ -434,13 +451,16 @@
     </Setter>
   </Style>
 
-  <!-- Grid/list switch: a 36px track, r20, 2px inset; the current view's 32px button is lit. -->
+  <!-- Grid/list switch: a track in the Row hover fill, 2px inset; the current view's 32px button is lit. -->
   <Style Selector="Button.seg">
     <Setter Property="Width" Value="32" />
     <Setter Property="Height" Value="32" />
     <Setter Property="CornerRadius" Value="16" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+  </Style>
+  <Style Selector="Button.seg.on /template/ Border#PART_Border">
+    <Setter Property="BoxShadow" Value="{DynamicResource PillEdge}" />
   </Style>
   <Style Selector="Button.seg.on">
     <Setter Property="Background" Value="{DynamicResource SegOn}" />
@@ -496,6 +516,9 @@
     <Setter Property="Background" Value="{DynamicResource Pill}" />
   </Style>
   <!-- The playing cover's accent (coral, hue 5, when nothing plays); destructive keeps the error fill. -->
+  <Style Selector="Button.dlgButton:not(.primary):not(.destructive) /template/ Border#PART_Border">
+    <Setter Property="BoxShadow" Value="{DynamicResource PillEdge}" />
+  </Style>
   <Style Selector="Button.dlgButton.primary">
     <Setter Property="Background" Value="{DynamicResource Now.AccentFill}" />
     <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
@@ -509,7 +532,8 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Text}" />
   </Style>
 
-  <!-- Text field: 44px, r10, 17px; a hairline at rest, a 2px brand ring when focused. -->
+  <!-- Text field: 44px, r8, 17px; a hairline at rest, a 2px ring in the accent when focused (the accent text colour,
+       which is the accent fill in light, so it matches the dialog's primary button). -->
   <Style Selector="TextBox.field">
     <Setter Property="Height" Value="44" />
     <Setter Property="FontSize" Value="17" />
@@ -519,7 +543,7 @@
     <Setter Property="Background" Value="{DynamicResource FieldBg}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CaretBrush" Value="{DynamicResource BrandRing}" />
+    <Setter Property="CaretBrush" Value="{DynamicResource Text}" />
     <Setter Property="SelectionBrush" Value="{DynamicResource SegOn}" />
   </Style>
   <Style Selector="TextBox.field:pointerover /template/ Border#PART_BorderElement">
@@ -528,7 +552,7 @@
   </Style>
   <Style Selector="TextBox.field:focus /template/ Border#PART_BorderElement">
     <Setter Property="Background" Value="{DynamicResource FieldBg}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource BrandRing}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Now.AccentText}" />
     <Setter Property="BorderThickness" Value="2" />
   </Style>
   <Style Selector="TextBox.field /template/ TextBlock#PART_Watermark, TextBox.field /template/ TextBlock#PART_FloatingWatermark, TextBox.bare /template/ TextBlock#PART_Watermark">
@@ -536,26 +560,37 @@
     <Setter Property="Opacity" Value="1" />
   </Style>
 
-  <!-- Toast: 48px glass pill, r24. -->
-  <!-- 48px, growing taller when its first line wraps (two lines at most), never wider than 480. -->
+  <!-- Toast: 48px, r12, growing taller when its first line wraps (two lines at most), never wider than 520.
+       Padding 8 16 8 8, or 8 4 8 8 with Undo (the button's own 12 puts its text 16 from the edge).
+       A banner (two lines and a glyph): 12 16, or 12 12 12 16 with a button. -->
   <Style Selector="Border.toast">
     <Setter Property="MinHeight" Value="48" />
-    <Setter Property="MaxWidth" Value="480" />
+    <Setter Property="MaxWidth" Value="520" />
     <Setter Property="CornerRadius" Value="12" />
-    <Setter Property="Padding" Value="12,8,8,8" />
+    <Setter Property="Padding" Value="8,8,16,8" />
     <Setter Property="Background" Value="{DynamicResource MenuBg}" />
     <Setter Property="BorderBrush" Value="{DynamicResource MenuEdge}" />
     <Setter Property="BorderThickness" Value="0.5" />
     <Setter Property="BoxShadow" Value="{DynamicResource ToastShadow}" />
   </Style>
+  <Style Selector="Border.toast.withUndo">
+    <Setter Property="Padding" Value="8,8,4,8" />
+  </Style>
+  <Style Selector="Border.toast.banner">
+    <Setter Property="Padding" Value="16,12,16,12" />
+  </Style>
+  <Style Selector="Border.toast.banner.withPill">
+    <Setter Property="Padding" Value="16,12,12,12" />
+  </Style>
   <!-- The "can't play audio" banner keeps its second line on one line. -->
   <Style Selector="Border.toast.wide">
     <Setter Property="MaxWidth" Value="560" />
   </Style>
+  <!-- Undo: a text button, 32 tall, padding 0 12, r8, in the accent text colour. -->
   <Style Selector="Button.undo">
-    <Setter Property="Height" Value="34" />
-    <Setter Property="Padding" Value="16,0" />
-    <Setter Property="CornerRadius" Value="17" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Padding" Value="12,0" />
+    <Setter Property="CornerRadius" Value="8" />
     <Setter Property="FontSize" Value="15" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource Page.AccentText}" />
@@ -727,10 +762,13 @@
     <Setter Property="Foreground" Value="{DynamicResource Ground}" />
   </Style>
   <!-- Sessions' Sign out and Folders' Add: small glass pills. -->
+  <Style Selector="Button.smallPill /template/ Border#PART_Border">
+    <Setter Property="BoxShadow" Value="{DynamicResource PillEdge}" />
+  </Style>
   <Style Selector="Button.smallPill">
-    <Setter Property="Height" Value="34" />
+    <Setter Property="Height" Value="32" />
     <Setter Property="Padding" Value="16,0" />
-    <Setter Property="CornerRadius" Value="17" />
+    <Setter Property="CornerRadius" Value="16" />
     <Setter Property="FontSize" Value="13" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Background" Value="{DynamicResource Pill}" />
@@ -781,9 +819,9 @@
   </Style>
   <!-- Keep apart: a quiet text button, 13/600 secondary. -->
   <Style Selector="Button.quietText">
-    <Setter Property="Height" Value="34" />
+    <Setter Property="Height" Value="32" />
     <Setter Property="Padding" Value="12,0" />
-    <Setter Property="CornerRadius" Value="17" />
+    <Setter Property="CornerRadius" Value="16" />
     <Setter Property="FontSize" Value="13" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
@@ -793,9 +831,9 @@
   </Style>
   <!-- Manage artists: Undo, Show, Show all, "+ Merge other artists…": quiet accent text, 13/600 (15/600 for the row). -->
   <Style Selector="Button.accentText">
-    <Setter Property="Height" Value="34" />
+    <Setter Property="Height" Value="32" />
     <Setter Property="Padding" Value="8,0" />
-    <Setter Property="CornerRadius" Value="17" />
+    <Setter Property="CornerRadius" Value="16" />
     <Setter Property="FontSize" Value="13" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource BrandNav}" />
@@ -935,7 +973,7 @@
     <Setter Property="RenderTransform" Value="none" />
   </Style>
   <Style Selector="Button.qualityOption.selected /template/ Border#PART_Border">
-    <Setter Property="BorderBrush" Value="{DynamicResource BrandRing}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Now.AccentText}" />
     <Setter Property="BorderThickness" Value="2" />
   </Style>
   <!-- Downloaded only is on: a Text-coloured circle with a Ground glyph. -->

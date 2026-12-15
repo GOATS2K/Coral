@@ -78,6 +78,8 @@ The user's principle (2026-12-15): the design language comes from iOS, and each 
 | Dialog button order | right-aligned, Cancel then primary | same everywhere | — | macOS and Linux: Cancel, then primary. Windows: primary, then Cancel | Each system's own order (Windows: OK Cancel; macOS and GNOME: Cancel OK) |
 | Make one artist dialog width | 420 | 480 | 420 | README | One dialog width |
 | Merge dialog width | 420 | 440 | 420 | README | One dialog width |
+| Dialog top | 260; libmpv 250; download quality 230 | 260; 240 for the taller ones (libmpv, download quality, merge, make one artist) | Code | One top for the taller dialogs; no visible gain from 10px steps |
+| Merge wizard buttons | not said | Cancel or Back, then Next or Merge | Code, on every system | Back stays before Next, as a path reads |
 | libmpv detail box padding | 10 12 | 12 12 | — | Code | On the scale |
 | Offline pill gap | 6 ("code: 8") | 8 | — | Code | On the scale |
 | Offline popover | "Code:" remark | menu surface, 300, padding 16 | — | Code, as a rule | Nothing differs |
@@ -91,7 +93,7 @@ The user's principle (2026-12-15): the design language comes from iOS, and each 
 | Up next panel top padding | 16 | 12 | Code | The Desktop rule: the header lines up with the back/forward row |
 | Up next panel left hairline | 1px | none | README | Same as the web |
 | More like this header | 17/22 600, 16 above | Bold, 24 above | README | Same as the web |
-| Up next empty lines | aligned with the row text | aligned with the art | README (left 68) | Same as the web |
+| Up next empty lines | aligned with the row text | padding 4 12, at the rows' left edge | Code | The web has the same 4 12; the README line was wrong |
 | Play on volume row | padding 0 12 4 12 | left 44 | README | The user's #229 choice |
 | Play on hint | padding 8 12 12, full width | 44 8 10 4 | README | The user's #229 choice |
 | Mini player expand top | 10 | 12 | Code | On the scale |
@@ -142,6 +144,7 @@ The user's principle (2026-12-15): the design language comes from iOS, and each 
 | Downloads coral bar, dot, ring | the accent | fixed coral | README | Accent things take the cover accent |
 | Downloads artist tile | Tile fill | Pill | README | |
 | Downloads: bar 10 below, legend gap 20, dot 6, item padding 12 8 14 16, art r6 gap 14, ring 28, status 10 8 6 0, location right 10, footnote 28 below | as said | 12, 24, 8, 12 8 16 16, r4 16, 24, 12 8 8 0, 12, 32 | Code | On the scale; small art is r4 |
+| Downloads settings card separator | from 16 | from 16 | README rule: full width | The user's #229 choice: rules in cards run edge to edge; #229 left the Downloads cards for this task |
 | Downloads paused notice | Pill fill | the Settings card | Code | Same as the cards around it |
 | Sign-in wash | 630 | 503 | Code | Scaled to the 720 sign-in window |
 | Sign-in separators | full width, between every row | none between Server and Username, the other inset 50 | README | The user's #229 choice |

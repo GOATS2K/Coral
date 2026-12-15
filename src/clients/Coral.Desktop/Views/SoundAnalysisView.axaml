@@ -7,8 +7,8 @@
              x:DataType="vm:SoundAnalysisPageViewModel">
   <!-- Sound analysis: what it does, progress or "Up to date", then "Tracks at once" with − and +. -->
   <StackPanel Classes="settings">
-    <TextBlock Classes="h1" Text="Sound analysis" Margin="0,0,0,8" />
-    <TextBlock Text="Coral listens to each track once to find music that sounds alike." FontSize="15" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,0,0,24" />
+    <TextBlock Classes="h1" Text="Sound analysis" Margin="0,0,0,24" />
+    <TextBlock Text="Coral listens to each track once to find music that sounds alike." FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" Margin="0,0,0,24" />
     <StackPanel IsVisible="{Binding Status, Converter={x:Static ObjectConverters.IsNotNull}}">
       <Border Classes="setCard" Padding="16">
         <Panel>

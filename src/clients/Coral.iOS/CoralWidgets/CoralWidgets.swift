@@ -8,8 +8,8 @@ struct CoralWidgets: WidgetBundle {
     var body: some Widget { DownloadLiveActivity() }
 }
 
-/// The download Live Activity, as drawn: R22LiveLockScreen (R89LiveQueue, R89LiveWaiting); R89LiveIslandExpanded
-/// (supersedes R22LiveIslandExpanded); R22LiveIsland / R89LiveIslandWaiting compact; R89LiveIslandMinimal the ring alone.
+/// The download Live Activity: the lock screen card (with the queue and waiting lines), the expanded Island, the
+/// compact Island and the minimal Island (the ring alone).
 struct DownloadLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: DownloadActivityAttributes.self) { context in
@@ -21,11 +21,11 @@ struct DownloadLiveActivity: Widget {
         } dynamicIsland: { context in
             let s = context.state
             return DynamicIsland {
-                // R89LiveIslandExpanded: the lock card's cover row with a 36pt Stop circle at its end, then the
+                // Expanded Island: the lock card's cover row with a 36pt Stop circle at its end, then the
                 // stats and bar. Anywhere else opens Downloads (the widget URL).
                 DynamicIslandExpandedRegion(.leading) {
                     DownloadCard.Cover(art: s.art).frame(width: 52, height: 52)
-                        .padding(.leading, 8)   // clears the Island’s corner: about 25pt from its edge (final53: the real corners win over the board’s 20)
+                        .padding(.leading, 8)   // clears the Island’s corner: about 25pt from its edge
                 }
                 DynamicIslandExpandedRegion(.center) {
                     DownloadCard.Titles(state: s).frame(maxWidth: .infinity, alignment: .leading)
@@ -42,7 +42,7 @@ struct DownloadLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     DownloadCard.Stats(state: s)
-                        .padding(.horizontal, 8).padding(.bottom, 6)   // about 25pt sides and 24pt below, inside the corners (final53)
+                        .padding(.horizontal, 8).padding(.bottom, 6)   // about 25pt sides and 24pt below, inside the corners
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(s.spoken + ". Opens Downloads.")
                 }
@@ -81,7 +81,7 @@ struct DownloadCard: View {
         .accessibilityLabel(state.spoken)
     }
 
-    /// Title, then artist and (R89LiveQueue) " · N more after this": the artist truncates, the count stays whole.
+    /// Title, then artist and " · N more after this": the artist truncates, the count stays whole.
     struct Titles: View {
         let state: DownloadActivityAttributes.ContentState
         var body: some View {

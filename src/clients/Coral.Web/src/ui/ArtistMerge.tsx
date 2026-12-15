@@ -58,7 +58,7 @@ function MergeDialog({ artists, onClose }: { artists: ArtistListItem[]; onClose:
           </label>
         ))}
       </div>
-      <p className="dlg-body">All {plural(total, 'release')} move to {kept.name}. You can undo this in Manage artists.</p>
+      <p className="dlg-body">{total === 1 ? '1 release moves' : `All ${plural(total, 'release')} move`} to {kept.name}. You can undo this in Manage artists.</p>
       {error && <p className="dlg-note error" role="alert">{error}</p>}
     </Dialog>
   )
@@ -197,7 +197,7 @@ function JoinDialog({ suggestion, onClose }: { suggestion?: CoCredit; onClose: (
   // Hidden while the name is empty.
   const body = !n ? null
     : suggestion
-      ? `${plural(suggestion.sharedTrackCount, 'track')} move to ${n}.${solo.length ? ` ${andList(solo)} keep their solo tracks.` : ''}`
+      ? `${plural(suggestion.sharedTrackCount, 'track')} ${suggestion.sharedTrackCount === 1 ? 'moves' : 'move'} to ${n}.${solo.length ? ` ${andList(solo)} ${solo.length === 1 ? 'keeps' : 'keep'} their solo tracks.` : ''}`
       : `Tracks tagged “${n}” will show as one artist.`
 
   return (
@@ -229,7 +229,7 @@ function MergePreview({ keep, merge }: { keep: ArtistListItem; merge: ArtistList
   const key = [keep.id, ...mergeIds].join()
   const preview = useLoad(() => get(api.POST('/api/artists/merge/preview', { body: { keepId: keep.id, mergeIds } })), [key])
   const p = preview.data
-  if (preview.error) return <p className="dlg-note error" role="alert">{preview.error instanceof APIError ? preview.error.message : 'Couldn’t load the releases.'}</p>
+  if (preview.error) return <p className="dlg-note error" role="alert">{preview.error}</p>
   if (!p) return <p className="dlg-body">Loading releases…</p>
   const changing = p.releases.filter((r) => r.changes)
   const same = p.releases.filter((r) => !r.changes)

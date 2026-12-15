@@ -40,8 +40,9 @@ stand alone; a code next to them goes ("R70 / BUG 36" → "BUG 36").
    "Approximate shapes; there are no exact values."
 4. Board names used as names of states (`R63HomeOfflineEmpty`, `R84TransferFailed`) become plain words
    ("Home offline, empty", "Transfer failed").
-5. `Theme.swift` and `README.md` point to `docs/design/ios/README.md` (the design rules) in place of the
-   removed `docs/design/ios-prototype`.
+5. `Theme.swift` and `README.md` drop the removed `docs/design/ios-prototype` path and keep no `docs/design`
+   path. CLAUDE.md already links the design rules. Example: `following the "Quiet Y2K" design in
+   docs/design/ios-prototype (...)` → `following the "Quiet Y2K" design.`
 
 ## Names that change (not user-facing)
 
@@ -111,7 +112,7 @@ Old plans in `docs/plans` that name `testGuardianAlbumHero` or `testRound83` sta
 - Grep proof for the report, over `src/clients/Coral.iOS` without `Coral/API/Generated`, each must print nothing:
   - `[Bb]oard` (without keyboard, springboard, Onboarding)
   - `\bR[0-9]{2,3}`, `\br[0-9]{2,3}\b`, `\bW[0-9]{1,2}\b`, `[Rr]ound ?[0-9]`, `final[0-9]`
-  - `[Gg]uardian`, `Overseer`, `canvas`, `docs/design/(?!ios/README)`
+  - `[Gg]uardian`, `Overseer`, `canvas`, `docs/design`
 
 ## Open questions
 

@@ -166,7 +166,11 @@ No copy changes. No endpoints change.
 ## Tests
 
 - `bunx eslint .` in Coral.Web.
-- Before and after screenshots against the coral test server, 1440×900, dark and light, cropped to each change (on the task).
+- Before and after screenshots, 1440×900, dark and light, cropped to each change (on the task):
+  - States with music (toast, Up next toggle, Queue header, tooltip, Play on menu, banner, dialog ring, Settings, Manage artists, Merge dialog): the coral test server.
+  - First run (step dots, sign-in field separators) and Home with no music: a scratch Coral.Api with an empty data folder (`dotnet run --no-launch-profile`, `CORAL_Paths__Data` a new temp folder), shot before and after registering.
+  - Can't reach Coral with the development card: `bun dev` with `CORAL_API` pointing at a port with nothing on it.
+  - Lines that only change in the README (offline banner, Add button, Can't reach line spacing) have no visible change, so they have no screenshot.
 - After approval: check every changed line in the README against `index.css` once more, and grep the README for "code:" (only desktop lines may remain).
 
 ## Web feel: things to pick from (no change in this task)
@@ -185,5 +189,4 @@ Most useful first.
 
 ## Open questions
 
-- Light mode: the chosen radio row's Pill fill (`.07`) is close to the hover fill (`.06`). The radio dot still shows the choice. Keep, or give light a stronger chosen fill?
-- The first-run step dots could not be shot: the test server is set up already. The change is only the radius (r2 → round).
+- Light mode: the chosen radio row's Pill fill (`.07`) is close to the hover fill (`.06`). Default if there is no answer: keep `.07`. The radio dot shows the choice, and the Pill fill is the token used for chosen things elsewhere.

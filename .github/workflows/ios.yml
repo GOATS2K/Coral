@@ -4,6 +4,8 @@ name: iOS
 # with a generated library of tones, analysed so track radio works (src/clients/Coral.iOS/scripts/ci-server.sh).
 # The full suite runs locally.
 # Pull requests and main only: a push trigger on every branch ran each PR commit twice.
+# A pull request runs only when the app or this workflow changes. Main also runs on server changes, so a server
+# change that breaks the app shows in the run right after the merge.
 on:
   push:
     branches: [ "main" ]
@@ -17,17 +19,16 @@ on:
     branches: [ "main" ]
     paths:
       - "src/clients/Coral.iOS/**"
-      - "src/server/**"
-      - "src/lib/**"
-      - "src/plugins/**"
       - ".github/workflows/ios.yml"
   workflow_dispatch:
 
 # github.ref is refs/pull/<n>/merge on a PR and refs/heads/main on main: a new PR commit cancels that PR's
-# older run, and a PR never cancels a run on main.
+# older run, and a PR never cancels a run on main. A run on main is never cancelled: merges that come faster than
+# a run would otherwise cancel each other, and none would finish. GitHub keeps one waiting run per group and a
+# newer merge replaces it, so each commit on main is tested by a run that finishes.
 concurrency:
   group: ios-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ui-smoke:
@@ -81,9 +82,10 @@ jobs:
           key: spm-${{ hashFiles('src/clients/Coral.iOS/project.yml') }}
 
       - name: Create a simulator
+        # It boots in the background while the build runs ("Wait for the simulator" waits for it).
         # Assign first: a failure inside $(...) in echo's arguments doesn't stop the step.
         run: |
-          sim=$(src/clients/Coral.iOS/scripts/ci-simulator.sh)
+          sim=$(src/clients/Coral.iOS/scripts/ci-simulator.sh "Coral CI" "$RUNNER_TEMP/sim")
           [ -n "$sim" ] || { echo "::error::no simulator created"; exit 1; }
           echo "SIM=$sim" >> "$GITHUB_ENV"
 
@@ -98,15 +100,15 @@ jobs:
 
       - name: Build the app and every UI test
         working-directory: src/clients/Coral.iOS
+        # The index store is for Xcode's editor; CI never reads it.
         run: |
-          xcodebuild -version
           echo "SIM=$SIM"
-          xcodebuild -list -project Coral.xcodeproj
           set +e
           xcodebuild build-for-testing -project Coral.xcodeproj -scheme Coral \
             -destination "id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" \
-            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= -quiet \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
+            COMPILER_INDEX_STORE_ENABLE=NO -quiet \
             > "$RUNNER_TEMP/build.log" 2>&1
           status=$?
           cat "$RUNNER_TEMP/build.log"
@@ -116,6 +118,9 @@ jobs:
             tail -5 "$RUNNER_TEMP/build.log" | while IFS= read -r line; do echo "::error::$line"; done
           fi
           exit $status
+
+      - name: Wait for the simulator
+        run: src/clients/Coral.iOS/scripts/ci-simulator.sh --wait "$RUNNER_TEMP/sim"
 
       - name: Run the smoke tests
         working-directory: src/clients/Coral.iOS
@@ -141,7 +146,13 @@ jobs:
           xcodebuild test-without-building -project Coral.xcodeproj -scheme Coral \
             -destination "id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" \
-            -resultBundlePath "$RUNNER_TEMP/smoke.xcresult" "${only[@]}"
+            -resultBundlePath "$RUNNER_TEMP/smoke.xcresult" "${only[@]}" && status=0 || status=$?
+          # How long each test took, and the time outside the tests (install, start), as a notice.
+          if [ -d "$RUNNER_TEMP/smoke.xcresult" ]; then
+            xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/smoke.xcresult" |
+              python3 scripts/ci-test-times.py "$SECONDS" || true
+          fi
+          exit $status
 
       - name: Show the failed tests
         if: failure()

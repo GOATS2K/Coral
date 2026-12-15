@@ -216,3 +216,4 @@ Read the app's design rules before you change any UI.
 ## Notes from tasks
 
 - In the agent box the swagger build step now runs (the csproj gives it a scratch data folder when /.dockerenv exists), so `dotnet build src/server/Coral.Api -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true` writes openapi.json. Don't build with SkipSwaggerGen or edit openapi.json by hand; commit the file the build writes.
+- Coral.Desktop view renders with CORAL_VIEW_OUT are not all stable: the TrackRadioViewTests PNGs (radio-menu*, radio-offline*, radio-unavailable*, radio-no-similar*) change between two runs of the same build. For a pixel-for-pixel before/after check, use HiddenTracksViewTests and PlaylistMoreLikeThisViewTests, which are stable.

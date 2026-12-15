@@ -125,18 +125,16 @@ call in `Player`/`MPV` on a remote URL, the hub's restart loop, the scene-phase 
 ## UI and boards
 
 The UI is in the iOS app (`src/clients/Coral.iOS`). Its design rules: the user's rule (follow Apple's HIG), and
-the iOS canvas's Final page (renders in `docs/design/review/`, approvals in `docs/design/approved-boards.txt`).
-Those name no boards folder in the repo (the iOS boards live on the canvas), so the new boards are in
-`docs/design/ios/boards/`, next to the iOS design docs. The user approved all eight R90 boards on 2026-12-14 with
-one copy change (applied); they are listed in `approved-boards.txt`.
+the iOS design rules (`docs/design/ios/README.md`). The user approved all eight R90 screens on 2026-12-14 with
+one copy change (applied). Their rules are in the iOS README (Notices, "Load failed with saved content").
 
-New boards (one notice, the only new UI):
-- `R90AlbumLoadFailed.dc.html`, `R90AlbumLoadFailedLight.dc.html`: album page online, the fetch failed, the
+New screens (one notice, the only new UI):
+- `R90AlbumLoadFailed`, `R90AlbumLoadFailedLight`: album page online, the fetch failed, the
   downloaded tracks shown, and above them the notice.
-- `R90PlaylistLoadFailed.dc.html`, `R90PlaylistLoadFailedLight.dc.html`: the same on a playlist page.
-- `R90TracksLoadFailed.dc.html`, `R90TracksLoadFailedLight.dc.html`: the Tracks page with the downloaded tracks
+- `R90PlaylistLoadFailed`, `R90PlaylistLoadFailedLight`: the same on a playlist page.
+- `R90TracksLoadFailed`, `R90TracksLoadFailedLight`: the Tracks page with the downloaded tracks
   and the notice under the find field.
-- `R90PlaylistOffline.dc.html`, `R90PlaylistOfflineLight.dc.html`: a playlist page offline (see What changes, 3).
+- `R90PlaylistOffline`, `R90PlaylistOfflineLight`: a playlist page offline (see What changes, 3).
 
 Approved by the user ("Approved with one copy change: cut the second sentence."). For the build: the boards'
 tab bar (labels, no icons) and status bar glyphs are stand-ins; build the existing tab bar and the system status
@@ -176,7 +174,6 @@ local. No board needed for that.
   CoralTests is a separate task), so this task doesn't touch CI either.
 - `src/clients/Coral.iOS/CoralUITests/StalledServerUITests.swift`: a UI test that needs no Coral server (it runs
   its own silent listener).
-- `docs/design/ios/boards/R90*.dc.html` (committed with the plan).
 - `src/clients/Coral.iOS/Coral/Player/Downloads.swift`: also the download session with a 90 s idle limit, and
   `Downloads.index` (one pass building files, albums, tracks and artists; testable).
 

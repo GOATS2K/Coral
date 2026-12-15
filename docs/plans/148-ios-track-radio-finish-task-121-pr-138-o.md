@@ -38,17 +38,17 @@ notices, the "Playing from <title> radio ›" line on Now Playing, `CoralTests/R
 
 1. `git merge origin/kiruna/121-ios-track-radio` into this branch (fast-forward onto main's base), then
    `git merge origin/main`.
-2. The only text conflict is `docs/design/approved-boards.txt`: keep main's lines (R90 and the rule notes) and
+2. The only text conflict is the iOS approval list: keep main's lines (R90 and the rule notes) and
    121's R92 block, R92 after R90.
 3. Build, then fix whatever main's changes break at compile time (none expected from the trial merge).
 4. Offline look check (121's open risk): on the simulator, offline, open a track menu and see whether the
    system `Menu` honours `.opacity(0.4)` on the Start radio label while the item stays tappable. If it doesn't
    dim, I report it and keep the item tappable with the banner (desktop's behaviour), rather than invent a
    new look; no board changes in this task.
-5. Design check with the design-guardian agent on the R92 screens (menu, offline menu, banner, both notices,
+5. Design check against the iOS design rules on the R92 screens (menu, offline menu, banner, both notices,
    Playing from), from simulator screenshots.
 
-Files (expected): `docs/design/approved-boards.txt` (conflict), possibly small fixes in
+Files (expected): the iOS approval list (conflict), possibly small fixes in
 `src/clients/Coral.iOS/Coral/API/CoralAPI.swift`, `Coral/UI/LibraryPages.swift`, `Coral/UI/NowPlayingView.swift`,
 `CoralUITests/CoralUITests.swift`. Everything else comes from 121 unchanged.
 
@@ -67,7 +67,7 @@ Files (expected): `docs/design/approved-boards.txt` (conflict), possibly small f
 
 ## Build notes (what the build found)
 
-- Merge: only `approved-boards.txt` conflicted (kept R90 and R92). Main's changes needed no code fixes.
+- Merge: only the iOS approval list conflicted (kept R90 and R92). Main's changes needed no code fixes.
 - Offline look, checked on the simulator: a system `Menu` ignores `.opacity(0.4)` on an item's label, so
   Start radio looked the same as online. Only `.disabled` dims an item, and then it takes no tap (no banner).
   Per open question 1 the item stays tappable with the banner (desktop's behaviour) and the no-op opacity is

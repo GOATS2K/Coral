@@ -47,7 +47,7 @@ export function OfflineCard() {
   return (
     <div className="offline-card" role="alert">
       <span className="warn"><I.Warning size={22} /></span>
-      <span className="msg"><b>Can’t reach the server.</b> <span>What’s already loaded keeps playing, and Coral reconnects on its own.</span>
+      <span className="msg"><b>Can’t reach the server.</b>
         {import.meta.env.DEV && <span className="dev">{proxyLine}</span>}</span>
       <button className="pill text" onClick={() => void ping()}>Try again</button>
     </div>

@@ -1,7 +1,7 @@
 import XCTest
 @testable import Coral
 
-/// R91 (task 119): a track hidden from recommendations leaves More like this and the autoplay items that haven't
+/// Task 119: a track hidden from recommendations leaves More like this and the autoplay items that haven't
 /// played; the playing item and the user's own items stay. With Play on, the other device is told to remove them.
 @MainActor
 final class RecommendationsTests: XCTestCase {

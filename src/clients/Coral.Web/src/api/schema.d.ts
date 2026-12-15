@@ -1258,6 +1258,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/remote/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A page that goes away (it closed, or went into the back/forward cache) gives up its hub connection.
+         * @description Made for navigator.sendBeacon on pagehide. If it was the device's last connection and the active player, playback ends at once, without the grace for lost connections. If the same device registers again within the grace (a reload), it is the player again, paused. Unknown connections are ignored.
+         */
+        post: operations["Leave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/remote/hub-types": {
         parameters: {
             query?: never;
@@ -1815,6 +1835,9 @@ export interface components {
             username?: string | null;
             isConnected: boolean;
             hasCredentials: boolean;
+        };
+        LeaveRequestDto: {
+            connectionId: string;
         };
         LocalLoginRequest: {
             device: components["schemas"]["DeviceInfo"];
@@ -5069,6 +5092,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PlaybackSnapshotDto"];
                 };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    Leave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeaveRequestDto"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unauthorized */
             401: {

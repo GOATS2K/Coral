@@ -234,6 +234,118 @@ public class PlaybackSessionsTests
     }
 
     [Fact]
+    public void ThePlayerLeaves_PlaybackEndsAtOnce_PausedWhereItWas()
+    {
+        var queue = DesktopPlaying();   // reported playing at 0:00, at T0
+        var messages = _sessions.Leave(User, Desktop, "c" + Desktop, T0.AddSeconds(7));
+
+        Assert.Equal([PlaybackHubMethods.StateChanged, PlaybackHubMethods.DevicesChanged], messages.Select(m => m.Method));
+        var state = (PlaybackStateDto)messages[0].Argument!;
+        Assert.Null(state.ActiveDeviceId);
+        Assert.False(state.IsPlaying);
+        Assert.Equal(7_000, state.PositionMs);
+        Assert.Equal(queue[0].ItemId, state.CurrentItemId);
+        var desktop = ((List<PlaybackDeviceDto>)messages[1].Argument!).Single(d => d.Id == Desktop);
+        Assert.False(desktop.IsOnline);
+        Assert.False(desktop.IsActive);
+        // The socket closes after the beacon: nothing more
+        Assert.Empty(_sessions.Disconnect(User, Desktop, "c" + Desktop, T0.AddSeconds(8)));
+        Assert.Empty(_sessions.Tick(T0.AddSeconds(60)));
+    }
+
+    [Fact]
+    public void LeaveAfterDisconnect_EndsTheGraceAtOnce()
+    {
+        DesktopPlaying();
+        _sessions.Disconnect(User, Desktop, "c" + Desktop, T0.AddSeconds(3));
+
+        var messages = _sessions.Leave(User, Desktop, "c" + Desktop, T0.AddSeconds(4));
+
+        var state = (PlaybackStateDto)messages.Single(m => m.Method == PlaybackHubMethods.StateChanged).Argument!;
+        Assert.Null(state.ActiveDeviceId);
+        Assert.Equal(3_000, state.PositionMs);   // where it dropped off
+        Assert.Empty(_sessions.Tick(T0.AddSeconds(30)));
+    }
+
+    [Fact]
+    public void OneOfTwoTabsLeaves_TheDeviceStaysOnlineAndActive()
+    {
+        DesktopPlaying();
+        Register(Desktop, connection: "tab2");
+
+        Assert.Empty(_sessions.Leave(User, Desktop, "c" + Desktop, T0.AddSeconds(1)));
+
+        var desktop = _sessions.Snapshot(User, T0.AddSeconds(1))!.Devices.Single(d => d.Id == Desktop);
+        Assert.True(desktop.IsOnline);
+        Assert.True(desktop.IsActive);
+    }
+
+    [Fact]
+    public void LeaveWithAnUnknownConnection_AfterTheDeviceIsBack_ChangesNothing()
+    {
+        DesktopPlaying();
+        _sessions.Disconnect(User, Desktop, "c" + Desktop, T0);
+        Register(Desktop, connection: "reloaded");
+
+        Assert.Empty(_sessions.Leave(User, Desktop, "c" + Desktop, T0.AddSeconds(1)));
+        Assert.Equal(Desktop, _sessions.Snapshot(User, T0.AddSeconds(1))!.State.ActiveDeviceId);
+    }
+
+    [Fact]
+    public void ThePlayerComesBackWithinTheGrace_ItIsThePlayerAgain_Paused()
+    {
+        var queue = DesktopPlaying();
+        _sessions.Leave(User, Desktop, "c" + Desktop, T0.AddSeconds(7));
+
+        var result = _sessions.Register(User, Desktop, "reloaded", true, false, Known, T0.AddSeconds(12));
+
+        Assert.Equal(Desktop, result.Snapshot.State.ActiveDeviceId);
+        Assert.False(result.Snapshot.State.IsPlaying);
+        Assert.Equal(7_000, result.Snapshot.State.PositionMs);
+        Assert.Equal(queue.Select(i => i.ItemId), result.Snapshot.Queue.Items.Select(i => i.ItemId));
+        var pushed = (PlaybackStateDto)result.Messages.Single(m => m.Method == PlaybackHubMethods.StateChanged).Argument!;
+        Assert.Equal(Desktop, pushed.ActiveDeviceId);
+        Assert.True(result.Snapshot.Devices.Single(d => d.Id == Desktop).IsActive);
+    }
+
+    [Fact]
+    public void ThePlayerComesBackAfterTheGrace_NothingPlays()
+    {
+        DesktopPlaying();
+        _sessions.Leave(User, Desktop, "c" + Desktop, T0);
+
+        var result = _sessions.Register(User, Desktop, "later", true, false, Known, T0 + PlaybackSessions.OfflineGrace);
+
+        Assert.Null(result.Snapshot.State.ActiveDeviceId);
+        Assert.DoesNotContain(result.Messages, m => m.Method == PlaybackHubMethods.StateChanged);
+    }
+
+    [Fact]
+    public void ThePlayerComesBack_AfterAnotherDevicePlayed_DoesNotTakeOver()
+    {
+        DesktopPlaying();
+        _sessions.Leave(User, Desktop, "c" + Desktop, T0);
+        _sessions.ReportState(User, Phone, Report(null, playing: true), null, T0.AddSeconds(1));
+        _sessions.ReportState(User, Phone, Report(null, playing: false), null, T0.AddSeconds(2));
+
+        var result = _sessions.Register(User, Desktop, "reloaded", true, false, Known, T0.AddSeconds(3));
+
+        Assert.Equal(Phone, result.Snapshot.State.ActiveDeviceId);
+    }
+
+    [Fact]
+    public void ADeviceThatIsNotThePlayerLeaves_ItGoesOffline_ThePlayerStays()
+    {
+        DesktopPlaying();
+
+        var messages = _sessions.Leave(User, Phone, "c" + Phone, T0.AddSeconds(1));
+
+        var devices = (List<PlaybackDeviceDto>)messages.Single().Argument!;
+        Assert.False(devices.Single(d => d.Id == Phone).IsOnline);
+        Assert.Equal(Desktop, _sessions.Snapshot(User, T0.AddSeconds(1))!.State.ActiveDeviceId);
+    }
+
+    [Fact]
     public void ADeviceWithSeveralConnections_StaysOnlineUntilTheLastCloses()
     {
         Register(Web, connection: "tab1");

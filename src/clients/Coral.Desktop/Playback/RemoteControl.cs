@@ -341,7 +341,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
                 _player.Remote = null;
                 MirrorNow(playing: false);
                 _offlineBanner = gone.Id;
-                Notify?.Invoke(new Banner(Glyph(gone.Kind), $"{gone.Name} went offline", "Pick up where it stopped.",
+                Notify?.Invoke(new Banner(Glyph(gone.Kind), $"{gone.Name} went offline", "Continue here from where it stopped.",
                     "Play here", () => _player.SetPaused(false), Sticky: true));
             }
             PlayingOn = null;

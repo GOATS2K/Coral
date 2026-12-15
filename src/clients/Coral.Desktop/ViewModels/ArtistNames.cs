@@ -31,7 +31,7 @@ public sealed partial class ArtistNamesPageViewModel(ShellViewModel shell) : Pag
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(KeptApartToggle))] private bool _showKeptApart;
 
     public bool HasSuggestions => Spellings.Count > 0 || Together.Count > 0;
-    public string Intro => HasSuggestions ? "Coral found artists you can merge." : "Coral checks your library for artists you can merge.";
+    public string Intro => HasSuggestions ? "Coral found artists you can merge." : "No artists to merge.";
     public bool HasSpellings => Spellings.Count > 0;
     public bool HasTogether => Together.Count > 0;
     public bool HasMerged => _merged.Count > 0;
@@ -188,7 +188,7 @@ public sealed partial class MergeArtistsDialog : ObservableObject
     public int Releases { get; }
     public string Title => $"Merge {Options.Count} artists";
     public KeepNameOption Kept => Options.First(o => o.Selected);
-    public string Body => $"All {ModelExtensions.Count(Releases, "release")} will be under {Kept.Name}. Your music files aren’t changed, and you can unmerge in Settings.";
+    public string Body => $"All {ModelExtensions.Count(Releases, "release")} move to {Kept.Name}. You can undo this in Manage artists.";
 
     [ObservableProperty] private string? _error;
 
@@ -237,8 +237,7 @@ public sealed partial class MakeOneArtistDialog(TogetherSuggestion? suggestion, 
         get
         {
             var n = Name.Trim();
-            const string files = "Your music files aren’t changed.";
-            if (suggestion is null) return n.Length > 0 ? $"Tags reading “{n}” stay one artist on every rescan. {files}" : files;
+            if (suggestion is null) return n.Length > 0 ? $"Tracks tagged “{n}” will show as one artist." : "";
             var names = suggestion.Artists.Select(a => a.Name).ToList();
             var solo = names.Count switch
             {
@@ -246,7 +245,7 @@ public sealed partial class MakeOneArtistDialog(TogetherSuggestion? suggestion, 
                 1 => $" {names[0]} keeps their solo tracks.",
                 _ => $" {string.Join(", ", names[..^1])} and {names[^1]} keep their solo tracks.",
             };
-            return $"{ModelExtensions.Count(suggestion.Tracks, "track")} move to {n}, and tags reading “{suggestion.Name}” stay one artist on every rescan.{solo} {files}";
+            return $"{ModelExtensions.Count(suggestion.Tracks, "track")} move to {n}.{solo}";
         }
     }
 

@@ -22,6 +22,8 @@ The user's principle (2026-12-15): the design language comes from iOS, and each 
 
 "README" in the Choice column means the code changes. "Code" means the README line changes. "New" means neither had it.
 
+In the Web column, "= README" means the web has the README's value, and "—" means the web has no such thing.
+
 ## The table
 
 ### Tokens (App.axaml, Palette.cs)
@@ -42,16 +44,16 @@ The user's principle (2026-12-15): the design language comes from iOS, and each 
 
 ### Window and chrome (MainWindow)
 
-| What | README | Code | Choice per system | Why |
-|---|---|---|---|---|
-| Who draws the window frame | the app, r12 (mac) / r8 (Win), own edge and shadow | the OS draws corners, edge and shadow | Code: the system's own corners, edge and shadow everywhere | Each OS draws its own frame; ours would look wrong next to other apps |
-| Linux title bar | own chrome | the system title bar (no extended client area); sidebar top padding 24 | Code: Linux keeps the system title bar and its buttons | GNOME, KDE and others each draw their own; Coral can't match them all |
-| macOS | traffic lights over a 52px sidebar strip, AcrylicBlur | same | Code (no change) | |
-| Windows | Mica, 44 top padding, 46×32 captions | same | Code (no change) | |
-| Windows caption glyphs at rest | text colour, stroke 1.2 | secondary, stroke 1.25 ("Code:" remark) | Text colour (README), stroke 1.25 (code) | Windows 11 draws them in the text colour; 1.2 vs 1.25 is not visible |
-| Sidebar blur numbers (60/1.7, 90/1.3) | "how the design shows it" | the OS blur | Code: line goes | The OS blurs; the app sets only the tint |
-| Window size | drawn at 1440×900 | 1440×900, min 1024×640, shrinks to the screen's work area, centred | Code, as a rule | Already the behaviour |
-| Double-click the top strip | not said | maximizes on Windows; macOS handles its own title strip | Code, as a rule | Each system's own behaviour |
+| What | README | Code | Web | Choice per system | Why |
+|---|---|---|---|---|---|
+| Who draws the window frame | the app, r12 (mac) / r8 (Win), own edge and shadow | the OS draws corners, edge and shadow | — (the browser) | Code: the system's own corners, edge and shadow everywhere | Each OS draws its own frame; ours would look wrong next to other apps |
+| Linux title bar | own chrome | the system title bar (no extended client area); sidebar top padding 24 | — | Code: Linux keeps the system title bar and its buttons | GNOME, KDE and others each draw their own; Coral can't match them all |
+| macOS | traffic lights over a 52px sidebar strip, AcrylicBlur | same | — | Code (no change) | |
+| Windows | Mica, 44 top padding, 46×32 captions | same | — | Code (no change) | |
+| Windows caption glyphs at rest | text colour, stroke 1.2 | secondary, stroke 1.25 ("Code:" remark) | — | Text colour (README), stroke 1.25 (code) | Windows 11 draws them in the text colour; 1.2 vs 1.25 is not visible |
+| Sidebar blur numbers (60/1.7, 90/1.3) | "how the design shows it" | the OS blur | — | Code: line goes | The OS blurs; the app sets only the tint |
+| Window size | drawn at 1440×900 | 1440×900, min 1024×640, shrinks to the screen's work area, centred | — | Code, as a rule | Already the behaviour |
+| Double-click the top strip | not said | maximizes on Windows; macOS handles its own title strip | — | Code, as a rule | Each system's own behaviour |
 
 ### Focus, keyboard, menus
 
@@ -78,8 +80,8 @@ The user's principle (2026-12-15): the design language comes from iOS, and each 
 | Dialog button order | right-aligned, Cancel then primary | same everywhere | — | macOS and Linux: Cancel, then primary. Windows: primary, then Cancel | Each system's own order (Windows: OK Cancel; macOS and GNOME: Cancel OK) |
 | Make one artist dialog width | 420 | 480 | 420 | README | One dialog width |
 | Merge dialog width | 420 | 440 | 420 | README | One dialog width |
-| Dialog top | 260; libmpv 250; download quality 230 | 260; 240 for the taller ones (libmpv, download quality, merge, make one artist) | Code | One top for the taller dialogs; no visible gain from 10px steps |
-| Merge wizard buttons | not said | Cancel or Back, then Next or Merge | Code, on every system | Back stays before Next, as a path reads |
+| Dialog top | 260; libmpv 250; download quality 230 | 260; 240 for the taller ones (libmpv, download quality, merge, make one artist) | — | Code | One top for the taller dialogs; no visible gain from 10px steps |
+| Merge wizard buttons | not said | Cancel or Back, then Next or Merge | Cancel or Back, then Next or Merge | Code, on every system | Back stays before Next, as a path reads |
 | libmpv detail box padding | 10 12 | 12 12 | — | Code | On the scale |
 | Offline pill gap | 6 ("code: 8") | 8 | — | Code | On the scale |
 | Offline popover | "Code:" remark | menu surface, 300, padding 16 | — | Code, as a rule | Nothing differs |
@@ -87,72 +89,72 @@ The user's principle (2026-12-15): the design language comes from iOS, and each 
 
 ### Player bar, Up next panel, mini player, Play on
 
-| What | README | Code | Choice | Why |
-|---|---|---|---|---|
-| Shuffle and repeat glyphs | 18 | 20 | README | Same as the web |
-| Up next panel top padding | 16 | 12 | Code | The Desktop rule: the header lines up with the back/forward row |
-| Up next panel left hairline | 1px | none | README | Same as the web |
-| More like this header | 17/22 600, 16 above | Bold, 24 above | README | Same as the web |
-| Up next empty lines | aligned with the row text | padding 4 12, at the rows' left edge | Code | The web has the same 4 12; the README line was wrong |
-| Play on volume row | padding 0 12 4 12 | left 44 | README | The user's #229 choice |
-| Play on hint | padding 8 12 12, full width | 44 8 10 4 | README | The user's #229 choice |
-| Mini player expand top | 10 | 12 | Code | On the scale |
-| Mini player expand blur | blur 16 | none | Code | No in-window blur in Avalonia |
-| Mini player panel tint | `.14` dark, `.35` light | none | README | |
-| Mini player seek 10 above, controls 8 below | 10, 8 | about 8, 6 | README (12, 8) | On the scale |
+| What | README | Code | Web | Choice | Why |
+|---|---|---|---|---|---|
+| Shuffle and repeat glyphs | 18 | 20 | 18 | README | Same as the web |
+| Up next panel top padding | 16 | 12 | 16 | Code | The Desktop rule: the header lines up with the back/forward row |
+| Up next panel left hairline | 1px | none | 1px | README | Same as the web |
+| More like this header | 17/22 600, 16 above | Bold, 24 above | 17/22 600, 16 above | README | Same as the web |
+| Up next empty lines | aligned with the row text | padding 4 12, at the rows' left edge | padding 4 12 | Code | The web has the same 4 12; the README line was wrong |
+| Play on volume row | padding 0 12 4 12 | left 44 | padding 0 12 4 12 | README | The user's #229 choice |
+| Play on hint | padding 8 12 12, full width | 44 8 10 4 | padding 8 12 12, full width | README | The user's #229 choice |
+| Mini player expand top | 10 | 12 | — (no desktop mini player) | Code | On the scale |
+| Mini player expand blur | blur 16 | none | — | Code | No in-window blur in Avalonia |
+| Mini player panel tint | `.14` dark, `.35` light | none | — | README | |
+| Mini player seek 10 above, controls 8 below | 10, 8 | about 8, 6 | — | README (12, 8) | On the scale |
 
 ### Pages
 
-| What | README | Code | Choice | Why |
-|---|---|---|---|---|
-| Album title nudge | −6 | −8 | Code | Avalonia's line box puts the cap height 2px lower than a browser's |
-| Playing bars | 55/100/70% | the bars move | Code, as a desktop line | As iOS |
-| Dark glow mask | from 30% down | fades in over 25%, out to 100% | Code, as the desktop line | Matches the approved desktop renders |
-| ↓ mark in rows | fixed `#9AA3AE` | the page secondary | Code | `#9AA3AE` is 2.3:1 on the light ground |
-| Lists, 48 below | always | only when a section follows | Code: "48 above the next section" | The page ends there |
-| Per-page wash heights | Home 520, artist 560, Queue/Discography 600 | 640 everywhere | README | Same as the web |
-| Artist header | 40 below, Pill fill tile, title and buttons at the bottom | 32, Tile, centred | README | Same as the web |
-| Artist sections | header, Your most played, then sections | releases first, then Most played, then Appears on | README | Same as the web |
-| Queue header | title and details at the top, buttons at the bottom, gap 4 | centred stack, gap 2 | README | One page header (the #229 choice) |
-| Queue empty line | wash secondary, 15/20 | Secondary, 15 | README | |
-| Row with art, playing layer | `.45` | `.50` | README | |
-| Search pills | 32 below | 24 | README | |
-| Search columns | 2 : 3 | 1 : 1 | README | |
-| Top result card | Pill fill + edge, content at the bottom gap 16, name 28/34 −.02em, person tile r12 Tile fill | Tile fill, tile at the top, 28 −0.4, r8 Pill | README | |
-| Search album cards | the album card (hover play, ···, focus ring) | a plain card | README | Same card everywhere |
-| Search Artists section, See all on Tracks | not said | there | Code, as a rule | Already the behaviour |
-| No results body | 15/22 | 15 | README | |
-| Artists grid | −12 both sides | the last cell ends 12 inside | README | A layout bug |
-| Playlists tiles | Pill fill + edge, icon tiles in the Tile fill, white heart, light Favourites `#7C403C`, name 17/22 | Tile + hairline, Pill icon tiles, heart in the text colour, `#FF6B5E` in light | README | Same as the sidebar and the web |
-| No playlists row | 56 tall, 40 tile, 15/600, padding 0 12, hover, 8 below, 15/22 | 64, 56 tile, 17, padding 4, no hover, 24 | README | |
-| Favourites content | 24 below the pills | 28 | README | |
-| Recently played, Discography h1 | 24 below | 16 | README | |
-| Discography sections | 32 apart | 44 | README | |
-| Home illustration | shadow `0 10 24 .4` (light .18), .5px edge on every square, button glow | level 1, coral square without edge, no glow | README | |
-| Page error | max 520, 15/22 | 560, 15 | README | |
-| Skeleton | header 32 below, bars r4, row bars 14 tall r4, title bars 140–260 | 48, r9/r7, 13 r6.5, 200–359 | README | |
-| Spinner stroke | 2.4 | 2.5 | README | |
-| Settings separators | full width | inset 52 in Server and App | README | The user's #229 choice |
-| Settings chevron, value | 16, tabular | 18, not tabular | README | |
-| Account card name | 17/22 | 17 | README | |
-| Account card labels | not said | 600 | Code, as a rule | |
-| Sessions | name 15/20, line tabular | 15, not tabular | README | |
-| Music folders | rows 52, counts tabular, Add 15/600 | 56, not tabular, 13 | README | |
-| Sound analysis | h1 24 below, explainer 15/22 max 520 | 8, 15, no max | README | |
-| Hidden tracks | explainer max 520, title 15/20, no rule under the last row | no max, 15, a rule under every row | README | |
-| Manage artists | + rows gap 12, intro 15/22, h1 24 below, intro 24 below | 10, 15, 18, 44 | README | On the scale |
-| Downloads coral bar, dot, ring | the accent | fixed coral | README | Accent things take the cover accent |
-| Downloads artist tile | Tile fill | Pill | README | |
-| Downloads: bar 10 below, legend gap 20, dot 6, item padding 12 8 14 16, art r6 gap 14, ring 28, status 10 8 6 0, location right 10, footnote 28 below | as said | 12, 24, 8, 12 8 16 16, r4 16, 24, 12 8 8 0, 12, 32 | Code | On the scale; small art is r4 |
-| Downloads settings card separator | from 16 | from 16 | README rule: full width | The user's #229 choice: rules in cards run edge to edge; #229 left the Downloads cards for this task |
-| Downloads paused notice | Pill fill | the Settings card | Code | Same as the cards around it |
-| Sign-in wash | 630 | 503 | Code | Scaled to the 720 sign-in window |
-| Sign-in separators | full width, between every row | none between Server and Username, the other inset 50 | README | The user's #229 choice |
-| Sign-in error ring | around the group | around the wrong field | Code, desktop line | Three fields; the ring says which one |
-| Sign-in button | 20 below the group | 24 | Code | On the scale |
-| Masked dots | 20px, 4 spacing | the system's dots at 17 | Code | Avalonia's password box |
-| Checkbox and radio | browser's 18px | own 20px | Code, desktop line | Desktop draws its own; 20 is Windows' size |
-| Card focus ring | radius 10 | 10 inside, 12 outside | Code | The same ring |
+| What | README | Code | Web | Choice | Why |
+|---|---|---|---|---|---|
+| Album title nudge | −6 | −8 | −6 | Code | Avalonia's line box puts the cap height 2px lower than a browser's |
+| Playing bars | 55/100/70% | the bars move | 55/100/70% | Code, as a desktop line | As iOS |
+| Dark glow mask | from 30% down | fades in over 25%, out to 100% | from 30% down | Code, as the desktop line | Matches the approved desktop renders |
+| ↓ mark in rows | fixed `#9AA3AE` | the page secondary | `#9AA3AE` | Code | `#9AA3AE` is 2.3:1 on the light ground |
+| Lists, 48 below | always | only when a section follows | only when a section follows | Code: "48 above the next section" | The page ends there |
+| Per-page wash heights | Home 520, artist 560, Queue/Discography 600 | 640 everywhere | = README | README | Same as the web |
+| Artist header | 40 below, Pill fill tile, title and buttons at the bottom | 32, Tile, centred | = README | README | Same as the web |
+| Artist sections | header, Your most played, then sections | releases first, then Most played, then Appears on | = README | README | Same as the web |
+| Queue header | title and details at the top, buttons at the bottom, gap 4 | centred stack, gap 2 | = README | README | One page header (the #229 choice) |
+| Queue empty line | wash secondary, 15/20 | Secondary, 15 | = README | README | |
+| Row with art, playing layer | `.45` | `.50` | `.45` | README | |
+| Search pills | 32 below | 24 | 32 | README | |
+| Search columns | 2 : 3 | 1 : 1 | 2 : 3 | README | |
+| Top result card | Pill fill + edge, content at the bottom gap 16, name 28/34 −.02em, person tile r12 Tile fill | Tile fill, tile at the top, 28 −0.4, r8 Pill | = README | README | |
+| Search album cards | the album card (hover play, ···, focus ring) | a plain card | the album card | README | Same card everywhere |
+| Search Artists section, See all on Tracks | not said | there | = Code | Code, as a rule | Already the behaviour |
+| No results body | 15/22 | 15 | 15/22 | README | |
+| Artists grid | −12 both sides | the last cell ends 12 inside | −12 both sides | README | A layout bug |
+| Playlists tiles | Pill fill + edge, icon tiles in the Tile fill, white heart, light Favourites `#7C403C`, name 17/22 | Tile + hairline, Pill icon tiles, heart in the text colour, `#FF6B5E` in light | = README | README | Same as the sidebar and the web |
+| No playlists row | 56 tall, 40 tile, 15/600, padding 0 12, hover, 8 below, 15/22 | 64, 56 tile, 17, padding 4, no hover, 24 | = README | README | |
+| Favourites content | 24 below the pills | 28 | 24 | README | |
+| Recently played, Discography h1 | 24 below | 16 | 24 | README | |
+| Discography sections | 32 apart | 44 | 32 | README | |
+| Home illustration | shadow `0 10 24 .4` (light .18), .5px edge on every square, button glow | level 1, coral square without edge, no glow | = README | README | |
+| Page error | max 520, 15/22 | 560, 15 | max 520, 15/22 | README | |
+| Skeleton | header 32 below, bars r4, row bars 14 tall r4, title bars 140–260 | 48, r9/r7, 13 r6.5, 200–359 | = README | README | |
+| Spinner stroke | 2.4 | 2.5 | 2.4 | README | |
+| Settings separators | full width | inset 52 in Server and App | full width | README | The user's #229 choice |
+| Settings chevron, value | 16, tabular | 18, not tabular | 16, tabular | README | |
+| Account card name | 17/22 | 17 | 17/22 | README | |
+| Account card labels | not said | 600 | 600 | Code, as a rule | |
+| Sessions | name 15/20, line tabular | 15, not tabular | 15/20, tabular | README | |
+| Music folders | rows 52, counts tabular, Add 15/600 | 56, not tabular, 13 | = README | README | |
+| Sound analysis | h1 24 below, explainer 15/22 max 520 | 8, 15, no max | = README | README | |
+| Hidden tracks | explainer max 520, title 15/20, no rule under the last row | no max, 15, a rule under every row | = README | README | |
+| Manage artists | + rows gap 12, intro 15/22, h1 24 below, intro 24 below | 10, 15, 18, 44 | = README | README | On the scale |
+| Downloads coral bar, dot, ring | the accent | fixed coral | — (no Downloads) | README | Accent things take the cover accent |
+| Downloads artist tile | Tile fill | Pill | — | README | |
+| Downloads: bar 10 below, legend gap 20, dot 6, item padding 12 8 14 16, art r6 gap 14, ring 28, status 10 8 6 0, location right 10, footnote 28 below | as said | 12, 24, 8, 12 8 16 16, r4 16, 24, 12 8 8 0, 12, 32 | — | Code | On the scale; small art is r4 |
+| Downloads settings card separator | from 16 | from 16 | — | README rule: full width | The user's #229 choice: rules in cards run edge to edge; #229 left the Downloads cards for this task |
+| Downloads paused notice | Pill fill | the Settings card | — | Code | Same as the cards around it |
+| Sign-in wash | 630 | 503 | 630 | Code | Scaled to the 720 sign-in window |
+| Sign-in separators | full width, between every row | none between Server and Username, the other inset 50 | full width | README | The user's #229 choice |
+| Sign-in error ring | around the group | around the wrong field | around the group | Code, desktop line | Three fields; the ring says which one |
+| Sign-in button | 20 below the group | 24 | 20 | Code | On the scale |
+| Masked dots | 20px, 4 spacing | the system's dots at 17 | 20px, 4 spacing | Code | Avalonia's password box |
+| Checkbox and radio | browser's 18px | own 20px | browser's 18px | Code, desktop line | Desktop draws its own; 20 is Windows' size |
+| Card focus ring | radius 10 | 10 inside, 12 outside | radius 10 | Code | The same ring |
 
 ## Not on desktop yet (README lists these)
 

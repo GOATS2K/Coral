@@ -146,6 +146,35 @@ The narrow layout (<768) follows iOS by rule. Its two differences are listed too
 | Volume row | gap 10, padding 0 12 4 44 (lined up with the names) | gap 12, padding 0 12 4 44 | Gap: code. Padding 0 12 4 12: the speaker glyph lines up with the device glyphs (code changes) | The user's choice (design review): the volume row lines up from the icon |
 | Play on hint | inset 44 (lined up with the names), 10 below | inset 44, 12 below | Padding 8 12 12: the whole menu width, from the icon edge (code changes) | The user's choice (design review): the line uses the whole width |
 
+### Found in the build (a second check of the README against the code)
+
+A read of the whole web README against `index.css` and the components found more values that differed. All keep the code, so nothing on screen changes.
+
+| What | README | Code | Choice | Why |
+|---|---|---|---|---|
+| Tablet content padding, top bar | 0 24, top bar 0 24 0 16 | 0 32, top bar 0 32 0 24 | Code | One gutter on mouse layouts |
+| Cover glow, light | opacity .35 | .5 | Code | The light mask already fades it |
+| Dot grid, light | 50% | 30% | Code | One value |
+| Playlist wash and glow | 600, glow from 150, 450 tall | 640, from 160, 480 tall | Code | The same as the album page |
+| Page header cover shadow | `0 16px 40px rgba(0,0,0,.35)` | level 1 | Code | One of the four shadow levels |
+| Recently played and Discography sections | 32 apart | 48 | Code | One section spacing |
+| Your most played columns | gap 24 | 48 | Code | Two lists side by side need the wider gap |
+| More like this header in the Up next panel | 16 above | 16 (an inline style over the CSS 24) | Code, 16 | The first README edit in this build wrote 24 by mistake; this puts it back |
+| Floating glass shadow | `0 8px 24px rgba(0,0,0,.35)` | level 2 | Code | One of the four shadow levels; the toast line already says level 2 |
+| Play on pill edge | glass pill edge | no edge | Code | No visible change on the glass bar |
+| Playlist header ··· menu | 220 wide | 248 | Code | The standard menu width |
+| Music folders rows (Settings) | 56 | 52 | Code | Settings rows are 52 |
+| Skeleton row title bars | 200 to 360 | 140 to 260 | Code | No visible difference that matters |
+| Skeleton pills | 12 below the bars | 24 | Code | The column gap plus its margin |
+| Sort and ··· menus | 8 under the button | 4 | Code | One menu offset everywhere |
+| Device menu | 8 above the player bar | 8 above the control | Code | It anchors to the control |
+| Settings row chevron | 18px | 16px | Code | No visible change |
+| Disc headers, narrow | padding 16 | 12 | Code | The rows keep 12 at every width |
+| Empty playlist wash | ground at 630 | 640 | Code | The playlist wash height |
+| Lit pinned row | not said | Tile fill, name in the text colour | Code, as a rule | It was not written down |
+
+Left out on purpose: the design wash stops in "Washes" are a reference for the formula, and the back/forward circles' missing pill edge is not a contradiction.
+
 ### Narrow (<768)
 
 | What | README | Code | Choice | Why |

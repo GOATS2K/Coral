@@ -186,3 +186,6 @@ public record PlaybackHubTypesDto(
     TakeOverDto TakeOver,
     TransferFailedDto TransferFailed,
     PlaybackProblemDto Problem);
+
+/// <summary>A page that goes away: the hub connection it held.</summary>
+public record LeaveRequestDto(string ConnectionId);

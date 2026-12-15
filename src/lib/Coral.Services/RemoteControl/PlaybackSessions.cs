@@ -56,6 +56,8 @@ public class PlaybackSessions
         public List<QueueItemDto>? PendingQueue { get; set; }
     }
 
+    private record LeftPlayer(Guid DeviceId, DateTimeOffset At);
+
     private record PendingTransfer(Guid Id, Guid TargetId, DateTimeOffset StartedAt);
 
     private class UserSession
@@ -68,6 +70,8 @@ public class PlaybackSessions
         public PlaybackStateDto State { get; set; } = null!;
         public List<QueueItemDto> Queue { get; set; } = new();
         public long QueueRevision { get; set; }
+        /// <summary>The player whose page closed (Leave), and when: it gets playback back if it registers within the grace.</summary>
+        public LeftPlayer? Left { get; set; }
     }
 
     private readonly Dictionary<Guid, UserSession> _users = new();
@@ -102,8 +106,31 @@ public class PlaybackSessions
         if (session.ActiveId == deviceId)
             session.ActiveOfflineSince = null;
 
+        var messages = new List<PlaybackMessage>();
+        if (session.Left is { } left && left.DeviceId == deviceId)
+        {
+            session.Left = null;
+            if (session.ActiveId == null && now - left.At < OfflineGrace)
+                messages.Add(Resume(userId, session, deviceId, now));
+        }
+        messages.Insert(0, DevicesChanged(userId, session));
+
         var snapshot = new PlaybackSnapshotDto(Devices(session), Stamp(session.State, now), QueueOf(session));
-        return new RegisterResult(snapshot, [DevicesChanged(userId, session)]);
+        return new RegisterResult(snapshot, messages);
+    }
+
+    /// <summary>The player whose page closed came back (a reload, the back/forward cache): it is the player again, paused, where it was.</summary>
+    private static PlaybackMessage Resume(Guid userId, UserSession session, Guid deviceId, DateTimeOffset now)
+    {
+        session.ActiveId = deviceId;
+        session.State = session.State with
+        {
+            Revision = session.State.Revision + 1,
+            ActiveDeviceId = deviceId,
+            UpdatedAt = now,
+            ServerTime = now,
+        };
+        return new(userId, null, PlaybackHubMethods.StateChanged, session.State);
     }
 
     /// <summary>The user's devices changed in the database (renamed, removed).</summary>
@@ -134,6 +161,33 @@ public class PlaybackSessions
         if (session.ActiveId == deviceId)
             session.ActiveOfflineSince = now;   // a reconnect within the grace keeps it active
         messages.Add(DevicesChanged(userId, session));
+        return messages;
+    }
+
+    /// <summary>
+    /// A page says it is going away (it closed, or went into the back/forward cache). Its connection goes, as in
+    /// <see cref="Disconnect"/>. If that was the device's last connection and it is the active player, playback ends
+    /// now, without the grace: the page will not come back on its own. A reload that registers within the grace
+    /// gets it back (see <see cref="Register"/>).
+    /// </summary>
+    public List<PlaybackMessage> Leave(Guid userId, Guid deviceId, string connectionId, DateTimeOffset now)
+    {
+        if (!_users.TryGetValue(userId, out var session))
+            return [];
+        var messages = new List<PlaybackMessage>();
+        if (session.Live.TryGetValue(deviceId, out var live))
+        {
+            // An unknown connection on a device that is online: it is already back (a reload that registered first)
+            if (!live.Connections.Contains(connectionId))
+                return [];
+            messages = Disconnect(userId, deviceId, connectionId, now);
+        }
+        if (session.ActiveId != deviceId || session.ActiveOfflineSince is not { } since)
+            return messages;
+
+        messages.RemoveAll(m => m.Method == PlaybackHubMethods.DevicesChanged);
+        messages.AddRange(EndPlayback(userId, session, since, now));
+        session.Left = new LeftPlayer(deviceId, now);
         return messages;
     }
 
@@ -180,6 +234,7 @@ public class PlaybackSessions
 
             var previous = session.ActiveId;
             session.ActiveId = deviceId;
+            session.Left = null;
             session.ActiveOfflineSince = null;
             session.Transfer = null;
             if (previous != null)
@@ -271,23 +326,7 @@ public class PlaybackSessions
             }
 
             if (session.ActiveOfflineSince is { } since && now - since >= OfflineGrace)
-            {
-                // Nothing plays any more; the queue and position stay, so any device can carry on. The position is
-                // where it was when the player dropped off, not after the grace nobody heard.
-                var stopped = Stamp(session.State, since);
-                session.State = stopped with
-                {
-                    Revision = stopped.Revision + 1,
-                    ActiveDeviceId = null,
-                    IsPlaying = false,
-                    UpdatedAt = now,
-                    ServerTime = now,
-                };
-                session.ActiveId = null;
-                session.ActiveOfflineSince = null;
-                messages.Add(new(userId, null, PlaybackHubMethods.StateChanged, session.State));
-                messages.Add(DevicesChanged(userId, session));
-            }
+                messages.AddRange(EndPlayback(userId, session, since, now));
         }
         return messages;
     }
@@ -296,6 +335,31 @@ public class PlaybackSessions
         _users.TryGetValue(userId, out var session)
             ? new PlaybackSnapshotDto(Devices(session), Stamp(session.State, now), QueueOf(session))
             : null;
+
+    /// <summary>
+    /// The active player is gone: nothing plays any more. The queue and position stay, so any device can carry on.
+    /// The position is where it was when the player dropped off (`since`), not after a grace nobody heard.
+    /// </summary>
+    private static List<PlaybackMessage> EndPlayback(Guid userId, UserSession session, DateTimeOffset since,
+        DateTimeOffset now)
+    {
+        var stopped = Stamp(session.State, since);
+        session.State = stopped with
+        {
+            Revision = stopped.Revision + 1,
+            ActiveDeviceId = null,
+            IsPlaying = false,
+            UpdatedAt = now,
+            ServerTime = now,
+        };
+        session.ActiveId = null;
+        session.ActiveOfflineSince = null;
+        return
+        [
+            new(userId, null, PlaybackHubMethods.StateChanged, session.State),
+            DevicesChanged(userId, session),
+        ];
+    }
 
     private static PlaybackMessage SetQueue(Guid userId, UserSession session, List<QueueItemDto> items)
     {

@@ -126,6 +126,14 @@ No other part of the repo changes. Commit in a few commits by folder (css, lib/s
 - Report the count of references removed (expected 245 matches: 248 minus the three kept),
   split into boards and rounds, design history, and review labels (5).
 
+## Result
+
+- 246 references removed on 162 lines in 47 files: 133 boards and rounds, 108 design history, 5 review labels.
+  Two lines more than counted above: `index.css:843` (`README 756c9de, desktop rulings`) and `MenuHost.tsx:127`
+  (`Web design, W15 review`). The first count filtered out lines with "keyboard" on them.
+- Also kept: the all-zero GUID `noTransfer` in `remote/hub.ts:51` (code, matches the hash pattern) and
+  `onboarding` / `Onboarding` (matches `board`).
+
 ## Open questions
 
 - None. No round-coded test or screenshot names exist in Coral.Web, so nothing is renamed there.

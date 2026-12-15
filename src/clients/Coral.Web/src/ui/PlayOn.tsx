@@ -10,7 +10,7 @@ import { Slider } from './Slider'
 import { Spinner } from './States'
 
 /**
- * Play on (Round W8, revised to iOS R84): the player bar's control and its device menu.
+ * Play on: the player bar's control and its device menu.
  * At rest a 36px icon button; while another device plays, a pill with that device's glyph and name in accent.
  */
 export function PlayOnButton({ large }: { large?: boolean }) {
@@ -19,7 +19,7 @@ export function PlayOnButton({ large }: { large?: boolean }) {
   const ref = useRef<HTMLButtonElement>(null)
   const toggle = () => setOpen(open ? null : ref.current?.getBoundingClientRect() ?? null)
   const close = useCallback((refocus: boolean) => { setOpen(null); if (refocus) ref.current?.focus() }, [])
-  // A failed transfer closes the menu before its banner shows (README acaf816).
+  // A failed transfer closes the menu before its banner shows.
   const failed = useAtomValue(transferFailedAtom)
   const [seenFailed, setSeenFailed] = useState(failed)
   if (failed !== seenFailed) { setSeenFailed(failed); setOpen(null) }
@@ -50,11 +50,11 @@ function PlayOnMenu({ anchor, onClose }: { anchor: DOMRect; onClose: (refocus: b
   const volume = useAtomValue(volumeAtom)
   const panel = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null)
-  // Touch layouts (narrow) use a bottom sheet instead of the anchored panel (b8ba102, as iOS R84).
+  // Touch layouts (narrow) use a bottom sheet instead of the anchored panel, as on iOS.
   const [sheet] = useState(() => window.matchMedia('(max-width: 767px)').matches)
 
   const self = devices.find((d) => d.id === me)
-  // Online devices only (1c4c710): this device first, then the active one, then the rest by last active, newest first.
+  // Online devices only: this device first, then the active one, then the rest by last active, newest first.
   const recent = (d: (typeof devices)[number]) => (d.lastActiveAt ? Date.parse(d.lastActiveAt) : 0)
   const others = devices.filter((d) => d.id !== me && d.canPlay && d.isOnline).sort((a, b) =>
     Number(b.id === playingOn?.id) - Number(a.id === playingOn?.id) || recent(b) - recent(a))
@@ -126,7 +126,7 @@ function PlayOnMenu({ anchor, onClose }: { anchor: DOMRect; onClose: (refocus: b
               <Slider value={volume} max={1} onChange={engine.setVolume} label={`Volume on ${r.name}`} valueText={`${Math.round(volume * 100)}%`} />
             </div>
           )}
-          {/* Alone (7ed41cf, as iOS R84PlayOnMenuAlone): the W4 separator, then the hint. */}
+          {/* Alone, as on iOS: the menu separator, then the hint. */}
           {i === 0 && others.length === 0 && <><div role="separator" className="sep" /><p className="hint">Open Coral on another device to play there.</p></>}
         </div>
       ))}

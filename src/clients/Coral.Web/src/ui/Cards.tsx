@@ -13,7 +13,7 @@ import { menuProps, openMenuAt, type MenuSpec } from '../state/menu'
 import { Cover, Mosaic } from './Cover'
 import * as I from './icons'
 
-/** "Artist · Year": the artist truncates and the year stays whole (user ruling 2026-12-04), right after the ellipsis; no year, the artist only. */
+/** "Artist · Year": the artist truncates and the year stays whole, right after the ellipsis; no year, the artist only. */
 export function ArtistYear({ artist, year }: { artist: string; year?: number | null }) {
   const ref = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => { if (year) fitYear(ref.current) }, [artist, year])
@@ -54,7 +54,7 @@ export function PlaylistCard({ playlist, subtitle }: { playlist: PlaylistSummary
   )
 }
 
-/** The play triangle, its bounding box centred in the circle (README W15: nudged left in its 24 box). */
+/** The play triangle, its bounding box centred in the circle (nudged left in its 24 box). */
 const PlayGlyph = () => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
     <path transform="translate(-0.9 0)" d="M8 5.6a1 1 0 0 1 1.5-.9l10 6.4a1 1 0 0 1 0 1.8l-10 6.4A1 1 0 0 1 8 18.4z" />
@@ -62,7 +62,7 @@ const PlayGlyph = () => (
 )
 
 /**
- * Round W15: on mouse layouts, hovering or focusing a card dims its art and shows play (in the cover's dominant
+ * On mouse layouts, hovering or focusing a card dims its art and shows play (in the cover's dominant
  * colour) and ··· (the card's menu). The buttons sit beside the link, not inside it. The colour is read on first hover.
  */
 function HoverCard({ to, menu, urls, kind, id, label, load, canPlay = true, children }: {

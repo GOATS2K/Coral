@@ -58,7 +58,7 @@ function MergeDialog({ artists, onClose }: { artists: ArtistListItem[]; onClose:
           </label>
         ))}
       </div>
-      <p className="dlg-body">All {plural(total, 'release')} will be under {kept.name}.</p>
+      <p className="dlg-body">All {plural(total, 'release')} move to {kept.name}. You can undo this in Manage artists.</p>
       {error && <p className="dlg-note error" role="alert">{error}</p>}
     </Dialog>
   )

@@ -32,7 +32,7 @@ export function Home() {
         <div className="no-music">
           <div className="illo" aria-hidden="true"><span className="a" /><span className="disc" /><span className="b" /><span className="c" /></div>
           <h2>Add your music</h2>
-          <p>Point Coral at the folder on the server where your music lives. It finds new files on its own after that.{!admin && <><br />Ask the server’s admin to add one.</>}</p>
+          <p>Add the folder on the server that has your music. Coral adds new files from it.{!admin && <><br />Ask the server’s admin to add one.</>}</p>
           {admin && <Link to="/settings/folders" className="big" style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>Add a music folder</Link>}
         </div>
       )}
@@ -52,7 +52,7 @@ export function Home() {
             </Section>
           ) : noPlays && fresh.data && (
             <Section title="New to you">
-              <EmptyLine>Play a few albums and music you haven’t heard yet that sounds like them will show up here.</EmptyLine>
+              <EmptyLine>Play a few albums. New music like them appears here.</EmptyLine>
             </Section>
           )}
           {!!playlists.length && (

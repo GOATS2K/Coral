@@ -140,8 +140,9 @@ namespace Coral.Services
 
             // The artist's credits first, through the (ArtistId, Role) index: a filter on Albums would go through
             // every album (and every album credit, for the albums' artists) once per list
-            var credits = await _context.Set<AlbumArtist>()
-                .Where(l => l.ArtistWithRole.ArtistId == artist.Id)
+            var artistCredits = _context.Set<AlbumArtist>()
+                .Where(l => l.ArtistWithRole.ArtistId == artist.Id);
+            var credits = await artistCredits
                 .Select(l => new ArtistAlbumCredit(
                     l.AlbumsId,
                     l.ArtistWithRole.Role,
@@ -151,9 +152,9 @@ namespace Coral.Services
                 .GroupBy(c => c.AlbumId)
                 .ToDictionary(g => g.Key, g => g.ToList());
 
-            var albumIds = rolesByAlbum.Keys.ToList();
+            // A subquery: an artist like Various Artists has more albums than SQLite takes parameters
             var albums = await _context.Albums
-                .Where(a => albumIds.Contains(a.Id))
+                .Where(a => artistCredits.Select(l => l.AlbumsId).Contains(a.Id))
                 .OrderBy(a => a.Id)
                 .ProjectToSimpleAlbumDto()
                 .ToListAsync();

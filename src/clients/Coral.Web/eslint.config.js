@@ -22,4 +22,6 @@ export default tseslint.config(
       '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: { attributes: false } }],
     },
   },
+  // Playwright's config and browser tests run in Node.
+  { files: ['playwright.config.ts', 'e2e/**/*.ts'], languageOptions: { globals: globals.node } },
 )

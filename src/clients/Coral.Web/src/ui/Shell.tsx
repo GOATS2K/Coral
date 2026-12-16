@@ -6,6 +6,7 @@ import { userAtom } from '../state/atoms'
 import { Mosaic } from './Cover'
 import * as I from './icons'
 import { MiniPlayer } from './Player'
+import { SearchField } from './SearchField'
 import { OfflineCard } from './States'
 
 const nav = [
@@ -18,28 +19,15 @@ const nav = [
 export function Sidebar() {
   const user = useAtomValue(userAtom)
   const playlists = usePlaylists()
-  const navigate = useNavigate()
   const location = useLocation()
-  const params = new URLSearchParams(location.search)
-  // The field shows the search page's query; elsewhere it's empty.
-  const query = location.pathname === '/search' ? params.get('q') ?? '' : ''
 
   // Only the most specific row lights: a pinned playlist's page lights its row, not Playlists.
   const pinned = playlists.some((p) => location.pathname === `/playlists/${p.id}`)
 
-  const search = (q: string) => {
-    void navigate(q ? `/search?q=${encodeURIComponent(q)}` : '/search', { replace: location.pathname === '/search' })
-  }
-
   return (
     <nav className="sidebar" aria-label="Library">
       <Link to="/" className="brand" style={{ textDecoration: 'none' }}><img src="/logo.png" alt="" />Coral</Link>
-      <label className="search-field">
-        <I.Search />
-        <input type="search" placeholder="Search" value={query} aria-label="Search"
-          onChange={(e) => search(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && location.pathname !== '/search' && search(query)} />
-        {query && <button className="clear" aria-label="Clear search" onClick={() => search('')}><I.Close size={12} /></button>}
-      </label>
+      <SearchField />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {nav.map(({ to, label, Icon, end }) => (
           <NavLink key={to} to={to} end={end || (to === '/playlists' && pinned)} className="nav">

@@ -12,6 +12,9 @@ export const isLightAtom = atom((get) => {
   return t === 'light' || (t === 'system' && !get(systemDarkAtom))
 })
 
+/** The search field's text. The field owns it while the user types, and the URL (/search?q=…) follows it (ui/SearchField). */
+export const searchTextAtom = atom('')
+
 /** Every album with its artwork, loaded once: tracks carry only their album's id, so rows look covers up here. */
 export const albumsAtom = atom<Map<string, SimpleAlbum>>(new Map())
 

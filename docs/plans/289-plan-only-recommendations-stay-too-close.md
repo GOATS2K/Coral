@@ -453,8 +453,7 @@ scratch Coral.Api servers: one on main, one on this branch. Every seed's top-10 
 
 ### Pool size (after the review)
 
-The table above used a pool of 100 neighbours. On this 300-track library the pool hardly matters: few seeds have
-more than 100 neighbours within 0.3. The reviewer ran the ranking on a library of 27,929 analysed tracks (40 random
+The table above used a pool of 100 neighbours. The reviewer ran the ranking on a library of 27,929 analysed tracks (40 random
 seeds, keys and BPM from tags, no mood). There, a median of 0 of the 100 nearest are farther than 0.2, so the 0.3
 limit never came into play:
 

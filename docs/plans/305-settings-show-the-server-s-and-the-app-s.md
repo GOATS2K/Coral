@@ -8,21 +8,16 @@ the app's and the server's version, each with its short commit and date, as text
 Today the number alone can't answer it: Coral.Api says 0.2.0 whatever the commit, Coral.Web's `package.json` says
 0.0.0, and Coral.Desktop sets no version. Coral.iOS, update checks and release notes are not in this task.
 
-## Design (needs the user's choice)
+## Design (approved: About group)
 
-Two layouts, drawn on this branch with fake values (screenshots on the task). Both show the same two lines.
+The user approved the About group. The footer layout is dropped, on web and desktop.
 
-- **A. About group (recommended).** After the App group and before Sign out: the header "About", then a card with
-  two 52px rows, "App" and "Server". The labels are 15/600 with no icons, as the Account page's Username / Role card.
-  The value is 15px secondary, tabular, at the right: `0.2.0 · 4e4eeea · 16 Dec 2026`.
-- **B. Footer.** Two centred 13/18 secondary lines, 16 under Sign out: `App 0.2.0 · 4e4eeea · 16 Dec 2026` and
-  `Server 0.2.0 · 39acfc7 · 15 Dec 2026`.
+After the App group and before Sign out: the header "About", then a card with two 52px rows, "App" and "Server".
+The labels are 15/600 with no icons, as the Account page's Username / Role card. The value is 15px secondary,
+tabular, at the right: `0.2.0 · 4e4eeea · 16 Dec 2026`. The UI is on this branch with fake values (web:
+`?server=offline|old` and `?app=nocommit` pick a state); wiring replaces them.
 
-Why A: the rows look like the rest of Settings, the values are 15px and easier to read and select than 13px grey
-text, and iOS Settings has an About group, which the iOS task can match. B is lighter but adds a second small-text
-style to the page.
-
-Both layouts:
+Details:
 - The version text can be selected and copied (web: `user-select: text`; desktop: `SelectableTextBlock`). No copy
   button and no toast.
 - The app and the server can be at different commits. Both show, side by side, with no warning: a web app from a
@@ -46,15 +41,15 @@ The date is always "d MMM yyyy" with an English short month ("16 Dec 2026", "3 S
 
 ### Copy (before → after)
 
-- — → "About" (group header, A only)
-- — → "App" (row label; footer line prefix in B)
-- — → "Server" (row label; footer line prefix in B)
+- — → "About" (group header)
+- — → "App" (row label)
+- — → "Server" (row label)
 - — → "0.2.0 · 4e4eeea · 16 Dec 2026" (value: version · short commit · date)
 - — → "Offline"
 - — → "Older version"
 - — → "Unknown"
 
-The README's Settings section gets the chosen layout and these states.
+The README's Settings section gets the About group and these states.
 
 ## What changes
 
@@ -117,18 +112,18 @@ server, which builds nothing. See open questions.
 
 - `src/lib/version.ts` (no Jotai or DOM imports, so the bun unit tests can import it): `versionText(v)` and the date
   format.
-- `Settings.tsx`: the chosen layout. App from `/__coral/build` in dev, else `__CORAL_BUILD__`. Server from
-  `GET /api/version` (404 → "Older version", network error → "Offline", other → "Unknown"). The design preview's
-  URL switches and fake values go.
-- `index.css`: the styles already on this branch for the chosen layout; the other layout's styles go.
+- `Settings.tsx`: the About group (on this branch). App from `/__coral/build` in dev, else `__CORAL_BUILD__`. Server from
+  `GET /api/version` (404 → "Older version", network error → "Offline", other → "Unknown"). The preview's URL
+  switches and fake values go.
+- `index.css`: the About styles already on this branch.
 
 ### Coral.Desktop
 
 - `ICoralApi.ServerVersion()` in `CoralApi.cs` (`GET api/version`).
 - `SettingsPageViewModel`: `AppVersion` from `BuildInfo` of its own assembly, `ServerVersion` loaded with the rest
   of the page, failures mapped as on the web (`CoralApiException.Unreachable` → "Offline", 404 → "Older version").
-  A failure here doesn't fail the page. The preview switch and fake values go.
-- `SettingsView.axaml` / `Styles.axaml`: the chosen layout only.
+  A failure here doesn't fail the page. The fake values go.
+- `SettingsView.axaml` / `Styles.axaml`: the About group already on this branch.
 
 ## Files
 
@@ -165,8 +160,7 @@ No sleeps: assertions that retry (Playwright) and awaited loads (xUnit).
 
 ## Open questions
 
-1. **Layout:** A (About group, recommended) or B (footer)?
-2. **Date:** the commit's date (my default, see above) or the time of the build? The build time changes on every
+1. **Date:** the commit's date (my default, see above) or the time of the build? The build time changes on every
    build, so it would rebuild Coral.Api each time and means nothing on the dev server.
-3. **Uncommitted changes:** a dev server or local build with changes on top of the commit could add "+ changes" (or
+2. **Uncommitted changes:** a dev server or local build with changes on top of the commit could add "+ changes" (or
    similar) after the commit. Left out unless wanted.

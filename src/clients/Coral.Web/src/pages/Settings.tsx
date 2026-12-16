@@ -61,7 +61,7 @@ const qualities: { value: StreamQuality; label: string }[] = [
 
 /**
  * About: the app's and the server's version, short commit and build date. DESIGN PREVIEW: fake values picked by the
- * URL (?about=group|footer, ?server=ok|offline|old, ?app=nocommit) until the plan (docs/plans/305-…) is approved.
+ * URL (?server=offline|old, ?app=nocommit) until the plan (docs/plans/305-…) is approved.
  */
 type VersionLine = { version: string; commit?: string; date?: string }
 const versionText = (v: VersionLine) => [v.version, v.commit, v.date].filter(Boolean).join(' · ')
@@ -71,7 +71,7 @@ function previewVersions() {
   const app: VersionLine = q.get('app') === 'nocommit' ? { version: '0.2.0' } : { version: '0.2.0', commit: '4e4eeea', date: '16 Dec 2026' }
   const server = ({ offline: 'Offline', old: 'Older version' } as Record<string, string>)[q.get('server') ?? '']
     ?? versionText({ version: '0.2.0', commit: '39acfc7', date: '15 Dec 2026' })
-  return { kind: q.get('about') === 'footer' ? 'footer' : 'group', app: versionText(app), server }
+  return { app: versionText(app), server }
 }
 
 function AboutGroup({ app, server }: { app: string; server: string }) {
@@ -82,15 +82,6 @@ function AboutGroup({ app, server }: { app: string; server: string }) {
         <div className="set-row"><span className="title">Server</span><span className="value num">{server}</span></div>
       </Card>
     </Group>
-  )
-}
-
-function AboutFooter({ app, server }: { app: string; server: string }) {
-  return (
-    <p className="set-version num">
-      <span>App {app}</span>
-      <span>Server {server}</span>
-    </p>
   )
 }
 
@@ -171,9 +162,8 @@ export function Settings() {
             </button>
           </Card>
         </Group>
-        {about.kind === 'group' && <AboutGroup app={about.app} server={about.server} />}
+        <AboutGroup app={about.app} server={about.server} />
         <button className="card-button" onClick={() => void signOut(setUser)}><span className="label">Sign out</span></button>
-        {about.kind === 'footer' && <AboutFooter app={about.app} server={about.server} />}
       </div>
     </Page>
   )

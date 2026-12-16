@@ -31,14 +31,9 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
     public string Initial => Username.Length > 0 ? Username[..1].ToUpperInvariant() : "";
 
     // About: the app's and the server's version, short commit and build date. DESIGN PREVIEW: fake values until the
-    // plan (docs/plans/305-settings-show-the-server-s-and-the-app-s.md) is approved; Preview picks the layout.
-    public static bool PreviewFooter { get; set; }
-    public bool AboutAsGroup => !PreviewFooter;
-    public bool AboutAsFooter => PreviewFooter;
+    // plan (docs/plans/305-settings-show-the-server-s-and-the-app-s.md) is built.
     [ObservableProperty] private string _appVersion = "0.2.0 · 4e4eeea · 16 Dec 2026";
     [ObservableProperty] private string _serverVersion = "0.2.0 · 39acfc7 · 15 Dec 2026";
-    public string AppLine => $"App {AppVersion}";
-    public string ServerLine => $"Server {ServerVersion}";
 
     public string Quality => Shell.Prefs.Bitrate is { } br ? $"{br} kbps" : "Original";
 

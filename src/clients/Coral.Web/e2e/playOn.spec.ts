@@ -90,6 +90,9 @@ function oneWriter(values: number[], from: number, ms: number) {
   expect(values.at(-1), `the last of ${values.join(', ')}`).toBeLessThanOrEqual(values[0] + ms / 1000 + 0.5)
 }
 
+/** Where the mirrored position should be now: `seconds` in when the hub answered, plus the time since. */
+const now = (hub: { registeredAt: number }, seconds: number) => seconds + (Date.now() - hub.registeredAt) / 1000
+
 /**
  * The page mirrors the state the hub sent last, `seconds` in: the position is that plus the time since the hub
  * answered (the clock runs between steps). A page that loads slowly can't miss it.
@@ -98,7 +101,7 @@ const mirrored = async (page: Page, hub: { registeredAt: number }, seconds: numb
   await watchPosition(page)
   await expect.poll(async () => {
     const last = (await seen(page)).at(-1) ?? -1
-    return Math.round(last - (Date.now() - hub.registeredAt) / 1000)
+    return Math.round(last - now(hub, 0))
   }).toBe(seconds)
 }
 const hubModule = '/src/remote/hub.ts'
@@ -122,8 +125,9 @@ test('the position has one writer after the hub stops and starts', async ({ page
   await expect.poll(() => hub.registrations).toBe(2)
   await mirrored(page, hub, 100)
   await reset(page)
+  const from = now(hub, 100)
   await page.clock.runFor(2000)
-  oneWriter(await seen(page), 100, 2000)
+  oneWriter(await seen(page), from, 2000)
 })
 
 test('taking over here stops the mirror’s clock', async ({ page }) => {
@@ -165,8 +169,9 @@ test.describe('hot update', () => {
     await expect.poll(() => hub.registrations).toBe(2)
     await mirrored(page, hub, 100)
     await reset(page)
+    const from = now(hub, 100)
     await page.clock.runFor(2000)
-    oneWriter(await seen(page), 100, 2000)
+    oneWriter(await seen(page), from, 2000)
   })
 
   test('a hot update of engine.ts loads the page again', async ({ page, isMobile }) => {

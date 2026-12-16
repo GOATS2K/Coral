@@ -60,10 +60,13 @@ public sealed partial class Player : ObservableObject
     private readonly HashSet<Guid> _played = [];
     private CancellationTokenSource? _seeding;
 
-    public Player(IAudioEngine engine, Func<ICoralApi?> api)
+    private readonly TimeProvider _time;
+
+    public Player(IAudioEngine engine, Func<ICoralApi?> api, TimeProvider? time = null)
     {
         _engine = engine;
         _api = api;
+        _time = time ?? TimeProvider.System;
     }
 
     /// <summary>The whole queue, autoplayed tracks included.</summary>
@@ -99,6 +102,41 @@ public sealed partial class Player : ObservableObject
     private void PlayingHere()
     {
         if (_engineVolume != Volume) ApplyVolume(Volume);
+    }
+
+    /// <summary>
+    /// Play on: a change on this slider holds it until <see cref="VolumeHold"/> after the last change. Reports in that
+    /// time don't move it (they may be from before the command landed). Then it shows the latest reported volume.
+    /// </summary>
+    public static readonly TimeSpan VolumeHold = TimeSpan.FromSeconds(1);
+    /// <summary>Bumped by each change and when the hold ends: only the last change's wait ends the hold.</summary>
+    private int _volumeHoldVersion;
+    private bool _volumeHeld;
+    /// <summary>The volume the playing device last reported, shown when the hold ends.</summary>
+    private double? _reportedVolume;
+
+    private async Task HoldVolume()
+    {
+        var version = ++_volumeHoldVersion;
+        _volumeHeld = true;
+        await Task.Delay(VolumeHold, _time);
+        if (version != _volumeHoldVersion) return;
+        EndVolumeHold();
+        if (Remote is not null && _reportedVolume is { } v) ShowVolume(v);
+    }
+
+    private void EndVolumeHold()
+    {
+        _volumeHoldVersion++;
+        _volumeHeld = false;
+    }
+
+    /// <summary>Shows a volume on the slider without sending or playing it.</summary>
+    private void ShowVolume(double value)
+    {
+        Mirroring = true;
+        try { Volume = value; }
+        finally { Mirroring = false; }
     }
 
     /// <summary>True while <see cref="Mirror"/> applies another device's state (no commands, no reports).</summary>
@@ -493,7 +531,11 @@ public sealed partial class Player : ObservableObject
     {
         // Mirroring another device shows its volume; it reaches mpv once playback starts here (PlayingHere).
         if (Mirroring) return;
-        if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.SetVolume, Volume: Math.Clamp(value / 100, 0, 1)))) return;
+        if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.SetVolume, Volume: Math.Clamp(value / 100, 0, 1))))
+        {
+            _ = HoldVolume();
+            return;
+        }
         ApplyVolume(value);
     }
 
@@ -821,7 +863,11 @@ public sealed partial class Player : ObservableObject
             Shuffle = state.Shuffle;
             Repeat = state.Repeat;
             Autoplay = state.Autoplay;
-            if (state.Volume is { } v) Volume = v;
+            if (state.Volume is { } v)
+            {
+                _reportedVolume = v;
+                if (!_volumeHeld) Volume = v;
+            }
             Context = state.Context;
             Changed();
             if (queueChanged) Reseed();
@@ -836,6 +882,8 @@ public sealed partial class Player : ObservableObject
     public void Resume(PlayerState state)
     {
         Remote = null;
+        EndVolumeHold();
+        _reportedVolume = null;
         _queue.Clear();
         _queue.AddRange(state.Queue);
         _unshuffled = state.Unshuffled?.ToList() ?? [];
@@ -871,6 +919,10 @@ public sealed partial class Player : ObservableObject
     public void Reset()
     {
         Remote = null;
+        // This computer's own volume shows again; a mirrored one would be saved by the next playback here.
+        EndVolumeHold();
+        _reportedVolume = null;
+        if (!double.IsNaN(_engineVolume)) ShowVolume(_engineVolume);
         _seeding?.Cancel();
         _seeding = null;
         _seed = null;

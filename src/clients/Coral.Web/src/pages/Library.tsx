@@ -1,5 +1,5 @@
 import { useAtom, useAtomValue } from 'jotai'
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { api, art, get, type Playlist, type SimpleAlbum, type Track } from '../api/client'
 import { remember, rememberAlbums, trackArtists } from '../lib/albums'
@@ -13,7 +13,8 @@ import {
   albumsAtom, albumsSortAtom, albumsViewAtom, artistsSortAtom, contextAtom, currentAtom, discographySortAtom, discographyViewAtom,
   pausedAtom, playlistsVersionAtom, tracksSortAtom,
 } from '../state/atoms'
-import { playlistMenu, trackMenu } from '../lib/menus'
+import { addTracksToPlaylist, playlistMenu, trackMenu } from '../lib/menus'
+import { excludedTrackIdsAtom } from '../lib/recommendations'
 import { openMenuAt, type MenuSpec } from '../state/menu'
 import { go } from '../lib/nav'
 import { AlbumCard, PlaylistCard } from '../ui/Cards'
@@ -79,7 +80,7 @@ export function Playlist() {
       </div>
       <TrackList tracks={tracks} context={{ kind: 'playlist', id: p.id }}
         menuFor={(t, i) => trackMenu(t, { playlist: { id: p.id, entryId: entries[i].id } })} />
-      <PlaylistMoreLikeThis playlistId={p.id} />
+      <PlaylistMoreLikeThis playlist={p} trackCount={tracks.length} />
     </Page>
   )
 }
@@ -87,18 +88,61 @@ export function Playlist() {
 const recsStep = 10
 const recsMax = 50
 
+/** The element that scrolls the page: the content pane, or the document. */
+function scroller(el: Element): Element {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const y = getComputedStyle(p).overflowY
+    if ((y === 'auto' || y === 'scroll') && p.scrollHeight > p.clientHeight) return p
+  }
+  return document.scrollingElement ?? document.documentElement
+}
+
 /**
- * More like this under a playlist's tracks. It loads on its own, so a slow or failed answer never holds the
- * playlist back; until it answers the section is hidden. A click plays the suggestion. + adds it (✓ until refresh).
+ * More like this under a playlist's tracks. It loads on its own, once per playlist, so a slow or failed answer never
+ * holds the playlist back; until it answers the section is hidden. A click plays the suggestion as a new queue.
+ * + adds it through Add to playlist's path (the page reloads, the toast has Undo) and it stays ✓ until refresh.
+ * When the playlist grows or shrinks above, the clicked + circle stays where it was on screen.
  */
-function PlaylistMoreLikeThis({ playlistId }: { playlistId: string }) {
+function PlaylistMoreLikeThis({ playlist, trackCount }: { playlist: Playlist; trackCount: number }) {
   const offline = useAtomValue(offlineAtom)
+  const hidden = useAtomValue(excludedTrackIdsAtom)
+  const current = useAtomValue(currentAtom)
+  const playlistId = playlist.id
   const recs = useLoad(() => get(api.GET('/api/playlists/{playlistId}/recommendations', { params: { path: { playlistId } } })), [playlistId])
   const [added, setAdded] = useState(new Set<string>())
   const [n, setN] = useState(recsStep)
+  // The clicked button and where it was, kept until the track list above changes length.
+  const anchor = useRef<{ el: Element; top: number; count: number } | null>(null)
+  const count = useRef(trackCount)
+  useLayoutEffect(() => {
+    count.current = trackCount
+    const a = anchor.current
+    if (!a || a.count === trackCount) return
+    anchor.current = null
+    if (!a.el.isConnected) return
+    const moved = a.el.getBoundingClientRect().top - a.top
+    if (moved) scroller(a.el).scrollTop += moved
+  }, [trackCount])
   if (offline || !recs.data) return null
-  const list = recs.data.slice(0, recsMax)
+  const list = recs.data.filter((t) => !hidden.has(t.id)).slice(0, recsMax)
   const refresh = () => { setAdded(new Set()); setN(recsStep); recs.reload() }
+  const keep = (el: Element) => { anchor.current = { el, top: el.getBoundingClientRect().top, count: count.current } }
+  const mark = (id: string, on: boolean) => setAdded((s) => {
+    const next = new Set(s)
+    if (on) next.add(id)
+    else next.delete(id)
+    return next
+  })
+  const add = async (t: Track, el: HTMLElement) => {
+    if (added.has(t.id)) return
+    mark(t.id, true)
+    keep(el)
+    const ok = await addTracksToPlaylist(playlistId, playlist.name, [t], () => {
+      if (el.isConnected) keep(el)
+      mark(t.id, false)
+    })
+    if (!ok) { anchor.current = null; mark(t.id, false) }
+  }
   return (
     <section className="recs" aria-labelledby="recs-title">
       <div className="h2">
@@ -111,11 +155,11 @@ function PlaylistMoreLikeThis({ playlistId }: { playlistId: string }) {
           const done = added.has(t.id)
           const label = done ? `${t.title} added` : `Add ${t.title} to this playlist`
           return (
-            <TrackRow key={t.id} track={t} playing={false} subtitle={<TrackSubtitle track={t} />} clickToPlay
+            <TrackRow key={t.id} track={t} playing={current?.track.id === t.id} subtitle={<TrackSubtitle track={t} />} clickToPlay
               onPlay={() => engine.playTracks([t], 0, null)} menu={() => trackMenu(t)}
               trail={(
                 <button className={`ib glass rec-add${done ? ' added' : ''}`} aria-label={label} title={label}
-                  onClick={() => setAdded((s) => new Set(s).add(t.id))}>
+                  onClick={(e) => void add(t, e.currentTarget)}>
                   {done ? <I.Check size={16} /> : <I.Plus size={16} />}
                 </button>
               )} />

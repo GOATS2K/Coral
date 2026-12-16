@@ -317,10 +317,22 @@ Endpoints whose results change: `GET /api/tracks/{id}/recommendations`, `GET /ap
 - Unit tests (`tests/lib/Coral.Services.Tests`): key tag parsing (note names, sharps and flats, Camelot, Open Key,
   junk); the re-rank on fake distances (artist, album and key spread, order kept when there is no conflict); the
   0.3 limit; the existing recommendation and radio tests still pass.
-- `tests/lib` for Coral.Inference: `KeyEstimator` on chords made with ffmpeg's sine source in the test (A minor, C major, F♯ minor: known keys) and agreement
-  with essentia.js run with the demo's settings on the scratch library (target ≥ 90 % same key).
-- Re-run the measurement scripts against a scratch Coral.Api with the branch: top-10 Camelot distance, keys per
-  list and empty lists should match the B row above.
+- `tests/lib/Coral.Inference.Tests`: `KeyEstimator` on chords made with ffmpeg's sine source in the test
+  (A minor, C major, F♯ minor: known keys). These are the only key tests in CI. They need no network, no coral
+  service and no essentia.js.
+- One-off check, outside the repo and not in CI: agreement of `KeyEstimator` with essentia.js (AGPL, run in Node in
+  /tmp) with the demo's settings on the coral service's tracks (target ≥ 90 % same key). The numbers go in the PR.
+- One-off before/after check, outside the repo: the first session's B row (300 tracks, 270 with a Serato tag) can't
+  be the target, because the library is now 596 tracks and only 116 have a tag. So both sides are measured again on
+  today's library:
+  1. Copy the coral service's audio files once into /tmp, so both runs see the same tracks.
+  2. Index that copy with two scratch Coral.Api servers, each with its own data folder: one from main (C) and one
+     from the branch (B).
+  3. Run the measurement scripts on both for every track: top-10 Camelot distance (tagged pairs only, and all pairs
+     with estimated keys, reported apart), keys, artists and albums per list, seeds with no list, mean embedding
+     distance.
+  4. Expected: B has more keys per list, a larger Camelot distance and fewer empty lists than C, with the embedding
+     distance a little higher. The PR shows both rows and the five example lists from each.
 
 ## What the numbers can't show
 

@@ -110,7 +110,8 @@ deactivate, observe, reset) lets the tests run without hardware.
 
 ## The panel (design, in this commit)
 
-`Coral/UI/VolumePanel.swift`: `VolumePanelCard` with previews at 0, 50 and 100%, a long name, and light.
+`Coral/UI/VolumePanel.swift`: `VolumePanelCard` with previews over a library page (Home with rails and the dot grid)
+and over Now playing (full-bleed cover, scrim, title), at 0, 50 and 100% and with a long name, each in dark and light.
 `VolumeSlider` in `NowPlayingView.swift` becomes shared (internal, with a VoiceOver label).
 
 - The Play on menu's card: radius 16, thin material with #FAFBFC .86 (light) or #1E242C .72 (dark), hairline, the
@@ -128,8 +129,12 @@ Copy, before → after (VoiceOver only; nothing new on screen but the percent):
 - — → slider label "Volume on <device>", value "<n> percent" (the same words Play on's row uses)
 - — → "<n>%" (the percent on the panel)
 
-The design screenshots are HTML stand-ins drawn with the same values: this box cannot run the `#Preview`. The build
-run on the Mac renders the real previews for the PR.
+This plan run was a Linux box with no Xcode or simulator, so its screenshots are HTML stand-ins drawn with the same
+values. They are not the board to approve. The first step of the next run (on the Mac) renders every `#Preview` in
+`VolumePanel.swift` on the simulator (`kiruna-xcodebuild` builds them, the shots come from the simulator) and adds
+them with `add_screenshot`, dark and light. It then stops for the user's approval, and only after that wires
+`VolumeKeys`, `RemoteControl` and the overlay. If the user asks for changes, the previews change and are shot again
+before any logic.
 
 ## Files
 
@@ -173,5 +178,8 @@ run on the Mac renders the real previews for the PR.
    trick that Apple can break or reject. A uses public API only, but presses stop working at the iPhone's 0 and 100%
    and the iPhone's volume moves. I recommend B, with A as its fallback.
 2. **App Review.** Apple took this from Spotify and Sonos in iOS 17.6. If the trick is already blocked on current iOS,
-   the build will find it on the iPhone (check 1) and the feature becomes the panel only. Is that acceptable?
+   the build will find it on the iPhone (check 1). Default if the user does not answer: when the reset is blocked,
+   ship with option A (public API only) and say so in the PR. When the `outputVolume` KVO itself no longer fires for
+   button presses, ship no button handling, keep the panel code out of the app, and say so in the PR with the check
+   that showed it.
 3. **Percent on the panel.** I added it so 0 and 100% read clearly. Drop it if the user prefers the slider alone.

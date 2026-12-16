@@ -63,21 +63,39 @@ costs about 65 ms however few ids it asks for. For 1,000 ids it is 85 ms. #297 l
 ## What changes
 
 1. **One DuckDB scan for all seeds** (`EmbeddingService.GetSimilarTracksForTracksAsync(seeds, limit, maxDistance)`).
-   It returns `SimilarTrack(TrackId, Distance)` records. One query per row slice reads the seeds' vectors from the
-   table in a one-row subquery, computes `array_cosine_distance` against every seed and keeps each seed's nearest
-   `limit + 1` with `min_by({track, distance}, distance, n)`. A vector passed as a parameter was cast again for every
-   row, which made the scan four times slower. The slices split the table by `rowid` and run side by side on their
-   own connections, at most `min(Environment.ProcessorCount, 4)` of them (8 was slower than 4 here). Each slice runs
-   in `Task.Run`: DuckDB.NET's async methods run synchronously, so plain `Task.WhenAll` ran the slices one after
-   another. The slices are merged after `Task.WhenAll` returns, with no lock. The results are merged per seed: the seed itself left out, sorted by distance, the first `limit`
+   It returns `SimilarTrack(TrackId, Distance)` records. One query reads the seeds' vectors once. Then one query per
+   row slice gets them as parameters in a one-row table, computes `array_cosine_distance` against every seed and
+   keeps each seed's nearest `limit + 1` with `min_by({track, distance}, distance, n)`. A vector parameter cast inside
+   the distance was cast again for every row, which made the scan four times slower. Reading the vectors in every
+   slice with subqueries was as fast, but made one search need more than 512 MB (see step 2). The slices split the
+   table by `rowid` and run side by side on their own connections, at most `min(Environment.ProcessorCount, 4)` of
+   them (8 was slower than 4 here). The seed query and each slice run on a thread of their own
+   (`TaskCreationOptions.LongRunning`). DuckDB.NET's async methods run synchronously, so awaiting them held a thread
+   pool thread for the whole query, and a plain `Task.WhenAll` ran the slices one after another. No thread pool
+   thread waits on DuckDB during the search, which the server also needs for transcoding (checked with
+   `Thread.IsThreadPoolThread` in the seed query and the slices). The slices are merged after `Task.WhenAll` returns,
+   with no lock. The results are merged per seed: the seed itself left out, sorted by distance, the first `limit`
    kept, then cut at `maxDistance`. That is exactly what `GetSimilarTracksAsync` returns today for each seed. A seed
    with no embedding gets an empty list and the same warning. `GetSimilarTracksAsync` stays as it is (album
    recommendations use it).
-2. **Keep the embeddings database open.** `EmbeddingService` (a singleton) opens one connection in `InitializeAsync`
-   and keeps it until the app stops (it becomes `IDisposable`). It is opened once there, with no lock: the user's
-   rule for server code is no `lock`, `Lock` or `Monitor` in an asynchronous context. Every other connection then shares the open database
-   and its buffer pool. This helps every DuckDB call, inference writes included. Cost: DuckDB keeps the embedding
-   blocks it has read in memory (up to about the file size, here 418 MB). See open questions.
+2. **Keep the embeddings database open, with a memory cap.** `EmbeddingService` (a singleton) opens one connection in
+   `InitializeAsync` and keeps it until the app stops (it becomes `IDisposable`). It is opened once there, with no
+   lock: the user's rule for server code is no `lock`, `Lock` or `Monitor` in an asynchronous context. Every other
+   connection then shares the open database and its buffer pool. The connection string sets `memory_limit=1GB`
+   (DuckDB's default is 80% of RAM). Measured on the 418 MB file, all with the final code:
+
+   | Cap | 10-seed search | Album searches (10) | 50 writes and deletes | 2 searches + album + writes at once |
+   |---|---|---|---|---|
+   | 512 MB | 0.36 to 0.57 s | 1.4 s | 0.24 to 0.28 s | out of memory |
+   | 768 MB | 0.28 to 0.59 s | 1.4 s | 0.27 to 0.35 s | out of memory |
+   | 1 GB | 0.28 to 0.76 s | 1.3 to 1.5 s | 0.10 to 0.52 s | works (1.0 to 1.9 s), 3 runs of 3 |
+
+   The first search after a start is the slowest of each range. The album searches cost what they did before.
+   With the subquery way of step 1, one search alone failed at 512 MB and all at once failed at 1 GB.
+   The process's peak memory was about 610 MB with the 1 GB cap.
+   Durability: a test process wrote 30 embeddings and a failed record, then killed itself (a 160 KB WAL was left).
+   The next start replayed it: 30 of 30 embeddings, the failed record, and the search found them. 20 rounds of 50
+   writes next to a search lost none.
 3. **Batch the SQLite side** (`LibraryService.GetRecommendationsForTracks(seeds)`). One excluded-tracks query, one
    track load for all seeds and candidates, one favourites pass. Then each seed's list is
    built by the same code as today, moved without change into a private helper: excluded tracks out, identical
@@ -87,8 +105,10 @@ costs about 65 ms however few ids it asks for. For 1,000 ids it is 85 ms. #297 l
    and added dates, and gets the tracks for the song keys with `GetTracksById`. No mosaics or artwork. Then it calls
    `GetRecommendationsForTracks` once and scores the seeds in the same order as today (`Seeds`, then `BestRank`,
    then the first seen). Tracks added at the same moment keep playlist order as seeds, as the page's order did.
-5. **Track loads in chunks of 100 with split queries** (was open question 2). After steps 1 to 4 the rest still took
-   about 150 ms, nearly all in two track loads (the playlist's tracks and the candidates). A private
+5. **Track loads in chunks of 100 with split queries.** The user asked for this only if the box measures over
+   500 ms without it. It does: without it, 10 seeds took 0.56 to 0.74 s (DuckDB 0.25 to 0.41 s, the rest 0.30 to
+   0.35 s); with it 0.29 to 0.42 s in the same box state, so it stays. The rest is nearly all two track loads (the
+   playlist's tracks and the candidates). A private
    `LibraryService.LoadTracks` loads ids in chunks of 100 with `.AsSplitQuery()`: about 5 ms per chunk in place of
    65 ms. `GetTracksById` and the batch both use it, so `GetTracksById`'s other callers get the same speed-up. The
    rows are the same.
@@ -97,13 +117,15 @@ costs about 65 ms however few ids it asks for. For 1,000 ids it is 85 ms. #297 l
 
 Same throwaway test, 28,011 tracks, box with 8 vCPU, 4 runs each:
 
+Final code (own threads, vectors read once, 1 GB cap, split track loads):
+
 | Playlist | Before | After | DuckDB after | Rest after |
 |---|---|---|---|---|
-| 3 rows (3 seeds) | 1.06 s | 0.13 to 0.20 s | 0.11 to 0.12 s | 21 to 76 ms |
-| 24 rows (10 seeds) | 3.3 s | 0.30 to 0.34 s | 0.23 to 0.25 s | 49 to 94 ms |
-| 53 rows (10 seeds) | 3.3 s | 0.27 to 0.35 s | 0.23 to 0.29 s | 47 to 59 ms |
+| 3 rows (3 seeds) | 1.06 s | 0.22 to 0.27 s | 0.19 to 0.23 s | 22 to 64 ms |
+| 24 rows (10 seeds) | 3.3 s | 0.36 to 0.46 s | 0.30 to 0.37 s | 50 to 86 ms |
+| 53 rows (10 seeds) | 3.3 s | 0.32 to 0.44 s | 0.27 to 0.38 s | 45 to 56 ms |
 
-With the user's server about 1.25 times slower, that is about 0.35 to 0.45 s for the longer playlists.
+With the user's server about 1.25 times slower, that is about 0.4 to 0.55 s for the longer playlists.
 
 ### Same results
 
@@ -162,18 +184,24 @@ No timing assertions, no sleeps.
 
 ## Overlap with other tasks
 
-- **#289** (ranking in `LibraryService.GetRecommendationsForTrack`, not approved): I move that method's body into a
-  per-seed helper without changing a line of its filters. #289's ranking change would go into that helper and apply
-  to the batch too. If #289 needs more candidates per seed, it changes the `limit` passed to the batch.
+- **#289** (PR #184, being built, not on main when checked). It keeps limit 100, raises maxDistance to
+  `RecommendationRanker.MaxDistance` (0.3), loads each track's key, BPM and mood (`GetTrackFeatures`) and calls
+  `RecommendationRanker.Rank` after today's filters. Here `limit` and `maxDistance` are parameters of the batch search
+  call (`GetSimilarTracksForTracksAsync(trackIds, limit, maxDistance)`), passed once for all seeds. The per-seed helper
+  (`OrderRecommendations`) makes no database calls: it gets the loaded tracks as arguments. So #289's features can be
+  loaded once for all seeds next to `LoadTracks`, and `Rank` goes in as the helper's last step. Neither waits for the
+  other; whichever merges second rebases. If #289 merges first: rebase, load the features once for the batch, and
+  write the golden test's expected ids from main at that point, before this change. "The same tracks in the same
+  order as today" means as main has it at the rebase.
 - **#297** (faster artist request) is merged and in this branch. It rewrote `LibraryService.GetArtist` only. My
   change touches other methods in the same file (`GetRecommendationsForTrack`, a new batch method), so nothing
   overlaps. On main today, `ProjectToSimpleTrackDto` still materialises the artists and genres subqueries for every
   track load. `.AsSplitQuery()` on it loads 100 tracks in 5 to 7 ms in place of 65 ms (same rows), but 1,000 tracks
   take 190 to 270 ms in place of 85 ms. Step 5 uses this for `GetTracksById`, in chunks of 100.
 
-## Open questions
+## Decided
 
-1. **Memory from keeping DuckDB open.** It holds the embedding blocks it reads, up to about the file size (418 MB
-   here for 28,000 tracks), until the server stops. Without step 2 the first call is about 0.1 s slower. I assume this
-   is fine for a server; say if you want a memory cap (`memory_limit`) or to drop step 2.
-2. **Slices**: I cap the side-by-side slices at 4, from the box's numbers. A server with fewer cores gets fewer.
+1. #289: see Overlap. The per-seed helper stays free of database calls.
+2. Keeping DuckDB open is fine, with a memory cap measured on the 418 MB file: 1 GB (step 2).
+3. `.AsSplitQuery()` only if the box measures over 500 ms without it: it did (step 5).
+4. At most 4 slices. The search holds no thread pool thread while DuckDB works (step 1).

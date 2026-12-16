@@ -59,6 +59,8 @@ export const keys = {
   musicFolders: ['music-folders'] as const,
   soundAnalysis: ['sound-analysis'] as const,
   systemInfo: ['system-info'] as const,
+  appVersion: ['app-version'] as const,
+  serverVersion: ['server-version'] as const,
 }
 
 // MARK: shared loaders (one query, many pages)

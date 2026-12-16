@@ -83,6 +83,8 @@ public static class CoralServer
         builder.Services.AddSignalR().AddJsonProtocol(signalR =>
             signalR.PayloadSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
         builder.Services.AddSingleton(TimeProvider.System);
+        // Settings › About: this server's version, commit and commit date (GET /api/version).
+        builder.Services.AddSingleton(BuildInfo.Of(typeof(CoralServer).Assembly));
         builder.Services.AddSingleton<Coral.Api.RemoteControl.PlaybackCoordinator>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<Coral.Api.RemoteControl.PlaybackCoordinator>());
         // ASP.NET warns on every request that finds a check Degraded; a monitor polling /api/health would flood the log.

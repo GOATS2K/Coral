@@ -19,6 +19,9 @@ on:
       - 'src/clients/Coral.Web/**'
       - 'tests/lib/**'
       - 'Dockerfile'
+      - 'VERSION'
+      - 'Directory.Build.props'
+      - 'Directory.Build.targets'
       - '.github/workflows/server-image.yml'
   workflow_dispatch:
 
@@ -42,6 +45,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+      # Settings › About shows the commit and its date; the Docker build has no .git, so they go in as build args.
+      - id: commit
+        run: echo "date=$(git log -1 --format=%cI)" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -55,6 +61,9 @@ jobs:
           file: Dockerfile
           platforms: ${{ matrix.platform }}
           pull: true
+          build-args: |
+            CORAL_COMMIT=${{ github.sha }}
+            CORAL_COMMIT_DATE=${{ steps.commit.outputs.date }}
           labels: |
             org.opencontainers.image.source=${{ env.SOURCE }}
             org.opencontainers.image.description=${{ env.DESCRIPTION }}

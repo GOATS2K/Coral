@@ -5,13 +5,14 @@ import { api, APIError, get, type Schemas } from '../api/client'
 import { keepApart as keepApartRule, splitAgain, suggestAgain, unmerge } from '../lib/artistNames'
 import { signedOutKey } from '../lib/device'
 import { trackArtists } from '../lib/albums'
-import { excludedTrackIdsAtom, excludedVersionAtom, recommendAgain } from '../lib/recommendations'
+import { recommendAgain } from '../lib/recommendations'
+import { clearUserData, devicesChanged, keys, loadExcluded, queryClient } from '../api/queries'
 import { plural } from '../lib/format'
 import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/folders'
-import { useLoad } from '../lib/hooks'
+import { useServer } from '../lib/hooks'
 import { versionError, versionText, type BuildInfo } from '../lib/version'
 import * as engine from '../player/engine'
-import { artistNamesVersionAtom, openMerge, type ArtistListItem } from '../state/artistNames'
+import { openMerge, type ArtistListItem } from '../state/artistNames'
 import { streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type StreamQuality } from '../state/atoms'
 import { openMenuAt } from '../state/menu'
 import { Cover } from '../ui/Cover'
@@ -103,6 +104,7 @@ async function signOut(setUser: (u: null) => void) {
     console.warn('[settings] sign out', e)
   }
   engine.reset()
+  clearUserData()
   setUser(null)
 }
 
@@ -112,13 +114,14 @@ export function Settings() {
   const [theme, setTheme] = useAtom(themeAtom)
   const [quality, setQuality] = useAtom(streamQualityAtom)
   const admin = user?.role === 'Admin'
-  const devices = useLoad(() => get(api.GET('/api/Devices')), [])
-  const folders = useLoad(() => admin ? get(api.GET('/api/music-folders')) : Promise.resolve(null), [admin])
-  const analysis = useLoad(() => admin ? get(api.GET('/api/sound-analysis')) : Promise.resolve(null), [admin])
+  const devices = useServer(keys.devices, () => get(api.GET('/api/Devices')))
+  const folders = useServer(keys.musicFolders, () => get(api.GET('/api/music-folders')), { enabled: admin })
+  const analysis = useServer(keys.soundAnalysis, () => get(api.GET('/api/sound-analysis')), { enabled: admin })
   const names = useArtistNames(admin)
-  const hiddenCount = useAtomValue(excludedTrackIdsAtom).size
-  const app = useLoad(appVersion, [])
-  const server = useLoad(serverVersion, [])
+  const hiddenCount = useServer(keys.excluded, loadExcluded).data?.length
+  // gcTime 0: both load again on every open of Settings, as before (a checkout in dev or a server update shows).
+  const app = useServer(keys.appVersion, appVersion, { gcTime: 0 })
+  const server = useServer(keys.serverVersion, serverVersion, { gcTime: 0 })
 
   const openQuality = (e: React.MouseEvent<HTMLButtonElement>) => openMenuAt({
     label: 'Streaming quality', width: 220,
@@ -250,7 +253,7 @@ function lastSeen(iso: string, now: number) {
 }
 
 export function Sessions() {
-  const devices = useLoad(() => get(api.GET('/api/Devices')), [])
+  const devices = useServer(keys.devices, () => get(api.GET('/api/Devices')))
   const [confirmAll, setConfirmAll] = useState(false)
   const [busy, setBusy] = useState(false)
   const [now] = useState(() => Date.now())
@@ -264,7 +267,7 @@ export function Sessions() {
     } catch (e) {
       console.warn('[settings] sign out session', e)
     }
-    devices.reload()
+    void devicesChanged()
   }
   const signOutOthers = async () => {
     setBusy(true)
@@ -275,7 +278,7 @@ export function Sessions() {
     }
     setBusy(false)
     setConfirmAll(false)
-    devices.reload()
+    void devicesChanged()
   }
   const row = (d: Device, button: boolean) => (
     <div key={d.id} className="set-row session">
@@ -300,7 +303,7 @@ export function Sessions() {
           </Group>
         )}
       </div>
-      {renaming && current && <RenameDevice device={current} onClose={(renamed) => { setRenaming(false); if (renamed) devices.reload() }} />}
+      {renaming && current && <RenameDevice device={current} onClose={(renamed) => { setRenaming(false); if (renamed) void devicesChanged() }} />}
       {confirmAll && (
         <Dialog title="Sign out all other sessions?" confirm={`Sign out ${plural(others.length, 'session')}`} destructive busy={busy}
           onCancel={() => setConfirmAll(false)} onConfirm={() => void signOutOthers()}>
@@ -370,12 +373,10 @@ export function MusicFolders() {
 
 /** Suggestions and what's done, reloaded after any merge, rule, keep apart or undo. */
 function useArtistNames(admin = true) {
-  const version = useAtomValue(artistNamesVersionAtom)
-  return useLoad(async () => {
-    if (!admin) return null
+  return useServer(keys.artistNames, async () => {
     const [suggestions, done] = await Promise.all([get(api.GET('/api/artists/name-suggestions')), get(api.GET('/api/artists/merges'))])
     return { suggestions, done }
-  }, [admin, version])
+  }, { enabled: admin })
 }
 
 /** "5 Dec", plus the year when it isn't this year. */
@@ -497,23 +498,19 @@ export function ManageArtists() {
 
 /** Sound analysis, as on iOS: what it is, progress, and how many tracks run at once. */
 export function SoundAnalysis() {
-  const status = useLoad(() => get(api.GET('/api/sound-analysis')), [])
+  const [analysing, setAnalysing] = useState(false)
+  const status = useServer(keys.soundAnalysis, () => get(api.GET('/api/sound-analysis')), { refetchInterval: analysing ? 3000 : false })
   const [count, setCount] = useState<number | null>(null)
   const s = status.data
   const shown = count ?? s?.maxConcurrentInstances ?? 1
-  const { reload } = status
-
-  useEffect(() => {
-    if (!s?.analysing) return
-    const t = setInterval(reload, 3000)
-    return () => clearInterval(t)
-  }, [s?.analysing, reload])
+  if (!!s?.analysing !== analysing) setAnalysing(!!s?.analysing)
 
   // Saves 400 ms after the last change, so a run of presses is one request.
   useEffect(() => {
     if (count === null || !s || count === s.maxConcurrentInstances) return
     const t = setTimeout(() => {
-      void api.PUT('/api/sound-analysis/concurrency', { body: { maxConcurrentInstances: count } })
+      void get(api.PUT('/api/sound-analysis/concurrency', { body: { maxConcurrentInstances: count } }))
+        .then(() => queryClient.setQueryData<typeof s>(keys.soundAnalysis, (old) => old && { ...old, maxConcurrentInstances: count }))
         .catch((e: unknown) => console.warn('[settings] concurrency', e))
     }, 400)
     return () => clearTimeout(t)
@@ -625,8 +622,7 @@ function RenameDevice({ device, onClose }: { device: Device; onClose: (renamed: 
 
 /** Settings › Hidden from recommendations, newest first, each with Recommend again. */
 export function HiddenTracks() {
-  const version = useAtomValue(excludedVersionAtom)
-  const list = useLoad(() => get(api.GET('/api/recommendations/excluded-tracks')), [version])
+  const list = useServer(keys.excluded, loadExcluded)
   const rows = list.data ?? []
 
   return (

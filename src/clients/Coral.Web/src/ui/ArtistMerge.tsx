@@ -2,7 +2,8 @@ import { useAtom } from 'jotai'
 import { useEffect, useState } from 'react'
 import { api, APIError, get, type Schemas } from '../api/client'
 import { plural } from '../lib/format'
-import { useLoad } from '../lib/hooks'
+import { useServer } from '../lib/hooks'
+import { keys } from '../api/queries'
 import { splitAgain, unmerge } from '../lib/artistNames'
 import { artistNamesChanged, mergeRequestAtom, type ArtistListItem, type CoCredit } from '../state/artistNames'
 import { showToast } from '../state/toast'
@@ -35,8 +36,9 @@ function MergeDialog({ artists, onClose }: { artists: ArtistListItem[]; onClose:
     setBusy(true)
     setError(null)
     try {
-      const res = await get(api.POST('/api/artists/merge', { body: { keepId: kept.id, mergeIds: sorted.filter((a) => a.id !== kept.id).map((a) => a.id) } }))
-      artistNamesChanged()
+      const mergeIds = sorted.filter((a) => a.id !== kept.id).map((a) => a.id)
+      const res = await get(api.POST('/api/artists/merge', { body: { keepId: kept.id, mergeIds } }))
+      artistNamesChanged(mergeIds)
       onClose()
       showToast({ text: `Merged into ${res.artist.name}`, undo: undoing(() => unmerge(res.mergeId)) })
     } catch (e) {
@@ -105,8 +107,9 @@ function MergeWizard({ artist, onClose }: { artist?: { id: string; name: string 
     setBusy(true)
     setError(null)
     try {
-      const res = await get(api.POST('/api/artists/merge', { body: { keepId: kept.id, mergeIds: ticked.filter((a) => a.id !== kept.id).map((a) => a.id) } }))
-      artistNamesChanged()
+      const mergeIds = ticked.filter((a) => a.id !== kept.id).map((a) => a.id)
+      const res = await get(api.POST('/api/artists/merge', { body: { keepId: kept.id, mergeIds } }))
+      artistNamesChanged(mergeIds)
       onClose()
       showToast({ text: `Merged into ${res.artist.name}`, undo: undoing(() => unmerge(res.mergeId)) })
     } catch (e) {
@@ -183,7 +186,7 @@ function JoinDialog({ suggestion, onClose }: { suggestion?: CoCredit; onClose: (
     setNoTags(false)
     try {
       const res = await get(api.POST('/api/artists/no-split', { body: { name: n, mergeIds: other && alsoMerge ? [other.id] : undefined } }))
-      artistNamesChanged()
+      artistNamesChanged(other && alsoMerge ? [other.id] : [])
       onClose()
       showToast({ text: `${res.artist.name} is one artist`, undo: undoing(() => splitAgain(res.ruleId)) })
     } catch (e) {
@@ -226,8 +229,7 @@ const releaseTypeName: Record<Schemas['AlbumType'], string> = { Album: 'Album', 
  */
 function MergePreview({ keep, merge }: { keep: ArtistListItem; merge: ArtistListItem[] }) {
   const mergeIds = merge.map((a) => a.id)
-  const key = [keep.id, ...mergeIds].join()
-  const preview = useLoad(() => get(api.POST('/api/artists/merge/preview', { body: { keepId: keep.id, mergeIds } })), [key])
+  const preview = useServer(keys.mergePreview(keep.id, mergeIds), () => get(api.POST('/api/artists/merge/preview', { body: { keepId: keep.id, mergeIds } })), { gcTime: 0 })
   const p = preview.data
   if (preview.error) return <p className="dlg-note error" role="alert">{preview.error}</p>
   if (!p) return <p className="dlg-body">Loading releases…</p>

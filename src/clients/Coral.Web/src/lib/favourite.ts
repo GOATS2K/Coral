@@ -1,5 +1,6 @@
 import { atom, getDefaultStore, useAtomValue } from 'jotai'
 import { api } from '../api/client'
+import { favouritesChanged } from '../api/queries'
 
 export type FavouriteKind = 'track' | 'album' | 'artist'
 
@@ -35,6 +36,8 @@ export async function setFavourite(kind: FavouriteKind, id: string, on: boolean)
     console.warn('[favourite] failed', e)
     set(!on)
   }
+  // Favourites, its tabs and the counts on Playlists show the change.
+  void favouritesChanged()
 }
 
 export function useFavouriteOf(kind: FavouriteKind, id: string | undefined, initial: boolean) {

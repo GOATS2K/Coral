@@ -1,6 +1,7 @@
 import Hls from 'hls.js'
 import { getDefaultStore } from 'jotai'
 import { api, APIError, get, type Track } from '../api/client'
+import { playLogged } from '../api/queries'
 import {
   autoplayAtom, bufferingAtom, contextAtom, currentAtom, durationAtom, indexAtom, interludeAtom,
   cantPlayAtom, moreLikeThisAtom, moreLikeThisForAtom, pausedAtom, playerErrorAtom, positionAtom, queueAtom, repeatAtom, shuffleAtom, volumeAtom,
@@ -503,7 +504,7 @@ function logPlay(track: Track) {
   const playlistId = store.get(currentAtom)?.playlistId ?? undefined
   void api.POST('/api/history/plays', {
     body: { trackId: track.id, playlistId },
-  }).catch((e: unknown) => console.info('[player] logPlay failed', e))
+  }).then(playLogged, (e: unknown) => console.info('[player] logPlay failed', e))
 }
 
 // MARK: element events

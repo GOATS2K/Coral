@@ -46,7 +46,7 @@ Checked in `/tmp`, not assumed:
     hub, sign-out) can invalidate.
   - `keys`: every query key in one place (list below).
   - `refresh` helpers named after the change, so each mutation calls one function: `favouritesChanged()`,
-    `playlistsChanged(id?)`, `libraryChanged()`, `playLogged()`, `devicesChanged()`, `excludedChanged()`,
+    `playlistChanged(id?)` (the name #303 gives it), `libraryChanged()`, `playLogged()`, `devicesChanged()`, `excludedChanged()`,
     `clearUserData()`.
 - `src/main.tsx`: wrap `<App />` in `<QueryClientProvider client={queryClient}>`.
 - `src/lib/hooks.ts`: `useLoad` is replaced by `useServer(key, load, { enabled?, refetchInterval?, gcTime? })`, a thin
@@ -95,7 +95,8 @@ every 3 s while it analyses. `rememberAlbums()` stays inside the loaders, as tod
 ### 3. Atoms
 | Atom | Decision | Why |
 |---|---|---|
-| `playlistsAtom` | **moves** to `['playlists']` | Pure mirror of `/api/playlists`; `refreshPlaylists()` becomes `playlistsChanged()`. Menus read it with `queryClient.getQueryData`. |
+| `playlistsAtom` | **moves** to `['playlists']` | Pure mirror of `/api/playlists`; `refreshPlaylists()` goes into #303's `playlistChanged()`. Menus read it with `queryClient.getQueryData`. |
+| `playlistsVersionAtom` (from #303) | **removed** | A reload counter for the open playlist page; `playlistChanged()` invalidates `['playlist']` in its place. |
 | `excludedTrackIdsAtom`, `excludedVersionAtom` | **move** to `['excluded-tracks']` | A mirror plus a reload counter. `isExcluded()` reads the cache; hide / recommend again set it at once (`setQueryData`), then invalidate. |
 | `artistNamesVersionAtom` | **removed** | Only a reload counter; merges call `libraryChanged()`. |
 | `albumsAtom` | **stays** | A cover lookup built from many answers (all albums, search, pages) and read outside React (`mediaSession.ts`, menus). The `['library','albums','all']` query fills it, so a scan refreshes it. Cleared on sign-out. |
@@ -111,11 +112,11 @@ next open). Hearts flip at once through `favouritesAtom`, as today.
 | Change (file) | Refreshes |
 |---|---|
 | Favourite on/off for track, album, artist (`favourite.ts` `setFavourite`) | `['library','favorites']` (lists and summary); on failure, the same after the flip back |
-| New playlist (`PlaylistDialogs.tsx`) | `['playlists']` |
+| New playlist (`PlaylistDialogs.tsx`) | `['playlists']` (#303's toast with artwork kept) |
 | Rename playlist (`PlaylistDialogs.tsx`) | `['playlists']`, `['playlist',id]`, `['library','history','recent']` |
 | Delete playlist (`PlaylistDialogs.tsx`) | `['playlists']`, `['library','history','recent']`; removes `['playlist',id]` |
-| Add to playlist (`menus.tsx` `addToPlaylist`) | `['playlists']`, `['playlist',id]` |
-| Remove from playlist (`menus.tsx`) | `['playlists']`, `['playlist',id]` (replaces `onRemoved: playlist.reload`) |
+| Add to playlist and its Undo (`menus.tsx` `addToPlaylist`, from #303) | `['playlists']`, `['playlist',id]`: the sidebar count and the open playlist page update at once, as #303 makes them |
+| Remove from playlist (`menus.tsx`) | `['playlists']`, `['playlist',id]` (#303 already drops `onRemoved`) |
 | Merge artists, Make one artist / no-split (`ArtistMerge.tsx`), undo merge, undo rule, keep apart, undo keep apart (`lib/artistNames.ts`) | `['library']` (artists, artist pages, albums, tracks, search, favourites, history), `['artist-names']`; removes `['library','artist',id]` of each merged-away artist, so its old page is not shown from cache |
 | Scan finished (`LibraryScanComplete` on `/hubs/library`) | `['library']`, `['music-folders']`, `['sound-analysis']` |
 | Music folder added (`Settings.tsx` `MusicFolders`, `Auth.tsx` setup) | `['music-folders']` |
@@ -151,16 +152,17 @@ moves. No scroll restoration on Back is added (that would be new behaviour).
   `Auth.tsx`.
 - `src/ui`: `ArtistMerge.tsx`, `PlaylistDialogs.tsx`, `Shell.tsx`, `Player.tsx`, `States.tsx` (no change expected).
 - `src/lib`: `albums.ts`, `favourite.ts`, `menus.tsx`, `recommendations.ts`, `artistNames.ts`, `folders.ts`.
-- `src/state`: `atoms.ts` (`playlistsAtom` out), `artistNames.ts` (version atom out).
+- `src/state`: `atoms.ts` (`playlistsAtom` and #303's `playlistsVersionAtom` out), `artistNames.ts` (version atom out).
 - `src/player/engine.ts`: `playLogged()` after the play POST.
 - `e2e/mock-api.ts`: a way to hold an answer, favourites and sign-out routes.
 
 ## Steps (one PR, one commit each)
+0. Rebase onto #303 (see Other tasks).
 1. Package, `queries.ts`, `useServer`, provider; artist, discography and album pages on it. This alone fixes the
    reported wait.
 2. All other `useLoad` users; remove `useLoad`.
 3. Atoms: `playlistsAtom`, excluded tracks, artist-names version.
-4. Invalidations from the table, library hub, sign-out clear.
+4. Invalidations from the table (with #303's `playlistChanged()` on the query cache), library hub, sign-out clear.
 5. Playwright tests.
 If the review finds it too large, steps 1 and 5's first test can go as their own PR, then 2–5.
 
@@ -180,12 +182,25 @@ requests; favourites state (`POST`/`DELETE /api/favorites/albums/{id}`, `GET /ap
    click Try again: "Trying…" shows under the same message (the `fetchState` case above). Release: the page shows.
 
 Also: `bunx eslint .`, `bun run build`, `bun run e2e` (all specs), `CORAL_E2E=coral bun run e2e` for the existing
-specs against real music (the new spec runs mocked only, it needs held answers). By hand with kiruna-browse against
-the coral service: artist → discography → back → discography shows at once; count requests in the Network log.
+specs against real music (the new spec runs mocked only, it needs held answers). By hand with `playwright-cli` against
+the coral service (`bun dev`): artist → discography → back → discography shows at once; count the
+`/api/artists/{id}` requests with `playwright-cli eval` over `performance.getEntriesByType('resource')`.
 
 ## Other tasks
 #294 (search field and its URL) and #295 (search context) touch `Search.tsx`. This task changes only its one
 `useLoad` call (to `useServer` with the same key and loader). If one of them lands first, I rebase onto it.
+
+#303 (toast over Play; Add to playlist shows at once with Undo) has code on
+`kiruna/303-coral-web-toast-centred-over-the-play-bu` and changes the same playlist path: `menus.tsx`
+(`playlistChanged()`, `addToPlaylist` with Undo, Remove from playlist), `PlaylistDialogs.tsx`, `Library.tsx`
+`Playlist()` (reload on `playlistsVersionAtom`) and `e2e/mock-api.ts`. This task builds on it: I rebase onto #303
+before step 1 (onto main once it merges, else onto its branch). Then:
+- `playlistChanged()` keeps its name and callers. Its body becomes: invalidate `['playlists']` and `['playlist']`
+  (or `['playlist',id]` when given). The `playlistsVersionAtom` and the `seen`/`reload()` lines in `Playlist()` go;
+  the query refetch keeps the old playlist on screen until the answer comes, so the page keeps its scroll, as #303 wants.
+- The Undo toast, `removeEntries` and the artwork in toasts stay as #303 wrote them.
+- #303's `e2e/playlist.spec.ts` must pass unchanged: after Add to playlist and after Undo, the playlist page and the
+  sidebar count update at once.
 
 ## Open questions
 - `refetchOnWindowFocus: false`: changes from another device (iOS, desktop) then show on the next page open after

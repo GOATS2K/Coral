@@ -28,6 +28,26 @@ export const albums = [album(1, 'Low Tide'), album(2, 'Salt Marsh'), album(3, 'H
 const simple = albums.map((a): S['SimpleAlbumDto'] => ({
   id: a.id, name: a.name, artists: a.artists, type: a.type, releaseYear: a.releaseYear, createdAt: a.createdAt, favorited: a.favorited,
 }))
+const tracks = albums.flatMap((a) => (a.tracks ?? []).map((t): S['TrackDto'] => ({ ...t, album: simple.find((x) => x.id === a.id)! })))
+
+/** Search over the fake library: names that contain the query, the first match as the top result. */
+function search(query: string): S['SearchResultPaginatedCustomData'] {
+  const has = (name: string) => name.toLowerCase().includes(query.trim().toLowerCase())
+  const artists = has(artist.name) ? [artist] : []
+  const foundAlbums = simple.filter((a) => has(a.name))
+  const foundTracks = tracks.filter((t) => has(t.title))
+  const topResult: S['SearchTopResult'] | undefined = artists.length ? { kind: 'Artist', artist }
+    : foundAlbums.length ? { kind: 'Album', album: foundAlbums[0] }
+      : foundTracks.length ? { kind: 'Track', track: foundTracks[0] } : undefined
+  const count = artists.length + foundAlbums.length + foundTracks.length
+  return {
+    availableRecords: 0, totalRecords: count, resultCount: count,
+    data: {
+      topResult, artists, albums: foundAlbums, tracks: foundTracks,
+      totalArtists: artists.length, totalAlbums: foundAlbums.length, totalTracks: foundTracks.length,
+    },
+  }
+}
 const user: S['UserDto'] = { id: '00000000-0000-4000-8000-0000000000b1', username: 'tester', role: 'Admin' }
 const status: S['AuthStatusResponse'] = { requiresSetup: false, isAuthenticated: true, localSignInAvailable: false }
 const stream: S['StreamDto'] = {
@@ -65,8 +85,9 @@ function summary(p: S['PlaylistDto']): S['PlaylistSummaryDto'] {
 // MARK: routes
 
 type Answer = { json: unknown } | { status: number }
-type Routes = [method: string, path: RegExp, answer: (m: RegExpMatchArray, body: unknown) => Answer][]
+type Routes = [method: string, path: RegExp, answer: (m: RegExpMatchArray, body: unknown, url: URL) => Answer][]
 const routes: Routes = [
+  ['GET', /^\/api\/search$/, (_, __, url) => ({ json: search(url.searchParams.get('query') ?? '') })],
   ['GET', /^\/api\/Auth\/status$/, () => ({ json: status })],
   ['GET', /^\/api\/Auth\/me$/, () => ({ json: user })],
   ['GET', /^\/api\/albums\/all$/, () => ({ json: simple })],
@@ -110,11 +131,12 @@ function playlistRoutes(): Routes {
 
 async function answer(route: Route, unmocked: string[], own: Routes) {
   const req = route.request()
-  const path = new URL(req.url()).pathname
+  const url = new URL(req.url())
+  const path = url.pathname
   for (const [method, re, fn] of [...own, ...routes]) {
     const m = req.method() === method ? path.match(re) : null
     if (!m) continue
-    const a = fn(m, req.postDataJSON())
+    const a = fn(m, req.postDataJSON(), url)
     return 'json' in a ? route.fulfill({ json: a.json }) : route.fulfill({ status: a.status })
   }
   unmocked.push(`${req.method()} ${path}`)

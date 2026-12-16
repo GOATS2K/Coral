@@ -1,5 +1,5 @@
 import type { Locator } from '@playwright/test'
-import { albums, expect, test } from './mock-api.ts'
+import { expect, test } from './mock-api.ts'
 
 // Toasts are centred on the window, so their middle is above the player's play button.
 
@@ -10,7 +10,9 @@ const centre = async (l: Locator) => {
 
 test('the toast is centred over the play button', async ({ page, isMobile }) => {
   test.skip(isMobile, 'the big-screen player bar')
-  await page.goto(`/albums/${albums[0].id}`)
+  // The first album in the library, so the test runs on the mocked API and on the real server (CORAL_E2E=coral).
+  await page.goto('/albums')
+  await page.locator('.cards .card').first().click()
   await page.locator('.hero').getByRole('button', { name: 'Play', exact: true }).click()
   const player = page.getByRole('region', { name: 'Player' })
   const pp = player.locator('.pp')

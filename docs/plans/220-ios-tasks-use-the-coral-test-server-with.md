@@ -48,18 +48,37 @@ The test server has no password, and its library differs per machine.
   `CORAL_TEST_TOKEN` is unset.
 - **Tests of the sign-in screen itself** (`testWrongPasswordShowsError`, `testStaleTokenRefreshes`, the typed sign-in
   in `testShotsLibraryPages`) skip without a password.
-- **Album from the library.** A small helper (`TestLibrary`) asks the server, with the token, for
-  `GET /api/albums/all` and `GET /api/albums/{id}`, and picks the first album with at least two tracks, its artist
-  and a track. `env["CORAL_TEST_ALBUM"] ?? "Still Lets Me Down"` (and "Discovery", "Midnight Marauders",
-  "A Little While Longer") becomes `try album()`: `CORAL_TEST_ALBUM` when set (CI sets it), else the pick. The same
-  goes for `CORAL_TEST_ARTIST` and `CORAL_TEST_TRACK`. With neither, the test skips with a reason.
-- **Radio.** With no `CORAL_TEST_RADIO_TRACK`, the helper finds a track whose `GET /api/tracks/{id}/radio` has more
-  than the seed. `testTrackRadio` also needs a track with no radio (`CORAL_TEST_RADIO_NONE`). The real library has
-  embeddings for every track, so it skips there with a reason. `testTrackRadioOffline` needs only the seed and runs.
-- **Tests that need exact content** skip unless their variables are set: `testDiscographyAllTypes` and
-  `testArtistReleaseCount` (the tone artist and its 8 releases), `testShotsCantPlay` (a track whose file is missing),
-  `testLockScreenControls` (a fixed album and next track: it moves to the picked album and the picked album's second
-  track).
+- **Two kinds of test, never mixed.** A test either takes its content from the library pick or needs exact
+  content. A test that needs exact content never uses the pick: it has its own variables and skips without them.
+  So a picked track is never treated as, say, a missing-file track.
+
+- **Pick from the library.** A small helper (`TestLibrary`) asks the server, with the token, for
+  `GET /api/albums/all` and `GET /api/albums/{id}`, and picks the first album with at least two tracks. The pick is
+  that album, its first artist and its track titles in order. `CORAL_TEST_ALBUM` still wins when set (CI sets it).
+  `CORAL_TEST_ARTIST` keeps one meaning: the picked album's artist, used only where today it already is the album's
+  artist. With neither a variable nor an album with two tracks, the test skips.
+
+  | Test | Today | With the pick |
+  | --- | --- | --- |
+  | The album tests that call `signIn()` (`testPlayNextUndo`, `testPlayingContextPause`, `testMoreLikeThis*`, `testNextChangesTrackInPlace`, `testGoToAlbum*`, `testPreviousFromAutoplayGoesToQueue`, `testAlbumGenreFirst`, `testPlaylistSwipeAndQueueBar`, `testRemoveDownload`, `testOfflineLibrary`, `testDownloadedOnlyFilter`, `testPlaylistFlow`, `testFavouriteIsShared`, `testShuffleThenAutoplay`, `testAutoplay`, `testDownloadAlbum`) | `CORAL_TEST_ALBUM ?? "Still Lets Me Down"` or `"A Little While Longer"` | the album |
+  | `testHideFromRecommendations`, `testShotsAlbumHero` | `"Discovery"`, or `CORAL_TEST_ALBUM` required | the album |
+  | `testShotsNowPlaying`, `testShotsHomeScrolled`, `testShotsLibraryPages` | `"Midnight Marauders"`, `"A Little While Longer"`, `"Lenzman"`; queue rows by fixed title (`"8 Million Stories"`, `"Steve Biko"`) | the album, its artist, its 2nd and 3rd track titles (a shot whose row is missing is left out, as today) |
+  | `testScreenshotBugs` | `CORAL_TEST_ARTIST ?? "Technimatic"`, `CORAL_TEST_ALBUM ?? "Still Lets Me Down"` | the album and its artist |
+  | `testBrowsePlayAndControl`, `testLockScreenControls` | `"Midnight Marauders by A Tribe Called Quest"`, next track `"Steve Biko (Stir It Up)"` | the album and its artist; next is its 2nd track title |
+  | `testTrackRadioOffline` | `CORAL_TEST_RADIO_TRACK` required | when unset, the first track whose `GET /api/tracks/{id}/radio` has more than the seed |
+
+- **Exact content: own variables, no pick, skip without them.**
+
+  | Test | Needs | Variables |
+  | --- | --- | --- |
+  | `testShotsCantPlay` | a track whose file is missing | `CORAL_TEST_MISSING_ALBUM` and `CORAL_TEST_MISSING_TRACK` (renamed from `CORAL_TEST_ALBUM` and `CORAL_TEST_TRACK`, which only this test reads as a track) |
+  | `testDiscographyAllTypes` | an artist with every release type | `CORAL_TEST_DISCOGRAPHY_ARTIST` (renamed from `CORAL_TEST_ARTIST`). Default "Coral Test Artist" when the library has that artist, else skip |
+  | `testArtistReleaseCount` | the scratch library's artists and counts (built into the test) | none. Runs only when the library has "Coral Test Artist", else skips |
+  | `testTrackRadio` | a track with no radio | `CORAL_TEST_RADIO_TRACK` may come from the pick. `CORAL_TEST_RADIO_NONE` never does. The real library has embeddings for every track, so it skips there |
+  | `testPlayOn`, `testShotsGlassSurfaces`, `testNowPlayingAddToPlaylist` | the fake Play on device or `CORAL_TEST_DEBUG_ALBUM` | unchanged: they skip without them, as today |
+
+  No CI smoke test reads a renamed variable (CI sets `CORAL_TEST_ALBUM`, the radio pair, the password and the token),
+  so CI does not change.
 - CI sets every variable it sets today, so the smoke tests run the same.
 
 ### 4. Docs
@@ -95,8 +114,9 @@ No screen text changes. New script and test lines (logs):
 - — → skip "Needs a server and a token: CORAL_TEST_SERVER and CORAL_TEST_DEBUG_TOKEN."
 - — → skip "No album with two tracks in this library."
 - — → skip "Needs CORAL_TEST_RADIO_NONE. Every track in this library has a radio."
-- — → skip "Needs CORAL_TEST_ARTIST with its release count. This library differs per machine."
-- — → skip "Needs CORAL_TEST_TRACK, a track whose file is missing."
+- — → skip "Needs Coral Test Artist from the scratch library. Set CORAL_TEST_DISCOGRAPHY_ARTIST for another artist."
+- — → skip "Needs Coral Test Artist from the scratch library."
+- — → skip "Needs CORAL_TEST_MISSING_ALBUM and CORAL_TEST_MISSING_TRACK, a track whose file is missing."
 
 ## Files
 
@@ -117,7 +137,9 @@ In its place:
    take a screenshot: Home signed in.
 3. `kiruna-xcodebuild build-for-testing`, then with the printed `--test-env` lines and no `CORAL_TEST_ALBUM`:
    - `testPlayNextUndo`, `testGoToAlbumFromSearch`, `testShotsAlbumHero` (album from the library, debug-session sign-in);
-   - `testWrongPasswordShowsError`, `testDiscographyAllTypes` (skip with their reason);
+   - `testLockScreenControls` (album and next track from the library);
+   - `testWrongPasswordShowsError`, `testShotsCantPlay` (skip with their reason);
+   - `testDiscographyAllTypes`, `testArtistReleaseCount` (skip: `tests/Content` has no Coral Test Artist);
    - `testTrackRadio` (skips: these albums have no embeddings).
 4. The CI path stays the same: `kiruna-ci` on the branch, the smoke tests pass with ci-server.sh.
 5. Stop the scratch server by PID.

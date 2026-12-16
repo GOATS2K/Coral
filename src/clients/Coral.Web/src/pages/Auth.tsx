@@ -212,7 +212,8 @@ function AddMusic({ onDone }: { onDone: () => void }) {
       setError(err instanceof Error ? err.message : String(err))
     }
   }
-  if (down || folders.error === unreachableMessage) return <Column wide><CantReach onBack={() => { setDown(false); folders.reload() }} /></Column>
+  // First run has no offline card: a scan's polling that can't reach the server shows this screen, also with folders shown.
+  if (down || folders.lastError === unreachableMessage) return <Column wide><CantReach onBack={() => { setDown(false); folders.reload() }} /></Column>
   return (
     <Column wide>
       <Steps step={2} />

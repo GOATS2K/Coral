@@ -1,0 +1,55 @@
+import { HubConnectionBuilder, HubConnectionState, LogLevel, type HubConnection } from '@microsoft/signalr'
+
+/**
+ * What /hubs/library tells: a scan moved on, or finished. `reconnected`: the connection is back after it was down
+ * (or the first start failed), so a scan may have finished unheard.
+ */
+export type LibraryListener = { progress?: () => void; complete?: () => void; reconnected?: () => void }
+
+const listeners = new Set<LibraryListener>()
+let conn: HubConnection | null = null
+
+// Vite's dev server: a hot update runs this module again next to the old one, and the old connection and its retry
+// keep going. Load the whole page again in its place, as remote/hub.ts does.
+if (import.meta.hot) import.meta.hot.accept(() => location.reload())
+
+/** 1, 2, 4 … s, capped at 30 s, and never gives up: a server update can take over a minute. */
+const retryDelay = (attempt: number) => Math.min(30_000, 1000 * 2 ** attempt)
+
+/**
+ * Listens to /hubs/library. Every listener shares one connection: it starts with the first and stops with the last.
+ * Returns the unsubscribe, for an effect's cleanup.
+ */
+export function onLibrary(l: LibraryListener) {
+  listeners.add(l)
+  if (!conn) {
+    const c = new HubConnectionBuilder()
+      .withUrl('/hubs/library')
+      .withAutomaticReconnect({ nextRetryDelayInMilliseconds: (r) => retryDelay(r.previousRetryCount) })
+      .configureLogging(LogLevel.Warning)
+      .build()
+    c.on('LibraryScanProgress', () => listeners.forEach((x) => x.progress?.()))
+    c.on('LibraryScanComplete', () => listeners.forEach((x) => x.complete?.()))
+    c.onreconnected(() => listeners.forEach((x) => x.reconnected?.()))
+    conn = c
+    void connect(c, 0)
+  }
+  return () => {
+    listeners.delete(l)
+    if (listeners.size || !conn) return
+    void conn.stop()
+    conn = null
+  }
+}
+
+/** The first start. If it fails, tries again until it works; a wait does nothing once this connection is gone. */
+async function connect(c: HubConnection, attempt: number) {
+  try {
+    await c.start()
+    if (attempt > 0) listeners.forEach((x) => x.reconnected?.())
+  } catch (e) {
+    if (conn !== c) return
+    console.warn('[library hub] can’t connect, trying again', e)
+    setTimeout(() => { if (conn === c && c.state === HubConnectionState.Disconnected) void connect(c, attempt + 1) }, retryDelay(attempt))
+  }
+}

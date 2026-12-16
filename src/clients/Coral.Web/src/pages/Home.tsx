@@ -2,21 +2,22 @@ import { useAtomValue } from 'jotai'
 import { Link } from 'react-router'
 import { api, get } from '../api/client'
 import { remember } from '../lib/albums'
-import { useLoad } from '../lib/hooks'
-import { playlistsAtom, userAtom } from '../state/atoms'
+import { keys, usePlaylists } from '../api/queries'
+import { useServer } from '../lib/hooks'
+import { userAtom } from '../state/atoms'
 import { AlbumCard, PlaylistCard, Section } from '../ui/Cards'
 import { Page } from '../ui/Shell'
 import { EmptyLine, LoadError, Loading } from '../ui/States'
 
 /** Home: Recently added, Most played, New to you, Playlists. The wash takes the playing cover's hue (coral when idle). */
 export function Home() {
-  const recent = useLoad(async () => remember(await get(api.GET('/api/albums/recently-added'))), [])
-  const most = useLoad(async () => remember(await get(api.GET('/api/history/albums/most-played', { params: { query: { limit: 12 } } }))), [])
-  const fresh = useLoad(async () => {
+  const recent = useServer(keys.recentlyAdded, async () => remember(await get(api.GET('/api/albums/recently-added'))))
+  const most = useServer(keys.mostPlayedAlbums, async () => remember(await get(api.GET('/api/history/albums/most-played', { params: { query: { limit: 12 } } }))))
+  const fresh = useServer(keys.newToYou, async () => {
     const recs = await get(api.GET('/api/history/recommendations/albums', { params: { query: { limit: 12 } } }))
     return remember((recs ?? []).map((r) => r.album))
-  }, [])
-  const playlists = useAtomValue(playlistsAtom)
+  })
+  const playlists = usePlaylists()
   const admin = useAtomValue(userAtom)?.role === 'Admin'
   const retry = () => { recent.reload(); most.reload(); fresh.reload() }
   const noMusic = recent.data?.length === 0

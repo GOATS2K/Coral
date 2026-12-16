@@ -1,7 +1,8 @@
 import { useAtomValue } from 'jotai'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
-import { playlistsAtom, userAtom } from '../state/atoms'
+import { usePlaylists } from '../api/queries'
+import { userAtom } from '../state/atoms'
 import { Mosaic } from './Cover'
 import * as I from './icons'
 import { MiniPlayer } from './Player'
@@ -17,7 +18,7 @@ const nav = [
 
 export function Sidebar() {
   const user = useAtomValue(userAtom)
-  const playlists = useAtomValue(playlistsAtom)
+  const playlists = usePlaylists()
   const location = useLocation()
 
   // Only the most specific row lights: a pinned playlist's page lights its row, not Playlists.

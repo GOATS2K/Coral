@@ -29,7 +29,9 @@ estimated). This task adds one nullable field to both DTOs, in the same style as
 - Only an added nullable field, so older clients keep working. Until then the design reads `bpm` through a small
   cast in `trackBpm` (`src/lib/musicalKey.ts`), which goes away with the regenerated client.
 
-## Design (built in code on this branch, screenshots on the task)
+## Design (built in code on this branch, screenshots on the task; approved by the user)
+
+The user approved every screen below, with the X close button on Track details. The build wires this UI code as it is.
 
 ### Settings: a "Key and BPM" group
 
@@ -80,7 +82,7 @@ on screen at once.
     show no ring.
   `Dialog` gets an `onClose` option: it shows the X and drops the button row. Below 768 it follows the narrow
   dialog layout. The design on this branch draws the X, and its screenshots (wide and narrow, light and dark) are on
-  the task for approval before wiring.
+  the task and approved.
 - Content:
   - A 48px cover (r6), the title 15/600 and the artists 13 secondary.
   - A grouped list (the Pill fill, r12, 44px rows, hairlines): "Key" with "8A · A minor" (the chosen notation

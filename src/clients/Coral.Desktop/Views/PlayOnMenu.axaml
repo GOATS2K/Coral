@@ -1,6 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:Coral.Desktop.ViewModels"
              xmlns:c="using:Coral.Desktop.Views.Controls"
              xmlns:t="using:Coral.Desktop.Theme"
              xmlns:pb="using:Coral.Desktop.Playback"
@@ -30,12 +29,6 @@
                   <TextBlock Text="{Binding Name}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 </DockPanel>
               </Button>
-              <!-- The active device's volume (SetVolume when it's another device); the speaker glyph lines up with the device glyphs. -->
-              <DockPanel Height="32" Margin="12,0,12,4" IsVisible="{Binding ShowsVolume}">
-                <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Volume}" Size="16" Margin="0,0,12,0" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center" />
-                <c:Bar Height="12" VerticalAlignment="Center" Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Text}"
-                       Value="{Binding $parent[Window].((vm:ShellViewModel)DataContext).NowPlaying.Volume, Converter={x:Static c:Converters.Percent}}" />
-              </DockPanel>
             </StackPanel>
           </DataTemplate>
         </ItemsControl.ItemTemplate>

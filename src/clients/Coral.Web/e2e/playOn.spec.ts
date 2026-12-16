@@ -229,6 +229,28 @@ test.describe('the volume of the playing device', () => {
     expect(hub.volumesSent).toEqual([0])
     await expect(page.getByRole('button', { name: 'Unmute' })).toBeVisible()
   })
+
+  test('the Play on menu shows the volume only where the player bar has none', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'the big-screen player bar, at both sides of 1024')
+    await page.clock.install()
+    await fakeHub(page, () => withVolume(1, 0.4), withSlider)
+    await page.goto('/albums')
+    await mirrored(page, 30)
+    const pill = page.getByRole('button', { name: 'Play on, playing on Studio' })
+    const menu = page.getByRole('menu', { name: 'Play on' })
+    const barSlider = page.getByRole('slider', { name: 'Volume', exact: true })
+    const menuSlider = menu.getByRole('slider', { name: 'Volume on Studio' })
+    for (const [width, bar] of [[1024, true], [1023, false], [834, false], [1280, true]] as const) {
+      await page.setViewportSize({ width, height: 800 })
+      await pill.click()
+      await expect(menu.getByRole('menuitemradio', { name: 'Studio' })).toHaveAttribute('aria-checked', 'true')
+      // Always one slider: the bar's, else the menu's.
+      await expect(barSlider, `${width}`).toBeVisible({ visible: bar })
+      await expect(menuSlider, `${width}`).toHaveCount(bar ? 0 : 1)
+      await page.keyboard.press('Escape')
+      await expect(menu).toHaveCount(0)
+    }
+  })
 })
 
 // A hot update of hub.ts from Vite's dev server, on a server of this test's own (reloadModule, as if the file

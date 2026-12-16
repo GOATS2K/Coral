@@ -99,6 +99,23 @@ while dragging and for 1 s after release, then shows the reported volume. Two ga
 - `dotnet test tests/clients/Coral.Desktop.Tests`, `bun run e2e`, `bunx eslint .`.
 - Then the same real-client check as above, to see the jumps gone and `coral.volume` unchanged.
 
+## One volume slider (asked later by the user)
+The Play on menu showed a volume row under the active device, and the player bar has its own slider. That made two
+sliders for the same volume. Now there is always one:
+- The menu shows the volume row only where the player bar has no volume slider. That is the bar's own breakpoint.
+- Coral.Web: from 1024 wide the bar has the slider, so the menu has no row. Below 1024 (tablet, and the phone's
+  bottom sheet) the bar has none, so the menu keeps the row. `PlayOn.tsx` reads `(min-width: 1024px)` when the menu
+  opens.
+- Coral.Desktop: the window is at least 1024 wide and the bar always has the slider, so the menu has no row.
+  `PlayOnMenu.axaml` drops it, and `DeviceRow` drops `SupportsVolume` and `ShowsVolume`.
+- Coral.iOS keeps its Play on slider: it is the only one there.
+- `docs/design/web/README.md` (Play on) says this.
+- Tests: `e2e/playOn.spec.ts` opens the menu at 1024, 1023, 834 and 1280 and finds one slider each time.
+  `RemoteControlTests` checks that the menu has no slider and that the bar's slider shows at 1024.
+- Found, not changed here (on main too): while another device plays, the Play on pill makes the desktop bar's right
+  group wider than its 300 px column. The volume slider is then partly cut off at the right edge, and the mini player
+  button is pushed out of the window.
+
 ## Open questions
 - The desktop tests need a fake `TimeProvider`. I plan to add `Microsoft.Extensions.TimeProvider.Testing` 11.0.1 to
   `Coral.Desktop.Tests` (the version `Coral.Api.Tests` and `Coral.Services.Tests` already use). The other way is a

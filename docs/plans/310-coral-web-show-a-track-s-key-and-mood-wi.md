@@ -175,3 +175,12 @@ Tests: `e2e/mock-api.ts`, `e2e/key-bpm.spec.ts`, `tests/lib/Coral.Dto.Tests`.
 
 Design screenshots used a throwaway proxy in front of the coral service that adds fake keys, BPM and mood, since its
 tracks have none yet.
+
+## Build notes
+
+- Built as planned. `Bpm` is on both DTOs (`openapi.json` and `schema.d.ts` regenerated); `trackBpm` reads `track.bpm`.
+- `e2e/key-bpm.spec.ts` opens menus with a retry: on the phone size, Playwright's scroll into view can reach
+  `MenuHost` after the menu opened, and a scroll closes an open menu. Streaming quality's menu behaves the same; this
+  task does not change `MenuHost`.
+- `docs/design/web/README.md`: the Key and BPM columns (Track rows), the Key and BPM card (Settings) and Track details
+  (Dialogs).

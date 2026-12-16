@@ -55,11 +55,39 @@ const stream: S['StreamDto'] = {
 }
 const streamDir = join(import.meta.dirname, 'fixtures', 'stream')
 
+/** One playlist, "Night Drive", with Low Tide 1. Each page gets its own copy, so adds in one test don't leak. */
+export const playlistId = '00000000-0000-4000-8000-0000000000c1'
+const tracksById = new Map(albums.flatMap((a) => a.tracks.map((t) => [t.id, t] as const)))
+let entryN = 0
+function entry(trackId: string, position: number): S['PlaylistTrackDto'] {
+  const track = tracksById.get(trackId)
+  if (!track) throw new Error(`no track ${trackId}`)
+  return { id: `00000000-0000-4000-8000-${String(++entryN).padStart(12, '0')}`, position, addedAt: '2026-12-10T12:00:00Z', track }
+}
+function newPlaylist(): S['PlaylistDto'] {
+  return {
+    id: playlistId, name: 'Night Drive', description: '', trackCount: 1, durationInSeconds: 4, artworks: [],
+    createdAt: '2026-12-10T12:00:00Z', updatedAt: '2026-12-10T12:00:00Z', tracks: [entry(albums[0].tracks[0].id, 0)],
+  }
+}
+/** The server's answer: positions in order, the count and length from the entries. */
+function settle(p: S['PlaylistDto']) {
+  p.tracks.sort((a, b) => a.position - b.position).forEach((t, i) => { t.position = i })
+  p.trackCount = p.tracks.length
+  p.durationInSeconds = p.tracks.reduce((n, t) => n + t.track.durationInSeconds, 0)
+  return p
+}
+function summary(p: S['PlaylistDto']): S['PlaylistSummaryDto'] {
+  const { id, name, description, trackCount, durationInSeconds, artworks, createdAt, updatedAt } = p
+  return { id, name, description, trackCount, durationInSeconds, artworks, createdAt, updatedAt }
+}
+
 // MARK: routes
 
 type Answer = { json: unknown } | { status: number }
-const routes: [method: string, path: RegExp, answer: (m: RegExpMatchArray, url: URL) => Answer][] = [
-  ['GET', /^\/api\/search$/, (_, url) => ({ json: search(url.searchParams.get('query') ?? '') })],
+type Routes = [method: string, path: RegExp, answer: (m: RegExpMatchArray, body: unknown, url: URL) => Answer][]
+const routes: Routes = [
+  ['GET', /^\/api\/search$/, (_, __, url) => ({ json: search(url.searchParams.get('query') ?? '') })],
   ['GET', /^\/api\/Auth\/status$/, () => ({ json: status })],
   ['GET', /^\/api\/Auth\/me$/, () => ({ json: user })],
   ['GET', /^\/api\/albums\/all$/, () => ({ json: simple })],
@@ -72,7 +100,6 @@ const routes: [method: string, path: RegExp, answer: (m: RegExpMatchArray, url: 
   ['GET', /^\/api\/artists\/([^/]+)$/, () => ({ json: { ...artist, releases: simple, featuredIn: [], remixerIn: [], inCompilation: [] } satisfies S['ArtistDto'] })],
   ['GET', /^\/api\/history\/albums\/most-played$/, () => ({ json: [] })],
   ['GET', /^\/api\/history\/recommendations\/albums$/, () => ({ json: [] })],
-  ['GET', /^\/api\/playlists$/, () => ({ json: [] })],
   ['GET', /^\/api\/recommendations\/excluded-tracks$/, () => ({ json: [] })],
   ['GET', /^\/api\/tracks\/([^/]+)\/recommendations$/, () => ({ json: [] })],
   ['GET', /^\/api\/stream\/tracks\/([^/]+)$/, () => ({ json: stream })],
@@ -80,14 +107,36 @@ const routes: [method: string, path: RegExp, answer: (m: RegExpMatchArray, url: 
   ['POST', /^\/api\/history\/plays$/, () => ({ status: 204 })],
 ]
 
-async function answer(route: Route, unmocked: string[]) {
+/** The playlist routes, over this page's own playlist (add appends at the end, as the server does). */
+function playlistRoutes(): Routes {
+  const p = newPlaylist()
+  const found = (id: string) => id === p.id
+  return [
+    ['GET', /^\/api\/playlists$/, () => ({ json: [summary(p)] })],
+    ['GET', /^\/api\/playlists\/([^/]+)\/recommendations$/, () => ({ json: [] })],
+    ['GET', /^\/api\/playlists\/([^/]+)$/, (m) => found(m[1]) ? { json: p } : { status: 404 }],
+    ['POST', /^\/api\/playlists\/([^/]+)\/tracks$/, (m, body) => {
+      if (!found(m[1])) return { status: 404 }
+      const { trackIds } = body as S['AddPlaylistTracksRequest']
+      p.tracks.push(...trackIds.map((id, i) => entry(id, p.tracks.length + i)))
+      return { json: settle(p) }
+    }],
+    ['DELETE', /^\/api\/playlists\/([^/]+)\/tracks\/([^/]+)$/, (m) => {
+      if (!found(m[1])) return { status: 404 }
+      p.tracks = p.tracks.filter((t) => t.id !== m[2])
+      return { json: settle(p) }
+    }],
+  ]
+}
+
+async function answer(route: Route, unmocked: string[], own: Routes) {
   const req = route.request()
   const url = new URL(req.url())
   const path = url.pathname
-  for (const [method, re, fn] of routes) {
+  for (const [method, re, fn] of [...own, ...routes]) {
     const m = req.method() === method ? path.match(re) : null
     if (!m) continue
-    const a = fn(m, url)
+    const a = fn(m, req.postDataJSON(), url)
     return 'json' in a ? route.fulfill({ json: a.json }) : route.fulfill({ status: a.status })
   }
   unmocked.push(`${req.method()} ${path}`)
@@ -97,7 +146,8 @@ async function answer(route: Route, unmocked: string[]) {
 /** Routes /api to the fake library and serves the HLS fixture. */
 async function mock(page: Page, unmocked: string[]) {
   // URL tests on the path: a glob like **/api/** would also catch Vite's /src/api/ modules.
-  await page.route((u) => u.pathname.startsWith('/api/'), (r) => answer(r, unmocked))
+  const own = playlistRoutes()
+  await page.route((u) => u.pathname.startsWith('/api/'), (r) => answer(r, unmocked, own))
   await page.route((u) => u.pathname.startsWith('/e2e-stream/'), async (r) => {
     const name = new URL(r.request().url()).pathname.split('/').pop() ?? ''
     const type = name.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : 'video/mp4'

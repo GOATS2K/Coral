@@ -13,6 +13,7 @@ public sealed class SingleInstance : IDisposable
     private readonly Mutex _mutex;
     private readonly string _pipe;
     private readonly CancellationTokenSource _stop = new();
+    private readonly List<NamedPipeServerStream> _open = [];
 
     private SingleInstance(Mutex mutex, string pipe)
     {
@@ -67,35 +68,89 @@ public sealed class SingleInstance : IDisposable
         return false;
     }
 
-    /// <summary>Calls <paramref name="activate"/> (on the pipe's thread) whenever another launch asks, and answers it.</summary>
-    public void Listen(Action activate) => _ = Task.Run(async () =>
+    /// <summary>
+    /// Calls <paramref name="activate"/> (on the pipe's thread) whenever another launch asks, and answers it. A new
+    /// server stream takes connections from its constructor (Windows: CreateNamedPipe; macOS and Linux: a listening
+    /// socket), so the first pipe is open when this returns, however long the thread pool takes to start the loop.
+    /// </summary>
+    public void Listen(Action activate)
+    {
+        var first = TryOpen();
+        _ = Task.Run(() => Serve(first, activate));
+    }
+
+    /// <summary>
+    /// Two instances: the next pipe opens before the answered one closes, so there is always one to connect to. On
+    /// macOS and Linux both share one listening socket, so a launch waiting in its backlog keeps its place.
+    /// </summary>
+    private NamedPipeServerStream? TryOpen()
+    {
+        try
+        {
+            var pipe = new NamedPipeServerStream(_pipe, PipeDirection.InOut, 2, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+            lock (_open)
+            {
+                if (!_stop.IsCancellationRequested)
+                {
+                    _open.Add(pipe);
+                    return pipe;
+                }
+            }
+            pipe.Dispose();
+        }
+        catch (IOException e)
+        {
+            Console.Error.WriteLine($"[Coral] single-instance pipe: {e.Message}");
+        }
+        return null;
+    }
+
+    private void Close(NamedPipeServerStream pipe)
+    {
+        lock (_open) _open.Remove(pipe);
+        pipe.Dispose();
+    }
+
+    private async Task Serve(NamedPipeServerStream? server, Action activate)
     {
         while (!_stop.IsCancellationRequested)
         {
+            server ??= TryOpen();
+            if (server == null) continue;
+            NamedPipeServerStream? next = null;
             try
             {
-                await using var server = new NamedPipeServerStream(_pipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
                 await server.WaitForConnectionAsync(_stop.Token);
+                next = TryOpen();
                 var buffer = new byte[1];
-                if (await server.ReadAsync(buffer, _stop.Token) == 0) continue;
-                activate();
-                await server.WriteAsync(buffer, _stop.Token);
-                await server.FlushAsync(_stop.Token);
+                if (await server.ReadAsync(buffer, _stop.Token) == 1)
+                {
+                    activate();
+                    await server.WriteAsync(buffer, _stop.Token);
+                    await server.FlushAsync(_stop.Token);
+                }
             }
             catch (OperationCanceledException)
             {
-                return;
             }
-            catch (IOException e)
+            catch (Exception e) when (e is IOException or ObjectDisposedException)
             {
-                Console.Error.WriteLine($"[Coral] single-instance pipe: {e.Message}");
+                if (!_stop.IsCancellationRequested) Console.Error.WriteLine($"[Coral] single-instance pipe: {e.Message}");
             }
+            Close(server);
+            server = next;
         }
-    });
+        if (server != null) Close(server);
+    }
 
     public void Dispose()
     {
         _stop.Cancel();
+        lock (_open)
+        {
+            foreach (var pipe in _open) pipe.Dispose();
+            _open.Clear();
+        }
         _mutex.Dispose();
     }
 }

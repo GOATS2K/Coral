@@ -22,6 +22,10 @@ public enum TranscodePriority
     Background
 }
 
+/// <summary>
+/// One transcode. After it's created, TranscoderService's state loop is the only writer of Status, Error, Priority,
+/// QueueSequence, Owners, Pinned and LastAccessedAt; others only read them.
+/// </summary>
 public class TranscodingJob
 {
     public Guid Id { get; init; } = Guid.NewGuid();

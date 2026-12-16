@@ -99,7 +99,8 @@ server, which builds nothing. See open questions.
 - **`vite build`:** a small Vite plugin in `vite.config.ts` reads `VERSION`, then `CORAL_COMMIT` /
   `CORAL_COMMIT_DATE` from the env, else git (`git rev-parse HEAD`, `git log -1 --format=%cI`, errors ignored), and
   defines `__CORAL_BUILD__` (`{ version, commit?, date? }`).
-- **Vite's dev server:** the same plugin adds a middleware `GET /__coral/build` that runs git on every request, in
+- **Vite's dev server:** the same plugin adds a middleware `GET /__coral/build` that reads `VERSION` and runs git on
+  every request, in
   Coral.Web's folder (works in a git worktree). In dev the Settings page fetches it, so a script that checks out a
   new commit while the dev server runs shows the new commit the next time Settings opens. `__CORAL_BUILD__` is only
   the fallback when the fetch fails.
@@ -124,6 +125,9 @@ server, which builds nothing. See open questions.
   `GET /api/version` (404 → "Older version", network error → "Offline", other → "Unknown"). The preview's URL
   switches and fake values go.
 - `index.css`: the About styles already on this branch.
+- #298 (PR #187) adds `useServer` and changes `Settings.tsx` and the loading hooks. When it is on main, merge main and
+  load `GET /api/version` with `useServer`. It was not on main when this was built (main at fbb91a51), so the Server
+  row uses `useLoad` until then.
 
 ### Coral.Desktop
 

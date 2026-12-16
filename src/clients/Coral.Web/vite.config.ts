@@ -48,8 +48,8 @@ function buildInfo() {
 }
 
 /**
- * __CORAL_BUILD__ for the app. The dev server also answers GET /__coral/build from git on every request, so a
- * checkout while it runs shows the new commit the next time Settings opens.
+ * __CORAL_BUILD__ for the app. The dev server also answers GET /__coral/build, reading VERSION and git on every
+ * request, so a checkout while it runs shows the new version and commit the next time Settings opens.
  */
 function coralBuild(): Plugin {
   return {

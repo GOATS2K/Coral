@@ -176,8 +176,8 @@ public class AuthService : IAuthService
 
     private async Task<SessionValidationResult> ValidateFromDatabase(Guid deviceId, Guid tokenId)
     {
-        // Read before the device: a sign-in that saves a new token after this read bumps it,
-        // so this request cannot put the old token back in the cache.
+        // Read before the device: a sign-in that saves a new token after this read raises it,
+        // so the cache never returns the old token this request may cache.
         var cacheVersion = _sessionCache.GetVersion(deviceId);
         var device = await _context.Devices.FindAsync(deviceId);
         if (device == null || device.TokenId != tokenId || device.SessionExpiresAt == null || device.SessionExpiresAt < DateTime.UtcNow)

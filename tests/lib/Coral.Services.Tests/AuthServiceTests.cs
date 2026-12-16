@@ -179,22 +179,27 @@ public class AuthServiceTests(DatabaseFixture fixture) : TransactionTestBase(fix
     }
 
     [Fact]
-    public void SessionCache_ARequestThatReadTheOldTokenBeforeASignIn_DoesNotCacheIt()
+    public void SessionCache_ARequestThatReadTheOldTokenBeforeASignIn_IsNeverReturned()
     {
         var deviceId = Guid.NewGuid();
         var oldTokenId = Guid.NewGuid();
+        var newTokenId = Guid.NewGuid();
 
         // a request with the old token reads the device, then a sign-in saves a new token
-        var version = _sessionCache.GetVersion(deviceId);
+        var oldVersion = _sessionCache.GetVersion(deviceId);
         _sessionCache.InvalidateSession(deviceId);
-        _sessionCache.SetSession(deviceId, oldTokenId, DateTime.UtcNow.AddDays(30), DateTime.UtcNow, version);
+        _sessionCache.SetSession(deviceId, oldTokenId, DateTime.UtcNow.AddDays(30), DateTime.UtcNow, oldVersion);
 
         Assert.Null(_sessionCache.GetSession(deviceId));
 
-        // a request that reads after the sign-in caches as before
-        _sessionCache.SetSession(deviceId, Guid.NewGuid(), DateTime.UtcNow.AddDays(30), DateTime.UtcNow,
+        // a request that reads after the sign-in caches the new token
+        _sessionCache.SetSession(deviceId, newTokenId, DateTime.UtcNow.AddDays(30), DateTime.UtcNow,
             _sessionCache.GetVersion(deviceId));
-        Assert.NotNull(_sessionCache.GetSession(deviceId));
+        Assert.Equal(newTokenId, _sessionCache.GetSession(deviceId)?.TokenId);
+
+        // the old request writes late, over the new token: a miss, so the next request reads the database
+        _sessionCache.SetSession(deviceId, oldTokenId, DateTime.UtcNow.AddDays(30), DateTime.UtcNow, oldVersion);
+        Assert.Null(_sessionCache.GetSession(deviceId));
     }
 
     [Fact]

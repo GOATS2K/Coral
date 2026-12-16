@@ -9,7 +9,8 @@ public record CachedSession(
     Guid TokenId,
     DateTime SessionExpiresAt,
     DateTime LastSeenAt,
-    DateTime CachedAt
+    DateTime CachedAt,
+    long Version
 );
 
 public interface ISessionCacheService
@@ -17,7 +18,7 @@ public interface ISessionCacheService
     CachedSession? GetSession(Guid deviceId);
     /// <summary>Changes each time the device's session is invalidated. Read it before reading the device.</summary>
     long GetVersion(Guid deviceId);
-    /// <summary>Caches the session, unless it was invalidated after <paramref name="version"/> was read.</summary>
+    /// <summary>Caches the session with <paramref name="version"/>. GetSession skips it once the session is invalidated.</summary>
     void SetSession(Guid deviceId, Guid tokenId, DateTime sessionExpiresAt, DateTime lastSeenAt, long version);
     void InvalidateSession(Guid deviceId);
     bool ShouldUpdateLastSeen(CachedSession session);
@@ -28,7 +29,6 @@ public class SessionCacheService : ISessionCacheService
     private readonly IMemoryCache _cache;
     private readonly ILogger<SessionCacheService> _logger;
     private readonly ConcurrentDictionary<Guid, long> _versions = new();
-    private readonly Lock _lock = new();
 
     // Cache entries for 2 minutes - short enough to catch invalidations reasonably quickly
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(2);
@@ -47,7 +47,9 @@ public class SessionCacheService : ISessionCacheService
     public CachedSession? GetSession(Guid deviceId)
     {
         var cacheKey = GetCacheKey(deviceId);
-        if (_cache.TryGetValue(cacheKey, out CachedSession? session))
+        // A session cached with an older version was read before a sign-in, refresh or sign-out
+        // and may hold an old token, so it counts as a miss.
+        if (_cache.TryGetValue(cacheKey, out CachedSession? session) && session!.Version == GetVersion(deviceId))
         {
             _logger.LogDebug("Session cache hit for device {DeviceId}", deviceId);
             return session;
@@ -62,35 +64,22 @@ public class SessionCacheService : ISessionCacheService
     public void SetSession(Guid deviceId, Guid tokenId, DateTime sessionExpiresAt, DateTime lastSeenAt, long version)
     {
         var cacheKey = GetCacheKey(deviceId);
-        var session = new CachedSession(deviceId, tokenId, sessionExpiresAt, lastSeenAt, DateTime.UtcNow);
+        var session = new CachedSession(deviceId, tokenId, sessionExpiresAt, lastSeenAt, DateTime.UtcNow, version);
 
         var options = new MemoryCacheEntryOptions()
             .SetAbsoluteExpiration(CacheDuration)
             .SetSize(1); // Each session entry counts as 1 unit towards the cache size limit
 
-        lock (_lock)
-        {
-            // A sign-in, refresh or sign-out invalidated the session after this device was read:
-            // the session read may hold an old token, so it must not go back into the cache.
-            if (GetVersion(deviceId) != version)
-            {
-                _logger.LogDebug("Session for device {DeviceId} changed while it was read, not cached", deviceId);
-                return;
-            }
-
-            _cache.Set(cacheKey, session, options);
-        }
+        _cache.Set(cacheKey, session, options);
         _logger.LogDebug("Session cached for device {DeviceId}, expires at {ExpiresAt}", deviceId, sessionExpiresAt);
     }
 
     public void InvalidateSession(Guid deviceId)
     {
         var cacheKey = GetCacheKey(deviceId);
-        lock (_lock)
-        {
-            _versions.AddOrUpdate(deviceId, 1, (_, v) => v + 1);
-            _cache.Remove(cacheKey);
-        }
+        // The new version makes GetSession skip any session cached before it. Removing the entry only tidies up.
+        _versions.AddOrUpdate(deviceId, 1, (_, v) => v + 1);
+        _cache.Remove(cacheKey);
         _logger.LogDebug("Session cache invalidated for device {DeviceId}", deviceId);
     }
 

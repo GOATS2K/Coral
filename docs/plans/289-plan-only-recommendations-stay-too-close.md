@@ -1,0 +1,233 @@
+# #289 Plan only: recommendations stay too close to the same key
+
+## Goal
+
+The QA note says track recommendations stay close in key (mostly +1 or +2 on the Camelot wheel), and that
+Essentia's key, scale and energy models could help. This task measures whether that holds and why, compares the
+options, and recommends one. Nothing is built until the user picks.
+
+## What holds today (read from the code)
+
+- No code reads or stores key, scale, BPM or energy. The indexer ignores `INITIALKEY`/`TKEY` tags.
+- Every track recommendation is the cosine distance between 1280-dim Discogs-EffNet track embeddings
+  (`EmbeddingService.GetSimilarTracksAsync`, DuckDB `array_cosine_distance`).
+- `LibraryService.GetRecommendationsForTrack`: 100 nearest, kept when distance ≤ 0.2, minus hidden tracks, the
+  seed's album and repeats of the same song, in distance order. Used by
+  `GET /api/tracks/{id}/recommendations`, `GET /api/tracks/{id}/radio` (`GetRadioForTrack`: same list, no two
+  from one album in a row) and `GET /api/playlists/{id}/recommendations` (`UserPlaylistService`).
+- `GetRecommendationsForAlbum`: 50 nearest per track (first 10 tracks), ≤ 0.25, scored by album. Used by
+  `GET /api/albums/{id}/recommendations` and `HistoryService` (`GET /api/history/album-recommendations`).
+
+## How it was measured (outside the repo, in /job/exp, not committed)
+
+- Library: the `coral` scratch service. 300 tracks, 34 albums, 112 artists; 191 tracks Drum & Bass, the rest hip
+  hop, rap, trip hop, reggae, electronic. Every file was downloaded through the API; Coral's own track
+  recommendations and radio were fetched for all 300 tracks.
+- Embeddings: recomputed with Essentia 2.1-beta6 (`essentia-tensorflow`, `discogs_track_embeddings-effnet-bs64-1`,
+  output `PartitionedCall:1`, mean over patches). Applying Coral's rule (≤ 0.2, other album, one per song) to them
+  gives the same top-10 as Coral's API: 98.6 % overlap over 193 seeds. So the analysis below is Coral's ranking.
+- Key: file tags (`INITIALKEY`/`TKEY`, 270 of 300 tracks, source tool unknown) and Essentia `KeyExtractor` with the
+  `edma`, `bgate`, `temperley` and `krumhansl` profiles. Camelot distance = steps around the wheel + 1 when
+  major/minor differ (0 to 7).
+- Energy and mood: Essentia heads `mood_aggressive`, `mood_relaxed`, `mood_party`, `danceability`,
+  `engagement_regression` (on `discogs-effnet-bs64-1`) and DEAM arousal/valence (`deam-msd-musicnn-2`).
+
+### Key reliability
+
+| Source vs file tag | Same key | Within 1 Camelot step |
+|---|---|---|
+| Essentia `edma` | 50 % | 68 % |
+| Essentia `bgate` (default) | 47 % | 69 % |
+| Essentia `krumhansl` | 42 % | 63 % |
+| Essentia `temperley` | 23 % | 62 % |
+
+`edma` and `bgate` agree with each other on 84 %. Most errors are a fifth away or the relative major/minor, the
+usual key-detection errors. Neither source is ground truth: the tags come from an unknown tool. Good enough to
+spread keys in a list, too weak to promise "harmonic mixing". All numbers below hold with either source.
+
+### Is the note true? Yes.
+
+Camelot distance from each seed to its top-10 recommendations (other albums only, file tags):
+
+| Pairs | n | Mean distance | Same key | ≤ 1 step | ≤ 2 steps |
+|---|---|---|---|---|---|
+| Coral's top-10 | 1,641 | **1.64** | 21 % | **58 %** | **78 %** |
+| Random pairs, other album | 69,256 | 3.12 | 8 % | 23 % | 39 % |
+| Same artist, other album | 2,270 | 3.28 | 6 % | 20 % | 35 % |
+| Same genre, other album | 33,940 | 3.13 | 8 % | 23 % | 39 % |
+
+- Same artist and same genre carry **no** key effect on their own (3.28 and 3.13 against 3.12 for random pairs).
+- Matched on same artist and same genre, Coral's top-10 is 1.48 steps closer than expected
+  (95 % CI 1.36 to 1.60, bootstrap over seeds). So almost all of the key effect is left after artist, album and
+  genre are taken out.
+- Remixes don't explain it: only 14 of 1,724 pairs are versions of the same song; without them the numbers don't move.
+- Over all pairs, embedding distance rises with key distance inside every group (same genre, other artist:
+  Spearman 0.29; same-key pairs 0.296 apart against 0.380 for pairs 3+ steps apart).
+
+**Why: the embedding itself carries key.** Causal check: 24 tracks were pitch-shifted with rubberband (tempo
+unchanged) and embedded again.
+
+| Shift | Distance to the original | Top-10 Camelot distance to the old key | to the new key |
+|---|---|---|---|
+| none | 0.000 | 1.51 | 1.51 |
+| +1 semitone (7 steps on the wheel) | **0.158** | 4.26 | **1.69** |
+| +2 semitones (2 steps) | 0.066 | 2.32 | 1.76 |
+| −2 semitones (2 steps) | 0.065 | 2.34 | 1.57 |
+
+A one-semitone shift moves a track further than its median nearest neighbour (0.113), and the neighbours follow
+the new key. A two-semitone shift (a near key on the wheel) moves it less than one semitone. The model's mel input
+keeps pitch, and it treats keys a fifth apart as near. That is exactly the "+1 or +2 on the wheel" pattern.
+
+### What else makes lists feel narrow
+
+- **Empty lists**: 107 of 300 tracks get no recommendations at all with the 0.2 limit. Whole hip hop, reggae and
+  trip hop albums have no neighbour under 0.2 outside their own album (MF DOOM's nearest other-album track is 0.303).
+  This is mostly the small, Drum-&-Bass-heavy library.
+- **Distance limit** (seeds with none / with ≥ 10): 0.2 → 106 / 156; 0.25 → 92 / 183; 0.3 → 68 / 192;
+  0.35 → 39 / 201; 0.4 → 23 / 217.
+- **Variety**: a top-10 holds 6.2 artists and 5.6 albums on average; 12–14 % are by the seed's own artist.
+
+### Energy and mood models
+
+- The Essentia heads need embeddings from `discogs-effnet-bs64-1`, a different network from Coral's track model.
+  On Coral's stored vectors they give noise (`mood_aggressive`: Pearson 0.03 against the right backbone). So they
+  need a second full EffNet pass per track; DEAM arousal needs a third network (MusiCNN).
+- On this library they don't track energy: Drum & Bass gets lower DEAM arousal (4.63) than hip hop (5.17),
+  arousal rises with `mood_relaxed` (Spearman 0.52), and `danceability` is 0.94 ± 0.12 for nearly everything.
+- Today's top-10 already sits closer in arousal than random same-genre pairs (0.31 against 0.40).
+- So energy adds cost, and on this music it adds no signal. Not recommended now.
+
+## Options
+
+All three are run on the same 300 tracks with the same embeddings. "Variety" is a greedy re-rank of the candidates:
+each pick costs its distance + 0.03 per earlier pick by the same artist + 0.03 per earlier pick from the same album
+(+ 0.3 × its similarity to the closest earlier pick); option B also adds + 0.04 per earlier pick in the same key.
+
+| | Seeds with no list | Seeds with 10 | Artists / list | Albums / list | Keys / list | Mean Camelot distance | Mean embedding distance |
+|---|---|---|---|---|---|---|---|
+| Today (C) | 106 | 156 | 6.2 | 5.6 | 4.7 | 1.67 | 0.140 |
+| A: limit 0.3 + artist/album variety | 68 | 192 | 7.9 | 7.7 | 4.8 | 1.81 | 0.175 |
+| B: A + key variety | 68 | 192 | 7.8 | 7.7 | **7.2** | **2.26** | 0.183 |
+
+A gives more and broader lists but doesn't touch key: the neighbours are near in key because the embedding is.
+Only a key-aware rank (B) spreads keys, at a small cost in closeness.
+
+### Example lists (file-tag Camelot key in brackets)
+
+**Break – Gun Finger [11A]**
+- Today: Arcatype – Interval Dub [1A], Arcatype – Mind Loop [2A], FD – Gorilla Glue [9A], Thread – Groove [9A],
+  Kendrick Lamar – Swimming Pools (Primal Bootleg) [1A], Hybrid Minds – Prophecy [12A], FD – LBW [1A],
+  Cesco – No Fuss [1A], FD – Deadly Styles [1A], FD – Cold Neon [12A]
+- A: Arcatype – Interval Dub [1A], Hybrid Minds – Prophecy [12A], Thread – Groove [9A], FD – Gorilla Glue [9A],
+  Nu:Logic – New Technique (Stay-C Remix) [1A], Kendrick Lamar – Swimming Pools [1A], Cesco – No Fuss [1A],
+  Zero T – The Technique [1A], FD – Deadly Styles [1A], Hybrid Minds – Take It Away (Saxxon Remix) [12B]
+- B: Arcatype – Interval Dub [1A], Hybrid Minds – Prophecy [12A], Thread – Groove [9A], FD – Top2Bottom [6A],
+  Hybrid Minds – Take It Away (Saxxon Remix) [12B], Calibre – Tripping Out [8A], Nu:Logic – Strut [10A],
+  Kendrick Lamar – Swimming Pools [1A], Fred V – Away (Kyrist Remix) [2A], FD – Gorilla Glue [9A]
+
+**Calibre – Cousin [7A]**
+- Today: Hybrid Minds – New Orleans [8A], FD – Baby Blue [7A], Break – Day One [6A], Archangel – Nobody Else [7A],
+  Hybrid Minds – Starlet (Phil Tangent Remix) [6B], Break – Acquiesce [9A], Hybrid Minds – Drama [6A],
+  Satl – Magma [7A], FD – Foundations [4A], Break – Kickback [5A]
+- A: Hybrid Minds – New Orleans [8A], Break – Day One [6A], Satl – Magma [7A], FD – Baby Blue [7A],
+  Bratwa – Heart Of Love (Loxy & Ink Remix) [5A], Hybrid Minds – Starlet [6B], Paige Julia – Ease Your Mind [1A],
+  Random Movement – Fessing Up About Nothing [9A], Zero T – Let Me Know [5A], Archangel – Nobody Else [7A]
+- B: Hybrid Minds – New Orleans [8A], Break – Day One [6A], FD – Gorilla Glue [9A], Paige Julia – Ease Your Mind [1A],
+  Danny Byrd – Salute (Remarc Remix) [10A], Hybrid Minds – Starlet [6B], Zero T – Let Me Know [5A],
+  Random Movement – Change For The Train Home [11A], Archangel – Nobody Else [7A], FD – Foundations [4A]
+
+**Camo – Feel Your Pulse (Mind Vortex Remix) [6A]** (9 today)
+- Today: Hybrid Minds – Drama (Neonlight Remix) [6A], Grafix – Let Go [4A], Urbandawn – Come Together [2A],
+  Kings Of The Rollers – Shella [2A], Hybrid Minds – Prophecy (Teddy Killerz Remix) [5A], Optiv – Inertia [6A],
+  Metrik – Cadence (VIP) [1A], Redman – How High (DJ Keita Bootleg) [4A], Degs – 4 Days (Grafix Remix) [5A]
+- A: the same nine, reordered, minus Degs, plus Arcatype – Mind Loop [2A] and FD – Don't Ramp [1A]
+- B: Grafix – Let Go [4A], Kings Of The Rollers – Shella [2A], Hybrid Minds – Prophecy [5A], Metrik – Cadence [1A],
+  Optiv – Inertia [6A], Urbandawn – Come Together [2A], Redman – How High [4A], Hybrid Minds – Starlet [6B],
+  Break – Acquiesce [9A], Zero T – The Technique [1A]
+
+**FD – Always Something (Instrumental) [12A]**
+- Today: Nu:Tone – Tides [2A], Submorphics – Daydreaming [2A], FD – Cold Neon [12A],
+  Artificial Intelligence – Twisted Love [11A], Phil Tangent – Bedouin [2A], Hybrid Minds – Take It Away [12B],
+  Random Movement – Kids In The Sea [11A], Arcatype – Interval Dub [1A], Nu:Logic – Side by Side [1A],
+  Random Movement – Lucky Guess [11A]
+- A: the first nine, reordered by variety, then Calibre – No Stopping [9A]
+- B: Nu:Tone – Tides [2A], Artificial Intelligence – Twisted Love [11A], Hybrid Minds – Take It Away [12B],
+  Arcatype – Interval Dub [1A], Submorphics – Daydreaming [2A], Random Movement – Yeah, That's It [8A],
+  Calibre – No Stopping [9A], Nu:Logic – Sun Goes Down [10A], FD – Cold Neon [12A], Zero T – Smokescreen [4A]
+
+**MF DOOM – Dead Bent [5A]**: no list today, and none with A or B at 0.3. Its nearest track off its album is
+Comp – Do Sumptin (0.303). Only a limit of 0.35 or more gives it a list. The fix here is more hip hop in the library.
+
+### Cost and fit
+
+| | A | B (key only) | B with energy/mood | C |
+|---|---|---|---|---|
+| New analysis | none | key per track | key + 2nd EffNet + MusiCNN | none |
+| Time per track (one core) | 0 | ~0.2 s for key (5-min track, Essentia `edma`), in the existing decode | + about the present embedding cost again (~1.8 s CPU) + MusiCNN | 0 |
+| 27,921-track library, 10 workers | 0 | ~10 min if done in a new full scan; tags first, so often less | about doubles today's ~2.1 h | 0 |
+| Download | none | none (a key profile is 24 numbers) | ~18 MB EffNet + ~3 MB MusiCNN + heads 0.5 MB each | none |
+| Licence | none | own C# code from the published HPCP and key-profile papers; Essentia's code is AGPL-3.0, so no line-by-line port | CC BY-NC-SA 4.0 (UPF), like today's model | none |
+| Fits the engine | `LibraryService` only | key estimator in `Coral.Inference` on the 16 kHz stream it already decodes (HPCP stops at 5 kHz); tags read by the indexer | two more ONNX models fetched by name and hash, like `InferenceService` | — |
+
+Option D, noted only: remove the key directions from the embedding (a fixed projection, no new analysis). Learned
+from half the albums' tags and tested on the other half, it moves the top-10 from 1.86 to 2.48 steps and keeps 71 %
+of the list. 135 training tracks is far too few; it needs a large tagged set or pitch-shifted training pairs.
+Research, not a plan.
+
+### What the user would notice
+
+- A: fewer empty "More like this" lists and radios (106 → 68 here), fewer tracks by the same artist (14 % → 6 %),
+  keys as narrow as today.
+- B: the same, plus about 7 different keys in a top-10 in place of about 5; tracks are a little less close.
+- B with energy: nothing more on this library; a slower first scan.
+- C: as today.
+
+## Recommendation
+
+**B with key only, plus A's changes.** Key from the file tag when there is one, else estimated during analysis.
+The measurements show the narrow keys come from the embedding, so ranking by variety alone (A) can't fix it, and
+the energy models give no usable signal here.
+
+## What changes (after approval)
+
+1. `Coral.Database.Models/Track.cs`: `MusicalKey` (Camelot, e.g. `8A`, nullable) and `MusicalKeySource`
+   (Tag or Estimated); one EF migration.
+2. Indexer (`src/lib/Coral.Services/Indexer`): read `INITIALKEY`/`TKEY`/`KEY` (ATL additional fields; check ATL's
+   source for the field names), parse note names, Camelot and Open Key into Camelot (`Helpers/MusicalKey.cs`).
+3. `src/lib/Coral.Inference`: `KeyEstimator`: HPCP chroma on the 16 kHz stream in the same pass as the mel frames,
+   averaged per track, matched against the `edma` profile. Written from the papers (Gómez 2006; Faraldo et al.
+   2016). `TrackEmbedder` returns it next to the embedding; the embedding worker stores it when the track has no tag.
+   Tracks already analysed get a key on the next "Analyse again" or from their tag on the next scan.
+4. `LibraryService.GetRecommendationsForTrack`: limit 0.2 → 0.3; after today's filters, a greedy re-rank with
+   penalties for the same artist, the same album and the same key as earlier picks (constants as measured:
+   0.03, 0.03, 0.04). Radio and playlist suggestions use this list, so they follow.
+5. Album recommendations stay as they are (album scoring already mixes many tracks).
+6. No API shape change. No UI. A key on the track DTO or a "Key variety" setting would be follow-ups for web,
+   Desktop and iOS.
+
+Endpoints whose results change: `GET /api/tracks/{id}/recommendations`, `GET /api/tracks/{id}/radio`,
+`GET /api/playlists/{id}/recommendations`.
+
+## How I'll test it (after approval)
+
+- Unit tests (`tests/lib/Coral.Services.Tests`): key tag parsing (note names, sharps and flats, Camelot, Open Key,
+  junk); the re-rank on fake distances (artist, album and key spread, order kept when there is no conflict); the
+  0.3 limit; the existing recommendation and radio tests still pass.
+- `tests/lib` for Coral.Inference: `KeyEstimator` on chords made with ffmpeg's sine source in the test (A minor, C major, F♯ minor: known keys) and agreement
+  with Essentia `edma` on the scratch library (target ≥ 90 % same key).
+- Re-run the measurement scripts against a scratch Coral.Api with the branch: top-10 Camelot distance, keys per
+  list and empty lists should match the B row above.
+
+## What the numbers can't show
+
+- 300 tracks, 64 % Drum & Bass, mostly minor keys: other genres and big libraries may differ.
+- No ground-truth key: the tags come from an unknown tool, and Essentia agrees with them only half the time.
+- Whether more key variety sounds better is a matter of taste. Nobody listened to the B lists.
+- Energy models may work better on pop or rock than on this library.
+
+## Open questions for the user
+
+1. Is key closeness ever wanted? DJs like radio that stays in key. Default: spread keys everywhere.
+2. Should a key tag in the file win over Coral's estimate? Default: yes.
+3. Is a wider limit (0.3) fine, with lists a little less close? Default: yes.
+4. Should existing libraries get keys by re-analysis, or only from tags and new scans? Default: tags plus new scans.

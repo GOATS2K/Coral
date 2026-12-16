@@ -89,10 +89,33 @@ export const favouritesChanged = () => invalidate(keys.favourites)
 /** A playlist changed (add, Undo, remove, rename, new, delete): the sidebar and the open playlist page. */
 export const playlistChanged = (id?: string) => Promise.all([invalidate(keys.playlists), invalidate(keys.playlist(id)), invalidate(keys.recent)])
 
+/**
+ * Removes the cached data of something that is gone (a deleted playlist, a merged-away artist), so it does not show
+ * from the cache later. A page that still shows it keeps it until it closes: removing an observed query makes the page
+ * build a new one and fetch the gone id, which flashes an error.
+ */
+export function dropWhenUnobserved(queryKey: readonly unknown[]) {
+  const cache = queryClient.getQueryCache()
+  for (const query of cache.findAll({ queryKey })) {
+    if (query.getObserversCount() === 0) { cache.remove(query); continue }
+    const stop = cache.subscribe((e) => {
+      if (e.query !== query) return
+      if (e.type === 'removed') stop()
+      else if (e.type === 'observerRemoved' && query.getObserversCount() === 0) { stop(); cache.remove(query) }
+    })
+  }
+}
+
+/** A playlist was deleted: the sidebar and Recent. Its own page is left first, then its data leaves the cache. */
+export async function playlistDeleted(id: string) {
+  await Promise.all([invalidate(keys.playlists), invalidate(keys.recent)])
+  dropWhenUnobserved(keys.playlist(id))
+}
+
 /** A merge, an artist name rule or a finished scan: every library page. Merged-away artists leave the cache. */
-export function libraryChanged(goneArtistIds: string[] = []) {
-  for (const id of goneArtistIds) queryClient.removeQueries({ queryKey: keys.artist(id) })
-  return Promise.all([invalidate(keys.library), invalidate(keys.artistNames)])
+export async function libraryChanged(goneArtistIds: string[] = []) {
+  await Promise.all([invalidate(keys.library), invalidate(keys.artistNames)])
+  for (const id of goneArtistIds) dropWhenUnobserved(keys.artist(id))
 }
 
 /** A scan finished: the library, the folders' counts and sound analysis. */

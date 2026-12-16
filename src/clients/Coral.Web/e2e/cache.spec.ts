@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { albums, expect, real, test } from './mock-api.ts'
+import { albums, expect, playlistId, real, test } from './mock-api.ts'
 
 // Server data is cached: a page opened again shows at once, a change shows on other pages, and sign-out clears it.
 test.skip(real, 'needs answers the test can hold back')
@@ -105,4 +105,42 @@ test('a cached page whose refresh fails keeps its content', async ({ page, serve
   await failed
   await expect(cards).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+/** Counts every time an error message (role alert) shows on the page from now on. */
+const watchAlerts = (page: Page) => page.evaluate(`window.__alerts = 0; new MutationObserver(() => {
+  if (document.querySelector('[role=alert]')) window.__alerts++
+}).observe(document.body, { subtree: true, childList: true })`)
+const alertsSeen = (page: Page) => page.evaluate(`window.__alerts`)
+
+test('deleting the open playlist goes to Playlists with no error on the way', async ({ page, errors }) => {
+  await page.goto(`/playlists/${playlistId}`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Night Drive' })).toBeVisible()
+  await watchAlerts(page)
+  await page.getByRole('button', { name: 'More options' }).first().click()
+  await page.getByRole('menuitem', { name: 'Delete playlist' }).click()
+  await page.getByRole('button', { name: 'Delete playlist' }).click()
+  await expect(page).toHaveURL(/\/playlists$/)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect.poll(() => page.evaluate(`import('/src/api/queries.ts').then((m) => m.queryClient.isFetching())`)).toBe(0)
+  expect(await alertsSeen(page)).toBe(0)
+  // Its data leaves the cache, so it can't show again from there.
+  await expect.poll(() => page.evaluate(`import('/src/api/queries.ts').then((m) => m.queryClient.getQueryData(['playlist', '${playlistId}']) === undefined)`)).toBe(true)
+  expect(errors).toEqual([])
+})
+
+test('a merge from the merged-away artist’s page keeps the page on screen', async ({ page, server }) => {
+  await page.goto(`/artists/${artistId}`)
+  const heading = page.getByRole('heading', { level: 1, name: 'Tidal Lines' })
+  await expect(heading).toBeVisible()
+  await watchAlerts(page)
+
+  // The merge is done: the old artist answers 404 from now on, and the app refreshes the library.
+  server.fail(artistApi, 404, 100)
+  const gone = page.waitForResponse((r) => artistApi.test(new URL(r.url()).pathname) && r.status() === 404)
+  await page.evaluate(`import('/src/api/queries.ts').then((m) => m.libraryChanged(['${artistId}']))`)
+  await gone
+  await expect.poll(() => page.evaluate(`import('/src/api/queries.ts').then((m) => m.queryClient.isFetching())`)).toBe(0)
+  await expect(heading).toBeVisible()
+  expect(await alertsSeen(page)).toBe(0)
 })

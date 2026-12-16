@@ -13,6 +13,12 @@ and a DuckDB file with a 1280-float embedding for every track (418 MB, clustered
 under 0.2). It then called the real `UserPlaylistService.GetRecommendations` with the real `LibraryService` and
 `EmbeddingService`, and timed each part. Box: 8 vCPU, 3 GB.
 
+The first run was on main before #297. #297 (merged, `39163fef`) is now in this branch, so I ran the test again on
+this base (`1fad02ad`). #297 changed only `LibraryService.GetArtist`, and the SQLite numbers are the same: 64 to 68 ms
+per 100-track load, 82 to 99 ms for 1,000 ids, `GetPlaylist` 62 to 66 ms, SQLite + filters 0.67 to 0.76 s for 10
+seeds. DuckDB was 2.15 to 2.37 s for 10 searches (0.65 s for 3) on this run, with fewer DuckDB threads. The table
+below is from the first run.
+
 | Playlist | Total | DuckDB searches | SQLite + filters + mapping | Load playlist (`GetPlaylist`) |
 |---|---|---|---|---|
 | 3 rows (3 seeds) | 1.06 s | 0.78 s (3 searches) | 0.21 s | 64 ms |
@@ -50,7 +56,8 @@ Two causes:
 `GetRecommendationsForTrack` loads its ~100 candidates with `ProjectToSimpleTrackDto`. SQLite's plan
 (`EXPLAIN QUERY PLAN`) first materialises the whole artists subquery (`ArtistWithRoleTrack` joined to
 `ArtistsWithRoles` and `Artists`, all 28,000 rows) and the genres subquery, then picks the 100 tracks. So every load
-costs about 65 ms however few ids it asks for. For 1,000 ids it is 85 ms. Excluded tracks and favourites are 0 to 2 ms.
+costs about 65 ms however few ids it asks for. For 1,000 ids it is 85 ms. #297 left this as it is: it changed how
+`GetArtist` finds an artist's albums and did not touch `ProjectToSimpleTrackDto` or the track loads. Excluded tracks and favourites are 0 to 2 ms.
 `GetPlaylist` (64 ms) has the same cost, plus mosaics and artwork the recommendations don't need.
 
 ## What changes
@@ -117,9 +124,11 @@ No timing assertions, no sleeps.
 
 1. **Golden test, written and committed first, on today's code.** Real `EmbeddingService` (a temp DuckDB file) and
    real `LibraryService` and `UserPlaylistService` on the test SQLite database. Fixed vectors for the test tracks, so
-   several are under 0.2 of each other. The playlist holds two tracks; one candidate is hidden by the user (excluded
-   track); one candidate is the same song as a playlist track on another release. The test asserts the exact list
-   of ids today's code returns. The same test must pass unchanged after the change.
+   several are under 0.2 of each other. The playlist holds two tracks from different albums, close enough that each
+   is in the other's DuckDB list. One candidate is hidden by the user (excluded track). One candidate is the same song
+   as a playlist track on another release. The test asserts the exact list of ids today's code returns, and that
+   neither playlist track, the excluded track nor the other release is in it. The same test must pass unchanged
+   after the change.
 2. **Batch equals one by one** (`EmbeddingServiceTests`): 300 seeded random vectors, 10 seeds (one without an
    embedding), small `limit` and a `maxDistance` that cuts some. `GetSimilarTracksForTracksAsync` returns for each seed
    exactly what `GetSimilarTracksAsync` returns, with at least 2 slices so the merge is covered.
@@ -134,10 +143,11 @@ No timing assertions, no sleeps.
 - **#289** (ranking in `LibraryService.GetRecommendationsForTrack`, not approved): I move that method's body into a
   per-seed helper without changing a line of its filters. #289's ranking change would go into that helper and apply
   to the batch too. If #289 needs more candidates per seed, it changes the `limit` passed to the batch.
-- **#297** (faster artist request): it likely meets the same SQLite cost, the materialised artists subquery in the
-  `ProjectTo...` projections. I don't change the projections or their queries for other endpoints, so the two don't
-  conflict. Note for #297: `.AsSplitQuery()` on the same projection loads 100 tracks in 5 ms in place of 65 ms
-  (same rows), but 1,000 tracks took 100 to 270 ms in place of 85 ms.
+- **#297** (faster artist request) is merged and in this branch. It rewrote `LibraryService.GetArtist` only. My
+  change touches other methods in the same file (`GetRecommendationsForTrack`, a new batch method), so nothing
+  overlaps. On main today, `ProjectToSimpleTrackDto` still materialises the artists and genres subqueries for every
+  track load. `.AsSplitQuery()` on it loads 100 tracks in 5 to 7 ms in place of 65 ms (same rows), but 1,000 tracks
+  take 190 to 270 ms in place of 85 ms.
 
 ## Open questions
 

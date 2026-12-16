@@ -2,7 +2,7 @@ import { useAtom } from 'jotai'
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { api, get } from '../api/client'
-import { keys, playlistChanged, queryClient } from '../api/queries'
+import { playlistChanged, playlistDeleted } from '../api/queries'
 import { artworkOf } from '../lib/menus'
 import { dialogAtom } from '../state/dialog'
 import { showToast } from '../state/toast'
@@ -42,9 +42,9 @@ export function PlaylistDialogs() {
       <Dialog title={`Delete ${n}?`} confirm="Delete playlist" destructive busy={busy} onCancel={close}
         onConfirm={() => void run(async () => {
           await get(api.DELETE('/api/playlists/{playlistId}', { params: { path: { playlistId: id } } }))
-          queryClient.removeQueries({ queryKey: keys.playlist(id) })
-          await playlistChanged()
+          // Leave its page first: a refresh of the open page would ask for the deleted playlist.
           if (location.pathname === `/playlists/${id}`) void navigate('/playlists', { replace: true })
+          await playlistDeleted(id)
         })}>
         <p className="dlg-body">Deletes {n} on every device. The tracks stay in your library.</p>
       </Dialog>

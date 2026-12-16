@@ -88,9 +88,15 @@ const routes: Routes = [
 /** The playlist routes, over this page's own playlist (add appends at the end, as the server does). */
 function playlistRoutes(): Routes {
   const p = newPlaylist()
-  const found = (id: string) => id === p.id
+  let deleted = false
+  const found = (id: string) => id === p.id && !deleted
   return [
-    ['GET', /^\/api\/playlists$/, () => ({ json: [summary(p)] })],
+    ['GET', /^\/api\/playlists$/, () => ({ json: deleted ? [] : [summary(p)] })],
+    ['DELETE', /^\/api\/playlists\/([^/]+)$/, (m) => {
+      if (!found(m[1])) return { status: 404 }
+      deleted = true
+      return { status: 204 }
+    }],
     ['GET', /^\/api\/playlists\/([^/]+)\/recommendations$/, () => ({ json: [] })],
     ['GET', /^\/api\/playlists\/([^/]+)$/, (m) => found(m[1]) ? { json: p } : { status: 404 }],
     ['POST', /^\/api\/playlists\/([^/]+)\/tracks$/, (m, body) => {

@@ -115,8 +115,8 @@
       </StackPanel>
     </Border>
 
-    <!-- About (design preview): App and Server rows, labels 15/600 with no icons as the Account card; the version text can be selected. -->
-    <StackPanel IsVisible="{Binding AboutAsGroup}">
+    <!-- About (fake values until wired): App and Server rows, labels 15/600 with no icons as the Account card; the version text can be selected. -->
+    <StackPanel>
       <TextBlock Classes="setHeader" Text="About" />
       <Border Classes="setCard">
         <StackPanel>
@@ -139,10 +139,5 @@
 
     <Button Classes="authButton" Content="Sign out" Margin="0,0,0,32" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).SignOutHereCommand}" />
 
-    <!-- The footer (design preview): two centred 13/18 lines, 16 under Sign out. -->
-    <StackPanel IsVisible="{Binding AboutAsFooter}" Spacing="2" Margin="16,-16,16,32" HorizontalAlignment="Center">
-      <SelectableTextBlock Classes="version small" Text="{Binding AppLine}" HorizontalAlignment="Center" />
-      <SelectableTextBlock Classes="version small" Text="{Binding ServerLine}" HorizontalAlignment="Center" />
-    </StackPanel>
   </StackPanel>
 </UserControl>

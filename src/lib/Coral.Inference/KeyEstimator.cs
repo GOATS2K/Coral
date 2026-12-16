@@ -5,19 +5,26 @@ namespace Coral.Inference;
 public sealed record KeyEstimate(int Tonic, bool Minor, float Strength);
 
 /// <summary>
-/// Estimates a track's key from 16 kHz mono audio, pushed in chunks of any size. The method is the one rbxport
-/// uses ("edmkey", crates/rbl-analysis/docs/algorithms/key.md): Essentia's KeyExtractor front end (Gómez 2006,
-/// harmonic pitch class profiles) with Faraldo's edma profiles (Faraldo et al. 2016) and a bias toward minor keys.
-/// Written for Coral from those descriptions; rbxport (GPL) and Essentia (AGPL) code is not included.
+/// Estimates a track's key from 16 kHz mono audio, pushed in chunks of any size. The method follows two papers:
+/// E. Gómez, "Tonal description of polyphonic audio for music content processing", INFORMS Journal on Computing
+/// 18(3), 2006 (harmonic pitch class profiles, HPCP), and Á. Faraldo, E. Gómez, S. Jordà and P. Herrera, "Key
+/// estimation in electronic dance music", ECIR 2016 (the edma key profiles). The spectral whitening and the peak
+/// picking are general signal processing; their constants were chosen by measuring against DJ software's key tags
+/// (see docs/plans/289-plan-only-recommendations-stay-too-close.md). An earlier version followed another project's
+/// code too closely and was replaced by this one.
 /// <list type="number">
-/// <item>4096-sample frames, hop 4096, Hann window, magnitude spectrum.</item>
-/// <item>The 60 strongest spectral peaks between 25 and 3500 Hz, placed between bins by a parabola.</item>
-/// <item>Whitening: each peak becomes its level against the spectrum's energy envelope around it (−30 to 0 dB),
-/// tilted down 5 dB per kHz.</item>
-/// <item>A 12-bin HPCP: each peak credits the pitch classes its fundamental could have (harmonics 1 to 5), with a
-/// cosine window one semitone wide, by its squared whitened magnitude.</item>
-/// <item>Frames are summed, scaled to a top bin of 1, and bins under 0.2 are set to zero.</item>
-/// <item>Pearson correlation with the edma major and minor profiles at all 12 tonics; minor keys get +0.1.</item>
+/// <item>4096-sample frames (0.26 s), hop 4096, Hann window, power spectrum in dB.</item>
+/// <item>Whitening: each bin's level is taken against the mean dB level of the bins within 100 Hz of it (never
+/// lower than 60 dB under the frame's loudest bin), so a peak's weight is how far it stands out from the spectrum
+/// around it, whatever the mix's overall tilt.</item>
+/// <item>Peaks: local maxima between 50 and 5000 Hz that stand at least 6 dB above that mean, placed between bins
+/// by a parabola through the three dB values around them.</item>
+/// <item>HPCP (Gómez 2006): each peak may be harmonic 1 to 4 of a note and credits that note's pitch class with
+/// weight 0.6^(h − 1), through a cos² window 4/3 semitones wide, by the peak's power over the local mean.
+/// Each frame is scaled to a top bin of 1 (Gómez 2006) and the frames are summed.</item>
+/// <item>The sum is scaled to a top bin of 1 and bins under 0.2 are set to zero.</item>
+/// <item>Pearson correlation with the edma major and minor profiles (Faraldo et al. 2016) at all 12 tonics. Minor
+/// keys get +0.1: most tracks in the dance music this was measured on are minor (251 of 270 key tags).</item>
 /// </list>
 /// Owns its buffers and reuses them across tracks. Not thread-safe: one track at a time per instance.
 /// </summary>
@@ -27,26 +34,44 @@ public sealed class KeyEstimator
     private const int FrameSize = 4096;
     private const int Bins = FrameSize / 2 + 1;
     private const double HzPerBin = (double)SampleRate / FrameSize;
-    private const double MinHz = 25;
-    private const double MaxHz = 3500;
-    private const int MaxPeaks = 60;
-    private const double MinMagnitude = 1e-4;
     private const double Gate = 0.2;
     private const double MinorBias = 0.1;
 
-    /// <summary>Spacing of the whitening envelope's points.</summary>
-    private const double EnvelopeStepHz = 100;
+    // Peaks are read from 50 Hz (the lowest bass notes) to 5000 Hz. Gómez 2006 starts at 100 Hz; on the tagged
+    // tracks 50 Hz did as well or better, since bass lines carry the key in electronic music.
+    private const double MinHz = 50;
+    private const double MaxHz = 5000;
+
+    // Whitening: half width of the running mean, in Hz. Narrow enough to follow the spectrum between harmonics of
+    // a bass note, wide enough (about 50 bins) to average over several peaks.
+    private const double WhitenHalfWidthHz = 100;
+
+    // The whitening mean is never taken lower than this far (dB) under the frame's loudest bin. Quieter content is
+    // treated as silence, so a lone tone over digital silence (test tones, fade-outs) gets a bounded weight.
+    private const double FloorBelowTopDb = 60;
+
+    // A peak must stand this far (dB) above the running mean, so noise and the skirts of louder peaks are left out.
+    private const double MinContrastDb = 6;
+
+    // Gómez 2006: a peak may be one of the first harmonics of a note; harmonic h is weighted s^(h − 1), s = 0.6.
+    private const int Harmonics = 4;
+    private const double HarmonicDecay = 0.6;
+
+    // Gómez 2006: the weighting window is cos² over l = 4/3 semitones, centred on each pitch class.
+    private const double WindowSemitones = 4.0 / 3;
 
     // Faraldo's edma profiles, from the tonic up.
     private static readonly double[] MajorProfile = [1.00, 0.29, 0.50, 0.40, 0.60, 0.56, 0.32, 0.80, 0.31, 0.45, 0.42, 0.39];
     private static readonly double[] MinorProfile = [1.00, 0.31, 0.44, 0.58, 0.33, 0.49, 0.29, 0.78, 0.43, 0.29, 0.53, 0.32];
 
-    /// <summary>
-    /// A peak may be harmonic 1 to 5 of a note. Each entry is how far that note sits below the peak (in semitones,
-    /// within one octave) and its squared weight. Harmonics 1, 2 and 4 are the same pitch class (weight 3 in all);
-    /// harmonic 3 is a fifth above the note, harmonic 5 a major third above it (weight 1 / (log2(5) / 2)).
-    /// </summary>
-    private static readonly Subharmonic[] Subharmonics = CreateSubharmonics();
+    /// <summary>Harmonic h (index h − 1) lies 12·log2(h) semitones above its note and weighs 0.6^(h − 1).</summary>
+    private static readonly HarmonicWeight[] HarmonicWeights = Enumerable.Range(1, Harmonics)
+        .Select(h => new HarmonicWeight(12 * Math.Log2(h), Math.Pow(HarmonicDecay, h - 1)))
+        .ToArray();
+
+    private static readonly int WhitenHalfBins = (int)Math.Ceiling(WhitenHalfWidthHz / HzPerBin);
+    private static readonly int FirstBin = (int)Math.Ceiling(MinHz / HzPerBin);
+    private static readonly int LastBin = Math.Min(Bins - 2, (int)Math.Floor(MaxHz / HzPerBin));
 
     private static readonly float[] Window = Enumerable.Range(0, FrameSize)
         .Select(i => (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * i / FrameSize)))
@@ -57,18 +82,15 @@ public sealed class KeyEstimator
     private readonly float[] _samples = new float[FrameSize];
     private readonly float[] _re = new float[FrameSize];
     private readonly float[] _im = new float[FrameSize];
-    private readonly double[] _magnitude = new double[Bins];
-    private readonly double[] _envelope = new double[(int)(MaxHz / EnvelopeStepHz) + 1];
-    private readonly List<Peak> _peaks = new(Bins / 2);
+    private readonly double[] _db = new double[Bins];
+    private readonly double[] _dbPrefix = new double[Bins + 1];
+    private readonly double[] _frame = new double[12];
     private readonly double[] _sum = new double[12];
 
     private int _count;
     private int _frames;
 
-    private readonly record struct Peak(double Hz, double Magnitude);
-
-    /// <param name="Ratio">The note's frequency over the peak's: 2^(−Semitones / 12).</param>
-    private readonly record struct Subharmonic(double Semitones, double Weight, double Ratio);
+    private readonly record struct HarmonicWeight(double Semitones, double Weight);
 
     public KeyEstimator() => Reset();
 
@@ -166,6 +188,7 @@ public sealed class KeyEstimator
 
     private void AddFrame()
     {
+        _frames++;
         for (var i = 0; i < FrameSize; i++)
         {
             _re[i] = _samples[i] * Window[i];
@@ -173,119 +196,71 @@ public sealed class KeyEstimator
         }
 
         FrameFft.Transform(_re, _im);
+
+        // Power spectrum in dB, with a running sum for the whitening mean.
+        _dbPrefix[0] = 0;
         for (var k = 0; k < Bins; k++)
-            _magnitude[k] = Math.Sqrt((double)_re[k] * _re[k] + (double)_im[k] * _im[k]);
-
-        _frames++;
-        FindPeaks();
-        if (_peaks.Count == 0) return;
-        ComputeEnvelope();
-
-        foreach (var peak in _peaks)
         {
-            var magnitude = Whiten(peak);
-            foreach (var sub in Subharmonics)
-                AddPitch(peak.Hz * sub.Ratio, magnitude * magnitude * sub.Weight);
-        }
-    }
-
-    /// <summary>Credits the pitch class nearest to <paramref name="hz"/> (both, when exactly between two).</summary>
-    private void AddPitch(double hz, double weight)
-    {
-        // Semitones from C: A4 (440 Hz) is MIDI note 69.
-        var position = 12 * Math.Log2(hz / 440) + 69;
-        var first = (int)Math.Ceiling(position - 0.5);
-        var last = (int)Math.Floor(position + 0.5);
-        for (var note = first; note <= last; note++)
-        {
-            var c = Math.Cos(Math.PI * Math.Abs(position - note));
-            _sum[((note % 12) + 12) % 12] += c * weight;
-        }
-    }
-
-    private void FindPeaks()
-    {
-        _peaks.Clear();
-        for (var k = 1; k < Bins - 1; k++)
-        {
-            double left = _magnitude[k - 1], m = _magnitude[k], right = _magnitude[k + 1];
-            if (m <= left || m < right || m < MinMagnitude) continue;
-
-            var curve = left - 2 * m + right;
-            var shift = Math.Abs(curve) > double.Epsilon ? 0.5 * (left - right) / curve : 0;
-            var hz = (k + Math.Clamp(shift, -0.5, 0.5)) * HzPerBin;
-            if (hz < MinHz || hz > MaxHz) continue;
-            _peaks.Add(new Peak(hz, m - 0.25 * (left - right) * shift));
+            var power = (double)_re[k] * _re[k] + (double)_im[k] * _im[k];
+            _db[k] = 10 * Math.Log10(power + 1e-10);
+            _dbPrefix[k + 1] = _dbPrefix[k] + _db[k];
         }
 
-        if (_peaks.Count <= MaxPeaks) return;
-        _peaks.Sort((a, b) => b.Magnitude.CompareTo(a.Magnitude));
-        _peaks.RemoveRange(MaxPeaks, _peaks.Count - MaxPeaks);
+        var floorDb = double.MinValue;
+        for (var k = 1; k < Bins; k++) floorDb = Math.Max(floorDb, _db[k]);
+        floorDb -= FloorBelowTopDb;
+
+        Array.Clear(_frame);
+        for (var k = FirstBin; k <= LastBin; k++)
+        {
+            var level = _db[k];
+            var below = _db[k - 1];
+            var above = _db[k + 1];
+            if (level <= below || level < above) continue;
+
+            // Quadratic interpolation of the peak on the dB spectrum: the vertex of the parabola through the
+            // three bins gives the peak's position between bins and its level.
+            var curvature = below - 2 * level + above;
+            var offset = curvature < 0 ? 0.5 * (below - above) / curvature : 0;
+            var peakDb = level - 0.25 * (below - above) * offset;
+
+            var contrast = peakDb - Math.Max(LocalMeanDb(k), floorDb);
+            if (contrast < MinContrastDb) continue;
+
+            AddPeak((k + offset) * HzPerBin, Math.Pow(10, contrast / 10));
+        }
+
+        // Gómez 2006: each frame's HPCP is scaled by its largest value, so loud frames don't outweigh quiet ones.
+        var top = _frame.Max();
+        if (top <= 0) return;
+        for (var i = 0; i < 12; i++) _sum[i] += _frame[i] / top;
     }
 
-    /// <summary>
-    /// The spectrum's level, in dB, every 100 Hz from 0 to 3500 Hz: the energy-weighted mean energy of the bins
-    /// from 0.66× to 1.58× the frequency (at least 50 Hz either side), with a weight that falls off as the fourth
-    /// power toward the band's edges. The top point repeats the one below it.
-    /// </summary>
-    private void ComputeEnvelope()
+    /// <summary>The mean dB level of the bins within <see cref="WhitenHalfWidthHz"/> of bin k.</summary>
+    private double LocalMeanDb(int k)
     {
-        const double rangeHz = (Bins - 1) * HzPerBin;
-        for (var p = 0; p < _envelope.Length; p++)
-        {
-            var hz = p * EnvelopeStepHz;
-            var low = hz - Math.Max(hz * 0.34, 50);
-            var high = hz + Math.Max(hz * 0.58, 50);
-            var first = Math.Clamp((int)(low / rangeHz * (Bins - 1) + 0.5), 0, Bins - 1);
-            var end = Math.Min(Math.Max((int)(high / rangeHz * (Bins - 1) + 0.5), first + 1), Bins);
-            var centre = (first + end) / 2.0;
-            var half = end - centre;
+        var from = Math.Max(0, k - WhitenHalfBins);
+        var to = Math.Min(Bins - 1, k + WhitenHalfBins);
+        return (_dbPrefix[to + 1] - _dbPrefix[from]) / (to - from + 1);
+    }
 
-            double weighted = 0, weights = 0;
-            for (var k = first; k < end; k++)
+    /// <summary>Adds a peak (Hz, power over the local mean) to the frame's 12 pitch classes, as in Gómez 2006.</summary>
+    private void AddPeak(double hz, double weight)
+    {
+        // Pitch in semitones on the MIDI scale (A4 = 440 Hz = 69), so pitch class 0 is C.
+        var pitch = 69 + 12 * Math.Log2(hz / 440.0);
+        foreach (var harmonic in HarmonicWeights)
+        {
+            var note = pitch - harmonic.Semitones;
+            var nearest = (int)Math.Round(note);
+            // The window is 4/3 semitones wide, so it reaches at most the nearest semitone and one neighbour.
+            for (var semitone = nearest - 1; semitone <= nearest + 1; semitone++)
             {
-                var shape = 1 - Math.Abs(k - centre) / half;
-                shape *= shape;
-                shape *= shape;
-                var energy = _magnitude[k] * _magnitude[k];
-                var weight = shape * energy;
-                weighted += energy * weight;
-                weights += weight;
+                var distance = note - semitone;
+                if (Math.Abs(distance) >= WindowSemitones / 2) continue;
+                var cos = Math.Cos(Math.PI * distance / WindowSemitones);
+                _frame[((semitone % 12) + 12) % 12] += weight * harmonic.Weight * cos * cos;
             }
-
-            var mean = weights > 0 ? weighted / weights : 0;
-            _envelope[p] = 20 * Math.Log10(Math.Max(Math.Sqrt(mean), 1e-12));
         }
-
-        _envelope[^1] = _envelope[^2];
-    }
-
-    /// <summary>The peak's level against the envelope: 0 dB at or above it, down to −30 dB, else nothing.</summary>
-    private double Whiten(Peak peak)
-    {
-        var at = Math.Min(peak.Hz, MaxHz - EnvelopeStepHz) / EnvelopeStepHz;
-        var i = Math.Min((int)at, _envelope.Length - 2);
-        var envelope = _envelope[i] + (_envelope[i + 1] - _envelope[i]) * (at - i);
-        var level = 20 * Math.Log10(Math.Max(peak.Magnitude, 1e-12)) - envelope;
-        var white = level > 0 ? 0 : level > -30 ? level : -200;
-        white -= 5 * peak.Hz / 1000;
-        return Math.Pow(10, white / 20);
-    }
-
-    private static Subharmonic[] CreateSubharmonics()
-    {
-        var list = new List<Subharmonic>();
-        for (var harmonic = 1; harmonic <= 5; harmonic++)
-        {
-            var semitones = 12 * Math.Log2(harmonic);
-            var strength = 1 / Math.Max(Math.Log2(harmonic) / 2, 1);
-            while (semitones >= 12 - 1e-5) semitones -= 12;
-            var same = list.FindIndex(s => Math.Abs(s.Semitones - semitones) < 1e-5);
-            if (same >= 0) list[same] = list[same] with { Weight = list[same].Weight + strength };
-            else list.Add(new Subharmonic(semitones, strength, Math.Pow(2, -semitones / 12)));
-        }
-
-        // The weight multiplies the squared magnitude, so it is squared too.
-        return list.Select(s => s with { Weight = s.Weight * s.Weight }).ToArray();
     }
 }

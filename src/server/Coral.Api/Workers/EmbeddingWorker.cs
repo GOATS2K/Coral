@@ -249,8 +249,13 @@ public class EmbeddingWorker : BackgroundService
         var sw = Stopwatch.StartNew();
         try
         {
-            var embeddings = await _inferenceService.RunInference(track.AudioFile.FilePath, stoppingToken);
-            await _embeddingService.InsertEmbeddingAsync(track.Id, embeddings);
+            var analysis = await _inferenceService.RunAnalysis(track.AudioFile.FilePath, track.DurationInSeconds, stoppingToken);
+            await _embeddingService.InsertEmbeddingAsync(track.Id, analysis.Embedding);
+            await using (var scope = _scopeFactory.CreateAsyncScope())
+            {
+                var context = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
+                await TrackAnalysisStore.SaveAsync(context, track.Id, analysis, stoppingToken);
+            }
 
             _logger.LogInformation("Stored embeddings for track {FilePath} in {Time:F2}s",
                 track.AudioFile.FilePath, sw.Elapsed.TotalSeconds);

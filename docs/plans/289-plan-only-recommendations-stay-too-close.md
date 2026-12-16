@@ -372,8 +372,9 @@ The narrow keys come from the embedding, so variety by artist and album alone (A
    artists, key, BPM, mood); full track DTOs are loaded only for the tracks returned. Hidden tracks, the seed's
    album and repeats of the same song are filtered over the whole pool. Why 400: in a large library the 100 nearest
    tracks are nearly all within 0.2 (see "Pool size" under Results), so with 100 the ranking only reorders them.
-   #300 changes how playlist recommendations fetch neighbours (one scan for all seeds); whichever merges second
-   adapts to the other.
+   #300 (merged first) made `GetRecommendationsForTracks` the one path for every seed: one DuckDB search for all
+   seeds with the pool of 400 and the 0.3 limit, one load of the ranking fields for every pool, the ranker for each
+   seed, then one load of full DTOs for the tracks returned.
 4a. One-time tag read for tracks already indexed. `DirectoryScanner` skips a file whose write time has not changed
    (`IsIndexed`), so a normal scan never reads its tags again. After the migration, a background job reads only the
    key and BPM tags (ATL, no audio decode) of every track with no `MusicalKey` and no `Bpm`, and stores what it

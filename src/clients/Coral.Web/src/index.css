@@ -204,7 +204,12 @@ i.split .yr { flex: none; white-space: pre; }
 .tr .k { display: none; position: relative; font-size: 13px; line-height: 18px; color: var(--secondary); flex: none; white-space: nowrap; }
 .tr .k.camelot { width: 48px; }
 .tr .k.traditional { width: 80px; }
-@media (min-width: 768px) { .tr .k { display: block; } .tr .k .tip { left: auto; right: 0; } .np .tr .k { display: none; } }
+.tr .bpm { display: none; width: 64px; font-size: 13px; line-height: 18px; color: var(--secondary); flex: none; white-space: nowrap; text-align: right; }
+@media (min-width: 768px) {
+  .tr .k, .tr .bpm { display: block; }
+  .tr .k .tip { left: auto; right: 0; }
+  .np .tr .k, .np .tr .bpm { display: none; }
+}
 .tr .more { width: 32px; height: 32px; color: var(--secondary); opacity: 0; }
 .tr:hover .more, .tr .more:focus-visible, .tr .more[aria-expanded='true'] { opacity: 1; }
 /* Right-click replaces the hover ··· on wide screens; rows keep no space for it. Touch keeps it. */
@@ -225,7 +230,7 @@ i.split .yr { flex: none; white-space: pre; }
 .tr .rec-add { width: 32px; height: 32px; color: var(--text); }
 .tr .rec-add.added { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
 :root[data-theme='light'] .tr .rec-add.added { color: #fff; }
-.on-wash .tr .n, .on-wash .tr .d, .on-wash .tr .k, .on-wash .tr .more, .on-wash .tr .t i, .on-wash .tracks .disc { color: var(--wash-secondary); }
+.on-wash .tr .n, .on-wash .tr .d, .on-wash .tr .k, .on-wash .tr .bpm, .on-wash .tr .more, .on-wash .tr .t i, .on-wash .tracks .disc { color: var(--wash-secondary); }
 
 .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; width: 14px; justify-content: center; }
 .bars span { width: 3px; background: var(--accent); border-radius: 1px; animation: bar 0.9s ease-in-out infinite alternate; }
@@ -928,3 +933,20 @@ dialog.dlg.wizard { width: 520px; margin-top: 120px; }
 .set-row.hidden-track { gap: 16px; }
 .set-row.hidden-track .hidden-art { width: 40px; height: 40px; flex: none; border-radius: 4px; object-fit: cover; }
 .set-row.hidden-track .title > .ell + .ell { font-size: 13px; line-height: 18px; color: var(--secondary); }
+
+/* Track details: key, BPM and mood from a track's menu */
+.track-details .td-head { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; }
+.track-details .td-art, .track-details .td-art img, .track-details .td-art > div { width: 48px; height: 48px; border-radius: 6px; flex: none; }
+.track-details .td-title { display: flex; flex-direction: column; min-width: 0; }
+.track-details .td-title b { font-size: 15px; line-height: 20px; font-weight: 600; }
+.track-details .td-title span { font-size: 13px; line-height: 18px; color: var(--secondary); }
+.td-list { margin: 0; border-radius: 12px; background: var(--pill); }
+.td-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 44px; padding: 0 16px; font-size: 15px; }
+.td-row + .td-row { box-shadow: inset 0 1px 0 var(--hairline); }
+.td-row dt { margin: 0; }
+.td-row dd { margin: 0; display: flex; align-items: center; gap: 12px; color: var(--secondary); }
+.td-label { margin: 16px 0 8px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--secondary); }
+.td-meter { width: 120px; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.td-meter > span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.td-empty { margin: 0; font-size: 15px; line-height: 22px; color: var(--secondary); }
+.td-pct { width: 40px; text-align: right; }

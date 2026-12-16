@@ -139,10 +139,10 @@ Run on the 270 Serato-tagged tracks:
   put Coral under the GPL.
 - Running it as a separate program is not easy either. rbxport has no key command line tool, its crates are built
   for its own app, and Coral would have to build and ship a Rust binary for every platform, with its source.
-- Writing the method again in C# is easy. `key.md` gives every step and number. It needs one FFT (Coral.Inference
-  already has one in `MelFrontend.cs`), a peak picker, the HPCP fold, 24 correlations and one rule. About 200 lines.
-  It runs on the 16 kHz audio the embedding pass already decodes, so no extra decode.
-- The one-off check: the C# version should give the same key as rbxport's own code on at least 90 % of tracks.
+- Writing the same kind of method in C# from the published papers is easy: Gómez 2006 (HPCP) and Faraldo et al. 2016
+  (edma profiles). It needs one FFT (Coral.Inference already has one in `MelFrontend.cs`), a peak picker, the HPCP
+  fold, 24 correlations and one rule. About 200 lines. It runs on the 16 kHz audio the embedding pass already
+  decodes, so no extra decode.
 
 **DJ tools as the key source.** Most DJs have analysed their files with Serato, Rekordbox or Mixed In Key, so tags
 are the best key source Coral can get, and they cost nothing to read. What each tool writes is to be checked
@@ -295,10 +295,10 @@ Comp – Do Sumptin (0.303). Only a limit of 0.35 or more gives it a list. The f
 | | A | B (key only) | B + demo mood (MusiCNN) | B + EffNet heads / DEAM | C |
 |---|---|---|---|---|---|
 | New analysis | none | key per track | key + MusiCNN on 15 % of each track | key + 2nd EffNet + MusiCNN | none |
-| Time per track (one core) | 0 | ~0.2 s for key (rbxport's method, 16 kHz, native; the demo's WASM: 0.3 s), in the existing decode | + ~1 s features + one MusiCNN pass (tfjs WASM: ~1.4 s per model, contended; one shared ONNX backbone would be less) | + about the present embedding cost again (~1.8 s CPU) + MusiCNN | 0 |
+| Time per track (one core) | 0 | ~0.2 s for key (HPCP + edma, 16 kHz, native; the demo's WASM: 0.3 s), in the existing decode | + ~1 s features + one MusiCNN pass (tfjs WASM: ~1.4 s per model, contended; one shared ONNX backbone would be less) | + about the present embedding cost again (~1.8 s CPU) + MusiCNN | 0 |
 | 27,921-track library, 10 workers | 0 | ~15 min if done in a new full scan; tags first, so often less | + roughly 10–20 min | about doubles today's ~2.1 h | 0 |
 | Download | none | none (a key profile is 24 numbers) | `msd-musicnn-1.onnx` 3.2 MB + 80 KB per mood head | ~18 MB EffNet + ~3 MB MusiCNN + heads 0.5 MB each | none |
-| Licence | none | own C# code from the published method (Gómez 2006, Faraldo et al. 2016, rbxport's docs); Essentia and essentia.js are AGPL-3.0 and rbxport GPL-2.0+, so no code is ported | UPF models: CC BY-NC-SA 4.0 on the models page, CC BY-NC-ND 4.0 in `/models/LICENSE`; the same terms as today's model | the same | none |
+| Licence | none | own C# code from the published papers (Gómez 2006, Faraldo et al. 2016) and general signal processing; Essentia and essentia.js are AGPL-3.0 and rbxport GPL-2.0+, so no code is ported. An earlier version followed rbxport's code too closely and was replaced | UPF models: CC BY-NC-SA 4.0 on the models page, CC BY-NC-ND 4.0 in `/models/LICENSE`; the same terms as today's model | the same | none |
 | Fits the engine | `LibraryService` only | key estimator in `Coral.Inference` on the 16 kHz stream it already decodes (demo settings: HPCP stops at 3.5 kHz); tags read by the indexer | one ONNX backbone + heads fetched by name and hash, like `InferenceService`; needs MusiCNN's own mel input (96 bands) | two more ONNX models fetched by name and hash | — |
 
 Option D, noted only: remove the key directions from the embedding (a fixed projection, no new analysis). Learned
@@ -319,7 +319,8 @@ Research, not a plan.
 
 1. Radio should vary in key.
 2. A DJ tool's key tag wins over Coral's estimate.
-3. Tracks without a tag get an estimated key, with rbxport's method.
+3. Tracks without a tag get an estimated key, with rbxport's method. After the licence review, the user kept the
+   method and asked for the parts too close to rbxport's code to be written again from the papers.
 4. The wider limit is fine when the extra picks stay in the same mood, key and BPM range.
 5. Keys come from tags and new scans. No re-analysis of existing libraries.
 6. No Mixed In Key files to check with.
@@ -328,8 +329,9 @@ Research, not a plan.
 ## Recommendation
 
 **B with key and mood, plus A's changes.**
-- Key: from the DJ tool's tag when there is one, else estimated with rbxport's method, written again in C# from its
-  docs (57 % same key as Serato, the best measured here).
+- Key: from the DJ tool's tag when there is one, else estimated in C# with the same kind of method (HPCP with the
+  edma profiles and a bias toward minor keys), written from the papers (53 % same key as Serato, 77 % within one
+  step).
 - BPM: from the tag (`BPM`/`TBPM`; Serato wrote one on 271 of 300 tracks). No BPM estimate in this task.
 - Mood: the MusiCNN mood heads (aggressive, relaxed, happy) from the essentia.js demo, as ONNX. Needed for the
   user's answer 4, and the base for the later mood radio.
@@ -346,11 +348,12 @@ The narrow keys come from the embedding, so variety by artist and album alone (A
    source for the field names), parse note names, Camelot and Open Key into Camelot (`Helpers/MusicalKey.cs`).
    Formats come from real Serato files (this library), Rekordbox's as recorded in rbxport's tests and Mixed In
    Key's documented settings. Serato also writes M4A (`----:com.apple.iTunes:INITIALKEY`, seen here); that field is read too.
-3. `src/lib/Coral.Inference`: `KeyEstimator`, rbxport's method from `key.md` (peaks 25–3500 Hz, whitening, HPCP
-   with f/2, f/3, f/4, gate 0.2, `edma`, prefer minor +0.1) on the 16 kHz stream in the same pass as the mel frames.
-   Written for Coral; no rbxport code copied. `key.md` leaves out some steps (the whitening envelope, squared
-   weights, the gate on the track's sum), so those were taken from reading rbxport's `key.rs`. The result gives the
-   same key as rbxport's own code on all 300 tracks of the coral service. `TrackEmbedder` returns it next to the embedding; the embedding
+3. `src/lib/Coral.Inference`: `KeyEstimator` on the 16 kHz stream in the same pass as the mel frames. The method is
+   from the papers: HPCP from Gómez 2006 (harmonics weighted 0.6^(h − 1), cos² window of 4/3 semitones, each frame
+   scaled to 1), the edma profiles from Faraldo et al. 2016, and a +0.1 bias toward minor keys. The whitening and
+   peak picking are general signal processing (see "Key estimator: design" below). An earlier version followed
+   rbxport's `key.rs` too closely, line by line in places. It was replaced by this one, written without its code or
+   Essentia's. `TrackEmbedder` returns it next to the embedding; the embedding
    worker stores it when the track has no tag. It runs only for tracks the embedding worker analyses, so for new
    and changed files. Coral has no "Analyse again" action, so tracks already analysed get no estimate.
    `MoodClassifier`: `msd-musicnn-1.onnx` (3.2 MB) and the mood heads (80 KB each), fetched by name and SHA-256
@@ -402,9 +405,9 @@ Endpoints whose results change: `GET /api/tracks/{id}/recommendations`, `GET /ap
 - `tests/lib/Coral.Inference.Tests`: `KeyEstimator` on cadences made in the test from sine tones
   (A minor, C major, F♯ minor: known keys). These are the only key tests in CI. They need no network, no coral
   service and no essentia.js.
-- One-off check, outside the repo and not in CI: agreement of `KeyEstimator` with rbxport's own `detect_key` (GPL,
-  built in /tmp as in the third session) on the coral service's tracks (target ≥ 90 % same key), and its match with
-  the Serato tags (expected about 55 %). The numbers go in the PR.
+- One-off check, outside the repo and not in CI: `KeyEstimator` against the Serato tags on the coral service's
+  tracks, the new version next to the earlier one, tuned on half the albums and reported on the other half. The
+  numbers go in the PR.
 - Unit tests for the gate on fake tracks: BPM, mood and key in and out of range, and missing values.
 - `LibraryServiceTests`: 121 close neighbours, 120 in the seed's key and one in another key past the first 100: the
   search asks for the pool, the list has 100 tracks, and the other key is in the top 10.
@@ -444,8 +447,8 @@ scratch Coral.Api servers: one on main, one on this branch. Every seed's top-10 
 - Keys spread less than the plan's B row (7.2 keys, 2.26 steps), because the gate keeps picks between 0.2 and 0.3
   within 2 steps of the seed's key (the user's answer 4). Fewer seeds gain a list (107 → 101) for the same reason:
   all three mood scores must be within 0.15.
-- `KeyEstimator` gives the same key as rbxport's own `detect_key` (at 16 kHz) on 300 of 300 tracks, and matches
-  Serato on 54 % (77 % within one step).
+- These rows were measured with the earlier key estimator. Keys came from the Serato tags for 270 of the 300
+  tracks, so only the 30 untagged tracks' keys could change with the new one (next section).
 - The mood from 12 patches against Essentia's full-track mood (Python, `.pb` models, 40 tracks): Pearson 0.97
   (aggressive), 0.98 (relaxed), 0.99 (happy).
 - Cost: mood adds about 1.6 s of CPU per track. The key adds about 0.5 s. Reading key and BPM tags takes about
@@ -500,6 +503,37 @@ The DuckDB scan reads every embedding either way, so the larger pool costs about
 - Main: no list
 - Branch: no list
 
+
+### Key estimator: design (after the licence review)
+
+The front end was written again from the papers and general signal processing, without rbxport's or Essentia's
+code. Kept as before: the 4096-sample frames (hop 4096), the Hann window, the FFT, the edma profiles, the Pearson
+match at 12 tonics, the +0.1 minor bias and the gate at 0.2 on the track's sum. New, per frame:
+
+| Step | Choice | Source and why |
+|---|---|---|
+| Spectrum | power in dB | so the whitening is a difference of levels |
+| Whitening | each bin against the mean dB of the bins within ±100 Hz (a running sum), never lower than 60 dB under the frame's loudest bin | own choice (general signal processing). It removes the mix's tilt and the broad timbre, so a peak counts by how far it stands out. ±100 Hz beat ±200 and ±400 Hz and a ±1/3 or ±1/6 octave window on the tuning half. The 60 dB floor keeps a lone tone over silence (test tones, fade-outs) from an unbounded weight; it changes no result on the real tracks |
+| Peaks | every local maximum from 50 to 5000 Hz at least 6 dB above that mean, refined by a parabola through the three dB values | quadratic peak interpolation (general signal processing). Gómez 2006 uses 100–5000 Hz; 50 Hz adds the bass, which did as well or better on the tuning half. 3 and 10 dB gave the same within noise |
+| Peak weight | power over the local mean (10^(contrast/10)) | Gómez 2006 weights by squared amplitude; here the amplitude is the whitened one. dB contrast and amplitude ratio were worse on the tuning half (38 % and 44 %) |
+| HPCP | each peak credits harmonics 1 to 4 of a note, weight 0.6^(h − 1), through a cos² window 4/3 semitones wide; 12 bins, A = 440 Hz | Gómez 2006 (window and decay per harmonic). 8 harmonics and 6 gave the same within noise; 1 or 2 were worse (46 %) |
+| Frame scaling | each frame scaled to a top bin of 1, then summed | Gómez 2006 |
+
+Measured against the Serato key tags on the coral service's 270 tagged tracks (decoded to 16 kHz mono with
+ffmpeg). The albums were split in two halves by a hash of their id. All choices above were made on the tuning half
+only; the other half was run once at the end.
+
+| | Tracks | Earlier version: same key | within 1 step | New: same key | within 1 step |
+|---|---|---|---|---|---|
+| Tuning half | 118 | 56.8 % | 80.5 % | 57.6 % | 78.0 % |
+| Held-out half | 152 | 52.6 % | 75.0 % | 50.0 % | 75.7 % |
+| All | 270 | 54.4 % | 77.4 % | 53.3 % | 76.7 % |
+
+- On the held-out half the new version is 2.6 points lower on the same key and 0.7 higher within one step. With
+  152 tracks a gap under about 8 points is noise, so it is as good as the earlier one.
+- Speed: 0.22 s per track on one core for both, after decoding (mean track 5.3 min).
+- The cadence tests in `KeyEstimatorTests` pass unchanged. The first draft, with no floor under the whitening mean,
+  read the A minor and C major cadences wrong, because their pure tones sit over digital silence.
 
 ## What the numbers can't show
 

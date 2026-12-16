@@ -65,6 +65,12 @@ The README's Settings section gets the About group and these states.
   `WORKDIR /src/src/clients/Coral.Web`, `COPY VERSION /src/VERSION`, then Coral.Web's files as today. The backend
   stage's `COPY --from=frontend-build` reads `/src/src/clients/Coral.Web/dist/`. The backend stage already copies
   the whole repo to `/src`, so `VERSION` and `Directory.Build.props` land at `/src` there.
+- **Releases** (`.github/workflows/create-release.yml`): `VERSION` wins. The publish step drops its
+  `-p:Version`, `-p:FileVersion` and `-p:AssemblyFileVersion` overrides, so the server and the web app it bundles
+  read the same file. A new step before publish fails the release with a clear error when the tag without its `v`
+  (for example `0.3.0` from `v0.3.0`) differs from `VERSION`. To release, change `VERSION` in a pull request, merge
+  it, then push the matching tag. The release is a git checkout, so its commit and date come from git as in any
+  `dotnet publish`.
 
 ### Commit and date at build time
 
@@ -132,6 +138,7 @@ server, which builds nothing. See open questions.
   `src/server/Coral.Api/Controllers/VersionController.cs`, `src/clients/Coral.Web/src/lib/version.ts`.
 - Changed: `src/server/Coral.Api/Coral.Api.csproj`, `src/server/Coral.Api/CoralServer.cs` (register `BuildInfo`),
   `src/server/Coral.Api/openapi.json` (generated), `Dockerfile`, `.github/workflows/server-image.yml`,
+  `.github/workflows/create-release.yml`,
   `src/clients/Coral.Web/vite.config.ts`, `src/clients/Coral.Web/src/env.d.ts`,
   `src/clients/Coral.Web/src/api/schema.d.ts` (generated), `src/clients/Coral.Web/src/pages/Settings.tsx`,
   `src/clients/Coral.Web/src/index.css`, `src/clients/Coral.Web/e2e/mock-api.ts`,

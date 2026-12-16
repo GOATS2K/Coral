@@ -12,7 +12,9 @@ import { api, get, type PlaylistSummary } from './client'
  *   lists) and retry failed pages with no click. Changes made in this app invalidate what they change (see below).
  * - networkMode 'always': fetches run and fail as before, so the offline card and page errors still come.
  */
-export const queryClient = new QueryClient({
+// A hot update (bun dev) runs this module again: it keeps the one client, so the provider and the menus share one cache.
+const hot = import.meta.hot?.data as { queryClient?: QueryClient } | undefined
+export const queryClient = hot?.queryClient ?? new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
@@ -25,6 +27,7 @@ export const queryClient = new QueryClient({
     mutations: { retry: false, networkMode: 'always' },
   },
 })
+if (hot) hot.queryClient = queryClient
 
 /** Every query key. Library data lives under 'library', so a merge or a finished scan refreshes it with one call. */
 export const keys = {

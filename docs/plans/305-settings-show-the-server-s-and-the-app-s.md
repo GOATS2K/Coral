@@ -111,8 +111,10 @@ server, which builds nothing. See open questions.
 - `VersionController`: `GET /api/version`, `[Authorize]` (signed-in users only, 401 with `ApiError` otherwise),
   operation id `ServerVersion`. It answers from `BuildInfo` of Coral.Api's assembly (registered as a singleton, so
   tests can give their own).
-- Rebuild writes `openapi.json`; `bun generate-client` writes `src/api/schema.d.ts`;
-  `generate-models.py` writes Coral.Desktop's `Models.g.cs`.
+- Rebuild writes `openapi.json`; `bun generate-client` writes `src/api/schema.d.ts`. Coral.Desktop's `Models.g.cs`
+  gets the `ServerVersionDto` record exactly as `generate-models.py` writes it. A full run of the script also adds
+  types that `ArtistNames.cs` and `RemoteModels.cs` already define by hand, and the build fails, so only this record
+  goes in.
 
 ### Coral.Web
 
@@ -136,6 +138,9 @@ server, which builds nothing. See open questions.
 - New: `VERSION`, `Directory.Build.props`, `Directory.Build.targets`,
   `src/lib/Coral.Configuration/BuildInfo.cs`, `src/lib/Coral.Dto/Models/ServerVersionDto.cs`,
   `src/server/Coral.Api/Controllers/VersionController.cs`, `src/clients/Coral.Web/src/lib/version.ts`.
+- New tests: `tests/lib/Coral.Api.Tests/VersionControllerTests.cs`, `src/clients/Coral.Web/e2e/settings.spec.ts`,
+  `tests/clients/Coral.Web.Tests/version.test.ts`, `tests/clients/Coral.Desktop.Tests/SettingsVersionTests.cs`
+  (and `Fakes.cs`: `Make.Api()` answers `ServerVersion()`).
 - Changed: `src/server/Coral.Api/Coral.Api.csproj`, `src/server/Coral.Api/CoralServer.cs` (register `BuildInfo`),
   `src/server/Coral.Api/openapi.json` (generated), `Dockerfile`, `.github/workflows/server-image.yml`,
   `.github/workflows/create-release.yml`,
@@ -167,7 +172,6 @@ No sleeps: assertions that retry (Playwright) and awaited loads (xUnit).
 
 ## Open questions
 
-1. **Date:** the commit's date (my default, see above) or the time of the build? The build time changes on every
-   build, so it would rebuild Coral.Api each time and means nothing on the dev server.
-2. **Uncommitted changes:** a dev server or local build with changes on top of the commit could add "+ changes" (or
-   similar) after the commit. Left out unless wanted.
+Both were answered with the default when the plan was approved:
+1. **Date:** the commit's date.
+2. **Uncommitted changes:** no mark after the commit.

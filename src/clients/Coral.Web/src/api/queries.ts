@@ -12,9 +12,7 @@ import { api, get, type PlaylistSummary } from './client'
  *   lists) and retry failed pages with no click. Changes made in this app invalidate what they change (see below).
  * - networkMode 'always': fetches run and fail as before, so the offline card and page errors still come.
  */
-// A hot update (bun dev) runs this module again: it keeps the one client, so the provider and the menus share one cache.
-const hot = import.meta.hot?.data as { queryClient?: QueryClient } | undefined
-export const queryClient = hot?.queryClient ?? new QueryClient({
+export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
@@ -27,7 +25,10 @@ export const queryClient = hot?.queryClient ?? new QueryClient({
     mutations: { retry: false, networkMode: 'always' },
   },
 })
-if (hot) hot.queryClient = queryClient
+
+// Vite's dev server: a hot update would run this module again with a second client next to the provider's one.
+// Load the whole page again in its place, as remote/hub.ts does.
+if (import.meta.hot) import.meta.hot.accept(() => location.reload())
 
 /** Every query key. Library data lives under 'library', so a merge or a finished scan refreshes it with one call. */
 export const keys = {

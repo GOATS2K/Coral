@@ -154,6 +154,11 @@ export class MockServer {
     h.held = new Promise<void>((done) => { h.release = done })
     return { requests: () => h.count, release: () => h.release() }
   }
+  /** Counts the requests for a path, and lets them through. */
+  count(re: RegExp) {
+    const h = this.add(re)
+    return () => h.count
+  }
   fail(re: RegExp, status = 500, times = 1) {
     const h = this.add(re)
     h.fail = status

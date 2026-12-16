@@ -135,10 +135,18 @@ Scan finished, app-wide: today only `useMusicFolders` listens to `/hubs/library`
 holds one connection while signed in (started next to `startHub()` in `App.tsx`): `LibraryScanComplete` calls
 `libraryChanged()`; `useMusicFolders` subscribes to it for progress, so there is still one connection.
 
-Hot updates (`bun dev`): `queries.ts` and `libraryHub.ts` keep their state in `import.meta.hot.data`. A run of the
-module after a hot update reuses the one `QueryClient`, and the hub's listeners and connection, so there is never a
-second connection. (An edit to `queries.ts` makes Vite reload the page; an edit to `libraryHub.ts` is a hot update.)
-#304 changes how `hub.ts` and `engine.ts` behave on a hot update; if it lands first, these two follow its pattern.
+The library hub's connection lives as long as the shell, so it must come back after any outage (as `remote/hub.ts`):
+- `withAutomaticReconnect` with a policy that never gives up: 1, 2, 4 … s, capped at 30 s. (The default stops after
+  0, 2, 10 and 30 s; a server update can take over a minute.)
+- A first `start()` that fails tries again on the same delays. A waiting try does nothing once the last listener has
+  left or the connection was replaced (`conn === c` and `Disconnected`).
+- Back after being down (`onreconnected`, or a first start that worked only after a failure): listeners get
+  `reconnected`. The shell runs `scanFinished()` once, so a scan that finished meanwhile is not missed; Add music
+  reloads its folders.
+
+Hot updates (`bun dev`), as #304 does for `hub.ts` and `engine.ts`: `queries.ts` and `libraryHub.ts` call
+`import.meta.hot.accept(() => location.reload())`. The old connection, its waiting retry and the old cache go with the
+old page, so no timer or second connection is left behind.
 
 ### 5. Sign-out
 `clearUserData()` runs in one place: an effect in `App.tsx` when `userAtom` becomes `null` (sign out and 401 both go
@@ -193,6 +201,10 @@ requests; favourites state (`POST`/`DELETE /api/favorites/albums/{id}`, `GET /ap
    `GET /api/artists/{id}` answer 500, open the discography again. After the 500 the cards still show and no alert does.
 6. **First run, server gone during a scan** (`e2e/setup.spec.ts`): Add your music shows a scanning folder, then its
    polling gets 502: the step shows Can't reach.
+7. **Library hub** (`e2e/libraryHub.spec.ts`, a fake hub with `routeWebSocket` and `page.clock`): the first start fails
+   and a later one works, then `LibraryScanComplete` refreshes the open artist page; a connection dropped and down
+   for 60 s keeps trying, and when it is back the library refreshes once. A hot update of `libraryHub.ts` and of
+   `queries.ts` loads the page again (Vite's own dev server, as `playOn.spec.ts`).
 
 Also: `bunx eslint .`, `bun run build`, `bun run e2e` (all specs), `CORAL_E2E=coral bun run e2e` for the existing
 specs against real music (the new spec runs mocked only, it needs held answers). By hand with `playwright-cli` against

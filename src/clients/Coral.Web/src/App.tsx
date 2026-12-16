@@ -58,8 +58,9 @@ function Shell() {
   useQuery({ queryKey: keys.allAlbums, queryFn: loadAlbums })
   usePlaylists()
   useQuery({ queryKey: keys.excluded, queryFn: loadExcluded })
-  // A scan finished anywhere (another client, the file watcher): every library page refreshes.
-  useEffect(() => onLibrary({ complete: () => void scanFinished() }), [])
+  // A scan finished anywhere (another client, the file watcher): every library page refreshes. After the hub was
+  // down, a scan may have finished unheard: the same refresh, once.
+  useEffect(() => onLibrary({ complete: () => void scanFinished(), reconnected: () => void scanFinished() }), [])
   return (
     <div id="shell" style={style} className={playing ? undefined : 'no-player'}>
       <div className="app">

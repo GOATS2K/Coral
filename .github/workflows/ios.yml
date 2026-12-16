@@ -60,27 +60,27 @@ jobs:
           runner=xcode-27
           now=$(date +%s)
           if [ "$EVENT" = pull_request ] && [ "$HEAD_REPO" != "$REPO" ]; then
-            reason="the pull request comes from a fork"
+            reason="The pull request comes from a fork"
           elif [ -z "$SATELLITE" ]; then
             reason="SATELLITE_IOS_CI is not set"
           elif [[ "$SATELLITE" =~ ^(free|busy)\ ([0-9]{1,12})$ ]]; then
             state=${BASH_REMATCH[1]}
             age=$(( now - 10#${BASH_REMATCH[2]} ))
             if [ "$age" -gt 600 ]; then
-              reason="satellite's status is $age s old"
+              reason="Satellite's status is $age s old"
             elif [ "$age" -lt -60 ]; then
-              reason="satellite's status is $(( -age )) s in the future"
+              reason="Satellite's status is $(( -age )) s in the future"
             elif [ "$state" = busy ]; then
-              reason="satellite is busy"
+              reason="Satellite is busy"
             else
               runner=coral-ios-vm
-              reason="satellite is free"
+              reason="Satellite is free"
             fi
           else
             reason="SATELLITE_IOS_CI is malformed"
           fi
           echo "runner=$runner" >> "$GITHUB_OUTPUT"
-          echo "::notice::ui-smoke runs on $runner: $reason."
+          echo "::notice::ui-smoke runs on $runner. $reason."
 
   ui-smoke:
     needs: pick-machine

@@ -2,12 +2,17 @@
 # there is no native build stage. The build stages run on the build machine's own platform and publish for the target.
 
 # Stage 1: Frontend Build (coral-web: React + Vite, built with Bun)
+# The repo's layout, so vite.config.ts finds the VERSION file at ../../../VERSION. The image has no .git: the commit
+# and its date come as build args (server-image.yml); without them the app shows its version alone.
 FROM --platform=$BUILDPLATFORM oven/bun:1 AS frontend-build
-WORKDIR /app/coral-web
+WORKDIR /src/src/clients/Coral.Web
 COPY src/clients/Coral.Web/package.json src/clients/Coral.Web/bun.lock* ./
 RUN bun install --frozen-lockfile
+COPY VERSION /src/VERSION
 COPY src/clients/Coral.Web/ ./
-RUN bun run build
+ARG CORAL_COMMIT=""
+ARG CORAL_COMMIT_DATE=""
+RUN CORAL_COMMIT="$CORAL_COMMIT" CORAL_COMMIT_DATE="$CORAL_COMMIT_DATE" bun run build
 
 # Stage 2: Backend Build (.NET SDK)
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0 AS backend-build
@@ -23,13 +28,17 @@ RUN dotnet restore
 # Run the server's tests (Coral.Desktop.Tests run in CI: the desktop app isn't part of this image)
 RUN for project in tests/lib/*.Tests/*.csproj; do dotnet test "$project" --no-restore --verbosity normal || exit 1; done
 # Copy frontend build to wwwroot
-COPY --from=frontend-build /app/coral-web/dist/ src/server/Coral.Api/wwwroot/
+COPY --from=frontend-build /src/src/clients/Coral.Web/dist/ src/server/Coral.Api/wwwroot/
 # Publish self-contained for the target (amd64 -> linux-x64, arm64 -> linux-arm64): the runtime stage has no .NET.
 # The frontend is built in its own stage; SkipEssentiaBuild keeps the unused Essentia CLI out of the output.
+# The commit and its date for Settings › About (Directory.Build.targets); the version comes from VERSION.
+ARG CORAL_COMMIT=""
+ARG CORAL_COMMIT_DATE=""
 RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo linux-arm64 || echo linux-x64) && \
     dotnet publish src/server/Coral.Api/Coral.Api.csproj -c Release -o /app/publish \
     -r "$RID" --self-contained \
-    -p:SkipFrontendBuild=true -p:SkipEssentiaBuild=true -p:SkipSwaggerGen=true
+    -p:SkipFrontendBuild=true -p:SkipEssentiaBuild=true -p:SkipSwaggerGen=true \
+    -p:SourceRevisionId="$CORAL_COMMIT" -p:CoralCommitDate="$CORAL_COMMIT_DATE"
 
 # Stage 3: Runtime Image
 # Coral.Api is self-contained, so no .NET image. ffmpeg decodes for embeddings and transcoding.

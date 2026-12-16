@@ -1,0 +1,24 @@
+<Project>
+	<!-- Coral.Api and Coral.Desktop show their commit and its date (Settings › About).
+	     The commit: the SDK adds it to AssemblyInformationalVersion (0.2.0+sha) from .git, or the SourceRevisionId property.
+	     The date: the CoralCommitDate property, else the date of the last commit from git. Without git the build still works and shows the
+	     version alone. -->
+	<Target Name="CoralCommitDate" BeforeTargets="GetAssemblyAttributes"
+	        Condition="'$(MSBuildProjectName)' == 'Coral.Api' Or '$(MSBuildProjectName)' == 'Coral.Desktop'">
+		<Exec Condition="'$(CoralCommitDate)' == ''" Command="git log -1 --format=%25cI" WorkingDirectory="$(MSBuildProjectDirectory)"
+		      ConsoleToMSBuild="true" IgnoreExitCode="true" ContinueOnError="true" StandardOutputImportance="low"
+		      StandardErrorImportance="low" EchoOff="true">
+			<Output TaskParameter="ConsoleOutput" PropertyName="_CoralGitDate" />
+			<Output TaskParameter="ExitCode" PropertyName="_CoralGitExit" />
+		</Exec>
+		<PropertyGroup>
+			<CoralCommitDate Condition="'$(CoralCommitDate)' == '' And '$(_CoralGitExit)' == '0'">$(_CoralGitDate.Trim())</CoralCommitDate>
+		</PropertyGroup>
+		<ItemGroup Condition="'$(CoralCommitDate)' != ''">
+			<AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+				<_Parameter1>CoralCommitDate</_Parameter1>
+				<_Parameter2>$(CoralCommitDate)</_Parameter2>
+			</AssemblyAttribute>
+		</ItemGroup>
+	</Target>
+</Project>

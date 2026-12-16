@@ -2,7 +2,8 @@ import { useAtom } from 'jotai'
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { api, get } from '../api/client'
-import { artworkOf, playlistChanged, refreshPlaylists } from '../lib/menus'
+import { keys, playlistChanged, queryClient } from '../api/queries'
+import { artworkOf } from '../lib/menus'
 import { dialogAtom } from '../state/dialog'
 import { showToast } from '../state/toast'
 import { Mosaic } from './Cover'
@@ -41,7 +42,8 @@ export function PlaylistDialogs() {
       <Dialog title={`Delete ${n}?`} confirm="Delete playlist" destructive busy={busy} onCancel={close}
         onConfirm={() => void run(async () => {
           await get(api.DELETE('/api/playlists/{playlistId}', { params: { path: { playlistId: id } } }))
-          await refreshPlaylists()
+          queryClient.removeQueries({ queryKey: keys.playlist(id) })
+          await playlistChanged()
           if (location.pathname === `/playlists/${id}`) void navigate('/playlists', { replace: true })
         })}>
         <p className="dlg-body">Deletes {n} on every device. The tracks stay in your library.</p>
@@ -70,7 +72,7 @@ export function PlaylistDialogs() {
       onConfirm={() => void run(async () => {
         const tracks = d.tracks ? await d.tracks() : undefined
         const p = await get(api.POST('/api/playlists', { body: { name: trimmed, trackIds: tracks?.map((t) => t.id) } }))
-        await refreshPlaylists()
+        await playlistChanged()
         if (tracks) showToast({ text: `Added to ${trimmed}`, artwork: tracks[0] ? artworkOf(tracks[0]) : undefined })
         if (d.openAfter) void navigate(`/playlists/${p.id}`)
       })}>{field}</Dialog>

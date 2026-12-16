@@ -4,7 +4,8 @@ import { Link, useSearchParams } from 'react-router'
 import { api, get, type Schemas } from '../api/client'
 import { rememberAlbums } from '../lib/albums'
 import { artistLine } from '../lib/format'
-import { useLoad } from '../lib/hooks'
+import { keys } from '../api/queries'
+import { useServer } from '../lib/hooks'
 import { trackMenu } from '../lib/menus'
 import * as engine from '../player/engine'
 import { currentAtom } from '../state/atoms'
@@ -31,12 +32,11 @@ export function Search() {
   const [params, setParams] = useSearchParams()
   const q = useDebounced((params.get('q') ?? '').trim(), 200)
   const filter = (params.get('type') as Filter | null) ?? 'All'
-  const result = useLoad(async () => {
-    if (!q) return undefined
+  const result = useServer(keys.search(q, filter), async () => {
     const r = await get(api.GET('/api/search', { params: { query: { query: q, type: filter, limit: filter === 'All' ? 24 : 100 } } }))
     rememberAlbums([...r.data.albums, ...r.data.tracks.map((t) => t.album)])
     return r
-  }, [q, filter])
+  }, { enabled: !!q })
   const current = useAtomValue(currentAtom)
   const r = result.data?.data
   const setFilter = (f: Filter) => {

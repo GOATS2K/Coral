@@ -1,8 +1,9 @@
 import { getDefaultStore } from 'jotai'
 import { api, APIError, get, type Artwork, type PlaylistSummary, type SimpleAlbum, type Track } from '../api/client'
+import { cachedPlaylists, playlistChanged } from '../api/queries'
 import * as engine from '../player/engine'
 import { openMerge } from '../state/artistNames'
-import { albumsAtom, indexAtom, nowPlayingOpenAtom, playlistsAtom, playlistsVersionAtom, queueAtom, userAtom, type QueueItem } from '../state/atoms'
+import { albumsAtom, indexAtom, nowPlayingOpenAtom, queueAtom, userAtom, type QueueItem } from '../state/atoms'
 import type { MenuItem, MenuSpec } from '../state/menu'
 import { openDialog } from '../state/dialog'
 import { showToast } from '../state/toast'
@@ -33,19 +34,6 @@ async function enqueue(load: Load, playNext: boolean, artwork?: Artwork | null) 
   }
 }
 
-export async function refreshPlaylists() {
-  try {
-    store.set(playlistsAtom, (await get(api.GET('/api/playlists'))) ?? [])
-  } catch (e) {
-    console.warn('[menu] playlists', e)
-  }
-}
-
-/** The one place that says a playlist changed: the sidebar and the open playlist page load again. */
-export async function playlistChanged() {
-  store.set(playlistsVersionAtom, (v) => v + 1)
-  await refreshPlaylists()
-}
 
 const removeEntries = async (playlistId: string, entryIds: string[]) => {
   for (const playlistTrackId of entryIds) await get(api.DELETE('/api/playlists/{playlistId}/tracks/{playlistTrackId}', { params: { path: { playlistId, playlistTrackId } } }))
@@ -71,7 +59,7 @@ async function addToPlaylist(playlistId: string, name: string, load: Load) {
 
 /** Add to playlist ›: New playlist, then the playlists, most recently changed first. */
 function playlistItems(load: Load): MenuItem {
-  const lists = [...store.get(playlistsAtom)].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  const lists = [...cachedPlaylists()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   return {
     label: 'Add to playlist', icon: <I.Playlists />, submenuLabel: 'Add to playlist',
     submenu: [

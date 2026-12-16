@@ -38,6 +38,7 @@ export function useMusicFolders() {
         reload()
       },
       complete: reload,
+      reconnected: reload,
     })
   }, [reload])
 

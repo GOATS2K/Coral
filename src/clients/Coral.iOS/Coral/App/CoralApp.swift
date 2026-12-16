@@ -17,36 +17,44 @@ struct CoralApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(app)
-                .environment(player)
-                .environment(accent)
-                .environment(remote)
-                .onAppear {
-                    player.app = app; remote.app = app; app.remote = remote
-                    #if DEBUG
-                    let args = CommandLine.arguments
-                    if args.contains("-uitest-live-demo") || args.contains("-uitest-live-waiting") {
-                        app.downloads.liveDemo(waiting: args.contains("-uitest-live-waiting"))
-                    }
-                    #endif
-                }
-                // The Live Activity's Downloads (coral://downloads): Settings › Downloads.
-                .onOpenURL { url in
-                    guard url.scheme == "coral", url.host == "downloads", app.api != nil else { return }
-                    app.settingsOpensDownloads = true; app.accountOpen = true
-                }
-                // Play on: on the playback hub while signed in.
-                .task(id: app.api.map(ObjectIdentifier.init)) {
-                    if let api = app.api { remote.connect(api: api) } else { remote.disconnect() }
-                }
-                .onChange(of: scenePhase) { _, phase in
-                    guard phase == .active else { return }
-                    remote.foreground()
-                    // The library may have changed while the app was away (new albums, a rescan's regrouping).
-                    Task { await app.loadLibrary() }
-                }
+            #if DEBUG
+            if let design = VolumePanelDesign.launched { design } else { root }
+            #else
+            root
+            #endif
         }
+    }
+
+    private var root: some View {
+        RootView()
+            .environment(app)
+            .environment(player)
+            .environment(accent)
+            .environment(remote)
+            .onAppear {
+                player.app = app; remote.app = app; app.remote = remote
+                #if DEBUG
+                let args = CommandLine.arguments
+                if args.contains("-uitest-live-demo") || args.contains("-uitest-live-waiting") {
+                    app.downloads.liveDemo(waiting: args.contains("-uitest-live-waiting"))
+                }
+                #endif
+            }
+            // The Live Activity's Downloads (coral://downloads): Settings › Downloads.
+            .onOpenURL { url in
+                guard url.scheme == "coral", url.host == "downloads", app.api != nil else { return }
+                app.settingsOpensDownloads = true; app.accountOpen = true
+            }
+            // Play on: on the playback hub while signed in.
+            .task(id: app.api.map(ObjectIdentifier.init)) {
+                if let api = app.api { remote.connect(api: api) } else { remote.disconnect() }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .active else { return }
+                remote.foreground()
+                // The library may have changed while the app was away (new albums, a rescan's regrouping).
+                Task { await app.loadLibrary() }
+            }
     }
 }
 

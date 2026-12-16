@@ -364,11 +364,24 @@ The narrow keys come from the embedding, so variety by artist and album alone (A
    the same album and the same key as earlier picks (0.03, 0.03, 0.04). The gate's numbers are starting points,
    set from today's top-10 gaps and checked in the before/after run. Radio and playlist suggestions use this list,
    so they follow.
+   The ranking works on a pool of 400 neighbours (`RecommendationRanker.PoolSize`, one constant) and returns at
+   most 100 (`MaxResults`), as today. For the pool it loads only what the ranking needs (id, album, title, main
+   artists, key, BPM, mood); full track DTOs are loaded only for the tracks returned. Hidden tracks, the seed's
+   album and repeats of the same song are filtered over the whole pool. Why 400: in a large library the 100 nearest
+   tracks are nearly all within 0.2 (see "Pool size" under Results), so with 100 the ranking only reorders them.
+   #300 changes how playlist recommendations fetch neighbours (one scan for all seeds); whichever merges second
+   adapts to the other.
 4a. One-time tag read for tracks already indexed. `DirectoryScanner` skips a file whose write time has not changed
    (`IsIndexed`), so a normal scan never reads its tags again. After the migration, a background job reads only the
    key and BPM tags (ATL, no audio decode) of every track with no `MusicalKey` and no `Bpm`, and stores what it
    finds. It is a data migration (`DataMigrations/ReadKeyAndBpmTags.cs`), so it runs once per install at startup.
    Libraries added later get their tags from their first scan.
+4c. New files keep their key and mood. The indexer saves created tracks in batches (every 50 folders, then in
+   `FinalizeIndexing`). The analysis writes key and mood into the track's row, so a track queued before its batch is
+   saved lost them, and no later scan analysed it again. The indexer now yields a `BatchSaved` event after each
+   batch save. `ScanWorker.IndexAndQueueAnalysis` holds created and changed tracks until that event (or until
+   `FinalizeIndexing` has run) and then queues them, so a large first scan is analysed while it runs. No retry and
+   no waiting on time. `TrackAnalysisStore.SaveAsync` logs a warning when the track has no row.
 4b. What an existing library gets, by the user's answer 5:
    - Tracks with a key or BPM tag: those values, so key variety and the key and BPM checks in the gate.
    - Tracks with no tag: no key, no BPM and no mood. The gate drops them between 0.2 and 0.3, so they get today's
@@ -393,6 +406,12 @@ Endpoints whose results change: `GET /api/tracks/{id}/recommendations`, `GET /ap
   built in /tmp as in the third session) on the coral service's tracks (target ≥ 90 % same key), and its match with
   the Serato tags (expected about 55 %). The numbers go in the PR.
 - Unit tests for the gate on fake tracks: BPM, mood and key in and out of range, and missing values.
+- `LibraryServiceTests`: 121 close neighbours, 120 in the seed's key and one in another key past the first 100: the
+  search asks for the pool, the list has 100 tracks, and the other key is in the top 10.
+- `ScanAnalysisQueueTests` (Coral.Api.Tests): a real scan of a test album where each track's analysis is saved the
+  moment it is queued; every track keeps its key and mood, and each is counted once as queued. A second test checks
+  that created tracks are queued at the batch save, and the rest after `FinalizeIndexing`. Both fail on the old
+  queueing.
 - One-off before/after check, outside the repo: the first session's B row (300 tracks, 270 with a Serato tag) can't
   be the target, because the library changed between sessions (300 tracks, then 596, now 300 again). So both sides are measured again on
   today's library:
@@ -431,6 +450,36 @@ scratch Coral.Api servers: one on main, one on this branch. Every seed's top-10 
   (aggressive), 0.98 (relaxed), 0.99 (happy).
 - Cost: mood adds about 1.6 s of CPU per track. The key adds about 0.5 s. Reading key and BPM tags takes about
   6.5 ms per file, so the data migration takes about 3 minutes for 28,000 tracks.
+
+### Pool size (after the review)
+
+The table above used a pool of 100 neighbours. On this 300-track library the pool hardly matters: few seeds have
+more than 100 neighbours within 0.3. The reviewer ran the ranking on a library of 27,929 analysed tracks (40 random
+seeds, keys and BPM from tags, no mood). There, a median of 0 of the 100 nearest are farther than 0.2, so the 0.3
+limit never came into play:
+
+| | Main | Pool 100 | Pool 400 |
+|---|---|---|---|
+| Keys in the top 10 | 5.1 | 7.6 | 7.6 |
+| Keys in the top 50 (what radio plays) | 9.1 | 10.6 | 13.2 |
+| Top 50 within 1 step of the seed | 49 % | 45 % | 38 % |
+| Top 50 mean embedding distance | 0.118 | 0.140 | 0.150 |
+
+So the pool is now 400. The 300-track table above was not measured again.
+
+Time of `GetRecommendationsForTrack` (what `GET /api/tracks/{id}/recommendations` runs), on a made-up library of
+28,000 tracks in clusters (in-memory SQLite and a DuckDB file, 400+ neighbours within 0.3 for each seed), 40 seeds
+after 5 warm-up calls, one core of this box:
+
+| | Pool 100 (961df7a) | Pool 400 |
+|---|---|---|
+| Median | 198 ms | 239 ms |
+| 90th percentile | 237 ms | 256 ms |
+| DuckDB scan alone | 134 ms | 130 ms |
+| Tracks returned (mean) | 90 | 100 |
+
+The DuckDB scan reads every embedding either way, so the larger pool costs about 40 ms, for loading and ranking
+400 tracks. One run of each; the HTTP and JSON part is the same for both and not included.
 
 **Break, Total Science – Gun Finger [11A]**
 - Main: Arcatype – Interval Dub [1A]; Arcatype – Mind Loop [2A]; FD – Gorilla Glue (feat. Cronic) [9A]; Thread – Groove [9A]; Hybrid Minds – Prophecy (feat. Ad-Apt) [12A]; FD – LBW (Lil Bass Wobbler) [1A]; Kendrick Lamar – Swimming Pools (Drank) (Primal Bootleg) [1A]; FD – Deadly Styles [1A]; FD – Cold Neon (feat. Lenzman) [12A]; Cesco – No Fuss [1A]

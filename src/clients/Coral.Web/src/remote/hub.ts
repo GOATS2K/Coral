@@ -54,6 +54,10 @@ let lastActive: string | null = null
 
 const log = (...a: unknown[]) => console.info('[play on]', ...a)
 
+// Vite's dev server: a hot update runs this module again next to the old one, and the old one's timers, listeners
+// and channel keep going. Load the whole page again in its place.
+if (import.meta.hot) import.meta.hot.accept(() => location.reload())
+
 // MARK: tabs
 
 const markFocus = () => localStorage.setItem(focusKey, tabId)
@@ -86,6 +90,7 @@ channel?.addEventListener('message', (e: MessageEvent<TabMessage>) => {
 engine.setClaimListener(() => {
   // Playing started here (a TakeOver sets its id after the engine claims).
   transferId = null
+  stopTicker()
   channel?.postMessage({ type: 'claim', tab: tabId })
   setWentOffline(null)
   store.set(remoteClockAtom, null)
@@ -145,6 +150,7 @@ export function stopHub() {
   state = null
   queue = null
   lastActive = null
+  stopTicker()
   void c?.stop()
   store.set(remoteClockAtom, null)
   store.set(remoteAtom, false)
@@ -318,7 +324,12 @@ const toItem = (i: QueueItemDto): QueueItem | null => (i.track ? { key: i.itemId
 const repeatFrom = (r: RepeatMode) => (r === 'All' ? 'all' : r === 'One' ? 'one' : 'off')
 let mirroredQueue = -1
 let mirroredTrack: string | null = null
+/** The one interval that moves the mirrored position. Every way out of mirroring stops it. */
 let ticker = 0
+function stopTicker() {
+  window.clearInterval(ticker)
+  ticker = 0
+}
 
 /** Shows the pushed state in the player atoms while this tab isn't the player. */
 function mirror() {
@@ -327,7 +338,7 @@ function mirror() {
   const remote = !engine.isLocalPlayer() && !!s?.activeDeviceId
   store.set(remoteAtom, remote)
   updatePlayingOn()
-  window.clearInterval(ticker)
+  stopTicker()
   if (engine.isLocalPlayer() || !s || !queue || (!remote && !offline)) {
     mirroredQueue = -1
     store.set(remoteClockAtom, null)

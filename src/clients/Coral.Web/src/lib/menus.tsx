@@ -2,7 +2,7 @@ import { getDefaultStore } from 'jotai'
 import { api, APIError, get, type Artwork, type PlaylistSummary, type SimpleAlbum, type Track } from '../api/client'
 import * as engine from '../player/engine'
 import { openMerge } from '../state/artistNames'
-import { albumsAtom, indexAtom, nowPlayingOpenAtom, playlistsAtom, queueAtom, userAtom, type QueueItem } from '../state/atoms'
+import { albumsAtom, indexAtom, nowPlayingOpenAtom, playlistsAtom, playlistsVersionAtom, queueAtom, userAtom, type QueueItem } from '../state/atoms'
 import type { MenuItem, MenuSpec } from '../state/menu'
 import { openDialog } from '../state/dialog'
 import { showToast } from '../state/toast'
@@ -41,11 +41,29 @@ export async function refreshPlaylists() {
   }
 }
 
-async function addToPlaylist(playlistId: string, load: Load) {
+/** The one place that says a playlist changed: the sidebar and the open playlist page load again. */
+export async function playlistChanged() {
+  store.set(playlistsVersionAtom, (v) => v + 1)
+  await refreshPlaylists()
+}
+
+const removeEntries = async (playlistId: string, entryIds: string[]) => {
+  for (const playlistTrackId of entryIds) await get(api.DELETE('/api/playlists/{playlistId}/tracks/{playlistTrackId}', { params: { path: { playlistId, playlistTrackId } } }))
+}
+
+/** Adds at the end, then "Added to <name>" with Undo. Undo takes out only the entries this add made. */
+async function addToPlaylist(playlistId: string, name: string, load: Load) {
   try {
-    const trackIds = (await tracksOf(load)).map((t) => t.id)
-    await get(api.POST('/api/playlists/{playlistId}/tracks', { params: { path: { playlistId } }, body: { trackIds } }))
-    await refreshPlaylists()
+    const tracks = await tracksOf(load)
+    if (!tracks.length) return
+    const p = await get(api.POST('/api/playlists/{playlistId}/tracks', { params: { path: { playlistId } }, body: { trackIds: tracks.map((t) => t.id) } }))
+    // The server appends: this add's entries are the last ones, by position.
+    const added = [...p.tracks].sort((a, b) => a.position - b.position).slice(-tracks.length).map((x) => x.id)
+    void playlistChanged()
+    showToast({
+      text: `Added to ${name}`, artwork: artworkOf(tracks[0]),
+      undo: () => void removeEntries(playlistId, added).catch((e: unknown) => console.warn('[menu] undo add to playlist', e)).finally(() => void playlistChanged()),
+    })
   } catch (e) {
     console.warn('[menu] add to playlist', e)
   }
@@ -58,7 +76,7 @@ function playlistItems(load: Load): MenuItem {
     label: 'Add to playlist', icon: <I.Playlists />, submenuLabel: 'Add to playlist',
     submenu: [
       [{ label: 'New playlist', icon: <I.Plus />, onSelect: () => openDialog({ kind: 'new', tracks: () => tracksOf(load) }) }],
-      lists.map((p) => ({ label: p.name, icon: <Mosaic artworks={p.artworks} tiny />, onSelect: () => void addToPlaylist(p.id, load) })),
+      lists.map((p) => ({ label: p.name, icon: <Mosaic artworks={p.artworks} tiny />, onSelect: () => void addToPlaylist(p.id, p.name, load) })),
     ],
   }
 }
@@ -83,7 +101,7 @@ const mainArtists = (t: Track) => {
   const main = t.artists.filter((a) => a.role === 'Main')
   return main.length ? main : t.artists
 }
-const artworkOf = (t: Track) => trackArtwork(t, store.get(albumsAtom))
+export const artworkOf = (t: Track) => trackArtwork(t, store.get(albumsAtom))
 const compact = (items: (MenuItem | null | false)[]) => items.filter((x): x is MenuItem => !!x)
 
 /** Start radio: the track, then up to 50 similar tracks, replace the queue and play. Nothing is saved. */
@@ -103,7 +121,7 @@ export interface TrackMenuOptions {
   /** On the album's own page Go to album is hidden. */
   albumId?: string
   /** In a playlist: a last group with Remove from playlist. */
-  playlist?: { id: string; entryId: string; onRemoved: () => void }
+  playlist?: { id: string; entryId: string }
 }
 
 export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
@@ -124,11 +142,11 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
     ? { label: 'Recommend this track again', icon: <I.Sparkle />, onSelect: () => void recommendAgain(t, artworkOf(t)) }
     : { label: 'Don’t recommend this track', icon: <I.NoRecommend />, onSelect: () => void hideFromRecommendations(t, artworkOf(t)) }])
   if (opts.playlist) {
-    const { id, entryId, onRemoved } = opts.playlist
+    const { id, entryId } = opts.playlist
     groups.push([{
       label: 'Remove from playlist', icon: <I.Trash />, destructive: true,
       onSelect: () => void get(api.DELETE('/api/playlists/{playlistId}/tracks/{playlistTrackId}', { params: { path: { playlistId: id, playlistTrackId: entryId } } }))
-        .then(() => { onRemoved(); void refreshPlaylists() }, (e: unknown) => console.warn('[menu] remove from playlist', e)),
+        .then(() => void playlistChanged(), (e: unknown) => console.warn('[menu] remove from playlist', e)),
     }])
   }
   // 272 wide so 'Don’t recommend this track' fits

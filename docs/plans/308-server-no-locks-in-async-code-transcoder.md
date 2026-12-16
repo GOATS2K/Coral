@@ -144,7 +144,7 @@ Messages (records):
 | `Start(key, encoder, request, priority, owner)` | `StartJob` | the job | today's `lock` block in `StartJob`: reuse or create, move to playback, add owner or pin |
 | `Release(jobId, owner)` | `Release` | done | today's `Release`: remove owner, cancel when none left and not pinned |
 | `Claim(job)` | worker | bool | Queued → Running, sets `LastAccessedAt`; false when it is no longer Queued |
-| `Finished(job, status, error)` | worker | done | sets `Status` (and `Error`), then completes `CompletionSource` |
+| `Finished(job, status, error)` | worker | none | sets `Status` (and `Error`), then completes `CompletionSource` |
 | `Accessed(jobId)` | `MarkAccessed` | none | sets `LastAccessedAt` |
 | `Sweep` | the sweep timer | none | today's `StopAbandonedStreams` |
 
@@ -174,7 +174,9 @@ Messages (records):
   Readers outside (`GetTranscode`, `WaitForPlaylist`, the tests) read `Status`/`Priority`/`Error` without
   synchronisation, as they do today (one enum or reference read is atomic).
 - `Execute` keeps running the encoder, moving the partial file and deleting it, on the worker. It no longer writes
-  `Status`: it sends `Finished` and awaits the answer, so the order stays "status set, then `Completion` finishes".
+  `Status`: it cleans up first, then sends `Finished`. The loop sets the status and then completes `Completion`, so a
+  caller that awaits `Completion` sees the status and no partial file. The worker needs no answer: its next `Claim`
+  comes after `Finished` in the channel.
 - Cancelling a running job: the loop calls `job.Cancellation.Cancel()` as today under the lock. The encoder's kill
   callback runs there; it is short.
 - Job creation's disk work stays in the loop (as it is in the lock today). Moving it out would make two requests

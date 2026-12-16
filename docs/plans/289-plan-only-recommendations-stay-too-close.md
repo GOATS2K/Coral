@@ -26,24 +26,50 @@ options, and recommends one. Nothing is built until the user picks.
 - Embeddings: recomputed with Essentia 2.1-beta6 (`essentia-tensorflow`, `discogs_track_embeddings-effnet-bs64-1`,
   output `PartitionedCall:1`, mean over patches). Applying Coral's rule (≤ 0.2, other album, one per song) to them
   gives the same top-10 as Coral's API: 98.6 % overlap over 193 seeds. So the analysis below is Coral's ranking.
-- Key: file tags (`INITIALKEY`/`TKEY`, 270 of 300 tracks, source tool unknown) and Essentia `KeyExtractor` with the
+- Key: file tags written by **Serato** (the user confirmed; the files also carry Serato's own frames, e.g.
+  `serato_analysis`, `serato_markers_v2`). 270 of 300 tracks: `INITIALKEY` in 259 FLAC, `TKEY` in 9 MP3 and 2 WAV,
+  all as note names (`Am`, `G#m`, `Eb`). Second source: Essentia `KeyExtractor` with the
   `edma`, `bgate`, `temperley` and `krumhansl` profiles. Camelot distance = steps around the wheel + 1 when
   major/minor differ (0 to 7).
-- Energy and mood: Essentia heads `mood_aggressive`, `mood_relaxed`, `mood_party`, `danceability`,
-  `engagement_regression` (on `discogs-effnet-bs64-1`) and DEAM arousal/valence (`deam-msd-musicnn-2`).
+- Energy and mood: Essentia models from <https://essentia.upf.edu/models/> (TensorFlow `.pb`, run through
+  `essentia-tensorflow`). Two backbones, each run over the whole track, and small heads on their embeddings; each
+  head's prediction is the mean over the track's patches:
+
+  | Model file | Kind | Input | Output used |
+  |---|---|---|---|
+  | `discogs-effnet-bs64-1.pb` (18 MB) | backbone, Discogs-EffNet style model | 16 kHz audio | 1280-dim embedding (`PartitionedCall:1`) |
+  | `mood_aggressive-discogs-effnet-1.pb` | head | EffNet embedding | P(aggressive) |
+  | `mood_relaxed-discogs-effnet-1.pb` | head | EffNet embedding | P(relaxed) |
+  | `mood_party-discogs-effnet-1.pb` | head | EffNet embedding | P(party) |
+  | `danceability-discogs-effnet-1.pb` | head | EffNet embedding | P(danceable) |
+  | `engagement_regression-discogs-effnet-1.pb` | head | EffNet embedding | engagement score |
+  | `msd-musicnn-1.pb` (3 MB) | backbone, MusiCNN | 16 kHz audio | 200-dim embedding (`model/dense/BiasAdd`) |
+  | `deam-msd-musicnn-2.pb` | head, DEAM dataset | MusiCNN embedding | valence and arousal (1 to 9); arousal is the "energy" |
+
+  Each head is 0.5 MB (DEAM 80 KB). Essentia has no key model; key is its DSP `KeyExtractor` (HPCP + key profile).
 
 ### Key reliability
 
-| Source vs file tag | Same key | Within 1 Camelot step |
+| Source vs Serato tag | Same key | Within 1 Camelot step |
 |---|---|---|
 | Essentia `edma` | 50 % | 68 % |
 | Essentia `bgate` (default) | 47 % | 69 % |
 | Essentia `krumhansl` | 42 % | 63 % |
 | Essentia `temperley` | 23 % | 62 % |
 
-`edma` and `bgate` agree with each other on 84 %. Most errors are a fifth away or the relative major/minor, the
-usual key-detection errors. Neither source is ground truth: the tags come from an unknown tool. Good enough to
-spread keys in a list, too weak to promise "harmonic mixing". All numbers below hold with either source.
+`edma` and `bgate` agree with each other on 84 %. About a third of the misses are one step away (a fifth or the
+relative major/minor). Serato is what DJs check their keys with, so it is the reference here; it is not ground
+truth either. Essentia's `edma` matches it on only half the tracks: good enough to spread keys in a list, too
+weak to stand in for Serato. All numbers below hold with either source.
+
+**DJ tools as the key source.** Most DJs have analysed their files with Serato, Rekordbox or Mixed In Key, so tags
+are the best key source Coral can get, and they cost nothing to read. What each tool writes is to be checked
+against real files before building (this library only has Serato's):
+- Serato: `INITIALKEY` (FLAC, M4A) or `TKEY` (MP3, WAV, AIFF), note names. Seen here.
+- Mixed In Key: writes the key into the file; the notation (Camelot, note names or Open Key) and the field are
+  settings. It can also write its 1–10 energy level. To check: which fields it uses.
+- Rekordbox: keeps keys in its own collection. To check: whether it writes key tags into files at all; if not, its
+  collection XML export is the only way in (a follow-up, not in this plan).
 
 ### Is the note true? Yes.
 
@@ -95,6 +121,8 @@ keeps pitch, and it treats keys a fifth apart as near. That is exactly the "+1 o
 - On this library they don't track energy: Drum & Bass gets lower DEAM arousal (4.63) than hip hop (5.17),
   arousal rises with `mood_relaxed` (Spearman 0.52), and `danceability` is 0.94 ± 0.12 for nearly everything.
 - Today's top-10 already sits closer in arousal than random same-genre pairs (0.31 against 0.40).
+- Mixed In Key's energy level (if present in the tags) would be a cheaper energy source. This library has none, so
+  it is untested.
 - So energy adds cost, and on this music it adds no signal. Not recommended now.
 
 ## Options
@@ -184,7 +212,8 @@ Research, not a plan.
 
 ## Recommendation
 
-**B with key only, plus A's changes.** Key from the file tag when there is one, else estimated during analysis.
+**B with key only, plus A's changes.** Key from the DJ tool's tag (Serato, Mixed In Key, Rekordbox where it
+writes one) when there is one, else estimated during analysis.
 The measurements show the narrow keys come from the embedding, so ranking by variety alone (A) can't fix it, and
 the energy models give no usable signal here.
 
@@ -194,6 +223,8 @@ the energy models give no usable signal here.
    (Tag or Estimated); one EF migration.
 2. Indexer (`src/lib/Coral.Services/Indexer`): read `INITIALKEY`/`TKEY`/`KEY` (ATL additional fields; check ATL's
    source for the field names), parse note names, Camelot and Open Key into Camelot (`Helpers/MusicalKey.cs`).
+   Formats come from real Serato files (this library) and Mixed In Key's documented settings; a Rekordbox-tagged
+   file is checked if one can be found.
 3. `src/lib/Coral.Inference`: `KeyEstimator`: HPCP chroma on the 16 kHz stream in the same pass as the mel frames,
    averaged per track, matched against the `edma` profile. Written from the papers (Gómez 2006; Faraldo et al.
    2016). `TrackEmbedder` returns it next to the embedding; the embedding worker stores it when the track has no tag.
@@ -221,13 +252,17 @@ Endpoints whose results change: `GET /api/tracks/{id}/recommendations`, `GET /ap
 ## What the numbers can't show
 
 - 300 tracks, 64 % Drum & Bass, mostly minor keys: other genres and big libraries may differ.
-- No ground-truth key: the tags come from an unknown tool, and Essentia agrees with them only half the time.
+- No ground-truth key: Serato is the reference, and Essentia agrees with it only half the time.
+- Only Serato tags were seen; Mixed In Key and Rekordbox formats are untested here.
 - Whether more key variety sounds better is a matter of taste. Nobody listened to the B lists.
 - Energy models may work better on pop or rock than on this library.
 
 ## Open questions for the user
 
 1. Is key closeness ever wanted? DJs like radio that stays in key. Default: spread keys everywhere.
-2. Should a key tag in the file win over Coral's estimate? Default: yes.
+2. Should a DJ tool's key tag win over Coral's estimate? Default: yes. And for untagged tracks: is a 50 % match
+   with Serato good enough to estimate a key at all, or should they get no key? Default: estimate.
 3. Is a wider limit (0.3) fine, with lists a little less close? Default: yes.
 4. Should existing libraries get keys by re-analysis, or only from tags and new scans? Default: tags plus new scans.
+5. Do you have Rekordbox- or Mixed In Key-tagged files to check the tag formats with? Default: build from Serato's
+   format and Mixed In Key's documented settings.

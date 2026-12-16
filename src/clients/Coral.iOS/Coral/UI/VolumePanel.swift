@@ -67,16 +67,21 @@ extension AnyTransition {
 }
 
 #if DEBUG
-/// Fake data for the design: the panel at a volume, over a plain page.
+/// Fake data for the design: the panel at a volume, over a library page or over Now playing.
 private struct VolumePanelPreview: View {
+    enum Behind { case page, nowPlaying }
     @State private var accent = Accent()
     @State var volume: Double
+    var behind = Behind.page
     var name = "Living room"
     var kind = HubDeviceKind.Desktop
 
     var body: some View {
         ZStack(alignment: .top) {
-            Theme.ground.ignoresSafeArea()
+            switch behind {
+            case .page: FakePage()
+            case .nowPlaying: FakeNowPlaying()
+            }
             VolumePanelCard(name: name, kind: kind, volume: volume) { volume = $0 }
                 .padding(.top, 8)
         }
@@ -84,9 +89,64 @@ private struct VolumePanelPreview: View {
     }
 }
 
+/// Home with two rails of blank covers on the ground and the dot grid.
+private struct FakePage: View {
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Theme.ground.ignoresSafeArea()
+            DotGrid(paused: true).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Home").font(.largeTitle.bold()).tracking(-0.7).padding(.top, 44)
+                ForEach(["Recently added", "Not played yet"], id: \.self) { title in
+                    Text(title).font(.title2.bold()).padding(.top, 16).padding(.bottom, 12)
+                    HStack(spacing: 12) {
+                        ForEach(0..<3, id: \.self) { i in
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(LinearGradient(colors: i % 2 == 0 ? [Color(UIColor(hex: 0x7A4B44)), Color(UIColor(hex: 0x2C3440))]
+                                                                     : [Color(UIColor(hex: 0x3F5F7A)), Color(UIColor(hex: 0x1B2230))],
+                                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .frame(width: 171, height: 171)
+                        }
+                    }
+                }
+            }
+            .padding(.leading, 16)
+        }
+    }
+}
+
+/// Now playing: a full-bleed cover with the top scrim, the title and artist, on a wash.
+private struct FakeNowPlaying: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        ZStack(alignment: .top) {
+            Theme.ground.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 0) {
+                LinearGradient(colors: [Color(UIColor(hex: 0xD8775F)), Color(UIColor(hex: 0x6B2F3D)), Color(UIColor(hex: 0x20141C))],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .aspectRatio(1, contentMode: .fit)
+                    .overlay(alignment: .top) {
+                        LinearGradient(colors: [.black.opacity(0.66), .black.opacity(0.46), .black.opacity(0.18), .clear],
+                                       startPoint: .top, endPoint: .bottom).frame(height: 170)
+                    }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Midnight Drive").font(.title.bold())
+                    Text("Lenzman").font(.title3).foregroundStyle(Theme.dim)
+                }
+                .padding(.horizontal, 16).padding(.top, 24)
+                Spacer()
+            }
+            .ignoresSafeArea(edges: .top)
+        }
+    }
+}
+
+#Preview("Page 50%") { VolumePanelPreview(volume: 0.5) }
+#Preview("Page 50% light") { VolumePanelPreview(volume: 0.5).preferredColorScheme(.light) }
+#Preview("Now playing 50%") { VolumePanelPreview(volume: 0.5, behind: .nowPlaying) }
+#Preview("Now playing 50% light") { VolumePanelPreview(volume: 0.5, behind: .nowPlaying).preferredColorScheme(.light) }
 #Preview("0%") { VolumePanelPreview(volume: 0) }
-#Preview("50%") { VolumePanelPreview(volume: 0.5) }
-#Preview("100%") { VolumePanelPreview(volume: 1) }
-#Preview("Long name") { VolumePanelPreview(volume: 0.4375, name: "Kitchen speaker by the window", kind: .Web) }
-#Preview("50% light") { VolumePanelPreview(volume: 0.5).preferredColorScheme(.light) }
+#Preview("0% light") { VolumePanelPreview(volume: 0).preferredColorScheme(.light) }
+#Preview("100%, long name") { VolumePanelPreview(volume: 1, name: "Kitchen speaker by the window", kind: .Web) }
+#Preview("100%, long name light") { VolumePanelPreview(volume: 1, name: "Kitchen speaker by the window", kind: .Web).preferredColorScheme(.light) }
 #endif

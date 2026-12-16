@@ -15,11 +15,15 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Pushes to ghcr.io on main and by hand. Pull requests skip the login and the push. Job rights can't depend on
+    # the event, and this one job builds and pushes, so it holds packages: write.
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3

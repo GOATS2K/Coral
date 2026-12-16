@@ -22,6 +22,11 @@ public interface IScanReporter
     List<ScanJobProgress> GetActiveScans();
 }
 
+/// <summary>
+/// Tracks running scans. The scan worker and the embedding workers report at the same time, so each scan's state is an
+/// immutable <see cref="ScanJobProgress"/> swapped in one step (<see cref="Update"/>). Each change gets back the state it
+/// made; side effects (hub events, completing) run after the swap, from that state.
+/// </summary>
 public class ScanReporter : IScanReporter
 {
     private readonly ConcurrentDictionary<Guid, ScanJobProgress> _scanJobs = new();
@@ -52,149 +57,124 @@ public class ScanReporter : IScanReporter
         _ = _scanJobs.TryAdd(requestId.Value, progress);
     }
 
+    /// <summary>
+    /// Applies change to the scan's current state and swaps the result in, retrying when another change got there first.
+    /// change must only build the new state: it can run more than once. Returns the state this call swapped in, or null
+    /// when the scan is gone.
+    /// </summary>
+    private ScanJobProgress? Update(Guid requestId, Func<ScanJobProgress, ScanJobProgress> change)
+    {
+        while (_scanJobs.TryGetValue(requestId, out var current))
+        {
+            var next = change(current);
+            if (_scanJobs.TryUpdate(requestId, next, current)) return next;
+        }
+        return null;
+    }
+
     public void AddExpectedEmbeddings(Guid? requestId, int count)
     {
         if (requestId == null || count <= 0) return;
 
-        if (_scanJobs.TryGetValue(requestId.Value, out var progress))
+        Update(requestId.Value, p => p with
         {
-            lock (progress)
-            {
-                progress.ExpectedTracks += count;
-                progress.EmbeddingsQueued += count;
-            }
-        }
+            ExpectedTracks = p.ExpectedTracks + count,
+            EmbeddingsQueued = p.EmbeddingsQueued + count,
+        });
     }
 
     public void EmbeddingQueued(Guid? requestId)
     {
-        if (requestId != null && _scanJobs.TryGetValue(requestId.Value, out var progress))
-        {
-            lock (progress)
-            {
-                progress.EmbeddingsQueued += 1;
-            }
-        }
+        if (requestId == null) return;
+
+        Update(requestId.Value, p => p with { EmbeddingsQueued = p.EmbeddingsQueued + 1 });
     }
 
     public async Task IndexingFinished(Guid? requestId)
     {
-        if (requestId == null || !_scanJobs.TryGetValue(requestId.Value, out var progress)) return;
+        if (requestId == null) return;
 
-        lock (progress)
-        {
-            progress.IndexingDone = true;
-        }
-        await CompleteWhenDone(requestId.Value, progress);
+        if (Update(requestId.Value, p => p with { IndexingDone = true }) == null) return;
+        await CompleteWhenDone(requestId.Value);
     }
 
     /// <summary>Completes the scan once, when indexing is done and every queued embedding is.</summary>
-    private async Task CompleteWhenDone(Guid requestId, ScanJobProgress progress)
+    private async Task CompleteWhenDone(Guid requestId)
     {
-        lock (progress)
+        var turnedOn = false;
+        Update(requestId, p =>
         {
-            if (progress.Completing || !progress.IndexingDone || progress.EmbeddingsCompleted < progress.EmbeddingsQueued)
-                return;
-            progress.Completing = true;
+            // decided again on each try: only the call whose swap turns Completing on completes the scan
+            turnedOn = !p.Completing && p.IndexingDone && p.EmbeddingsCompleted >= p.EmbeddingsQueued;
+            return turnedOn ? p with { Completing = true } : p;
+        });
+        if (turnedOn)
+        {
+            await CompleteScan(requestId);
         }
-        await CompleteScan(requestId);
     }
 
     public async Task ReportIndexOperation(Guid? requestId, IndexEvent indexEvent)
     {
         if (requestId == null) return;
 
-        if (!_scanJobs.TryGetValue(requestId.Value, out var progress)) return;
-        
-        switch (indexEvent.Operation)
+        var progress = Update(requestId.Value, p => indexEvent.Operation switch
         {
-            case IndexerOperation.Create:
-                progress.TracksAdded += 1;
-                break;
-            case IndexerOperation.Update:
-                progress.TracksUpdated += 1;
-                break;
-            case IndexerOperation.Delete:
-                progress.TracksDeleted += 1;
-                break;
-            case IndexerOperation.Skip:
-                lock (progress)
-                {
-                    progress.TracksSkipped += 1;
-                    progress.ExpectedTracks -= 1;   // counted by CountFiles, never indexed
-                }
-                break;
-        }
+            IndexerOperation.Create => p with { TracksAdded = p.TracksAdded + 1 },
+            IndexerOperation.Update => p with { TracksUpdated = p.TracksUpdated + 1 },
+            IndexerOperation.Delete => p with { TracksDeleted = p.TracksDeleted + 1 },
+            // counted by CountFiles, never indexed
+            IndexerOperation.Skip => p with { TracksSkipped = p.TracksSkipped + 1, ExpectedTracks = p.ExpectedTracks - 1 },
+            _ => p,
+        });
+        if (progress == null) return;
 
-        await EmitProgress(requestId.Value, progress);
+        await EmitProgress(progress);
     }
 
     public async Task ReportEmbeddingCompleted(Guid? requestId)
     {
         if (requestId == null) return;
 
-        if (_scanJobs.TryGetValue(requestId.Value, out var progress))
-        {
-            lock (progress)
-            {
-                progress.EmbeddingsCompleted += 1;
-            }
-            await EmitProgress(requestId.Value, progress);
-            await CompleteWhenDone(requestId.Value, progress);
-        }
+        var progress = Update(requestId.Value, p => p with { EmbeddingsCompleted = p.EmbeddingsCompleted + 1 });
+        if (progress == null) return;
+
+        await EmitProgress(progress);
+        await CompleteWhenDone(requestId.Value);
     }
 
+    /// <summary>Ends the scan. Whoever removes it sends its one end event, complete or failed.</summary>
     public async Task CompleteScan(Guid? requestId)
     {
-        if (requestId == null) return;
+        if (requestId == null || !_scanJobs.TryRemove(requestId.Value, out var progress)) return;
 
-        if (_scanJobs.TryGetValue(requestId.Value, out var progress))
+        var completedAt = DateTime.UtcNow;
+        await EmitScanComplete(new ScanCompleteDto
         {
-            progress.CompletedAt = DateTime.UtcNow;
-            var duration = progress.CompletedAt.Value - progress.StartedAt;
-
-            // Emit completion event with full statistics
-            await EmitScanComplete(new ScanCompleteDto
-            {
-                RequestId = requestId.Value,
-                LibraryName = progress.LibraryName,
-                TracksAdded = progress.TracksAdded,
-                TracksUpdated = progress.TracksUpdated,
-                TracksDeleted = progress.TracksDeleted,
-                EmbeddingsCompleted = progress.EmbeddingsCompleted,
-                Duration = duration
-            });
-
-            // Remove from active scans
-            _scanJobs.TryRemove(requestId.Value, out _);
-        }
+            RequestId = requestId.Value,
+            LibraryName = progress.LibraryName,
+            TracksAdded = progress.TracksAdded,
+            TracksUpdated = progress.TracksUpdated,
+            TracksDeleted = progress.TracksDeleted,
+            EmbeddingsCompleted = progress.EmbeddingsCompleted,
+            Duration = completedAt - progress.StartedAt
+        });
     }
 
     public async Task FailScan(Guid? requestId, string errorMessage)
     {
-        if (requestId == null) return;
+        if (requestId == null || !_scanJobs.TryRemove(requestId.Value, out var progress)) return;
 
-        if (_scanJobs.TryGetValue(requestId.Value, out var progress))
+        var completedAt = DateTime.UtcNow;
+        await EmitScanFailed(new ScanFailedDto
         {
-            progress.CompletedAt = DateTime.UtcNow;
-            progress.IsFailed = true;
-            progress.ErrorMessage = errorMessage;
-            var duration = progress.CompletedAt.Value - progress.StartedAt;
-
-            // Emit failure event
-            await EmitScanFailed(new ScanFailedDto
-            {
-                RequestId = requestId.Value,
-                LibraryName = progress.LibraryName,
-                ErrorMessage = errorMessage,
-                Duration = duration
-            });
-
-            // Remove from active scans
-            _scanJobs.TryRemove(requestId.Value, out _);
-        }
+            RequestId = requestId.Value,
+            LibraryName = progress.LibraryName,
+            ErrorMessage = errorMessage,
+            Duration = completedAt - progress.StartedAt
+        });
     }
-    
+
     public ScanJobProgress? GetProgress(Guid? requestId)
     {
         if (requestId == null) return null;
@@ -207,11 +187,11 @@ public class ScanReporter : IScanReporter
         return _scanJobs.Values.ToList();
     }
 
-    private async Task EmitProgress(Guid requestId, ScanJobProgress progress)
+    private async Task EmitProgress(ScanJobProgress progress)
     {
         await _hubContext.Clients.All.LibraryScanProgress(new ScanProgressDto
         {
-            RequestId = requestId,
+            RequestId = progress.RequestId,
             LibraryName = progress.LibraryName,
             ExpectedTracks = progress.ExpectedTracks,
             TracksDeleted = progress.TracksDeleted,

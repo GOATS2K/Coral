@@ -167,10 +167,13 @@ public class UserPlaylistServiceTests(DatabaseFixture fixture) : TransactionTest
                 Album = new SimpleTrackAlbumDto { Id = track.AlbumId, Name = "" },
             };
 
-        _libraryService.GetRecommendationsForTrack(db.Believe.Id)
-            .Returns([Dto(db.Zusterliefde), Dto(db.LilSouljah), Dto(db.GimmeASec)]);
-        _libraryService.GetRecommendationsForTrack(db.LilSouljah.Id)
-            .Returns([Dto(db.GimmeASec), Dto(db.Believe)]);
+        _libraryService.GetTracksById(Arg.Any<IEnumerable<Guid>>())
+            .Returns(call => call.Arg<IEnumerable<Guid>>().Distinct().ToDictionary(id => id, id => playlist.Tracks.First(t => t.Track.Id == id).Track));
+        _libraryService.GetRecommendationsForTracks(Arg.Any<IReadOnlyCollection<Guid>>()).Returns(new Dictionary<Guid, List<SimpleTrackDto>>
+        {
+            [db.Believe.Id] = [Dto(db.Zusterliefde), Dto(db.LilSouljah), Dto(db.GimmeASec)],
+            [db.LilSouljah.Id] = [Dto(db.GimmeASec), Dto(db.Believe)],
+        });
 
         var recommendations = await Service.GetRecommendations(userId, playlist.Id);
 

@@ -9,6 +9,7 @@ import { excludedTrackIdsAtom, excludedVersionAtom, recommendAgain } from '../li
 import { plural } from '../lib/format'
 import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/folders'
 import { useLoad } from '../lib/hooks'
+import { versionError, versionText, type BuildInfo } from '../lib/version'
 import * as engine from '../player/engine'
 import { artistNamesVersionAtom, openMerge, type ArtistListItem } from '../state/artistNames'
 import { streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type StreamQuality } from '../state/atoms'
@@ -60,19 +61,25 @@ const qualities: { value: StreamQuality; label: string }[] = [
 ]
 
 /**
- * About: the app's and the server's version, short commit and build date. DESIGN PREVIEW: fake values picked by the
- * URL (?server=offline|old, ?app=nocommit) until the plan (docs/plans/305-…) is approved.
+ * About: the app's build (in dev, the dev server's git on every open: a checkout while it runs shows the new commit),
+ * and the server's GET /api/Version. Never fails: an error reads Offline, Older version or Unknown.
  */
-type VersionLine = { version: string; commit?: string; date?: string }
-const versionText = (v: VersionLine) => [v.version, v.commit, v.date].filter(Boolean).join(' · ')
-
-function previewVersions() {
-  const q = new URLSearchParams(location.search)
-  const app: VersionLine = q.get('app') === 'nocommit' ? { version: '0.2.0' } : { version: '0.2.0', commit: '4e4eeea', date: '16 Dec 2026' }
-  const server = ({ offline: 'Offline', old: 'Older version' } as Record<string, string>)[q.get('server') ?? '']
-    ?? versionText({ version: '0.2.0', commit: '39acfc7', date: '15 Dec 2026' })
-  return { app: versionText(app), server }
+async function appVersion() {
+  if (import.meta.env.DEV) {
+    try {
+      const r = await fetch('/__coral/build', { cache: 'no-store' })
+      if (r.ok) return versionText(await r.json() as BuildInfo)
+    } catch (e) {
+      console.warn('[settings] app version', e)
+    }
+  }
+  return versionText(__CORAL_BUILD__)
 }
+
+const serverVersion = () => get(api.GET('/api/Version')).then(
+  versionText,
+  (e: unknown) => versionError(e instanceof APIError ? e.status : -1),
+)
 
 function AboutGroup({ app, server }: { app: string; server: string }) {
   return (
@@ -110,7 +117,8 @@ export function Settings() {
   const analysis = useLoad(() => admin ? get(api.GET('/api/sound-analysis')) : Promise.resolve(null), [admin])
   const names = useArtistNames(admin)
   const hiddenCount = useAtomValue(excludedTrackIdsAtom).size
-  const about = previewVersions()
+  const app = useLoad(appVersion, [])
+  const server = useLoad(serverVersion, [])
 
   const openQuality = (e: React.MouseEvent<HTMLButtonElement>) => openMenuAt({
     label: 'Streaming quality', width: 220,
@@ -162,7 +170,7 @@ export function Settings() {
             </button>
           </Card>
         </Group>
-        <AboutGroup app={about.app} server={about.server} />
+        <AboutGroup app={app.data ?? ''} server={server.data ?? ''} />
         <button className="card-button" onClick={() => void signOut(setUser)}><span className="label">Sign out</span></button>
       </div>
     </Page>

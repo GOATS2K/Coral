@@ -239,7 +239,7 @@ namespace Coral.Services
             var similarTracks = await _embeddingService.GetSimilarTracksAsync(
                 trackId,
                 limit: 100,
-                maxDistance: 0.2);
+                maxDistance: RecommendationRanker.MaxDistance);
 
             if (!similarTracks.Any())
                 return new List<SimpleTrackDto>();
@@ -272,20 +272,48 @@ namespace Coral.Services
             // and any song already listed from another release
             var seen = new HashSet<string>();
             if (seed != null) seen.Add(SongKey(seed));
-            var orderedTracks = trackIds
+            var candidates = trackIds
                 .Where(id => id != trackId && trackDict.ContainsKey(id))
                 .Select(id => trackDict[id])
                 .Where(t => seed == null || t.Album.Id != seed.Album.Id)
                 .Where(t => seen.Add(SongKey(t)))
                 .ToList();
 
+            // Then spread across artist, album and key, with farther tracks only when close in BPM, mood and key
+            var distances = similarTracks.DistinctBy(t => t.TrackId).ToDictionary(t => t.TrackId, t => t.Distance);
+            var features = await GetTrackFeatures(candidates.Select(t => t.Id).Append(trackId));
+            var empty = new TrackFeatures(null, null, null, null, null);
+            var ranked = RecommendationRanker.Rank(
+                features.GetValueOrDefault(trackId, empty),
+                candidates.Select(t => new RankCandidate(
+                    t.Id,
+                    distances[t.Id],
+                    t.Album.Id,
+                    t.Artists.Where(a => a.Role == ArtistRole.Main).Select(a => a.Id).ToList(),
+                    features.GetValueOrDefault(t.Id, empty))));
+            var byId = candidates.ToDictionary(t => t.Id);
+            var orderedTracks = ranked.Select(id => byId[id]).ToList();
+
             await _favoritedMappingHelper.MapFavoritedToTracks(orderedTracks);
 
             return orderedTracks;
         }
 
+        private async Task<Dictionary<Guid, TrackFeatures>> GetTrackFeatures(IEnumerable<Guid> trackIds)
+        {
+            var ids = trackIds.ToList();
+            return await _context.Tracks
+                .Where(t => ids.Contains(t.Id))
+                .Select(t => new
+                {
+                    t.Id,
+                    Features = new TrackFeatures(t.MusicalKey, t.Bpm, t.MoodAggressive, t.MoodRelaxed, t.MoodHappy),
+                })
+                .ToDictionaryAsync(t => t.Id, t => t.Features);
+        }
+
         /// <summary>
-        /// Track radio: the seed, then up to <paramref name="limit"/> of its recommendations in similarity order,
+        /// Track radio: the seed, then up to <paramref name="limit"/> of its recommendations in recommendation order,
         /// never two from the same album in a row. Tracks that can't be placed that way are left out.
         /// Empty when the seed is missing or nothing is similar. Nothing is saved.
         /// </summary>

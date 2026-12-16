@@ -5,6 +5,7 @@ import { api, art, get, type Playlist, type SimpleAlbum, type Track } from '../a
 import { remember, rememberAlbums, trackArtists } from '../lib/albums'
 import { plural, totalLength } from '../lib/format'
 import { artistNamesVersionAtom } from '../state/artistNames'
+import { offlineAtom } from '../state/net'
 import { useCoverStyle, useLoad } from '../lib/hooks'
 import { useWindowed } from '../lib/windowed'
 import * as engine from '../player/engine'
@@ -73,7 +74,51 @@ export function Playlist() {
       </div>
       <TrackList tracks={tracks} context={{ kind: 'playlist', id: p.id }}
         menuFor={(t, i) => trackMenu(t, { playlist: { id: p.id, entryId: entries[i].id, onRemoved: playlist.reload } })} />
+      <PlaylistMoreLikeThis playlistId={p.id} />
     </Page>
+  )
+}
+
+const recsStep = 10
+const recsMax = 50
+
+/**
+ * More like this under a playlist's tracks. It loads on its own, so a slow or failed answer never holds the
+ * playlist back; until it answers the section is hidden. A click plays the suggestion. + adds it (✓ until refresh).
+ */
+function PlaylistMoreLikeThis({ playlistId }: { playlistId: string }) {
+  const offline = useAtomValue(offlineAtom)
+  const recs = useLoad(() => get(api.GET('/api/playlists/{playlistId}/recommendations', { params: { path: { playlistId } } })), [playlistId])
+  const [added, setAdded] = useState(new Set<string>())
+  const [n, setN] = useState(recsStep)
+  if (offline || !recs.data) return null
+  const list = recs.data.slice(0, recsMax)
+  const refresh = () => { setAdded(new Set()); setN(recsStep); recs.reload() }
+  return (
+    <section className="recs" aria-labelledby="recs-title">
+      <div className="h2">
+        <h2 id="recs-title">More like this</h2>
+        <button className="ib glass" aria-label="New recommendations" title="New recommendations" onClick={refresh}><I.Refresh size={18} /></button>
+      </div>
+      {!list.length && <EmptyLine>Coral hasn’t analysed these tracks yet.</EmptyLine>}
+      <div role="list" className="tracks">
+        {list.slice(0, n).map((t) => {
+          const done = added.has(t.id)
+          const label = done ? `${t.title} added` : `Add ${t.title} to this playlist`
+          return (
+            <TrackRow key={t.id} track={t} playing={false} subtitle={<TrackSubtitle track={t} />} clickToPlay
+              onPlay={() => engine.playTracks([t], 0, null)} menu={() => trackMenu(t)}
+              trail={(
+                <button className={`ib glass rec-add${done ? ' added' : ''}`} aria-label={label} title={label}
+                  onClick={() => setAdded((s) => new Set(s).add(t.id))}>
+                  {done ? <I.Check size={16} /> : <I.Plus size={16} />}
+                </button>
+              )} />
+          )
+        })}
+      </div>
+      {list.length > n && n < recsMax && <button className="pill text showmore" onClick={() => setN(n + recsStep)}>Show more</button>}
+    </section>
   )
 }
 

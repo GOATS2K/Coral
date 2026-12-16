@@ -191,6 +191,24 @@ public class ScanReporterTests
     }
 
     [Fact]
+    public async Task FailAndCompleteRace_SendOneEndEvent()
+    {
+        for (var round = 0; round < 200; round++)
+        {
+            var (reporter, client) = Create();
+            var id = Guid.NewGuid();
+            reporter.RegisterScan(id, 1, Library);
+
+            await Together(
+                () => reporter.IndexingFinished(id),
+                () => reporter.FailScan(id, "disk gone"));
+
+            Assert.Equal(1, client.CompleteCount + client.FailedCount);
+            Assert.Null(reporter.GetProgress(id));
+        }
+    }
+
+    [Fact]
     public async Task UnknownScan_IsIgnored()
     {
         var (reporter, client) = Create();

@@ -1926,6 +1926,8 @@ export interface components {
             /** Format: date-time */
             lastScan: string;
         };
+        /** @enum {string} */
+        MusicalKeySource: "Tag" | "Estimated";
         NeverSplitRequest: {
             name: string;
             mergeIds?: string[] | null;
@@ -2302,6 +2304,8 @@ export interface components {
             genres: components["schemas"]["GenreDto"][];
             favorited: boolean;
             format: components["schemas"]["AudioFormatDto"];
+            key?: components["schemas"]["TrackKeyDto"];
+            mood?: components["schemas"]["TrackMoodDto"];
         };
         SoundAnalysisStatusDto: {
             /** Format: int32 */
@@ -2385,6 +2389,21 @@ export interface components {
             genres: components["schemas"]["GenreDto"][];
             favorited: boolean;
             format: components["schemas"]["AudioFormatDto"];
+            key?: components["schemas"]["TrackKeyDto"];
+            mood?: components["schemas"]["TrackMoodDto"];
+        };
+        TrackKeyDto: {
+            camelot: string;
+            name: string;
+            source: components["schemas"]["MusicalKeySource"];
+        };
+        TrackMoodDto: {
+            /** Format: float */
+            aggressive: number;
+            /** Format: float */
+            relaxed: number;
+            /** Format: float */
+            happy: number;
         };
         TranscodeJobDto: {
             /** Format: uuid */

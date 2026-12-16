@@ -392,11 +392,26 @@ The narrow keys come from the embedding, so variety by artist and album alone (A
      0.2 limit, with artist and album variety.
    - Mood for everything already analysed: none. Only new and changed files get mood and estimated keys.
 5. Album recommendations stay as they are (album scoring already mixes many tracks).
-6. No API shape change. No UI. Follow-ups: a key, BPM and mood on the track DTO, and the mood radio ("more energy",
-   "calmer"; the user's answer 7) for web, Desktop and iOS.
+6. Key and mood on the track DTOs (the user asked for this after the review). Only added, nullable fields, so older
+   clients keep working. `TrackDto` and `SimpleTrackDto` (lists, search, the queue, playlists) get:
+   - `Key` (`TrackKeyDto`, null when unknown): `Camelot` ("8A"), `Name` ("A minor") and `Source` (`Tag` or
+     `Estimated`). Both notations come from one server table (`Coral.Dto/Models/MusicalKeyNames.cs`), so every app
+     shows the same text. A name uses the fewest sharps or flats (G# minor, Db major, C# minor); the two ties are
+     Eb minor and F# major.
+   - `Mood` (`TrackMoodDto`, null until the track is analysed with the mood models): `Aggressive`, `Relaxed` and
+     `Happy`, each 0 to 1.
+   - Mapped in `DtoMapper`. The projections read the track's own columns in the same query; the key's name is looked
+     up in memory after it. No extra query per track.
+   - Committed with the rebuilt `openapi.json`, the web `schema.d.ts`, Desktop's `Models.g.cs` and iOS's generated
+     client. Desktop's generator would also rewrite types that main keeps by hand in `ArtistNames.cs` (its
+     `Models.g.cs` is behind the spec on main), so only the new types and fields were taken from its output. iOS's
+     `Track(TrackDto)` conversion passes the key and mood on.
+   No UI. Showing the key needs a design first, and a setting for the key notation (Camelot or traditional) on web,
+   Desktop and iOS. Both are follow-ups, with the mood radio ("more energy", "calmer"; the user's answer 7).
 
 Endpoints whose results change: `GET /api/tracks/{id}/recommendations`, `GET /api/tracks/{id}/radio`,
-`GET /api/playlists/{id}/recommendations`.
+`GET /api/playlists/{id}/recommendations`. Every endpoint that returns a `TrackDto` or `SimpleTrackDto` gains the
+two fields.
 
 ## How I'll test it (after approval)
 
@@ -409,6 +424,11 @@ Endpoints whose results change: `GET /api/tracks/{id}/recommendations`, `GET /ap
 - One-off check, outside the repo and not in CI: `KeyEstimator` against the Serato tags on the coral service's
   tracks, the new version next to the earlier one, tuned on half the albums and reported on the other half. The
   numbers go in the PR.
+- `TrackKeyAndMoodTests` (Coral.Dto.Tests): a track with a tag key and mood, one with an estimated key, one with
+  neither, through both DTOs, projected and mapped in memory; the same values both ways. All 24 key names.
+- Decoders: `TrackKeyAndMoodDecodeTests` (Coral.Desktop.Tests) decodes a track from an older server, one with the
+  fields and one with nulls. The same three cases were run once on iOS's generated types, built with Swift 6.2 on
+  Linux outside the repo.
 - Unit tests for the gate on fake tracks: BPM, mood and key in and out of range, and missing values.
 - `LibraryServiceTests`: 121 close neighbours, 120 in the seed's key and one in another key past the first 100: the
   search asks for the pool, the list has 100 tracks, and the other key is in the top 10.

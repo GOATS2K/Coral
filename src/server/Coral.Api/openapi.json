@@ -5472,6 +5472,13 @@
           }
         }
       },
+      "MusicalKeySource": {
+        "enum": [
+          "Tag",
+          "Estimated"
+        ],
+        "type": "string"
+      },
       "NeverSplitRequest": {
         "required": [
           "name"
@@ -6757,6 +6764,12 @@
           },
           "format": {
             "$ref": "#/components/schemas/AudioFormatDto"
+          },
+          "key": {
+            "$ref": "#/components/schemas/TrackKeyDto"
+          },
+          "mood": {
+            "$ref": "#/components/schemas/TrackMoodDto"
           }
         }
       },
@@ -7037,6 +7050,53 @@
           },
           "format": {
             "$ref": "#/components/schemas/AudioFormatDto"
+          },
+          "key": {
+            "$ref": "#/components/schemas/TrackKeyDto"
+          },
+          "mood": {
+            "$ref": "#/components/schemas/TrackMoodDto"
+          }
+        }
+      },
+      "TrackKeyDto": {
+        "required": [
+          "camelot",
+          "name",
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "camelot": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/MusicalKeySource"
+          }
+        }
+      },
+      "TrackMoodDto": {
+        "required": [
+          "aggressive",
+          "happy",
+          "relaxed"
+        ],
+        "type": "object",
+        "properties": {
+          "aggressive": {
+            "type": "number",
+            "format": "float"
+          },
+          "relaxed": {
+            "type": "number",
+            "format": "float"
+          },
+          "happy": {
+            "type": "number",
+            "format": "float"
           }
         }
       },

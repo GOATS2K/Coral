@@ -936,6 +936,11 @@ extension Components {
                 case lastScan
             }
         }
+        /// - Remark: Generated from `#/components/schemas/MusicalKeySource`.
+        internal enum MusicalKeySource: String, Codable, Hashable, Sendable, CaseIterable {
+            case tag = "Tag"
+            case estimated = "Estimated"
+        }
         /// - Remark: Generated from `#/components/schemas/OperatingSystem`.
         internal enum OperatingSystem: String, Codable, Hashable, Sendable, CaseIterable {
             case windows = "Windows"
@@ -1650,6 +1655,10 @@ extension Components {
             internal var favorited: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/format`.
             internal var format: Components.Schemas.AudioFormatDto
+            /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/key`.
+            internal var key: Components.Schemas.TrackKeyDto?
+            /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/mood`.
+            internal var mood: Components.Schemas.TrackMoodDto?
             /// Creates a new `SimpleTrackDto`.
             ///
             /// - Parameters:
@@ -1665,6 +1674,8 @@ extension Components {
             ///   - genres:
             ///   - favorited:
             ///   - format:
+            ///   - key:
+            ///   - mood:
             internal init(
                 id: Swift.String,
                 title: Swift.String,
@@ -1677,7 +1688,9 @@ extension Components {
                 genre: Components.Schemas.GenreDto? = nil,
                 genres: [Components.Schemas.GenreDto],
                 favorited: Swift.Bool,
-                format: Components.Schemas.AudioFormatDto
+                format: Components.Schemas.AudioFormatDto,
+                key: Components.Schemas.TrackKeyDto? = nil,
+                mood: Components.Schemas.TrackMoodDto? = nil
             ) {
                 self.id = id
                 self.title = title
@@ -1691,6 +1704,8 @@ extension Components {
                 self.genres = genres
                 self.favorited = favorited
                 self.format = format
+                self.key = key
+                self.mood = mood
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
@@ -1705,6 +1720,8 @@ extension Components {
                 case genres
                 case favorited
                 case format
+                case key
+                case mood
             }
         }
         /// - Remark: Generated from `#/components/schemas/SoundAnalysisStatusDto`.
@@ -1954,6 +1971,10 @@ extension Components {
             internal var favorited: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/TrackDto/format`.
             internal var format: Components.Schemas.AudioFormatDto
+            /// - Remark: Generated from `#/components/schemas/TrackDto/key`.
+            internal var key: Components.Schemas.TrackKeyDto?
+            /// - Remark: Generated from `#/components/schemas/TrackDto/mood`.
+            internal var mood: Components.Schemas.TrackMoodDto?
             /// Creates a new `TrackDto`.
             ///
             /// - Parameters:
@@ -1970,6 +1991,8 @@ extension Components {
             ///   - genres:
             ///   - favorited:
             ///   - format:
+            ///   - key:
+            ///   - mood:
             internal init(
                 id: Swift.String,
                 title: Swift.String,
@@ -1983,7 +2006,9 @@ extension Components {
                 genre: Components.Schemas.GenreDto? = nil,
                 genres: [Components.Schemas.GenreDto],
                 favorited: Swift.Bool,
-                format: Components.Schemas.AudioFormatDto
+                format: Components.Schemas.AudioFormatDto,
+                key: Components.Schemas.TrackKeyDto? = nil,
+                mood: Components.Schemas.TrackMoodDto? = nil
             ) {
                 self.id = id
                 self.title = title
@@ -1998,6 +2023,8 @@ extension Components {
                 self.genres = genres
                 self.favorited = favorited
                 self.format = format
+                self.key = key
+                self.mood = mood
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
@@ -2013,6 +2040,66 @@ extension Components {
                 case genres
                 case favorited
                 case format
+                case key
+                case mood
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TrackKeyDto`.
+        internal struct TrackKeyDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TrackKeyDto/camelot`.
+            internal var camelot: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TrackKeyDto/name`.
+            internal var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TrackKeyDto/source`.
+            internal var source: Components.Schemas.MusicalKeySource
+            /// Creates a new `TrackKeyDto`.
+            ///
+            /// - Parameters:
+            ///   - camelot:
+            ///   - name:
+            ///   - source:
+            internal init(
+                camelot: Swift.String,
+                name: Swift.String,
+                source: Components.Schemas.MusicalKeySource
+            ) {
+                self.camelot = camelot
+                self.name = name
+                self.source = source
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case camelot
+                case name
+                case source
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TrackMoodDto`.
+        internal struct TrackMoodDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TrackMoodDto/aggressive`.
+            internal var aggressive: Swift.Float
+            /// - Remark: Generated from `#/components/schemas/TrackMoodDto/relaxed`.
+            internal var relaxed: Swift.Float
+            /// - Remark: Generated from `#/components/schemas/TrackMoodDto/happy`.
+            internal var happy: Swift.Float
+            /// Creates a new `TrackMoodDto`.
+            ///
+            /// - Parameters:
+            ///   - aggressive:
+            ///   - relaxed:
+            ///   - happy:
+            internal init(
+                aggressive: Swift.Float,
+                relaxed: Swift.Float,
+                happy: Swift.Float
+            ) {
+                self.aggressive = aggressive
+                self.relaxed = relaxed
+                self.happy = happy
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case aggressive
+                case relaxed
+                case happy
             }
         }
         /// - Remark: Generated from `#/components/schemas/UpdatePlaylistRequest`.

@@ -41,7 +41,7 @@ public interface ITrackDeliveryService
     TranscodeJobDto? GetTranscode(Guid transcodeId);
 
     /// <summary>Deletes a sync job and cancels the transcodes only it was waiting for. False when it doesn't exist or belongs to another user.</summary>
-    bool CancelSyncJob(Guid userId, Guid syncJobId);
+    Task<bool> CancelSyncJob(Guid userId, Guid syncJobId);
 }
 
 public class TrackDeliveryService : ITrackDeliveryService
@@ -218,7 +218,7 @@ public class TrackDeliveryService : ITrackDeliveryService
         return syncJob != null && syncJob.UserId == userId ? ToDto(syncJob, links) : null;
     }
 
-    public bool CancelSyncJob(Guid userId, Guid syncJobId)
+    public async Task<bool> CancelSyncJob(Guid userId, Guid syncJobId)
     {
         var syncJob = _syncJobs.Get(syncJobId);
         if (syncJob == null || syncJob.UserId != userId)
@@ -229,7 +229,7 @@ public class TrackDeliveryService : ITrackDeliveryService
         _syncJobs.Remove(syncJobId);
         foreach (var transcodeId in syncJob.Tracks.Select(t => t.TranscodeId).OfType<Guid>())
         {
-            _transcoderService.Release(transcodeId, syncJobId);
+            await _transcoderService.Release(transcodeId, syncJobId);
         }
         return true;
     }

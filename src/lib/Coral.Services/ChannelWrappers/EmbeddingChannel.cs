@@ -3,7 +3,16 @@ using Coral.Database.Models;
 
 namespace Coral.Services.ChannelWrappers;
 
-public record EmbeddingJob(Track Track, Guid? RequestId);
+/// <param name="Reanalyse">A changed file: analysed even when it has an embedding, to estimate its key and mood.</param>
+public record EmbeddingJob(Track Track, Guid? RequestId, bool Reanalyse = false)
+{
+    /// <summary>
+    /// Whether a changed file should be analysed again: it has no key (its key tag is gone, or it never had a key) or
+    /// no mood. Its embedding is replaced too, since its audio may have changed.
+    /// </summary>
+    public static bool NeedsReanalysis(Track track) =>
+        track.MusicalKey == null || track.MoodAggressive == null;
+}
 
 public interface IEmbeddingChannel
 {

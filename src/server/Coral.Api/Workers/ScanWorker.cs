@@ -1,4 +1,5 @@
-using Coral.Database;
+﻿using Coral.Database;
+using Coral.Database.Models;
 using Coral.Services;
 using Coral.Services.ChannelWrappers;
 using Coral.Services.DataMigrations;
@@ -110,6 +111,9 @@ public class ScanWorker : BackgroundService
         var directoryGroups = scanner.ScanLibrary(library, job.Incremental);
         var indexEvents = indexer.IndexDirectoryGroups(directoryGroups, library, cancellationToken);
 
+        // Changed files are queued once the indexer has saved them. Queued earlier, the indexer's later save of the
+        // track (its key tag removed, say) would overwrite the key the analysis estimates.
+        var changedTracks = new List<Track>();
         await foreach (var indexEvent in indexEvents)
         {
             await reporter.ReportIndexOperation(job.RequestId, indexEvent);
@@ -118,9 +122,23 @@ public class ScanWorker : BackgroundService
                 reporter.EmbeddingQueued(job.RequestId);
                 await embeddingChannel.GetWriter().WriteAsync(new EmbeddingJob(indexEvent.Track, job.RequestId), cancellationToken);
             }
+            else if (indexEvent is { Operation: IndexerOperation.Update, Track: not null }
+                     && EmbeddingJob.NeedsReanalysis(indexEvent.Track))
+            {
+                changedTracks.Add(indexEvent.Track);
+            }
         }
 
         await indexer.FinalizeIndexing(library, cancellationToken);
+
+        foreach (var track in changedTracks)
+        {
+            reporter.EmbeddingQueued(job.RequestId);
+            await embeddingChannel.GetWriter().WriteAsync(new EmbeddingJob(track, job.RequestId, Reanalyse: true), cancellationToken);
+        }
+
+        if (changedTracks.Count > 0)
+            _logger.LogInformation("Queued {Count} changed tracks for key and mood analysis", changedTracks.Count);
 
         _logger.LogInformation("Completed indexing of {Directory}", library.LibraryPath);
 

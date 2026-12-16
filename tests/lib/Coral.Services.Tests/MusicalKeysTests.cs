@@ -1,4 +1,4 @@
-using Coral.Database.Models;
+﻿using Coral.Database.Models;
 using Coral.Services.Helpers;
 using Xunit;
 
@@ -93,5 +93,15 @@ public class MusicalKeysTests
         Assert.Equal("8A", track.MusicalKey);
         Assert.Equal(MusicalKeySource.Tag, track.MusicalKeySource);
         Assert.Equal(120, track.Bpm);
+    }
+
+    [Theory]
+    [InlineData("8A", 0.4f, false)]
+    [InlineData(null, 0.4f, true)]
+    [InlineData("8A", null, true)]
+    public void ChangedTrack_IsAnalysedAgain_WhenKeyOrMoodIsMissing(string? key, float? mood, bool expected)
+    {
+        var track = new Track { Title = "t", MusicalKey = key, MoodAggressive = mood };
+        Assert.Equal(expected, Coral.Services.ChannelWrappers.EmbeddingJob.NeedsReanalysis(track));
     }
 }

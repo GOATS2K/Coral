@@ -228,7 +228,7 @@ public class EmbeddingWorker : BackgroundService
         }
         onClaimed();
 
-        if (await _embeddingService.HasEmbeddingAsync(track.Id))
+        if (!job.Reanalyse && await _embeddingService.HasEmbeddingAsync(track.Id))
         {
             _logger.LogDebug("Embedding already exists for track {FilePath}", track.AudioFile.FilePath);
             return false;

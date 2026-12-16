@@ -17,12 +17,22 @@ public interface IEmbeddingService
     Task ClearFailedEmbeddingsAsync(IEnumerable<Guid>? trackIds = null);
     Task<List<(Guid TrackId, double Distance)>> GetSimilarTracksAsync(
         Guid trackId, int limit = 100, double maxDistance = 0.2);
+
+    /// <summary>
+    /// For each seed, what <see cref="GetSimilarTracksAsync"/> returns for it (tracks at the exact same distance
+    /// sorted by id), from one scan of the table. Every seed is a key; a seed without an embedding has an empty list.
+    /// </summary>
+    Task<Dictionary<Guid, List<SimilarTrack>>> GetSimilarTracksForTracksAsync(
+        IReadOnlyCollection<Guid> trackIds, int limit = 100, double maxDistance = 0.2);
 }
+
+/// <summary>A track near a seed, and its cosine distance to it.</summary>
+public record SimilarTrack(Guid TrackId, double Distance);
 
 /// <summary>The embeddings database can't be used (<see cref="EmbeddingService.Unavailable"/>); the API answers 503.</summary>
 public class EmbeddingsUnavailableException() : Exception("Recommendations are unavailable.");
 
-public class EmbeddingService : IEmbeddingService
+public class EmbeddingService : IEmbeddingService, IDisposable
 {
     private readonly string _connectionString;
     private readonly ILogger<EmbeddingService> _logger;
@@ -38,6 +48,18 @@ public class EmbeddingService : IEmbeddingService
     /// fail with "duplicate key" after both had deleted nothing, and the track was then recorded as failed.
     /// </summary>
     private readonly SemaphoreSlim _writeLock = new(1, 1);
+
+    /// <summary>
+    /// Kept open from <see cref="InitializeAsync"/> until the app stops. DuckDB closes the database when its last
+    /// connection closes, so without it every search opened the file again with an empty buffer pool.
+    /// </summary>
+    private DuckDBConnection? _keepOpen;
+
+    /// <summary>
+    /// How many row slices one batched search runs side by side. 28,000 rows fit in one DuckDB row group, which
+    /// DuckDB scans on one thread; 4 slices were the fastest on 8 cores (8 were slower).
+    /// </summary>
+    internal int Slices { get; init; } = Math.Clamp(Environment.ProcessorCount, 1, 4);
 
     public EmbeddingService(ILogger<EmbeddingService> logger)
         : this(logger, ApplicationConfiguration.DuckDbEmbeddingsPath)
@@ -68,6 +90,11 @@ public class EmbeddingService : IEmbeddingService
         {
             await CreateTables();
             Unavailable = null;
+            if (_keepOpen == null)
+            {
+                _keepOpen = new DuckDBConnection(_connectionString);
+                await _keepOpen.OpenAsync();
+            }
         }
         catch (Exception ex)
         {
@@ -359,5 +386,107 @@ public class EmbeddingService : IEmbeddingService
         }
 
         return results;
+    }
+
+    public async Task<Dictionary<Guid, List<SimilarTrack>>> GetSimilarTracksForTracksAsync(
+        IReadOnlyCollection<Guid> trackIds, int limit = 100, double maxDistance = 0.2)
+    {
+        var results = trackIds.Distinct().ToDictionary(id => id, _ => new List<SimilarTrack>());
+        if (results.Count == 0) return results;
+
+        // The seeds' vectors, and how far the row ids go (for the slices)
+        var seeds = new List<(Guid TrackId, float[] Embedding)>();
+        long rowCount;
+        using (var connection = Connection())
+        {
+            await connection.OpenAsync();
+            using var command = connection.CreateCommand();
+            command.CommandText = $"SELECT track_id, embedding FROM track_embeddings WHERE track_id IN ({Placeholders(results.Count, 1)})";
+            foreach (var id in results.Keys)
+                command.Parameters.Add(new DuckDBParameter(id.ToString()));
+            using (var reader = await command.ExecuteReaderAsync())
+            {
+                while (await reader.ReadAsync())
+                {
+                    var value = reader.GetValue(1);
+                    seeds.Add((reader.GetGuid(0), value is float[] arr ? arr : ((List<float>)value).ToArray()));
+                }
+            }
+
+            command.Parameters.Clear();
+            command.CommandText = "SELECT coalesce(max(rowid) + 1, 0) FROM track_embeddings";
+            rowCount = Convert.ToInt64(await command.ExecuteScalarAsync());
+        }
+
+        foreach (var missing in results.Keys.Except(seeds.Select(s => s.TrackId)))
+            _logger.LogWarning("No embedding found for track {TrackId}", missing);
+        if (seeds.Count == 0) return results;
+
+        // Each slice keeps every seed's nearest limit + 1 (the seed itself may be one of them); merged after all end
+        var sliceSize = Math.Max(1, (rowCount + Slices - 1) / Slices);
+        var slices = await Task.WhenAll(Enumerable.Range(0, Slices)
+            .Select(i => SearchSlice(seeds, limit + 1, i * sliceSize, (i + 1) * sliceSize)));
+
+        foreach (var (seed, index) in seeds.Select((s, i) => (s.TrackId, i)))
+        {
+            results[seed] = slices
+                .SelectMany(slice => slice[index])
+                .Where(t => t.TrackId != seed)
+                .OrderBy(t => t.Distance)
+                .ThenBy(t => t.TrackId)
+                .Take(limit)
+                .Where(t => t.Distance <= maxDistance)
+                .ToList();
+        }
+
+        return results;
+    }
+
+    /// <summary>
+    /// One pass over the rows with rowid in [from, to): every seed's distance per row, and per seed the nearest
+    /// <paramref name="keep"/> as (track, distance) pairs. Indexed like <paramref name="seeds"/>.
+    /// </summary>
+    private async Task<List<SimilarTrack>[]> SearchSlice(
+        List<(Guid TrackId, float[] Embedding)> seeds, int keep, long from, long to)
+    {
+        var distances = string.Join(", ", seeds.Select((_, k) =>
+            $"array_cosine_distance(embedding, ${k + 1}::FLOAT[1280]) AS d{k}"));
+        var nearest = string.Join(", ", seeds.Select((_, k) => $"min_by({{'t': track_id, 'd': d{k}}}, d{k}, {keep})"));
+        var lowParam = seeds.Count + 1;
+
+        using var connection = Connection();
+        await connection.OpenAsync();
+        using var command = connection.CreateCommand();
+        command.CommandText = $@"
+            WITH scored AS (
+                SELECT track_id, {distances}
+                FROM track_embeddings
+                WHERE rowid >= ${lowParam} AND rowid < ${lowParam + 1}),
+            nearest AS (SELECT [{nearest}] AS lists FROM scored),
+            per_seed AS (SELECT unnest(range(len(lists))) AS k, unnest(lists) AS l FROM nearest)
+            SELECT k, unnest(l, recursive := true) FROM per_seed";
+        foreach (var seed in seeds)
+            command.Parameters.Add(new DuckDBParameter(seed.Embedding));
+        command.Parameters.Add(new DuckDBParameter(from));
+        command.Parameters.Add(new DuckDBParameter(to));
+
+        var result = seeds.Select(_ => new List<SimilarTrack>()).ToArray();
+        using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            if (reader.IsDBNull(1)) continue;
+            result[reader.GetInt64(0)].Add(new SimilarTrack(reader.GetGuid(1), reader.GetFloat(2)));
+        }
+
+        return result;
+    }
+
+    private static string Placeholders(int count, int first) =>
+        string.Join(", ", Enumerable.Range(first, count).Select(i => $"${i}"));
+
+    public void Dispose()
+    {
+        _keepOpen?.Dispose();
+        _keepOpen = null;
     }
 }

@@ -394,23 +394,20 @@ public class EmbeddingService : IEmbeddingService, IDisposable
         var results = trackIds.Distinct().ToDictionary(id => id, _ => new List<SimilarTrack>());
         if (results.Count == 0) return results;
 
-        // The seeds' vectors, and how far the row ids go (for the slices)
-        var seeds = new List<(Guid TrackId, float[] Embedding)>();
+        // The seeds that have a vector, and how far the row ids go (for the slices)
+        var seeds = new List<Guid>();
         long rowCount;
         using (var connection = Connection())
         {
             await connection.OpenAsync();
             using var command = connection.CreateCommand();
-            command.CommandText = $"SELECT track_id, embedding FROM track_embeddings WHERE track_id IN ({Placeholders(results.Count, 1)})";
+            command.CommandText = $"SELECT track_id FROM track_embeddings WHERE track_id IN ({Placeholders(results.Count, 1)})";
             foreach (var id in results.Keys)
                 command.Parameters.Add(new DuckDBParameter(id.ToString()));
             using (var reader = await command.ExecuteReaderAsync())
             {
                 while (await reader.ReadAsync())
-                {
-                    var value = reader.GetValue(1);
-                    seeds.Add((reader.GetGuid(0), value is float[] arr ? arr : ((List<float>)value).ToArray()));
-                }
+                    seeds.Add(reader.GetGuid(0));
             }
 
             command.Parameters.Clear();
@@ -418,16 +415,17 @@ public class EmbeddingService : IEmbeddingService, IDisposable
             rowCount = Convert.ToInt64(await command.ExecuteScalarAsync());
         }
 
-        foreach (var missing in results.Keys.Except(seeds.Select(s => s.TrackId)))
+        foreach (var missing in results.Keys.Except(seeds))
             _logger.LogWarning("No embedding found for track {TrackId}", missing);
         if (seeds.Count == 0) return results;
 
         // Each slice keeps every seed's nearest limit + 1 (the seed itself may be one of them); merged after all end
         var sliceSize = Math.Max(1, (rowCount + Slices - 1) / Slices);
+        // Task.Run: DuckDB.NET's async methods run synchronously, so the slices would otherwise run one by one
         var slices = await Task.WhenAll(Enumerable.Range(0, Slices)
-            .Select(i => SearchSlice(seeds, limit + 1, i * sliceSize, (i + 1) * sliceSize)));
+            .Select(i => Task.Run(() => SearchSlice(seeds, limit + 1, i * sliceSize, (i + 1) * sliceSize))));
 
-        foreach (var (seed, index) in seeds.Select((s, i) => (s.TrackId, i)))
+        foreach (var (seed, index) in seeds.Select((s, i) => (s, i)))
         {
             results[seed] = slices
                 .SelectMany(slice => slice[index])
@@ -446,30 +444,27 @@ public class EmbeddingService : IEmbeddingService, IDisposable
     /// One pass over the rows with rowid in [from, to): every seed's distance per row, and per seed the nearest
     /// <paramref name="keep"/> as (track, distance) pairs. Indexed like <paramref name="seeds"/>.
     /// </summary>
-    private async Task<List<SimilarTrack>[]> SearchSlice(
-        List<(Guid TrackId, float[] Embedding)> seeds, int keep, long from, long to)
+    private async Task<List<SimilarTrack>[]> SearchSlice(List<Guid> seeds, int keep, long from, long to)
     {
-        var distances = string.Join(", ", seeds.Select((_, k) =>
-            $"array_cosine_distance(embedding, ${k + 1}::FLOAT[1280]) AS d{k}"));
+        // The seeds' vectors come from the table in a one-row subquery: a vector parameter cast inside the distance was
+        // cast again for every row, which made the scan four times slower. The ids are Guids formatted here.
+        var vectors = string.Join(", ", seeds.Select((seed, k) =>
+            $"(SELECT embedding FROM track_embeddings WHERE track_id = '{seed:D}') AS s{k}"));
+        var distances = string.Join(", ", seeds.Select((_, k) => $"array_cosine_distance(e.embedding, s{k}) AS d{k}"));
         var nearest = string.Join(", ", seeds.Select((_, k) => $"min_by({{'t': track_id, 'd': d{k}}}, d{k}, {keep})"));
-        var lowParam = seeds.Count + 1;
 
         using var connection = Connection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
         command.CommandText = $@"
-            WITH scored AS (
-                SELECT track_id, {distances}
-                FROM track_embeddings
-                WHERE rowid >= ${lowParam} AND rowid < ${lowParam + 1}),
+            WITH seeds AS (SELECT {vectors}),
+            scored AS (
+                SELECT e.track_id, {distances}
+                FROM track_embeddings e, seeds
+                WHERE e.rowid >= {from} AND e.rowid < {to}),
             nearest AS (SELECT [{nearest}] AS lists FROM scored),
             per_seed AS (SELECT unnest(range(len(lists))) AS k, unnest(lists) AS l FROM nearest)
             SELECT k, unnest(l, recursive := true) FROM per_seed";
-        foreach (var seed in seeds)
-            command.Parameters.Add(new DuckDBParameter(seed.Embedding));
-        command.Parameters.Add(new DuckDBParameter(from));
-        command.Parameters.Add(new DuckDBParameter(to));
-
         var result = seeds.Select(_ => new List<SimilarTrack>()).ToArray();
         using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync())

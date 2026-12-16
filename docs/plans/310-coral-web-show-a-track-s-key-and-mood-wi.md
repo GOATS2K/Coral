@@ -70,8 +70,11 @@ on screen at once.
 - A "Track details" item (piano keys icon) in the ··· / right-click menu of every track row (`trackMenu`), Queue
   rows (`queueMenu`) and the player bar's ··· (`playerMenu`). On rows it sits in its own group before
   "Don’t recommend this track".
-- The shared 420 dialog, titled "Track details", with one "Done" button (accent). Esc and a click outside close it.
-  `Dialog` gets a `noCancel` option for this. Below 768 it follows the narrow dialog layout.
+- The shared 420 dialog, titled "Track details", with no buttons at the bottom. A 32px close circle (the glass
+  pill circle, the `Close` glyph 16px in the text colour, `aria-label` "Close") sits at the top right, centred on
+  the title's line. Esc, the X and a click outside close it. Focus starts on the X.
+  `Dialog` gets an `onClose` option: it shows the X and drops the button row. Below 768 it follows the narrow
+  dialog layout. (The approved screenshots show a "Done" button; the build replaces it with the X.)
 - Content:
   - A 48px cover (r6), the title 15/600 and the artists 13 secondary.
   - A grouped list (the Pill fill, r12, 44px rows, hairlines): "Key" with "8A · A minor" (the chosen notation
@@ -104,7 +107,7 @@ on screen at once.
 - — → "Unknown" (no key or no BPM)
 - — → "≈ Estimated by Coral." (dialog note)
 - — → "Not analysed yet." (no mood)
-- — → "Done" (dialog button)
+- — → "Close" (the X's accessible label)
 
 The key names ("A minor", "Db major") come from the server (`MusicalKeyNames.cs`), so every app shows the same text.
 
@@ -118,7 +121,7 @@ Web (design done on this branch, wired after approval):
   keeps its own copy, since it also shows at once on keyboard focus.
 - `src/ui/TrackRow.tsx`: the `.k` and `.bpm` cells and the row's `aria-description`.
 - `src/ui/TrackDetails.tsx`: the dialog, mounted in `src/App.tsx` next to `PlaylistDialogs`.
-- `src/ui/Dialog.tsx`: `noCancel`.
+- `src/ui/Dialog.tsx`: `onClose` (the X, no button row). It replaces the design's `noCancel`.
 - `src/lib/menus.tsx`: the "Track details" item in `trackMenu`, `queueMenu` and `playerMenu`.
 - `src/ui/icons.tsx`: `PianoKeys`.
 - `src/pages/Settings.tsx`: the Key and BPM group, `Toggle` row.
@@ -142,7 +145,7 @@ Tests: `e2e/mock-api.ts`, `e2e/key-bpm.spec.ts`, `tests/lib/Coral.Dto.Tests`.
   - Turn Show key off: no key cell. Turn Show BPM off: no BPM cell.
   - Phone: the cells stay hidden with both on.
   - Track details from a row's menu: shows key in both notations, BPM and the three percents. For the bare track:
-    "Unknown" twice and "Not analysed yet.". Done closes it.
+    "Unknown" twice and "Not analysed yet.". The X (and Esc) closes it.
   - A track with no key: the row still shows its title and duration.
   - The rows' `aria-description` has "Key 8A", "Estimated key …" and "… BPM" only while each switch is on.
 - `dotnet test tests/lib/Coral.Dto.Tests`, `bunx eslint .` and `bun run e2e`.
@@ -152,7 +155,7 @@ Tests: `e2e/mock-api.ts`, `e2e/key-bpm.spec.ts`, `tests/lib/Coral.Dto.Tests`.
 - The same Settings group, names, defaults (both off, Camelot) and examples, stored per device until the later
   server setting.
 - Desktop: the same Key and BPM columns on track rows, the same widths, states and tooltip.
-- Both: the "Track details" menu item and dialog (iOS: a sheet with the same rows and Done).
+- Both: the "Track details" menu item and dialog (iOS: a sheet with the same rows and a close X).
 - iOS rows are narrow, so no columns there.
 - "≈" for an estimated key, "Estimated key 8A" for screen readers.
 

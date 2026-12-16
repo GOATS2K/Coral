@@ -349,8 +349,8 @@ The narrow keys come from the embedding, so variety by artist and album alone (A
 3. `src/lib/Coral.Inference`: `KeyEstimator`, rbxport's method from `key.md` (peaks 25–3500 Hz, whitening, HPCP
    with f/2, f/3, f/4, gate 0.2, `edma`, prefer minor +0.1) on the 16 kHz stream in the same pass as the mel frames.
    Written from the docs; no rbxport code copied. `TrackEmbedder` returns it next to the embedding; the embedding
-   worker stores it when the track has no tag. Tracks already analysed get a key from their tag on the next scan,
-   or on the next "Analyse again".
+   worker stores it when the track has no tag. It runs only for tracks the embedding worker analyses, so for new
+   and changed files. Coral has no "Analyse again" action, so tracks already analysed get no estimate.
    `MoodClassifier`: `msd-musicnn-1.onnx` (3.2 MB) and the mood heads (80 KB each), fetched by name and hash like
    today's model, run on 15 % of the track as the demo does. Stored the same way.
 4. `LibraryService.GetRecommendationsForTrack`: limit 0.2 → 0.3. A candidate between 0.2 and 0.3 is kept only when
@@ -360,6 +360,15 @@ The narrow keys come from the embedding, so variety by artist and album alone (A
    the same album and the same key as earlier picks (0.03, 0.03, 0.04). The gate's numbers are starting points,
    set from today's top-10 gaps and checked in the before/after run. Radio and playlist suggestions use this list,
    so they follow.
+4a. One-time tag read for tracks already indexed. `DirectoryScanner` skips a file whose write time has not changed
+   (`IsIndexed`), so a normal scan never reads its tags again. After the migration, a background job reads only the
+   key and BPM tags (ATL, no audio decode) of every track with no `MusicalKey` and no `Bpm`, once per library, and
+   stores what it finds. A flag on the library records that it ran. Its time per track is measured in the build.
+4b. What an existing library gets, by the user's answer 5:
+   - Tracks with a key or BPM tag: those values, so key variety and the key and BPM checks in the gate.
+   - Tracks with no tag: no key, no BPM and no mood. The gate drops them between 0.2 and 0.3, so they get today's
+     0.2 limit, with artist and album variety.
+   - Mood for everything already analysed: none. Only new and changed files get mood and estimated keys.
 5. Album recommendations stay as they are (album scoring already mixes many tracks).
 6. No API shape change. No UI. Follow-ups: a key, BPM and mood on the track DTO, and the mood radio ("more energy",
    "calmer"; the user's answer 7) for web, Desktop and iOS.
@@ -409,5 +418,7 @@ Endpoints whose results change: `GET /api/tracks/{id}/recommendations`, `GET /ap
    (0.2 to 0.3) stay within 2 Camelot steps, and all picks are spread across keys inside that. Is that right?
 2. BPM comes only from tags in this task. Tracks without a BPM tag skip the BPM check. Is that fine, or should Coral
    also estimate BPM?
-3. Mood needs the new MusiCNN analysis. With answer 5, existing tracks get it only on "Analyse again". Is that fine
-   for mood too?
+3. Coral has no "Analyse again" action. By default, tracks already analysed get keys and BPM only from their tags
+   (the one-time tag read), and no estimated key and no mood. So an untagged existing library keeps today's 0.2
+   limit, with artist and album variety. Is that fine, or should this task add a server action that analyses
+   existing tracks again for key and mood? The action needs a button on web, Desktop and iOS as a follow-up.

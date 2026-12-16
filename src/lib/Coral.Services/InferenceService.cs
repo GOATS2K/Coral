@@ -33,6 +33,29 @@ public sealed class InferenceService : IEmbeddingModelDownloader, IDisposable
 
     private const string ModelSha256 = "87026dec9a824a241b4eb5b7ca24e101b39759cf50aa59b6b8b071446ccfd54d";
 
+    /// <summary>A model file Coral fetches by name and checks by SHA-256.</summary>
+    private sealed record ModelFile(string FileName, string Url, string Sha256);
+
+    /// <summary>
+    /// Essentia's MusiCNN and mood heads (essentia.upf.edu/models, CC BY-NC-SA 4.0, as the embedding model). Optional:
+    /// without them, tracks get an embedding and a key, and no mood.
+    /// </summary>
+    private static readonly ModelFile[] MoodModels =
+    [
+        new(MoodModel.BackboneFileName,
+            "https://essentia.upf.edu/models/feature-extractors/musicnn/" + MoodModel.BackboneFileName,
+            "49668ffec47e52e94b96f45930bb46a28a1368d4bdfb5c05378fa834aca616e1"),
+        new(MoodModel.AggressiveFileName,
+            "https://essentia.upf.edu/models/classification-heads/mood_aggressive/" + MoodModel.AggressiveFileName,
+            "28121d76b36549584f99d3ab2f2ea11561dd5a2617ae15c2d83b9a4cd96ae9a8"),
+        new(MoodModel.RelaxedFileName,
+            "https://essentia.upf.edu/models/classification-heads/mood_relaxed/" + MoodModel.RelaxedFileName,
+            "0f80db5cbbb4913687875a03174d734f49acdcce02b7247aaeade8463d18e04a"),
+        new(MoodModel.HappyFileName,
+            "https://essentia.upf.edu/models/classification-heads/mood_happy/" + MoodModel.HappyFileName,
+            "250db7b11d058af80c13cec62f3b2e3712cd241d9a07c5a2f42239fe4362d9ac"),
+    ];
+
     private readonly HttpClient _httpClient;
     private readonly string _modelPath;
     private readonly Lazy<EmbeddingPipeline> _pipeline;
@@ -44,29 +67,51 @@ public sealed class InferenceService : IEmbeddingModelDownloader, IDisposable
         _pipeline = new Lazy<EmbeddingPipeline>(CreatePipeline);
     }
 
-    /// <summary>Downloads the model if it is missing or does not match its checksum.</summary>
+    /// <summary>
+    /// Downloads the embedding model if it is missing or does not match its checksum, then the mood models. A mood
+    /// model that can't be fetched is logged and skipped: analysis then runs without mood.
+    /// </summary>
     public async Task EnsureModelExists(CancellationToken cancellationToken = default)
     {
-        if (File.Exists(_modelPath) && await Sha256Async(_modelPath, cancellationToken) == ModelSha256)
+        await EnsureFileAsync(new ModelFile(EmbeddingModel.FileName, ModelUrl, ModelSha256), cancellationToken);
+        foreach (var model in MoodModels)
+        {
+            try
+            {
+                await EnsureFileAsync(model, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // A damaged file must not load: without it, analysis runs without mood.
+                File.Delete(Path.Combine(ApplicationConfiguration.Models, model.FileName));
+                Console.WriteLine($"The mood model {model.FileName} couldn't be downloaded; tracks get no mood: {ex.Message}");
+            }
+        }
+    }
+
+    private async Task EnsureFileAsync(ModelFile model, CancellationToken cancellationToken)
+    {
+        var path = Path.Combine(ApplicationConfiguration.Models, model.FileName);
+        if (File.Exists(path) && await Sha256Async(path, cancellationToken) == model.Sha256)
             return;
 
-        Console.WriteLine($"Downloading the embedding model from {ModelUrl} to {_modelPath}...");
-        Directory.CreateDirectory(Path.GetDirectoryName(_modelPath)!);
-        var partial = _modelPath + ".partial";
+        Console.WriteLine($"Downloading {model.Url} to {path}...");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var partial = path + ".partial";
         await using (var target = File.Create(partial))
-        await using (var source = await _httpClient.GetStreamAsync(ModelUrl, cancellationToken))
+        await using (var source = await _httpClient.GetStreamAsync(model.Url, cancellationToken))
             await source.CopyToAsync(target, cancellationToken);
 
         var hash = await Sha256Async(partial, cancellationToken);
-        if (hash != ModelSha256)
+        if (hash != model.Sha256)
         {
             File.Delete(partial);
             throw new InvalidOperationException(
-                $"The downloaded embedding model has SHA-256 {hash}, expected {ModelSha256}.");
+                $"The downloaded model {model.FileName} has SHA-256 {hash}, expected {model.Sha256}.");
         }
 
-        File.Move(partial, _modelPath, overwrite: true);
-        Console.WriteLine("Embedding model downloaded.");
+        File.Move(partial, path, overwrite: true);
+        Console.WriteLine($"{model.FileName} downloaded.");
     }
 
     /// <summary>Returns the track's 1280-float embedding.</summary>
@@ -83,6 +128,22 @@ public sealed class InferenceService : IEmbeddingModelDownloader, IDisposable
         }
     }
 
+    /// <summary>Returns the track's embedding, key and mood (no mood without the mood models).</summary>
+    /// <param name="durationSeconds">The track's length, to spread the mood patches over it.</param>
+    /// <exception cref="InferenceException">The file could not be decoded, or is too short.</exception>
+    public async Task<TrackAnalysis> RunAnalysis(string filePath, double durationSeconds,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await _pipeline.Value.AnalyseAsync(filePath, durationSeconds, cancellationToken);
+        }
+        catch (EmbeddingException ex)
+        {
+            throw new InferenceException(ex.Message, filePath, ex);
+        }
+    }
+
     public void Dispose()
     {
         if (_pipeline.IsValueCreated) _pipeline.Value.Dispose();
@@ -92,8 +153,15 @@ public sealed class InferenceService : IEmbeddingModelDownloader, IDisposable
     {
         var backend = new OnnxCpuBackend(_modelPath, ApplicationConfiguration.Inference.CpuMemoryArena);
         Console.WriteLine($"Embeddings run on {backend.Name} with ONNX Runtime.");
-        return new EmbeddingPipeline(backend);
+        var mood = MoodModelsPresent() ? new OnnxMoodBackend(ApplicationConfiguration.Models,
+            ApplicationConfiguration.Inference.CpuMemoryArena) : null;
+        if (mood == null) Console.WriteLine("The mood models are missing; tracks get no mood.");
+        return new EmbeddingPipeline(backend, mood);
     }
+
+    /// <summary>Whether every mood model is on disk. EnsureModelExists deletes one that fails its hash.</summary>
+    private static bool MoodModelsPresent() =>
+        MoodModels.All(m => File.Exists(Path.Combine(ApplicationConfiguration.Models, m.FileName)));
 
     private static async Task<string> Sha256Async(string path, CancellationToken cancellationToken)
     {

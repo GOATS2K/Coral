@@ -536,6 +536,8 @@ public class IndexerService : IIndexerService
             album.CatalogNumber,
             trackIsrc);
 
+        var keyAndBpm = MusicalKeys.ReadTags(atlTrack);
+
         // Create new track using bulk extensions
         var track = await _context.Tracks.GetOrAddBulk(
             t => t.AudioFile!.FilePath,
@@ -555,6 +557,9 @@ public class IndexerService : IIndexerService
                 AudioFile = audioFile,
                 AudioFileId = audioFile.Id,
                 ArtistTag = TextSanitizer.SanitizeForUtf8(atlTrack.Artist),
+                MusicalKey = keyAndBpm.MusicalKey,
+                MusicalKeySource = keyAndBpm.MusicalKey != null ? MusicalKeySource.Tag : null,
+                Bpm = keyAndBpm.Bpm,
                 SearchText = searchText,
                 CreatedAt = DateTime.UtcNow
             });
@@ -634,6 +639,7 @@ public class IndexerService : IIndexerService
         existingTrack.DurationInSeconds = atlTrack.Duration;
         existingTrack.Isrc = TextSanitizer.SanitizeForUtf8(atlTrack.ISRC);
         existingTrack.ArtistTag = TextSanitizer.SanitizeForUtf8(atlTrack.Artist);
+        MusicalKeys.Apply(existingTrack, MusicalKeys.ReadTags(atlTrack));
 
         // Another album (its name, year, totals or album artist changed, or the grouping did): move the track.
         // Its old album is deleted once empty, and a favourite on it follows the tracks (see MoveFavorites).

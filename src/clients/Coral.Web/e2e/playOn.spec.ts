@@ -30,7 +30,7 @@ type HubMessage = { type: number; invocationId?: string; target?: string }
 
 /** /hubs/playback: every Register answers with `snapshot()`; the test pushes with `send`. */
 async function fakeHub(page: Page, snapshot: (n: number) => S['PlaybackStateDto']) {
-  const hub = { registrations: 0, socket: null as WebSocketRoute | null }
+  const hub = { registrations: 0, registeredAt: 0, socket: null as WebSocketRoute | null }
   await page.route((u) => u.pathname === '/api/Devices', (r) => r.fulfill({
     json: [{ id: me, name: 'Browser', type: 'Web', os: 'Linux', lastSeenAt: at, hasActiveSession: true, isCurrent: true }],
   }))
@@ -45,12 +45,15 @@ async function fakeHub(page: Page, snapshot: (n: number) => S['PlaybackStateDto'
         if (m.protocol) { ws.send(`{}${rs}`); continue }
         if (m.type !== 1 || !m.invocationId) continue
         const result = m.target === 'Register' ? { devices, queue, state: snapshot(++hub.registrations) } : null
+        if (result) hub.registeredAt = Date.now()
         ws.send(JSON.stringify({ type: 3, invocationId: m.invocationId, result }) + rs)
       }
     })
   })
   return {
     get registrations() { return hub.registrations },
+    /** When the last Register was answered (the test's clock). */
+    get registeredAt() { return hub.registeredAt },
     send: (target: string, arg: unknown) => hub.socket?.send(JSON.stringify({ type: 1, target, arguments: [arg] }) + rs),
   }
 }
@@ -87,9 +90,19 @@ function oneWriter(values: number[], from: number, ms: number) {
   expect(values.at(-1), `the last of ${values.join(', ')}`).toBeLessThanOrEqual(values[0] + ms / 1000 + 0.5)
 }
 
-const mirrored = async (page: Page, seconds: number) => {
+/** Where the mirrored position should be now: `seconds` in when the hub answered, plus the time since. */
+const now = (hub: { registeredAt: number }, seconds: number) => seconds + (Date.now() - hub.registeredAt) / 1000
+
+/**
+ * The page mirrors the state the hub sent last, `seconds` in: the position is that plus the time since the hub
+ * answered (the clock runs between steps). A page that loads slowly can't miss it.
+ */
+const mirrored = async (page: Page, hub: { registeredAt: number }, seconds: number) => {
   await watchPosition(page)
-  await expect.poll(async () => Math.round((await seen(page)).at(-1) ?? -1)).toBe(seconds)
+  await expect.poll(async () => {
+    const last = (await seen(page)).at(-1) ?? -1
+    return Math.round(last - now(hub, 0))
+  }).toBe(seconds)
 }
 const hubModule = '/src/remote/hub.ts'
 
@@ -99,7 +112,7 @@ test('the position has one writer after the hub stops and starts', async ({ page
   await page.clock.install()
   const hub = await fakeHub(page, (n) => playing(n, n === 1 ? 30_000 : 100_000))
   await page.goto('/albums')
-  await mirrored(page, 30)
+  await mirrored(page, hub, 30)
   await page.clock.runFor(1000)
 
   await reset(page)
@@ -110,17 +123,18 @@ test('the position has one writer after the hub stops and starts', async ({ page
   // Signed in again: the other device seeked to 1:40 meanwhile.
   await page.evaluate((m) => import(/* @vite-ignore */ m).then((h: typeof import('../src/remote/hub.ts')) => h.startHub()), hubModule)
   await expect.poll(() => hub.registrations).toBe(2)
-  await expect.poll(async () => Math.round((await seen(page)).at(-1) ?? -1)).toBe(100)
+  await mirrored(page, hub, 100)
   await reset(page)
+  const from = now(hub, 100)
   await page.clock.runFor(2000)
-  oneWriter(await seen(page), 100, 2000)
+  oneWriter(await seen(page), from, 2000)
 })
 
 test('taking over here stops the mirror’s clock', async ({ page }) => {
   await page.clock.install()
   const hub = await fakeHub(page, () => playing(1, 30_000))
   await page.goto('/albums')
-  await mirrored(page, 30)
+  await mirrored(page, hub, 30)
   await reset(page)
   // Picked up paused at 0:02: only the audio element moves the position now, and it doesn't play.
   hub.send('TakeOver', { state: { ...playing(2, 2000), isPlaying: false }, queue, play: false, transferId: '00000000-0000-4000-8000-0000000000e9' })
@@ -146,17 +160,18 @@ test.describe('hot update', () => {
     await page.clock.install()
     const hub = await fakeHub(page, (n) => playing(n, n === 1 ? 30_000 : 100_000))
     await page.goto(`${vite.resolvedUrls?.local[0]}albums`)
-    await mirrored(page, 30)
+    await mirrored(page, hub, 30)
     await page.clock.runFor(1000)
 
     const mod = await vite.moduleGraph.getModuleByUrl(hubModule)
     if (!mod) throw new Error(`${hubModule} is not loaded`)
     await vite.reloadModule(mod)
     await expect.poll(() => hub.registrations).toBe(2)
-    await mirrored(page, 100)
+    await mirrored(page, hub, 100)
     await reset(page)
+    const from = now(hub, 100)
     await page.clock.runFor(2000)
-    oneWriter(await seen(page), 100, 2000)
+    oneWriter(await seen(page), from, 2000)
   })
 
   test('a hot update of engine.ts loads the page again', async ({ page, isMobile }) => {

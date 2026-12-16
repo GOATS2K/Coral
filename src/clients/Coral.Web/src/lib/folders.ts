@@ -1,8 +1,9 @@
-import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr'
 import { useEffect, useState } from 'react'
 import { api, get, type Schemas } from '../api/client'
+import { keys } from '../api/queries'
 import { plural } from './format'
-import { useLoad } from './hooks'
+import { useServer } from './hooks'
+import { onLibrary } from './libraryHub'
 
 type Folder = Schemas['MusicFolderDto']
 
@@ -19,31 +20,26 @@ export function folderStatus(f: Folder) {
  * Without this, onboarding stayed at "0 tracks".
  */
 export function useMusicFolders() {
-  const folders = useLoad(() => get(api.GET('/api/music-folders')), [])
   const [watching, setWatching] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const folders = useServer(keys.musicFolders, () => get(api.GET('/api/music-folders')), { refetchInterval: busy ? 2000 : false })
   const running = (folders.data ?? []).some((f) => f.scan && !f.scan.completedAt)
-  const busy = running || watching > 0
+  if (busy !== (running || watching > 0)) setBusy(running || watching > 0)
   const { reload } = folders
-
-  useEffect(() => {
-    if (!busy) return
-    const t = setInterval(reload, 2000)
-    return () => clearInterval(t)
-  }, [busy, reload])
 
   // Scans from anywhere (another client, the API, the file watcher) come in over /hubs/library,
   // so the count also moves for scans this page didn't start. Progress reloads at most once a second.
   useEffect(() => {
     let last = 0
-    const conn = new HubConnectionBuilder().withUrl('/hubs/library').withAutomaticReconnect().configureLogging(LogLevel.Warning).build()
-    conn.on('LibraryScanProgress', () => {
-      if (Date.now() - last < 1000) return
-      last = Date.now()
-      reload()
+    return onLibrary({
+      progress: () => {
+        if (Date.now() - last < 1000) return
+        last = Date.now()
+        reload()
+      },
+      complete: reload,
+      reconnected: reload,
     })
-    conn.on('LibraryScanComplete', () => reload())
-    conn.start().catch((e) => console.warn('[folders] library hub', e))
-    return () => { void conn.stop() }
   }, [reload])
 
   const watch = (ms = 6000) => {
@@ -59,7 +55,7 @@ export function useMusicFolders() {
  * additive `os` field is requested); until it does, or if it fails, it's the generic path.
  */
 export function useFolderPlaceholder() {
-  const info = useLoad(() => get(api.GET('/api/Onboarding/system-info')), [])
+  const info = useServer(keys.systemInfo, () => get(api.GET('/api/Onboarding/system-info')))
   const os = (info.data as { os?: string } | undefined)?.os
   return os === 'Windows' ? 'C:\\Music' : os === 'MacOS' ? '/Users/you/Music' : os === 'Linux' ? '/srv/music' : '/path/to/music'
 }

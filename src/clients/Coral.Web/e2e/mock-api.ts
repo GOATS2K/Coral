@@ -94,36 +94,38 @@ type Answer = { json: unknown } | { status: number }
 type Routes = [method: string, path: RegExp, answer: (m: RegExpMatchArray, body: unknown, url: URL) => Answer][]
 const routes: Routes = [
   ['GET', /^\/api\/search$/, (_, __, url) => ({ json: search(url.searchParams.get('query') ?? '') })],
-  ['GET', /^\/api\/Auth\/status$/, () => ({ json: status })],
   ['GET', /^\/api\/Auth\/me$/, () => ({ json: user })],
   ['GET', /^\/api\/albums\/all$/, () => ({ json: simple })],
   ['GET', /^\/api\/albums\/recently-added$/, () => ({ json: simple })],
   ['GET', /^\/api\/albums\/([^/]+)\/recommendations$/, () => ({ json: [] })],
-  ['GET', /^\/api\/albums\/([^/]+)$/, (m) => {
-    const a = albums.find((x) => x.id === m[1])
-    return a ? { json: a } : { status: 404 }
-  }],
   ['GET', /^\/api\/artists\/([^/]+)$/, () => ({ json: { ...artist, releases: simple, featuredIn: [], remixerIn: [], inCompilation: [] } satisfies S['ArtistDto'] })],
   ['GET', /^\/api\/history\/albums\/most-played$/, () => ({ json: [] })],
+  ['GET', /^\/api\/history\/artists\/([^/]+)\/tracks$/, () => ({ json: { data: [], totalCount: 0, availableRecords: 0 } })],
+  // Settings (admin) and Sound analysis. /api/music-folders is in userRoutes: [] unless a test sets server.folders.
+  ['GET', /^\/api\/sound-analysis$/, () => ({
+    json: { totalTracks: 9, analysedTracks: 9, failedTracks: 0, remainingTracks: 0, analysing: false, maxConcurrentInstances: 2, cpuCores: 4 } satisfies S['SoundAnalysisStatusDto'],
+  })],
   ['GET', /^\/api\/history\/recommendations\/albums$/, () => ({ json: [] })],
   ['GET', /^\/api\/recommendations\/excluded-tracks$/, () => ({ json: [] })],
   ['GET', /^\/api\/tracks\/([^/]+)\/recommendations$/, () => ({ json: [] })],
   ['GET', /^\/api\/stream\/tracks\/([^/]+)$/, () => ({ json: stream })],
   ['GET', /^\/api\/Devices$/, () => ({ json: [] })],
   ['GET', /^\/api\/Version$/, () => ({ json: serverVersion })],
-  ['GET', /^\/api\/music-folders$/, () => ({ json: [] })],
-  ['GET', /^\/api\/sound-analysis$/, () => ({ json: {
-    totalTracks: 9, analysedTracks: 9, remainingTracks: 0, failedTracks: 0, analysing: false, cpuCores: 4, maxConcurrentInstances: 1,
-  } satisfies S['SoundAnalysisStatusDto'] })],
   ['POST', /^\/api\/history\/plays$/, () => ({ status: 204 })],
 ]
 
 /** The playlist routes, over this page's own playlist (add appends at the end, as the server does). */
 function playlistRoutes(): Routes {
   const p = newPlaylist()
-  const found = (id: string) => id === p.id
+  let deleted = false
+  const found = (id: string) => id === p.id && !deleted
   return [
-    ['GET', /^\/api\/playlists$/, () => ({ json: [summary(p)] })],
+    ['GET', /^\/api\/playlists$/, () => ({ json: deleted ? [] : [summary(p)] })],
+    ['DELETE', /^\/api\/playlists\/([^/]+)$/, (m) => {
+      if (!found(m[1])) return { status: 404 }
+      deleted = true
+      return { status: 204 }
+    }],
     ['GET', /^\/api\/playlists\/([^/]+)\/recommendations$/, () => ({ json: [] })],
     ['GET', /^\/api\/playlists\/([^/]+)$/, (m) => found(m[1]) ? { json: p } : { status: 404 }],
     ['POST', /^\/api\/playlists\/([^/]+)\/tracks$/, (m, body) => {
@@ -140,10 +142,84 @@ function playlistRoutes(): Routes {
   ]
 }
 
-async function answer(route: Route, unmocked: string[], own: Routes) {
+/** Favourite albums and the session, per page, so a test can change them and see the change on another page. */
+function userRoutes(server: MockServer): Routes {
+  const favourites = new Set<string>()
+  let signedIn = true
+  const favourite = (a: S['AlbumDto']) => ({ ...a, favorited: favourites.has(a.id) })
+  return [
+    ['GET', /^\/api\/Auth\/status$/, () => ({ json: { ...status, isAuthenticated: signedIn && !server.setup, requiresSetup: server.setup } })],
+    ['POST', /^\/api\/Auth\/register$/, () => ({ json: { deviceId: '00000000-0000-4000-8000-0000000000d1', user } satisfies S['LoginResponse'] })],
+    ['GET', /^\/api\/Onboarding\/system-info$/, () => ({ json: {} })],
+    ['GET', /^\/api\/music-folders$/, () => ({ json: server.folders })],
+    ['POST', /^\/api\/Auth\/logout$/, () => { signedIn = false; return { status: 204 } }],
+    ['POST', /^\/api\/Auth\/login$/, () => { signedIn = true; return { json: { deviceId: '00000000-0000-4000-8000-0000000000d1', user } satisfies S['LoginResponse'] } }],
+    ['GET', /^\/api\/albums\/([0-9a-f-]{36})$/, (m) => {
+      const a = albums.find((x) => x.id === m[1])
+      return a ? { json: favourite(a) } : { status: 404 }
+    }],
+    ['GET', /^\/api\/favorites\/albums$/, () => ({ json: simple.filter((a) => favourites.has(a.id)).map((a) => ({ ...a, favorited: true })) })],
+    ['POST', /^\/api\/favorites\/albums\/([^/]+)$/, (m) => { favourites.add(m[1]); return { status: 204 } }],
+    ['DELETE', /^\/api\/favorites\/albums\/([^/]+)$/, (m) => { favourites.delete(m[1]); return { status: 204 } }],
+    ['GET', /^\/api\/favorites\/tracks$/, () => ({ json: { ...newPlaylist(), id: '00000000-0000-4000-8000-0000000000c2', name: 'Favourites', tracks: [], trackCount: 0 } })],
+    ['GET', /^\/api\/favorites\/artists$/, () => ({ json: [] })],
+    ['GET', /^\/api\/favorites\/summary$/, () => ({ json: { tracks: 0, albums: favourites.size, artists: 0 } satisfies S['FavoritesSummaryDto'] })],
+  ]
+}
+
+/** A request a test holds back (until `release`) or fails once, and how many came. */
+type Hold = { re: RegExp; count: number; release: () => void; held: Promise<void> | null; fail: number; times: number }
+
+/**
+ * The test's handle on the mocked server: `hold(path)` keeps the next answers for a path back until released and
+ * counts the requests; `fail(path, status, times)` answers the next ones with an error. `setup` makes the server
+ * ask for first-run setup; `folders` are its music folders.
+ */
+export class MockServer {
+  holds: Hold[] = []
+  setup = false
+  folders: S['MusicFolderDto'][] = []
+  private add(re: RegExp) {
+    const h: Hold = { re, count: 0, release: () => {}, held: null, fail: 0, times: 0 }
+    this.holds.push(h)
+    return h
+  }
+  hold(re: RegExp) {
+    const h = this.add(re)
+    h.held = new Promise<void>((done) => { h.release = done })
+    return { requests: () => h.count, release: () => h.release() }
+  }
+  /** Counts the requests for a path, and lets them through. */
+  count(re: RegExp) {
+    const h = this.add(re)
+    return () => h.count
+  }
+  fail(re: RegExp, status = 500, times = 1) {
+    const h = this.add(re)
+    h.fail = status
+    h.times = times
+  }
+  /** Waits while a held path is held; the status to fail with, or 0. */
+  async gate(method: string, path: string) {
+    if (method !== 'GET') return 0
+    for (const h of this.holds.filter((x) => x.re.test(path))) {
+      h.count++
+      if (h.fail) {
+        if (--h.times <= 0) this.holds.splice(this.holds.indexOf(h), 1)
+        return h.fail
+      }
+      if (h.held) await h.held
+    }
+    return 0
+  }
+}
+
+async function answer(route: Route, unmocked: string[], own: Routes, server: MockServer) {
   const req = route.request()
   const url = new URL(req.url())
   const path = url.pathname
+  const failed = await server.gate(req.method(), path)
+  if (failed) return route.fulfill({ status: failed, json: { error: 'Something went wrong.' } })
   for (const [method, re, fn] of [...own, ...routes]) {
     const m = req.method() === method ? path.match(re) : null
     if (!m) continue
@@ -155,10 +231,10 @@ async function answer(route: Route, unmocked: string[], own: Routes) {
 }
 
 /** Routes /api to the fake library and serves the HLS fixture. */
-async function mock(page: Page, unmocked: string[]) {
+async function mock(page: Page, unmocked: string[], server: MockServer) {
   // URL tests on the path: a glob like **/api/** would also catch Vite's /src/api/ modules.
-  const own = playlistRoutes()
-  await page.route((u) => u.pathname.startsWith('/api/'), (r) => answer(r, unmocked, own))
+  const own = [...userRoutes(server), ...playlistRoutes()]
+  await page.route((u) => u.pathname.startsWith('/api/'), (r) => answer(r, unmocked, own, server))
   await page.route((u) => u.pathname.startsWith('/e2e-stream/'), async (r) => {
     const name = new URL(r.request().url()).pathname.split('/').pop() ?? ''
     const type = name.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : 'video/mp4'
@@ -170,7 +246,9 @@ async function mock(page: Page, unmocked: string[]) {
  * `page` with the mocked API (unless CORAL_E2E=coral). Every API call that has no mock answers 404 and is listed
  * at the end of the test, so a missing mock is easy to spot. `errors` collects the page's console errors.
  */
-export const test = base.extend<{ errors: string[] }>({
+export const test = base.extend<{ errors: string[]; server: MockServer }>({
+  // eslint-disable-next-line no-empty-pattern
+  server: async ({}, provide) => provide(new MockServer()),
   errors: async ({ page }, provide) => {
     const errors: string[] = []
     page.on('console', (m) => {
@@ -182,12 +260,12 @@ export const test = base.extend<{ errors: string[] }>({
     page.on('pageerror', (e) => errors.push(e.message))
     await provide(errors)
   },
-  page: async ({ page }, provide, info) => {
+  page: async ({ page, server }, provide, info) => {
     const unmocked: string[] = []
     // Play on (/hubs) is cut off in both modes: on the real server it would join this page to other runs' sessions
     // of the same user, and the page would mirror their player.
     await page.route((u) => u.pathname.startsWith('/hubs/'), (r) => r.abort())
-    if (!real) await mock(page, unmocked)
+    if (!real) await mock(page, unmocked, server)
     await provide(page)
     if (unmocked.length) {
       const list = [...new Set(unmocked)].join(', ')

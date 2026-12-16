@@ -25,6 +25,11 @@ namespace Coral.Services
         public Task<string?> GetArtworkForAlbum(Guid albumId);
         public Task<AlbumDto?> GetAlbum(Guid albumId);
         public Task<List<SimpleTrackDto>> GetRecommendationsForTrack(Guid trackId);
+        /// <summary>
+        /// <see cref="GetRecommendationsForTrack"/> for each seed, from one DuckDB scan and one track load. Every seed
+        /// is a key.
+        /// </summary>
+        public Task<Dictionary<Guid, List<SimpleTrackDto>>> GetRecommendationsForTracks(IReadOnlyCollection<Guid> trackIds);
         public Task<List<SimpleTrackDto>> GetRadioForTrack(Guid trackId, int limit = 50);
         public Task<List<AlbumRecommendationDto>> GetRecommendationsForAlbum(Guid albumId);
         public Task<List<MusicLibraryDto>> GetMusicLibraries();
@@ -196,17 +201,30 @@ namespace Coral.Services
 
         public async Task<Dictionary<Guid, SimpleTrackDto>> GetTracksById(IEnumerable<Guid> trackIds)
         {
-            var ids = trackIds.Distinct().ToList();
-            var tracks = new List<SimpleTrackDto>();
-            foreach (var chunk in ids.Chunk(500))
+            var tracks = await LoadTracks(trackIds);
+            await _favoritedMappingHelper.MapFavoritedToTracks(tracks.Values);
+            return tracks;
+        }
+
+        /// <summary>
+        /// The tracks with these ids that exist, by id, favourites not set. In chunks of 100 with split queries: as one
+        /// query, SQLite first built the artists and genres of every track in the library (about 65 ms on 28,000
+        /// tracks, however few ids); split, 100 tracks take about 5 ms. More ids per chunk got slower again.
+        /// </summary>
+        private async Task<Dictionary<Guid, SimpleTrackDto>> LoadTracks(IEnumerable<Guid> trackIds)
+        {
+            var tracks = new Dictionary<Guid, SimpleTrackDto>();
+            foreach (var chunk in trackIds.Distinct().Chunk(100))
             {
-                tracks.AddRange(await _context.Tracks
+                var loaded = await _context.Tracks
                     .Where(t => chunk.Contains(t.Id))
                     .ProjectToSimpleTrackDto()
-                    .ToListAsync());
+                    .AsSplitQuery()
+                    .ToListAsync();
+                foreach (var track in loaded)
+                    tracks[track.Id] = track;
             }
-            await _favoritedMappingHelper.MapFavoritedToTracks(tracks);
-            return tracks.ToDictionary(t => t.Id);
+            return tracks;
         }
 
         public async Task<AlbumDto?> GetAlbum(Guid albumId)
@@ -231,38 +249,74 @@ namespace Coral.Services
             return album;
         }
 
-        public async Task<List<SimpleTrackDto>> GetRecommendationsForTrack(Guid trackId)
+        public async Task<List<SimpleTrackDto>> GetRecommendationsForTrack(Guid trackId) =>
+            (await GetRecommendationsForTracks([trackId]))[trackId];
+
+        public async Task<Dictionary<Guid, List<SimpleTrackDto>>> GetRecommendationsForTracks(IReadOnlyCollection<Guid> trackIds)
         {
-            // Query DuckDB for a pool of similar tracks, larger than the list, so the ranking can spread across keys
-            var similarTracks = await _embeddingService.GetSimilarTracksAsync(
-                trackId,
+            // Query DuckDB once for all seeds: a pool of similar tracks per seed, larger than the list, so the ranking
+            // can spread across keys
+            var similarBySeed = await _embeddingService.GetSimilarTracksForTracksAsync(
+                trackIds,
                 limit: RecommendationRanker.PoolSize,
                 maxDistance: RecommendationRanker.MaxDistance);
 
-            if (!similarTracks.Any())
-                return new List<SimpleTrackDto>();
-
             // Tracks the signed-in user hid from recommendations (the query filter makes them theirs).
             // Every track recommendation (More like this, playlist suggestions, radio) comes through here.
-            var candidateIds = similarTracks.Select(t => t.TrackId).ToList();
-            var excluded = (await _context.ExcludedTracks
-                .Where(e => candidateIds.Contains(e.TrackId))
-                .Select(e => e.TrackId)
-                .ToListAsync()).ToHashSet();
+            var candidateIds = similarBySeed.Values.SelectMany(s => s).Select(t => t.TrackId).Distinct().ToList();
+            var excluded = candidateIds.Count == 0
+                ? new HashSet<Guid>()
+                : (await _context.ExcludedTracks
+                    .Where(e => candidateIds.Contains(e.TrackId))
+                    .Select(e => e.TrackId)
+                    .ToListAsync()).ToHashSet();
 
             // Filtering by distance already done in EmbeddingService
-            var similar = similarTracks
-                .Where(t => !excluded.Contains(t.TrackId))
-                .DistinctBy(t => t.Distance)  // Identical distances = duplicates
-                .DistinctBy(t => t.TrackId)
-                .ToList();
+            var poolBySeed = similarBySeed.ToDictionary(
+                pair => pair.Key,
+                pair => pair.Value
+                    .Where(t => !excluded.Contains(t.TrackId))
+                    .DistinctBy(t => t.Distance)  // Identical distances = duplicates
+                    .DistinctBy(t => t.TrackId)
+                    .ToList());
 
-            // Only what the ranking needs for the whole pool, the seed included
-            var pool = await GetRankingInfo(similar.Select(t => t.TrackId).Append(trackId));
+            // Only what the ranking needs, once for every seed's pool, the seeds included
+            var toRank = poolBySeed.Values.SelectMany(pool => pool.Select(t => t.TrackId))
+                .Concat(poolBySeed.Where(pair => pair.Value.Count > 0).Select(pair => pair.Key))
+                .Distinct()
+                .ToList();
+            var rankingInfo = toRank.Count == 0
+                ? new Dictionary<Guid, RankingTrack>()
+                : await GetRankingInfo(toRank);
+
+            var rankedBySeed = poolBySeed.ToDictionary(
+                pair => pair.Key,
+                pair => RankRecommendations(pair.Key, pair.Value, rankingInfo));
+
+            // Full track info only for the tracks returned, once for every seed
+            var tracks = await LoadTracks(rankedBySeed.Values.SelectMany(ids => ids));
+            var result = rankedBySeed.ToDictionary(
+                pair => pair.Key,
+                pair => pair.Value.Where(tracks.ContainsKey).Select(id => tracks[id]).ToList());
+
+            // Two seeds can list the same track: it is the same object, mapped once
+            await _favoritedMappingHelper.MapFavoritedToTracks(result.Values.SelectMany(t => t).DistinctBy(t => t.Id).ToList());
+            return result;
+        }
+
+        /// <summary>
+        /// One seed's recommendations: its pool without the seed's own release, the seed's song on other releases and
+        /// any song already listed from another release, then spread across artist, album and key, with farther
+        /// tracks only when close in BPM, mood and key.
+        /// </summary>
+        private static List<Guid> RankRecommendations(Guid trackId, List<SimilarTrack> similar,
+            Dictionary<Guid, RankingTrack> pool)
+        {
+            if (similar.Count == 0)
+                return new List<Guid>();
+
             pool.TryGetValue(trackId, out var seed);
 
-            // In similarity order, leaving out the seed's own release, the seed's song on other releases,
-            // and any song already listed from another release
             var seen = new HashSet<string>();
             if (seed != null) seen.Add(SongKey(seed.Title, seed.MainArtists.Select(a => a.Name)));
             var candidates = similar
@@ -277,22 +331,10 @@ namespace Coral.Services
                     c.Track.MainArtists.Select(a => a.Id).Distinct().ToList(),
                     c.Track.Features));
 
-            // Then spread across artist, album and key, with farther tracks only when close in BPM, mood and key
-            var ranked = RecommendationRanker.Rank(
+            return RecommendationRanker.Rank(
                 seed?.Features ?? new TrackFeatures(null, null, null, null, null),
                 candidates,
                 RecommendationRanker.MaxResults);
-
-            // Full track info only for the tracks returned
-            var tracks = await _context.Tracks
-                .Where(t => ranked.Contains(t.Id))
-                .ProjectToSimpleTrackDto()
-                .ToDictionaryAsync(t => t.Id);
-            var orderedTracks = ranked.Where(tracks.ContainsKey).Select(id => tracks[id]).ToList();
-
-            await _favoritedMappingHelper.MapFavoritedToTracks(orderedTracks);
-
-            return orderedTracks;
         }
 
         /// <summary>A track as the recommendation ranking sees it.</summary>

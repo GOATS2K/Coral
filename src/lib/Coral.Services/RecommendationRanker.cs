@@ -20,6 +20,16 @@ public sealed record RankCandidate(Guid TrackId, double Distance, Guid AlbumId, 
 /// </summary>
 public static class RecommendationRanker
 {
+    /// <summary>
+    /// How many neighbours the embedding search returns for the ranking to choose from. A pool larger than the list
+    /// lets the ranking reach other keys: in a large library the 100 nearest tracks are nearly all within
+    /// <see cref="CloseDistance"/>, so ranking only those would reorder the same tracks.
+    /// </summary>
+    public const int PoolSize = 400;
+
+    /// <summary>The most recommendations a track gets. Radio plays from these.</summary>
+    public const int MaxResults = 100;
+
     /// <summary>Candidates this close are kept as they are.</summary>
     public const double CloseDistance = 0.2;
 
@@ -35,8 +45,8 @@ public static class RecommendationRanker
     public const double MaxMoodGap = 0.15;
     public const int MaxKeySteps = 2;
 
-    /// <summary>The candidates to recommend, in order.</summary>
-    public static List<Guid> Rank(TrackFeatures seed, IEnumerable<RankCandidate> candidates)
+    /// <summary>The candidates to recommend, in order, at most <paramref name="limit"/>.</summary>
+    public static List<Guid> Rank(TrackFeatures seed, IEnumerable<RankCandidate> candidates, int limit = int.MaxValue)
     {
         var pending = candidates
             .Where(c => c.Distance <= CloseDistance || (c.Distance <= MaxDistance && PassesGate(seed, c.Features)))
@@ -46,7 +56,7 @@ public static class RecommendationRanker
         var artistCounts = new Dictionary<Guid, int>();
         var albumCounts = new Dictionary<Guid, int>();
         var keyCounts = new Dictionary<string, int>();
-        while (pending.Count > 0)
+        while (pending.Count > 0 && picked.Count < limit)
         {
             var best = 0;
             var bestCost = double.MaxValue;

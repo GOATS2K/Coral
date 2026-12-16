@@ -254,7 +254,7 @@ public class EmbeddingWorker : BackgroundService
             await using (var scope = _scopeFactory.CreateAsyncScope())
             {
                 var context = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
-                await TrackAnalysisStore.SaveAsync(context, track.Id, analysis, stoppingToken);
+                await TrackAnalysisStore.SaveAsync(context, track.Id, analysis, _logger, stoppingToken);
             }
 
             _logger.LogInformation("Stored embeddings for track {FilePath} in {Time:F2}s",

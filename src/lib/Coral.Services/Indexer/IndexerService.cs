@@ -27,7 +27,12 @@ public enum IndexerOperation
 {
     Create, Update, Delete,
     /// <summary>A file in the scan that holds no audio: not indexed.</summary>
-    Skip
+    Skip,
+    /// <summary>
+    /// Every track created before this event is now saved. Not a file: FilePath is empty and Track is null.
+    /// Tracks created after the last of these are saved by FinalizeIndexing.
+    /// </summary>
+    BatchSaved
 }
 
 public record IndexEvent(IndexerOperation Operation, string FilePath, Track? Track);
@@ -1273,6 +1278,8 @@ public class IndexerService : IIndexerService
                     stats.TotalEntitiesInserted,
                     stats.TotalRelationshipsInserted,
                     directoryCount);
+
+                yield return new IndexEvent(IndexerOperation.BatchSaved, string.Empty, null);
             }
         }
     }

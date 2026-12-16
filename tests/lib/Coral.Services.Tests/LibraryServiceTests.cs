@@ -181,6 +181,34 @@ namespace Coral.Services.Tests
         }
 
         [Fact]
+        public async Task GetRecommendationsForTrack_RanksAPoolLargerThanTheList()
+        {
+            // arrange: 120 close neighbours in the seed's key, then one in another key past the first 100
+            var seed = TestDatabase.Believe;
+            seed.MusicalKey = "8A";
+            var neighbours = new List<Guid>();
+            for (var i = 0; i < 120; i++)
+            {
+                var track = await AddRelease($"Release {i}", $"Song {i}", TestDatabase.Satl);
+                track.MusicalKey = "8A";
+                neighbours.Add(track.Id);
+            }
+            var otherKey = await AddRelease("Other key", "Other key", TestDatabase.Tatora);
+            otherKey.MusicalKey = "3A";
+            neighbours.Add(otherKey.Id);
+            await TestDatabase.Context.SaveChangesAsync();
+            var embeddings = Neighbours(seed.Id, neighbours);
+
+            // act
+            var recommendations = await WithEmbeddings(embeddings).GetRecommendationsForTrack(seed.Id);
+
+            // assert: the pool is searched, the list keeps its size, and the other key moves up
+            await embeddings.Received().GetSimilarTracksAsync(seed.Id, RecommendationRanker.PoolSize, RecommendationRanker.MaxDistance);
+            Assert.Equal(RecommendationRanker.MaxResults, recommendations.Count);
+            Assert.Contains(otherKey.Id, recommendations.Take(10).Select(t => t.Id));
+        }
+
+        [Fact]
         public async Task GetRadioForTrack_SeedFirstThenAtMost50WithoutRepeats()
         {
             // arrange: 61 neighbours, each on its own release

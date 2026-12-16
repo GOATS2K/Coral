@@ -107,6 +107,7 @@ internal class IndexCommand : AsyncCommand<IndexCommand.Settings>
 
             await foreach (var track in tracks)
             {
+                if (track.Operation == IndexerOperation.BatchSaved) continue;
                 tracksIndexed++;
                 task.Increment(1);
 

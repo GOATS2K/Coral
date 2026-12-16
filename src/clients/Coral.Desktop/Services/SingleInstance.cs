@@ -98,8 +98,10 @@ public sealed class SingleInstance : IDisposable
             }
             pipe.Dispose();
         }
-        catch (IOException e)
+        catch (Exception e)
         {
+            // Any error here (IOException, UnauthorizedAccessException when another account holds the name, ...)
+            // only turns off the second-launch signal: the app must still start.
             Console.Error.WriteLine($"[Coral] single-instance pipe: {e.Message}");
         }
         return null;
@@ -116,7 +118,7 @@ public sealed class SingleInstance : IDisposable
         while (!_stop.IsCancellationRequested)
         {
             server ??= TryOpen();
-            if (server == null) continue;
+            if (server == null) return; // it failed twice in a row: stop, so a lasting error doesn't spin
             NamedPipeServerStream? next = null;
             try
             {

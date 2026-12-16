@@ -20,6 +20,10 @@ import { mediaSessionState, setupMediaSession, sync as syncMediaSession, updateP
  * Source Extensions exist; elsewhere (iOS Safari) the browser's own HLS does.
  */
 
+// Vite's dev server: a hot update runs this module again with a second audio element, and the old one keeps playing.
+// Load the whole page again in its place.
+if (import.meta.hot) import.meta.hot.accept(() => location.reload())
+
 const store = getDefaultStore()
 const audio = new Audio()
 audio.preload = 'auto'

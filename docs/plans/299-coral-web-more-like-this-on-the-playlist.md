@@ -8,6 +8,25 @@ README describes under "Playlist page" > "More like this". It reads `GET /api/pl
 
 #298 (React Query) is not merged, so the data uses `useLoad`, and the change stays small.
 
+#303 is merged into this branch. Its add path is the one this task uses: `playlistChanged()` bumps
+`playlistsVersionAtom`, the open playlist page loads itself again (the old one stays until the answer comes), the
+sidebar refreshes, and Add to playlist shows "Added to <name>" with Undo.
+
+## Design step (before the build)
+
+The section is drawn in code with the real styles (`.recs`, `.rec-add`, TrackRow's `trail` and `clickToPlay`) and
+real music from the coral service, and committed with this plan. In that commit + only turns the row to ✓; nothing
+else is wired. Screenshots, each with its before shot from main where the screen exists there:
+
+1. Playlist page at 1280, dark and light, first row added (✓).
+2. The same at 834, dark and light.
+3. The same at 390 (phone), dark and light, rows keep their ···.
+4. The empty line at 1280 (dark and light), 834 and 390.
+
+The click table below is the board for the click behaviour. The screenshots stay on the kiruna task and never go in
+the repo. **Approval point:** the user approves these screenshots and the click behaviour. Only then are adding,
+the hidden filter, the scroll keep, the README and the tests built.
+
 ## What the user sees
 
 - Under the track list, 48 above (the list's own margin): "More like this" (22/700) with a 36px glass refresh
@@ -40,13 +59,16 @@ one changes the hub mapping, so this stays out.
   reloads the playlist only, so the list and its ✓ rows stay.
 - **Refresh:** asks again. ✓ rows go and the list is back to 10. The old rows stay on screen until the answer comes
   (useLoad keeps data during a reload).
-- **+:** the row turns ✓ at once. `POST /api/playlists/{id}/tracks` with the track, then the playlist reloads (the new
-  row shows at the end of the track list) and the sidebar playlists refresh (`refreshPlaylists`). On a failure the
-  row turns back to + and a toast shows. A second click on ✓ does nothing.
-- **No scroll jump:** the new row above pushes the section down by 52px. Before the playlist re-renders, the page
-  keeps the clicked + circle's top; after it (`useLayoutEffect`), it moves the scroll pane by the difference.
-  Chrome's scroll anchoring may already do this; Safari has none, so the code does it either way and turns anchoring
-  off for the pane while it does.
+- **+:** the row turns ✓ at once. It goes through #303's add path: `menus.tsx`'s `addToPlaylist` is split so the
+  page can call it with the track (exported as `addTracksToPlaylist(playlistId, name, tracks, onUndo?)`). That POSTs,
+  calls `playlistChanged()` (the page and the sidebar load again, the new row shows at the end of the track list) and
+  shows #303's toast "Added to <name>" with Undo. Undo takes the entry out, and `onUndo` turns the row back to +.
+  On a failure the row turns back to + and the error is logged, as #303's menu add does. A second click on ✓ does
+  nothing. The page no longer calls reload or `refreshPlaylists` itself.
+- **No scroll jump:** #303 keeps the old playlist on screen during its reload, so the page does not blank. The new
+  row still pushes the section down by 52px when the answer comes. Before that render the page keeps the clicked +
+  circle's top; after it (`useLayoutEffect`), it moves the scroll pane by the difference. Chrome's scroll anchoring
+  may do this already; Safari has none, so the code does it either way.
 - **Hidden from recommendations:** the list leaves out every id in `excludedTrackIdsAtom`, so a track hidden from
   its ··· menu leaves at once (and comes back on Undo).
 - **Playing row:** a suggestion that is playing shows the bars on its cover, as other rows do.
@@ -67,9 +89,10 @@ one changes the hub mapping, so this stays out.
 - — → "<title> added" (✓ label)
 - — → "Show more"
 - — → "Coral hasn’t analysed these tracks yet."
-- — → "Can’t add to playlist. Try again." (toast when + fails)
-- README "**More like this** (desktop):" → "**More like this**:" and "Click plays the track." → "A click plays the
-  track (on the web too, where other rows play on a double-click)."
+- "Added to <name>" with Undo: #303's toast, unchanged, now also after +.
+- README "**More like this** (desktop):" → "**More like this**:"
+- README "Click plays the track." → "A click plays the track."
+- README — → "Other track rows on the web play on a double-click or a click on the cover."
 
 ## Files
 
@@ -78,8 +101,9 @@ one changes the hub mapping, so this stays out.
 - `src/clients/Coral.Web/src/ui/TrackRow.tsx`: `trail` (content after the duration) and `clickToPlay`.
 - `src/clients/Coral.Web/src/ui/icons.tsx`: `Refresh` (the Desktop glyph).
 - `src/clients/Coral.Web/src/index.css`: `.recs` and `.rec-add` styles.
-- `src/clients/Coral.Web/src/lib/menus.tsx`: export `refreshPlaylists` if it is not exported yet.
-- `src/clients/Coral.Web/e2e/mock-api.ts`: a playlist, its recommendations, and the add route.
+- `src/clients/Coral.Web/src/lib/menus.tsx`: `addTracksToPlaylist` split out of #303's `addToPlaylist`, with `onUndo`.
+- `src/clients/Coral.Web/e2e/mock-api.ts`: recommendations for #303's mocked "Night Drive" playlist (today it answers
+  `[]`), with a way to answer empty or slow per test.
 - `src/clients/Coral.Web/e2e/playlist-more-like-this.spec.ts`: the new test.
 - `docs/design/web/README.md`: the section covers the web too.
 
@@ -87,15 +111,16 @@ one changes the hub mapping, so this stays out.
 
 Playwright, mocked API, phone and desktop sizes, no sleeps (`expect` that retries):
 1. Rows show: 10 rows, the heading and the refresh button.
-2. + adds: the POST is sent with the track id, the button turns to "<title> added", the track shows in the list
-   above, and the pane's scrollTop is the same as before (±1px) at desktop size.
+2. + adds: the button turns to "<title> added", the toast "Added to Night Drive" shows, the track shows in the list
+   above, and the + circle stays where it was on screen (±1px). Undo takes the entry out and the row is + again.
 3. Refresh asks again: a second GET, and the ✓ row is + again.
 4. Show more: 20 rows, then up to 50, then no pill.
 5. Empty answer: "Coral hasn’t analysed these tracks yet."
 6. Empty playlist: no "More like this" heading, and no recommendations request.
 7. A slow recommendations answer (held route): the playlist tracks show before it.
 
-Then `bunx eslint .` and screenshots against the coral service.
+Then #303's `e2e/playlist.spec.ts` and `toast.spec.ts` must still pass (they pass after the merge with the drawn
+section: 10 passed, 2 skipped), `bunx eslint .`, and screenshots against the coral service.
 
 ## Open questions
 

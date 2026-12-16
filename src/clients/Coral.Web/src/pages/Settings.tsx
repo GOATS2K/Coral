@@ -9,6 +9,7 @@ import { excludedTrackIdsAtom, excludedVersionAtom, recommendAgain } from '../li
 import { plural } from '../lib/format'
 import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/folders'
 import { useLoad } from '../lib/hooks'
+import { versionError, versionText, type BuildInfo } from '../lib/version'
 import * as engine from '../player/engine'
 import { artistNamesVersionAtom, openMerge, type ArtistListItem } from '../state/artistNames'
 import { streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type StreamQuality } from '../state/atoms'
@@ -59,6 +60,38 @@ const qualities: { value: StreamQuality; label: string }[] = [
   { value: '128', label: '128 kbps' },
 ]
 
+/**
+ * About: the app's build (in dev, the dev server's git on every open: a checkout while it runs shows the new commit),
+ * and the server's GET /api/Version. Never fails: an error reads Offline, Older version or Unknown.
+ */
+async function appVersion() {
+  if (import.meta.env.DEV) {
+    try {
+      const r = await fetch('/__coral/build', { cache: 'no-store' })
+      if (r.ok) return versionText(await r.json() as BuildInfo)
+    } catch (e) {
+      console.warn('[settings] app version', e)
+    }
+  }
+  return versionText(__CORAL_BUILD__)
+}
+
+const serverVersion = () => get(api.GET('/api/Version')).then(
+  versionText,
+  (e: unknown) => versionError(e instanceof APIError ? e.status : -1),
+)
+
+function AboutGroup({ app, server }: { app: string; server: string }) {
+  return (
+    <Group title="About">
+      <Card className="about">
+        <div className="set-row"><span className="title">App</span><span className="value num">{app}</span></div>
+        <div className="set-row"><span className="title">Server</span><span className="value num">{server}</span></div>
+      </Card>
+    </Group>
+  )
+}
+
 const activeSessions = (devices: Device[]) => devices.filter((d) => d.hasActiveSession || d.isCurrent)
 
 /** Clears the session and stays on the sign-in screen: no automatic local-network sign-in until the user signs in. */
@@ -84,6 +117,8 @@ export function Settings() {
   const analysis = useLoad(() => admin ? get(api.GET('/api/sound-analysis')) : Promise.resolve(null), [admin])
   const names = useArtistNames(admin)
   const hiddenCount = useAtomValue(excludedTrackIdsAtom).size
+  const app = useLoad(appVersion, [])
+  const server = useLoad(serverVersion, [])
 
   const openQuality = (e: React.MouseEvent<HTMLButtonElement>) => openMenuAt({
     label: 'Streaming quality', width: 220,
@@ -135,6 +170,7 @@ export function Settings() {
             </button>
           </Card>
         </Group>
+        <AboutGroup app={app.data ?? ''} server={server.data ?? ''} />
         <button className="card-button" onClick={() => void signOut(setUser)}><span className="label">Sign out</span></button>
       </div>
     </Page>

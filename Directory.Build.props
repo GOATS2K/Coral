@@ -1,0 +1,7 @@
+<Project>
+	<!-- One version for every .NET project, the web app (vite.config.ts) and the server image: the VERSION file. -->
+	<PropertyGroup>
+		<CoralVersionFile>$(MSBuildThisFileDirectory)VERSION</CoralVersionFile>
+		<Version Condition="Exists('$(CoralVersionFile)')">$([System.IO.File]::ReadAllText('$(CoralVersionFile)').Trim())</Version>
+	</PropertyGroup>
+</Project>

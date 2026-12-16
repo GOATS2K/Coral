@@ -105,6 +105,10 @@ internal static class Make
         api.Playlists(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<PlaylistSummaryDto>>([]));
         api.ExcludedTracks(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<ExcludedTrackDto>>([]));
         api.Devices(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<DeviceDto>>([]));
+        api.ServerVersion(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new ServerVersionDto
+        {
+            Version = "0.2.0", Commit = "39acfc7d2b1e4f0a9c8b7a6d5e4f3a2b1c0d9e8f", Date = new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero),
+        }));
         return api;
     }
 }

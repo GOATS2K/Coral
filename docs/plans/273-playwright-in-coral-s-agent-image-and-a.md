@@ -90,7 +90,7 @@ Runs in `agent-image.yml` and in the new web test workflow.
   `currentTime > 0`, and checks `MediaSource.isTypeSupported` for AAC and FLAC in MP4 (what Coral's streams use).
   Then `playwright-cli open about:blank`, `playwright-cli eval`, `playwright-cli close`, to prove the CLI finds the
   headless shell with no download.
-- A step prints the image size (compressed and on disk) next to `latest`.
+- A step prints the image size (on disk, and `docker save | gzip`) next to `latest` pulled on the same runner.
 - Push (main only) stays one multi-platform build, with the matrix builds' GitHub Actions cache as `cache-from`, so it
   reuses their layers.
 - Token rights, in line with task #271 (every workflow names its token's rights): the workflow's top level gets
@@ -119,8 +119,11 @@ Runs in `agent-image.yml` and in the new web test workflow.
   - `stream/tracks/{id}` answers with a link to a committed HLS fixture, served from `e2e/fixtures/stream/`;
   - fake data typed with `components['schemas']` from `src/api/schema.d.ts`, so an API change that breaks the shapes
     fails lint;
-  - any other `/api` call answers 404 and is listed in the test output, so a missing mock is easy to see; `/hubs`
-    is aborted (Play on isn't part of these tests).
+  - any other `/api` call answers 404 and is listed in the test output, so a missing mock is easy to see;
+  - routes match on the URL path: a glob like `**/api/**` also catches Vite's own `/src/api/` modules.
+- `/hubs` (Play on) is cut off in both modes. Against the coral service, every run signs in as the same user, so the
+  hub joined the page to earlier runs' sessions and the page mirrored their player (built: found in the first coral
+  run, where "playing starts" took 10 to 20 s and passed on a stale position).
 - `e2e/fixtures/stream/`: a 4 s AAC fMP4 HLS stream (a playlist, an init segment, two segments; about 40 KB), made by
   `e2e/fixtures/make-stream.sh` with ffmpeg (a sine tone), so it can be made again.
 - `e2e/app.spec.ts`, three tests, each in both projects:
@@ -176,6 +179,13 @@ No user-facing copy changes.
 - The Dockerfile and the matrix smoke test can only run in GitHub Actions: this box has no Docker. They run on the
   pull request; I read the result with `kiruna-ci` once kiruna has pushed, and report the size before and after and
   the arm64 result.
+
+## Built
+
+- The headless shell plays audio with no click even without `--autoplay-policy=no-user-gesture-required`. The flag
+  is set anyway (the task asks for it, and the full browser needs it).
+- Without the CLI config, `playwright-cli open` fails (it looks for Google Chrome). With it, it runs the headless shell.
+- Ubuntu 26.04's `nodejs` is 22.22.
 
 ## Open questions
 

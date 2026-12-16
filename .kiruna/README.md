@@ -2,10 +2,12 @@
 
 `areas.yml` says which areas kiruna runs Coral's tasks in, their image and setup script, and their services.
 
-## The `coral` scratch server (server, web and desktop areas)
+## The `coral` scratch server (server, web, desktop and ios areas)
 
 Every run in the server, web and desktop areas gets its own Coral server with real music, next to the box on the run's
 network: `http://coral:5000`, also in the box as `$KIRUNA_SERVICE_CORAL_URL`. It is thrown away when the run ends.
+An ios run is on the Mac (a host run). There kiruna starts the same server in Docker on the Mac, and
+`$KIRUNA_SERVICE_CORAL_URL` is `http://127.0.0.1:<port>`.
 
 - **Image**: `ghcr.io/goats2k/coral:latest`, main's server built from the repo's `Dockerfile` by
   `.github/workflows/server-image.yml`. The image is public, like `coral-agent`, so `docker pull` works on any
@@ -55,6 +57,13 @@ network: `http://coral:5000`, also in the box as `$KIRUNA_SERVICE_CORAL_URL`. It
 
   Without the variable these tests return at once, so CI and a plain `dotnet test` need no server. To try them
   elsewhere, set `KIRUNA_SERVICE_CORAL_URL` to your own scratch server.
+- **iOS (host runs)**: the simulator reaches `$KIRUNA_SERVICE_CORAL_URL` on 127.0.0.1. The URL is an IP address, so
+  `POST /api/auth/local` needs no trusted host name. `src/clients/Coral.iOS/scripts/test-server.sh` signs in and
+  prints two lines: a `kiruna-simctl … launch` line that opens the app signed in, and the `--test-env` options for
+  `kiruna-xcodebuild` (`CORAL_TEST_SERVER`, `CORAL_TEST_DEBUG_TOKEN`). Copy them and run each command alone. The UI
+  tests take their album from the library. See "UI tests" in `src/clients/Coral.iOS/README.md`.
+  - Use the test server for screenshots, and to check how a change looks and behaves.
+  - Use `scripts/ci-server.sh` (tone albums) only to reproduce what CI's smoke tests do. CI keeps using it.
 - **Fake data or the real server**: use fake data (`Make.Api()` in the desktop tests) for unit tests and for exact
   states that are hard to reach, like errors, empty pages and offline. Use the real server for screenshots and to
   check how a change looks and behaves with real covers, long titles, big albums and real recommendations.

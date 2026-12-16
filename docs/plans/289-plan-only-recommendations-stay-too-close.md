@@ -340,19 +340,23 @@ The narrow keys come from the embedding, so variety by artist and album alone (A
 ## What changes (after approval)
 
 1. `Coral.Database.Models/Track.cs`: `MusicalKey` (Camelot, e.g. `8A`, nullable), `MusicalKeySource`
-   (Tag or Estimated), `Bpm` (nullable, from tags) and `Mood` (aggressive, relaxed, happy; nullable); one EF
-   migration.
+   (Tag or Estimated), `Bpm` (nullable, from tags) and `MoodAggressive`, `MoodRelaxed`, `MoodHappy` (nullable);
+   one EF migration.
 2. Indexer (`src/lib/Coral.Services/Indexer`): read `INITIALKEY`/`TKEY`/`KEY` (ATL additional fields; check ATL's
    source for the field names), parse note names, Camelot and Open Key into Camelot (`Helpers/MusicalKey.cs`).
    Formats come from real Serato files (this library), Rekordbox's as recorded in rbxport's tests and Mixed In
    Key's documented settings. Serato also writes M4A (`----:com.apple.iTunes:INITIALKEY`, seen here); that field is read too.
 3. `src/lib/Coral.Inference`: `KeyEstimator`, rbxport's method from `key.md` (peaks 25–3500 Hz, whitening, HPCP
    with f/2, f/3, f/4, gate 0.2, `edma`, prefer minor +0.1) on the 16 kHz stream in the same pass as the mel frames.
-   Written from the docs; no rbxport code copied. `TrackEmbedder` returns it next to the embedding; the embedding
+   Written for Coral; no rbxport code copied. `key.md` leaves out some steps (the whitening envelope, squared
+   weights, the gate on the track's sum), so those were taken from reading rbxport's `key.rs`. The result gives the
+   same key as rbxport's own code on all 300 tracks of the coral service. `TrackEmbedder` returns it next to the embedding; the embedding
    worker stores it when the track has no tag. It runs only for tracks the embedding worker analyses, so for new
    and changed files. Coral has no "Analyse again" action, so tracks already analysed get no estimate.
-   `MoodClassifier`: `msd-musicnn-1.onnx` (3.2 MB) and the mood heads (80 KB each), fetched by name and hash like
-   today's model, run on 15 % of the track as the demo does. Stored the same way.
+   `MoodClassifier`: `msd-musicnn-1.onnx` (3.2 MB) and the mood heads (80 KB each), fetched by name and SHA-256
+   from essentia.upf.edu (Coral's CDN does not have them), on twelve 3 s patches spread over the middle 80 % of the
+   track (the demo reads 15 %). It reads the same mel frames as the embedding model. The mood models are optional:
+   when they can't be fetched, tracks get no mood. Stored the same way.
 4. `LibraryService.GetRecommendationsForTrack`: limit 0.2 → 0.3. A candidate between 0.2 and 0.3 is kept only when
    it passes the gate: BPM within 6 % of the seed's (or half or double), each mood score within 0.15, and key within
    2 Camelot steps. A value missing on either track skips that check; with no value known at all, the candidate is
@@ -362,8 +366,9 @@ The narrow keys come from the embedding, so variety by artist and album alone (A
    so they follow.
 4a. One-time tag read for tracks already indexed. `DirectoryScanner` skips a file whose write time has not changed
    (`IsIndexed`), so a normal scan never reads its tags again. After the migration, a background job reads only the
-   key and BPM tags (ATL, no audio decode) of every track with no `MusicalKey` and no `Bpm`, once per library, and
-   stores what it finds. A flag on the library records that it ran. Its time per track is measured in the build.
+   key and BPM tags (ATL, no audio decode) of every track with no `MusicalKey` and no `Bpm`, and stores what it
+   finds. It is a data migration (`DataMigrations/ReadKeyAndBpmTags.cs`), so it runs once per install at startup.
+   Libraries added later get their tags from their first scan.
 4b. What an existing library gets, by the user's answer 5:
    - Tracks with a key or BPM tag: those values, so key variety and the key and BPM checks in the gate.
    - Tracks with no tag: no key, no BPM and no mood. The gate drops them between 0.2 and 0.3, so they get today's
@@ -381,7 +386,7 @@ Endpoints whose results change: `GET /api/tracks/{id}/recommendations`, `GET /ap
 - Unit tests (`tests/lib/Coral.Services.Tests`): key tag parsing (note names, sharps and flats, Camelot, Open Key,
   junk); the re-rank on fake distances (artist, album and key spread, order kept when there is no conflict); the
   0.3 limit; the existing recommendation and radio tests still pass.
-- `tests/lib/Coral.Inference.Tests`: `KeyEstimator` on chords made with ffmpeg's sine source in the test
+- `tests/lib/Coral.Inference.Tests`: `KeyEstimator` on cadences made in the test from sine tones
   (A minor, C major, F♯ minor: known keys). These are the only key tests in CI. They need no network, no coral
   service and no essentia.js.
 - One-off check, outside the repo and not in CI: agreement of `KeyEstimator` with rbxport's own `detect_key` (GPL,
@@ -399,6 +404,54 @@ Endpoints whose results change: `GET /api/tracks/{id}/recommendations`, `GET /ap
      distance.
   4. Expected: B has more keys per list, a larger Camelot distance and fewer empty lists than C, with the embedding
      distance a little higher. The PR shows both rows and the five example lists from each.
+
+## Results (the build)
+
+Before/after on the coral service's 300 tracks (270 with a Serato key tag), copied once to /tmp and indexed by two
+scratch Coral.Api servers: one on main, one on this branch. Every seed's top-10 from
+`GET /api/tracks/{id}/recommendations`. Camelot distances use the Serato tags.
+
+| | Main | Branch |
+|---|---|---|
+| Seeds with no list | 107 | 101 |
+| Seeds with 10 | 154 | 165 |
+| Artists / list | 6.9 | 8.6 |
+| Albums / list | 5.7 | 7.4 |
+| Keys / list | 4.7 | 6.5 |
+| Mean Camelot distance | 1.65 | 1.93 |
+| Within 1 step | 58 % | 48 % |
+| Mean embedding distance | 0.135 | 0.151 |
+
+- Keys spread less than the plan's B row (7.2 keys, 2.26 steps), because the gate keeps picks between 0.2 and 0.3
+  within 2 steps of the seed's key (the user's answer 4). Fewer seeds gain a list (107 → 101) for the same reason:
+  all three mood scores must be within 0.15.
+- `KeyEstimator` gives the same key as rbxport's own `detect_key` (at 16 kHz) on 300 of 300 tracks, and matches
+  Serato on 54 % (77 % within one step).
+- The mood from 12 patches against Essentia's full-track mood (Python, `.pb` models, 40 tracks): Pearson 0.97
+  (aggressive), 0.98 (relaxed), 0.99 (happy).
+- Cost: mood adds about 1.6 s of CPU per track. The key adds about 0.5 s. Reading key and BPM tags takes about
+  6.5 ms per file, so the data migration takes about 3 minutes for 28,000 tracks.
+
+**Break, Total Science – Gun Finger [11A]**
+- Main: Arcatype – Interval Dub [1A]; Arcatype – Mind Loop [2A]; FD – Gorilla Glue (feat. Cronic) [9A]; Thread – Groove [9A]; Hybrid Minds – Prophecy (feat. Ad-Apt) [12A]; FD – LBW (Lil Bass Wobbler) [1A]; Kendrick Lamar – Swimming Pools (Drank) (Primal Bootleg) [1A]; FD – Deadly Styles [1A]; FD – Cold Neon (feat. Lenzman) [12A]; Cesco – No Fuss [1A]
+- Branch: Arcatype – Interval Dub [1A]; FD – Gorilla Glue (feat. Cronic) [9A]; Hybrid Minds – Prophecy (feat. Ad-Apt) [12A]; Break – Shipment [2A]; Thread – Groove [9A]; Hybrid Minds – Take It Away (feat. BCee) (Saxxon Remix) [12B]; Kendrick Lamar – Swimming Pools (Drank) (Primal Bootleg) [1A]; FD – Top2Bottom (Roller) [6A]; Calibre – Treason [5B]; B-Complex – Beautiful Lies (L-Side Remix) [7A]
+
+**Calibre – Cousin [7A]**
+- Main: Hybrid Minds – New Orleans (feat. Holly Drummond) [8A]; FD – Baby Blue (feat. Lenzman) [7A]; Break – Day One [6A]; Archangel – Nobody Else [7A]; Hybrid Minds – Starlet (feat. Mimi Page) (Phil Tangent Remix) [6B]; Break, Total Science – Acquiesce [9A]; Hybrid Minds – Drama (feat. Lawrence Baker & Tempza) [6A]; Satl – Magma [7A]; FD – Foundations [4A]; Break, Silent Witness – Kickback [5A]
+- Branch: Hybrid Minds – New Orleans (feat. Holly Drummond) [8A]; FD – Baby Blue (feat. Lenzman) [7A]; Break – Day One [6A]; Danny Byrd – Salute (feat. MC GQ) (Remarc Remix) [10A]; Paige Julia – Ease Your Mind [1A]; Hybrid Minds – Starlet (feat. Mimi Page) (Phil Tangent Remix) [6B]; Break, Total Science – Acquiesce [9A]; Archangel – Nobody Else [7A]; FD – Foundations [4A]; Bratwa, SKC – Heart Of Love (Loxy & Ink Remix) [5A]
+
+**Camo, Krooked – Feel Your Pulse (Mind Vortex Remix) [6A]**
+- Main: Hybrid Minds – Drama (feat. Laurence Baker & Tempza) (Neonlight Remix) [6A]; Grafix – Let Go [4A]; Kings Of The Rollers – Shella (feat. Chimpo) (Halogenix Remix) [2A]; Urbandawn – Come Together (feat. Tyson Kelly) (Dillinja Remix) [2A]; Hybrid Minds – Prophecy (feat. Ad‐Apt & Mike Romeo) (Teddy Killerz Remix) [5A]; Optiv – Inertia [6A]; Degs – 4 Days (Grafix Remix) [5A]; Metrik – Cadence (feat. Reija Lee) (VIP) [1A]; Redman, Method Man – Redman & Method Man - How High (DJ Keita Bootleg) [?]
+- Branch: Hybrid Minds – Drama (feat. Laurence Baker & Tempza) (Neonlight Remix) [6A]; Grafix – Let Go [4A]; Kings Of The Rollers – Shella (feat. Chimpo) (Halogenix Remix) [2A]; Degs – 4 Days (Grafix Remix) [5A]; Optiv – Inertia [6A]; Redman, Method Man – Redman & Method Man - How High (DJ Keita Bootleg) [?]; Metrik – Cadence (feat. Reija Lee) (VIP) [1A]; Hybrid Minds – Prophecy (feat. Ad‐Apt & Mike Romeo) (Teddy Killerz Remix) [5A]; Break – Run Off [7A]; Urbandawn – Come Together (feat. Tyson Kelly) (Dillinja Remix) [2A]
+
+**FD – Always Something (Instrumental) [12A]**
+- Main: Nu:Tone – Tides (feat. Lea Lea) (Winslow Remix) [2A]; Submorphics – Daydreaming (feat. Big Brooklyn Red) [2A]; FD – Cold Neon (feat. Lenzman) [12A]; Artificial Intelligence – Twisted Love [11A]; Phil Tangent – Bedouin (feat. Steo) (Satl Remix) [2A]; Hybrid Minds – Take It Away (feat. BCee) (Saxxon Remix) [12B]; Random Movement – Kids In The Sea [11A]; Arcatype – Interval Dub [1A]; Random Movement – Lucky Guess [11A]; Nu:Logic – Side by Side (feat. Thomas Oliver) [1A]
+- Branch: Nu:Tone – Tides (feat. Lea Lea) (Winslow Remix) [2A]; FD – Cold Neon (feat. Lenzman) [12A]; Artificial Intelligence – Twisted Love [11A]; Hybrid Minds – Take It Away (feat. BCee) (Saxxon Remix) [12B]; Submorphics – Daydreaming (feat. Big Brooklyn Red) [2A]; Arcatype – Interval Dub [1A]; Random Movement – Kids In The Sea [11A]; Nu:Logic – Sun Goes Down [10A]; Phil Tangent – Bedouin (feat. Steo) (Satl Remix) [2A]; Nu:Logic – Side by Side (feat. Thomas Oliver) [1A]
+
+**MF DOOM – Dead Bent [5A]**
+- Main: no list
+- Branch: no list
+
 
 ## What the numbers can't show
 

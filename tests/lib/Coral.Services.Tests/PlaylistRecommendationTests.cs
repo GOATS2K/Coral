@@ -28,6 +28,7 @@ public class PlaylistRecommendationTests(DatabaseFixture fixture) : TransactionT
 
     async Task IAsyncLifetime.DisposeAsync()
     {
+        _embeddings.Dispose();
         await DisposeAsync();
         foreach (var file in new[] { _databasePath, _databasePath + ".wal" })
             if (File.Exists(file)) File.Delete(file);

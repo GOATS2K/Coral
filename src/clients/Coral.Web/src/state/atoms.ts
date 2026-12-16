@@ -56,7 +56,18 @@ export const cantPlayAtom = atom(false)
 
 export const shuffleAtom = atomWithStorage('coral.shuffle', false)
 export const repeatAtom = atomWithStorage<'off' | 'all' | 'one'>('coral.repeat', 'off')
-export const volumeAtom = atomWithStorage('coral.volume', 0.8)
+/** This browser's own volume, kept for the next visit. */
+export const savedVolumeAtom = atomWithStorage('coral.volume', 0.8)
+/** Play on: the volume another player reports, while this browser mirrors it. Null while this browser plays. */
+const mirroredVolumeAtom = atom<number | null>(null)
+/**
+ * The volume the slider shows: the mirrored one while another player plays, else this browser's own.
+ * Writing it sets the mirrored volume (null shows the saved one again), so mirroring never changes the saved volume.
+ */
+export const volumeAtom = atom(
+  (get) => get(mirroredVolumeAtom) ?? get(savedVolumeAtom),
+  (_get, set, v: number | null) => set(mirroredVolumeAtom, v),
+)
 export const autoplayAtom = atomWithStorage('coral.autoplay', true)
 
 export const nowPlayingOpenAtom = atomWithStorage('coral.nowPlayingOpen', false)

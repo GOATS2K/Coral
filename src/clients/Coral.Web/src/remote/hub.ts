@@ -6,7 +6,7 @@ import * as engine from '../player/engine'
 import { remoteClock } from '../player/mediaSessionMapping'
 import {
   autoplayAtom, contextAtom, currentAtom, durationAtom, indexAtom, interludeAtom, pausedAtom, positionAtom, queueAtom,
-  repeatAtom, shuffleAtom, volumeAtom, type QueueItem,
+  repeatAtom, savedVolumeAtom, shuffleAtom, volumeAtom, type QueueItem,
 } from '../state/atoms'
 import {
   devicesAtom, meAtom, playingOnAtom, playerKnownAtom, remoteAtom, remoteClockAtom, setCommandSender, transferFailedAtom,
@@ -96,8 +96,20 @@ engine.setClaimListener(() => {
   store.set(remoteClockAtom, null)
   store.set(remoteAtom, false)
   store.set(playingOnAtom, null)
+  playShownVolume()
   // The queue may not change (Play here, Play on): report what's there once the engine has set it.
   setTimeout(() => { reportQueue(); reportState() }, 0)
+})
+
+/** Playback starts here: the volume the slider shows (the session's) becomes this browser's own. */
+function playShownVolume() {
+  engine.endVolumeHold()
+  engine.setVolume(store.get(volumeAtom))
+}
+
+// The slider's 1 s hold ended: show what the player last reported.
+engine.setVolumeHoldEndListener(() => {
+  if (!engine.isLocalPlayer() && state?.volume != null) store.set(volumeAtom, state.volume)
 })
 
 engine.setPlayRejectedListener(() => {
@@ -152,6 +164,9 @@ export function stopHub() {
   lastActive = null
   stopTicker()
   void c?.stop()
+  // This browser's own volume shows again.
+  engine.endVolumeHold()
+  store.set(volumeAtom, null)
   store.set(remoteClockAtom, null)
   store.set(remoteAtom, false)
   store.set(playingOnAtom, null)
@@ -356,7 +371,8 @@ function mirror() {
   store.set(shuffleAtom, s.shuffle)
   store.set(repeatAtom, repeatFrom(s.repeat))
   store.set(autoplayAtom, s.autoplay)
-  if (s.volume != null) store.set(volumeAtom, s.volume)
+  // A slider moved here holds its value until 1 s after the last change.
+  if (s.volume != null && !engine.volumeHeld()) store.set(volumeAtom, s.volume)
   store.set(contextAtom, fromContextDto(s.context))
   const current = store.get(currentAtom)
   store.set(durationAtom, current?.track.durationInSeconds ?? 0)
@@ -390,7 +406,10 @@ function takeOver(t: TakeOver) {
   store.set(shuffleAtom, s.shuffle)
   store.set(repeatAtom, repeatFrom(s.repeat))
   store.set(autoplayAtom, s.autoplay)
-  if (s.volume != null) store.set(volumeAtom, s.volume)
+  // The session's volume becomes this browser's own.
+  engine.endVolumeHold()
+  if (s.volume != null) store.set(savedVolumeAtom, s.volume)
+  store.set(volumeAtom, null)
   store.set(contextAtom, fromContextDto(s.context))
   pendingTakeOver = t.play
   const elapsed = s.isPlaying ? Date.now() + clockOffset - Date.parse(s.updatedAt) : 0

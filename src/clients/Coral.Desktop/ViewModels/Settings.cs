@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Styling;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Coral.Configuration;
 using Coral.Desktop.Api;
 using Coral.Desktop.Services;
 
@@ -30,10 +31,11 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
 
     public string Initial => Username.Length > 0 ? Username[..1].ToUpperInvariant() : "";
 
-    // About: the app's and the server's version, short commit and build date. DESIGN PREVIEW: fake values until the
-    // plan (docs/plans/305-settings-show-the-server-s-and-the-app-s.md) is built.
-    [ObservableProperty] private string _appVersion = "0.2.0 · 4e4eeea · 16 Dec 2026";
-    [ObservableProperty] private string _serverVersion = "0.2.0 · 39acfc7 · 15 Dec 2026";
+    /// <summary>About: this app's version, short commit and commit date ("0.2.0 · 4e4eeea · 16 Dec 2026").</summary>
+    public string AppVersion { get; } = BuildInfo.Of(typeof(SettingsPageViewModel).Assembly).ToString();
+
+    /// <summary>About: the server's version; empty while it loads, else Offline, Older version or Unknown when it can't be read.</summary>
+    [ObservableProperty] private string _serverVersion = "";
 
     public string Quality => Shell.Prefs.Bitrate is { } br ? $"{br} kbps" : "Original";
 
@@ -50,6 +52,41 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
     [RelayCommand] private void SetAppearance(Appearance a) => Appearance = a;
 
     protected override async Task Load()
+    {
+        var version = LoadServerVersion();
+        try
+        {
+            await LoadAccount();
+        }
+        finally
+        {
+            await version;
+        }
+    }
+
+    /// <summary>The About group's Server row. A failure shows in the row and never fails the page.</summary>
+    private async Task LoadServerVersion()
+    {
+        try
+        {
+            var v = await Api.ServerVersion();
+            ServerVersion = BuildInfo.Text(v.Version, v.Commit, v.Date);
+        }
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] server version: {e.Message}");
+            ServerVersion = ServerVersionError(e);
+        }
+    }
+
+    internal static string ServerVersionError(CoralApiException e) => e switch
+    {
+        { Unreachable: true } => "Offline",
+        { Status: System.Net.HttpStatusCode.NotFound } => "Older version",
+        _ => "Unknown",
+    };
+
+    private async Task LoadAccount()
     {
         var me = await Api.Me();
         Username = me.Username;

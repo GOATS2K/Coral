@@ -85,6 +85,8 @@ public interface ICoralApi
     Task AddMusicFolder(string path, CancellationToken ct = default);
     Task ScanAll(CancellationToken ct = default);
     Task<SoundAnalysisStatusDto> SoundAnalysis(CancellationToken ct = default);
+    /// <summary>Settings › About: the server's version, commit and date. Older servers answer 404.</summary>
+    Task<ServerVersionDto> ServerVersion(CancellationToken ct = default);
 
     // Artist names (admins; others get 403).
     Task<ArtistNames> ArtistNames(CancellationToken ct = default);
@@ -398,6 +400,9 @@ public sealed class CoralApi : ICoralApi
 
     public Task<SoundAnalysisStatusDto> SoundAnalysis(CancellationToken ct = default) =>
         Get<SoundAnalysisStatusDto>("api/sound-analysis", ct);
+
+    public Task<ServerVersionDto> ServerVersion(CancellationToken ct = default) =>
+        Get<ServerVersionDto>("api/version", ct);
 
     public Task SetSoundAnalysisConcurrency(int instances, CancellationToken ct = default) =>
         Send(() => Request(HttpMethod.Put, "api/sound-analysis/concurrency", new SetSoundAnalysisConcurrencyRequest { MaxConcurrentInstances = instances }), ct);

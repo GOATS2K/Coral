@@ -756,6 +756,16 @@ public sealed record ServerConfiguration
     public required ScheduledTaskSettings ScheduledTasks { get; init; }
 }
 
+public sealed record ServerVersionDto
+{
+    [JsonPropertyName("version")]
+    public required string Version { get; init; }
+    [JsonPropertyName("commit")]
+    public string? Commit { get; init; }
+    [JsonPropertyName("date")]
+    public DateTimeOffset? Date { get; init; }
+}
+
 public sealed record SetPlaylistTrackPositionRequest
 {
     [JsonPropertyName("position")]

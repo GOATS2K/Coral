@@ -157,7 +157,7 @@ moves. No scroll restoration on Back is added (that would be new behaviour).
 - `e2e/mock-api.ts`: a way to hold an answer, favourites and sign-out routes.
 
 ## Steps (one PR, one commit each)
-0. Rebase onto #303 (see Other tasks).
+0. Rebase onto #303 (see Other tasks). Done: #303 merged to main, so the branch is on main.
 1. Package, `queries.ts`, `useServer`, provider; artist, discography and album pages on it. This alone fixes the
    reported wait.
 2. All other `useLoad` users; remove `useLoad`.
@@ -173,7 +173,8 @@ requests; favourites state (`POST`/`DELETE /api/favorites/albums/{id}`, `GET /ap
 `POST /api/Auth/logout` that makes `Auth/status` answer signed out, and `POST /api/Auth/login` that signs in again.
 1. **Cached discography**: open the artist, See discography (cards show), Back, hold `GET /api/artists/{id}`, open
    See discography again. The release cards are visible while the answer is held, and `expect.poll` sees the held
-   request (the background refresh). Release it; the cards stay.
+   request (the background refresh). Release it; the cards stay. Within 30 s a page asks nothing, so the test first
+   marks `['library']` stale through the app's own `queries.ts` module (no clock, no sleep).
 2. **Favourite shows on another page**: open Favourites › Albums (empty line), open an album, press the heart, open
    Favourites › Albums again: the album is there. Unfavourite on the album page: it is gone from Favourites.
 3. **Sign-out clears**: open the artist (cached), Settings › Sign out, sign in, hold `GET /api/artists/{id}`, open

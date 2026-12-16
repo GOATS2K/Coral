@@ -117,8 +117,11 @@ test('Track details shows key, BPM and mood, and closes with the X or Esc', asyn
   await expect(dialog.locator('.td-row').filter({ hasText: 'Aggressive' })).toContainText('42%')
   await expect(dialog.locator('.td-row').filter({ hasText: 'Relaxed' })).toContainText('96%')
   await expect(dialog.locator('.td-row').filter({ hasText: 'Happy' })).toContainText('66%')
-  await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused()
-  await dialog.getByRole('button', { name: 'Close' }).click()
+  // Focus starts on the X. Opened with a click or a tap, it draws no focus ring (no :focus-visible).
+  const close = dialog.getByRole('button', { name: 'Close' })
+  await expect(close).toBeFocused()
+  await expect(close).toHaveCSS('outline-style', 'none')
+  await close.click()
   await expect(dialog).toBeHidden()
 
   // An estimated key and no mood; the chosen notation comes first.

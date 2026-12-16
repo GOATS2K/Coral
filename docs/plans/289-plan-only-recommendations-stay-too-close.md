@@ -52,6 +52,10 @@ options, and recommends one. Nothing is built until the user picks.
   the FLAC files no longer have one. The essentia.js demo, rbxport's rule and the mood models were measured on this
   library with essentia.js 0.1.3 in Node (no Python Essentia wheel for this box's arm64). The recommendation
   tables below are still from the first session's 300 tracks.
+- Third session (after the user asked how easy rbxport's key detection is to use): the `coral` library is back to
+  the first session's 300 tracks. 270 carry a Serato key tag and 271 a BPM tag. rbxport's own key code
+  (`crates/rbl-analysis/src/key.rs`, commit `cbca311`, 10 Dec 2026) was built in /tmp as a small Rust program and
+  run on every track.
 
 ### Key reliability
 
@@ -61,6 +65,8 @@ options, and recommends one. Nothing is built until the user picks.
 | Essentia `bgate` (default) | 47 % | 69 % |
 | Essentia `krumhansl` | 42 % | 63 % |
 | Essentia `temperley` | 23 % | 62 % |
+| **rbxport `detect_key`, 44.1 kHz** (third session) | **57 %** | **76 %** |
+| rbxport `detect_key`, 16 kHz | 54 % | 77 % |
 
 `edma` and `bgate` agree with each other on 84 %. About a third of the misses are one step away (a fifth or the
 relative major/minor). Serato is what DJs check their keys with, so it is the reference here; it is not ground
@@ -110,6 +116,33 @@ rbxport is GPL-2.0-or-later and Coral is Apache-2.0: its docs can guide an own i
 copied. Its tests (`crates/rbl-db/tests/key_tag.rs`) record what Rekordbox 7.2 writes with "Write the value to the
 ID3 tag": `TKEY` in MP3 and AIFF, `INITIALKEY` in FLAC, **nothing in M4A or WAV**, as classic names (`Dbm`) or
 Camelot (`12A`) depending on the key notation setting.
+
+#### Running rbxport's key code (third session)
+
+rbxport's current key code is its own front end ("edmkey"), described step by step in
+`crates/rbl-analysis/docs/algorithms/key.md`: 4096-sample frames (hop 4096), up to 60 spectral peaks per frame from
+25 to 3500 Hz, whitening, a 12-bin HPCP where each peak also credits f/2, f/3 and f/4 (weights 0.6, 0.36, 0.22), a
+gate at 0.2 of each frame's top bin, the `edma` profile, then the "prefer minor" rule (+0.1). The bass rules need a
+beat grid and are off by default.
+
+Run on the 270 Serato-tagged tracks:
+- 57 % same key, 76 % within one step (at 44.1 kHz). Essentia `edma` on the same tracks: 50 % and 68 %. With 270
+  tracks a gap under about 6 points is noise, so rbxport is likely a little better, and no worse.
+- 16 kHz (the rate Coral's embedding pass already decodes to): 54 % and 77 %, the same within noise.
+- Misses by distance: 0 steps 153, 1 step 51, 2 steps 28, 3+ steps 38.
+- By genre: Drum & Bass 61 % (191 tracks), trip hop 64 % (14), hip hop 15 % (20).
+- Speed: 0.35 s per track at 44.1 kHz, 0.2 s at 16 kHz, one core, after decoding.
+- Its 91 % match with Rekordbox (its own test playlist) does not carry over to Serato's keys.
+
+**Is it easy to use in Coral?** Its method is easy to use. Its code is not.
+- The code can't go into Coral. rbxport is GPL-2.0-or-later and Coral is Apache-2.0. Linking it or copying it would
+  put Coral under the GPL.
+- Running it as a separate program is not easy either. rbxport has no key command line tool, its crates are built
+  for its own app, and Coral would have to build and ship a Rust binary for every platform, with its source.
+- Writing the method again in C# is easy. `key.md` gives every step and number. It needs one FFT (Coral.Inference
+  already has one in `MelFrontend.cs`), a peak picker, the HPCP fold, 24 correlations and one rule. About 200 lines.
+  It runs on the 16 kHz audio the embedding pass already decodes, so no extra decode.
+- The one-off check: the C# version should give the same key as rbxport's own code on at least 90 % of tracks.
 
 **DJ tools as the key source.** Most DJs have analysed their files with Serato, Rekordbox or Mixed In Key, so tags
 are the best key source Coral can get, and they cost nothing to read. What each tool writes is to be checked
@@ -193,7 +226,8 @@ backend and were stopped):
   narrower, which is the opposite of this note. It could drive a "same mood" or "more energy" radio later.
 - Cost: one MusiCNN pass on 15 % of the track. Essentia publishes it as ONNX: `msd-musicnn-1.onnx` (3.2 MB) and a
   head per mood (`mood_aggressive-msd-musicnn-1.onnx`, 80 KB). That fits Coral's fetch by name and hash.
-- Not recommended for this task.
+- Not needed to widen keys. Now in scope after all: the user wants the extra picks to stay in the same mood
+  (answer 4), and a mood radio later (answer 7).
 
 ## Options
 
@@ -261,7 +295,7 @@ Comp – Do Sumptin (0.303). Only a limit of 0.35 or more gives it a list. The f
 | | A | B (key only) | B + demo mood (MusiCNN) | B + EffNet heads / DEAM | C |
 |---|---|---|---|---|---|
 | New analysis | none | key per track | key + MusiCNN on 15 % of each track | key + 2nd EffNet + MusiCNN | none |
-| Time per track (one core) | 0 | ~0.3 s for key (5.3-min track, demo settings, WASM), in the existing decode | + ~1 s features + one MusiCNN pass (tfjs WASM: ~1.4 s per model, contended; one shared ONNX backbone would be less) | + about the present embedding cost again (~1.8 s CPU) + MusiCNN | 0 |
+| Time per track (one core) | 0 | ~0.2 s for key (rbxport's method, 16 kHz, native; the demo's WASM: 0.3 s), in the existing decode | + ~1 s features + one MusiCNN pass (tfjs WASM: ~1.4 s per model, contended; one shared ONNX backbone would be less) | + about the present embedding cost again (~1.8 s CPU) + MusiCNN | 0 |
 | 27,921-track library, 10 workers | 0 | ~15 min if done in a new full scan; tags first, so often less | + roughly 10–20 min | about doubles today's ~2.1 h | 0 |
 | Download | none | none (a key profile is 24 numbers) | `msd-musicnn-1.onnx` 3.2 MB + 80 KB per mood head | ~18 MB EffNet + ~3 MB MusiCNN + heads 0.5 MB each | none |
 | Licence | none | own C# code from the published method (Gómez 2006, Faraldo et al. 2016, rbxport's docs); Essentia and essentia.js are AGPL-3.0 and rbxport GPL-2.0+, so no code is ported | UPF models: CC BY-NC-SA 4.0 on the models page, CC BY-NC-ND 4.0 in `/models/LICENSE`; the same terms as today's model | the same | none |
@@ -277,37 +311,58 @@ Research, not a plan.
 - A: fewer empty "More like this" lists and radios (106 → 68 here), fewer tracks by the same artist (14 % → 6 %),
   keys as narrow as today.
 - B: the same, plus about 7 different keys in a top-10 in place of about 5; tracks are a little less close.
-- B with mood: nothing more for variety; today's lists are already close in mood. A slower first scan.
+- B with mood: nothing more for variety, since today's lists are already close in mood. It keeps the extra picks
+  from the wider limit close to the seed. A slower first scan.
 - C: as today.
+
+## The user's answers
+
+1. Radio should vary in key.
+2. A DJ tool's key tag wins over Coral's estimate.
+3. Tracks without a tag get an estimated key, with rbxport's method.
+4. The wider limit is fine when the extra picks stay in the same mood, key and BPM range.
+5. Keys come from tags and new scans. No re-analysis of existing libraries.
+6. No Mixed In Key files to check with.
+7. A mood-based radio is wanted, as a later task.
 
 ## Recommendation
 
-**B with key only, plus A's changes.** Key from the DJ tool's tag (Serato, Mixed In Key, Rekordbox where it
-writes one) when there is one, else estimated during analysis.
-The measurements show the narrow keys come from the embedding, so ranking by variety alone (A) can't fix it.
-The estimate uses the essentia.js demo's settings (`bgate`, 16 kHz): the best match with Serato measured here (54 %
-same key, 82 % within one step), and it runs on audio Coral already decodes. The mood models make sense on this
-music, but today's lists are already close in mood, so they can't widen them.
+**B with key and mood, plus A's changes.**
+- Key: from the DJ tool's tag when there is one, else estimated with rbxport's method, written again in C# from its
+  docs (57 % same key as Serato, the best measured here).
+- BPM: from the tag (`BPM`/`TBPM`; Serato wrote one on 271 of 300 tracks). No BPM estimate in this task.
+- Mood: the MusiCNN mood heads (aggressive, relaxed, happy) from the essentia.js demo, as ONNX. Needed for the
+  user's answer 4, and the base for the later mood radio.
+- Ranking: limit 0.2 → 0.3, with variety across artist, album and key. A pick between 0.2 and 0.3 must also be close
+  to the seed in mood, BPM and key (the gate below). Picks under 0.2 are kept as today, then spread by key.
+The narrow keys come from the embedding, so variety by artist and album alone (A) can't fix them.
 
 ## What changes (after approval)
 
-1. `Coral.Database.Models/Track.cs`: `MusicalKey` (Camelot, e.g. `8A`, nullable) and `MusicalKeySource`
-   (Tag or Estimated); one EF migration.
+1. `Coral.Database.Models/Track.cs`: `MusicalKey` (Camelot, e.g. `8A`, nullable), `MusicalKeySource`
+   (Tag or Estimated), `Bpm` (nullable, from tags) and `Mood` (aggressive, relaxed, happy; nullable); one EF
+   migration.
 2. Indexer (`src/lib/Coral.Services/Indexer`): read `INITIALKEY`/`TKEY`/`KEY` (ATL additional fields; check ATL's
    source for the field names), parse note names, Camelot and Open Key into Camelot (`Helpers/MusicalKey.cs`).
    Formats come from real Serato files (this library), Rekordbox's as recorded in rbxport's tests and Mixed In
    Key's documented settings. Serato also writes M4A (`----:com.apple.iTunes:INITIALKEY`, seen here); that field is read too.
-3. `src/lib/Coral.Inference`: `KeyEstimator`: HPCP chroma on the 16 kHz stream in the same pass as the mel frames,
-   averaged per track, matched against the `bgate` profile, with the essentia.js demo's settings (4096-sample
-   frames, hop 4096, 12 bins, 25–3500 Hz, 60 peaks). It also returns the strength. Written from the papers (Gómez
-   2006; Faraldo et al. 2016) and rbxport's description; no code copied. `TrackEmbedder` returns it next to the embedding; the embedding worker stores it when the track has no tag.
-   Tracks already analysed get a key on the next "Analyse again" or from their tag on the next scan.
-4. `LibraryService.GetRecommendationsForTrack`: limit 0.2 → 0.3; after today's filters, a greedy re-rank with
-   penalties for the same artist, the same album and the same key as earlier picks (constants as measured:
-   0.03, 0.03, 0.04). Radio and playlist suggestions use this list, so they follow.
+3. `src/lib/Coral.Inference`: `KeyEstimator`, rbxport's method from `key.md` (peaks 25–3500 Hz, whitening, HPCP
+   with f/2, f/3, f/4, gate 0.2, `edma`, prefer minor +0.1) on the 16 kHz stream in the same pass as the mel frames.
+   Written from the docs; no rbxport code copied. `TrackEmbedder` returns it next to the embedding; the embedding
+   worker stores it when the track has no tag. Tracks already analysed get a key from their tag on the next scan,
+   or on the next "Analyse again".
+   `MoodClassifier`: `msd-musicnn-1.onnx` (3.2 MB) and the mood heads (80 KB each), fetched by name and hash like
+   today's model, run on 15 % of the track as the demo does. Stored the same way.
+4. `LibraryService.GetRecommendationsForTrack`: limit 0.2 → 0.3. A candidate between 0.2 and 0.3 is kept only when
+   it passes the gate: BPM within 6 % of the seed's (or half or double), each mood score within 0.15, and key within
+   2 Camelot steps. A value missing on either track skips that check; with no value known at all, the candidate is
+   dropped (today's behaviour). Then, after today's filters, a greedy re-rank with penalties for the same artist,
+   the same album and the same key as earlier picks (0.03, 0.03, 0.04). The gate's numbers are starting points,
+   set from today's top-10 gaps and checked in the before/after run. Radio and playlist suggestions use this list,
+   so they follow.
 5. Album recommendations stay as they are (album scoring already mixes many tracks).
-6. No API shape change. No UI. A key on the track DTO or a "Key variety" setting would be follow-ups for web,
-   Desktop and iOS.
+6. No API shape change. No UI. Follow-ups: a key, BPM and mood on the track DTO, and the mood radio ("more energy",
+   "calmer"; the user's answer 7) for web, Desktop and iOS.
 
 Endpoints whose results change: `GET /api/tracks/{id}/recommendations`, `GET /api/tracks/{id}/radio`,
 `GET /api/playlists/{id}/recommendations`.
@@ -320,10 +375,12 @@ Endpoints whose results change: `GET /api/tracks/{id}/recommendations`, `GET /ap
 - `tests/lib/Coral.Inference.Tests`: `KeyEstimator` on chords made with ffmpeg's sine source in the test
   (A minor, C major, F♯ minor: known keys). These are the only key tests in CI. They need no network, no coral
   service and no essentia.js.
-- One-off check, outside the repo and not in CI: agreement of `KeyEstimator` with essentia.js (AGPL, run in Node in
-  /tmp) with the demo's settings on the coral service's tracks (target ≥ 90 % same key). The numbers go in the PR.
+- One-off check, outside the repo and not in CI: agreement of `KeyEstimator` with rbxport's own `detect_key` (GPL,
+  built in /tmp as in the third session) on the coral service's tracks (target ≥ 90 % same key), and its match with
+  the Serato tags (expected about 55 %). The numbers go in the PR.
+- Unit tests for the gate on fake tracks: BPM, mood and key in and out of range, and missing values.
 - One-off before/after check, outside the repo: the first session's B row (300 tracks, 270 with a Serato tag) can't
-  be the target, because the library is now 596 tracks and only 116 have a tag. So both sides are measured again on
+  be the target, because the library changed between sessions (300 tracks, then 596, now 300 again). So both sides are measured again on
   today's library:
   1. Copy the coral service's audio files once into /tmp, so both runs see the same tracks.
   2. Index that copy with two scratch Coral.Api servers, each with its own data folder: one from main (C) and one
@@ -339,20 +396,18 @@ Endpoints whose results change: `GET /api/tracks/{id}/recommendations`, `GET /ap
 - 300 tracks, 64 % Drum & Bass, mostly minor keys: other genres and big libraries may differ.
 - No ground-truth key: Serato is the reference, and Essentia agrees with it only half the time.
 - Only Serato tags were seen; Mixed In Key's format is untested, Rekordbox's comes from rbxport's tests.
-- The key accuracy uses 116 tagged tracks, nearly all Drum & Bass: differences under about 9 points are noise.
+- The demo's key accuracy uses 116 tagged tracks, nearly all Drum & Bass: differences under about 9 points are
+  noise. rbxport's uses 270, so under about 6 points is noise.
+- Hip hop keys are poor with every method (rbxport 15 % on 20 tracks).
 - The mood numbers cover 358 of 596 tracks.
 - Whether more key variety sounds better is a matter of taste. Nobody listened to the B lists.
 - Energy models may work better on pop or rock than on this library.
 
 ## Open questions for the user
 
-1. Is key closeness ever wanted? DJs like radio that stays in key. Default: spread keys everywhere.
-2. Should a DJ tool's key tag win over Coral's estimate? Default: yes. And for untagged tracks: is a 50 % match
-   with Serato good enough to estimate a key at all, or should they get no key? Default: estimate. A middle way:
-   keep only confident estimates (the top half matches Serato on 72 %).
-3. Is a wider limit (0.3) fine, with lists a little less close? Default: yes.
-4. Should existing libraries get keys by re-analysis, or only from tags and new scans? Default: tags plus new scans.
-5. Do you have Mixed In Key-tagged files to check its tag format with? Default: build from Serato's format,
-   Rekordbox's from rbxport and Mixed In Key's documented settings.
-6. Is a mood-based radio ("more energy", "calmer") wanted later? It would use the demo's MusiCNN models. Default:
-   not in this task.
+1. Answer 4 asks for picks in the same "key range", and answer 1 for radio varied in key. I assumed the extra picks
+   (0.2 to 0.3) stay within 2 Camelot steps, and all picks are spread across keys inside that. Is that right?
+2. BPM comes only from tags in this task. Tracks without a BPM tag skip the BPM check. Is that fine, or should Coral
+   also estimate BPM?
+3. Mood needs the new MusiCNN analysis. With answer 5, existing tracks get it only on "Analyse again". Is that fine
+   for mood too?

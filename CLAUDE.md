@@ -81,6 +81,29 @@ dotnet test tests/lib/Coral.Dto.Tests
 
 Tests use xUnit with NSubstitute for mocking. The test projects include a Coral.TestProviders project for shared test utilities. Tests use in-memory SQLite for fast integration testing.
 
+### Browser tests and looking at pages (Playwright)
+
+In Coral, agents use Playwright in place of kiruna-browse. kiruna-render stays for quick screenshots. Coral's agent image has Playwright's headless shell, `playwright-cli` and Node. Its CLI config (`$PLAYWRIGHT_MCP_CONFIG`) opens the headless shell, and audio plays without a click.
+
+Look at a page: start `bun dev` (it uses the coral service, or set `CORAL_API` to your scratch server), then:
+```bash
+playwright-cli open http://localhost:5173/albums   # prints the page; files go to .playwright-cli/
+playwright-cli resize 1280 800                      # desktop size; the default is 1280x720
+playwright-cli snapshot                             # the page as a tree with refs (e12, e83, ...)
+playwright-cli click e83                            # click a ref from the snapshot
+playwright-cli eval "document.title"
+playwright-cli screenshot --filename=/tmp/albums.png
+playwright-cli close
+```
+
+Write and run a test (`src/clients/Coral.Web/e2e/`, `playwright.config.ts`):
+- Import `test` and `expect` from `./mock-api.ts`. It mocks the API with a fake library and a 4 s audio stream, and cuts off Play on (`/hubs`). An API call with no mock answers 404 and is named in the test output: add it to `routes` in `mock-api.ts`.
+- Wait with assertions that retry (`expect(...).toBeVisible()`, `toHaveAttribute`, `expect.poll`). Never `waitForTimeout`.
+- Every test runs on a phone (390x844) and a desktop (1280x800) size.
+- In src/clients/Coral.Web: `bun run e2e` (mocked, as in CI), `CORAL_E2E=coral bun run e2e` (the coral service's real music, in a box), `bun run e2e --project=phone -g playing` for one size and one test. All six take about 10 s.
+- CI runs them on pull requests that change Coral.Web (`.github/workflows/web-e2e.yml`).
+- Coral.Web's `package.json` sets the versions of `@playwright/test` and `@playwright/cli`. Change `.kiruna/Dockerfile.agent`'s `PLAYWRIGHT_VERSION` and `PLAYWRIGHT_CLI_VERSION` with them. `bun .kiruna/check-playwright.ts` fails when they differ, or when the two use different browser builds.
+
 ## Architecture
 
 ### Backend Structure

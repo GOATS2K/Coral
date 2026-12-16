@@ -1176,11 +1176,12 @@ private struct PlayOnMenu: View {
 }
 
 /// The volume slider: a 4pt track, the filled part in ink, a 20pt white knob. Sends changes while dragging (at most
-/// ten a second) and on release.
-private struct VolumeSlider: View {
+/// ten a second) and on release. Play on's volume row and the volume panel (VolumePanel.swift) share it.
+struct VolumeSlider: View {
     let value: Double
     let track: Color
     let fill: Color
+    var label = "Volume"
     let set: (Double) -> Void
     @State private var dragging: Double?
     @State private var sent = Date.distantPast
@@ -1207,7 +1208,7 @@ private struct VolumeSlider: View {
         }
         .frame(height: 22)
         .accessibilityElement()
-        .accessibilityLabel("Volume")
+        .accessibilityLabel(label)
         .accessibilityValue("\(Int(v * 100)) percent")
         .accessibilityAdjustableAction { dir in
             let x = min(1, max(0, v + (dir == .increment ? 0.1 : -0.1)))

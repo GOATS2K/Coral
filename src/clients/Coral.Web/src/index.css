@@ -601,6 +601,9 @@ dialog.dlg::backdrop { background: var(--scrim); }
 :root[data-theme='light'] .set-card { box-shadow: inset 0 0 0 1px var(--hairline); }
 .set-group > .set-card + .set-footer { margin-top: -24px; }
 .set-footer { margin: 0 0 32px; padding: 0 16px; font-size: 13px; line-height: 18px; color: var(--secondary); }
+/* About: App and Server rows (labels 15/600, no icons, as the Account card). The version text can be selected and copied. */
+.set-card.about .title { font-weight: 600; }
+.set-card.about .value { user-select: text; -webkit-user-select: text; cursor: text; }
 .set-lede { margin: -12px 0 24px; font-size: 15px; line-height: 22px; color: var(--secondary); }
 .set-row { position: relative; display: flex; align-items: center; gap: 16px; width: 100%; min-height: 52px; padding: 0 16px; box-sizing: border-box;
   font-size: 15px; color: var(--text); text-align: left; text-decoration: none; }

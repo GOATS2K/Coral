@@ -115,6 +115,29 @@
       </StackPanel>
     </Border>
 
+    <!-- About: App and Server rows, labels 15/600 with no icons as the Account card; the version text can be selected. -->
+    <StackPanel>
+      <TextBlock Classes="setHeader" Text="About" />
+      <Border Classes="setCard">
+        <StackPanel>
+          <Border Classes="setRow">
+            <DockPanel>
+              <SelectableTextBlock DockPanel.Dock="Right" Classes="version" Text="{Binding AppVersion}" />
+              <TextBlock Text="App" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </DockPanel>
+          </Border>
+          <Border Classes="setRule" />
+          <Border Classes="setRow">
+            <DockPanel>
+              <SelectableTextBlock DockPanel.Dock="Right" Classes="version" Text="{Binding ServerVersion}" />
+              <TextBlock Text="Server" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </DockPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+
     <Button Classes="authButton" Content="Sign out" Margin="0,0,0,32" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).SignOutHereCommand}" />
+
   </StackPanel>
 </UserControl>

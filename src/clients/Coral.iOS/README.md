@@ -40,22 +40,45 @@ another sandbox (such as an agent's); run it in a normal terminal.
 
 ## UI tests
 
-Run against a Coral server with a test user. The simulator can't play sound when the Mac's output is unavailable
-(e.g. lid closed), so `CORAL_TEST_MPV_AO=null` swaps mpv's output for a silent real-time one.
+The simulator can't play sound when the Mac's output is unavailable (e.g. lid closed), so `CORAL_TEST_MPV_AO=null`
+swaps mpv's output for a silent real-time one. There are two test servers. Pick by what you check.
+
+### The test server with real music
+
+Use it for screenshots, and to check how a change looks and behaves. kiruna starts it for iOS tasks on the Mac
+(`$KIRUNA_SERVICE_CORAL_URL`, see `.kiruna/README.md`). It has no password: `POST /api/auth/local` signs in.
+`scripts/test-server.sh` does that and prints the lines to copy:
 
 ```bash
-TEST_RUNNER_CORAL_TEST_SERVER=http://localhost:5031 \
-TEST_RUNNER_CORAL_TEST_PASSWORD=... TEST_RUNNER_CORAL_TEST_TOKEN=... \
+scripts/test-server.sh                 # or: scripts/test-server.sh http://127.0.0.1:<port>
+```
+
+- Run the app signed in: the printed `kiruna-simctl --env CORAL_DEBUG_SERVER=… --env CORAL_DEBUG_TOKEN=… launch …`
+  line (after installing a Debug build).
+- Run the UI tests: add the printed `--test-env` options to `kiruna-xcodebuild test-without-building …`.
+
+The token lasts one hour. Run the script again for a new one. Without a password, `signIn()` starts the app with the
+token. The library differs per machine, so the tests take their album from it (`CoralUITests/TestLibrary.swift`)
+unless `CORAL_TEST_ALBUM` names one. Tests that need exact content skip and say which variable they need:
+`CORAL_TEST_MISSING_ALBUM` and `CORAL_TEST_MISSING_TRACK` (a track whose file is missing), `CORAL_TEST_RADIO_NONE`
+(a track with no radio), `CORAL_TEST_DISCOGRAPHY_ARTIST`, `CORAL_TEST_PASSWORD`.
+
+Outside kiruna, `xcodebuild` takes the same variables with a `TEST_RUNNER_` prefix:
+
+```bash
+TEST_RUNNER_CORAL_TEST_SERVER=http://127.0.0.1:<port> TEST_RUNNER_CORAL_TEST_DEBUG_TOKEN=... \
 TEST_RUNNER_CORAL_TEST_MPV_AO=null TEST_RUNNER_CORAL_TEST_SHOTS=/tmp/shots \
 xcodebuild -project Coral.xcodeproj -scheme Coral -destination 'platform=iOS Simulator,name=iPhone 18 Pro' test
 ```
 
-To run a throwaway API for this without touching your real library, point its data directory elsewhere:
-`CORAL_Paths__Data=/some/scratch/dir dotnet run --project src/server/Coral.Api` (overriding `HOME` does not work on macOS).
-Or use CI's: `scripts/ci-server.sh <work dir> <port> <password>` starts one with generated tone albums (`CI Fixture
-Album` is the test album), a scanned library and finished sound analysis, so track radio works; the radio tests'
-`CORAL_TEST_RADIO_TRACK` and `CORAL_TEST_RADIO_NONE` are in `<work dir>/fixture.env`. The first start downloads
-the embedding model from cdn.nectarine.sh.
+### CI's server: `scripts/ci-server.sh`
+
+Use it only to reproduce what CI's smoke tests do. `.github/workflows/ios.yml` runs it.
+`scripts/ci-server.sh <work dir> <port> <password>` starts a server with generated tone albums (`CI Fixture Album` is
+the test album), a test user with that password, a scanned library and finished sound analysis, so track radio works.
+The radio tests' `CORAL_TEST_RADIO_TRACK` and `CORAL_TEST_RADIO_NONE` are in `<work dir>/fixture.env`. The first
+start downloads the embedding model from cdn.nectarine.sh. Run the smoke tests with `CORAL_TEST_ALBUM=CI Fixture
+Album`, the password and a token, as the workflow does.
 
 ## Notes from tasks
 

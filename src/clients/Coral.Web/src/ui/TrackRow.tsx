@@ -25,17 +25,22 @@ export interface TrackRowProps {
   rowProps?: React.HTMLAttributes<HTMLDivElement> & { draggable?: boolean }
   className?: string
   alwaysShowMore?: boolean
+  /** Trailing content after the duration (More like this's + circle). */
+  trail?: ReactNode
+  /** One click plays (playlist More like this); other rows play on a double-click or the cover. */
+  clickToPlay?: boolean
 }
 
 /** 52px rows: hover turns the number into ▶; the playing row has an accent title and bars. No ··· at 768px and wider. */
-export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead, rowProps, className = '', alwaysShowMore }: TrackRowProps) {
+export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead, rowProps, className = '', alwaysShowMore, trail, clickToPlay }: TrackRowProps) {
   const paused = useAtomValue(pausedAtom)
   const albums = useAtomValue(albumsAtom)
   return (
     <div
       role="listitem"
       className={`tr${playing ? ' playing' : ''} ${className}`}
-      onDoubleClick={onPlay}
+      onDoubleClick={clickToPlay ? undefined : onPlay}
+      onClick={clickToPlay ? (e) => { if (!(e.target as HTMLElement).closest('button, a')) onPlay() } : undefined}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && e.target === e.currentTarget) onPlay()
         else if (menu && isMenuKey(e)) {
@@ -67,6 +72,7 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
         {subtitle && <i className="ell">{subtitle}</i>}
       </div>
       <span className="d num">{duration(track.durationInSeconds)}</span>
+      {trail}
       <button className="ib more" aria-label={`More options for ${track.title}`} style={alwaysShowMore ? { opacity: 1 } : undefined}
         onClick={(e) => menu && openMenuAt(menu(), e.currentTarget, e.currentTarget.closest('.tr'), e.detail === 0)}><More size={18} /></button>
     </div>

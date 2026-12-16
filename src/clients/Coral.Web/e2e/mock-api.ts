@@ -57,7 +57,11 @@ const streamDir = join(import.meta.dirname, 'fixtures', 'stream')
 
 /** One playlist, "Night Drive", with Low Tide 1. Each page gets its own copy, so adds in one test don't leak. */
 export const playlistId = '00000000-0000-4000-8000-0000000000c1'
-const tracksById = new Map(albums.flatMap((a) => a.tracks.map((t) => [t.id, t] as const)))
+/** 55 tracks for a playlist's More like this (the mock answers [] unless a test routes them). */
+export const suggestions = Array.from({ length: 55 }, (_, i): S['SimpleTrackDto'] => ({
+  ...albums[1].tracks[i % 3], id: `00000000-0000-4000-8000-0009${String(i + 1).padStart(8, '0')}`, title: `Suggestion ${i + 1}`, trackNumber: i + 1,
+}))
+const tracksById = new Map([...albums.flatMap((a) => a.tracks), ...suggestions].map((t) => [t.id, t] as const))
 let entryN = 0
 function entry(trackId: string, position: number): S['PlaylistTrackDto'] {
   const track = tracksById.get(trackId)

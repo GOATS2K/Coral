@@ -63,37 +63,54 @@ costs about 65 ms however few ids it asks for. For 1,000 ids it is 85 ms. #297 l
 ## What changes
 
 1. **One DuckDB scan for all seeds** (`EmbeddingService.GetSimilarTracksForTracksAsync(seeds, limit, maxDistance)`).
-   The seeds' vectors are read once. One query per row slice computes `array_cosine_distance` against every seed and
-   keeps each seed's nearest `limit + 1` with `min_by(track_id, distance, n)`. The slices split the table by `rowid`
-   and run side by side on their own connections, at most `min(Environment.ProcessorCount, 4)` of them (8 was slower
-   than 4 here). The results are merged per seed: the seed itself left out, sorted by distance, the first `limit`
+   It returns `SimilarTrack(TrackId, Distance)` records. One query per row slice reads the seeds' vectors from the
+   table in a one-row subquery, computes `array_cosine_distance` against every seed and keeps each seed's nearest
+   `limit + 1` with `min_by({track, distance}, distance, n)`. A vector passed as a parameter was cast again for every
+   row, which made the scan four times slower. The slices split the table by `rowid` and run side by side on their
+   own connections, at most `min(Environment.ProcessorCount, 4)` of them (8 was slower than 4 here). Each slice runs
+   in `Task.Run`: DuckDB.NET's async methods run synchronously, so plain `Task.WhenAll` ran the slices one after
+   another. The slices are merged after `Task.WhenAll` returns, with no lock. The results are merged per seed: the seed itself left out, sorted by distance, the first `limit`
    kept, then cut at `maxDistance`. That is exactly what `GetSimilarTracksAsync` returns today for each seed. A seed
    with no embedding gets an empty list and the same warning. `GetSimilarTracksAsync` stays as it is (album
    recommendations use it).
 2. **Keep the embeddings database open.** `EmbeddingService` (a singleton) opens one connection in `InitializeAsync`
-   and keeps it until the app stops (it becomes `IDisposable`). Every other connection then shares the open database
+   and keeps it until the app stops (it becomes `IDisposable`). It is opened once there, with no lock: the user's
+   rule for server code is no `lock`, `Lock` or `Monitor` in an asynchronous context. Every other connection then shares the open database
    and its buffer pool. This helps every DuckDB call, inference writes included. Cost: DuckDB keeps the embedding
    blocks it has read in memory (up to about the file size, here 418 MB). See open questions.
 3. **Batch the SQLite side** (`LibraryService.GetRecommendationsForTracks(seeds)`). One excluded-tracks query, one
-   track load for all seeds and candidates (about 85 ms for 1,000 ids), one favourites pass. Then each seed's list is
+   track load for all seeds and candidates, one favourites pass. Then each seed's list is
    built by the same code as today, moved without change into a private helper: excluded tracks out, identical
    distances out, the seed's own release out, the same song only once. `GetRecommendationsForTrack(id)` calls the
    batch with one seed, so More like this, radio and playlists keep one code path.
 4. **Lighter playlist load in `UserPlaylistService.GetRecommendations`.** It reads only the owned playlist's track ids
    and added dates, and gets the tracks for the song keys with `GetTracksById`. No mosaics or artwork. Then it calls
    `GetRecommendationsForTracks` once and scores the seeds in the same order as today (`Seeds`, then `BestRank`,
-   then the first seen).
+   then the first seen). Tracks added at the same moment keep playlist order as seeds, as the page's order did.
+5. **Track loads in chunks of 100 with split queries** (was open question 2). After steps 1 to 4 the rest still took
+   about 150 ms, nearly all in two track loads (the playlist's tracks and the candidates). A private
+   `LibraryService.LoadTracks` loads ids in chunks of 100 with `.AsSplitQuery()`: about 5 ms per chunk in place of
+   65 ms. `GetTracksById` and the batch both use it, so `GetTracksById`'s other callers get the same speed-up. The
+   rows are the same.
 
-Expected on the box: DuckDB ~0.25 s, SQLite ~0.1 s, the rest a few ms. About 0.35 to 0.4 s, and on the user's server
-(about 1.25 times slower) about 0.45 to 0.5 s. I will measure it again with the same throwaway test after the change
-and put the numbers on the task. If it stays over 500 ms, the next step is the SQLite track load (see open questions).
+### Measured after the change
+
+Same throwaway test, 28,011 tracks, box with 8 vCPU, 4 runs each:
+
+| Playlist | Before | After | DuckDB after | Rest after |
+|---|---|---|---|---|
+| 3 rows (3 seeds) | 1.06 s | 0.13 to 0.20 s | 0.11 to 0.12 s | 21 to 76 ms |
+| 24 rows (10 seeds) | 3.3 s | 0.30 to 0.34 s | 0.23 to 0.25 s | 49 to 94 ms |
+| 53 rows (10 seeds) | 3.3 s | 0.27 to 0.35 s | 0.23 to 0.29 s | 47 to 59 ms |
+
+With the user's server about 1.25 times slower, that is about 0.35 to 0.45 s for the longer playlists.
 
 ### Same results
 
 - Each seed's DuckDB list is the same exact top 100 under 0.2, with the same distances (the same DuckDB function on
   the same vectors). No approximate index is used.
 - One change at exact ties: today two tracks at the exact same distance come back in DuckDB's order, which is not
-  fixed. The batch sorts ties by track id. `LibraryService` already keeps only the first of tracks with identical
+  fixed. The batch sorts ties by track id. More like this and radio go through the batch too, so this holds for them. `LibraryService` already keeps only the first of tracks with identical
   distances, so which one is kept becomes fixed. Tracks with different distances keep their order.
 
 ### Not done
@@ -109,12 +126,14 @@ and put the numbers on the task. If it stays over 500 ms, the next step is the S
 - `src/lib/Coral.Services/EmbeddingService.cs`: `GetSimilarTracksForTracksAsync` on `IEmbeddingService`, the kept-open
   connection, `IDisposable`.
 - `src/lib/Coral.Services/LibraryService.cs`: `GetRecommendationsForTracks` on `ILibraryService`; the body of
-  `GetRecommendationsForTrack` moves into a per-seed helper used by both.
+  `GetRecommendationsForTrack` moves into a per-seed helper used by both; `LoadTracks` for `GetTracksById` and the
+  batch.
 - `src/lib/Coral.Services/UserPlaylistService.cs`: lighter playlist load, one batched call.
 - `src/lib/Coral.Services/RecommendationExclusionService.cs`: its doc comment names the method every track
   recommendation goes through.
-- Tests in `tests/lib/Coral.Services.Tests`: `EmbeddingServiceTests.cs`, `LibraryServiceTests.cs`,
-  `UserPlaylistServiceTests.cs`.
+- Tests in `tests/lib/Coral.Services.Tests`: `PlaylistRecommendationTests.cs` (new), `EmbeddingServiceTests.cs`,
+  `LibraryServiceTests.cs`, `RecommendationExclusionTests.cs`, `UserPlaylistServiceTests.cs`, and
+  `Helpers/EmbeddingSubstitutes.cs` (mocks the batch search for one seed).
 
 No API, DTO or `openapi.json` change. No client change.
 
@@ -122,7 +141,7 @@ No API, DTO or `openapi.json` change. No client change.
 
 No timing assertions, no sleeps.
 
-1. **Golden test, written and committed first, on today's code.** Real `EmbeddingService` (a temp DuckDB file) and
+1. **Golden test, written and committed first, on today's code** (`PlaylistRecommendationTests`). Real `EmbeddingService` (a temp DuckDB file) and
    real `LibraryService` and `UserPlaylistService` on the test SQLite database. Fixed vectors for the test tracks, so
    several are under 0.2 of each other. The playlist holds two tracks from different albums, close enough that each
    is in the other's DuckDB list. One candidate is hidden by the user (excluded track). One candidate is the same song
@@ -132,10 +151,13 @@ No timing assertions, no sleeps.
 2. **Batch equals one by one** (`EmbeddingServiceTests`): 300 seeded random vectors, 10 seeds (one without an
    embedding), small `limit` and a `maxDistance` that cuts some. `GetSimilarTracksForTracksAsync` returns for each seed
    exactly what `GetSimilarTracksAsync` returns, with at least 2 slices so the merge is covered.
-3. **Library batch equals single** (`LibraryServiceTests`): for each seed, `GetRecommendationsForTracks([...])[seed]`
-   equals `GetRecommendationsForTrack(seed)`, with an excluded track in the candidates.
+   A second test checks that tracks at the exact same distance come back sorted by id.
+3. **Library batch equals single** (`PlaylistRecommendationTests`, on real embeddings): for each seed,
+   `GetRecommendationsForTracks([...])[seed]` equals `GetRecommendationsForTrack(seed)`, with an excluded track in the
+   candidates, a far seed and a seed without an embedding.
 4. `UserPlaylistServiceTests.GetRecommendations_...`: mocks move from `GetRecommendationsForTrack` to the batch. Same
-   assertions.
+   assertions. The `LibraryServiceTests` and `RecommendationExclusionTests` mocks move from `GetSimilarTracksAsync` to
+   the batch search. Same assertions.
 5. `dotnet test` for the whole solution.
 
 ## Overlap with other tasks
@@ -147,14 +169,11 @@ No timing assertions, no sleeps.
   change touches other methods in the same file (`GetRecommendationsForTrack`, a new batch method), so nothing
   overlaps. On main today, `ProjectToSimpleTrackDto` still materialises the artists and genres subqueries for every
   track load. `.AsSplitQuery()` on it loads 100 tracks in 5 to 7 ms in place of 65 ms (same rows), but 1,000 tracks
-  take 190 to 270 ms in place of 85 ms.
+  take 190 to 270 ms in place of 85 ms. Step 5 uses this for `GetTracksById`, in chunks of 100.
 
 ## Open questions
 
 1. **Memory from keeping DuckDB open.** It holds the embedding blocks it reads, up to about the file size (418 MB
    here for 28,000 tracks), until the server stops. Without step 2 the first call is about 0.1 s slower. I assume this
    is fine for a server; say if you want a memory cap (`memory_limit`) or to drop step 2.
-2. **If the result is still over 500 ms on your server**, the next cut is the SQLite track load (85 ms): load the
-   tracks in chunks of about 100 with `.AsSplitQuery()` (about 5 ms each here). I will only do this if the measure
-   after the change asks for it.
-3. **Slices**: I cap the side-by-side slices at 4, from the box's numbers. A server with fewer cores gets fewer.
+2. **Slices**: I cap the side-by-side slices at 4, from the box's numbers. A server with fewer cores gets fewer.

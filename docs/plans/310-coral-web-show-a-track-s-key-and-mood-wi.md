@@ -3,102 +3,160 @@
 ## Goal
 
 #289 added `key` (`camelot`, `name`, `source`: `Tag` or `Estimated`) and `mood` (`aggressive`, `relaxed`,
-`happy`, 0 to 1) to `TrackDto` and `SimpleTrackDto`. Coral.Web shows the key on track rows, in the notation the
-user picks in Settings. Every track list already loads these DTOs, so there is no extra request per track.
+`happy`, 0 to 1) to `TrackDto` and `SimpleTrackDto`. Coral.Web shows:
+- the key and BPM as columns on wide track rows, each turned on in Settings (both off by default),
+- key, BPM and mood in a Track details dialog from every track's ··· menu,
+- the key in the notation the user picks in Settings.
+
+Every track list already loads these DTOs, so there is no extra request per track.
+
+## User's changes after the first design
+
+1. Users can hide keys completely in Settings.
+2. BPM shows on the same row as the key, and can be turned off in Settings.
+3. A track's ··· menu has an item that opens a dialog with key, BPM and the mood scores.
+4. Key and BPM on rows are off by default.
+
+## Missing from the API: BPM
+
+The DTOs have no BPM. #289 stores it on the track (`Track.Bpm`, `double?`, from the `BPM` / `TBPM` tag; it is not
+estimated). This task adds one nullable field to both DTOs, in the same style as `Key` and `Mood`:
+- `src/lib/Coral.Dto/Models/TrackDto.cs` and `SimpleTrackDto.cs`: `public double? Bpm { get; init; }`.
+- `Mapping/DtoMapper.cs` and the projections that fill `Key` and `Mood`: map `Track.Bpm`, in the same query.
+- Rebuild `openapi.json` (`dotnet build src/server/Coral.Api -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true`),
+  then `bun generate-client`. Desktop's `Models.g.cs` and iOS's generated client get the field in their own tasks.
+- `tests/lib/Coral.Dto.Tests` `TrackKeyAndMoodTests`: a track with and without BPM, through both DTOs.
+- Only an added nullable field, so older clients keep working. Until then the design reads `bpm` through a small
+  cast in `trackBpm` (`src/lib/musicalKey.ts`), which goes away with the regenerated client.
 
 ## Design (built in code on this branch, screenshots on the task)
 
-### Setting: Key notation
+### Settings: a "Key and BPM" group
 
-- Settings › App gets a third row, after Streaming quality: piano keys icon, "Key notation", the value and ⌄.
-  It opens a menu as Streaming quality does, at every width:
+After App, before About, a card with three rows and no icons:
+- "Show key": a switch. Off by default.
+- "Key notation": the value and ⌄. A menu as Streaming quality's, at every width:
   - "Camelot" with the example "8A" on the right
   - "Traditional" with the example "A minor" on the right
-- **Recommended default: Camelot.** It is short, so it fits the column at every width. The people who look at a
-  key are mostly DJs, and DJ tools (Serato, Mixed In Key, rekordbox) mix by the Camelot wheel. The neighbours of
-  8A are 7A, 9A and 8B, which is easy to read in a list. Anyone who prefers note names switches once.
-- Stored like Appearance and Streaming quality: `atomWithStorage('coral.keyNotation', 'camelot')` in
-  `src/state/atoms.ts`, so in this browser's localStorage. **It does not follow the user to other devices.**
-  Every row reads the one atom, so a change redraws every key on screen at once.
+- "Show BPM": a switch. Off by default.
 
-### Where the key shows
+The notation also sets the order in Track details, so its row stays active when Show key is off.
 
-Two options:
+**Default notation: Camelot.** It is short, so it fits the column. The people who turn keys on are mostly DJs, and DJ
+tools (Serato, Mixed In Key, rekordbox) mix by the Camelot wheel. Anyone who prefers note names switches once.
 
-- **A (recommended, built): a Key column in track rows on wide screens (768 and up).** Between the title and the
-  duration, 13px secondary, tabular, left aligned, 48 wide for Camelot and 80 wide for Traditional. Every list
-  that uses `TrackRow` gets it: album, playlist, search, favourites, tracks, recently played, artist, Queue,
-  More like this. The Up next panel (360 wide) leaves it out. There is no column header, as track lists have
-  none. Hovering the cell for 500 ms shows the app's tooltip (the player title tooltip's look and timing, `.tip`):
+**Storage:** like Appearance and Streaming quality, `atomWithStorage` in `src/state/atoms.ts`:
+`coral.showKey` (false), `coral.keyNotation` ('camelot'), `coral.showBpm` (false). In this browser's localStorage,
+so **they do not follow the user to other devices.** Every row reads the same atoms, so a change redraws every row
+on screen at once.
+
+### Track rows: Key and BPM columns (wide screens)
+
+- Shown at 768 and up, each only when its switch is on. Between the title and the duration: the key (13px secondary,
+  tabular, left aligned, 48 wide for Camelot, 80 for Traditional), then BPM ("174 BPM", right aligned, 64 wide).
+- Every list that uses `TrackRow` gets them: album, playlist, search, favourites, tracks, recently played, artist,
+  Queue, More like this. The Up next panel (360 wide) leaves them out. No column header, as track lists have none.
+- Hovering the key for 500 ms shows the app's tooltip (`HoverTip`, the player title tooltip's look and timing):
   "Key 8A" or "Estimated key 8A".
-- **Screen readers:** the row's label is the title, so the key goes into the row's description, before the menu hint:
-  "Key 8A. Actions: Shift+F10" or "Estimated key 8A. Actions: Shift+F10". The visible "≈ 8A" is `aria-hidden`.
-  A row with no key keeps "Actions: Shift+F10".
-- B: the key only in the track's ··· menu, as a detail line. Less clutter, but a user can't scan a list for
-  keys, which is what a DJ does.
+- **Screen readers:** the row's label is the title, so the shown values go into the row's description, before the
+  menu hint: "Key 8A. 174 BPM. Actions: Shift+F10". The visible cells are `aria-hidden`.
+- **Narrow (<768):** the rows leave both out. They are already full with title, artist, duration and ···. Phone users
+  see key, BPM and mood in Track details.
 
-**Narrow (<768):** the rows leave the key out. They are already full with title, artist, duration and ···.
+### Track details dialog
+
+- A "Track details" item (piano keys icon) in the ··· / right-click menu of every track row (`trackMenu`), Queue
+  rows (`queueMenu`) and the player bar's ··· (`playerMenu`). On rows it sits in its own group before
+  "Don’t recommend this track".
+- The shared 420 dialog, titled "Track details", with one "Done" button (accent). Esc and a click outside close it.
+  `Dialog` gets a `noCancel` option for this. Below 768 it follows the narrow dialog layout.
+- Content:
+  - A 48px cover (r6), the title 15/600 and the artists 13 secondary.
+  - A grouped list (the Pill fill, r12, 44px rows, hairlines): "Key" with "8A · A minor" (the chosen notation
+    first), "BPM" with "174". Values 15px secondary, tabular.
+  - "Mood" (13/600 secondary label), then the same list: "Aggressive", "Relaxed", "Happy", each with a 120px meter
+    (6 tall, the Track fill, the Accent fill for the value) and the score as a percent ("42%"), 40 wide.
+- The dialog shows the values whether or not the row switches are on.
 
 ### States
 
-- **No key:** an empty cell. The column keeps its width, so durations stay aligned.
-- **Estimated key:** "≈ 8A" / "≈ A minor". The tooltip and screen readers say "Estimated key 8A".
-- **No mood:** nothing shows, since mood shows nowhere (below).
-
-### Mood
-
-**Stays out for now.** Three scores per row is too much, and one score alone (for example "Happy 0.7") means
-little to a reader. Mood is used inside recommendations (#289's gate). A later mood radio can bring a design for it.
+- **No key:** the row's key cell is empty (the column keeps its width). Track details: "Key: Unknown".
+- **No BPM:** the same. Track details: "BPM: Unknown".
+- **Estimated key:** "≈ 8A" / "≈ A minor" on rows; tooltip and screen readers "Estimated key 8A". Track details
+  shows "≈ 8A · B minor" and the note "≈ Estimated by Coral." under the list.
+- **No mood:** Track details shows "Not analysed yet." under the Mood label. Mood never shows on rows.
 
 ### Copy (before → after)
 
+- — → "Key and BPM" (Settings group)
+- — → "Show key" (switch)
 - — → "Key notation" (Settings row and menu label)
 - — → "Camelot", "8A" (menu item and example)
 - — → "Traditional", "A minor" (menu item and example)
-- — → "Key 8A" (tooltip and the row's screen reader description; the key in the chosen notation)
+- — → "Show BPM" (switch)
+- — → "174 BPM" (row cell and screen reader description)
+- — → "Key 8A" (tooltip and screen reader description; the key in the chosen notation)
 - — → "Estimated key 8A" (the same, for an estimated key)
+- — → "Track details" (menu item and dialog title)
+- — → "Key", "BPM", "Mood", "Aggressive", "Relaxed", "Happy" (dialog labels)
+- — → "Unknown" (no key or no BPM)
+- — → "≈ Estimated by Coral." (dialog note)
+- — → "Not analysed yet." (no mood)
+- — → "Done" (dialog button)
 
-The key names themselves ("A minor", "Db major") come from the server (`MusicalKeyNames.cs`), so every app shows
-the same text.
+The key names ("A minor", "Db major") come from the server (`MusicalKeyNames.cs`), so every app shows the same text.
 
 ## Files
 
-- `src/state/atoms.ts`: `KeyNotation`, `keyNotationAtom`. (design: done)
-- `src/lib/musicalKey.ts`: `keyText(track, notation)`, with "≈ " for an estimated key. (design: done)
-- `src/ui/Tip.tsx`: `HoverTip`, the title tooltip's 500 ms hover and `.tip` look for any element. (design: done)
-  The player's `PlayingFromTitle` keeps its own copy, since it also shows at once on keyboard focus.
-- `src/ui/TrackRow.tsx`: the `.k` cell with `HoverTip`, and the key in the row's `aria-description`. (design: done)
-- `src/index.css`: `.tr .k` widths, shown from 768, hidden in `.np`, wash colour. (design: done)
-- `src/ui/icons.tsx`: `PianoKeys`. (design: done)
-- `src/pages/Settings.tsx`: the Key notation row and menu. (design: done)
-- `docs/design/web/README.md`: Track rows (the Key column and its states) and Settings › App (the row). After approval.
-- `e2e/mock-api.ts` and `e2e/key.spec.ts`: tests. After approval.
+Web (design done on this branch, wired after approval):
+- `src/state/atoms.ts`: `KeyNotation`, `keyNotationAtom`, `showKeyAtom`, `showBpmAtom`.
+- `src/state/dialog.ts`: `trackDetailsAtom`, `openTrackDetails`.
+- `src/lib/musicalKey.ts`: `keyText(track, notation)` ("≈ " for an estimated key) and `trackBpm(track)`.
+- `src/ui/Tip.tsx`: `HoverTip`, the title tooltip's 500 ms hover and `.tip` look. The player's `PlayingFromTitle`
+  keeps its own copy, since it also shows at once on keyboard focus.
+- `src/ui/TrackRow.tsx`: the `.k` and `.bpm` cells and the row's `aria-description`.
+- `src/ui/TrackDetails.tsx`: the dialog, mounted in `src/App.tsx` next to `PlaylistDialogs`.
+- `src/ui/Dialog.tsx`: `noCancel`.
+- `src/lib/menus.tsx`: the "Track details" item in `trackMenu`, `queueMenu` and `playerMenu`.
+- `src/ui/icons.tsx`: `PianoKeys`.
+- `src/pages/Settings.tsx`: the Key and BPM group, `Toggle` row.
+- `src/index.css`: `.tr .k`, `.tr .bpm`, `.td-*`.
+- `src/api/schema.d.ts`: regenerated with `bpm`.
+- `docs/design/web/README.md`: Track rows (the Key and BPM columns and states), Settings (Key and BPM group),
+  Track details dialog.
+
+Server: the BPM field above.
+
+Tests: `e2e/mock-api.ts`, `e2e/key-bpm.spec.ts`, `tests/lib/Coral.Dto.Tests`.
 
 ## Tests (after approval)
 
-- `mock-api.ts`: give the fake album's tracks a tag key, an estimated key and no key.
-- `e2e/key.spec.ts`, on phone and desktop:
-  - Desktop: the album shows "8A", "≈ …" and an empty cell. Choose Settings › Key notation › Traditional, go back:
-    the same rows show "A minor". Reload: still Traditional.
-  - Phone: the key cell is hidden. The setting opens its menu and is kept after a reload.
-  - A track with no key: the row still shows its title and duration, and the key cell is empty.
-  - The rows' `aria-description` reads "Key 8A. …", "Estimated key …. …", and only "Actions: Shift+F10" with no key.
-- `bunx eslint .` and `bun run e2e`.
+- `mock-api.ts`: the fake album's tracks get a tag key with BPM and mood, an estimated key with no mood, and one
+  with no key, BPM or mood.
+- `e2e/key-bpm.spec.ts`, on phone and desktop:
+  - Default: no key or BPM cell on any row, and both switches are off.
+  - Desktop: turn on Show key and Show BPM. The album shows "8A", "≈ …", "… BPM" and empty cells. Choose Key
+    notation › Traditional: the same rows show "A minor". Reload: the switches and Traditional are kept.
+  - Turn Show key off: no key cell. Turn Show BPM off: no BPM cell.
+  - Phone: the cells stay hidden with both on.
+  - Track details from a row's menu: shows key in both notations, BPM and the three percents. For the bare track:
+    "Unknown" twice and "Not analysed yet.". Done closes it.
+  - A track with no key: the row still shows its title and duration.
+  - The rows' `aria-description` has "Key 8A", "Estimated key …" and "… BPM" only while each switch is on.
+- `dotnet test tests/lib/Coral.Dto.Tests`, `bunx eslint .` and `bun run e2e`.
 
 ## For Coral.Desktop and Coral.iOS (their own tasks)
 
-- The same setting name, values, examples and default (Camelot), stored per device.
-- Desktop: the same Key column on track rows, the same widths and states. iOS: a narrow layout, so no key on rows.
-  iOS could show it on Now playing or in the track menu: that needs its own design.
-- "≈" for an estimated key, with "Estimated key 8A" in the tooltip and for screen readers. No mood.
+- The same Settings group, names, defaults (both off, Camelot) and examples, stored per device.
+- Desktop: the same Key and BPM columns on track rows, the same widths, states and tooltip.
+- Both: the "Track details" menu item and dialog (iOS: a sheet with the same rows and Done).
+- iOS rows are narrow, so no columns there.
+- "≈" for an estimated key, "Estimated key 8A" for screen readers.
 
 ## Open questions
 
-1. Camelot as the default: OK, or Traditional?
-2. Option A (column) or B (menu only)?
-3. Should the key show anywhere on phones, for example under the title on Now playing? This plan leaves it out.
-4. Should the setting follow the user to other devices? That needs a server setting, which doesn't exist yet. This
-   plan keeps it per browser, like Appearance.
+1. Should the settings follow the user to other devices? That needs a server setting, which doesn't exist yet. This
+   plan keeps them per browser, like Appearance.
 
-Design screenshots used a throwaway proxy in front of the coral service that adds fake keys, since its tracks have
-none yet.
+Design screenshots used a throwaway proxy in front of the coral service that adds fake keys, BPM and mood, since its
+tracks have none yet.

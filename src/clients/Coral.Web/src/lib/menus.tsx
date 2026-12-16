@@ -5,7 +5,7 @@ import * as engine from '../player/engine'
 import { openMerge } from '../state/artistNames'
 import { albumsAtom, indexAtom, nowPlayingOpenAtom, queueAtom, userAtom, type QueueItem } from '../state/atoms'
 import type { MenuItem, MenuSpec } from '../state/menu'
-import { openDialog } from '../state/dialog'
+import { openDialog, openTrackDetails } from '../state/dialog'
 import { showToast } from '../state/toast'
 import { Mosaic } from '../ui/Cover'
 import * as I from '../ui/icons'
@@ -141,6 +141,7 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
       artistItem(mainArtists(t)),
     ]),
   ]
+  groups.push([trackDetailsItem(t)])
   groups.push([isExcluded(t.id)
     ? { label: 'Recommend this track again', icon: <I.Sparkle />, onSelect: () => void recommendAgain(t, artworkOf(t)) }
     : { label: 'Don’t recommend this track', icon: <I.NoRecommend />, onSelect: () => void hideFromRecommendations(t, artworkOf(t)) }])
@@ -154,6 +155,10 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
   }
   // 272 wide so 'Don’t recommend this track' fits
   return { label: `Options for ${t.title}`, width: 272, groups }
+}
+
+function trackDetailsItem(t: Track): MenuItem {
+  return { label: 'Track details', icon: <I.PianoKeys />, onSelect: () => openTrackDetails(t) }
 }
 
 /** Main artists first, then guests, then remixers, as on iOS; guests read "Featured". */
@@ -189,6 +194,7 @@ export function playerMenu(t: Track): MenuSpec {
       [
         { label: 'Go to album', icon: <I.Albums />, detail: t.album.name, onSelect: () => go(`/albums/${t.album.id}`) },
         favouriteItem('track', t.id, t.favorited),
+        trackDetailsItem(t),
       ],
       t.artists.length ? [
         { label: 'Artists', header: true },
@@ -219,6 +225,7 @@ export function queueMenu(q: QueueItem): MenuSpec {
     groups: [
       [{ label: 'Play next', icon: <I.PlayNext />, onSelect: playNext }, playlistItems([t]), favouriteItem('track', t.id, t.favorited)],
       compact([{ label: 'Go to album', icon: <I.Albums />, onSelect: () => go(`/albums/${t.album.id}`) }, artistItem(mainArtists(t))]),
+      [trackDetailsItem(t)],
       [{ label: 'Remove from queue', icon: <I.Trash />, destructive: true, onSelect: () => engine.removeFromQueue(q.key) }],
     ],
   }

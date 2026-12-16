@@ -13,7 +13,7 @@ import { useServer } from '../lib/hooks'
 import { versionError, versionText, type BuildInfo } from '../lib/version'
 import * as engine from '../player/engine'
 import { openMerge, type ArtistListItem } from '../state/artistNames'
-import { keyNotationAtom, streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type KeyNotation, type StreamQuality } from '../state/atoms'
+import { keyNotationAtom, showBpmAtom, showKeyAtom, streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type KeyNotation, type StreamQuality } from '../state/atoms'
 import { openMenuAt } from '../state/menu'
 import { Cover } from '../ui/Cover'
 import { Dialog } from '../ui/Dialog'
@@ -35,6 +35,16 @@ function Group({ title, children, footer }: { title: string; children: ReactNode
       {children}
       {footer && <p className="set-footer">{footer}</p>}
     </section>
+  )
+}
+
+/** A row with an iOS switch on the right, as Appearance's Match system. */
+function Toggle({ title, on, onChange }: { title: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <div className="set-row">
+      <span className="title">{title}</span>
+      <button role="switch" className="switch" aria-checked={on} aria-label={title} onClick={() => onChange(!on)} />
+    </div>
   )
 }
 
@@ -119,6 +129,8 @@ export function Settings() {
   const [theme, setTheme] = useAtom(themeAtom)
   const [quality, setQuality] = useAtom(streamQualityAtom)
   const [notation, setNotation] = useAtom(keyNotationAtom)
+  const [showKey, setShowKey] = useAtom(showKeyAtom)
+  const [showBpm, setShowBpm] = useAtom(showBpmAtom)
   const admin = user?.role === 'Admin'
   const devices = useServer(keys.devices, () => get(api.GET('/api/Devices')))
   const folders = useServer(keys.musicFolders, () => get(api.GET('/api/music-folders')), { enabled: admin })
@@ -185,11 +197,16 @@ export function Settings() {
               <span className="title">Streaming quality</span>
               <span className="value">{qualities.find((q) => q.value === quality)?.label}<I.ChevronDown size={14} /></span>
             </button>
-            <button className="set-row with-icon" aria-haspopup="menu" onClick={openNotation}>
-              <span className="ico"><I.PianoKeys size={22} /></span>
+          </Card>
+        </Group>
+        <Group title="Key and BPM">
+          <Card>
+            <Toggle title="Show key" on={showKey} onChange={setShowKey} />
+            <button className="set-row" aria-haspopup="menu" onClick={openNotation}>
               <span className="title">Key notation</span>
               <span className="value">{notations.find((n) => n.value === notation)?.label}<I.ChevronDown size={14} /></span>
             </button>
+            <Toggle title="Show BPM" on={showBpm} onChange={setShowBpm} />
           </Card>
         </Group>
         <AboutGroup app={app.data ?? ''} server={server.data ?? ''} />

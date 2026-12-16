@@ -15,9 +15,10 @@ type Key = readonly unknown[]
  * another album's data never shows while this one loads. A key seen before shows its data at once and refreshes in
  * the background. `error` shows only with no data. While Try again runs it keeps the last error of this key (React
  * Query clears it when a query with no data fetches again), so the page says "Trying…" under its message.
+ * `lastError` is the last fetch's error even with data, for screens with no offline card (first run).
  */
 export function useServer<T>(key: Key, load: () => Promise<T>, opts: { enabled?: boolean; refetchInterval?: number | false; gcTime?: number } = {}):
-  Loadable<T> & { reload: () => void } {
+  Loadable<T> & { reload: () => void; lastError?: string } {
   const q = useQuery({ queryKey: key, queryFn: async () => (await load()) ?? null, ...opts })
   const k = hashKey(key)
   const message = q.error ? (q.error instanceof Error ? q.error.message : 'Something went wrong.') : undefined
@@ -27,7 +28,7 @@ export function useServer<T>(key: Key, load: () => Promise<T>, opts: { enabled?:
   const error = q.data !== undefined ? undefined : message ?? (q.isFetching && failed?.key === k ? failed.message : undefined)
   const { refetch } = q
   const reload = useCallback(() => void refetch(), [refetch])
-  return { data, error, loading: q.isFetching || (q.isPending && opts.enabled !== false), reload }
+  return { data, error, lastError: message, loading: q.isFetching || (q.isPending && opts.enabled !== false), reload }
 }
 
 /** True once `active` has stayed true for `ms`: loading states show only for slow loads. */

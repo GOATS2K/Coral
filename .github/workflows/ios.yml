@@ -22,6 +22,10 @@ on:
       - ".github/workflows/ios.yml"
   workflow_dispatch:
 
+# Checkout only. Caches and artifacts use the runner's own token. This also holds on a self-hosted Mac.
+permissions:
+  contents: read
+
 # github.ref is refs/pull/<n>/merge on a PR and refs/heads/main on main: a new PR commit cancels that PR's
 # older run, and a PR never cancels a run on main. A run on main is never cancelled: merges that come faster than
 # a run would otherwise cancel each other, and none would finish. GitHub keeps one waiting run per group and a

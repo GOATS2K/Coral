@@ -118,11 +118,7 @@ public class TranscoderServiceConcurrencyTests : IDisposable
         return new TranscodingJobRequest(track, "pcm", OutputFormat.FLAC, TranscodeOutput.File);
     }
 
-    private static Task Release(TranscoderService service, Guid jobId, Guid owner)
-    {
-        service.Release(jobId, owner);
-        return Task.CompletedTask;
-    }
+    private static Task Release(TranscoderService service, Guid jobId, Guid owner) => service.Release(jobId, owner);
 
     /// <summary>A job that's running and holds the only worker until the test finishes it.</summary>
     private static async Task<TranscodingJob> StartBlocker(TranscoderService service, GateEncoder encoder)
@@ -310,5 +306,21 @@ public class TranscoderServiceConcurrencyTests : IDisposable
         encoder.Gate(job.Id).Finish.SetResult();
         await job.Completion.WaitAsync(Timeout);
         Assert.Equal(TranscodeStatus.Completed, job.Status);
+    }
+
+    [Fact]
+    public async Task Dispose_StopsTheRunningJobAndRefusesNewOnes()
+    {
+        var encoder = new GateEncoder();
+        var service = CreateService(encoder);
+        var running = await service.StartJob(FileRequest(), TranscodePriority.Background, Guid.NewGuid());
+        await encoder.Gate(running.Id).Started.Task.WaitAsync(Timeout);
+
+        service.Dispose();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running.Completion.WaitAsync(Timeout));
+        Assert.Equal(TranscodeStatus.Cancelled, running.Status);
+        await Assert.ThrowsAsync<ObjectDisposedException>(
+            () => service.StartJob(FileRequest(), TranscodePriority.Background, Guid.NewGuid()).WaitAsync(Timeout));
     }
 }

@@ -9,6 +9,7 @@ import { albumsAtom, keyNotationAtom, pausedAtom } from '../state/atoms'
 import { Cover } from './Cover'
 import { isMenuKey, openMenuAt, rowMenuProps, type MenuSpec } from '../state/menu'
 import { Bars, More, Play } from './icons'
+import { HoverTip } from './Tip'
 
 export interface TrackRowProps {
   track: Track
@@ -38,6 +39,9 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
   const albums = useAtomValue(albumsAtom)
   const notation = useAtomValue(keyNotationAtom)
   const key = keyText(track, notation)
+  const keyLabel = key ? `${track.key?.source === 'Estimated' ? 'Estimated key' : 'Key'} ${key.replace('≈ ', '')}` : null
+  // Screen readers hear the key in the row's description: the row's own label is the title.
+  const description = [keyLabel, menu && 'Actions: Shift+F10'].filter(Boolean).join('. ')
   return (
     <div
       role="listitem"
@@ -55,7 +59,7 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
       {...(menu ? rowMenuProps(menu) : {})}
       tabIndex={0}
       aria-label={track.title}
-      {...(menu ? { 'aria-description': 'Actions: Shift+F10' } : {})}
+      {...(description ? { 'aria-description': description } : {})}
       {...rowProps}
     >
       {lead}
@@ -75,7 +79,7 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
         {subtitle && <i className="ell">{subtitle}</i>}
       </div>
       {/* Wide screens only: an empty cell keeps the column for a track with no key. */}
-      <span className={`k num ${notation}`} title={key ? (track.key?.source === 'Estimated' ? 'Estimated key' : 'Key') : undefined}>{key}</span>
+      <HoverTip className={`k num ${notation}`} label={keyLabel}><span aria-hidden="true">{key}</span></HoverTip>
       <span className="d num">{duration(track.durationInSeconds)}</span>
       {trail}
       <button className="ib more" aria-label={`More options for ${track.title}`} style={alwaysShowMore ? { opacity: 1 } : undefined}

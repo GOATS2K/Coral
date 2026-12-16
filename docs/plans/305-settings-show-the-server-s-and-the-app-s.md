@@ -139,7 +139,8 @@ server, which builds nothing. See open questions.
   `src/lib/Coral.Configuration/BuildInfo.cs`, `src/lib/Coral.Dto/Models/ServerVersionDto.cs`,
   `src/server/Coral.Api/Controllers/VersionController.cs`, `src/clients/Coral.Web/src/lib/version.ts`.
 - New tests: `tests/lib/Coral.Api.Tests/VersionControllerTests.cs`, `src/clients/Coral.Web/e2e/settings.spec.ts`,
-  `tests/clients/Coral.Web.Tests/version.test.ts`, `tests/clients/Coral.Desktop.Tests/SettingsVersionTests.cs`
+  `tests/clients/Coral.Web.Tests/version.test.ts`, `tests/clients/Coral.Desktop.Tests/SettingsVersionTests.cs`,
+  `tests/clients/Coral.Desktop.Tests/SettingsAboutViewTests.cs` (the real view, light, dark and an older server)
   (and `Fakes.cs`: `Make.Api()` answers `ServerVersion()`).
 - Changed: `src/server/Coral.Api/Coral.Api.csproj`, `src/server/Coral.Api/CoralServer.cs` (register `BuildInfo`),
   `src/server/Coral.Api/openapi.json` (generated), `Dockerfile`, `.github/workflows/server-image.yml`,

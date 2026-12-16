@@ -132,54 +132,51 @@ namespace Coral.Services
 
         public async Task<ArtistDto?> GetArtist(Guid artistId)
         {
-            //return await _context
-            //    .Artists
-            //    .Where(a => a.Id == artistId)
-            //    .ProjectToArtistDto()
-            //    .FirstOrDefaultAsync();
-
             var artist = await _context.Artists.Where(a => a.Id == artistId)
                 .ProjectToSimpleArtistDto()
                 .FirstOrDefaultAsync();
 
             if (artist == null) return null;
 
-            var mainReleases = await _context.Albums
-                .Where(a => a.Artists.Any(albumArtist => albumArtist.ArtistId == artist.Id && albumArtist.Role == ArtistRole.Main) && a.Type != AlbumType.Compilation && !a.IsCompilation)
-                .ProjectToSimpleAlbumDto()
+            // The artist's credits first, through the (ArtistId, Role) index: a filter on Albums would go through
+            // every album (and every album credit, for the albums' artists) once per list
+            var credits = await _context.Set<AlbumArtist>()
+                .Where(l => l.ArtistWithRole.ArtistId == artist.Id)
+                .Select(l => new ArtistAlbumCredit(
+                    l.AlbumsId,
+                    l.ArtistWithRole.Role,
+                    l.Album.Type == AlbumType.Compilation || l.Album.IsCompilation))
                 .ToListAsync();
-            await _artworkMappingHelper.MapArtworksToAlbums(mainReleases);
+            var rolesByAlbum = credits
+                .GroupBy(c => c.AlbumId)
+                .ToDictionary(g => g.Key, g => g.ToList());
 
-            var featured = await _context.Albums
-                .Where(a => a.Artists.Any(albumArtist => albumArtist.ArtistId == artist.Id && albumArtist.Role == ArtistRole.Guest) && a.Type != AlbumType.Compilation && !a.IsCompilation)
+            var albumIds = rolesByAlbum.Keys.ToList();
+            var albums = await _context.Albums
+                .Where(a => albumIds.Contains(a.Id))
+                .OrderBy(a => a.Id)
                 .ProjectToSimpleAlbumDto()
                 .ToListAsync();
-            await _artworkMappingHelper.MapArtworksToAlbums(featured);
+            await _artworkMappingHelper.MapArtworksToAlbums(albums);
 
-            var remixer = await _context.Albums
-                .Where(a => a.Artists.Any(albumArtist => albumArtist.ArtistId == artist.Id && albumArtist.Role == ArtistRole.Remixer))
-                .ProjectToSimpleAlbumDto()
-                .ToListAsync();
-            await _artworkMappingHelper.MapArtworksToAlbums(remixer);
-
-            var compilations = await _context.Albums
-                // "Appears on": compilations crediting the artist on any track (or by it, for Various Artists)
-                .Where(a => a.Artists.Any(albumArtist => albumArtist.ArtistId == artist.Id && albumArtist.Role != ArtistRole.Remixer) && (a.Type == AlbumType.Compilation || a.IsCompilation))
-                .ProjectToSimpleAlbumDto()
-                .ToListAsync();
-            await _artworkMappingHelper.MapArtworksToAlbums(compilations);
+            // An album is in every list one of its credits puts it in
+            List<SimpleAlbumDto> In(Func<ArtistAlbumCredit, bool> belongs) =>
+                albums.Where(a => rolesByAlbum[a.Id].Any(belongs)).ToList();
 
             return new ArtistDto()
             {
                 Id = artist.Id,
                 Name = artist.Name,
                 Favorited = artist.Favorited,
-                FeaturedIn = featured,
-                InCompilation = compilations,
-                Releases = mainReleases,
-                RemixerIn = remixer
+                Releases = In(c => c.Role == ArtistRole.Main && !c.Compilation),
+                FeaturedIn = In(c => c.Role == ArtistRole.Guest && !c.Compilation),
+                RemixerIn = In(c => c.Role == ArtistRole.Remixer),
+                // "Appears on": compilations crediting the artist on any track (or by it, for Various Artists)
+                InCompilation = In(c => c.Role != ArtistRole.Remixer && c.Compilation),
             };
         }
+
+        private record ArtistAlbumCredit(Guid AlbumId, ArtistRole Role, bool Compilation);
 
         public async Task<string?> GetArtworkForTrack(Guid trackId)
         {

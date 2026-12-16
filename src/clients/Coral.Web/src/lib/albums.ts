@@ -4,9 +4,11 @@ import { albumsAtom } from '../state/atoms'
 
 const store = getDefaultStore()
 
+/** Every album, for covers by id. The shell's query runs it, so a finished scan fills the lookup again. */
 export async function loadAlbums() {
-  const all = await get(api.GET('/api/albums/all'))
-  store.set(albumsAtom, new Map((all ?? []).map((a) => [a.id, a])))
+  const all = (await get(api.GET('/api/albums/all'))) ?? []
+  store.set(albumsAtom, new Map(all.map((a) => [a.id, a])))
+  return all
 }
 
 /** Adds albums we've seen elsewhere (search, pages) so their covers are known. */

@@ -5,7 +5,8 @@ import { api, art, get, type Album as AlbumDto } from '../api/client'
 import { remember, rememberAlbums } from '../lib/albums'
 import { isCompilation, plural, totalLength } from '../lib/format'
 import { albumOrder, byDisc } from '../lib/tracks'
-import { useCoverStyle, useLoad } from '../lib/hooks'
+import { useCoverStyle, useServer } from '../lib/hooks'
+import { keys, loadArtist } from '../api/queries'
 import { albumMenu, trackMenu } from '../lib/menus'
 import * as engine from '../player/engine'
 import { contextAtom, currentAtom, pausedAtom } from '../state/atoms'
@@ -36,18 +37,19 @@ const andList = (names: string[]) => names.length < 2 ? names.join('') : `${name
 
 export function Album() {
   const { id = '' } = useParams()
-  const album = useLoad(async () => {
+  const album = useServer(keys.album(id), async () => {
     const a = await get(api.GET('/api/albums/{albumId}', { params: { path: { albumId: id } } }))
     rememberAlbums([a])
     return a
-  }, [id])
-  const similar = useLoad(async () => {
+  })
+  const similar = useServer(keys.albumSimilar(id), async () => {
     const recs = await get(api.GET('/api/albums/{albumId}/recommendations', { params: { path: { albumId: id } } }))
     return remember((recs ?? []).map((r) => r.album))
-  }, [id])
+  })
   const a = album.data?.id === id ? album.data : undefined
   const mainArtist = a?.artists[0]
-  const artist = useLoad(async () => mainArtist ? get(api.GET('/api/artists/{artistId}', { params: { path: { artistId: mainArtist.id } } })) : undefined, [mainArtist?.id])
+  // "More by" reads the artist page's query, so the artist page then opens at once.
+  const artist = useServer(keys.artist(mainArtist?.id ?? ''), () => loadArtist(mainArtist?.id ?? ''), { enabled: !!mainArtist })
   const style = useCoverStyle(art(a?.artworks, 'small'))
   const current = useAtomValue(currentAtom)
   const context = useAtomValue(contextAtom)

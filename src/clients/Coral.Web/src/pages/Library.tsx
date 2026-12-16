@@ -2,19 +2,18 @@ import { useAtom, useAtomValue } from 'jotai'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { api, art, get, type Playlist, type SimpleAlbum, type Track } from '../api/client'
-import { remember, rememberAlbums, trackArtists } from '../lib/albums'
+import { remember, trackArtists } from '../lib/albums'
 import { plural, totalLength } from '../lib/format'
-import { artistNamesVersionAtom } from '../state/artistNames'
 import { offlineAtom } from '../state/net'
-import { useCoverStyle, useLoad } from '../lib/hooks'
+import { useCoverStyle, useServer } from '../lib/hooks'
+import { keys, loadArtist, loadExcluded } from '../api/queries'
 import { useWindowed } from '../lib/windowed'
 import * as engine from '../player/engine'
 import {
   albumsAtom, albumsSortAtom, albumsViewAtom, artistsSortAtom, contextAtom, currentAtom, discographySortAtom, discographyViewAtom,
-  pausedAtom, playlistsVersionAtom, tracksSortAtom,
+  pausedAtom, tracksSortAtom,
 } from '../state/atoms'
 import { addTracksToPlaylist, playlistMenu, trackMenu } from '../lib/menus'
-import { excludedTrackIdsAtom } from '../lib/recommendations'
 import { openMenuAt, type MenuSpec } from '../state/menu'
 import { go } from '../lib/nav'
 import { AlbumCard, PlaylistCard } from '../ui/Cards'
@@ -51,16 +50,12 @@ function TrackList({ tracks, context, all, menuFor }: {
 
 export function Playlist() {
   const { id = '' } = useParams()
-  const playlist = useLoad(() => get(api.GET('/api/playlists/{playlistId}', { params: { path: { playlistId: id } } })), [id])
+  // A change made here (add, Undo, remove, rename) refreshes this query. The old playlist stays until the answer comes, so the page keeps its scroll.
+  const playlist = useServer(keys.playlist(id), () => get(api.GET('/api/playlists/{playlistId}', { params: { path: { playlistId: id } } })))
   const p = playlist.data?.id === id ? playlist.data : undefined
   const style = useCoverStyle(art(p?.artworks.find((a) => a.small), 'small'))
   const context = useAtomValue(contextAtom)
   const paused = useAtomValue(pausedAtom)
-  // A change made here (add, Undo, remove, rename) loads the playlist again. The old one stays until the answer comes, so the page keeps its scroll.
-  const version = useAtomValue(playlistsVersionAtom)
-  const { reload } = playlist
-  const [seen, setSeen] = useState(version)
-  if (seen !== version) { setSeen(version); reload() }
   if (!p) return <Page title="Playlist" wash="plain"><PageState load={playlist} title="Playlist" label="Loading playlist" /></Page>
   const entries = [...p.tracks].sort((a, b) => a.position - b.position)
   const tracks = entries.map((x) => x.track)
@@ -105,10 +100,11 @@ function scroller(el: Element): Element {
  */
 function PlaylistMoreLikeThis({ playlist, trackCount }: { playlist: Playlist; trackCount: number }) {
   const offline = useAtomValue(offlineAtom)
-  const hidden = useAtomValue(excludedTrackIdsAtom)
+  const excluded = useServer(keys.excluded, loadExcluded).data
+  const hidden = useMemo(() => new Set(excluded?.map((e) => e.track.id)), [excluded])
   const current = useAtomValue(currentAtom)
   const playlistId = playlist.id
-  const recs = useLoad(() => get(api.GET('/api/playlists/{playlistId}/recommendations', { params: { path: { playlistId } } })), [playlistId])
+  const recs = useServer(keys.playlistRecs(playlistId), () => get(api.GET('/api/playlists/{playlistId}/recommendations', { params: { path: { playlistId } } })))
   const [added, setAdded] = useState(new Set<string>())
   const [n, setN] = useState(recsStep)
   // The clicked button and where it was, kept until the track list above changes length.
@@ -211,9 +207,9 @@ const favEmpty: Record<FavTab, string> = {
 
 export function Favourites() {
   const [tab, setTab] = useState<FavTab>('Tracks')
-  const tracks = useLoad(async () => (await get(api.GET('/api/favorites/tracks'))).tracks.sort((a, b) => a.position - b.position).map((x) => x.track), [])
-  const albums = useLoad(async () => remember(await get(api.GET('/api/favorites/albums'))), [])
-  const artists = useLoad(() => get(api.GET('/api/favorites/artists')), [])
+  const tracks = useServer(keys.favourite('tracks'), async () => (await get(api.GET('/api/favorites/tracks'))).tracks.sort((a, b) => a.position - b.position).map((x) => x.track))
+  const albums = useServer(keys.favourite('albums'), async () => remember(await get(api.GET('/api/favorites/albums'))))
+  const artists = useServer(keys.favourite('artists'), () => get(api.GET('/api/favorites/artists')))
   const list = tracks.data ?? []
   // A tab is empty once its list has loaded with nothing in it: the chips stay, Play and Shuffle go.
   const shown = { Tracks: tracks.data, Albums: albums.data, Artists: artists.data }[tab]
@@ -253,7 +249,7 @@ function dayGroup(when: Date, now: Date) {
 }
 
 export function Recent() {
-  const recent = useLoad(() => get(api.GET('/api/history/recent', { params: { query: { limit: 100 } } })), [])
+  const recent = useServer(keys.recent, () => get(api.GET('/api/history/recent', { params: { query: { limit: 100 } } })))
   const all = useAtomValue(albumsAtom)
   const items = recent.data
   const groups = useMemo(() => {
@@ -288,7 +284,7 @@ export function Recent() {
 const trackSorts = [{ value: 'title', label: 'Title' }, { value: 'artist', label: 'Artist' }, { value: 'album', label: 'Album' }]
 
 export function Tracks() {
-  const all = useLoad(() => get(api.GET('/api/tracks')), [])
+  const all = useServer(keys.tracks, () => get(api.GET('/api/tracks')))
   const [sort, setSort] = useAtom(tracksSortAtom)
   const [find, setFind] = useState('')
   const tracks = useMemo(() => {
@@ -324,8 +320,7 @@ const artistSorts = [{ value: 'name', label: 'Name' }, { value: 'albums', label:
 export function Artists() {
   const [sort, setSort] = useAtom(artistsSortAtom)
   // The server sorts: Most releases is releaseCount, highest first, ties by name. 'albums' is the stored value.
-  const version = useAtomValue(artistNamesVersionAtom)
-  const list = useLoad(async () => (await get(api.GET('/api/artists', { params: { query: { limit: 100_000, sort: sort === 'albums' ? 'Releases' : 'Name' } } }))).data, [sort, version])
+  const list = useServer(keys.artists(sort), async () => (await get(api.GET('/api/artists', { params: { query: { limit: 100_000, sort: sort === 'albums' ? 'Releases' : 'Name' } } }))).data)
   const artists = list.data ?? []
   const { shown, sentinel } = useWindowed(artists, sort)
   return (
@@ -373,11 +368,8 @@ const discographySorts = [{ value: 'newest', label: 'Newest' }, { value: 'oldest
 
 export function Discography() {
   const { id = '' } = useParams()
-  const artist = useLoad(async () => {
-    const a = await get(api.GET('/api/artists/{artistId}', { params: { path: { artistId: id } } }))
-    rememberAlbums([...a.releases, ...a.featuredIn, ...a.remixerIn, ...a.inCompilation])
-    return a
-  }, [id])
+  // The artist page's query: opened from there it shows at once.
+  const artist = useServer(keys.artist(id), () => loadArtist(id))
   const [sort, setSort] = useAtom(discographySortAtom)
   const [view, setView] = useAtom(discographyViewAtom)
   const a = artist.data?.id === id ? artist.data : undefined

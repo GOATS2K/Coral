@@ -1,0 +1,112 @@
+import { QueryClient, useQuery } from '@tanstack/react-query'
+import { getDefaultStore } from 'jotai'
+import { rememberAlbums } from '../lib/albums'
+import { favouritesAtom } from '../lib/favourite'
+import { albumsAtom } from '../state/atoms'
+import { api, get, type PlaylistSummary } from './client'
+
+/**
+ * The cache of server data. A page opened again shows its data at once and refreshes in the background after 30 s.
+ * - retry off: a failed page shows its message with Try again at once, as before; net.ts pings while the server is away.
+ * - refetchOnWindowFocus and refetchOnReconnect off: a tab switch would refetch every page (slow artist and track
+ *   lists) and retry failed pages with no click. Changes made in this app invalidate what they change (see below).
+ * - networkMode 'always': fetches run and fail as before, so the offline card and page errors still come.
+ */
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      gcTime: 30 * 60_000,
+      retry: false,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+      networkMode: 'always',
+    },
+    mutations: { retry: false, networkMode: 'always' },
+  },
+})
+
+/** Every query key. Library data lives under 'library', so a merge or a finished scan refreshes it with one call. */
+export const keys = {
+  library: ['library'] as const,
+  artist: (id: string) => ['library', 'artist', id] as const,
+  artistMostPlayed: (id: string) => ['library', 'artist', id, 'most-played'] as const,
+  album: (id: string) => ['library', 'album', id] as const,
+  albumSimilar: (id: string) => ['library', 'album', id, 'similar'] as const,
+  allAlbums: ['library', 'albums', 'all'] as const,
+  recentlyAdded: ['library', 'albums', 'recently-added'] as const,
+  history: ['library', 'history'] as const,
+  mostPlayedAlbums: ['library', 'history', 'most-played-albums'] as const,
+  newToYou: ['library', 'history', 'new-to-you'] as const,
+  recent: ['library', 'history', 'recent'] as const,
+  artists: (sort: string) => ['library', 'artists', sort] as const,
+  tracks: ['library', 'tracks'] as const,
+  search: (q: string, filter: string) => ['library', 'search', q, filter] as const,
+  favourites: ['library', 'favorites'] as const,
+  favourite: (kind: 'tracks' | 'albums' | 'artists' | 'summary') => ['library', 'favorites', kind] as const,
+  playlists: ['playlists'] as const,
+  playlist: (id?: string) => (id ? ['playlist', id] : ['playlist']) as readonly string[],
+  excluded: ['excluded-tracks'] as const,
+  artistNames: ['artist-names'] as const,
+  mergePreview: (keep: string, merge: string[]) => ['merge-preview', keep, ...merge] as const,
+  devices: ['devices'] as const,
+  musicFolders: ['music-folders'] as const,
+  soundAnalysis: ['sound-analysis'] as const,
+  systemInfo: ['system-info'] as const,
+}
+
+// MARK: shared loaders (one query, many pages)
+
+/** The artist page, its discography and the album page's "More by" read this one query. */
+export async function loadArtist(id: string) {
+  const a = await get(api.GET('/api/artists/{artistId}', { params: { path: { artistId: id } } }))
+  rememberAlbums([...a.releases, ...a.featuredIn, ...a.remixerIn, ...a.inCompilation])
+  return a
+}
+
+export const loadPlaylists = async (): Promise<PlaylistSummary[]> => (await get(api.GET('/api/playlists'))) ?? []
+export const loadExcluded = async () => (await get(api.GET('/api/recommendations/excluded-tracks'))) ?? []
+
+/** The sidebar's playlists (also Home, Playlists, the player and the menus). */
+export function usePlaylists(): PlaylistSummary[] {
+  return useQuery({ queryKey: keys.playlists, queryFn: loadPlaylists }).data ?? []
+}
+
+/** For code outside React (menus): what the cache has now. */
+export const cachedPlaylists = () => queryClient.getQueryData<PlaylistSummary[]>(keys.playlists) ?? []
+
+// MARK: what each change refreshes. "Invalidate" refetches mounted queries now and the others on their next open.
+
+const invalidate = (queryKey: readonly unknown[]) => queryClient.invalidateQueries({ queryKey })
+
+/** A heart changed: the favourites lists and their counts. */
+export const favouritesChanged = () => invalidate(keys.favourites)
+
+/** A playlist changed (add, Undo, remove, rename, new, delete): the sidebar and the open playlist page. */
+export const playlistChanged = (id?: string) => Promise.all([invalidate(keys.playlists), invalidate(keys.playlist(id)), invalidate(keys.recent)])
+
+/** A merge, an artist name rule or a finished scan: every library page. Merged-away artists leave the cache. */
+export function libraryChanged(goneArtistIds: string[] = []) {
+  for (const id of goneArtistIds) queryClient.removeQueries({ queryKey: keys.artist(id) })
+  return Promise.all([invalidate(keys.library), invalidate(keys.artistNames)])
+}
+
+/** A scan finished: the library, the folders' counts and sound analysis. */
+export const scanFinished = () => Promise.all([libraryChanged(), invalidate(keys.musicFolders), invalidate(keys.soundAnalysis)])
+
+/** A play was logged: history goes stale but does not refetch, so Home does not reorder under the user. */
+export function playLogged() {
+  void queryClient.invalidateQueries({ queryKey: keys.history, refetchType: 'none' })
+  void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'library' && q.queryKey[1] === 'artist' && q.queryKey[3] === 'most-played', refetchType: 'none' })
+}
+
+export const devicesChanged = () => invalidate(keys.devices)
+export const excludedChanged = () => invalidate(keys.excluded)
+
+/** Sign-out or a 401: nothing of this user stays for the next. */
+export function clearUserData() {
+  queryClient.clear()
+  const store = getDefaultStore()
+  store.set(albumsAtom, new Map())
+  store.set(favouritesAtom, new Map())
+}

@@ -115,6 +115,7 @@ i.split .yr { flex: none; white-space: pre; }
 .search-field input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; color: var(--text); padding: 0; }
 .search-field input::placeholder { color: var(--secondary); }
 .search-field input::-webkit-search-cancel-button { display: none; }
+.search-field.page-search { display: none; }
 .search-field .clear { width: 20px; height: 20px; border-radius: 50%; background: var(--secondary); color: var(--ground); display: flex; align-items: center; justify-content: center; }
 .nav { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 8px; font-size: 15px; font-weight: 600; }
 .nav:hover { text-decoration: none; background: var(--row-hover); }
@@ -212,6 +213,13 @@ i.split .yr { flex: none; white-space: pre; }
 .tr.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .tr.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
 .tr.dragging { opacity: .4; }
+/* Playlist More like this: 48 above (the track list's margin), the + circle that turns ✓ once added. */
+.recs .h2 { align-items: center; }
+.recs .tracks { margin-bottom: 0; }
+.recs .showmore { margin-top: 8px; }
+.tr .rec-add { width: 32px; height: 32px; color: var(--text); }
+.tr .rec-add.added { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+:root[data-theme='light'] .tr .rec-add.added { color: #fff; }
 .on-wash .tr .n, .on-wash .tr .d, .on-wash .tr .more, .on-wash .tr .t i, .on-wash .tracks .disc { color: var(--wash-secondary); }
 
 .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; width: 14px; justify-content: center; }
@@ -451,8 +459,10 @@ dialog.chooser::backdrop { background: var(--scrim); }
 @media (max-width: 1023px) {
   .artist-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   :root { --side: 76px; }
+  /* The rail replaces the sidebar, and the Search page shows its own field. Keep these three together. */
   .sidebar { display: none; }
   .rail { display: flex; }
+  .search-field.page-search { display: flex; }
   .player .now { width: 240px; }
   .player .centre { width: 360px; flex-basis: 360px; }
   .player .right { width: 240px; }
@@ -522,8 +532,6 @@ dialog.chooser::backdrop { background: var(--scrim); }
 .most-played { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: column; grid-template-rows: repeat(5, auto); column-gap: 48px; margin: 0 -12px; }
 .hero > .art.person { display: flex; }
 @media (max-width: 1023px) { .most-played { grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; grid-template-rows: none; } }
-.narrow-only { display: none; }
-@media (max-width: 767px) { .narrow-only { display: flex; } }
 
 /* MARK: Sign-in and setup */
 .auth { position: fixed; inset: 0; overflow: auto; background: var(--ground); --wash-0: hsl(5 40% 34%); --wash-1: hsl(3 36% 29.5%); --wash-2: hsl(359 30% 19%); }

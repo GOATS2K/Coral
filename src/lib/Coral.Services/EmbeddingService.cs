@@ -66,10 +66,17 @@ public class EmbeddingService : IEmbeddingService, IDisposable
     {
     }
 
+    /// <summary>
+    /// DuckDB's memory cap. Its default is 80% of the machine's memory, and the database now stays open, so the blocks
+    /// it has read stay in memory up to this cap. Measured on 28,000 embeddings (a 418 MB file): one playlist search
+    /// fits in 512 MB, but two at once next to album recommendations and embedding writes needed 1 GB.
+    /// </summary>
+    internal const string MemoryLimit = "1GB";
+
     /// <summary>For tests: a database file of their own.</summary>
-    internal EmbeddingService(ILogger<EmbeddingService> logger, string databasePath)
+    internal EmbeddingService(ILogger<EmbeddingService> logger, string databasePath, string memoryLimit = MemoryLimit)
     {
-        _connectionString = $"Data Source={databasePath}";
+        _connectionString = $"Data Source={databasePath};memory_limit={memoryLimit}";
         _logger = logger;
     }
 
@@ -394,38 +401,18 @@ public class EmbeddingService : IEmbeddingService, IDisposable
         var results = trackIds.Distinct().ToDictionary(id => id, _ => new List<SimilarTrack>());
         if (results.Count == 0) return results;
 
-        // The seeds that have a vector, and how far the row ids go (for the slices)
-        var seeds = new List<Guid>();
-        long rowCount;
-        using (var connection = Connection())
-        {
-            await connection.OpenAsync();
-            using var command = connection.CreateCommand();
-            command.CommandText = $"SELECT track_id FROM track_embeddings WHERE track_id IN ({Placeholders(results.Count, 1)})";
-            foreach (var id in results.Keys)
-                command.Parameters.Add(new DuckDBParameter(id.ToString()));
-            using (var reader = await command.ExecuteReaderAsync())
-            {
-                while (await reader.ReadAsync())
-                    seeds.Add(reader.GetGuid(0));
-            }
+        var (seeds, rowCount) = await OnOwnThread(() => FindSeeds(results.Keys));
 
-            command.Parameters.Clear();
-            command.CommandText = "SELECT coalesce(max(rowid) + 1, 0) FROM track_embeddings";
-            rowCount = Convert.ToInt64(await command.ExecuteScalarAsync());
-        }
-
-        foreach (var missing in results.Keys.Except(seeds))
+        foreach (var missing in results.Keys.Except(seeds.Select(s => s.TrackId)))
             _logger.LogWarning("No embedding found for track {TrackId}", missing);
         if (seeds.Count == 0) return results;
 
         // Each slice keeps every seed's nearest limit + 1 (the seed itself may be one of them); merged after all end
         var sliceSize = Math.Max(1, (rowCount + Slices - 1) / Slices);
-        // Task.Run: DuckDB.NET's async methods run synchronously, so the slices would otherwise run one by one
         var slices = await Task.WhenAll(Enumerable.Range(0, Slices)
-            .Select(i => Task.Run(() => SearchSlice(seeds, limit + 1, i * sliceSize, (i + 1) * sliceSize))));
+            .Select(i => OnOwnThread(() => SearchSlice(seeds, limit + 1, i * sliceSize, (i + 1) * sliceSize))));
 
-        foreach (var (seed, index) in seeds.Select((s, i) => (s, i)))
+        foreach (var (seed, index) in seeds.Select((s, i) => (s.TrackId, i)))
         {
             results[seed] = slices
                 .SelectMany(slice => slice[index])
@@ -444,17 +431,16 @@ public class EmbeddingService : IEmbeddingService, IDisposable
     /// One pass over the rows with rowid in [from, to): every seed's distance per row, and per seed the nearest
     /// <paramref name="keep"/> as (track, distance) pairs. Indexed like <paramref name="seeds"/>.
     /// </summary>
-    private async Task<List<SimilarTrack>[]> SearchSlice(List<Guid> seeds, int keep, long from, long to)
+    private List<SimilarTrack>[] SearchSlice(List<Seed> seeds, int keep, long from, long to)
     {
-        // The seeds' vectors come from the table in a one-row subquery: a vector parameter cast inside the distance was
-        // cast again for every row, which made the scan four times slower. The ids are Guids formatted here.
-        var vectors = string.Join(", ", seeds.Select((seed, k) =>
-            $"(SELECT embedding FROM track_embeddings WHERE track_id = '{seed:D}') AS s{k}"));
+        // The seeds' vectors in a one-row table: a vector parameter cast inside the distance was cast again for every
+        // row, which made the scan four times slower
+        var vectors = string.Join(", ", seeds.Select((_, k) => $"${k + 1}::FLOAT[1280] AS s{k}"));
         var distances = string.Join(", ", seeds.Select((_, k) => $"array_cosine_distance(e.embedding, s{k}) AS d{k}"));
         var nearest = string.Join(", ", seeds.Select((_, k) => $"min_by({{'t': track_id, 'd': d{k}}}, d{k}, {keep})"));
 
         using var connection = Connection();
-        await connection.OpenAsync();
+        connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = $@"
             WITH seeds AS (SELECT {vectors}),
@@ -465,9 +451,12 @@ public class EmbeddingService : IEmbeddingService, IDisposable
             nearest AS (SELECT [{nearest}] AS lists FROM scored),
             per_seed AS (SELECT unnest(range(len(lists))) AS k, unnest(lists) AS l FROM nearest)
             SELECT k, unnest(l, recursive := true) FROM per_seed";
+        foreach (var seed in seeds)
+            command.Parameters.Add(new DuckDBParameter(seed.Embedding));
+
         var result = seeds.Select(_ => new List<SimilarTrack>()).ToArray();
-        using var reader = await command.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
         {
             if (reader.IsDBNull(1)) continue;
             result[reader.GetInt64(0)].Add(new SimilarTrack(reader.GetGuid(1), reader.GetFloat(2)));
@@ -475,6 +464,42 @@ public class EmbeddingService : IEmbeddingService, IDisposable
 
         return result;
     }
+
+    /// <summary>The seeds that have a vector, and how far the row ids go (for the slices).</summary>
+    private SeedRows FindSeeds(IReadOnlyCollection<Guid> trackIds)
+    {
+        using var connection = Connection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT track_id, embedding FROM track_embeddings WHERE track_id IN ({Placeholders(trackIds.Count, 1)})";
+        foreach (var id in trackIds)
+            command.Parameters.Add(new DuckDBParameter(id.ToString()));
+        var seeds = new List<Seed>();
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                var value = reader.GetValue(1);
+                seeds.Add(new Seed(reader.GetGuid(0), value is float[] arr ? arr : ((List<float>)value).ToArray()));
+            }
+        }
+
+        command.Parameters.Clear();
+        command.CommandText = "SELECT coalesce(max(rowid) + 1, 0) FROM track_embeddings";
+        return new SeedRows(seeds, Convert.ToInt64(command.ExecuteScalar()));
+    }
+
+    private record SeedRows(List<Seed> Seeds, long RowCount);
+
+    private record Seed(Guid TrackId, float[] Embedding);
+
+    /// <summary>
+    /// Runs blocking DuckDB work on a thread of its own. DuckDB.NET's async methods run synchronously, so awaiting
+    /// them held a thread pool thread (one the server also needs for transcoding) for the whole query, and the slices
+    /// ran one after another.
+    /// </summary>
+    private static Task<T> OnOwnThread<T>(Func<T> work) =>
+        Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
     private static string Placeholders(int count, int first) =>
         string.Join(", ", Enumerable.Range(first, count).Select(i => $"${i}"));

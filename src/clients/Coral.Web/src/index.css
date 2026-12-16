@@ -200,6 +200,11 @@ i.split .yr { flex: none; white-space: pre; }
 .tr .t i a { color: inherit; }
 .tr.playing .t b { color: var(--playing, var(--accent-text)); }
 .tr .d { font-size: 13px; color: var(--secondary); flex: none; }
+/* Key column: wide screens only, left out of the Up next panel. "≈" marks a key Coral estimated. */
+.tr .k { display: none; font-size: 13px; line-height: 18px; color: var(--secondary); flex: none; white-space: nowrap; }
+.tr .k.camelot { width: 48px; }
+.tr .k.traditional { width: 80px; }
+@media (min-width: 768px) { .tr .k { display: block; } .np .tr .k { display: none; } }
 .tr .more { width: 32px; height: 32px; color: var(--secondary); opacity: 0; }
 .tr:hover .more, .tr .more:focus-visible, .tr .more[aria-expanded='true'] { opacity: 1; }
 /* Right-click replaces the hover ··· on wide screens; rows keep no space for it. Touch keeps it. */
@@ -220,7 +225,7 @@ i.split .yr { flex: none; white-space: pre; }
 .tr .rec-add { width: 32px; height: 32px; color: var(--text); }
 .tr .rec-add.added { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
 :root[data-theme='light'] .tr .rec-add.added { color: #fff; }
-.on-wash .tr .n, .on-wash .tr .d, .on-wash .tr .more, .on-wash .tr .t i, .on-wash .tracks .disc { color: var(--wash-secondary); }
+.on-wash .tr .n, .on-wash .tr .d, .on-wash .tr .k, .on-wash .tr .more, .on-wash .tr .t i, .on-wash .tracks .disc { color: var(--wash-secondary); }
 
 .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; width: 14px; justify-content: center; }
 .bars span { width: 3px; background: var(--accent); border-radius: 1px; animation: bar 0.9s ease-in-out infinite alternate; }

@@ -322,6 +322,42 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task ScanLibrary_ReadsSeratosKeyAndBpmInAnM4a()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var album = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "M4A Album"));
+        var source = Directory.GetFiles(TestDataRepository.MarsWhoDiscoveredMe.LibraryPath, "*.flac").Order().First();
+        var path = Path.Combine(album.FullName, "01 key.m4a");
+        await CliWrap.Cli.Wrap("ffmpeg")
+            .WithArguments(["-hide_banner", "-loglevel", "error", "-i", source, "-map", "0:a:0", "-map_metadata", "-1",
+                "-t", "2", "-metadata", "album=M4A Album", "-metadata", "artist=M4A Artist", "-c:a", "aac", "-y", path])
+            .ExecuteAsync();
+        // Serato writes the key as the freeform atom ----:com.apple.iTunes:INITIALKEY and the BPM as tmpo. ATL writes
+        // the same atoms (checked with mutagen) and reads the freeform one as INITIALKEY.
+        var atl = new ATL.Track(path);
+        atl.AdditionalFields["INITIALKEY"] = "Ebm";
+        atl.BPM = 172;
+        await atl.SaveAsync();
+
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            LastScan = DateTime.UtcNow,
+            AudioFiles = new List<AudioFile>()
+        };
+        var context = services.TestDatabase.Context;
+        context.MusicLibraries.Add(library);
+        await context.SaveChangesAsync();
+        await ScanLibrary(services, library);
+
+        var track = await context.Tracks.AsNoTracking().SingleAsync(t => t.AudioFile.Library.Id == library.Id);
+        Assert.Equal("2A", track.MusicalKey);
+        Assert.Equal(MusicalKeySource.Tag, track.MusicalKeySource);
+        Assert.Equal(172, track.Bpm);
+    }
+
+    [Fact]
     public async Task ScanLibrary_KeepsAnEstimatedKeyWhenTheFileHasNoKeyTag()
     {
         var (services, library, track) = await ScannedCopy();

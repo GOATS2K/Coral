@@ -11,7 +11,7 @@ import { useWindowed } from '../lib/windowed'
 import * as engine from '../player/engine'
 import {
   albumsAtom, albumsSortAtom, albumsViewAtom, artistsSortAtom, contextAtom, currentAtom, discographySortAtom, discographyViewAtom,
-  pausedAtom, tracksSortAtom,
+  pausedAtom, playlistsVersionAtom, tracksSortAtom,
 } from '../state/atoms'
 import { playlistMenu, trackMenu } from '../lib/menus'
 import { openMenuAt, type MenuSpec } from '../state/menu'
@@ -55,6 +55,11 @@ export function Playlist() {
   const style = useCoverStyle(art(p?.artworks.find((a) => a.small), 'small'))
   const context = useAtomValue(contextAtom)
   const paused = useAtomValue(pausedAtom)
+  // A change made here (add, Undo, remove, rename) loads the playlist again. The old one stays until the answer comes, so the page keeps its scroll.
+  const version = useAtomValue(playlistsVersionAtom)
+  const { reload } = playlist
+  const [seen, setSeen] = useState(version)
+  if (seen !== version) { setSeen(version); reload() }
   if (!p) return <Page title="Playlist" wash="plain"><PageState load={playlist} title="Playlist" label="Loading playlist" /></Page>
   const entries = [...p.tracks].sort((a, b) => a.position - b.position)
   const tracks = entries.map((x) => x.track)
@@ -73,7 +78,7 @@ export function Playlist() {
         </div>
       </div>
       <TrackList tracks={tracks} context={{ kind: 'playlist', id: p.id }}
-        menuFor={(t, i) => trackMenu(t, { playlist: { id: p.id, entryId: entries[i].id, onRemoved: playlist.reload } })} />
+        menuFor={(t, i) => trackMenu(t, { playlist: { id: p.id, entryId: entries[i].id } })} />
       <PlaylistMoreLikeThis playlistId={p.id} />
     </Page>
   )

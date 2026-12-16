@@ -134,6 +134,8 @@ test('taking over here stops the mirror’s clock', async ({ page }) => {
 test.describe('hot update', () => {
   let vite: ViteDevServer
   test.beforeAll(async () => {
+    // As playwright.config.ts does for its own server: the proxy points at a closed port, so no request reaches a real one.
+    process.env.CORAL_API = 'http://127.0.0.1:9'
     vite = await createServer({ server: { port: 0, host: '127.0.0.1', watch: null }, logLevel: 'silent' })
     await vite.listen()
   })

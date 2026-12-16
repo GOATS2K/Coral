@@ -12,7 +12,7 @@ type Excluded = Schemas['ExcludedTrackDto']
 export const isExcluded = (trackId: string) =>
   (queryClient.getQueryData<Excluded[]>(keys.excluded) ?? []).some((e) => e.track.id === trackId)
 
-/** Menus and Settings agree at once; then the list loads again from the server. */
+/** Menus, Settings and More like this agree at once; the list loads again from the server on its next open. */
 function mark(track: Track, on: boolean, artwork?: Artwork | null) {
   queryClient.setQueryData<Excluded[]>(keys.excluded, (list = []) => on
     ? [{ track, artworks: artwork ?? undefined, excludedAt: new Date().toISOString() }, ...list.filter((e) => e.track.id !== track.id)]

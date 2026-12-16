@@ -50,6 +50,8 @@ export const keys = {
   favourite: (kind: 'tracks' | 'albums' | 'artists' | 'summary') => ['library', 'favorites', kind] as const,
   playlists: ['playlists'] as const,
   playlist: (id?: string) => (id ? ['playlist', id] : ['playlist']) as readonly string[],
+  /** Outside 'playlist': an add from the list keeps the list (its ✓ stays) until New recommendations. */
+  playlistRecs: (id: string) => ['playlist-recs', id] as const,
   excluded: ['excluded-tracks'] as const,
   artistNames: ['artist-names'] as const,
   mergePreview: (keep: string, merge: string[]) => ['merge-preview', keep, ...merge] as const,
@@ -128,7 +130,11 @@ export function playLogged() {
 }
 
 export const devicesChanged = () => invalidate(keys.devices)
-export const excludedChanged = () => invalidate(keys.excluded)
+/**
+ * Hide or recommend again: the caller has set the list already (the server's answer is the same), so it only goes
+ * stale and loads again on its next open. No request runs while the menu's change shows.
+ */
+export const excludedChanged = () => queryClient.invalidateQueries({ queryKey: keys.excluded, refetchType: 'none' })
 
 /** Sign-out or a 401: nothing of this user stays for the next. */
 export function clearUserData() {

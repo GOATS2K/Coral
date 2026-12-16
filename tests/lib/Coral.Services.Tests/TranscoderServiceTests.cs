@@ -382,8 +382,8 @@ public class TranscoderServiceTests : IDisposable
         var shared = await service.StartJob(sharedRequest, TranscodePriority.Background, syncA);
         await service.StartJob(sharedRequest, TranscodePriority.Background, syncB);
 
-        service.Release(onlyA.Id, syncA);
-        service.Release(shared.Id, syncA);
+        await service.Release(onlyA.Id, syncA);
+        await service.Release(shared.Id, syncA);
 
         Assert.Equal(TranscodeStatus.Cancelled, onlyA.Status);
         Assert.True(onlyA.Completion.IsCanceled);
@@ -402,7 +402,7 @@ public class TranscoderServiceTests : IDisposable
         var job = await service.StartJob(FileRequest(), TranscodePriority.Background, owner);
         await WaitUntil(() => job.Status == TranscodeStatus.Running);
 
-        service.Release(job.Id, owner);
+        await service.Release(job.Id, owner);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => job.Completion);
         Assert.Equal(TranscodeStatus.Cancelled, job.Status);
@@ -420,7 +420,7 @@ public class TranscoderServiceTests : IDisposable
         // a client fetching the file pins the job
         await service.StartJob(request, TranscodePriority.Background);
 
-        service.Release(job.Id, owner);
+        await service.Release(job.Id, owner);
         await job.Completion;
 
         Assert.Equal(TranscodeStatus.Completed, job.Status);

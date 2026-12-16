@@ -67,32 +67,85 @@ public sealed class SingleInstance : IDisposable
         return false;
     }
 
-    /// <summary>Calls <paramref name="activate"/> (on the pipe's thread) whenever another launch asks, and answers it.</summary>
-    public void Listen(Action activate) => _ = Task.Run(async () =>
+    /// <summary>
+    /// The loop that answers other launches. It owns every pipe and closes them when it ends, after <see cref="Dispose"/>.
+    /// Completed when Listen never ran.
+    /// </summary>
+    internal Task Served { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// Calls <paramref name="activate"/> (on the pipe's thread) whenever another launch asks, and answers it. A new
+    /// server stream takes connections from its constructor (Windows: CreateNamedPipe; macOS and Linux: a listening
+    /// socket), so the first pipe is open when this returns, however long the thread pool takes to start the loop.
+    /// </summary>
+    public void Listen(Action activate)
     {
-        while (!_stop.IsCancellationRequested)
+        if (_stop.IsCancellationRequested) return;
+        var first = TryOpen();
+        Served = Task.Run(() => Serve(first, activate));
+    }
+
+    /// <summary>
+    /// Two instances: the next pipe opens before the answered one closes, so there is always one to connect to. On
+    /// macOS and Linux both share one listening socket, so a launch waiting in its backlog keeps its place.
+    /// </summary>
+    private NamedPipeServerStream? TryOpen()
+    {
+        try
         {
-            try
+            return new NamedPipeServerStream(_pipe, PipeDirection.InOut, 2, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        }
+        catch (Exception e)
+        {
+            // Any error here (IOException, UnauthorizedAccessException when another account holds the name, ...)
+            // only turns off the second-launch signal: the app must still start.
+            Console.Error.WriteLine($"[Coral] single-instance pipe: {e.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>Owns <paramref name="server"/> and every pipe after it, and closes them on every way out.</summary>
+    private async Task Serve(NamedPipeServerStream? server, Action activate)
+    {
+        NamedPipeServerStream? next = null;
+        try
+        {
+            while (!_stop.IsCancellationRequested)
             {
-                await using var server = new NamedPipeServerStream(_pipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
-                await server.WaitForConnectionAsync(_stop.Token);
-                var buffer = new byte[1];
-                if (await server.ReadAsync(buffer, _stop.Token) == 0) continue;
-                activate();
-                await server.WriteAsync(buffer, _stop.Token);
-                await server.FlushAsync(_stop.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (IOException e)
-            {
-                Console.Error.WriteLine($"[Coral] single-instance pipe: {e.Message}");
+                server ??= TryOpen();
+                if (server == null) return; // it failed twice in a row: stop, so a lasting error doesn't spin
+                try
+                {
+                    await server.WaitForConnectionAsync(_stop.Token);
+                    next = TryOpen();
+                    var buffer = new byte[1];
+                    if (await server.ReadAsync(buffer, _stop.Token) == 1)
+                    {
+                        activate();
+                        await server.WriteAsync(buffer, _stop.Token);
+                        await server.FlushAsync(_stop.Token);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (IOException e)
+                {
+                    if (!_stop.IsCancellationRequested) Console.Error.WriteLine($"[Coral] single-instance pipe: {e.Message}");
+                }
+                server.Dispose();
+                server = next;
+                next = null;
             }
         }
-    });
+        finally
+        {
+            server?.Dispose();
+            next?.Dispose();
+        }
+    }
 
+    /// <summary>Stops the loop, which then closes its pipes (<see cref="Served"/>), and frees the name for the next Coral.</summary>
     public void Dispose()
     {
         _stop.Cancel();

@@ -91,8 +91,16 @@ one changes the hub mapping, so this stays out.
 - — → "Coral hasn’t analysed these tracks yet."
 - "Added to <name>" with Undo: #303's toast, unchanged, now also after +.
 - README "**More like this** (desktop):" → "**More like this**:"
+- README "**More like this** (desktop): … Hidden for an empty playlist and offline." → "**More like this**: … Hidden for
+  an empty playlist and offline. It shows when its list arrives. The playlist never waits for it."
 - README "Click plays the track." → "A click plays the track."
 - README — → "Other track rows on the web play on a double-click or a click on the cover."
+- README — → "Keyboard: Enter plays the row. Shift+F10 or the Menu key opens the track menu. Tab reaches the + circle."
+- README — → "Below 768px, rows keep their ··· after the + circle."
+- README — → "Adding puts the track at the end of the list above. The + circle stays where it is on screen. On the web
+  the toast reads "Added to <name>" with Undo. Undo turns ✓ back to +."
+- README — → "Refresh loads a new list. ✓ rows go and the list is back to 10 rows."
+- README — → "A track hidden from recommendations leaves the list at once."
 
 ## Files
 
@@ -121,6 +129,18 @@ Playwright, mocked API, phone and desktop sizes, no sleeps (`expect` that retrie
 
 Then #303's `e2e/playlist.spec.ts` and `toast.spec.ts` must still pass (they pass after the merge with the drawn
 section: 10 passed, 2 skipped), `bunx eslint .`, and screenshots against the coral service.
+
+## If #298 (React Query, PR #187) merges first
+
+#298 is not on main when this is built, so the list uses `useLoad`. If #187 merges before this task, rebase onto main
+and move it to #298's queries:
+- Load the list with `useServer` under `['playlist-recommendations', id]`. That key does not start with
+  `['playlist', id]`, so #303's add, which invalidates `['playlist', id]`, never matches it by prefix. The ✓ rows
+  stay until refresh. Refresh refetches that key only.
+- Read the hidden tracks from the `['excluded-tracks']` query in place of `excludedTrackIdsAtom`.
+- Check the scroll keep against the playlist query's refetch: the anchor is taken at the click and applied when the
+  track count changes, so it does not depend on who refetches.
+- Test: after +, the recommendations request count stays the same (the + test checks this today) and the ✓ stays.
 
 ## Open questions
 

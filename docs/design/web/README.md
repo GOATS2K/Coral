@@ -586,9 +586,15 @@ Sign in and Sign out share one button.
   - Details line: "Playlist · 0 tracks".
   - Buttons: an accent "+ Add music" pill replaces Play and Shuffle. It focuses the sidebar Search field. Every result's menu has Add to playlist. The ··· circle stays, with Rename, then a separator, then Delete playlist. Add to queue is hidden while the playlist is empty.
   - Body: "Or use Add to playlist in any track’s ··· menu." (15px secondary), 16px under the pills.
-- **More like this** (desktop): under the track list, 48 above. Hidden for an empty playlist and offline.
+- **More like this**: under the track list, 48 above. Hidden for an empty playlist and offline. It shows when its list arrives. The playlist never waits for it.
   - Header: "More like this" 22/700, with a 36px glass refresh circle on the right ("New recommendations"). The refresh glyph is 18px. The header row centres its items.
-  - Rows: the playlist's 52px rows (40px art, title, artist, duration), then a 32px glass + circle ("Add <title> to this playlist"). Once added it is an accent circle with ✓ ("<title> added") until refresh. Click plays the track. Right-click opens the track menu.
+  - Rows: the playlist's 52px rows (40px art, title, artist, duration), then a 32px glass + circle ("Add <title> to this playlist"). Once added it is an accent circle with ✓ ("<title> added") until refresh. A click plays the track. Right-click opens the track menu.
+  - Other track rows on the web play on a double-click or a click on the cover.
+  - Keyboard: Enter plays the row. Shift+F10 or the Menu key opens the track menu. Tab reaches the + circle.
+  - Below 768px, rows keep their ··· after the + circle.
+  - Adding puts the track at the end of the list above. The + circle stays where it is on screen. On the web the toast reads "Added to <name>" with Undo. Undo turns ✓ back to +.
+  - Refresh loads a new list. ✓ rows go and the list is back to 10 rows.
+  - A track hidden from recommendations leaves the list at once.
   - The + glyph is 16px. The added circle is the Accent fill with an on-accent ✓ (`#10141A` dark, white light). Hovered rows get the Row hover fill.
   - 10 rows, then the Show more pill (+10, up to 50).
   - Empty: "Coral hasn’t analysed these tracks yet." (15/20 secondary).

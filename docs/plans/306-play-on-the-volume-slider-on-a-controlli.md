@@ -26,11 +26,14 @@ audio engine (not committed). The two sides stepped through a script together.
 So the path works. Two bugs remain: the jump back (web for sure, desktop possible), and the web saving the mirrored
 volume as its own. Mute is volume 0 in both apps, so it already shows on the other side.
 
-Coral.iOS: its Play on slider already keeps the finger's value while dragging and for 1 s after release, then shows
-the reported volume. That is the rule below, so iOS does not change.
+Coral.iOS (read in the code, `NowPlayingView.swift`'s `VolumeSlider`): its Play on slider keeps the finger's value
+while dragging and for 1 s after release, then shows the reported volume. Two gaps remain:
+- VoiceOver's adjustable action calls `set(x)` with no hold, so a report from before the step can move it back.
+- Each release starts its own 1 s `Task.sleep` that is never cancelled. A first drag's timer can clear `dragging`
+  during a second quick drag, and the slider jumps to the old reported value under the finger.
 
-## The rule (web and desktop, the same as iOS)
-- A change on this device's slider (drag, click, keys, mute button) holds the slider for **1 s after the last change**.
+## The rule (web, desktop and iOS)
+- A change on this device's slider (drag, click, keys, mute button, VoiceOver step) holds the slider for **1 s after the last change**.
   Reports that arrive in that time do not move it. The commands go out as today (web: 150 ms after the last change;
   desktop: every step).
 - When the hold ends, the slider shows the volume of the latest report.
@@ -67,7 +70,14 @@ the reported volume. That is the rule below, so iOS does not change.
     the web's rule too, so the two apps already agree.
 
 ### Coral.iOS
-No change.
+- `Coral/UI/VolumeHold.swift` (new, in the app target): a small value type. `set(x)` keeps `x` as the held value and
+  returns a new generation number. `end(generation)` clears the held value only when no later change came.
+- `NowPlayingView.swift`'s `VolumeSlider` keeps a `VolumeHold` in `@State` in place of `dragging`. The shown value is
+  the held one, else the reported one.
+  - Drag: each step calls `hold.set(x)`, sends as today (at most ten a second and on release). Release starts the 1 s
+    wait with that step's generation, so only the last change ends the hold.
+  - VoiceOver increment / decrement: `hold.set(x)`, `set(x)`, and the same 1 s wait.
+- `RemoteControl` and what iOS sends stay as they are. iOS as the player (no volume) does not change.
 
 ## Tests (fake clocks, no sleeps)
 - Coral.Web, `e2e/playOn.spec.ts` (the fake hub and `page.clock` that are there):
@@ -83,6 +93,9 @@ No change.
   - No answer: after 1 s `Volume` is the last reported one.
   - Mirroring never calls `VolumeSet`. `Reset` after mirroring shows the computer's own volume.
   - A report with 0 shows 0; the mute button's `Volume = 0` sends `SetVolume 0`.
+- Coral.iOS, `CoralTests/VolumeHoldTests.swift`: an `end` with an old generation after a newer `set` keeps the
+  held value. An `end` with the latest generation clears it. No clock needed. This box cannot build Swift, so CI's
+  iOS job runs these tests.
 - `dotnet test tests/clients/Coral.Desktop.Tests`, `bun run e2e`, `bunx eslint .`.
 - Then the same real-client check as above, to see the jumps gone and `coral.volume` unchanged.
 
@@ -90,4 +103,4 @@ No change.
 - The desktop tests need a fake `TimeProvider`. I plan to add `Microsoft.Extensions.TimeProvider.Testing` 11.0.1 to
   `Coral.Desktop.Tests` (the version `Coral.Api.Tests` and `Coral.Services.Tests` already use). The other way is a
   small hand-written fake in the test project.
-- 1 s matches iOS. A slow network where a report takes longer than 1 s could still jump back once. I keep 1 s.
+- 1 s is iOS's hold today. A slow network where a report takes longer than 1 s could still jump back once. I keep 1 s.

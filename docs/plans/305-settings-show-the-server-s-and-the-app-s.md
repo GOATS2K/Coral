@@ -64,7 +64,12 @@ The README's Settings section gets the chosen layout and these states.
 - New root `Directory.Build.props` sets `<Version>` from it for every .NET project
   (`$([System.IO.File]::ReadAllText(...).Trim())`). `<Version>0.2.0</Version>` leaves `Coral.Api.csproj`.
 - `vite.config.ts` reads the same file. `package.json`'s `0.0.0` stays (it's private and unused).
-- The Dockerfile's frontend stage copies `VERSION` too (it copies only Coral.Web today).
+- `vite.config.ts` finds it at `../../../VERSION` (from `src/clients/Coral.Web`), and `vite build` fails with a
+  clear error when the file is missing, so an image can't ship without a version.
+- The Dockerfile's frontend stage keeps the repo's layout, so the same relative path works in the image:
+  `WORKDIR /src/src/clients/Coral.Web`, `COPY VERSION /src/VERSION`, then Coral.Web's files as today. The backend
+  stage's `COPY --from=frontend-build` reads `/src/src/clients/Coral.Web/dist/`. The backend stage already copies
+  the whole repo to `/src`, so `VERSION` and `Directory.Build.props` land at `/src` there.
 
 ### Commit and date at build time
 
@@ -72,8 +77,8 @@ The date is the commit's date (`git log -1 --format=%cI`). Assumption: the user'
 is this build". The commit date answers that, is the same for every build of one commit, and exists on Vite's dev
 server, which builds nothing. See open questions.
 
-- **.NET (`dotnet build`, `dotnet publish`, Coral.Api and Coral.Desktop):** a shared `build/Coral.Version.targets`
-  (imported from `Directory.Build.targets`, only for Coral.Api and Coral.Desktop):
+- **.NET (`dotnet build`, `dotnet publish`, Coral.Api and Coral.Desktop):** a root `Directory.Build.targets`
+  whose target runs only for Coral.Api and Coral.Desktop. No `build/` folder: `.dockerignore` drops `**/build`.
   - Commit: the SDK already puts the commit into `AssemblyInformationalVersion` (`0.2.0+<sha>`, Source Link reads
     `.git`). A `-p:SourceRevisionId=<sha>` overrides it.
   - Date: a target before `GetAssemblyAttributes` runs `git log -1 --format=%cI` (`ContinueOnError`, exit code
@@ -82,6 +87,8 @@ server, which builds nothing. See open questions.
 - **Reading it:** `BuildInfo` (version, commit?, date?) in `src/lib/Coral.Configuration/BuildInfo.cs`, made from an
   assembly's informational version and metadata, with a `Parse` that tests can call. Coral.Desktop doesn't reference
   the server libraries, so it links that one file (`<Compile Include="..." Link="..."/>`).
+- **Server image trigger:** `server-image.yml` builds only on pushes to its listed paths. Add `VERSION`,
+  `Directory.Build.props` and `Directory.Build.targets`, so a commit that only changes the version builds a new image.
 - **Server image** (`.github/workflows/server-image.yml`, `Dockerfile`; `.git` is in `.dockerignore`): the workflow
   computes the date with `git log -1 --format=%cI` after checkout and passes `CORAL_COMMIT=${{ github.sha }}` and
   `CORAL_COMMIT_DATE` as build args. The Dockerfile declares the two `ARG`s just before `bun run build` and just
@@ -125,7 +132,7 @@ server, which builds nothing. See open questions.
 
 ## Files
 
-- New: `VERSION`, `Directory.Build.props`, `Directory.Build.targets`, `build/Coral.Version.targets`,
+- New: `VERSION`, `Directory.Build.props`, `Directory.Build.targets`,
   `src/lib/Coral.Configuration/BuildInfo.cs`, `src/lib/Coral.Dto/Models/ServerVersionDto.cs`,
   `src/server/Coral.Api/Controllers/VersionController.cs`, `src/clients/Coral.Web/src/lib/version.ts`.
 - Changed: `src/server/Coral.Api/Coral.Api.csproj`, `src/server/Coral.Api/CoralServer.cs` (register `BuildInfo`),

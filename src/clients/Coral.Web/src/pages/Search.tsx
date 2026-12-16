@@ -51,11 +51,12 @@ export function Search() {
 
   return (
     <Page title="Search">
-      {/* Narrow has no sidebar field: the page carries its own. */}
-      <label className="search-field narrow-only">
+      {/* Below 1024 there is no sidebar field: the page carries its own (index.css, .page-search). */}
+      <label className="search-field page-search">
         <I.Search />
         <input type="search" placeholder="Search" aria-label="Search" value={params.get('q') ?? ''} autoFocus={window.innerWidth < 768}
           onChange={(e) => { const n = new URLSearchParams(params); n.set('q', e.target.value); setParams(n, { replace: true }) }} />
+        {params.get('q') && <button className="clear" aria-label="Clear search" onClick={() => { const n = new URLSearchParams(params); n.delete('q'); setParams(n, { replace: true }) }}><I.Close size={12} /></button>}
       </label>
       {(q || r) && !(none && filter === 'All') && (
         <div className="chips" role="group" aria-label="Show">

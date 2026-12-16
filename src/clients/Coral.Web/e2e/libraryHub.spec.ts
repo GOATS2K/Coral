@@ -102,7 +102,8 @@ test.describe('hot update', () => {
       const mod = await vite.moduleGraph.getModuleByUrl(file)
       if (!mod) throw new Error(`${file} is not loaded`)
       await vite.reloadModule(mod)
-      await expect.poll(() => page.evaluate(() => 'before' in window)).toBe(false)
+      // The page may be mid-reload when asked: ask again.
+      await expect.poll(() => page.evaluate(() => 'before' in window).catch(() => true)).toBe(false)
     })
   }
 })

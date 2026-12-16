@@ -24,6 +24,7 @@ import { PlayerBar } from './ui/Player'
 import { MenuHost } from './ui/MenuHost'
 import { ToastHost } from './ui/Toast'
 import { PlaylistDialogs } from './ui/PlaylistDialogs'
+import { TrackDetailsDialog } from './ui/TrackDetails'
 import { ArtistMergeDialogs } from './ui/ArtistMerge'
 import { setNavigator } from './lib/nav'
 import { usePlayingStyle } from './lib/hooks'
@@ -100,6 +101,7 @@ function Shell() {
       <ToastHost />
       <MenuHost />
       <PlaylistDialogs />
+      <TrackDetailsDialog />
       <ArtistMergeDialogs />
     </div>
   )

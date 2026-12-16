@@ -6821,6 +6821,11 @@
           },
           "mood": {
             "$ref": "#/components/schemas/TrackMoodDto"
+          },
+          "bpm": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         }
       },
@@ -7107,6 +7112,11 @@
           },
           "mood": {
             "$ref": "#/components/schemas/TrackMoodDto"
+          },
+          "bpm": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         }
       },

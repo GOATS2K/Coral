@@ -28,5 +28,7 @@ public record TrackDto
     /// files), and when those models could not be downloaded.
     /// </summary>
     public TrackMoodDto? Mood { get; init; }
+    /// <summary>The track's tempo from its BPM tag. Null when the file has none (Coral does not estimate BPM).</summary>
+    public double? Bpm { get; init; }
 
 }

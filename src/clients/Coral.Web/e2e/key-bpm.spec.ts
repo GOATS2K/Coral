@@ -1,0 +1,144 @@
+import type { Locator, Page } from '@playwright/test'
+import { albums, expect, real, test } from './mock-api.ts'
+
+// Key and BPM: the Settings switches and notation, the columns on wide track rows, and Track details.
+// Low Tide 1 has a tag key (8A, A minor), 174 BPM and mood; Low Tide 2 an estimated key (3B, Db major); Low Tide 3 nothing.
+
+const lowTide = `/albums/${albums[0].id}`
+const row = (page: Page, n: number) => page.getByRole('listitem', { name: `Low Tide ${n}`, exact: true })
+const cells = (r: Locator) => ({ key: r.locator('.k'), bpm: r.locator('.bpm') })
+
+test.beforeEach(() => test.skip(real, 'the fake library has the musical data'))
+
+async function setting(page: Page, name: 'Show key' | 'Show BPM', on: boolean) {
+  const toggle = page.getByRole('switch', { name })
+  await expect(toggle).toHaveAttribute('aria-checked', String(!on))
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-checked', String(on))
+}
+
+async function notation(page: Page, name: 'Camelot' | 'Traditional') {
+  const item = page.getByRole('menuitemradio', { name: new RegExp(`^${name}`) })
+  // Clicking again when needed: the scroll from scrolling the button into view can close the menu (MenuHost).
+  await expect(async () => {
+    if (!await item.isVisible()) await page.getByRole('button', { name: /^Key notation/ }).click()
+    await expect(item).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await item.click()
+  await expect(page.getByRole('button', { name: /^Key notation/ })).toContainText(name)
+}
+
+test('rows show no key or BPM by default', async ({ page }) => {
+  await page.goto(lowTide)
+  await expect(row(page, 1)).toBeVisible()
+  await expect(page.locator('.tr .k, .tr .bpm')).toHaveCount(0)
+  await page.goto('/settings')
+  await expect(page.getByRole('switch', { name: 'Show key' })).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByRole('switch', { name: 'Show BPM' })).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByRole('button', { name: /^Key notation/ })).toContainText('Camelot')
+})
+
+test('the switches and notation change every row and are kept after a reload', async ({ page, isMobile }) => {
+  await page.goto('/settings')
+  await setting(page, 'Show key', true)
+  await setting(page, 'Show BPM', true)
+
+  await page.goto(lowTide)
+  const [one, two, three] = [cells(row(page, 1)), cells(row(page, 2)), cells(row(page, 3))]
+  if (isMobile) {
+    // Phone rows leave both out, with the switches on.
+    await expect(row(page, 1)).toBeVisible()
+    await expect(one.key).toBeHidden()
+    await expect(one.bpm).toBeHidden()
+  } else {
+    await expect(one.key).toHaveText('8A')
+    await expect(one.bpm).toHaveText('174 BPM')
+    await expect(two.key).toHaveText('≈ 3B')
+    await expect(two.bpm).toHaveText('')
+    // A track with no key or BPM: empty cells, the title and duration as always.
+    await expect(three.key).toHaveText('')
+    await expect(three.bpm).toHaveText('')
+    await expect(row(page, 3)).toContainText('Low Tide 3')
+    await expect(row(page, 3).locator('.d')).toHaveText('0:04')
+  }
+  // Screen readers hear what is shown, before the menu hint.
+  await expect(row(page, 1)).toHaveAttribute('aria-description', 'Key 8A. 174 BPM. Actions: Shift+F10')
+  await expect(row(page, 2)).toHaveAttribute('aria-description', 'Estimated key 3B. Actions: Shift+F10')
+  await expect(row(page, 3)).toHaveAttribute('aria-description', 'Actions: Shift+F10')
+
+  await page.goto('/settings')
+  await notation(page, 'Traditional')
+  await page.goBack()
+  if (!isMobile) {
+    await expect(one.key).toHaveText('A minor')
+    await expect(two.key).toHaveText('≈ Db major')
+  }
+  await expect(row(page, 1)).toHaveAttribute('aria-description', 'Key A minor. 174 BPM. Actions: Shift+F10')
+
+  await page.reload()
+  if (!isMobile) await expect(one.key).toHaveText('A minor')
+  await expect(row(page, 2)).toHaveAttribute('aria-description', 'Estimated key Db major. Actions: Shift+F10')
+  await page.goto('/settings')
+  await expect(page.getByRole('switch', { name: 'Show key' })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByRole('switch', { name: 'Show BPM' })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByRole('button', { name: /^Key notation/ })).toContainText('Traditional')
+
+  // Each switch takes its column away again.
+  await setting(page, 'Show key', false)
+  await setting(page, 'Show BPM', false)
+  await page.goto(lowTide)
+  await expect(row(page, 1)).toBeVisible()
+  await expect(page.locator('.tr .k, .tr .bpm')).toHaveCount(0)
+  await expect(row(page, 1)).toHaveAttribute('aria-description', 'Actions: Shift+F10')
+})
+
+async function openDetails(page: Page, n: number, isMobile: boolean) {
+  const r = row(page, n)
+  const item = page.getByRole('menuitem', { name: 'Track details' })
+  await expect(async () => {
+    if (!await item.isVisible()) {
+      if (isMobile) await r.getByRole('button', { name: `More options for Low Tide ${n}` }).click()
+      else await r.click({ button: 'right' })
+    }
+    await expect(item).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await item.click()
+  const dialog = page.getByRole('dialog', { name: 'Track details' })
+  await expect(dialog).toBeVisible()
+  return dialog
+}
+
+test('Track details shows key, BPM and mood, and closes with the X or Esc', async ({ page, isMobile }) => {
+  await page.goto(lowTide)
+  const dialog = await openDetails(page, 1, isMobile)
+  await expect(dialog).toContainText('Low Tide 1')
+  await expect(dialog.locator('.td-row').filter({ hasText: 'Key' })).toContainText('8A · A minor')
+  await expect(dialog.locator('.td-row').filter({ hasText: 'BPM' })).toContainText('174')
+  await expect(dialog.locator('.td-row').filter({ hasText: 'Aggressive' })).toContainText('42%')
+  await expect(dialog.locator('.td-row').filter({ hasText: 'Relaxed' })).toContainText('96%')
+  await expect(dialog.locator('.td-row').filter({ hasText: 'Happy' })).toContainText('66%')
+  // Focus starts on the X. Opened with a click or a tap, it draws no focus ring (no :focus-visible).
+  const close = dialog.getByRole('button', { name: 'Close' })
+  await expect(close).toBeFocused()
+  await expect(close).toHaveCSS('outline-style', 'none')
+  await close.click()
+  await expect(dialog).toBeHidden()
+
+  // An estimated key and no mood; the chosen notation comes first.
+  await page.evaluate(() => localStorage.setItem('coral.keyNotation', '"traditional"'))
+  await page.reload()
+  const estimated = await openDetails(page, 2, isMobile)
+  await expect(estimated.locator('.td-row').filter({ hasText: 'Key' })).toContainText('≈ Db major · 3B')
+  await expect(estimated).toContainText('≈ Estimated by Coral.')
+  await expect(estimated.locator('.td-row').filter({ hasText: 'BPM' })).toContainText('Unknown')
+  await expect(estimated).toContainText('Not analysed yet.')
+  await page.keyboard.press('Escape')
+  await expect(estimated).toBeHidden()
+
+  // Nothing known.
+  const bare = await openDetails(page, 3, isMobile)
+  await expect(bare.locator('.td-row').filter({ hasText: 'Key' })).toContainText('Unknown')
+  await expect(bare.locator('.td-row').filter({ hasText: 'BPM' })).toContainText('Unknown')
+  await expect(bare).toContainText('Not analysed yet.')
+  await expect(bare).not.toContainText('Estimated')
+})

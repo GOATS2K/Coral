@@ -13,6 +13,12 @@ export const real = process.env.CORAL_E2E === 'coral'
 const artist: S['SimpleArtistDto'] = { id: '00000000-0000-4000-8000-0000000000a1', name: 'Tidal Lines', favorited: false }
 const genre: S['GenreDto'] = { id: '00000000-0000-4000-8000-0000000000e1', name: 'Ambient' }
 
+/** Low Tide's musical data: 1 has a tag key, BPM and mood, 2 an estimated key only, 3 nothing. */
+const musical: Record<number, Partial<S['SimpleTrackDto']>> = {
+  1: { key: { camelot: '8A', name: 'A minor', source: 'Tag' }, bpm: 174.2, mood: { aggressive: 0.42, relaxed: 0.96, happy: 0.66 } },
+  2: { key: { camelot: '3B', name: 'Db major', source: 'Estimated' } },
+}
+
 function album(n: number, name: string): S['AlbumDto'] {
   const id = `00000000-0000-4000-8000-00000000010${n}`
   const tracks = [1, 2, 3].map((t): S['SimpleTrackDto'] => ({
@@ -20,6 +26,7 @@ function album(n: number, name: string): S['AlbumDto'] {
     trackNumber: t, discNumber: 1, sortIndex: t, album: { id, name },
     artists: [{ ...artist, role: 'Main' }], genres: [genre], favorited: false,
     format: { codec: 'aac', sampleRate: 44100, bitrate: 48000, channels: 1 },
+    ...(n === 1 ? musical[t] : {}),
   }))
   return { id, name, artists: [artist], type: 'Album', releaseYear: 2020 + n, createdAt: `2026-12-0${n}T12:00:00Z`, favorited: false, tracks, genres: [genre] }
 }

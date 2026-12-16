@@ -13,7 +13,7 @@ import { useServer } from '../lib/hooks'
 import { versionError, versionText, type BuildInfo } from '../lib/version'
 import * as engine from '../player/engine'
 import { openMerge, type ArtistListItem } from '../state/artistNames'
-import { streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type StreamQuality } from '../state/atoms'
+import { keyNotationAtom, showBpmAtom, showKeyAtom, streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type KeyNotation, type StreamQuality } from '../state/atoms'
 import { openMenuAt } from '../state/menu'
 import { Cover } from '../ui/Cover'
 import { Dialog } from '../ui/Dialog'
@@ -38,6 +38,16 @@ function Group({ title, children, footer }: { title: string; children: ReactNode
   )
 }
 
+/** A row with an iOS switch on the right, as Appearance's Match system. */
+function Toggle({ title, on, onChange }: { title: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <div className="set-row">
+      <span className="title">{title}</span>
+      <button role="switch" className="switch" aria-checked={on} aria-label={title} onClick={() => onChange(!on)} />
+    </div>
+  )
+}
+
 function Row({ to, icon, title, value, narrowOnly }: { to: string; icon?: ReactNode; title: string; value?: ReactNode; narrowOnly?: boolean }) {
   return (
     <Link to={to} className={`set-row${icon ? ' with-icon' : ''}${narrowOnly ? ' narrow-row' : ''}`}>
@@ -52,6 +62,11 @@ function Row({ to, icon, title, value, narrowOnly }: { to: string; icon?: ReactN
 const themeName = { system: 'Match system', light: 'Light', dark: 'Dark' } as const
 
 const initial = (name?: string) => name?.[0]?.toUpperCase()
+
+const notations: { value: KeyNotation; label: string; example: string }[] = [
+  { value: 'camelot', label: 'Camelot', example: '8A' },
+  { value: 'traditional', label: 'Traditional', example: 'A minor' },
+]
 
 const qualities: { value: StreamQuality; label: string }[] = [
   { value: 'original', label: 'Original' },
@@ -113,6 +128,9 @@ export function Settings() {
   const setUser = useSetAtom(userAtom)
   const [theme, setTheme] = useAtom(themeAtom)
   const [quality, setQuality] = useAtom(streamQualityAtom)
+  const [notation, setNotation] = useAtom(keyNotationAtom)
+  const [showKey, setShowKey] = useAtom(showKeyAtom)
+  const [showBpm, setShowBpm] = useAtom(showBpmAtom)
   const admin = user?.role === 'Admin'
   const devices = useServer(keys.devices, () => get(api.GET('/api/Devices')))
   const folders = useServer(keys.musicFolders, () => get(api.GET('/api/music-folders')), { enabled: admin })
@@ -128,6 +146,14 @@ export function Settings() {
     groups: [qualities.map((q) => ({
       label: q.label, checked: quality === q.value,
       icon: quality === q.value ? <I.Check /> : <span style={{ width: 18 }} />, onSelect: () => setQuality(q.value),
+    }))],
+  }, e.currentTarget, null, e.detail === 0)
+
+  const openNotation = (e: React.MouseEvent<HTMLButtonElement>) => openMenuAt({
+    label: 'Key notation', width: 260,
+    groups: [notations.map((n) => ({
+      label: n.label, detail: n.example, checked: notation === n.value,
+      icon: notation === n.value ? <I.Check /> : <span style={{ width: 18 }} />, onSelect: () => setNotation(n.value),
     }))],
   }, e.currentTarget, null, e.detail === 0)
 
@@ -171,6 +197,16 @@ export function Settings() {
               <span className="title">Streaming quality</span>
               <span className="value">{qualities.find((q) => q.value === quality)?.label}<I.ChevronDown size={14} /></span>
             </button>
+          </Card>
+        </Group>
+        <Group title="Key and BPM">
+          <Card>
+            <Toggle title="Show key" on={showKey} onChange={setShowKey} />
+            <button className="set-row" aria-haspopup="menu" onClick={openNotation}>
+              <span className="title">Key notation</span>
+              <span className="value">{notations.find((n) => n.value === notation)?.label}<I.ChevronDown size={14} /></span>
+            </button>
+            <Toggle title="Show BPM" on={showBpm} onChange={setShowBpm} />
           </Card>
         </Group>
         <AboutGroup app={app.data ?? ''} server={server.data ?? ''} />

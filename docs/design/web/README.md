@@ -308,6 +308,13 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - Numbers restart per disc, from each track's own track number. Play order is disc, then track (the server's `sortIndex`).
   - Narrow (<768): the same header, inside the list, scrolling with it. It is never sticky.
 - **Two columns:** the artist page's "Your most played" has two columns of rows with art, column gap 48, the album name as the second line.
+- **Key and BPM columns** (Settings › Key and BPM; both off by default): at 768 and up, each only when its switch is on. They sit between the title and the duration, gap 16, 13/18 secondary, tabular (the wash secondary on a wash).
+  - Key: left aligned, 48 wide for Camelot ("8A"), 80 for Traditional ("A minor"). An estimated key reads "≈ 8A". Hover 500 ms shows the title tooltip's look: "Key 8A" or "Estimated key 8A".
+  - BPM: "174 BPM", rounded, right aligned, 64 wide.
+  - No key or no BPM: an empty cell, so the columns stay aligned. No column header.
+  - Screen readers hear the shown values in the row's description, before the menu hint: "Key 8A. 174 BPM. Actions: Shift+F10".
+  - Every track list has them, except the Up next panel. Narrow (<768) rows leave both out.
+  - Mood never shows on rows.
 - **Queue rows:** a drag handle glyph in the secondary colour first, then the 40px art, title and artist.
 
 ### Player bar
@@ -425,6 +432,11 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
 - **Artist chooser:** clicking the artist line on an album with 2+ album artists opens a centred 400px dialog. Esc, × or a click on the scrim closes it. Focus is trapped inside while it's open.
   - Padding 16 12 12. Header padding 0 4 8 12: the title "Artists" 22/700 and a 32px close circle in the Pill fill with the glyph in the text colour.
   - Rows: 60px, padding 0 12, gap 16, r8 (Row hover fill on hover). A 40px person tile (r4, the Tile fill, an 18px glyph in the secondary colour), the name 17/400 and a chevron in the secondary colour. Separators start 68 from the left, where the name starts, and stop 12 from the right.
+- **Track details:** "Track details" in every track's menu (track rows, Queue rows and the player bar's ···) opens the 420 dialog titled "Track details". A 32px close circle (glass, the × 16px in the text colour, "Close") sits right of the title, and there is no button row. Esc, × or a click on the scrim closes it. Focus starts on ×; its ring shows only when opened from the keyboard.
+  - Head: a 48px cover (r6), the title 15/600 and the artists 13 secondary, gap 12, 16 below.
+  - A list in the Pill fill, r12, 44px rows with hairlines, padding 0 16: "Key" with "8A · A minor" (the chosen notation first) and "BPM" with "174". Values 15px secondary, tabular. Missing: "Unknown".
+  - An estimated key reads "≈ 8A · A minor", with "≈ Estimated by Coral." (13/18 secondary) 8 under the list.
+  - "Mood" (13/600 secondary, 16 above, 8 below), then the same list: Aggressive, Relaxed, Happy, each a 120×6 meter (the Track fill, the Accent fill for the score) and the percent, 40 wide. No mood: "Not analysed yet." 15/22 secondary.
 
 ### Card button (Sign in and Sign out)
 
@@ -651,7 +663,8 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - The circle is `#FF6B5E` with `#10141A` text 22/600 (light `#7C403C` with white).
 - **Server (admins only):** Music folders (count), Sound analysis ("N at once"), then Manage artists.
 - **App:** Appearance as an inline segmented control (Match system / Light / Dark), then Streaming quality with a value ("Original") and a ⌄ (gap 8) that opens a menu: Original, 320 kbps, 256 kbps, 192 kbps, 128 kbps. There's one quality, since big screens have no Wi-Fi/mobile split. No Equalizer, and no Downloads on web.
-- **About:** after App. A card with two 52px rows, "App" and "Server", labels 15/600 with no icons, as the Account page's Username / Role card. The value is 15px secondary, tabular: "0.2.0 · 4e4eeea · 16 Dec 2026" (the version, the short commit and the commit's date, "d MMM yyyy" with an English short month). The text can be selected and copied. There is no copy button.
+- **Key and BPM:** after App, before About. A card with no icons: "Show key" (switch), "Key notation" with a value and ⌄ (a menu: "Camelot" with "8A", "Traditional" with "A minor"; Camelot by default), "Show BPM" (switch). Both switches are off by default. Kept in this browser. The notation also orders the key in Track details.
+- **About:** after Key and BPM. A card with two 52px rows, "App" and "Server", labels 15/600 with no icons, as the Account page's Username / Role card. The value is 15px secondary, tabular: "0.2.0 · 4e4eeea · 16 Dec 2026" (the version, the short commit and the commit's date, "d MMM yyyy" with an English short month). The text can be selected and copied. There is no copy button.
   - Desktop shows the server it is connected to. Its host is already in the Account row.
   - The app and the server can be at different commits. Both show, with no warning.
   - A build without git shows the version alone ("0.2.0").

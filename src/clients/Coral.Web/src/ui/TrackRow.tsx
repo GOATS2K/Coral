@@ -4,10 +4,12 @@ import { Link } from 'react-router'
 import type { Track } from '../api/client'
 import { trackArtwork } from '../lib/albums'
 import { duration } from '../lib/format'
-import { albumsAtom, pausedAtom } from '../state/atoms'
+import { keyLabel, keyText, trackBpm } from '../lib/musicalKey'
+import { albumsAtom, keyNotationAtom, pausedAtom, showBpmAtom, showKeyAtom } from '../state/atoms'
 import { Cover } from './Cover'
 import { isMenuKey, openMenuAt, rowMenuProps, type MenuSpec } from '../state/menu'
 import { Bars, More, Play } from './icons'
+import { HoverTip } from './Tip'
 
 export interface TrackRowProps {
   track: Track
@@ -35,6 +37,14 @@ export interface TrackRowProps {
 export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead, rowProps, className = '', alwaysShowMore, trail, clickToPlay }: TrackRowProps) {
   const paused = useAtomValue(pausedAtom)
   const albums = useAtomValue(albumsAtom)
+  const notation = useAtomValue(keyNotationAtom)
+  const showKey = useAtomValue(showKeyAtom)
+  const showBpm = useAtomValue(showBpmAtom)
+  const key = keyText(track, notation)
+  const label = keyLabel(track, notation)
+  const bpm = trackBpm(track)
+  // Screen readers hear the key and BPM in the row's description: the row's own label is the title.
+  const description = [showKey && label, showBpm && bpm && `${bpm} BPM`, menu && 'Actions: Shift+F10'].filter(Boolean).join('. ')
   return (
     <div
       role="listitem"
@@ -52,7 +62,7 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
       {...(menu ? rowMenuProps(menu) : {})}
       tabIndex={0}
       aria-label={track.title}
-      {...(menu ? { 'aria-description': 'Actions: Shift+F10' } : {})}
+      {...(description ? { 'aria-description': description } : {})}
       {...rowProps}
     >
       {lead}
@@ -71,6 +81,9 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
         <b className="ell">{track.title}</b>
         {subtitle && <i className="ell">{subtitle}</i>}
       </div>
+      {/* Wide screens only, when turned on in Settings: an empty cell keeps the column for a track with no value. */}
+      {showKey && <HoverTip className={`k num ${notation}`} label={label}><span aria-hidden="true">{key}</span></HoverTip>}
+      {showBpm && <span className="bpm num" aria-hidden="true">{bpm ? `${bpm} BPM` : ''}</span>}
       <span className="d num">{duration(track.durationInSeconds)}</span>
       {trail}
       <button className="ib more" aria-label={`More options for ${track.title}`} style={alwaysShowMore ? { opacity: 1 } : undefined}

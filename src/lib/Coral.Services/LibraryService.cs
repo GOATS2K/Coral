@@ -201,17 +201,30 @@ namespace Coral.Services
 
         public async Task<Dictionary<Guid, SimpleTrackDto>> GetTracksById(IEnumerable<Guid> trackIds)
         {
-            var ids = trackIds.Distinct().ToList();
-            var tracks = new List<SimpleTrackDto>();
-            foreach (var chunk in ids.Chunk(500))
+            var tracks = await LoadTracks(trackIds);
+            await _favoritedMappingHelper.MapFavoritedToTracks(tracks.Values);
+            return tracks;
+        }
+
+        /// <summary>
+        /// The tracks with these ids that exist, by id, favourites not set. In chunks of 100 with split queries: as one
+        /// query, SQLite first built the artists and genres of every track in the library (about 65 ms on 28,000
+        /// tracks, however few ids); split, 100 tracks take about 5 ms. More ids per chunk got slower again.
+        /// </summary>
+        private async Task<Dictionary<Guid, SimpleTrackDto>> LoadTracks(IEnumerable<Guid> trackIds)
+        {
+            var tracks = new Dictionary<Guid, SimpleTrackDto>();
+            foreach (var chunk in trackIds.Distinct().Chunk(100))
             {
-                tracks.AddRange(await _context.Tracks
+                var loaded = await _context.Tracks
                     .Where(t => chunk.Contains(t.Id))
                     .ProjectToSimpleTrackDto()
-                    .ToListAsync());
+                    .AsSplitQuery()
+                    .ToListAsync();
+                foreach (var track in loaded)
+                    tracks[track.Id] = track;
             }
-            await _favoritedMappingHelper.MapFavoritedToTracks(tracks);
-            return tracks.ToDictionary(t => t.Id);
+            return tracks;
         }
 
         public async Task<AlbumDto?> GetAlbum(Guid albumId)
@@ -271,12 +284,7 @@ namespace Coral.Services
                 .Concat(trackIdsBySeed.Where(pair => pair.Value.Count > 0).Select(pair => pair.Key))
                 .Distinct()
                 .ToList();
-            var trackDict = toLoad.Count == 0
-                ? new Dictionary<Guid, SimpleTrackDto>()
-                : (await _context.Tracks
-                    .Where(t => toLoad.Contains(t.Id))
-                    .ProjectToSimpleTrackDto()
-                    .ToListAsync()).ToDictionary(t => t.Id);
+            var trackDict = await LoadTracks(toLoad);
 
             var result = trackIdsBySeed.ToDictionary(
                 pair => pair.Key,

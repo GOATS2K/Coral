@@ -1597,7 +1597,8 @@ final class CoralUITests: XCTestCase {
         let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5), "pull to search did not open search")
         field.typeText(albumName)
-        let album = app.buttons["\(albumName) by \(artist)"]
+        // A lone match shows as the Top result card.
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "\(albumName) by \(artist)", "Top result: " + albumName)).firstMatch
         XCTAssertTrue(album.waitForExistence(timeout: 10))
         sleep(1); shot("05-search")
         album.tap()
@@ -1793,7 +1794,8 @@ extension CoralUITests {
         let field = app.textFields["Artists, albums, tracks"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.typeText(picked.name)
-        let album = app.buttons["\(picked.name) by \(picked.artist)"]
+        // A lone match shows as the Top result card.
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "\(picked.name) by \(picked.artist)", "Top result: " + picked.name)).firstMatch
         XCTAssertTrue(album.waitForExistence(timeout: 10))
         sleep(3); album.tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.waitForExistence(timeout: 10))

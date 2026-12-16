@@ -170,18 +170,17 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     {
         get
         {
-            var me = Devices.FirstOrDefault(d => d.Id == ThisDevice);
             var rows = new List<DeviceRow>
             {
                 new(ThisDevice, "This computer", PlaybackDeviceKind.Desktop, IsActive: PlayingOn is null && _player.Current is not null && _player.CanPlayHere,
-                    CantPlay: !_player.CanPlayHere, IsConnecting: Connecting == ThisDevice, SupportsVolume: me?.SupportsVolume ?? true),
+                    CantPlay: !_player.CanPlayHere, IsConnecting: Connecting == ThisDevice),
             };
             rows.AddRange(Devices
                 .Where(d => d.Id != ThisDevice && d.CanPlay && d.IsOnline)
                 .OrderBy(d => d.Id == PlayingOn?.Id ? 0 : 1)
                 .ThenByDescending(d => d.LastActiveAt ?? DateTimeOffset.MinValue)
                 .Select(d => new DeviceRow(d.Id, d.Name, d.Kind, IsActive: d.Id == PlayingOn?.Id, CantPlay: false,
-                    IsConnecting: Connecting == d.Id, d.SupportsVolume)));
+                    IsConnecting: Connecting == d.Id)));
             return rows;
         }
     }
@@ -748,12 +747,11 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
 
 }
 
-/// <summary>A row of the Play on menu (44px; the active one with ✓ and, if it has one, a volume slider).</summary>
-public sealed record DeviceRow(Guid Id, string Name, PlaybackDeviceKind Kind, bool IsActive, bool CantPlay, bool IsConnecting, bool SupportsVolume)
+/// <summary>A row of the Play on menu (44px; the active one with ✓). The volume is in the player bar.</summary>
+public sealed record DeviceRow(Guid Id, string Name, PlaybackDeviceKind Kind, bool IsActive, bool CantPlay, bool IsConnecting)
 {
     public string Glyph => RemoteControl.Glyph(Kind);
     public bool ShowsCheck => IsActive && !IsConnecting;
-    public bool ShowsVolume => IsActive && SupportsVolume;
     /// <summary>This computer when its audio engine didn't load: .4 with "Can’t play", and not pickable.</summary>
     public bool IsEnabled => !CantPlay;
 }

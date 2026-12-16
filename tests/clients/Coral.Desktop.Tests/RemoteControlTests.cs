@@ -2,6 +2,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
+using Microsoft.Extensions.Time.Testing;
 using static Coral.Desktop.Tests.FakeHubData;
 
 namespace Coral.Desktop.Tests;
@@ -130,7 +131,6 @@ public class RemoteControlTests
             Assert.Equal(["This computer", "iPhone 17 Pro", "Firefox on Windows"], rows.Select(r => r.Name)); // the iPad is offline
             Assert.False(rows[0].IsActive);
             Assert.True(rows[1].ShowsCheck);
-            Assert.False(rows[1].ShowsVolume); // no volume on the iPhone
             Assert.False(s.Remote.NoOtherDevices);
 
             // The ones that played last come first; offline ones aren't listed.
@@ -524,6 +524,62 @@ public class RemoteControlTests
     }
 
     [AvaloniaFact]
+    public void TheMenuHasNoVolumeRowAndThePlayerBarHasTheSlider()
+    {
+        var create = ViewShell.Create(engine: new FakeEngine { LoadsFiles = true }, name: "menu-volume");
+        Run(create);
+        var (shell, player) = (create.Result.Shell, create.Result.Player);
+        _ = player.Run();
+        var items = new[] { "One", "Two" }.Select(t => new QueueItem(Make.Track(t), null)).ToList();
+        // The browser plays and has a volume: the player bar shows its slider, the menu only the devices.
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(Browser), State(5, Browser, items[1].Id, playing: true, positionMs: 30_000, volume: 0.4), Queue(items)) };
+        Run(shell.PlayOn.Connect(hub, Me));
+        var bar = new Coral.Desktop.Views.PlayerBar { DataContext = shell, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Bottom };
+        var window = new Avalonia.Controls.Window { DataContext = shell, Content = bar, Width = 1440, Height = 360 };
+        window.Show();
+        try
+        {
+            Assert.True(shell.PlayOn.ShowsVolume);
+            var button = Avalonia.Controls.ControlExtensions.FindControl<Avalonia.Controls.Button>(bar, "PlayOnButton")!;
+            var flyout = (Avalonia.Controls.Flyout)button.Flyout!;
+            flyout.ShowAt(button);
+            Dispatcher.UIThread.RunJobs();
+            var menu = (Coral.Desktop.Views.PlayOnMenu)flyout.Content!;
+            Until(() => menu.Rows().Count == 3);
+            if (Environment.GetEnvironmentVariable("CORAL_VIEW_OUT") is { Length: > 0 } dir)
+            {
+                Directory.CreateDirectory(dir);
+                var app = Avalonia.Application.Current!;
+                var theme = app.RequestedThemeVariant;
+                foreach (var variant in new[] { Avalonia.Styling.ThemeVariant.Light, Avalonia.Styling.ThemeVariant.Dark })
+                {
+                    app.RequestedThemeVariant = variant;
+                    var end = DateTime.UtcNow + TimeSpan.FromMilliseconds(400);
+                    while (DateTime.UtcNow < end) Dispatcher.UIThread.RunJobs();
+                    Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(window)?.Save(Path.Combine(dir, $"play-on-menu-volume-{variant}.png"));
+                }
+                app.RequestedThemeVariant = theme;
+            }
+            Assert.Empty(Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(menu).OfType<Coral.Desktop.Views.Controls.Bar>());
+
+            // The narrowest window (MinWidth 1024) still shows the bar's slider, so the menu never needs one.
+            // (A long device pill pushes the right group past the window edge, on main too: at least half of it shows.)
+            flyout.Hide();
+            window.Width = 1024;
+            Dispatcher.UIThread.RunJobs();
+            var volume = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(bar).OfType<Coral.Desktop.Views.Controls.Bar>().Single(b => b.Width == 96);
+            Assert.True(volume.IsEffectivelyVisible);
+            var left = Avalonia.VisualExtensions.TranslatePoint(volume, new Avalonia.Point(0, 0), window)!.Value.X;
+            Assert.InRange(left, 700, 1024 - 48);
+        }
+        finally
+        {
+            window.Close();
+            Run(shell.PlayOn.Disconnect());
+        }
+    }
+
+    [AvaloniaFact]
     public void TakeOverCarriesOnHereAndReports()
     {
         var s = PhonePlaying();
@@ -803,5 +859,144 @@ public class RemoteControlTests
         player.Handle(new EngineEvent.TimePos(0.4));
         Assert.True(player.Playing);
         Until(() => hub.States.Count > 0 && hub.States[^1].IsPlaying && hub.States[^1].CurrentItemId == player.Current!.Id);
+    }
+
+    // MARK: the playing device's volume
+
+    /// <summary>Connected, with the browser playing at 20%, and a fake clock for the slider's hold.</summary>
+    private static Setup BrowserPlaying(FakeTimeProvider time)
+    {
+        var engine = new FakeEngine { LoadsFiles = true };
+        var player = new Player(engine, Make.Api, time) { Autoplay = false };
+        _ = player.Run();
+        var items = new[] { "One", "Two", "Three" }.Select(t => new QueueItem(Make.Track(t), null)).ToList();
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(Browser), State(5, Browser, items[1].Id, playing: true, positionMs: 30_000, volume: 0.2), Queue(items)) };
+        var remote = new RemoteControl(player) { Notify = _ => { } };
+        Run(remote.Connect(hub, Me));
+        return new Setup(player, remote, hub, [], items, engine);
+    }
+
+    /// <summary>The browser reports its state with this volume.</summary>
+    private static void Report(Setup s, long revision, double volume)
+    {
+        s.Hub.Events!.StateChanged(State(revision, Browser, s.Items[1].Id, playing: true, positionMs: 30_000, volume: volume));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void Advance(FakeTimeProvider time, int ms)
+    {
+        time.Advance(TimeSpan.FromMilliseconds(ms));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static List<double?> VolumesSent(Setup s) =>
+        s.Hub.Commands.Where(c => c.Kind == PlaybackCommandKind.SetVolume).Select(c => c.Volume).ToList();
+
+    [AvaloniaFact]
+    public void AReportFromBeforeADragDoesNotMoveTheSliderBack()
+    {
+        var time = new FakeTimeProvider();
+        var s = BrowserPlaying(time);
+        try
+        {
+            Assert.Equal(20, s.Player.Volume);
+            foreach (var v in new[] { 30.0, 40, 50, 60 }) s.Player.Volume = v;
+            Until(() => VolumesSent(s).Count == 4);
+            Assert.Equal([0.3, 0.4, 0.5, 0.6], VolumesSent(s).Select(v => Math.Round(v!.Value, 2)));
+
+            // A report sent before the last step landed.
+            Report(s, 6, 0.3);
+            Assert.Equal(60, s.Player.Volume);
+            Advance(time, 500);
+            Assert.Equal(60, s.Player.Volume);
+            // The browser took it.
+            Report(s, 7, 0.6);
+            Advance(time, 1000);
+            Assert.Equal(60, s.Player.Volume, 3);
+
+            // A second drag: the first one's wait ends during it and doesn't end its hold.
+            s.Player.Volume = 30;
+            Advance(time, 800);
+            s.Player.Volume = 40;
+            Advance(time, 300);
+            Report(s, 8, 0.3);
+            Assert.Equal(40, s.Player.Volume);
+            Report(s, 9, 0.4);
+            Advance(time, 1000);
+            Assert.Equal(40, s.Player.Volume, 3);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
+    public void WithNoAnswerTheSliderShowsThePlayersVolumeAfterOneSecond()
+    {
+        var time = new FakeTimeProvider();
+        var s = BrowserPlaying(time);
+        try
+        {
+            s.Player.Volume = 90;
+            Until(() => VolumesSent(s).Count == 1);
+            Advance(time, 999);
+            Assert.Equal(90, s.Player.Volume);
+            Advance(time, 1);
+            Assert.Equal(20, s.Player.Volume, 3);
+            Assert.Single(VolumesSent(s)); // showing the reported volume sends nothing
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
+    public void MirroringLeavesThisComputersOwnVolume()
+    {
+        var time = new FakeTimeProvider();
+        var s = BrowserPlaying(time);
+        var saved = new List<double>();
+        s.Player.VolumeSet = saved.Add;
+        try
+        {
+            Assert.Equal(20, s.Player.Volume, 3);
+            s.Player.Volume = 50;
+            Report(s, 6, 0.5);
+            Advance(time, 1000);
+            Assert.Empty(saved);
+            Assert.DoesNotContain(s.Engine!.Calls, c => c is "volume 20" or "volume 50");
+
+            // Signed out: this computer's own volume shows again.
+            s.Player.Reset();
+            Assert.Equal(100, s.Player.Volume);
+            Assert.Empty(saved);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
+    public void MuteShowsOnBothSides()
+    {
+        var time = new FakeTimeProvider();
+        var s = BrowserPlaying(time);
+        try
+        {
+            Report(s, 6, 0);
+            Assert.Equal(0, s.Player.Volume);
+            Report(s, 7, 0.4);
+            Assert.Equal(40, s.Player.Volume, 3);
+            s.Player.Volume = 0; // the mute button
+            Until(() => VolumesSent(s).Count == 1);
+            Assert.Equal(0, VolumesSent(s)[0]);
+        }
+        finally
+        {
+            Done(s);
+        }
     }
 }

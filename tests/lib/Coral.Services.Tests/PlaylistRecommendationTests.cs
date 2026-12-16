@@ -113,4 +113,33 @@ public class PlaylistRecommendationTests(DatabaseFixture fixture) : TransactionT
         Assert.DoesNotContain(believeOnAlbum.Id, ids);      // a playlist song on another release
         Assert.DoesNotContain(db.Fuwarin.Id, ids);          // further than 0.2
     }
+
+    [Fact]
+    public async Task GetRecommendationsForTracks_EachSeedAsOnItsOwn()
+    {
+        var db = TestDatabase;
+        db.SignIn();
+        var tracks = new[]
+        {
+            db.Believe, db.BlankPages, db.LilSouljah, db.Zusterliefde, db.GimmeASec, db.OldTimesSake, db.Starlight,
+            db.Yasukuni, db.Combo, db.DownForWhatever, db.Fuwarin,
+        };
+        for (var i = 0; i < tracks.Length; i++)
+            await _embeddings.InsertEmbeddingAsync(tracks[i].Id, Vector(i, far: i == tracks.Length - 1));
+        await new RecommendationExclusionService(db.Context, new FavoritedMappingHelper(db.Context))
+            .Add(db.Starlight.Id);
+        var seeds = new[] { db.Believe.Id, db.LilSouljah.Id, db.Yasukuni.Id, db.Fuwarin.Id, Guid.NewGuid() };
+
+        var batch = await Library().GetRecommendationsForTracks(seeds);
+
+        Assert.Equal(seeds.ToHashSet(), batch.Keys.ToHashSet());
+        foreach (var seed in seeds)
+        {
+            var alone = await Library().GetRecommendationsForTrack(seed);
+            Assert.Equal(alone.Select(t => t.Id), batch[seed].Select(t => t.Id));
+            Assert.DoesNotContain(db.Starlight.Id, batch[seed].Select(t => t.Id));
+        }
+        Assert.NotEmpty(batch[db.Believe.Id]);
+        Assert.Empty(batch[db.Fuwarin.Id]);
+    }
 }

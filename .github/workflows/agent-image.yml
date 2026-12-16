@@ -36,6 +36,7 @@ jobs:
           - { arch: amd64, runner: ubuntu-latest }
           - { arch: arm64, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
+    # Builds and smoke-tests only: the workflow's contents: read is enough. The push job alone holds packages: write.
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -90,6 +91,7 @@ jobs:
     needs: build
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    # Pushes to ghcr.io on main and by hand; pull requests skip this job.
     permissions:
       contents: read
       packages: write

@@ -59,6 +59,41 @@ const qualities: { value: StreamQuality; label: string }[] = [
   { value: '128', label: '128 kbps' },
 ]
 
+/**
+ * About: the app's and the server's version, short commit and build date. DESIGN PREVIEW: fake values picked by the
+ * URL (?about=group|footer, ?server=ok|offline|old, ?app=nocommit) until the plan (docs/plans/305-…) is approved.
+ */
+type VersionLine = { version: string; commit?: string; date?: string }
+const versionText = (v: VersionLine) => [v.version, v.commit, v.date].filter(Boolean).join(' · ')
+
+function previewVersions() {
+  const q = new URLSearchParams(location.search)
+  const app: VersionLine = q.get('app') === 'nocommit' ? { version: '0.2.0' } : { version: '0.2.0', commit: '4e4eeea', date: '16 Dec 2026' }
+  const server = ({ offline: 'Offline', old: 'Older version' } as Record<string, string>)[q.get('server') ?? '']
+    ?? versionText({ version: '0.2.0', commit: '39acfc7', date: '15 Dec 2026' })
+  return { kind: q.get('about') === 'footer' ? 'footer' : 'group', app: versionText(app), server }
+}
+
+function AboutGroup({ app, server }: { app: string; server: string }) {
+  return (
+    <Group title="About">
+      <Card className="about">
+        <div className="set-row"><span className="title">App</span><span className="value num">{app}</span></div>
+        <div className="set-row"><span className="title">Server</span><span className="value num">{server}</span></div>
+      </Card>
+    </Group>
+  )
+}
+
+function AboutFooter({ app, server }: { app: string; server: string }) {
+  return (
+    <p className="set-version num">
+      <span>App {app}</span>
+      <span>Server {server}</span>
+    </p>
+  )
+}
+
 const activeSessions = (devices: Device[]) => devices.filter((d) => d.hasActiveSession || d.isCurrent)
 
 /** Clears the session and stays on the sign-in screen: no automatic local-network sign-in until the user signs in. */
@@ -84,6 +119,7 @@ export function Settings() {
   const analysis = useLoad(() => admin ? get(api.GET('/api/sound-analysis')) : Promise.resolve(null), [admin])
   const names = useArtistNames(admin)
   const hiddenCount = useAtomValue(excludedTrackIdsAtom).size
+  const about = previewVersions()
 
   const openQuality = (e: React.MouseEvent<HTMLButtonElement>) => openMenuAt({
     label: 'Streaming quality', width: 220,
@@ -135,7 +171,9 @@ export function Settings() {
             </button>
           </Card>
         </Group>
+        {about.kind === 'group' && <AboutGroup app={about.app} server={about.server} />}
         <button className="card-button" onClick={() => void signOut(setUser)}><span className="label">Sign out</span></button>
+        {about.kind === 'footer' && <AboutFooter app={about.app} server={about.server} />}
       </div>
     </Page>
   )

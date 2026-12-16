@@ -1,0 +1,165 @@
+# 305: Settings shows the server's and the app's version (About)
+
+## Goal
+
+Settings answers "Which version do I run, and is it the newest I merged?" for Coral.Web and Coral.Desktop. It shows
+the app's and the server's version, each with its short commit and date, as text the user can select and copy.
+
+Today the number alone can't answer it: Coral.Api says 0.2.0 whatever the commit, Coral.Web's `package.json` says
+0.0.0, and Coral.Desktop sets no version. Coral.iOS, update checks and release notes are not in this task.
+
+## Design (needs the user's choice)
+
+Two layouts, drawn on this branch with fake values (screenshots on the task). Both show the same two lines.
+
+- **A. About group (recommended).** After the App group and before Sign out: the header "About", then a card with
+  two 52px rows, "App" and "Server". The labels are 15/600 with no icons, as the Account page's Username / Role card.
+  The value is 15px secondary, tabular, at the right: `0.2.0 · 4e4eeea · 16 Dec 2026`.
+- **B. Footer.** Two centred 13/18 secondary lines, 16 under Sign out: `App 0.2.0 · 4e4eeea · 16 Dec 2026` and
+  `Server 0.2.0 · 39acfc7 · 15 Dec 2026`.
+
+Why A: the rows look like the rest of Settings, the values are 15px and easier to read and select than 13px grey
+text, and iOS Settings has an About group, which the iOS task can match. B is lighter but adds a second small-text
+style to the page.
+
+Both layouts:
+- The version text can be selected and copied (web: `user-select: text`; desktop: `SelectableTextBlock`). No copy
+  button and no toast.
+- The app and the server can be at different commits. Both show, side by side, with no warning: a web app from a
+  dev server or a desktop app is often at another commit than the server, and that's normal.
+- Desktop shows the server it is connected to in the Account row already (`host · role`), so the Server row needs
+  no host. With the server Coral.Desktop runs itself (later), the same call reads that server.
+- Narrow web (<768): the same card in the 16px-padded column. The longest value (`0.2.0 · 39acfc7 · 15 Dec 2026`)
+  fits on one line at 390.
+
+States:
+| State | Server value |
+|---|---|
+| Loading | empty (the row keeps its height) |
+| Server can't be reached | Offline |
+| Older server, no version endpoint (404) | Older version |
+| Any other error | Unknown |
+| Server built without git | `0.2.0` |
+| App built without git | App value `0.2.0` |
+
+The date is always "d MMM yyyy" with an English short month ("16 Dec 2026", "3 Sep 2026"), the same on web and desktop.
+
+### Copy (before → after)
+
+- — → "About" (group header, A only)
+- — → "App" (row label; footer line prefix in B)
+- — → "Server" (row label; footer line prefix in B)
+- — → "0.2.0 · 4e4eeea · 16 Dec 2026" (value: version · short commit · date)
+- — → "Offline"
+- — → "Older version"
+- — → "Unknown"
+
+The README's Settings section gets the chosen layout and these states.
+
+## What changes
+
+### One version number
+
+- New `VERSION` file at the repo root, one line: `0.2.0`.
+- New root `Directory.Build.props` sets `<Version>` from it for every .NET project
+  (`$([System.IO.File]::ReadAllText(...).Trim())`). `<Version>0.2.0</Version>` leaves `Coral.Api.csproj`.
+- `vite.config.ts` reads the same file. `package.json`'s `0.0.0` stays (it's private and unused).
+- The Dockerfile's frontend stage copies `VERSION` too (it copies only Coral.Web today).
+
+### Commit and date at build time
+
+The date is the commit's date (`git log -1 --format=%cI`). Assumption: the user's "build date" is meant as "how new
+is this build". The commit date answers that, is the same for every build of one commit, and exists on Vite's dev
+server, which builds nothing. See open questions.
+
+- **.NET (`dotnet build`, `dotnet publish`, Coral.Api and Coral.Desktop):** a shared `build/Coral.Version.targets`
+  (imported from `Directory.Build.targets`, only for Coral.Api and Coral.Desktop):
+  - Commit: the SDK already puts the commit into `AssemblyInformationalVersion` (`0.2.0+<sha>`, Source Link reads
+    `.git`). A `-p:SourceRevisionId=<sha>` overrides it.
+  - Date: a target before `GetAssemblyAttributes` runs `git log -1 --format=%cI` (`ContinueOnError`, exit code
+    ignored) unless `CoralCommitDate` is given, and adds `[AssemblyMetadata("CoralCommitDate", ...)]`.
+  - No git and no properties: the version alone. The build never fails on git.
+- **Reading it:** `BuildInfo` (version, commit?, date?) in `src/lib/Coral.Configuration/BuildInfo.cs`, made from an
+  assembly's informational version and metadata, with a `Parse` that tests can call. Coral.Desktop doesn't reference
+  the server libraries, so it links that one file (`<Compile Include="..." Link="..."/>`).
+- **Server image** (`.github/workflows/server-image.yml`, `Dockerfile`; `.git` is in `.dockerignore`): the workflow
+  computes the date with `git log -1 --format=%cI` after checkout and passes `CORAL_COMMIT=${{ github.sha }}` and
+  `CORAL_COMMIT_DATE` as build args. The Dockerfile declares the two `ARG`s just before `bun run build` and just
+  before `dotnet publish` (so the restore and test layers stay cached), sets them as env for Vite, and passes
+  `-p:SourceRevisionId=$CORAL_COMMIT -p:CoralCommitDate=$CORAL_COMMIT_DATE` to publish. A local `docker build`
+  without the args shows the version alone.
+- **`vite build`:** a small Vite plugin in `vite.config.ts` reads `VERSION`, then `CORAL_COMMIT` /
+  `CORAL_COMMIT_DATE` from the env, else git (`git rev-parse HEAD`, `git log -1 --format=%cI`, errors ignored), and
+  defines `__CORAL_BUILD__` (`{ version, commit?, date? }`).
+- **Vite's dev server:** the same plugin adds a middleware `GET /__coral/build` that runs git on every request, in
+  Coral.Web's folder (works in a git worktree). In dev the Settings page fetches it, so a script that checks out a
+  new commit while the dev server runs shows the new commit the next time Settings opens. `__CORAL_BUILD__` is only
+  the fallback when the fetch fails.
+
+### The server's version over the API
+
+- `ServerVersionDto { string Version; string? Commit; DateTimeOffset? Date }` in Coral.Dto. Commit is the full sha;
+  the clients show the first 7 characters.
+- `VersionController`: `GET /api/version`, `[Authorize]` (signed-in users only, 401 with `ApiError` otherwise),
+  operation id `ServerVersion`. It answers from `BuildInfo` of Coral.Api's assembly (registered as a singleton, so
+  tests can give their own).
+- Rebuild writes `openapi.json`; `bun generate-client` writes `src/api/schema.d.ts`;
+  `generate-models.py` writes Coral.Desktop's `Models.g.cs`.
+
+### Coral.Web
+
+- `src/lib/version.ts` (no Jotai or DOM imports, so the bun unit tests can import it): `versionText(v)` and the date
+  format.
+- `Settings.tsx`: the chosen layout. App from `/__coral/build` in dev, else `__CORAL_BUILD__`. Server from
+  `GET /api/version` (404 → "Older version", network error → "Offline", other → "Unknown"). The design preview's
+  URL switches and fake values go.
+- `index.css`: the styles already on this branch for the chosen layout; the other layout's styles go.
+
+### Coral.Desktop
+
+- `ICoralApi.ServerVersion()` in `CoralApi.cs` (`GET api/version`).
+- `SettingsPageViewModel`: `AppVersion` from `BuildInfo` of its own assembly, `ServerVersion` loaded with the rest
+  of the page, failures mapped as on the web (`CoralApiException.Unreachable` → "Offline", 404 → "Older version").
+  A failure here doesn't fail the page. The preview switch and fake values go.
+- `SettingsView.axaml` / `Styles.axaml`: the chosen layout only.
+
+## Files
+
+- New: `VERSION`, `Directory.Build.props`, `Directory.Build.targets`, `build/Coral.Version.targets`,
+  `src/lib/Coral.Configuration/BuildInfo.cs`, `src/lib/Coral.Dto/Models/ServerVersionDto.cs`,
+  `src/server/Coral.Api/Controllers/VersionController.cs`, `src/clients/Coral.Web/src/lib/version.ts`.
+- Changed: `src/server/Coral.Api/Coral.Api.csproj`, `src/server/Coral.Api/CoralServer.cs` (register `BuildInfo`),
+  `src/server/Coral.Api/openapi.json` (generated), `Dockerfile`, `.github/workflows/server-image.yml`,
+  `src/clients/Coral.Web/vite.config.ts`, `src/clients/Coral.Web/src/env.d.ts`,
+  `src/clients/Coral.Web/src/api/schema.d.ts` (generated), `src/clients/Coral.Web/src/pages/Settings.tsx`,
+  `src/clients/Coral.Web/src/index.css`, `src/clients/Coral.Web/e2e/mock-api.ts`,
+  `src/clients/Coral.Desktop/Coral.Desktop.csproj`, `src/clients/Coral.Desktop/Api/CoralApi.cs`,
+  `src/clients/Coral.Desktop/Api/Models.g.cs` (generated), `src/clients/Coral.Desktop/ViewModels/Settings.cs`,
+  `src/clients/Coral.Desktop/Views/SettingsView.axaml`, `src/clients/Coral.Desktop/Views/Styles.axaml`,
+  `docs/design/web/README.md` (Settings).
+
+## Tests
+
+No sleeps: assertions that retry (Playwright) and awaited loads (xUnit).
+
+- **Coral.Api.Tests:** `BuildInfo.Parse("0.2.0+<sha>", "<date>")` gives version, commit and date; `Parse("0.2.0",
+  null)` gives the version alone. `VersionController` returns the DTO with a commit and without one. The
+  controller has `[Authorize]`.
+- **Coral.Web e2e** (`e2e/settings.spec.ts`, mocked, phone and desktop): `/api/version` with a commit shows
+  `0.2.0 · 39acfc7 · 15 Dec 2026` on the Server row; without a commit shows `0.2.0`; a 404 shows "Older version". The
+  App row shows the version from `VERSION`.
+- **Coral.Web unit test** (`tests/clients/Coral.Web.Tests`): `versionText` with and without commit and date, and
+  the month names.
+- **Coral.Desktop.Tests:** `SettingsPageViewModel` with a stubbed `ServerVersion()`: with a commit, without one,
+  404 → "Older version", unreachable → "Offline", and the rest of the page still loads. `AppVersion` matches the
+  assembly's `BuildInfo`.
+- By hand: `dotnet build` in a checkout and in a copy without `.git` (version alone); `vite build` with and without
+  the env; the dev server, then `git checkout` another commit and reopen Settings; the real API on a scratch server.
+
+## Open questions
+
+1. **Layout:** A (About group, recommended) or B (footer)?
+2. **Date:** the commit's date (my default, see above) or the time of the build? The build time changes on every
+   build, so it would rebuild Coral.Api each time and means nothing on the dev server.
+3. **Uncommitted changes:** a dev server or local build with changes on top of the commit could add "+ changes" (or
+   similar) after the commit. Left out unless wanted.

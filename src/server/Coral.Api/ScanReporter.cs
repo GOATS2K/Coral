@@ -102,10 +102,10 @@ public class ScanReporter : IScanReporter
 
     public async Task ReportIndexOperation(Guid? requestId, IndexEvent indexEvent)
     {
-        if (requestId == null) return;
+        if (requestId == null || indexEvent.Operation == IndexerOperation.BatchSaved) return;
 
         if (!_scanJobs.TryGetValue(requestId.Value, out var progress)) return;
-        
+
         switch (indexEvent.Operation)
         {
             case IndexerOperation.Create:

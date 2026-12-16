@@ -1,4 +1,4 @@
-﻿using Coral.Database;
+using Coral.Database;
 using Coral.Database.Models;
 using Coral.Services;
 using Coral.Services.ChannelWrappers;
@@ -109,36 +109,9 @@ public class ScanWorker : BackgroundService
         // Always run the indexing process even if expectedTracks == 0
         // because DeleteMissingTracks needs to run to clean up orphaned tracks
         var directoryGroups = scanner.ScanLibrary(library, job.Incremental);
-        var indexEvents = indexer.IndexDirectoryGroups(directoryGroups, library, cancellationToken);
 
-        // Changed files are queued once the indexer has saved them. Queued earlier, the indexer's later save of the
-        // track (its key tag removed, say) would overwrite the key the analysis estimates.
-        var changedTracks = new List<Track>();
-        await foreach (var indexEvent in indexEvents)
-        {
-            await reporter.ReportIndexOperation(job.RequestId, indexEvent);
-            if (indexEvent is { Operation: IndexerOperation.Create, Track: not null})
-            {
-                reporter.EmbeddingQueued(job.RequestId);
-                await embeddingChannel.GetWriter().WriteAsync(new EmbeddingJob(indexEvent.Track, job.RequestId), cancellationToken);
-            }
-            else if (indexEvent is { Operation: IndexerOperation.Update, Track: not null }
-                     && EmbeddingJob.NeedsReanalysis(indexEvent.Track))
-            {
-                changedTracks.Add(indexEvent.Track);
-            }
-        }
-
-        await indexer.FinalizeIndexing(library, cancellationToken);
-
-        foreach (var track in changedTracks)
-        {
-            reporter.EmbeddingQueued(job.RequestId);
-            await embeddingChannel.GetWriter().WriteAsync(new EmbeddingJob(track, job.RequestId, Reanalyse: true), cancellationToken);
-        }
-
-        if (changedTracks.Count > 0)
-            _logger.LogInformation("Queued {Count} changed tracks for key and mood analysis", changedTracks.Count);
+        await IndexAndQueueAnalysis(indexer, directoryGroups, library, reporter, embeddingChannel, job.RequestId,
+            _logger, cancellationToken);
 
         _logger.LogInformation("Completed indexing of {Directory}", library.LibraryPath);
 
@@ -160,6 +133,61 @@ public class ScanWorker : BackgroundService
         // Completes now if nothing was queued for embeddings, else when the last queued embedding is done. Files that
         // were updated or skipped queue none, so counting files (ExpectedTracks) would never complete such a scan.
         await reporter.IndexingFinished(job.RequestId);
+    }
+
+    /// <summary>
+    /// Indexes the scanned folders and queues created and changed tracks for analysis. A track is queued only once the
+    /// indexer has saved it: the analysis writes its key and mood into the track's row, so a row not yet saved would
+    /// lose them. Created tracks are saved in batches (every 50 folders, then in FinalizeIndexing), so each batch is
+    /// queued when it is saved, and a large first scan is analysed while it runs.
+    /// </summary>
+    public static async Task IndexAndQueueAnalysis(
+        IIndexerService indexer,
+        IAsyncEnumerable<DirectoryGroup> directoryGroups,
+        MusicLibrary library,
+        IScanReporter reporter,
+        IEmbeddingChannel embeddingChannel,
+        Guid? requestId,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        var pending = new List<EmbeddingJob>();
+        var changed = 0;
+
+        async Task QueuePending()
+        {
+            foreach (var pendingJob in pending)
+            {
+                reporter.EmbeddingQueued(requestId);
+                await embeddingChannel.GetWriter().WriteAsync(pendingJob, cancellationToken);
+            }
+            pending.Clear();
+        }
+
+        await foreach (var indexEvent in indexer.IndexDirectoryGroups(directoryGroups, library, cancellationToken))
+        {
+            await reporter.ReportIndexOperation(requestId, indexEvent);
+            switch (indexEvent)
+            {
+                case { Operation: IndexerOperation.Create, Track: not null }:
+                    pending.Add(new EmbeddingJob(indexEvent.Track, requestId));
+                    break;
+                case { Operation: IndexerOperation.Update, Track: not null }
+                    when EmbeddingJob.NeedsReanalysis(indexEvent.Track):
+                    pending.Add(new EmbeddingJob(indexEvent.Track, requestId, Reanalyse: true));
+                    changed++;
+                    break;
+                case { Operation: IndexerOperation.BatchSaved }:
+                    await QueuePending();
+                    break;
+            }
+        }
+
+        await indexer.FinalizeIndexing(library, cancellationToken);
+        await QueuePending();
+
+        if (changed > 0)
+            logger.LogInformation("Queued {Count} changed tracks for key and mood analysis", changed);
     }
 
     private async Task ProcessRenameScan(ScanJob job, CancellationToken cancellationToken)

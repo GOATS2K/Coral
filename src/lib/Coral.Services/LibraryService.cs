@@ -233,10 +233,10 @@ namespace Coral.Services
 
         public async Task<List<SimpleTrackDto>> GetRecommendationsForTrack(Guid trackId)
         {
-            // Query DuckDB for similar tracks
+            // Query DuckDB for a pool of similar tracks, larger than the list, so the ranking can spread across keys
             var similarTracks = await _embeddingService.GetSimilarTracksAsync(
                 trackId,
-                limit: 100,
+                limit: RecommendationRanker.PoolSize,
                 maxDistance: RecommendationRanker.MaxDistance);
 
             if (!similarTracks.Any())
@@ -250,64 +250,72 @@ namespace Coral.Services
                 .Select(e => e.TrackId)
                 .ToListAsync()).ToHashSet();
 
-            // Get track IDs (filtering by distance already done in EmbeddingService)
-            var trackIds = similarTracks
+            // Filtering by distance already done in EmbeddingService
+            var similar = similarTracks
                 .Where(t => !excluded.Contains(t.TrackId))
                 .DistinctBy(t => t.Distance)  // Identical distances = duplicates
-                .Select(t => t.TrackId)
+                .DistinctBy(t => t.TrackId)
                 .ToList();
 
-            // Fetch full track info from SQLite, the seed included
-            var tracks = await _context.Tracks
-                .Where(t => trackIds.Contains(t.Id) || t.Id == trackId)
-                .ProjectToSimpleTrackDto()
-                .ToListAsync();
-
-            var trackDict = tracks.ToDictionary(t => t.Id);
-            trackDict.TryGetValue(trackId, out var seed);
+            // Only what the ranking needs for the whole pool, the seed included
+            var pool = await GetRankingInfo(similar.Select(t => t.TrackId).Append(trackId));
+            pool.TryGetValue(trackId, out var seed);
 
             // In similarity order, leaving out the seed's own release, the seed's song on other releases,
             // and any song already listed from another release
             var seen = new HashSet<string>();
-            if (seed != null) seen.Add(SongKey(seed));
-            var candidates = trackIds
-                .Where(id => id != trackId && trackDict.ContainsKey(id))
-                .Select(id => trackDict[id])
-                .Where(t => seed == null || t.Album.Id != seed.Album.Id)
-                .Where(t => seen.Add(SongKey(t)))
-                .ToList();
+            if (seed != null) seen.Add(SongKey(seed.Title, seed.MainArtists.Select(a => a.Name)));
+            var candidates = similar
+                .Where(t => t.TrackId != trackId && pool.ContainsKey(t.TrackId))
+                .Select(t => new { Track = pool[t.TrackId], t.Distance })
+                .Where(c => seed == null || c.Track.AlbumId != seed.AlbumId)
+                .Where(c => seen.Add(SongKey(c.Track.Title, c.Track.MainArtists.Select(a => a.Name))))
+                .Select(c => new RankCandidate(
+                    c.Track.Id,
+                    c.Distance,
+                    c.Track.AlbumId,
+                    c.Track.MainArtists.Select(a => a.Id).Distinct().ToList(),
+                    c.Track.Features));
 
             // Then spread across artist, album and key, with farther tracks only when close in BPM, mood and key
-            var distances = similarTracks.DistinctBy(t => t.TrackId).ToDictionary(t => t.TrackId, t => t.Distance);
-            var features = await GetTrackFeatures(candidates.Select(t => t.Id).Append(trackId));
-            var empty = new TrackFeatures(null, null, null, null, null);
             var ranked = RecommendationRanker.Rank(
-                features.GetValueOrDefault(trackId, empty),
-                candidates.Select(t => new RankCandidate(
-                    t.Id,
-                    distances[t.Id],
-                    t.Album.Id,
-                    t.Artists.Where(a => a.Role == ArtistRole.Main).Select(a => a.Id).ToList(),
-                    features.GetValueOrDefault(t.Id, empty))));
-            var byId = candidates.ToDictionary(t => t.Id);
-            var orderedTracks = ranked.Select(id => byId[id]).ToList();
+                seed?.Features ?? new TrackFeatures(null, null, null, null, null),
+                candidates,
+                RecommendationRanker.MaxResults);
+
+            // Full track info only for the tracks returned
+            var tracks = await _context.Tracks
+                .Where(t => ranked.Contains(t.Id))
+                .ProjectToSimpleTrackDto()
+                .ToDictionaryAsync(t => t.Id);
+            var orderedTracks = ranked.Where(tracks.ContainsKey).Select(id => tracks[id]).ToList();
 
             await _favoritedMappingHelper.MapFavoritedToTracks(orderedTracks);
 
             return orderedTracks;
         }
 
-        private async Task<Dictionary<Guid, TrackFeatures>> GetTrackFeatures(IEnumerable<Guid> trackIds)
+        /// <summary>A track as the recommendation ranking sees it.</summary>
+        private sealed record RankingTrack(Guid Id, Guid AlbumId, string Title, List<RankingArtist> MainArtists,
+            TrackFeatures Features);
+
+        private sealed record RankingArtist(Guid Id, string Name);
+
+        private async Task<Dictionary<Guid, RankingTrack>> GetRankingInfo(IEnumerable<Guid> trackIds)
         {
             var ids = trackIds.ToList();
             return await _context.Tracks
                 .Where(t => ids.Contains(t.Id))
-                .Select(t => new
-                {
+                .Select(t => new RankingTrack(
                     t.Id,
-                    Features = new TrackFeatures(t.MusicalKey, t.Bpm, t.MoodAggressive, t.MoodRelaxed, t.MoodHappy),
-                })
-                .ToDictionaryAsync(t => t.Id, t => t.Features);
+                    t.AlbumId,
+                    t.Title,
+                    t.ArtistLinks
+                        .Where(l => l.ArtistWithRole.Role == ArtistRole.Main)
+                        .Select(l => new RankingArtist(l.ArtistWithRole.ArtistId, l.ArtistWithRole.Artist.Name))
+                        .ToList(),
+                    new TrackFeatures(t.MusicalKey, t.Bpm, t.MoodAggressive, t.MoodRelaxed, t.MoodHappy)))
+                .ToDictionaryAsync(t => t.Id);
         }
 
         /// <summary>
@@ -343,13 +351,13 @@ namespace Coral.Services
         }
 
         /// <summary>The same song on different releases: same title and main artists, ignoring case.</summary>
-        internal static string SongKey(SimpleTrackDto track)
+        internal static string SongKey(SimpleTrackDto track) =>
+            SongKey(track.Title, track.Artists.Where(a => a.Role == ArtistRole.Main).Select(a => a.Name));
+
+        private static string SongKey(string title, IEnumerable<string> mainArtistNames)
         {
-            var mainArtists = track.Artists
-                .Where(a => a.Role == ArtistRole.Main)
-                .Select(a => a.Name.ToLowerInvariant())
-                .Order();
-            return $"{track.Title.Trim().ToLowerInvariant()}\n{string.Join('\n', mainArtists)}";
+            var mainArtists = mainArtistNames.Select(name => name.ToLowerInvariant()).Order();
+            return $"{title.Trim().ToLowerInvariant()}\n{string.Join('\n', mainArtists)}";
         }
 
         /// <summary>The same album released more than once: same name and artists, ignoring case.</summary>

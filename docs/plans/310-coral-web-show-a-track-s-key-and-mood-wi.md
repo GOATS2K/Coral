@@ -47,7 +47,9 @@ tools (Serato, Mixed In Key, rekordbox) mix by the Camelot wheel. Anyone who pre
 
 **Storage:** like Appearance and Streaming quality, `atomWithStorage` in `src/state/atoms.ts`:
 `coral.showKey` (false), `coral.keyNotation` ('camelot'), `coral.showBpm` (false). In this browser's localStorage,
-so **they do not follow the user to other devices.** Every row reads the same atoms, so a change redraws every row
+so they stay on this browser for now. The user wants them to follow the user to other devices, in a
+later task (it needs a server setting, which doesn't exist yet). Keep the three keys and values as they are, so that
+task can move them to the server as they are. Every row reads the same atoms, so a change redraws every row
 on screen at once.
 
 ### Track rows: Key and BPM columns (wide screens)
@@ -147,16 +149,17 @@ Tests: `e2e/mock-api.ts`, `e2e/key-bpm.spec.ts`, `tests/lib/Coral.Dto.Tests`.
 
 ## For Coral.Desktop and Coral.iOS (their own tasks)
 
-- The same Settings group, names, defaults (both off, Camelot) and examples, stored per device.
+- The same Settings group, names, defaults (both off, Camelot) and examples, stored per device until the later
+  server setting.
 - Desktop: the same Key and BPM columns on track rows, the same widths, states and tooltip.
 - Both: the "Track details" menu item and dialog (iOS: a sheet with the same rows and Done).
 - iOS rows are narrow, so no columns there.
 - "≈" for an estimated key, "Estimated key 8A" for screen readers.
 
-## Open questions
+## Later (out of scope)
 
-1. Should the settings follow the user to other devices? That needs a server setting, which doesn't exist yet. This
-   plan keeps them per browser, like Appearance.
+- Settings that follow the user to other devices: the three Key and BPM settings move to a per-user server
+  setting, on web, Desktop and iOS. The user wants this, in its own task.
 
 Design screenshots used a throwaway proxy in front of the coral service that adds fake keys, BPM and mood, since its
 tracks have none yet.

@@ -62,18 +62,46 @@ public class SingleInstanceBusyPoolTests
     }
 
     [Fact]
-    public void DisposeClosesAPipeNobodyConnectedTo()
+    public async Task DisposeClosesAPipeNobodyConnectedTo()
     {
         var name = $"t{Guid.NewGuid():N}";
+        var first = SingleInstance.TryAcquire(name);
+        Assert.NotNull(first);
         using (HoldThreadPool())
         {
-            var first = SingleInstance.TryAcquire(name);
-            Assert.NotNull(first);
             first.Listen(() => { });
-            first.Dispose();
-            using var client = new NamedPipeClientStream(".", Scoped(name), PipeDirection.InOut);
-            Assert.Throws<TimeoutException>(() => client.Connect(200));
+            first.Dispose(); // before the loop got a thread
         }
+        await first.Served.WaitAsync(TimeSpan.FromSeconds(5));
+        using var client = new NamedPipeClientStream(".", Scoped(name), PipeDirection.InOut);
+        Assert.Throws<TimeoutException>(() => client.Connect(200));
+    }
+
+    [Fact]
+    public async Task AfterDisposeThePipeNameIsFreeAgain()
+    {
+        var name = $"t{Guid.NewGuid():N}";
+        var first = SingleInstance.TryAcquire(name);
+        Assert.NotNull(first);
+        first.Listen(() => { });
+        Assert.True(SingleInstance.SignalExisting(name)); // the loop is running, with its next pipe open
+        first.Dispose();
+        await first.Served.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Only the first instance of a name opens with FirstPipeInstance and a limit of one.
+        using var mine = new NamedPipeServerStream(Scoped(name), PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.FirstPipeInstance);
+    }
+
+    [Fact]
+    public void DisposeBeforeListenOpensNoPipe()
+    {
+        var name = $"t{Guid.NewGuid():N}";
+        var first = SingleInstance.TryAcquire(name);
+        Assert.NotNull(first);
+        first.Dispose();
+        first.Listen(() => { });
+        Assert.True(first.Served.IsCompleted);
+        using var mine = new NamedPipeServerStream(Scoped(name), PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.FirstPipeInstance);
     }
 
     private static string Scoped(string name) =>

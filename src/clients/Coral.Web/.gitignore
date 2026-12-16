@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Playwright (playwright.config.ts, playwright-cli)
+test-results
+playwright-report
+.playwright-cli

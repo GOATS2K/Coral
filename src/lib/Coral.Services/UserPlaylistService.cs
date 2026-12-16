@@ -261,26 +261,36 @@ public class UserPlaylistService : IUserPlaylistService
 
     public async Task<List<SimpleTrackDto>?> GetRecommendations(Guid userId, Guid playlistId)
     {
-        var playlist = await GetPlaylist(userId, playlistId);
+        // Only the entries: the page's mosaics, artwork and favourites aren't needed here
+        var playlist = await Owned(userId)
+            .Where(p => p.Id == playlistId)
+            .Select(p => new
+            {
+                // In playlist order, as the page lists them: tracks added at the same moment keep it as seeds
+                Entries = p.Tracks.OrderBy(t => t.Position).Select(t => new PlaylistEntry(t.TrackId, t.CreatedAt)).ToList(),
+            })
+            .FirstOrDefaultAsync();
         if (playlist == null)
         {
             return null;
         }
 
         // Seeded by the last tracks added; a track scores once per seed that recommends it
-        var inPlaylist = playlist.Tracks.Select(t => t.Track.Id).ToHashSet();
-        var songsInPlaylist = playlist.Tracks.Select(t => LibraryService.SongKey(t.Track)).ToHashSet();
-        var seeds = playlist.Tracks
+        var inPlaylist = playlist.Entries.Select(t => t.TrackId).ToHashSet();
+        var playlistTracks = await _libraryService.GetTracksById(inPlaylist);
+        var songsInPlaylist = playlistTracks.Values.Select(LibraryService.SongKey).ToHashSet();
+        var seeds = playlist.Entries
             .OrderByDescending(t => t.AddedAt)
-            .Select(t => t.Track.Id)
+            .Select(t => t.TrackId)
             .Distinct()
             .Take(RecommendationSeeds)
             .ToList();
 
+        var recommendationsBySeed = await _libraryService.GetRecommendationsForTracks(seeds);
         var candidates = new Dictionary<Guid, Candidate>();
         foreach (var seed in seeds)
         {
-            var recommendations = await _libraryService.GetRecommendationsForTrack(seed);
+            var recommendations = recommendationsBySeed[seed];
             for (var rank = 0; rank < recommendations.Count; rank++)
             {
                 var track = recommendations[rank];
@@ -304,6 +314,8 @@ public class UserPlaylistService : IUserPlaylistService
             .Take(RecommendationLimit)
             .ToList();
     }
+
+    private record PlaylistEntry(Guid TrackId, DateTime AddedAt);
 
     /// <summary>A recommended track: how many seeds recommended it, and its best place in their lists.</summary>
     private record Candidate(SimpleTrackDto Track, int Seeds, int BestRank);

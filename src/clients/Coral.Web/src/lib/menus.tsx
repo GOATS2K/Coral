@@ -39,19 +39,34 @@ const removeEntries = async (playlistId: string, entryIds: string[]) => {
   for (const playlistTrackId of entryIds) await get(api.DELETE('/api/playlists/{playlistId}/tracks/{playlistTrackId}', { params: { path: { playlistId, playlistTrackId } } }))
 }
 
-/** Adds at the end, then "Added to <name>" with Undo. Undo takes out only the entries this add made. */
-async function addToPlaylist(playlistId: string, name: string, load: Load) {
+/**
+ * Adds at the end, then "Added to <name>" with Undo. Undo takes out only the entries this add made, then calls
+ * `onUndo`. True once the server has them.
+ */
+export async function addTracksToPlaylist(playlistId: string, name: string, tracks: Track[], onUndo?: () => void) {
+  if (!tracks.length) return false
   try {
-    const tracks = await tracksOf(load)
-    if (!tracks.length) return
     const p = await get(api.POST('/api/playlists/{playlistId}/tracks', { params: { path: { playlistId } }, body: { trackIds: tracks.map((t) => t.id) } }))
     // The server appends: this add's entries are the last ones, by position.
     const added = [...p.tracks].sort((a, b) => a.position - b.position).slice(-tracks.length).map((x) => x.id)
     void playlistChanged()
     showToast({
       text: `Added to ${name}`, artwork: artworkOf(tracks[0]),
-      undo: () => void removeEntries(playlistId, added).catch((e: unknown) => console.warn('[menu] undo add to playlist', e)).finally(() => void playlistChanged()),
+      undo: () => {
+        onUndo?.()
+        void removeEntries(playlistId, added).catch((e: unknown) => console.warn('[menu] undo add to playlist', e)).finally(() => void playlistChanged())
+      },
     })
+    return true
+  } catch (e) {
+    console.warn('[menu] add to playlist', e)
+    return false
+  }
+}
+
+async function addToPlaylist(playlistId: string, name: string, load: Load) {
+  try {
+    await addTracksToPlaylist(playlistId, name, await tracksOf(load))
   } catch (e) {
     console.warn('[menu] add to playlist', e)
   }

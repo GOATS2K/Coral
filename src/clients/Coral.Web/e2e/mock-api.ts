@@ -74,7 +74,6 @@ const routes: Routes = [
   ['GET', /^\/api\/artists\/([^/]+)$/, () => ({ json: { ...artist, releases: simple, featuredIn: [], remixerIn: [], inCompilation: [] } satisfies S['ArtistDto'] })],
   ['GET', /^\/api\/history\/albums\/most-played$/, () => ({ json: [] })],
   ['GET', /^\/api\/history\/artists\/([^/]+)\/tracks$/, () => ({ json: { data: [], totalCount: 0, availableRecords: 0 } })],
-  ['GET', /^\/api\/music-folders$/, () => ({ json: [] })],
   ['GET', /^\/api\/sound-analysis$/, () => ({
     json: { totalTracks: 9, analysedTracks: 9, failedTracks: 0, remainingTracks: 0, analysing: false, maxConcurrentInstances: 2, cpuCores: 4 } satisfies S['SoundAnalysisStatusDto'],
   })],
@@ -109,12 +108,15 @@ function playlistRoutes(): Routes {
 }
 
 /** Favourite albums and the session, per page, so a test can change them and see the change on another page. */
-function userRoutes(): Routes {
+function userRoutes(server: MockServer): Routes {
   const favourites = new Set<string>()
   let signedIn = true
   const favourite = (a: S['AlbumDto']) => ({ ...a, favorited: favourites.has(a.id) })
   return [
-    ['GET', /^\/api\/Auth\/status$/, () => ({ json: { ...status, isAuthenticated: signedIn } })],
+    ['GET', /^\/api\/Auth\/status$/, () => ({ json: { ...status, isAuthenticated: signedIn && !server.setup, requiresSetup: server.setup } })],
+    ['POST', /^\/api\/Auth\/register$/, () => ({ json: { deviceId: '00000000-0000-4000-8000-0000000000d1', user } satisfies S['LoginResponse'] })],
+    ['GET', /^\/api\/Onboarding\/system-info$/, () => ({ json: {} })],
+    ['GET', /^\/api\/music-folders$/, () => ({ json: server.folders })],
     ['POST', /^\/api\/Auth\/logout$/, () => { signedIn = false; return { status: 204 } }],
     ['POST', /^\/api\/Auth\/login$/, () => { signedIn = true; return { json: { deviceId: '00000000-0000-4000-8000-0000000000d1', user } satisfies S['LoginResponse'] } }],
     ['GET', /^\/api\/albums\/([0-9a-f-]{36})$/, (m) => {
@@ -131,16 +133,19 @@ function userRoutes(): Routes {
 }
 
 /** A request a test holds back (until `release`) or fails once, and how many came. */
-type Hold = { re: RegExp; count: number; release: () => void; held: Promise<void> | null; fail: number }
+type Hold = { re: RegExp; count: number; release: () => void; held: Promise<void> | null; fail: number; times: number }
 
 /**
  * The test's handle on the mocked server: `hold(path)` keeps the next answers for a path back until released and
- * counts the requests; `fail(path, status)` answers the next one with an error.
+ * counts the requests; `fail(path, status, times)` answers the next ones with an error. `setup` makes the server
+ * ask for first-run setup; `folders` are its music folders.
  */
 export class MockServer {
   holds: Hold[] = []
+  setup = false
+  folders: S['MusicFolderDto'][] = []
   private add(re: RegExp) {
-    const h: Hold = { re, count: 0, release: () => {}, held: null, fail: 0 }
+    const h: Hold = { re, count: 0, release: () => {}, held: null, fail: 0, times: 0 }
     this.holds.push(h)
     return h
   }
@@ -149,8 +154,10 @@ export class MockServer {
     h.held = new Promise<void>((done) => { h.release = done })
     return { requests: () => h.count, release: () => h.release() }
   }
-  fail(re: RegExp, status = 500) {
-    this.add(re).fail = status
+  fail(re: RegExp, status = 500, times = 1) {
+    const h = this.add(re)
+    h.fail = status
+    h.times = times
   }
   /** Waits while a held path is held; the status to fail with, or 0. */
   async gate(method: string, path: string) {
@@ -158,7 +165,7 @@ export class MockServer {
     for (const h of this.holds.filter((x) => x.re.test(path))) {
       h.count++
       if (h.fail) {
-        this.holds.splice(this.holds.indexOf(h), 1)
+        if (--h.times <= 0) this.holds.splice(this.holds.indexOf(h), 1)
         return h.fail
       }
       if (h.held) await h.held
@@ -185,7 +192,7 @@ async function answer(route: Route, unmocked: string[], own: Routes, server: Moc
 /** Routes /api to the fake library and serves the HLS fixture. */
 async function mock(page: Page, unmocked: string[], server: MockServer) {
   // URL tests on the path: a glob like **/api/** would also catch Vite's /src/api/ modules.
-  const own = [...userRoutes(), ...playlistRoutes()]
+  const own = [...userRoutes(server), ...playlistRoutes()]
   await page.route((u) => u.pathname.startsWith('/api/'), (r) => answer(r, unmocked, own, server))
   await page.route((u) => u.pathname.startsWith('/e2e-stream/'), async (r) => {
     const name = new URL(r.request().url()).pathname.split('/').pop() ?? ''

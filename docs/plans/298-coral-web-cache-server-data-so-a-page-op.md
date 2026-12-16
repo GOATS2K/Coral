@@ -55,7 +55,8 @@ Checked in `/tmp`, not assumed:
   - `data`: `query.data`.
   - `error`: only when the key has no data. A background refresh that fails on a key with data returns no error:
     the page keeps showing that data, and `PageState` and the pages do not switch to the message. The offline card
-    covers an unreachable server. With no data: the error's message; while a retry runs on a key with no data, the last error of **this key** (kept in
+    covers an unreachable server. First run (`AddMusic` in `Auth.tsx`) has no offline card, so `useServer` also
+    returns `lastError` (the last fetch's error, also with data) and that step shows Can't reach from it. With no data: the error's message; while a retry runs on a key with no data, the last error of **this key** (kept in
     `useState` with its key), so "Trying…" shows under the message.
   - `loading`: `query.isFetching` or no answer yet (same meaning as today: true while a load or a reload runs).
   - `reload`: `query.refetch()`.
@@ -190,6 +191,8 @@ requests; favourites state (`POST`/`DELETE /api/favorites/albums/{id}`, `GET /ap
    click Try again: "Trying…" shows under the same message (the `fetchState` case above). Release: the page shows.
 5. **Failed refresh keeps the page**: open the artist, the discography, Back; mark `['library']` stale, make the next
    `GET /api/artists/{id}` answer 500, open the discography again. After the 500 the cards still show and no alert does.
+6. **First run, server gone during a scan** (`e2e/setup.spec.ts`): Add your music shows a scanning folder, then its
+   polling gets 502: the step shows Can't reach.
 
 Also: `bunx eslint .`, `bun run build`, `bun run e2e` (all specs), `CORAL_E2E=coral bun run e2e` for the existing
 specs against real music (the new spec runs mocked only, it needs held answers). By hand with `playwright-cli` against

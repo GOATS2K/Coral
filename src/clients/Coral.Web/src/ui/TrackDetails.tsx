@@ -19,7 +19,7 @@ export function TrackDetailsDialog() {
   const bpm = trackBpm(track)
   const mood = track.mood
   return (
-    <Dialog title="Track details" confirm="Done" noCancel onCancel={close} onConfirm={close} className="track-details">
+    <Dialog title="Track details" onClose={close} onCancel={close} className="track-details">
       <div className="td-head">
         <Cover artwork={trackArtwork(track, albums)} alt="" size="small" className="td-art" />
         <span className="td-title">

@@ -950,3 +950,6 @@ dialog.dlg.wizard { width: 520px; margin-top: 120px; }
 .td-meter > span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 .td-empty { margin: 0; font-size: 15px; line-height: 22px; color: var(--secondary); }
 .td-pct { width: 40px; text-align: right; }
+.dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 16px; }
+.dlg-head h2 { margin: 0; }
+.dlg .dlg-close { width: 32px; height: 32px; color: var(--text); }

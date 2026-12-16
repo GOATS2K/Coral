@@ -74,7 +74,8 @@ on screen at once.
   pill circle, the `Close` glyph 16px in the text colour, `aria-label` "Close") sits at the top right, centred on
   the title's line. Esc, the X and a click outside close it. Focus starts on the X.
   `Dialog` gets an `onClose` option: it shows the X and drops the button row. Below 768 it follows the narrow
-  dialog layout. (The approved screenshots show a "Done" button; the build replaces it with the X.)
+  dialog layout. The design on this branch draws the X, and its screenshots (wide and narrow, light and dark) are on
+  the task for approval before wiring.
 - Content:
   - A 48px cover (r6), the title 15/600 and the artists 13 secondary.
   - A grouped list (the Pill fill, r12, 44px rows, hairlines): "Key" with "8A · A minor" (the chosen notation
@@ -121,7 +122,7 @@ Web (design done on this branch, wired after approval):
   keeps its own copy, since it also shows at once on keyboard focus.
 - `src/ui/TrackRow.tsx`: the `.k` and `.bpm` cells and the row's `aria-description`.
 - `src/ui/TrackDetails.tsx`: the dialog, mounted in `src/App.tsx` next to `PlaylistDialogs`.
-- `src/ui/Dialog.tsx`: `onClose` (the X, no button row). It replaces the design's `noCancel`.
+- `src/ui/Dialog.tsx`: `onClose` (the X in a `.dlg-head` row with the title, no button row).
 - `src/lib/menus.tsx`: the "Track details" item in `trackMenu`, `queueMenu` and `playerMenu`.
 - `src/ui/icons.tsx`: `PianoKeys`.
 - `src/pages/Settings.tsx`: the Key and BPM group, `Toggle` row.

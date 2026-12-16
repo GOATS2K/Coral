@@ -2,7 +2,7 @@ import { useAtom } from 'jotai'
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { api, get } from '../api/client'
-import { refreshPlaylists } from '../lib/menus'
+import { artworkOf, playlistChanged, refreshPlaylists } from '../lib/menus'
 import { dialogAtom } from '../state/dialog'
 import { showToast } from '../state/toast'
 import { Mosaic } from './Cover'
@@ -61,17 +61,17 @@ export function PlaylistDialogs() {
       <Dialog title="Rename playlist" confirm="Save" confirmDisabled={!trimmed} busy={busy} onCancel={close}
         onConfirm={() => void run(async () => {
           await get(api.PATCH('/api/playlists/{playlistId}', { params: { path: { playlistId: d.playlist.id } }, body: { name: trimmed } }))
-          await refreshPlaylists()
+          await playlistChanged()
         })}>{field}</Dialog>
     )
   }
   return (
     <Dialog title="New playlist" confirm="Create" confirmDisabled={!trimmed} busy={busy} onCancel={close}
       onConfirm={() => void run(async () => {
-        const trackIds = d.tracks ? (await d.tracks()).map((t) => t.id) : undefined
-        const p = await get(api.POST('/api/playlists', { body: { name: trimmed, trackIds } }))
+        const tracks = d.tracks ? await d.tracks() : undefined
+        const p = await get(api.POST('/api/playlists', { body: { name: trimmed, trackIds: tracks?.map((t) => t.id) } }))
         await refreshPlaylists()
-        if (d.tracks) showToast({ text: `Added to ${trimmed}` })
+        if (tracks) showToast({ text: `Added to ${trimmed}`, artwork: tracks[0] ? artworkOf(tracks[0]) : undefined })
         if (d.openAfter) void navigate(`/playlists/${p.id}`)
       })}>{field}</Dialog>
   )

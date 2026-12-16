@@ -142,6 +142,67 @@ public class AuthServiceTests(DatabaseFixture fixture) : TransactionTestBase(fix
     }
 
     [Fact]
+    public async Task LoginAsync_AgainOnAKnownDevice_NewTokenIsValidAtOnce_OldTokenIsRefused()
+    {
+        await UserService.CreateUserAsync("againuser", "password123");
+        var first = await AuthService.LoginAsync(new LoginRequest("againuser", "password123", CreateDeviceInfo()));
+        var deviceId = first!.Device.Id;
+        var oldTokenId = first.Device.TokenId!.Value;
+        Assert.True((await AuthService.ValidateAndExtendSessionAsync(deviceId, oldTokenId)).IsValid); // cached
+
+        var second = await AuthService.LoginAsync(
+            new LoginRequest("againuser", "password123", CreateDeviceInfo(), deviceId));
+        var newTokenId = second!.Device.TokenId!.Value;
+
+        Assert.NotEqual(oldTokenId, newTokenId);
+        Assert.True((await AuthService.ValidateAndExtendSessionAsync(deviceId, newTokenId)).IsValid);
+        Assert.False((await AuthService.ValidateAndExtendSessionAsync(deviceId, oldTokenId)).IsValid);
+        Assert.True((await AuthService.ValidateAndExtendSessionAsync(deviceId, newTokenId)).IsValid);
+    }
+
+    [Fact]
+    public async Task LocalLoginAsync_AgainOnAKnownDevice_NewTokenIsValidAtOnce_OldTokenIsRefused()
+    {
+        await UserService.CreateUserAsync("localagain", "password123");
+        var first = await AuthService.LocalLoginAsync(new LocalLoginRequest(CreateDeviceInfo()));
+        var deviceId = first!.Device.Id;
+        var oldTokenId = first.Device.TokenId!.Value;
+        Assert.True((await AuthService.ValidateAndExtendSessionAsync(deviceId, oldTokenId)).IsValid); // cached
+
+        var second = await AuthService.LocalLoginAsync(new LocalLoginRequest(CreateDeviceInfo(), deviceId));
+        var newTokenId = second!.Device.TokenId!.Value;
+
+        Assert.NotEqual(oldTokenId, newTokenId);
+        Assert.True((await AuthService.ValidateAndExtendSessionAsync(deviceId, newTokenId)).IsValid);
+        Assert.False((await AuthService.ValidateAndExtendSessionAsync(deviceId, oldTokenId)).IsValid);
+        Assert.True((await AuthService.ValidateAndExtendSessionAsync(deviceId, newTokenId)).IsValid);
+    }
+
+    [Fact]
+    public void SessionCache_ARequestThatReadTheOldTokenBeforeASignIn_IsNeverReturned()
+    {
+        var deviceId = Guid.NewGuid();
+        var oldTokenId = Guid.NewGuid();
+        var newTokenId = Guid.NewGuid();
+
+        // a request with the old token reads the device, then a sign-in saves a new token
+        var oldVersion = _sessionCache.GetVersion(deviceId);
+        _sessionCache.InvalidateSession(deviceId);
+        _sessionCache.SetSession(deviceId, oldTokenId, DateTime.UtcNow.AddDays(30), DateTime.UtcNow, oldVersion);
+
+        Assert.Null(_sessionCache.GetSession(deviceId));
+
+        // a request that reads after the sign-in caches the new token
+        _sessionCache.SetSession(deviceId, newTokenId, DateTime.UtcNow.AddDays(30), DateTime.UtcNow,
+            _sessionCache.GetVersion(deviceId));
+        Assert.Equal(newTokenId, _sessionCache.GetSession(deviceId)?.TokenId);
+
+        // the old request writes late, over the new token: a miss, so the next request reads the database
+        _sessionCache.SetSession(deviceId, oldTokenId, DateTime.UtcNow.AddDays(30), DateTime.UtcNow, oldVersion);
+        Assert.Null(_sessionCache.GetSession(deviceId));
+    }
+
+    [Fact]
     public async Task ValidateAndExtendSessionAsync_ValidSession_ReturnsValid()
     {
         // arrange

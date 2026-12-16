@@ -47,6 +47,10 @@
 
 ### Design (for approval)
 
+- Board: the Search page at 834 px in four shots, on the kiruna task: empty light, empty dark, with results light,
+  with results dark. They are drawn from the real styles on this branch (the `page-search` CSS rule) with `bun dev`
+  and the coral service's music. The user approves them before the rest is built. They do not go in the repo.
+
 - Below 1024 the Search page shows the existing search field (36 tall, r8, Field fill, focus ring) above the scope
   pills, full width of the content column, 16 below. Same as the phone today.
 - The page field gets the clear button the sidebar field already has (on the phone too).
@@ -79,13 +83,17 @@ there, since the clear button sits in the field.) Not part of this task.
   1. **One field at each width.** For 390, 834, 1023, 1024 and 1280: set the viewport, open `/search`, expect exactly
      one visible `searchbox` named "Search", type a term, expect results (the "Top result" heading). Runs once per
      project; the widths are set inside the test.
-  2. **Fast typing.** From Home, type "hybrid minds" into the visible field with `pressSequentially` and no delay.
+  2. **Fast typing.** Type "hybrid minds" with `pressSequentially` and no delay. The field depends on the project's
+     size, so the two projects cover both fields:
+     - desktop (1280): open Home and type into the sidebar's field. This is the user's case.
+     - phone (390): Home has no field below 1024, so open `/search` and type into the page's field.
      Expect the field to have the value "hybrid minds" and the URL to have `q=hybrid+minds` (or `%20`).
      Then Back: the field takes the URL's text again.
 - Both must fail on main: (1) at 834 and 1023 there is no visible field; (2) letters are lost. I'll run them on main
   first (with the new mock) to see them fail, then on the branch. No `waitForTimeout`.
 - `bun run e2e` (mocked) and `CORAL_E2E=coral bun run e2e` (real music), `bunx eslint .`.
-- Manual check in the box with kiruna-browse at 834: Back/Forward, clear button, a link to `/search?q=…`.
+- Manual check in the box with `playwright-cli` (as CLAUDE.md says) at 834 and 1280: Back/Forward, clear button, a
+  link to `/search?q=…`.
 
 ## Open questions
 

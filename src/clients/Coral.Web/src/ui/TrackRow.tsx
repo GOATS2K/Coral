@@ -4,7 +4,8 @@ import { Link } from 'react-router'
 import type { Track } from '../api/client'
 import { trackArtwork } from '../lib/albums'
 import { duration } from '../lib/format'
-import { albumsAtom, pausedAtom } from '../state/atoms'
+import { keyText } from '../lib/musicalKey'
+import { albumsAtom, keyNotationAtom, pausedAtom } from '../state/atoms'
 import { Cover } from './Cover'
 import { isMenuKey, openMenuAt, rowMenuProps, type MenuSpec } from '../state/menu'
 import { Bars, More, Play } from './icons'
@@ -35,6 +36,8 @@ export interface TrackRowProps {
 export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead, rowProps, className = '', alwaysShowMore, trail, clickToPlay }: TrackRowProps) {
   const paused = useAtomValue(pausedAtom)
   const albums = useAtomValue(albumsAtom)
+  const notation = useAtomValue(keyNotationAtom)
+  const key = keyText(track, notation)
   return (
     <div
       role="listitem"
@@ -71,6 +74,8 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
         <b className="ell">{track.title}</b>
         {subtitle && <i className="ell">{subtitle}</i>}
       </div>
+      {/* Wide screens only: an empty cell keeps the column for a track with no key. */}
+      <span className={`k num ${notation}`} title={key ? (track.key?.source === 'Estimated' ? 'Estimated key' : 'Key') : undefined}>{key}</span>
       <span className="d num">{duration(track.durationInSeconds)}</span>
       {trail}
       <button className="ib more" aria-label={`More options for ${track.title}`} style={alwaysShowMore ? { opacity: 1 } : undefined}

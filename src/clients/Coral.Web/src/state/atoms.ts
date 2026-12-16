@@ -79,3 +79,6 @@ export const playlistsSortAtom = atomWithStorage('coral.playlists.sort', 'change
 /** One streaming quality on big screens: original, or AAC at a bitrate for lossless sources. */
 export type StreamQuality = 'original' | '320' | '256' | '192' | '128'
 export const streamQualityAtom = atomWithStorage<StreamQuality>('coral.streamQuality', 'original')
+/** How keys show on every track row: Camelot ("8A") or traditional ("A minor"). Kept per browser. */
+export type KeyNotation = 'camelot' | 'traditional'
+export const keyNotationAtom = atomWithStorage<KeyNotation>('coral.keyNotation', 'camelot')

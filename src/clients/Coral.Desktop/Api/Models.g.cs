@@ -486,6 +486,13 @@ public sealed record MusicLibraryDto
     public required DateTimeOffset LastScan { get; init; }
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<MusicalKeySource>))]
+public enum MusicalKeySource
+{
+    Tag,
+    Estimated,
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<DeviceOs>))]
 public enum DeviceOs
 {
@@ -860,6 +867,10 @@ public sealed record SimpleTrackDto
     public required bool Favorited { get; init; }
     [JsonPropertyName("format")]
     public required AudioFormatDto Format { get; init; }
+    [JsonPropertyName("key")]
+    public TrackKeyDto? Key { get; init; }
+    [JsonPropertyName("mood")]
+    public TrackMoodDto? Mood { get; init; }
 }
 
 public sealed record SoundAnalysisStatusDto
@@ -975,6 +986,30 @@ public sealed record TrackDto
     public required bool Favorited { get; init; }
     [JsonPropertyName("format")]
     public required AudioFormatDto Format { get; init; }
+    [JsonPropertyName("key")]
+    public TrackKeyDto? Key { get; init; }
+    [JsonPropertyName("mood")]
+    public TrackMoodDto? Mood { get; init; }
+}
+
+public sealed record TrackKeyDto
+{
+    [JsonPropertyName("camelot")]
+    public required string Camelot { get; init; }
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+    [JsonPropertyName("source")]
+    public required MusicalKeySource Source { get; init; }
+}
+
+public sealed record TrackMoodDto
+{
+    [JsonPropertyName("aggressive")]
+    public required double Aggressive { get; init; }
+    [JsonPropertyName("relaxed")]
+    public required double Relaxed { get; init; }
+    [JsonPropertyName("happy")]
+    public required double Happy { get; init; }
 }
 
 public sealed record TranscodeJobDto

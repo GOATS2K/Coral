@@ -17,4 +17,14 @@ public class SimpleTrackDto
     public List<GenreDto> Genres { get; init; } = new();
     public bool Favorited { get; set; }
     public AudioFormatDto Format { get; init; } = null!;
+    /// <summary>
+    /// The track's key, as a Camelot code and a traditional name. Null when the file has no key tag and Coral has
+    /// not estimated one (tracks analysed before keys were added).
+    /// </summary>
+    public TrackKeyDto? Key { get; init; }
+    /// <summary>
+    /// The track's mood scores, each 0 to 1. Null until the track is analysed with the mood models (new and changed
+    /// files), and when those models could not be downloaded.
+    /// </summary>
+    public TrackMoodDto? Mood { get; init; }
 }

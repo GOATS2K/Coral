@@ -116,7 +116,7 @@ public class ScanReporter : IScanReporter
 
     public async Task ReportIndexOperation(Guid? requestId, IndexEvent indexEvent)
     {
-        if (requestId == null) return;
+        if (requestId == null || indexEvent.Operation == IndexerOperation.BatchSaved) return;
 
         var progress = Update(requestId.Value, p => indexEvent.Operation switch
         {

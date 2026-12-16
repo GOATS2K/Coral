@@ -82,7 +82,7 @@ extension Track {
         self.init(
             id: t.id, title: t.title, durationInSeconds: t.durationInSeconds, trackNumber: t.trackNumber, discNumber: t.discNumber,
             sortIndex: t.sortIndex, album: .init(id: t.album.id, name: t.album.name), artists: t.artists, genre: t.genre,
-            genres: t.genres, favorited: t.favorited, format: t.format
+            genres: t.genres, favorited: t.favorited, format: t.format, key: t.key, mood: t.mood
         )
     }
 }

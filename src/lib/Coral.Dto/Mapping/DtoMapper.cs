@@ -71,12 +71,16 @@ public static partial class DtoMapper
     [MapPropertyFromSource(nameof(TrackDto.Artists), Use = nameof(TrackArtists))]
     [MapPropertyFromSource(nameof(TrackDto.Genres), Use = nameof(TrackGenres))]
     [MapPropertyFromSource(nameof(TrackDto.Format), Use = nameof(TrackFormat))]
+    [MapPropertyFromSource(nameof(TrackDto.Key), Use = nameof(TrackKey))]
+    [MapPropertyFromSource(nameof(TrackDto.Mood), Use = nameof(TrackMood))]
     [MapperIgnoreTarget(nameof(TrackDto.Favorited))]
     public static partial TrackDto ToTrackDto(Track track);
 
     [MapPropertyFromSource(nameof(SimpleTrackDto.Artists), Use = nameof(TrackArtists))]
     [MapPropertyFromSource(nameof(SimpleTrackDto.Genres), Use = nameof(TrackGenres))]
     [MapPropertyFromSource(nameof(SimpleTrackDto.Format), Use = nameof(TrackFormat))]
+    [MapPropertyFromSource(nameof(SimpleTrackDto.Key), Use = nameof(TrackKey))]
+    [MapPropertyFromSource(nameof(SimpleTrackDto.Mood), Use = nameof(TrackMood))]
     [MapperIgnoreTarget(nameof(SimpleTrackDto.Favorited))]
     public static partial SimpleTrackDto ToSimpleTrackDto(Track track);
 
@@ -100,6 +104,26 @@ public static partial class DtoMapper
         Bitrate = track.AudioFile.AudioMetadata.Bitrate,
         Channels = track.AudioFile.AudioMetadata.Channels,
     };
+
+    // Read from the track's own columns in the same query; the name comes from the key table after the query
+    private static TrackKeyDto? TrackKey(Track track) => track.MusicalKey == null || track.MusicalKeySource == null
+        ? null
+        : new TrackKeyDto
+        {
+            Camelot = track.MusicalKey,
+            Name = MusicalKeyNames.Name(track.MusicalKey),
+            Source = track.MusicalKeySource.Value,
+        };
+
+    private static TrackMoodDto? TrackMood(Track track) =>
+        track.MoodAggressive == null || track.MoodRelaxed == null || track.MoodHappy == null
+            ? null
+            : new TrackMoodDto
+            {
+                Aggressive = track.MoodAggressive.Value,
+                Relaxed = track.MoodRelaxed.Value,
+                Happy = track.MoodHappy.Value,
+            };
 
     // ---- playlists ----
 

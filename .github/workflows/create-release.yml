@@ -9,10 +9,16 @@ on:
       - "v*"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   publish:
     name: Publish
     runs-on: ubuntu-latest
+    # upload-release-action creates the release and uploads its assets with GITHUB_TOKEN.
+    permissions:
+      contents: write
     strategy:
       matrix:
         include:

@@ -85,7 +85,7 @@ on screen at once.
 - **No key:** the row's key cell is empty (the column keeps its width). Track details: "Key: Unknown".
 - **No BPM:** the same. Track details: "BPM: Unknown".
 - **Estimated key:** "≈ 8A" / "≈ A minor" on rows; tooltip and screen readers "Estimated key 8A". Track details
-  shows "≈ 8A · B minor" and the note "≈ Estimated by Coral." under the list.
+  shows "≈ 8A · A minor" and the note "≈ Estimated by Coral." under the list.
 - **No mood:** Track details shows "Not analysed yet." under the Mood label. Mood never shows on rows.
 
 ### Copy (before → after)

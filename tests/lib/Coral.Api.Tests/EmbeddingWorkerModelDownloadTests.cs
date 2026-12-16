@@ -1,4 +1,4 @@
-using System.Threading.Channels;
+﻿using System.Threading.Channels;
 using Coral.Api.Workers;
 using Coral.Configuration.Models;
 using Coral.Database.Models;
@@ -170,6 +170,47 @@ public class EmbeddingWorkerModelDownloadTests
 
             await embeddings.Received().HasEmbeddingAsync(track.Id);
             await test.Reporter.Received().ReportEmbeddingCompleted(requestId);
+        }
+        finally
+        {
+            await test.Host.StopAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TrackWithEmbedding_IsAnalysedAgainOnlyWhenChanged(bool reanalyse)
+    {
+        var embeddings = Substitute.For<IEmbeddingService>();
+        embeddings.HasEmbeddingAsync(Arg.Any<Guid>()).Returns(true);
+        var test = BuildHost(new FakeDownloader(failures: 0), TimeProvider.System, embeddings);
+
+        var requestId = Guid.NewGuid();
+        var track = new Track
+        {
+            Id = Guid.NewGuid(),
+            Title = "Changed",
+            DurationInSeconds = 180,
+            AudioFile = new AudioFile { FilePath = "/music/missing-changed.flac" },
+        };
+        await test.Channel.GetWriter().WriteAsync(new EmbeddingJob(track, requestId, reanalyse));
+
+        await test.Host.StartAsync();
+        try
+        {
+            var deadline = DateTime.UtcNow + Timeout;
+            while (test.Reporter.ReceivedCalls().All(c => c.GetMethodInfo().Name != nameof(IScanReporter.ReportEmbeddingCompleted)))
+            {
+                Assert.True(DateTime.UtcNow < deadline, "The queued job never finished");
+                await Task.Delay(20);
+            }
+
+            // The file doesn't exist, so an analysis that runs fails and is recorded.
+            if (reanalyse)
+                await embeddings.Received().RecordFailedEmbeddingAsync(track.Id, Arg.Any<string>());
+            else
+                await embeddings.DidNotReceive().RecordFailedEmbeddingAsync(Arg.Any<Guid>(), Arg.Any<string>());
         }
         finally
         {

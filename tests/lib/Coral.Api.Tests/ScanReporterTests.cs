@@ -159,6 +159,7 @@ public class ScanReporterTests
         await reporter.ReportIndexOperation(id, new IndexEvent(IndexerOperation.Update, "c", null));
         await reporter.ReportIndexOperation(id, new IndexEvent(IndexerOperation.Delete, "d", null));
         await reporter.ReportIndexOperation(id, new IndexEvent(IndexerOperation.Skip, "e", null));
+        await reporter.ReportIndexOperation(id, new IndexEvent(IndexerOperation.BatchSaved, string.Empty, null));
 
         var progress = reporter.GetProgress(id);
         Assert.NotNull(progress);

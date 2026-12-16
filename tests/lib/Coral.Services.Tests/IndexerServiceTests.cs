@@ -263,6 +263,145 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         Assert.Equal(originalTrackId, updatedTrack.Id);
     }
 
+    /// <summary>A copy of Neptune's Discovery in its own library, scanned once.</summary>
+    private async Task<(IndexerServices Services, MusicLibrary Library, Track Track)> ScannedCopy(
+        Action<ATL.Track>? tag = null)
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var discovery = TestDataRepository.NeptuneDiscovery.LibraryPath;
+        CopyDirectory(discovery, Path.Combine(testFolder.FullName, Path.GetFileName(discovery)));
+        if (tag != null)
+        {
+            var file = Directory.EnumerateFiles(testFolder.FullName, "*.*", SearchOption.AllDirectories)
+                .First(f => DirectoryScanner.IsAudioPath(f) && new ATL.Track(f).Title == "Gallileo");
+            var atl = new ATL.Track(file);
+            tag(atl);
+            await atl.SaveAsync();
+        }
+
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            LastScan = DateTime.UtcNow,
+            AudioFiles = new List<AudioFile>()
+        };
+        services.TestDatabase.Context.MusicLibraries.Add(library);
+        await services.TestDatabase.Context.SaveChangesAsync();
+        await ScanLibrary(services, library);
+
+        var track = await services.TestDatabase.Context.Tracks
+            .Include(t => t.AudioFile)
+            .FirstAsync(t => t.Title == "Gallileo" && t.AudioFile.Library.Id == library.Id);
+        return (services, library, track);
+    }
+
+    [Fact]
+    public async Task ScanLibrary_ReadsKeyAndBpmTags_AndForgetsATagThatIsGone()
+    {
+        var (services, library, track) = await ScannedCopy(atl =>
+        {
+            atl.AdditionalFields["INITIALKEY"] = "G#m";
+            atl.BPM = 174;
+        });
+
+        Assert.Equal("1A", track.MusicalKey);
+        Assert.Equal(MusicalKeySource.Tag, track.MusicalKeySource);
+        Assert.Equal(174, track.Bpm);
+
+        var atl = new ATL.Track(track.AudioFile.FilePath);
+        atl.AdditionalFields.Remove("INITIALKEY");
+        atl.BPM = 0;
+        await atl.SaveAsync();
+        await ScanLibrary(services, library);
+
+        await services.TestDatabase.Context.Entry(track).ReloadAsync();
+        Assert.Null(track.MusicalKey);
+        Assert.Null(track.MusicalKeySource);
+        Assert.Null(track.Bpm);
+    }
+
+    [Fact]
+    public async Task ScanLibrary_ReadsSeratosKeyAndBpmInAnM4a()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var album = Directory.CreateDirectory(Path.Combine(testFolder.FullName, "M4A Album"));
+        var source = Directory.GetFiles(TestDataRepository.MarsWhoDiscoveredMe.LibraryPath, "*.flac").Order().First();
+        var path = Path.Combine(album.FullName, "01 key.m4a");
+        await CliWrap.Cli.Wrap("ffmpeg")
+            .WithArguments(["-hide_banner", "-loglevel", "error", "-i", source, "-map", "0:a:0", "-map_metadata", "-1",
+                "-t", "2", "-metadata", "album=M4A Album", "-metadata", "artist=M4A Artist", "-c:a", "aac", "-y", path])
+            .ExecuteAsync();
+        // Serato writes the key as the freeform atom ----:com.apple.iTunes:INITIALKEY and the BPM as tmpo. ATL writes
+        // the same atoms (checked with mutagen) and reads the freeform one as INITIALKEY.
+        var atl = new ATL.Track(path);
+        atl.AdditionalFields["INITIALKEY"] = "Ebm";
+        atl.BPM = 172;
+        await atl.SaveAsync();
+
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            LastScan = DateTime.UtcNow,
+            AudioFiles = new List<AudioFile>()
+        };
+        var context = services.TestDatabase.Context;
+        context.MusicLibraries.Add(library);
+        await context.SaveChangesAsync();
+        await ScanLibrary(services, library);
+
+        var track = await context.Tracks.AsNoTracking().SingleAsync(t => t.AudioFile.Library.Id == library.Id);
+        Assert.Equal("2A", track.MusicalKey);
+        Assert.Equal(MusicalKeySource.Tag, track.MusicalKeySource);
+        Assert.Equal(172, track.Bpm);
+    }
+
+    [Fact]
+    public async Task ScanLibrary_KeepsAnEstimatedKeyWhenTheFileHasNoKeyTag()
+    {
+        var (services, library, track) = await ScannedCopy();
+        track.MusicalKey = "5A";
+        track.MusicalKeySource = MusicalKeySource.Estimated;
+        await services.TestDatabase.Context.SaveChangesAsync();
+
+        var atl = new ATL.Track(track.AudioFile.FilePath) { Title = "Gallileo" };
+        atl.Comment = "changed";
+        await atl.SaveAsync();
+        await ScanLibrary(services, library);
+
+        await services.TestDatabase.Context.Entry(track).ReloadAsync();
+        Assert.Equal("5A", track.MusicalKey);
+        Assert.Equal(MusicalKeySource.Estimated, track.MusicalKeySource);
+    }
+
+    [Fact]
+    public async Task ReadKeyAndBpmTags_ReadsTheTagsOfTracksIndexedBefore()
+    {
+        // Indexed before Coral read key tags: the file has them, the database doesn't, and a scan skips the file
+        var (services, _, track) = await ScannedCopy(atl =>
+        {
+            atl.AdditionalFields["TKEY"] = "8A";
+            atl.AdditionalFields["TBPM"] = "86.5";
+        });
+        var context = services.TestDatabase.Context;
+        track.MusicalKey = null;
+        track.MusicalKeySource = null;
+        track.Bpm = null;
+        await context.SaveChangesAsync();
+
+        var provider = new ServiceCollection()
+            .AddSingleton(context)
+            .AddLogging()
+            .BuildServiceProvider();
+        await new Coral.Services.DataMigrations.ReadKeyAndBpmTags().Run(provider, CancellationToken.None);
+
+        var read = await context.Tracks.AsNoTracking().FirstAsync(t => t.Id == track.Id);
+        Assert.Equal("8A", read.MusicalKey);
+        Assert.Equal(MusicalKeySource.Tag, read.MusicalKeySource);
+        Assert.Equal(86.5, read.Bpm);
+    }
+
     [Fact]
     public async Task ScanLibrary_StoresCodec_AndRefreshesItWhenTheFileChanges()
     {

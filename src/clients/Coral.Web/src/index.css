@@ -201,10 +201,10 @@ i.split .yr { flex: none; white-space: pre; }
 .tr.playing .t b { color: var(--playing, var(--accent-text)); }
 .tr .d { font-size: 13px; color: var(--secondary); flex: none; }
 /* Key column: wide screens only, left out of the Up next panel. "≈" marks a key Coral estimated. */
-.tr .k { display: none; font-size: 13px; line-height: 18px; color: var(--secondary); flex: none; white-space: nowrap; }
+.tr .k { display: none; position: relative; font-size: 13px; line-height: 18px; color: var(--secondary); flex: none; white-space: nowrap; }
 .tr .k.camelot { width: 48px; }
 .tr .k.traditional { width: 80px; }
-@media (min-width: 768px) { .tr .k { display: block; } .np .tr .k { display: none; } }
+@media (min-width: 768px) { .tr .k { display: block; } .tr .k .tip { left: auto; right: 0; } .np .tr .k { display: none; } }
 .tr .more { width: 32px; height: 32px; color: var(--secondary); opacity: 0; }
 .tr:hover .more, .tr .more:focus-visible, .tr .more[aria-expanded='true'] { opacity: 1; }
 /* Right-click replaces the hover ··· on wide screens; rows keep no space for it. Touch keeps it. */

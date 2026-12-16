@@ -131,7 +131,6 @@ public class RemoteControlTests
             Assert.Equal(["This computer", "iPhone 17 Pro", "Firefox on Windows"], rows.Select(r => r.Name)); // the iPad is offline
             Assert.False(rows[0].IsActive);
             Assert.True(rows[1].ShowsCheck);
-            Assert.False(rows[1].ShowsVolume); // no volume on the iPhone
             Assert.False(s.Remote.NoOtherDevices);
 
             // The ones that played last come first; offline ones aren't listed.
@@ -516,6 +515,62 @@ public class RemoteControlTests
             Until(() => hub.Transfers.Count > 0);
             Assert.Equal(Me, hub.Transfers.Single().Device);
             Assert.False(flyout.IsOpen);
+        }
+        finally
+        {
+            window.Close();
+            Run(shell.PlayOn.Disconnect());
+        }
+    }
+
+    [AvaloniaFact]
+    public void TheMenuHasNoVolumeRowAndThePlayerBarHasTheSlider()
+    {
+        var create = ViewShell.Create(engine: new FakeEngine { LoadsFiles = true }, name: "menu-volume");
+        Run(create);
+        var (shell, player) = (create.Result.Shell, create.Result.Player);
+        _ = player.Run();
+        var items = new[] { "One", "Two" }.Select(t => new QueueItem(Make.Track(t), null)).ToList();
+        // The browser plays and has a volume: the player bar shows its slider, the menu only the devices.
+        var hub = new FakeHub { Snapshot = Snapshot(Devices(Browser), State(5, Browser, items[1].Id, playing: true, positionMs: 30_000, volume: 0.4), Queue(items)) };
+        Run(shell.PlayOn.Connect(hub, Me));
+        var bar = new Coral.Desktop.Views.PlayerBar { DataContext = shell, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Bottom };
+        var window = new Avalonia.Controls.Window { DataContext = shell, Content = bar, Width = 1440, Height = 360 };
+        window.Show();
+        try
+        {
+            Assert.True(shell.PlayOn.ShowsVolume);
+            var button = Avalonia.Controls.ControlExtensions.FindControl<Avalonia.Controls.Button>(bar, "PlayOnButton")!;
+            var flyout = (Avalonia.Controls.Flyout)button.Flyout!;
+            flyout.ShowAt(button);
+            Dispatcher.UIThread.RunJobs();
+            var menu = (Coral.Desktop.Views.PlayOnMenu)flyout.Content!;
+            Until(() => menu.Rows().Count == 3);
+            if (Environment.GetEnvironmentVariable("CORAL_VIEW_OUT") is { Length: > 0 } dir)
+            {
+                Directory.CreateDirectory(dir);
+                var app = Avalonia.Application.Current!;
+                var theme = app.RequestedThemeVariant;
+                foreach (var variant in new[] { Avalonia.Styling.ThemeVariant.Light, Avalonia.Styling.ThemeVariant.Dark })
+                {
+                    app.RequestedThemeVariant = variant;
+                    var end = DateTime.UtcNow + TimeSpan.FromMilliseconds(400);
+                    while (DateTime.UtcNow < end) Dispatcher.UIThread.RunJobs();
+                    Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(window)?.Save(Path.Combine(dir, $"play-on-menu-volume-{variant}.png"));
+                }
+                app.RequestedThemeVariant = theme;
+            }
+            Assert.Empty(Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(menu).OfType<Coral.Desktop.Views.Controls.Bar>());
+
+            // The narrowest window (MinWidth 1024) still shows the bar's slider, so the menu never needs one.
+            // (A long device pill pushes the right group past the window edge, on main too: at least half of it shows.)
+            flyout.Hide();
+            window.Width = 1024;
+            Dispatcher.UIThread.RunJobs();
+            var volume = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(bar).OfType<Coral.Desktop.Views.Controls.Bar>().Single(b => b.Width == 96);
+            Assert.True(volume.IsEffectivelyVisible);
+            var left = Avalonia.VisualExtensions.TranslatePoint(volume, new Avalonia.Point(0, 0), window)!.Value.X;
+            Assert.InRange(left, 700, 1024 - 48);
         }
         finally
         {

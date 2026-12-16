@@ -9,7 +9,10 @@ on:
   pull_request:
     branches: [ "main" ]
   workflow_call:
-    
+
+# Checkout only. A caller (workflow_call) must grant at least contents: read.
+permissions:
+  contents: read
 
 jobs:
   build:

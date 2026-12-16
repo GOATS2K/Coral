@@ -1784,7 +1784,7 @@ extension CoralUITests {
     func testLockScreenControls() throws {
         // Sign-in through the UI is covered by the other tests; start signed in.
         let picked = try TestLibrary.album(env)
-        guard let first = picked.track(0), let second = picked.track(1) else { throw XCTSkip("\(picked.name) has one track.") }
+        guard let first = picked.track(0), let second = picked.track(1) else { throw XCTSkip("\(picked.name) has fewer than two tracks.") }
         app.terminate()
         app.launchEnvironment["CORAL_DEBUG_SERVER"] = env["CORAL_TEST_SERVER"] ?? "http://localhost:5032"
         app.launchEnvironment["CORAL_DEBUG_TOKEN"] = env["CORAL_TEST_TOKEN"] ?? env["CORAL_TEST_DEBUG_TOKEN"] ?? ""
@@ -1907,16 +1907,17 @@ extension CoralUITests {
         }
         if env["CORAL_TEST_QUEUE"] != nil {
             let row = { (t: String) in self.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", t)).allElementsBoundByIndex.first { $0.isHittable } }
-            // The full queue. Remove a song that isn't playing, move one, then clear.
+            // The full queue. Move the 3rd track above the 2nd, then remove it (neither is playing), then clear.
+            // The library pick has three tracks, so all three shots come out.
             app.buttons["See all of the queue"].firstMatch.tap(); sleep(2); shot("\(tag)-queue")
             let picked = try TestLibrary.album(env)
-            if let t = picked.track(3), let r = row(t) { r.swipeLeft(); sleep(1); shot("\(tag)-queue-swipe")
-                // The Remove block bleeds past the screen edge, so tap its visible part.
-                app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0)).withOffset(CGVector(dx: 0, dy: r.frame.midY)).tap()
-                sleep(2); shot("\(tag)-queue-removed") }
             if let ta = picked.track(2), let tb = picked.track(1), let a = row(ta), let b = row(tb) {
                 a.press(forDuration: 1.2, thenDragTo: b); sleep(2); shot("\(tag)-queue-moved")
             }
+            if let t = picked.track(2), let r = row(t) { r.swipeLeft(); sleep(1); shot("\(tag)-queue-swipe")
+                // The Remove block bleeds past the screen edge, so tap its visible part.
+                app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0)).withOffset(CGVector(dx: 0, dy: r.frame.midY)).tap()
+                sleep(2); shot("\(tag)-queue-removed") }
             app.buttons["Back to now playing"].firstMatch.tap(); sleep(2); shot("\(tag)-after-edit")
             // Slide an Up next song left to show Remove.
             if let t = picked.track(1), let r = row(t) {

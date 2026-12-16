@@ -46,7 +46,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 ### Breakpoints
 
 - **Desktop (≥1024):** the layout above.
-- **Tablet (768–1023):** a 76px icon rail replaces the sidebar, and the player bar drops volume.
+- **Tablet (768–1023):** A 76px icon rail replaces the sidebar, and the player bar drops volume. The Search page shows its own search field.
 - **Narrow (<768):** the iOS layout: a floating glass tab bar plus a search circle, and a 56px mini player pill with a 2px progress line.
 
 ### Page frame

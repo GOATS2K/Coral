@@ -68,6 +68,8 @@ export const moreLikeThisForAtom = atom<string | null>(null)
 
 /** The sidebar's playlists. */
 export const playlistsAtom = atom<import('../api/client').PlaylistSummary[]>([])
+/** Goes up each time this client changes a playlist: the open playlist page loads it again. */
+export const playlistsVersionAtom = atom(0)
 
 /** Library page settings (sort order, grid or list), kept per page. */
 export type View = 'grid' | 'list'

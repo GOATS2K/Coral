@@ -102,7 +102,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 - Rail items: 60×56, r12, the icon over a 10/600 label, gap 2. Home, Artists, Albums, Playlists, Search. The active item uses the active nav colours. The initial circle (28px) sits at the bottom.
 - Content: padding 0 32, as on desktop. The top bar has padding 0 32 0 24.
 - Album header: 180px cover, gap 24, title 34/41, buttons level with the cover's bottom edge, 32 below the header.
-- Player bar: left group 240, centre 360, right group with Up next and expand only.
+- Player bar: left group 240, centre 360, right group 240 with Up next and expand only, so Play stays in the window's centre.
 - The Up next panel overlays the content at this width.
 
 ### Narrow (390 wide)
@@ -400,7 +400,7 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
 
 ### Toasts and banners
 
-- **Toast:** a 48px glass pill centred over the content area (from the sidebar's right edge to the window's right edge), its bottom 108 from the window bottom (20 above the player bar). Use `role="status"`.
+- **Toast:** a 48px glass pill. Web: centred on the window, above the player bar's Play. Desktop: centred over the content area, from the sidebar's right edge to the window's right edge. Its bottom is 108 from the window bottom (20 above the player bar). Use `role="status"`.
   - The cover at 30px (r4), the text 15/600 on one line, and an action in accent text.
   - Padding 0 4 0 8 with Undo, 0 16 0 8 without. Gap 12. Radius 12.
   - Surface: the floating glass (`rgba(28,33,40,.42)` dark, `rgba(236,241,246,.55)` light, blur 14 saturate 1.8) with its edge and glow: a top highlight, a 1px edge and the level 2 shadow (see "Floating glass" under Narrow).
@@ -408,8 +408,9 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
   - Desktop: the menu surface replaces the floating glass (see "Colour"). A desktop toast can wrap to two lines, so it keeps 8 above and below the content.
   - A toast with an action (Undo) lasts 8 seconds. One without lasts 4. Every toast stays while hovered or while its button has keyboard focus, and the timer starts again when it leaves. A new toast replaces the old one.
   - Queue toasts: after Play next or Add to queue, "Playing next" or "Added to queue" with Undo.
+  - Add to playlist: "Added to <name>" with the first track's cover and Undo. Undo takes out the entries that add made. The open playlist page shows the change at once.
 - **Banner:** a toast with two lines and a glyph.
-  - Centred on the content, its bottom 108 from the window bottom. Padding 12 12 12 16 with a button, 12 16 without. Gap 12, at most 520 wide (the desktop can't-play banner 560, so its second line stays on one line), r12, the toast's floating glass. It grows past 48px when needed.
+  - Centred as the toast is (web: on the window, desktop: on the content). Its bottom is 108 from the window bottom. Padding 12 12 12 16 with a button, 12 16 without. Gap 12, at most 520 wide (the desktop can't-play banner 560, so its second line stays on one line), r12, the toast's floating glass. It grows past 48px when needed.
   - The glyph is 20px, secondary. First line 15/20 600, second line 13/18 secondary.
   - The button is a 32px pill, padding 0 16, full radius, 13/600, 8 from the text. "Play here" uses the Accent fill. "Play on…" uses the Pill fill.
   - A long title wraps the first line to at most two lines. If it still doesn’t fit, only the title shortens with "…", so the rest of the line always shows (for example "For Your Sampling Pleasure A. B… isn’t downloaded"). Use the full title, including "(feat. …)".

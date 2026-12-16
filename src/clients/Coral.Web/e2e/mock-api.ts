@@ -101,6 +101,7 @@ const routes: Routes = [
   ['GET', /^\/api\/artists\/([^/]+)$/, () => ({ json: { ...artist, releases: simple, featuredIn: [], remixerIn: [], inCompilation: [] } satisfies S['ArtistDto'] })],
   ['GET', /^\/api\/history\/albums\/most-played$/, () => ({ json: [] })],
   ['GET', /^\/api\/history\/artists\/([^/]+)\/tracks$/, () => ({ json: { data: [], totalCount: 0, availableRecords: 0 } })],
+  // Settings (admin) and Sound analysis. /api/music-folders is in userRoutes: [] unless a test sets server.folders.
   ['GET', /^\/api\/sound-analysis$/, () => ({
     json: { totalTracks: 9, analysedTracks: 9, failedTracks: 0, remainingTracks: 0, analysing: false, maxConcurrentInstances: 2, cpuCores: 4 } satisfies S['SoundAnalysisStatusDto'],
   })],
@@ -110,10 +111,6 @@ const routes: Routes = [
   ['GET', /^\/api\/stream\/tracks\/([^/]+)$/, () => ({ json: stream })],
   ['GET', /^\/api\/Devices$/, () => ({ json: [] })],
   ['GET', /^\/api\/Version$/, () => ({ json: serverVersion })],
-  ['GET', /^\/api\/music-folders$/, () => ({ json: [] })],
-  ['GET', /^\/api\/sound-analysis$/, () => ({ json: {
-    totalTracks: 9, analysedTracks: 9, remainingTracks: 0, failedTracks: 0, analysing: false, cpuCores: 4, maxConcurrentInstances: 1,
-  } satisfies S['SoundAnalysisStatusDto'] })],
   ['POST', /^\/api\/history\/plays$/, () => ({ status: 204 })],
 ]
 

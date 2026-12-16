@@ -84,7 +84,7 @@ public sealed class InferenceService : IEmbeddingModelDownloader, IDisposable
             {
                 // A damaged file must not load: without it, analysis runs without mood.
                 File.Delete(Path.Combine(ApplicationConfiguration.Models, model.FileName));
-                Console.WriteLine($"The mood model {model.FileName} couldn't be downloaded; tracks get no mood: {ex.Message}");
+                Console.WriteLine($"Couldn't download the mood model {model.FileName}. Tracks get no mood. Error {ex.Message}");
             }
         }
     }
@@ -155,7 +155,7 @@ public sealed class InferenceService : IEmbeddingModelDownloader, IDisposable
         Console.WriteLine($"Embeddings run on {backend.Name} with ONNX Runtime.");
         var mood = MoodModelsPresent() ? new OnnxMoodBackend(ApplicationConfiguration.Models,
             ApplicationConfiguration.Inference.CpuMemoryArena) : null;
-        if (mood == null) Console.WriteLine("The mood models are missing; tracks get no mood.");
+        if (mood == null) Console.WriteLine("The mood models are missing. Tracks get no mood.");
         return new EmbeddingPipeline(backend, mood);
     }
 

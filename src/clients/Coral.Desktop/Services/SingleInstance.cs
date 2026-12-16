@@ -67,27 +67,14 @@ public sealed class SingleInstance : IDisposable
         return false;
     }
 
-    /// <summary>
-    /// Calls <paramref name="activate"/> (on the pipe's thread) whenever another launch asks, and answers it. The first
-    /// pipe is open when this returns: a launch right after it connects even while the thread pool is busy.
-    /// </summary>
-    public void Listen(Action activate)
-    {
-        var first = NewServer();
-        _ = Task.Run(() => ServeAsync(first, activate));
-    }
-
-    private NamedPipeServerStream NewServer() =>
-        new(_pipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
-
-    private async Task ServeAsync(NamedPipeServerStream? next, Action activate)
+    /// <summary>Calls <paramref name="activate"/> (on the pipe's thread) whenever another launch asks, and answers it.</summary>
+    public void Listen(Action activate) => _ = Task.Run(async () =>
     {
         while (!_stop.IsCancellationRequested)
         {
             try
             {
-                await using var server = next ?? NewServer();
-                next = null;
+                await using var server = new NamedPipeServerStream(_pipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
                 await server.WaitForConnectionAsync(_stop.Token);
                 var buffer = new byte[1];
                 if (await server.ReadAsync(buffer, _stop.Token) == 0) continue;
@@ -104,8 +91,7 @@ public sealed class SingleInstance : IDisposable
                 Console.Error.WriteLine($"[Coral] single-instance pipe: {e.Message}");
             }
         }
-        next?.Dispose();
-    }
+    });
 
     public void Dispose()
     {

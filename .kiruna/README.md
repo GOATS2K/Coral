@@ -43,6 +43,8 @@ An ios run is on the Mac (a host run). There kiruna starts the same server in Do
 - **Web**: `bun dev` in src/clients/Coral.Web proxies to `$KIRUNA_SERVICE_CORAL_URL` when `CORAL_API` isn't set. In a
   box (`KIRUNA=1`) the proxy sends the API's own origin, so the page signs in by itself, and kiruna-render shows real
   albums and covers.
+- **Browser tests**: the image has Playwright's headless shell and `playwright-cli`. `CORAL_E2E=coral bun run e2e` in
+  src/clients/Coral.Web runs Coral.Web's browser tests against this server. See CLAUDE.md, "Browser tests".
 - **Desktop**: the app has no screen in the box, so the headless view tests in `tests/clients/Coral.Desktop.Tests`
   draw it. `RealServer.SignIn()` signs in to `$KIRUNA_SERVICE_CORAL_URL` with `POST /api/auth/local` and returns a
   `CoralApi`. Pass it to `ViewShell.Create(await RealServer.SignIn(), name: "...")`. `RealServerViewTests` is the

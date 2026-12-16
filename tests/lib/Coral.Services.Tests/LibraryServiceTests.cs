@@ -243,5 +243,72 @@ namespace Coral.Services.Tests
             await TestDatabase.Context.SaveChangesAsync();
             return track;
         }
-}
+
+        private async Task<Coral.Database.Models.Album> AddAlbum(string name, Coral.Database.Models.AlbumType? type,
+            bool isCompilation, params Coral.Database.Models.ArtistWithRole[] credits)
+        {
+            var album = new Coral.Database.Models.Album
+            {
+                Name = name, Type = type, IsCompilation = isCompilation, CreatedAt = DateTime.UtcNow,
+                Artists = credits.ToList(),
+            };
+            TestDatabase.Context.Albums.Add(album);
+            await TestDatabase.Context.SaveChangesAsync();
+            return album;
+        }
+
+        [Fact]
+        public async Task GetArtist_MainGuestRemixerAndOnCompilations_PutsEachAlbumInItsLists()
+        {
+            // arrange: one artist in every role, on albums of every kind
+            var artist = new Coral.Database.Models.Artist { Name = "Halogenix", CreatedAt = DateTime.UtcNow };
+            var main = new Coral.Database.Models.ArtistWithRole { Artist = artist, Role = Coral.Database.Models.ArtistRole.Main };
+            var guest = new Coral.Database.Models.ArtistWithRole { Artist = artist, Role = Coral.Database.Models.ArtistRole.Guest };
+            var remixer = new Coral.Database.Models.ArtistWithRole { Artist = artist, Role = Coral.Database.Models.ArtistRole.Remixer };
+            var other = TestDatabase.LenzmanAsMain;
+            await AddAlbum("Own LP", null, false, main);
+            await AddAlbum("Own EP", Coral.Database.Models.AlbumType.EP, false, main, other);
+            await AddAlbum("Feature", Coral.Database.Models.AlbumType.Single, false, other, guest);
+            await AddAlbum("Remix", Coral.Database.Models.AlbumType.Single, false, other, remixer);
+            await AddAlbum("Own Remixes", Coral.Database.Models.AlbumType.EP, false, main, remixer);
+            await AddAlbum("Comp Type", Coral.Database.Models.AlbumType.Compilation, false, other, guest);
+            await AddAlbum("Comp Tag", null, true, main, remixer);
+            await AddAlbum("Comp Remix", Coral.Database.Models.AlbumType.Compilation, false, other, remixer);
+            await AddAlbum("Someone Else", Coral.Database.Models.AlbumType.Album, false, other);
+
+            // act
+            var page = (await LibraryService.GetArtist(artist.Id))!;
+
+            // assert
+            Assert.Equal("Halogenix", page.Name);
+            Assert.Equal(["Own EP", "Own LP", "Own Remixes"], page.Releases.Select(a => a.Name).Order());
+            Assert.Equal(["Feature"], page.FeaturedIn.Select(a => a.Name));
+            Assert.Equal(["Comp Remix", "Comp Tag", "Own Remixes", "Remix"], page.RemixerIn.Select(a => a.Name).Order());
+            Assert.Equal(["Comp Tag", "Comp Type"], page.InCompilation.Select(a => a.Name).Order());
+            var ownEp = page.Releases.Single(a => a.Name == "Own EP");
+            Assert.Equal(["Halogenix", "Lenzman"], ownEp.Artists.Select(a => a.Name).Order());
+        }
+
+        [Fact]
+        public async Task GetArtist_ListsInAlbumIdOrder()
+        {
+            var artist = new Coral.Database.Models.Artist { Name = "Halogenix", CreatedAt = DateTime.UtcNow };
+            var main = new Coral.Database.Models.ArtistWithRole { Artist = artist, Role = Coral.Database.Models.ArtistRole.Main };
+            for (var i = 0; i < 8; i++)
+                await AddAlbum($"LP {i}", Coral.Database.Models.AlbumType.Album, false, main);
+
+            var page = (await LibraryService.GetArtist(artist.Id))!;
+
+            // SQLite keeps ids as upper case text
+            Assert.Equal(
+                page.Releases.Select(a => a.Id).OrderBy(id => id.ToString().ToUpperInvariant(), StringComparer.Ordinal),
+                page.Releases.Select(a => a.Id));
+        }
+
+        [Fact]
+        public async Task GetArtist_UnknownId_ReturnsNull()
+        {
+            Assert.Null(await LibraryService.GetArtist(Guid.NewGuid()));
+        }
+    }
 }

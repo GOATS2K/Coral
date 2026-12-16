@@ -35,9 +35,60 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Picks the machine for ui-smoke: a fresh macOS VM on satellite (coral-ios-vm) when it is free, else GitHub's
+  # xcode-27 image. Satellite writes the repository variable SATELLITE_IOS_CI ("free <unix seconds>" or
+  # "busy <unix seconds>") every 5 minutes and at each change. Only Coral's own code (pushes, workflow_dispatch and
+  # pull requests from this repository) may run on satellite; a fork's pull request always gets xcode-27.
+  # Anything unexpected (no variable, busy, old, malformed) gives xcode-27. Values reach the script through env only.
+  pick-machine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    outputs:
+      runner: ${{ steps.pick.outputs.runner }}
+    steps:
+      - name: Pick the machine
+        id: pick
+        env:
+          SATELLITE: ${{ vars.SATELLITE_IOS_CI }}
+          EVENT: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+        # No set -e: every path ends in a label, so this step can't fail on its way.
+        shell: bash --noprofile --norc {0}
+        run: |
+          runner=xcode-27
+          now=$(date +%s)
+          if [ "$EVENT" = pull_request ] && [ "$HEAD_REPO" != "$REPO" ]; then
+            reason="The pull request comes from a fork"
+          elif [ -z "$SATELLITE" ]; then
+            reason="SATELLITE_IOS_CI is not set"
+          elif [[ "$SATELLITE" =~ ^(free|busy)\ ([0-9]{1,12})$ ]]; then
+            state=${BASH_REMATCH[1]}
+            age=$(( now - 10#${BASH_REMATCH[2]} ))
+            if [ "$age" -gt 600 ]; then
+              reason="Satellite's status is $age s old"
+            elif [ "$age" -lt -60 ]; then
+              reason="Satellite's status is $(( -age )) s in the future"
+            elif [ "$state" = busy ]; then
+              reason="Satellite is busy"
+            else
+              runner=coral-ios-vm
+              reason="Satellite is free"
+            fi
+          else
+            reason="SATELLITE_IOS_CI is malformed"
+          fi
+          echo "runner=$runner" >> "$GITHUB_OUTPUT"
+          echo "::notice::ui-smoke runs on $runner. $reason."
+
   ui-smoke:
-    # The app builds against the iOS 27 SDK; only the xcode-27 image has Xcode 27 (macos-26 tops out at 26.6).
-    runs-on: xcode-27
+    needs: pick-machine
+    # Runs even if pick-machine failed, then on xcode-27.
+    if: ${{ !cancelled() }}
+    # coral-ios-vm: a fresh arm64 macOS VM on satellite for each job (Xcode, Homebrew ffmpeg, .NET 11 in ~/.dotnet).
+    # xcode-27: the app builds against the iOS 27 SDK; only the xcode-27 image has Xcode 27 (macos-26 tops out at 26.6).
+    runs-on: ${{ needs.pick-machine.outputs.runner || 'xcode-27' }}
     timeout-minutes: 60
     env:
       SMOKE_TESTS: >-
@@ -50,18 +101,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # GitHub's images name it Xcode_27.0.app, the VM Xcode.app or Xcode-27.0.app, so pick by the version inside.
+      # DEVELOPER_DIR in place of sudo xcode-select: it works without sudo on both machines.
       - name: Use the newest Xcode
         run: |
-          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
-          sudo xcode-select -s "$xcode"
-          xcodebuild -version
+          xcode=$(for app in /Applications/Xcode*.app; do
+            v=$(defaults read "$app/Contents/Info" CFBundleShortVersionString 2> /dev/null) && echo "$v $app"
+          done | sort -V | tail -1 | cut -d' ' -f2-)
+          [ -n "$xcode" ] || { echo "::error::no Xcode in /Applications"; exit 1; }
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$xcode/Contents/Developer" xcodebuild -version
 
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 11.0.x
 
+      # On the VM Homebrew's bin may be missing from the runner's PATH.
       - name: Install ffmpeg
-        run: command -v ffmpeg || brew install ffmpeg
+        run: |
+          if ! command -v ffmpeg && [ -x /opt/homebrew/bin/brew ]; then
+            echo /opt/homebrew/bin >> "$GITHUB_PATH"
+            export PATH="/opt/homebrew/bin:$PATH"
+          fi
+          command -v ffmpeg || brew install ffmpeg
 
       - name: Build the API
         run: dotnet build src/server/Coral.Api -p:SkipSwaggerGen=true -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true

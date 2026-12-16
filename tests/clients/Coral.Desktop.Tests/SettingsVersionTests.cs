@@ -78,4 +78,44 @@ public class SettingsVersionTests
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "VERSION"))) dir = dir.Parent;
         return dir?.FullName ?? throw new InvalidOperationException("VERSION not found");
     }
+
+    /// <summary>The real client with a cache: the version is never served from it, so an unreachable server reads Offline.</summary>
+    [Fact]
+    public async Task TheVersionIsNeverServedFromTheCache()
+    {
+        var handler = new FlakyHandler();
+        var cache = Path.Combine(TestTemp.Root, "coral-version-cache", Guid.NewGuid().ToString("N"));
+        var served = 0;
+        var api = new CoralApi(new Uri("http://203.0.113.5:5036/"), new Tokens("token", null), _ => { }, () => { }, handler, cache, () => served++);
+
+        Assert.Equal("0.2.0", (await api.ServerVersion()).Version);
+        Assert.Empty(await api.RecentlyAddedAlbums());
+
+        handler.Down = true;
+        var e = await Assert.ThrowsAsync<CoralApiException>(() => api.ServerVersion());
+        Assert.True(e.Unreachable);
+        Assert.Equal("Offline", SettingsPageViewModel.ServerVersionError(e));
+        // A cached call still answers from the cache, so the cache was in use.
+        Assert.Empty(await api.RecentlyAddedAlbums());
+        Assert.Equal(1, served);
+    }
+
+    private sealed class FlakyHandler : HttpMessageHandler
+    {
+        public bool Down { get; set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (Down) throw new HttpRequestException("Connection refused");
+            var body = request.RequestUri!.AbsolutePath switch
+            {
+                "/api/version" => """{"version":"0.2.0","commit":"39acfc7d2b1e4f0a9c8b","date":"2026-12-15T12:00:00Z"}""",
+                "/api/albums/recently-added" => "[]",
+                _ => null,
+            };
+            return Task.FromResult(body is null
+                ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") });
+        }
+    }
 }

@@ -486,12 +486,15 @@ public sealed class CoralApi : ICoralApi
         }
     }
 
-    /// <summary>Where a GET's answer is cached; null for calls that must reach the server.</summary>
+    /// <summary>
+    /// Where a GET's answer is cached; null for calls that must reach the server (api/version: Settings › About reads
+    /// "Offline" when the server can't be reached).
+    /// </summary>
     private string? CacheFile(string path)
     {
         if (_cache is null || path.StartsWith("api/Auth", StringComparison.OrdinalIgnoreCase) || path.StartsWith("api/stream") ||
             path.StartsWith("api/downloads") || path.StartsWith("api/Devices") || path.StartsWith("api/sound-analysis") ||
-            path.StartsWith("api/music-folders"))
+            path.StartsWith("api/music-folders") || path.StartsWith("api/version"))
             return null;
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path)))[..32];
         return Path.Combine(_cache, hash + ".json");

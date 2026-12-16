@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.RegularExpressions;
 using Coral.Database.Models;
 
@@ -14,8 +14,9 @@ public sealed record KeyAndBpmTags(string? MusicalKey, double? Bpm);
 public static partial class MusicalKeys
 {
     /// <summary>
-    /// Tag fields that hold a key, as ATL names them: INITIALKEY (Serato and Rekordbox in FLAC and MP4, written
-    /// "initialkey" in MP4), TKEY (ID3, MP3 and AIFF; Serato also writes it in FLAC) and KEY.
+    /// Tag fields that hold a key, as ATL names them: INITIALKEY (Serato and Rekordbox in FLAC, and Serato's MP4 atom
+    /// ----:com.apple.iTunes:INITIALKEY, which ATL 7.22 also names INITIALKEY), TKEY (ID3, MP3 and AIFF; Serato also
+    /// writes it in FLAC) and KEY.
     /// </summary>
     private static readonly string[] KeyFields = ["INITIALKEY", "TKEY", "KEY"];
 

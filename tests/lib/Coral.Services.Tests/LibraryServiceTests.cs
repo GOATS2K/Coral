@@ -150,6 +150,37 @@ namespace Coral.Services.Tests
         }
 
         [Fact]
+        public async Task GetRecommendationsForTrack_FartherTracksOnlyWhenCloseInBpmMoodAndKey()
+        {
+            // arrange: the seed has a key and BPM; three tracks between 0.2 and 0.3
+            var seed = TestDatabase.Believe;
+            seed.MusicalKey = "8A";
+            seed.Bpm = 174;
+            var close = await AddRelease("Close", "Close", TestDatabase.Satl);
+            var inRange = await AddRelease("In range", "In range", TestDatabase.Tatora);
+            inRange.MusicalKey = "9A";
+            inRange.Bpm = 172;
+            var otherTempo = await AddRelease("Other tempo", "Other tempo", TestDatabase.Lenzman);
+            otherTempo.MusicalKey = "8A";
+            otherTempo.Bpm = 128;
+            var unknown = await AddRelease("Unknown", "Unknown", TestDatabase.Satl);
+            await TestDatabase.Context.SaveChangesAsync();
+
+            var embeddings = Substitute.For<IEmbeddingService>();
+            embeddings.GetSimilarTracksAsync(seed.Id, Arg.Any<int>(), RecommendationRanker.MaxDistance)
+                .Returns(new List<(Guid, double)>
+                {
+                    (close.Id, 0.15), (inRange.Id, 0.22), (otherTempo.Id, 0.23), (unknown.Id, 0.24),
+                });
+
+            // act
+            var recommendations = await WithEmbeddings(embeddings).GetRecommendationsForTrack(seed.Id);
+
+            // assert
+            Assert.Equal(new[] { close.Id, inRange.Id }, recommendations.Select(t => t.Id));
+        }
+
+        [Fact]
         public async Task GetRadioForTrack_SeedFirstThenAtMost50WithoutRepeats()
         {
             // arrange: 61 neighbours, each on its own release
@@ -184,8 +215,9 @@ namespace Coral.Services.Tests
             // act
             var radio = await service.GetRadioForTrack(seed.Id);
 
-            // assert: spread out, and the one that can't be placed is left out
-            Assert.Equal(new[] { seed.Id, first.Id, other.Id, second.Id, last.Id, third.Id }, radio.Select(t => t.Id));
+            // assert: spread out (the ranking already moves the shared album's other tracks back), and the one that
+            // can't be placed is left out
+            Assert.Equal(new[] { seed.Id, first.Id, other.Id, last.Id, second.Id }, radio.Select(t => t.Id));
             Assert.All(radio.Zip(radio.Skip(1)), pair => Assert.NotEqual(pair.First.Album.Id, pair.Second.Album.Id));
         }
 

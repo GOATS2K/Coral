@@ -81,14 +81,17 @@ there, since the clear button sits in the field.) Not part of this task.
   contain the query, top result the first match). The real mode uses the coral service's music.
 - `e2e/search.spec.ts`:
   1. **One field at each width.** For 390, 834, 1023, 1024 and 1280: set the viewport, open `/search`, expect exactly
-     one visible `searchbox` named "Search", type a term, expect results (the "Top result" heading). Runs once per
+     one visible `searchbox` named "Search", type a term, expect results (the "Top result" heading).
+     Below 1024 the field has the focus. Runs once per
      project; the widths are set inside the test.
   2. **Fast typing.** Type "hybrid minds" with `pressSequentially` and no delay. The field depends on the project's
      size, so the two projects cover both fields:
      - desktop (1280): open Home and type into the sidebar's field. This is the user's case.
-     - phone (390): Home has no field below 1024, so open `/search` and type into the page's field.
+     - phone (390): Home has no field below 1024, so tap the search circle and type into the page's field.
      Expect the field to have the value "hybrid minds" and the URL to have `q=hybrid+minds` (or `%20`).
-     Then Back: the field takes the URL's text again.
+     Then Back to Home (the sidebar's field empties, the page's field goes) and Forward (the text comes back).
+  3. **Clear and links.** Open `/search?q=…`: the field has the text. The clear button empties it, the URL and keeps
+     the focus in the field.
 - Both must fail on main: (1) at 834 and 1023 there is no visible field; (2) letters are lost. I'll run them on main
   first (with the new mock) to see them fail, then on the branch. No `waitForTimeout`.
 - `bun run e2e` (mocked) and `CORAL_E2E=coral bun run e2e` (real music), `bunx eslint .`.

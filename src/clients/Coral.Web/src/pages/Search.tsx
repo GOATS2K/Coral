@@ -11,6 +11,7 @@ import { currentAtom } from '../state/atoms'
 import { AlbumCard, Section } from '../ui/Cards'
 import { Cover } from '../ui/Cover'
 import * as I from '../ui/icons'
+import { SearchField } from '../ui/SearchField'
 import { Page } from '../ui/Shell'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { LoadError } from '../ui/States'
@@ -52,12 +53,7 @@ export function Search() {
   return (
     <Page title="Search">
       {/* Below 1024 there is no sidebar field: the page carries its own (index.css, .page-search). */}
-      <label className="search-field page-search">
-        <I.Search />
-        <input type="search" placeholder="Search" aria-label="Search" value={params.get('q') ?? ''} autoFocus={window.innerWidth < 768}
-          onChange={(e) => { const n = new URLSearchParams(params); n.set('q', e.target.value); setParams(n, { replace: true }) }} />
-        {params.get('q') && <button className="clear" aria-label="Clear search" onClick={() => { const n = new URLSearchParams(params); n.delete('q'); setParams(n, { replace: true }) }}><I.Close size={12} /></button>}
-      </label>
+      <SearchField className="page-search" focusIfVisible />
       {(q || r) && !(none && filter === 'All') && (
         <div className="chips" role="group" aria-label="Show">
           {filters.map((f) => <button key={f} className="chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>{f}</button>)}

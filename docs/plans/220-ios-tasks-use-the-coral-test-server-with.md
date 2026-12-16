@@ -65,7 +65,7 @@ The test server has no password, and its library differs per machine.
   | --- | --- | --- |
   | The album tests that call `signIn()` (`testPlayNextUndo`, `testPlayingContextPause`, `testMoreLikeThis*`, `testNextChangesTrackInPlace`, `testGoToAlbum*`, `testPreviousFromAutoplayGoesToQueue`, `testAlbumGenreFirst`, `testPlaylistSwipeAndQueueBar`, `testRemoveDownload`, `testOfflineLibrary`, `testDownloadedOnlyFilter`, `testPlaylistFlow`, `testFavouriteIsShared`, `testShuffleThenAutoplay`, `testAutoplay`, `testDownloadAlbum`) | `CORAL_TEST_ALBUM ?? "Still Lets Me Down"` or `"A Little While Longer"` | the album |
   | `testHideFromRecommendations`, `testShotsAlbumHero` | `"Discovery"`, or `CORAL_TEST_ALBUM` required | the album |
-  | `testShotsNowPlaying`, `testShotsHomeScrolled`, `testShotsLibraryPages` | `"Midnight Marauders"`, `"A Little While Longer"`, `"Lenzman"`; queue rows by fixed title (`"8 Million Stories"`, `"Steve Biko"`) | the album, its artist, its 2nd and 3rd track titles (a shot whose row is missing is left out, as today) |
+  | `testShotsNowPlaying`, `testShotsHomeScrolled`, `testShotsLibraryPages` | `"Midnight Marauders"`, `"A Little While Longer"`, `"Lenzman"`; queue rows by fixed title (`"8 Million Stories"`, `"Steve Biko"`) | the album, its artist, its 2nd and 3rd track titles: the queue shots move the 3rd above the 2nd, then remove the 3rd (a shot whose row is missing is left out, as today) |
   | `testScreenshotBugs` | `CORAL_TEST_ARTIST ?? "Technimatic"`, `CORAL_TEST_ALBUM ?? "Still Lets Me Down"` | the album and its artist |
   | `testBrowsePlayAndControl`, `testLockScreenControls` | `"Midnight Marauders by A Tribe Called Quest"`, next track `"Steve Biko (Stir It Up)"` | the album and its artist; next is its 2nd track title |
   | `testAutoplay` | last track `"For Your Sampling Pleasure"`, first recommendation `"Youths of Today"` | the album's last track; the playing More like this row (`CORAL_TEST_REC` still names one) |
@@ -119,6 +119,9 @@ No screen text changes. New script and test lines (logs):
 - — → skip "Needs a server and a token: CORAL_TEST_SERVER and CORAL_TEST_DEBUG_TOKEN."
 - — → skip "No album with three tracks in this library."
 - — → skip "No album named <name> in this library."
+- — → skip "<album> has fewer than two tracks."
+- — → skip "<album> has no tracks."
+- — → log "TestLibrary: playing <album> by <artist>, <n> tracks"
 - — → skip "No track with a radio on this album. Set CORAL_TEST_RADIO_TRACK."
 - — → skip "Needs CORAL_TEST_RADIO_NONE. Every track in this library has a radio."
 - — → skip "Needs Coral Test Artist from the scratch library. Set CORAL_TEST_DISCOGRAPHY_ARTIST for another artist."

@@ -27,7 +27,8 @@ if [ "$status" != "200" ] || [ -z "$token" ]; then
   error=$(python3 -c 'import json,sys
 try: print(json.load(open(sys.argv[1])).get("error") or "")
 except Exception: print("")' "$body")
-  echo "Sign-in failed: $status $error." >&2
+  error="${error%.}"   # ApiError messages end with a period already
+  echo "Sign-in failed: $status${error:+ $error}." >&2
   exit 1
 fi
 

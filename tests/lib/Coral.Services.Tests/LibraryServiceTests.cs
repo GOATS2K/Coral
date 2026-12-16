@@ -1,3 +1,4 @@
+using Coral.Services.Tests.Helpers;
 ﻿using Coral.Services.ChannelWrappers;
 using Coral.Services.Helpers;
 using Coral.TestProviders;
@@ -106,7 +107,7 @@ namespace Coral.Services.Tests
             var differentArtistSameTitle = await AddRelease("Covers", "Believe", TestDatabase.Satl);
 
             var embeddings = Substitute.For<IEmbeddingService>();
-            embeddings.GetSimilarTracksAsync(seed.Id, Arg.Any<int>(), Arg.Any<double>()).Returns(new List<(Guid, double)>
+            embeddings.SimilarTo(seed.Id, new List<(Guid, double)>
             {
                 (seed.Id, 0.0),
                 (TestDatabase.BlankPages.Id, 0.01),       // same release as the seed
@@ -144,8 +145,7 @@ namespace Coral.Services.Tests
         private static IEmbeddingService Neighbours(Guid seedId, IEnumerable<Guid> ids)
         {
             var embeddings = Substitute.For<IEmbeddingService>();
-            embeddings.GetSimilarTracksAsync(seedId, Arg.Any<int>(), Arg.Any<double>())
-                .Returns(ids.Select((id, i) => (id, 0.001 * (i + 1))).ToList());
+            embeddings.SimilarTo(seedId, ids.Select((id, i) => (id, 0.001 * (i + 1))));
             return embeddings;
         }
 

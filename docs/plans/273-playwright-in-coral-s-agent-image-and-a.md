@@ -93,6 +93,9 @@ Runs in `agent-image.yml` and in the new web test workflow.
 - A step prints the image size (compressed and on disk) next to `latest`.
 - Push (main only) stays one multi-platform build, with the matrix builds' GitHub Actions cache as `cache-from`, so it
   reuses their layers.
+- Token rights, in line with task #271 (every workflow names its token's rights): the workflow's top level gets
+  `permissions: contents: read`; the matrix build and smoke jobs need only that. `packages: write` goes on the push
+  job alone. #271 also changes `agent-image.yml`, so I rebase onto it once it is on main and keep its wording.
 - Path filter also gets `.kiruna/check-playwright.ts`, `.kiruna/smoke-playwright.mjs` and Coral.Web's `package.json`
   (a version bump rebuilds the image).
 
@@ -133,6 +136,7 @@ Runs in `agent-image.yml` and in the new web test workflow.
 
 - On `pull_request` with paths `src/clients/Coral.Web/**`, `.github/workflows/web-e2e.yml` and
   `.kiruna/check-playwright.ts`. `ubuntu-latest` (free for public repos).
+- `permissions: contents: read` (task #271: every workflow names its token's rights).
 - Steps: checkout, setup-bun (1.4.5, as the image), `bun install --frozen-lockfile`, `bun .kiruna/check-playwright.ts`,
   cache `~/.cache/ms-playwright` keyed on the Playwright version, `bunx playwright install --with-deps --only-shell
   chromium`, `bunx playwright test`, upload `playwright-report/` on failure.
@@ -186,5 +190,7 @@ No user-facing copy changes.
    supports. I'll take Node.
 4. **Image size**: my estimate is +250 to 350 MB on disk (headless shell about 110 MB, its libraries, Node). Measured
    numbers come from the CI build.
-5. **`@playwright/cli` is 0.x** and pins an alpha `playwright-core`. The revision check catches a browser mismatch on
+5. **Task #271** touches `agent-image.yml` too. Whichever lands second rebases; if #271 is on main first, I rebase
+   this branch onto it before the workflow change.
+6. **`@playwright/cli` is 0.x** and pins an alpha `playwright-core`. The revision check catches a browser mismatch on
    a bump; a mismatch means picking a CLI version that matches the test runner.

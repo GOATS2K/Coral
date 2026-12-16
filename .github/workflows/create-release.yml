@@ -75,11 +75,21 @@ jobs:
             core.setOutput('tag', tag)
             core.setOutput('no-v', no_v)
             core.setOutput('no-dash', no_dash)
+      # The VERSION file sets the version of the server and the web app it bundles. The tag must match it.
+      - name: Check the tag against VERSION
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          TAG_VERSION: ${{ steps.set_version.outputs.no-v }}
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          if [ "$TAG_VERSION" != "$version" ]; then
+            echo "::error::The tag is $TAG_VERSION and VERSION is $version. Change VERSION, merge it, then tag that commit."
+            exit 1
+          fi
       - name: Publish
         working-directory: src/server/Coral.Api
-        # ideally the version should change when release-please makes its PR
         run: |
-          dotnet publish -c Release -r ${{ matrix.platform }} --self-contained -o ${{ matrix.folder_name }} -p:SkipSwaggerGen=true -p:EnableCompressionInSingleFile=true -p:FileVersion=${{ steps.set_version.outputs.no-v }} -p:Version=${{ steps.set_version.outputs.no-v }} -p:AssemblyFileVersion=${{ steps.set_version.outputs.no-v }}
+          dotnet publish -c Release -r ${{ matrix.platform }} --self-contained -o ${{ matrix.folder_name }} -p:SkipSwaggerGen=true -p:EnableCompressionInSingleFile=true
       - name: Compress binary
         uses: vimtor/action-zip@v1
         with:

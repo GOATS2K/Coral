@@ -53,7 +53,9 @@ Checked in `/tmp`, not assumed:
   wrapper on `useQuery` that returns the same `{ data, error, loading, reload }` shape, so `PageState`, `LoadError` and
   the pages' checks do not change:
   - `data`: `query.data`.
-  - `error`: the error's message; while a retry runs on a key with no data, the last error of **this key** (kept in
+  - `error`: only when the key has no data. A background refresh that fails on a key with data returns no error:
+    the page keeps showing that data, and `PageState` and the pages do not switch to the message. The offline card
+    covers an unreachable server. With no data: the error's message; while a retry runs on a key with no data, the last error of **this key** (kept in
     `useState` with its key), so "Trying…" shows under the message.
   - `loading`: `query.isFetching` or no answer yet (same meaning as today: true while a load or a reload runs).
   - `reload`: `query.refetch()`.
@@ -132,6 +134,11 @@ Scan finished, app-wide: today only `useMusicFolders` listens to `/hubs/library`
 holds one connection while signed in (started next to `startHub()` in `App.tsx`): `LibraryScanComplete` calls
 `libraryChanged()`; `useMusicFolders` subscribes to it for progress, so there is still one connection.
 
+Hot updates (`bun dev`): `queries.ts` and `libraryHub.ts` keep their state in `import.meta.hot.data`. A run of the
+module after a hot update reuses the one `QueryClient`, and the hub's listeners and connection, so there is never a
+second connection. (An edit to `queries.ts` makes Vite reload the page; an edit to `libraryHub.ts` is a hot update.)
+#304 changes how `hub.ts` and `engine.ts` behave on a hot update; if it lands first, these two follow its pattern.
+
 ### 5. Sign-out
 `clearUserData()` runs in one place: an effect in `App.tsx` when `userAtom` becomes `null` (sign out and 401 both go
 there), plus directly in `signOut()` before `setUser(null)`. The sign-in screen shows only with `user === null`, so the
@@ -181,6 +188,8 @@ requests; favourites state (`POST`/`DELETE /api/favorites/albums/{id}`, `GET /ap
    the artist: the skeleton shows and the artist name does not until the answer is released.
 4. **Trying… kept**: the artist answers 500 once; the page shows the message and Try again. Hold the next answer,
    click Try again: "Trying…" shows under the same message (the `fetchState` case above). Release: the page shows.
+5. **Failed refresh keeps the page**: open the artist, the discography, Back; mark `['library']` stale, make the next
+   `GET /api/artists/{id}` answer 500, open the discography again. After the 500 the cards still show and no alert does.
 
 Also: `bunx eslint .`, `bun run build`, `bun run e2e` (all specs), `CORAL_E2E=coral bun run e2e` for the existing
 specs against real music (the new spec runs mocked only, it needs held answers). By hand with `playwright-cli` against

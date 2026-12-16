@@ -87,3 +87,22 @@ test('a page that failed says Trying… while Try again runs', async ({ page, se
   held.release()
   await expect(page.getByRole('heading', { level: 1, name: 'Tidal Lines' })).toBeVisible()
 })
+
+test('a cached page whose refresh fails keeps its content', async ({ page, server }) => {
+  await page.goto(`/artists/${artistId}`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Tidal Lines' })).toBeVisible()
+  await page.getByRole('link', { name: 'See discography' }).click()
+  const cards = page.locator('.section.disco').getByRole('link', { name: albums[0].name })
+  await expect(cards).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('heading', { level: 1, name: 'Tidal Lines' })).toBeVisible()
+
+  // Marked stale, then opened again: its background refresh answers 500. The cards stay, with no message.
+  await page.evaluate(`import('/src/api/queries.ts').then((m) => m.queryClient.invalidateQueries({ queryKey: ['library'], refetchType: 'none' }))`)
+  server.fail(artistApi)
+  const failed = page.waitForResponse((r) => artistApi.test(new URL(r.url()).pathname) && r.status() === 500)
+  await page.getByRole('link', { name: 'See discography' }).click()
+  await failed
+  await expect(cards).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})

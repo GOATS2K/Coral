@@ -53,6 +53,8 @@ const status: S['AuthStatusResponse'] = { requiresSetup: false, isAuthenticated:
 const stream: S['StreamDto'] = {
   link: '/e2e-stream/playlist.m3u8', delivery: 'hls:fmp4', container: 'fmp4', codec: 'aac', sourceCodec: 'aac', transcoded: false,
 }
+/** The server's build (Settings › About). */
+export const serverVersion: S['ServerVersionDto'] = { version: '0.2.0', commit: '39acfc7d2b1e4f0a9c8b7a6d5e4f3a2b1c0d9e8f', date: '2026-12-15T12:00:00Z' }
 const streamDir = join(import.meta.dirname, 'fixtures', 'stream')
 
 /** One playlist, "Night Drive", with Low Tide 1. Each page gets its own copy, so adds in one test don't leak. */
@@ -108,6 +110,11 @@ const routes: Routes = [
   ['GET', /^\/api\/tracks\/([^/]+)\/recommendations$/, () => ({ json: [] })],
   ['GET', /^\/api\/stream\/tracks\/([^/]+)$/, () => ({ json: stream })],
   ['GET', /^\/api\/Devices$/, () => ({ json: [] })],
+  ['GET', /^\/api\/Version$/, () => ({ json: serverVersion })],
+  ['GET', /^\/api\/music-folders$/, () => ({ json: [] })],
+  ['GET', /^\/api\/sound-analysis$/, () => ({ json: {
+    totalTracks: 9, analysedTracks: 9, remainingTracks: 0, failedTracks: 0, analysing: false, cpuCores: 4, maxConcurrentInstances: 1,
+  } satisfies S['SoundAnalysisStatusDto'] })],
   ['POST', /^\/api\/history\/plays$/, () => ({ status: 204 })],
 ]
 

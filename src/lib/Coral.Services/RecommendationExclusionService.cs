@@ -9,7 +9,7 @@ namespace Coral.Services;
 
 /// <summary>
 /// The signed-in user's tracks that never show up in their recommendations. The filter itself is in
-/// <see cref="LibraryService.GetRecommendationsForTrack"/>, which every track recommendation goes through.
+/// <see cref="LibraryService.GetRecommendationsForTracks"/>, which every track recommendation goes through.
 /// </summary>
 public interface IRecommendationExclusionService
 {

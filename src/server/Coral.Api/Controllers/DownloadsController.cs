@@ -84,14 +84,14 @@ public class DownloadsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
-    public ActionResult CancelSyncJob(Guid syncJobId)
+    public async Task<ActionResult> CancelSyncJob(Guid syncJobId)
     {
         if (!TryGetUserId(out var userId))
         {
             return Unauthorized(new ApiError("Not signed in."));
         }
 
-        return _deliveryService.CancelSyncJob(userId, syncJobId)
+        return await _deliveryService.CancelSyncJob(userId, syncJobId)
             ? NoContent()
             : NotFound(new ApiError("Download not found."));
     }

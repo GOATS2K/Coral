@@ -2329,6 +2329,8 @@ export interface components {
             format: components["schemas"]["AudioFormatDto"];
             key?: components["schemas"]["TrackKeyDto"];
             mood?: components["schemas"]["TrackMoodDto"];
+            /** Format: double */
+            bpm?: number | null;
         };
         SoundAnalysisStatusDto: {
             /** Format: int32 */
@@ -2414,6 +2416,8 @@ export interface components {
             format: components["schemas"]["AudioFormatDto"];
             key?: components["schemas"]["TrackKeyDto"];
             mood?: components["schemas"]["TrackMoodDto"];
+            /** Format: double */
+            bpm?: number | null;
         };
         TrackKeyDto: {
             camelot: string;

@@ -73,10 +73,11 @@ on screen at once.
 - The shared 420 dialog, titled "Track details", with no buttons at the bottom. A 32px close circle (the glass
   pill circle, the `Close` glyph 16px in the text colour, `aria-label` "Close") sits at the top right, centred on
   the title's line. Esc, the X and a click outside close it. Focus starts on the X.
-  - The red ring around the X in the screenshots is the app's keyboard focus ring (`:focus-visible`, 2px accent,
-    offset 2; the design rules' "Focus"). The shots opened the dialog from the keyboard (Shift+F10, then Track
-    details), so focus on the X is visible. Opened with a mouse or a tap, the X has no ring. The ring stays: keyboard
-    users need to see where focus is.
+  - The X shows the app's keyboard focus ring (`:focus-visible`, 2px accent, offset 2; the design rules' "Focus")
+    only when the dialog was opened from the keyboard (Shift+F10, then Track details). Opened with a mouse or a tap,
+    focus is still on the X and there is no ring. The ring stays for keyboard users.
+  - The task's Track details screenshots were taken again, opened with the mouse (wide) and a tap (phone), so they
+    show no ring.
   `Dialog` gets an `onClose` option: it shows the X and drops the button row. Below 768 it follows the narrow
   dialog layout. The design on this branch draws the X, and its screenshots (wide and narrow, light and dark) are on
   the task for approval before wiring.
@@ -150,7 +151,8 @@ Tests: `e2e/mock-api.ts`, `e2e/key-bpm.spec.ts`, `tests/lib/Coral.Dto.Tests`.
   - Turn Show key off: no key cell. Turn Show BPM off: no BPM cell.
   - Phone: the cells stay hidden with both on.
   - Track details from a row's menu: shows key in both notations, BPM and the three percents. For the bare track:
-    "Unknown" twice and "Not analysed yet.". The X (and Esc) closes it. Focus is on the X when it opens.
+    "Unknown" twice and "Not analysed yet.". The X (and Esc) closes it. Focus is on the X when it opens. Opened with a click, the X has no
+    focus ring (it doesn't match `:focus-visible`).
   - A track with no key: the row still shows its title and duration.
   - The rows' `aria-description` has "Key 8A", "Estimated key …" and "… BPM" only while each switch is on.
 - `dotnet test tests/lib/Coral.Dto.Tests`, `bunx eslint .` and `bun run e2e`.

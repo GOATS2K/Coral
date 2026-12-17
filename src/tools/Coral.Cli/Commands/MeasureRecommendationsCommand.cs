@@ -24,15 +24,15 @@ internal class MeasureRecommendationsCommand : AsyncCommand<MeasureRecommendatio
     public class Settings : CommandSettings
     {
         [CommandOption("--data <FOLDER>")]
-        [Description("The server's data folder (coral.db and embeddings.db). Use a copy when the server runs.")]
+        [Description("The server's data folder with coral.db and embeddings.db. Use a copy when the server runs.")]
         public string Data { get; set; } = "";
 
         [CommandOption("--playlist <ID>")]
-        [Description("A playlist to measure. Repeat for more. None: every playlist with 5 or more tracks.")]
+        [Description("A playlist to measure. Repeat for more. Without it and --classify, every playlist with 5 or more tracks is measured.")]
         public string[] Playlists { get; set; } = [];
 
         [CommandOption("--classify <IDS>")]
-        [Description("Playlist ids, comma separated, to classify against each other. Repeat for more groups.")]
+        [Description("Playlist ids to compare, split by commas. Repeat for more groups.")]
         public string[] Classify { get; set; } = [];
 
         [CommandOption("--seed <SEED>")]
@@ -40,7 +40,7 @@ internal class MeasureRecommendationsCommand : AsyncCommand<MeasureRecommendatio
         public int Seed { get; set; }
 
         [CommandOption("--max-held-out <COUNT>")]
-        [Description("Most tracks hidden per playlist, drawn with the seed.")]
+        [Description("The most tracks to hide in one playlist.")]
         [DefaultValue(100)]
         public int MaxHeldOut { get; set; }
 

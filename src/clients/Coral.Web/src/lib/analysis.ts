@@ -17,14 +17,14 @@ export const canAnalyseTrack = (t: Track) =>
 
 export const canAnalyseAlbum = () => isAdmin()
 
-/** "Analysing 12 tracks." The new values show the next time a list loads. */
-export const analysingText = (count: number) =>
-  count === 0 ? 'No tracks to analyse.' : count === 1 ? 'Analysing this track.' : `Analysing ${count} tracks.`
+/** An album's toast: "Analysing 12 tracks." The new values show the next time a list loads. */
+const albumText = (count: number) =>
+  count === 0 ? 'No tracks to analyse.' : `Analysing ${count} ${count === 1 ? 'track' : 'tracks'}.`
 
-async function request(load: () => Promise<{ tracks: number }>, artwork?: Artwork | null) {
+async function request(load: () => Promise<{ tracks: number }>, text: (count: number) => string, artwork?: Artwork | null) {
   try {
     const { tracks } = await load()
-    showToast({ text: analysingText(tracks), artwork })
+    showToast({ text: text(tracks), artwork })
   } catch (e) {
     console.warn('[analysis] analyse again', e)
     if (e instanceof APIError && e.status !== 0) showToast({ text: e.message, artwork })
@@ -32,7 +32,7 @@ async function request(load: () => Promise<{ tracks: number }>, artwork?: Artwor
 }
 
 export const analyseTrack = (t: Track, artwork?: Artwork | null) =>
-  request(() => get(api.POST('/api/tracks/{trackId}/analyse', { params: { path: { trackId: t.id } } })), artwork)
+  request(() => get(api.POST('/api/tracks/{trackId}/analyse', { params: { path: { trackId: t.id } } })), () => 'Analysing this track.', artwork)
 
 export const analyseAlbum = (a: SimpleAlbum) =>
-  request(() => get(api.POST('/api/albums/{albumId}/analyse', { params: { path: { albumId: a.id } } })), a.artworks)
+  request(() => get(api.POST('/api/albums/{albumId}/analyse', { params: { path: { albumId: a.id } } })), albumText, a.artworks)

@@ -2,7 +2,8 @@ import type { Locator, Page } from '@playwright/test'
 import { albums, expect, real, test } from './mock-api.ts'
 
 // Key and BPM: the Settings switches and notation, the columns on wide track rows, and Track details.
-// Low Tide 1 has a tag key (8A, A minor), 174 BPM and mood; Low Tide 2 an estimated key (3B, Db major); Low Tide 3 nothing.
+// Low Tide 1 has a tag key (8A, A minor), 174 BPM and mood; Low Tide 2 an estimated key (3B, Db major) and BPM (128);
+// Low Tide 3 nothing.
 
 const lowTide = `/albums/${albums[0].id}`
 const row = (page: Page, n: number) => page.getByRole('listitem', { name: `Low Tide ${n}`, exact: true })
@@ -54,7 +55,7 @@ test('the switches and notation change every row and are kept after a reload', a
     await expect(one.key).toHaveText('8A')
     await expect(one.bpm).toHaveText('174 BPM')
     await expect(two.key).toHaveText('≈ 3B')
-    await expect(two.bpm).toHaveText('')
+    await expect(two.bpm).toHaveText('≈ 128 BPM')
     // A track with no key or BPM: empty cells, the title and duration as always.
     await expect(three.key).toHaveText('')
     await expect(three.bpm).toHaveText('')
@@ -63,7 +64,7 @@ test('the switches and notation change every row and are kept after a reload', a
   }
   // Screen readers hear what is shown, before the menu hint.
   await expect(row(page, 1)).toHaveAttribute('aria-description', 'Key 8A. 174 BPM. Actions: Shift+F10')
-  await expect(row(page, 2)).toHaveAttribute('aria-description', 'Estimated key 3B. Actions: Shift+F10')
+  await expect(row(page, 2)).toHaveAttribute('aria-description', 'Estimated key 3B. Estimated 128 BPM. Actions: Shift+F10')
   await expect(row(page, 3)).toHaveAttribute('aria-description', 'Actions: Shift+F10')
 
   await page.goto('/settings')
@@ -77,7 +78,7 @@ test('the switches and notation change every row and are kept after a reload', a
 
   await page.reload()
   if (!isMobile) await expect(one.key).toHaveText('A minor')
-  await expect(row(page, 2)).toHaveAttribute('aria-description', 'Estimated key Db major. Actions: Shift+F10')
+  await expect(row(page, 2)).toHaveAttribute('aria-description', 'Estimated key Db major. Estimated 128 BPM. Actions: Shift+F10')
   await page.goto('/settings')
   await expect(page.getByRole('switch', { name: 'Show key' })).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByRole('switch', { name: 'Show BPM' })).toHaveAttribute('aria-checked', 'true')
@@ -124,13 +125,13 @@ test('Track details shows key, BPM and mood, and closes with the X or Esc', asyn
   await close.click()
   await expect(dialog).toBeHidden()
 
-  // An estimated key and no mood; the chosen notation comes first.
+  // An estimated key and BPM and no mood; the chosen notation comes first.
   await page.evaluate(() => localStorage.setItem('coral.keyNotation', '"traditional"'))
   await page.reload()
   const estimated = await openDetails(page, 2, isMobile)
   await expect(estimated.locator('.td-row').filter({ hasText: 'Key' })).toContainText('≈ Db major · 3B')
   await expect(estimated).toContainText('≈ Estimated by Coral.')
-  await expect(estimated.locator('.td-row').filter({ hasText: 'BPM' })).toContainText('Unknown')
+  await expect(estimated.locator('.td-row').filter({ hasText: 'BPM' })).toContainText('≈ 128')
   await expect(estimated).toContainText('Not analysed yet.')
   await page.keyboard.press('Escape')
   await expect(estimated).toBeHidden()
@@ -141,4 +142,55 @@ test('Track details shows key, BPM and mood, and closes with the X or Esc', asyn
   await expect(bare.locator('.td-row').filter({ hasText: 'BPM' })).toContainText('Unknown')
   await expect(bare).toContainText('Not analysed yet.')
   await expect(bare).not.toContainText('Estimated')
+})
+
+/**
+ * Opens a menu with `open` (again when the scroll into view closed it, as in openDetails) and waits for an item.
+ */
+async function openMenu(page: Page, open: () => Promise<void>, item: string) {
+  const entry = page.getByRole('menuitem', { name: item })
+  await expect(async () => {
+    if (!await entry.isVisible()) await open()
+    await expect(entry).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  return entry
+}
+
+/** A row's menu: its ··· on a phone, a right click on a desktop (the ··· shows on hover there). */
+const rowMenu = (page: Page, n: number, isMobile: boolean) => async () => {
+  const r = row(page, n)
+  if (isMobile) await r.getByRole('button', { name: `More options for Low Tide ${n}` }).click()
+  else await r.click({ button: 'right' })
+}
+
+const albumMenu = (page: Page) => () => page.getByRole('button', { name: 'More options', exact: true }).click()
+
+test('an admin analyses a track and an album again', async ({ page, server, isMobile }) => {
+  await page.goto(lowTide)
+  // Low Tide 2 is 3:20 long, so it can be analysed.
+  const analyse = await openMenu(page, rowMenu(page, 2, isMobile), 'Analyse again')
+  await analyse.click()
+  await expect(page.getByRole('status').filter({ hasText: 'Analysing this track.' })).toBeVisible()
+  expect(server.analysed).toEqual([albums[0].tracks[1].id])
+
+  // Low Tide 1 is 4 s long: the server analyses tracks from 1 to 15 minutes.
+  await page.keyboard.press('Escape')
+  await openMenu(page, rowMenu(page, 1, isMobile), 'Track details')
+  await expect(page.getByRole('menuitem', { name: 'Analyse again' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  const album = await openMenu(page, albumMenu(page), 'Analyse again')
+  await album.click()
+  await expect(page.getByRole('status').filter({ hasText: 'Analysing 1 track.' })).toBeVisible()
+  expect(server.analysed).toEqual([albums[0].tracks[1].id, albums[0].id])
+})
+
+test('only admins see Analyse again', async ({ page, server, isMobile }) => {
+  server.role = 'User'
+  await page.goto(lowTide)
+  await openMenu(page, rowMenu(page, 2, isMobile), 'Track details')
+  await expect(page.getByRole('menuitem', { name: 'Analyse again' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await openMenu(page, albumMenu(page), 'Play next')
+  await expect(page.getByRole('menuitem', { name: 'Analyse again' })).toHaveCount(0)
 })

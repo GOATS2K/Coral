@@ -194,3 +194,15 @@ test('only admins see Analyse again', async ({ page, server, isMobile }) => {
   await openMenu(page, albumMenu(page), 'Play next')
   await expect(page.getByRole('menuitem', { name: 'Analyse again' })).toHaveCount(0)
 })
+
+test('Analyse again is hidden offline', async ({ page, isMobile }) => {
+  await page.goto(lowTide)
+  await expect(row(page, 2)).toBeVisible()
+  // The app's own module, so it shares the page's Jotai store.
+  await page.evaluate(() => import('/src/state/net.ts').then((m: { setOffline: (off: boolean) => void }) => m.setOffline(true)))
+  await openMenu(page, rowMenu(page, 2, isMobile), 'Track details')
+  await expect(page.getByRole('menuitem', { name: 'Analyse again' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await openMenu(page, albumMenu(page), 'Play next')
+  await expect(page.getByRole('menuitem', { name: 'Analyse again' })).toHaveCount(0)
+})

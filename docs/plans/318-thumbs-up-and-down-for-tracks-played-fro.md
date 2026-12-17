@@ -84,8 +84,8 @@ tabs and devices mirror the queue through the hub. So the hub DTOs get one optio
 - `ui/Rate.tsx` (new) `RateButtons`: Dislike then Like, 36px `.ib` buttons in the secondary colour with 18px
   thumb glyphs. Shown only while the playing track is rateable. The chosen one has the filled glyph in the accent text
   colour and `aria-pressed`. Clicking it again clears the rating. A `role="group"` named "Rate this track".
-- Player bar (≥768): option A puts them between the title block and the ··· (recommended); option B puts them first
-  in the right group, before Play on. Both shown in the screenshots.
+- Player bar (≥768): between the title block and the ··· (the user chose this). A long title gets about 100px
+  while the thumbs show.
 - Narrow Now playing page: 40px buttons (22px glyphs) before the heart, in the title row.
 - Row menus of More like this (Up next panel, narrow Now playing list, playlist page): "Like" and "Dislike" join
   the recommend group, above "Don’t recommend this track". The chosen one shows the filled glyph (`menuitemradio`,
@@ -163,11 +163,9 @@ stays, since it keeps any long toast on screen.
 
 ## Open questions
 
-1. Player bar: A (next to the title, recommended) or B (right group)? A keeps the thumbs with the track, but a long
-   title gets about 100px. B keeps the title width and sits far from it.
-2. Playing a track from the playlist page's More like this uses no context today, so it gets no thumbs in the
+1. Playing a track from the playlist page's More like this uses no context today, so it gets no thumbs in the
    player; only its row menu rates it. Giving it a context needs a new `PlaybackContextKind`, which breaks Desktop and
    iOS hub decoding. I'd leave it for the Desktop/iOS tasks.
-3. When Desktop or iOS is the player, its queue items have no seed yet, so a web tab can't rate autoplay items they
+2. When Desktop or iOS is the player, its queue items have no seed yet, so a web tab can't rate autoplay items they
    play (a radio still works, it uses the context). Fixed when those apps report `SeedTrackId`.
-4. Should a thumbs down also skip to the next track? I assumed no: it only saves the rating.
+3. Should a thumbs down also skip to the next track? I assumed no: it only saves the rating.

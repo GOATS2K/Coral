@@ -164,6 +164,15 @@ Clients:
 - `tests/lib/Coral.Dto.Tests`: `BpmSource` through both DTOs.
 - Web e2e (`key-bpm.spec.ts`, phone and desktop): the admin sees "Analyse again" on a track and an album and gets
   the toast, a non-admin does not see it; an estimated BPM shows "≈".
+- The whole mocked e2e suite runs clean (the user asked for it). It also failed on `main` on a busy box, so these were
+  fixed here:
+  - Search: after fast typing, Back to Home could keep the text in the sidebar's field. The router may not have
+    rendered the typed URL yet, so Back lands on the location it still shows and the field's effect never runs.
+    `SearchField` now also sets the text on `popstate`.
+  - Play on tests with a fake clock that keeps running: the volume test pauses the clock before it counts the 1 s;
+    "one writer after stopHub" starts counting after stopHub; "taking over" counts from the take over on; the hot
+    update test treats a page that is loading again as not loaded yet.
+  - `key-bpm.spec.ts`'s long settings test is marked slow (it can pass 30 s on a busy machine).
 - Desktop `MenuTests`: the item shows for an admin only and on tracks from 1 to 15 minutes, and the toasts.
 - Accuracy: measured on the `coral` library's tagged tracks (above).
 - A scratch server (done): `tests/Content` tracks are 2 s long and are never analysed, so the run used 4 tagged drum

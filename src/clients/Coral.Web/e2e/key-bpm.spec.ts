@@ -40,6 +40,8 @@ test('rows show no key or BPM by default', async ({ page }) => {
 })
 
 test('the switches and notation change every row and are kept after a reload', async ({ page, isMobile }) => {
+  // Many pages and two reloads: on a busy machine this takes longer than the default 30 s.
+  test.slow()
   await page.goto('/settings')
   await setting(page, 'Show key', true)
   await setting(page, 'Show BPM', true)

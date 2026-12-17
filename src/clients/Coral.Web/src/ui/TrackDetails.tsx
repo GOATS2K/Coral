@@ -19,6 +19,13 @@ export function TrackDetailsDialog() {
   const bpm = trackBpm(track)
   const mood = track.mood
   const { valence, energy } = trackValenceEnergy(track)
+  // Each row as a percent: the moods are 0 to 1; valence and energy are their place on the 1 to 9 scale.
+  const scores: [string, number][] = [
+    ...(mood ? [['Aggressive', mood.aggressive], ['Relaxed', mood.relaxed], ['Happy', mood.happy]] as [string, number][] : [])
+      .map(([label, v]): [string, number] => [label, Math.round(v * 100)]),
+    ...(valence != null ? [['Valence', valenceEnergyFill(valence)]] as [string, number][] : []),
+    ...(energy != null ? [['Energy', valenceEnergyFill(energy)]] as [string, number][] : []),
+  ]
   return (
     <Dialog title="Track details" onClose={close} onCancel={close} className="track-details">
       <div className="td-head">
@@ -34,39 +41,18 @@ export function TrackDetailsDialog() {
       </dl>
       {estimated && <p className="dlg-note">≈ Estimated by Coral.</p>}
       <h3 className="td-label">Mood</h3>
-      {mood ? (
+      {scores.length ? (
         <dl className="td-list">
-          {([['Aggressive', mood.aggressive], ['Relaxed', mood.relaxed], ['Happy', mood.happy]] as const).map(([label, v]) => (
+          {scores.map(([label, pct]) => (
             <div key={label} className="td-row">
               <dt>{label}</dt>
               <dd className="num">
-                <span className="td-meter" aria-hidden="true"><span style={{ width: `${Math.round(v * 100)}%` }} /></span>
-                <span className="td-pct">{Math.round(v * 100)}%</span>
+                <span className="td-meter" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
+                <span className="td-pct">{pct}%</span>
               </dd>
             </div>
           ))}
         </dl>
-      ) : <p className="td-empty">Not analysed yet.</p>}
-      <h3 className="td-label">Valence and energy</h3>
-      {valence != null || energy != null ? (
-        <>
-          <dl className="td-list">
-            {([['Valence', valence], ['Energy', energy]] as const).map(([label, v]) => (
-              <div key={label} className="td-row">
-                <dt>{label}</dt>
-                <dd className="num">
-                  {v == null ? 'Unknown' : (
-                    <>
-                      <span className="td-meter" aria-hidden="true"><span style={{ width: `${valenceEnergyFill(v)}%` }} /></span>
-                      <span className="td-pct">{v.toFixed(1)}</span>
-                    </>
-                  )}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          <p className="dlg-note">From 1 to 9.</p>
-        </>
       ) : <p className="td-empty">Not analysed yet.</p>}
     </Dialog>
   )

@@ -152,7 +152,7 @@ function PlaylistMoreLikeThis({ playlist, trackCount }: { playlist: Playlist; tr
           const label = done ? `${t.title} added` : `Add ${t.title} to this playlist`
           return (
             <TrackRow key={t.id} track={t} playing={current?.track.id === t.id} subtitle={<TrackSubtitle track={t} />} clickToPlay
-              onPlay={() => engine.playTracks([t], 0, null)} menu={() => trackMenu(t)}
+              onPlay={() => engine.playTracks([t], 0, null)} menu={() => trackMenu(t, { rate: true })}
               trail={(
                 <button className={`ib glass rec-add${done ? ' added' : ''}`} aria-label={label} title={label}
                   onClick={(e) => void add(t, e.currentTarget)}>

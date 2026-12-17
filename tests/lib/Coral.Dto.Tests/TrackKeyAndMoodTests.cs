@@ -103,6 +103,36 @@ public class TrackKeyAndMoodTests(DatabaseFixture fixture) : TransactionTestBase
     }
 
     [Fact]
+    public async Task ValenceAndEnergy_ProjectedAndInMemory_InBothDtos()
+    {
+        var rated = TestDatabase.Believe;
+        rated.Valence = 6.4f;
+        rated.Energy = 3.1f;
+        var unrated = TestDatabase.Fuwarin;
+        await TestDatabase.Context.SaveChangesAsync();
+        var ids = new[] { rated.Id, unrated.Id };
+
+        var simple = TestDatabase.Context.Tracks.Where(t => ids.Contains(t.Id)).ProjectToSimpleTrackDto()
+            .ToDictionary(t => t.Id);
+        var full = TestDatabase.Context.Tracks.Where(t => ids.Contains(t.Id)).ProjectToTrackDto()
+            .ToDictionary(t => t.Id);
+
+        foreach (var (track, valence, energy) in new[] { (rated, (float?)6.4f, (float?)3.1f), (unrated, null, null) })
+        {
+            var simpleInMemory = DtoMapper.ToSimpleTrackDto(Loaded(track.Id));
+            var fullInMemory = DtoMapper.ToTrackDto(Loaded(track.Id));
+            Assert.Equal(valence, simple[track.Id].Valence);
+            Assert.Equal(energy, simple[track.Id].Energy);
+            Assert.Equal(valence, full[track.Id].Valence);
+            Assert.Equal(energy, full[track.Id].Energy);
+            Assert.Equal(valence, simpleInMemory.Valence);
+            Assert.Equal(energy, simpleInMemory.Energy);
+            Assert.Equal(valence, fullInMemory.Valence);
+            Assert.Equal(energy, fullInMemory.Energy);
+        }
+    }
+
+    [Fact]
     public void KeyNames_All24Keys()
     {
         var expected = new Dictionary<string, string>

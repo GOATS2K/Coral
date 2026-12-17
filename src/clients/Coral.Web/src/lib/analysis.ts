@@ -1,6 +1,7 @@
 import { getDefaultStore } from 'jotai'
 import { api, APIError, get, type Artwork, type SimpleAlbum, type Track } from '../api/client'
 import { userAtom } from '../state/atoms'
+import { offlineAtom } from '../state/net'
 import { showToast } from '../state/toast'
 
 /** "Analyse again": key, BPM and mood for one track or a whole album. A key or BPM from a tag stays. */
@@ -9,13 +10,17 @@ import { showToast } from '../state/toast'
 const minSeconds = 60
 const maxSeconds = 15 * 60
 
-const isAdmin = () => getDefaultStore().get(userAtom)?.role === 'Admin'
+/** Admins, online: offline the request can't reach the server. */
+const canRequest = () => {
+  const store = getDefaultStore()
+  return store.get(userAtom)?.role === 'Admin' && !store.get(offlineAtom)
+}
 
-/** Admins only, and only for a track the server analyses. */
+/** Admins online only, and only for a track the server analyses. */
 export const canAnalyseTrack = (t: Track) =>
-  isAdmin() && t.durationInSeconds >= minSeconds && t.durationInSeconds <= maxSeconds
+  canRequest() && t.durationInSeconds >= minSeconds && t.durationInSeconds <= maxSeconds
 
-export const canAnalyseAlbum = () => isAdmin()
+export const canAnalyseAlbum = () => canRequest()
 
 /** An album's toast: "Analysing 12 tracks." The new values show the next time a list loads. */
 const albumText = (count: number) =>

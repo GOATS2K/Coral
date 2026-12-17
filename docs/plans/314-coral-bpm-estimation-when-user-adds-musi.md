@@ -104,7 +104,7 @@ estimator, so BPM works without the mood models too. `TrackAnalysis` gets a `Bpm
 ### 4. Analyse again (Coral.Web and Coral.Desktop)
 
 - Web: an "Analyse again" item (waveform glyph) in `trackMenu` (rows and Queue) and `albumMenu`, for admins only
-  (as "Merge with…" checks `userAtom`). On tracks it follows "Track details" in that group, only for tracks from 1
+  (as "Merge with…" checks `userAtom`), and only online (`offlineAtom`). On tracks it follows "Track details" in that group, only for tracks from 1
   to 15 minutes long. On albums it is a last group. It calls the endpoint and shows a toast (`src/lib/analysis.ts`).
 - Track rows and Track details mark an estimated BPM as they mark an estimated key: "≈ 174 BPM" in the row
   (the BPM column grows from 64 to 80), "≈ 174" in Track details, where the note "≈ Estimated by Coral." already

@@ -164,6 +164,12 @@ Copy (every line is new, "—" → after):
 - — → "Can't open the data. Copy coral.db and embeddings.db to a new folder and use that folder."
 - — → "Playlist {id} not found."
 - Command description: — → "Measure playlist recommendations"
+- `--data` help: — → "The server's data folder with coral.db and embeddings.db. Use a copy when the server runs."
+- `--playlist` help: — → "A playlist to measure. Repeat for more. Without it and --classify, every playlist with 5 or
+  more tracks is measured."
+- `--classify` help: — → "Playlist ids to compare, split by commas. Repeat for more groups."
+- `--max-held-out` help: — → "The most tracks to hide in one playlist."
+- Missing `--data`: — → "--data is required."
 
 Registered in `Program.cs` with `UserPlaylistService`'s dependencies it needs (`PlaylistRecommender`).
 

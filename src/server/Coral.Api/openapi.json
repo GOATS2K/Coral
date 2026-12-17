@@ -6962,6 +6962,16 @@
           },
           "bpmSource": {
             "$ref": "#/components/schemas/BpmSource"
+          },
+          "valence": {
+            "type": "number",
+            "format": "float",
+            "nullable": true
+          },
+          "energy": {
+            "type": "number",
+            "format": "float",
+            "nullable": true
           }
         }
       },
@@ -7256,6 +7266,16 @@
           },
           "bpmSource": {
             "$ref": "#/components/schemas/BpmSource"
+          },
+          "valence": {
+            "type": "number",
+            "format": "float",
+            "nullable": true
+          },
+          "energy": {
+            "type": "number",
+            "format": "float",
+            "nullable": true
           }
         }
       },

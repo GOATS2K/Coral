@@ -7,18 +7,20 @@ using Microsoft.Extensions.Logging;
 
 namespace Coral.Services;
 
-/// <summary>Saves what the analysis found besides the embedding: the estimated key and BPM, and the mood.</summary>
+/// <summary>Saves what the analysis found besides the embedding: the estimated key and BPM, the mood, valence
+/// and energy.</summary>
 public static class TrackAnalysisStore
 {
     /// <summary>
-    /// Stores the mood, and the estimated key and BPM unless they came from a tag. The BPM is written as the reading
-    /// (half, as is or double) the album's or genre's BPM tags agree with (<see cref="LibraryTempo"/>). Logs a warning
+    /// Stores the mood, valence and energy (only when the track has none), and the estimated key and BPM unless they
+    /// came from a tag. The BPM is written as the reading (half, as is or double) the album's or genre's BPM tags
+    /// agree with (<see cref="LibraryTempo"/>). Logs a warning
     /// when the track has no row: the scan queues a track only once it is saved, so that should not happen.
     /// </summary>
     public static async Task SaveAsync(CoralDbContext context, Guid trackId, TrackAnalysis analysis, ILogger logger,
         CancellationToken cancellationToken = default)
     {
-        if (analysis.Key == null && analysis.Mood == null && analysis.Bpm == null)
+        if (analysis.Key == null && analysis.Mood == null && analysis.Bpm == null && analysis.ValenceEnergy == null)
             return;
 
         var updated = 0;
@@ -52,9 +54,20 @@ public static class TrackAnalysisStore
                     .SetProperty(t => t.MoodHappy, mood.Happy), cancellationToken);
         }
 
+        if (analysis.ValenceEnergy is { } valenceEnergy)
+        {
+            // Only on a track with none: the user may have imported values from another tool, and an analysis
+            // (a scan or Analyse again) keeps them.
+            updated += await context.Tracks
+                .Where(t => t.Id == trackId && t.Valence == null && t.Energy == null)
+                .ExecuteUpdateAsync(u => u
+                    .SetProperty(t => t.Valence, valenceEnergy.Valence)
+                    .SetProperty(t => t.Energy, valenceEnergy.Energy), cancellationToken);
+        }
+
         // A key from a tag updates no row on purpose, so check that the track is there
         if (updated == 0 && !await context.Tracks.AnyAsync(t => t.Id == trackId, cancellationToken))
-            logger.LogWarning("Track {TrackId} is not in the database. Its key, BPM and mood are not saved.", trackId);
+            logger.LogWarning("Track {TrackId} is not in the database. Its key, BPM, mood, valence and energy are not saved.", trackId);
     }
 
     /// <summary>The estimate as the album's tag BPMs read it, or else the genre's (<see cref="LibraryTempo.Choose"/>).</summary>

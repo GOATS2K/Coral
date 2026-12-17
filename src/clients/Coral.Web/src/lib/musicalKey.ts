@@ -42,3 +42,8 @@ export function bpmLabel(track: Track): string | null {
   if (!bpm) return null
   return bpmEstimated(track) ? `Estimated ${bpm} BPM` : `${bpm} BPM`
 }
+
+/** A 1 to 9 value (valence or energy) as a percent of its scale: 1 is 0 %, 9 is 100 %. */
+export function valenceEnergyPercent(value: number): number {
+  return Math.round(Math.min(Math.max((value - 1) / 8, 0), 1) * 100)
+}

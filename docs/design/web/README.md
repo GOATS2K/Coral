@@ -438,7 +438,8 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
   - Head: a 48px cover (r6), the title 15/600 and the artists 13 secondary, gap 12, 16 below.
   - A list in the Pill fill, r12, 44px rows with hairlines, padding 0 16: "Key" with "8A · A minor" (the chosen notation first) and "BPM" with "174". Values 15px secondary, tabular. Missing: "Unknown".
   - An estimated key reads "≈ 8A · A minor" and an estimated BPM "≈ 174", with "≈ Estimated by Coral." (13/18 secondary) 8 under the list when either is estimated.
-  - "Mood" (13/600 secondary, 16 above, 8 below), then the same list: Aggressive, Relaxed, Happy, each a 120×6 meter (the Track fill, the Accent fill for the score) and the percent, 40 wide. No mood: "Not analysed yet." 15/22 secondary.
+  - "Mood" (13/600 secondary, 16 above, 8 below), then the same list: Aggressive, Relaxed, Happy, Valence, Energy, each a 120×6 meter (the Track fill, the Accent fill for the score) and the percent, 40 wide. Valence and energy run from 1 to 9; their percent is the place on that scale, (v − 1) / 8, clamped. A row shows only when its value is known. None known: "Not analysed yet." 15/22 secondary.
+  - On desktop the dialog's top is 120, so it fits an 800 tall window. Below 768 it is centred.
 
 ### Card button (Sign in and Sign out)
 

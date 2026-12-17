@@ -45,9 +45,10 @@ public class MoodClassifierTests
             classifier.PushFrame(frame, bands);
         }
 
-        var mood = classifier.Complete();
+        var result = classifier.Complete();
 
-        Assert.NotNull(mood);
+        Assert.NotNull(result);
+        var mood = result.Mood;
         var ends = MoodClassifier.PatchEnds(2_000).ToList();
         Assert.Equal(ends.Count, backend.Patches.Count);
         for (var p = 0; p < ends.Count; p++)
@@ -58,6 +59,30 @@ public class MoodClassifierTests
         Assert.Equal(backend.Scores.Average(s => s[0]), mood.Aggressive, 4);
         Assert.Equal(backend.Scores.Average(s => s[1]), mood.Relaxed, 4);
         Assert.Equal(backend.Scores.Average(s => s[2]), mood.Happy, 4);
+        Assert.Null(result.ValenceEnergy);
+    }
+
+    [Fact]
+    public void ValenceEnergy_IsTheMeanOverThePatches()
+    {
+        var backend = new FakeMoodBackend(valenceEnergy: true);
+        var classifier = new MoodClassifier(backend);
+        classifier.Reset(2_000);
+
+        var bands = new float[EmbeddingModel.Bands];
+        for (var frame = 0; frame < 2_000; frame++)
+        {
+            Array.Fill(bands, frame);
+            classifier.PushFrame(frame, bands);
+        }
+
+        var result = classifier.Complete();
+
+        Assert.NotNull(result?.ValenceEnergy);
+        Assert.Equal(backend.Scores.Average(s => s[3]), result.ValenceEnergy.Valence, 4);
+        Assert.Equal(backend.Scores.Average(s => s[4]), result.ValenceEnergy.Energy, 4);
+        // The mood is the same as without the DEAM head
+        Assert.Equal(backend.Scores.Average(s => s[0]), result.Mood.Aggressive, 4);
     }
 
     [Fact]
@@ -71,8 +96,11 @@ public class MoodClassifierTests
         Assert.Null(classifier.Complete());
     }
 
-    private sealed class FakeMoodBackend : IMoodBackend
+    /// <summary>Scores a patch by its first frame. With <paramref name="valenceEnergy"/>, valence and energy run 1 to 9.</summary>
+    private sealed class FakeMoodBackend(bool valenceEnergy = false) : IMoodBackend
     {
+        public bool HasValenceEnergy => valenceEnergy;
+
         public List<float[]> Patches { get; } = new();
         public List<float[]> Scores { get; } = new();
 
@@ -83,9 +111,9 @@ public class MoodClassifierTests
                 var patch = patches.AsSpan(p * PatchSize, PatchSize).ToArray();
                 Patches.Add(patch);
                 var first = patch[0] / 10_000f;
-                float[] scores = [first, 1 - first, first / 2];
+                float[] scores = [first, 1 - first, first / 2, 1 + 8 * first, 9 - 8 * first];
                 Scores.Add(scores);
-                scores.CopyTo(moods, p * 3);
+                scores.AsSpan(0, valenceEnergy ? ScoresPerPatch : 3).CopyTo(moods.AsSpan(p * ScoresPerPatch));
             }
         }
 

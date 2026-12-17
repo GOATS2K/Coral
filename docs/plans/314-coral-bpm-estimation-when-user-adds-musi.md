@@ -103,24 +103,27 @@ estimator, so BPM works without the mood models too. `TrackAnalysis` gets a `Bpm
 
 ### 4. Analyse again (Coral.Web and Coral.Desktop)
 
-- Web: an "Analyse again" item in `trackMenu` (rows and Queue) and `albumMenu`, for admins only (as "Merge with…"
-  checks `userAtom`), in the group with "Track details". On a track, only for tracks from 1 to 15 minutes long.
-  It calls the endpoint and shows a toast.
+- Web: an "Analyse again" item (waveform glyph) in `trackMenu` (rows and Queue) and `albumMenu`, for admins only
+  (as "Merge with…" checks `userAtom`). On tracks it follows "Track details" in that group, only for tracks from 1
+  to 15 minutes long. On albums it is a last group. It calls the endpoint and shows a toast (`src/lib/analysis.ts`).
 - Track rows and Track details mark an estimated BPM as they mark an estimated key: "≈ 174 BPM" in the row
   (the BPM column grows from 64 to 80), "≈ 174" in Track details, where the note "≈ Estimated by Coral." already
   shows for an estimated key and now also for an estimated BPM.
-- Desktop: the same item in `Menus.TrackMenu` and `Menus.AlbumMenu`, admins only (`IsAdmin`, not offline), calling a
-  new `CoralApi` method, with the shell's toast. Desktop still shows no key or BPM; that is its own task.
+- Desktop: the same item in `Menus.TrackMenu` (first in the recommend group, since Desktop has no Track details) and
+  `Menus.AlbumMenu` (a last group), admins only (`IsAdmin`, online), calling new `CoralApi.AnalyseTrack` /
+  `AnalyseAlbum`, with the shell's toast. Desktop still shows no key or BPM; that is its own task.
+  `Models.g.cs` gets only `AnalysisQueuedDto` by hand: the generator also rewrites stale and hand-written models
+  (known gaps desktop-models-stale, desktop-models-generator-clashes).
 - When the analysis ends, lists show the new values the next time they load. No live refresh.
-- The menu item and toasts follow the existing menu and toast designs. Before wiring them, I take screenshots of the
-  Web menus (track and album, wide and phone) and the Desktop menus with the item, and of a row with "≈ 174 BPM",
-  for approval.
+- The menu item and toasts follow the existing menu and toast designs. Screenshots of the Web track menu and the
+  album with "≈ 174 BPM" and the toast, from a real run, are on the task. The design rules
+  (`docs/design/web/README.md`) describe the item, the toasts and the estimated BPM.
 
 ### Copy (before → after)
 
 - — → "Analyse again" (track and album menu item)
 - — → "Analysing this track." (toast, one track)
-- — → "Analysing 12 tracks." (toast, an album)
+- — → "Analysing 12 tracks." / "Analysing 1 track." (toast, an album)
 - — → "No tracks to analyse." (toast, an album with no track from 1 to 15 minutes)
 - — → "Only tracks from 1 to 15 minutes are analysed." (API error, a track out of range)
 - — → "This track isn’t in the library." / "This album isn’t in the library." (API 404 errors)
@@ -144,7 +147,9 @@ Clients:
 - Web: `src/api/schema.d.ts` (generated), `src/lib/menus.tsx`, `src/lib/musicalKey.ts` (`bpmText`),
   `src/ui/TrackRow.tsx`, `src/ui/TrackDetails.tsx`, `src/index.css` (BPM column width), `e2e/mock-api.ts`,
   `e2e/key-bpm.spec.ts`, `docs/design/web/README.md` (Analyse again, estimated BPM).
-- Desktop: `Api/CoralApi.cs`, `Api/Models.g.cs` (regenerated or the one added DTO), `ViewModels/Menus.cs`.
+- Web: also `src/lib/analysis.ts` (new).
+- Desktop: `Api/CoralApi.cs`, `Api/Models.g.cs` (the one added DTO), `ViewModels/Menus.cs`,
+  `tests/clients/Coral.Desktop.Tests/MenuTests.cs`.
 
 ## Tests
 
@@ -159,10 +164,12 @@ Clients:
 - `tests/lib/Coral.Dto.Tests`: `BpmSource` through both DTOs.
 - Web e2e (`key-bpm.spec.ts`, phone and desktop): the admin sees "Analyse again" on a track and an album and gets
   the toast, a non-admin does not see it; an estimated BPM shows "≈".
-- Desktop view test: the menus show the item for an admin only.
+- Desktop `MenuTests`: the item shows for an admin only and on tracks from 1 to 15 minutes, and the toasts.
 - Accuracy: measured on the `coral` library's tagged tracks (above).
-- A scratch server: add `tests/Content`, call "Analyse again" on an album, check the tracks get an estimated BPM and
-  a tag BPM stays.
+- A scratch server (done): `tests/Content` tracks are 2 s long and are never analysed, so the run used 4 tagged drum
+  and bass tracks from the `coral` library and the same 4 with the BPM and key tags removed, in another album. The
+  untagged copies got 174, 175, 172 and 173, the same as their tags (`Estimated`). "Analyse again" on the tagged album
+  queued 4 tracks (202) and their tag BPMs and keys stayed. An unknown track answered 404.
 
 ## Open questions
 

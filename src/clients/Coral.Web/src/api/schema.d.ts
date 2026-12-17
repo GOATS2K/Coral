@@ -1178,7 +1178,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tracks like the playlist's that aren't in it, those recommended by most of its tracks first. */
+        /** Tracks like the playlist's that aren't in it. Each call draws a new set. Send the same seed for the same set. */
         get: operations["RecommendationsForPlaylist"];
         put?: never;
         post?: never;
@@ -5059,7 +5059,9 @@ export interface operations {
     };
     RecommendationsForPlaylist: {
         parameters: {
-            query?: never;
+            query?: {
+                seed?: number;
+            };
             header?: never;
             path: {
                 playlistId: string;

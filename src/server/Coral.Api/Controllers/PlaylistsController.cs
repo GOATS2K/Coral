@@ -114,13 +114,14 @@ public class PlaylistsController : ControllerBase
     }
 
     [HttpGet("{playlistId}/recommendations")]
-    [EndpointSummary("Tracks like the playlist's that aren't in it, those recommended by most of its tracks first.")]
+    [EndpointSummary("Tracks like the playlist's that aren't in it. Each call draws a new set. Send the same seed for the same set.")]
     [ProducesResponseType<List<SimpleTrackDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<List<SimpleTrackDto>>> RecommendationsForPlaylist(Guid playlistId)
+    public async Task<ActionResult<List<SimpleTrackDto>>> RecommendationsForPlaylist(Guid playlistId,
+        [FromQuery] int? seed = null)
     {
         if (!TryGetUserId(out var userId)) return InvalidClaims();
-        var tracks = await _playlists.GetRecommendations(userId, playlistId);
+        var tracks = await _playlists.GetRecommendations(userId, playlistId, seed);
         return tracks != null ? Ok(tracks) : Failure(PlaylistOutcome.NotFound);
     }
 

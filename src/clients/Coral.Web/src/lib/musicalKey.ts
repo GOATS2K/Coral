@@ -25,3 +25,17 @@ export function keyLabel(track: Track, notation: KeyNotation): string | null {
 export function trackBpm(track: Track): number | null {
   return track.bpm ? Math.round(track.bpm) : null
 }
+
+/**
+ * The track's valence and energy, each from about 1 to 9 (Essentia's DEAM head). Read through a cast until the API
+ * client is generated with the fields.
+ */
+export function trackValenceEnergy(track: Track): { valence: number | null; energy: number | null } {
+  const t = track as Track & { valence?: number | null; energy?: number | null }
+  return { valence: t.valence ?? null, energy: t.energy ?? null }
+}
+
+/** The meter's fill for a 1 to 9 value, as a percent: 1 is empty, 9 is full. */
+export function valenceEnergyFill(value: number): number {
+  return Math.round(Math.min(Math.max((value - 1) / 8, 0), 1) * 100)
+}

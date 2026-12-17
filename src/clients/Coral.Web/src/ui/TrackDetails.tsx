@@ -1,12 +1,12 @@
 import { useAtom, useAtomValue } from 'jotai'
 import { trackArtists, trackArtwork } from '../lib/albums'
-import { trackBpm } from '../lib/musicalKey'
+import { trackBpm, trackValenceEnergy, valenceEnergyFill } from '../lib/musicalKey'
 import { albumsAtom, keyNotationAtom } from '../state/atoms'
 import { trackDetailsAtom } from '../state/dialog'
 import { Cover } from './Cover'
 import { Dialog } from './Dialog'
 
-/** Track details from a track's menu: key in both notations (the chosen one first), BPM and the three mood scores. */
+/** Track details from a track's menu: key in both notations (the chosen one first), BPM, the three mood scores, valence and energy. */
 export function TrackDetailsDialog() {
   const [track, setTrack] = useAtom(trackDetailsAtom)
   const albums = useAtomValue(albumsAtom)
@@ -18,6 +18,7 @@ export function TrackDetailsDialog() {
   const keyText = key ? (notation === 'camelot' ? `${key.camelot} · ${key.name}` : `${key.name} · ${key.camelot}`) : 'Unknown'
   const bpm = trackBpm(track)
   const mood = track.mood
+  const { valence, energy } = trackValenceEnergy(track)
   return (
     <Dialog title="Track details" onClose={close} onCancel={close} className="track-details">
       <div className="td-head">
@@ -45,6 +46,27 @@ export function TrackDetailsDialog() {
             </div>
           ))}
         </dl>
+      ) : <p className="td-empty">Not analysed yet.</p>}
+      <h3 className="td-label">Valence and energy</h3>
+      {valence != null || energy != null ? (
+        <>
+          <dl className="td-list">
+            {([['Valence', valence], ['Energy', energy]] as const).map(([label, v]) => (
+              <div key={label} className="td-row">
+                <dt>{label}</dt>
+                <dd className="num">
+                  {v == null ? 'Unknown' : (
+                    <>
+                      <span className="td-meter" aria-hidden="true"><span style={{ width: `${valenceEnergyFill(v)}%` }} /></span>
+                      <span className="td-pct">{v.toFixed(1)}</span>
+                    </>
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className="dlg-note">From 1 to 9.</p>
+        </>
       ) : <p className="td-empty">Not analysed yet.</p>}
     </Dialog>
   )

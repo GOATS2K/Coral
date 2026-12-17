@@ -88,10 +88,12 @@ public record PlaybackContextDto(PlaybackContextKind Kind, Guid? Id = null, stri
 /// <param name="ItemId">One per entry, so the same track twice is two items.</param>
 /// <param name="Auto">Added by autoplay ("More like this"); Up next lists hide these.</param>
 /// <param name="PlaylistId">The playlist it was queued from, for play logging.</param>
-public record QueueItemReportDto(Guid ItemId, Guid TrackId, bool Auto = false, Guid? PlaylistId = null);
+/// <param name="SeedTrackId">The track it was recommended from (More like this, autoplay), so any device can rate it.</param>
+public record QueueItemReportDto(Guid ItemId, Guid TrackId, bool Auto = false, Guid? PlaylistId = null, Guid? SeedTrackId = null);
 
 /// <summary>A queue entry with the track's details, as the server sends it.</summary>
-public record QueueItemDto(Guid ItemId, Guid TrackId, bool Auto, Guid? PlaylistId, SimpleTrackDto? Track);
+/// <param name="SeedTrackId">The track it was recommended from (More like this, autoplay); null otherwise.</param>
+public record QueueItemDto(Guid ItemId, Guid TrackId, bool Auto, Guid? PlaylistId, SimpleTrackDto? Track, Guid? SeedTrackId = null);
 
 /// <summary>The queue, sent when it changes. Its revision matches PlaybackStateDto.QueueRevision.</summary>
 public record PlaybackQueueDto(long QueueRevision, List<QueueItemDto> Items);

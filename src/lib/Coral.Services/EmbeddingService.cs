@@ -70,6 +70,13 @@ public class EmbeddingService : IEmbeddingService, IDisposable
     /// </summary>
     internal int Slices { get; init; } = Math.Clamp(Environment.ProcessorCount, 1, 4);
 
+    /// <summary>
+    /// The most seeds one batched search scores in one scan; more seeds run in more scans, one after another. Each
+    /// seed keeps its nearest tracks in every slice, and 59 seeds of 401 overran the 1 GB cap (<see cref="MemoryLimit"/>)
+    /// on a 285-track library; 20 seeds is what plan 317 measured to fit next to other work on 28,000.
+    /// </summary>
+    internal const int SeedsPerScan = 20;
+
     public EmbeddingService(ILogger<EmbeddingService> logger)
         : this(logger, ApplicationConfiguration.DuckDbEmbeddingsPath)
     {
@@ -90,11 +97,17 @@ public class EmbeddingService : IEmbeddingService, IDisposable
     }
 
     /// <summary>
-    /// Opens an embeddings file to read only (the measuring tool). Don't call <see cref="InitializeAsync"/> on it:
-    /// that creates tables.
+    /// Opens an embeddings file to read only (the measuring tool), and keeps it open as the server does, so searches
+    /// are timed as on the server. Don't call <see cref="InitializeAsync"/> on it: that creates tables.
     /// </summary>
-    public static EmbeddingService OpenReadOnly(ILogger<EmbeddingService> logger, string databasePath) =>
-        new(logger, $"Data Source={databasePath};memory_limit={MemoryLimit};access_mode=READ_ONLY", connectionString: true);
+    public static EmbeddingService OpenReadOnly(ILogger<EmbeddingService> logger, string databasePath)
+    {
+        var service = new EmbeddingService(logger,
+            $"Data Source={databasePath};memory_limit={MemoryLimit};access_mode=READ_ONLY", connectionString: true);
+        service._keepOpen = new DuckDBConnection(service._connectionString);
+        service._keepOpen.Open();
+        return service;
+    }
 
     private EmbeddingService(ILogger<EmbeddingService> logger, string connection, bool connectionString)
     {
@@ -429,21 +442,27 @@ public class EmbeddingService : IEmbeddingService, IDisposable
             _logger.LogWarning("No embedding found for track {TrackId}", missing);
         if (seeds.Count == 0) return results;
 
-        // Each slice keeps every seed's nearest limit + 1 (the seed itself may be one of them); merged after all end
+        // Each slice keeps every seed's nearest limit + 1 (the seed itself may be one of them); merged after all end.
+        // Seeds go in groups: one scan with every seed of a 60-track playlist ran out of DuckDB's memory cap
         var sliceSize = Math.Max(1, (rowCount + Slices - 1) / Slices);
-        var slices = await Task.WhenAll(Enumerable.Range(0, Slices)
-            .Select(i => OnOwnThread(() => SearchSlice(seeds, limit + 1, i * sliceSize, (i + 1) * sliceSize))));
-
-        foreach (var (seed, index) in seeds.Select((s, i) => (s.TrackId, i)))
+        foreach (var group in seeds.Chunk(SeedsPerScan))
         {
-            results[seed] = slices
-                .SelectMany(slice => slice[index])
-                .Where(t => t.TrackId != seed)
-                .OrderBy(t => t.Distance)
-                .ThenBy(t => t.TrackId)
-                .Take(limit)
-                .Where(t => t.Distance <= maxDistance)
-                .ToList();
+            var batch = group.ToList();
+            var slices = await Task.WhenAll(Enumerable.Range(0, Slices)
+                .Select(i => OnOwnThread(() => SearchSlice(batch, limit + 1, i * sliceSize, (i + 1) * sliceSize))));
+
+            for (var index = 0; index < batch.Count; index++)
+            {
+                var seed = batch[index].TrackId;
+                results[seed] = slices
+                    .SelectMany(slice => slice[index])
+                    .Where(t => t.TrackId != seed)
+                    .OrderBy(t => t.Distance)
+                    .ThenBy(t => t.TrackId)
+                    .Take(limit)
+                    .Where(t => t.Distance <= maxDistance)
+                    .ToList();
+            }
         }
 
         return results;

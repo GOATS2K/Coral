@@ -55,10 +55,12 @@ public static class PlaylistSpread
 
     /// <summary>
     /// Each vector's distance to the centre of the others. A track counted in its own centre looks closer than any
-    /// library track would; in a short playlist by a lot.
+    /// library track would; in a short playlist by a lot. Empty for fewer than 2 vectors.
     /// </summary>
     public static List<double> LeaveOneOutDistances(IReadOnlyList<float[]> vectors)
     {
+        // Fewer than 2: there are no other tracks to make a centre from
+        if (vectors.Count < 2) return [];
         var sum = Sum(vectors);
         return vectors
             .Select(v =>

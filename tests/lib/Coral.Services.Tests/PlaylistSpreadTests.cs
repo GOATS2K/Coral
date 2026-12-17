@@ -41,6 +41,13 @@ public class PlaylistSpreadTests
     }
 
     [Fact]
+    public void LeaveOneOutDistances_FewerThanTwo_Empty()
+    {
+        Assert.Empty(PlaylistSpread.LeaveOneOutDistances([]));
+        Assert.Empty(PlaylistSpread.LeaveOneOutDistances([At(0)]));
+    }
+
+    [Fact]
     public void Bands_QuartilesUpToTheFarthest()
     {
         double[] distances = [0.08, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.30, 0.25];

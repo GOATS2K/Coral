@@ -14,7 +14,8 @@ public class UserPlaylistServiceTests(DatabaseFixture fixture) : TransactionTest
     private IUserPlaylistService Service => new UserPlaylistService(
         TestDatabase.Context,
         _libraryService,
-        Substitute.For<IFavoritedMappingHelper>());
+        Substitute.For<IFavoritedMappingHelper>(),
+        new PlaylistRecommender(_libraryService));
 
     private async Task<Guid> CreateUser(string name)
     {

@@ -155,7 +155,7 @@ public class RecommendationExclusionTests(DatabaseFixture fixture) : Transaction
         var db = TestDatabase;
         var userId = db.SignIn();
         SimilarToBelieve();
-        var playlists = new UserPlaylistService(db.Context, Library(), new FavoritedMappingHelper(db.Context));
+        var playlists = new UserPlaylistService(db.Context, Library(), new FavoritedMappingHelper(db.Context), new PlaylistRecommender(Library()));
         var playlist = await playlists.CreatePlaylist(userId, new CreatePlaylistRequest("Mix", null, [db.Believe.Id]));
         await Exclusions().Add(db.LilSouljah.Id);
 

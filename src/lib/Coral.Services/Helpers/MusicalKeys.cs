@@ -118,7 +118,9 @@ public static partial class MusicalKeys
             : null;
     }
 
-    /// <summary>Sets a track's key and BPM from its tags. A key Coral estimated stays when the file has no key tag.</summary>
+    /// <summary>
+    /// Sets a track's key and BPM from its tags. A key or BPM Coral estimated stays when the file has no such tag.
+    /// </summary>
     public static void Apply(Track track, KeyAndBpmTags tags)
     {
         if (tags.MusicalKey != null)
@@ -133,7 +135,17 @@ public static partial class MusicalKeys
             track.MusicalKeySource = null;
         }
 
-        track.Bpm = tags.Bpm;
+        if (tags.Bpm != null)
+        {
+            track.Bpm = tags.Bpm;
+            track.BpmSource = BpmSource.Tag;
+        }
+        else if (track.BpmSource is BpmSource.Tag or null)
+        {
+            // The tag is gone. The next analysis estimates one.
+            track.Bpm = null;
+            track.BpmSource = null;
+        }
     }
 
     private static string? Field(ATL.Track track, string name) =>

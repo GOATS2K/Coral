@@ -35,8 +35,11 @@ public class Track : BaseTable
     /// <summary>Where <see cref="MusicalKey"/> came from. A tag always wins over an estimate.</summary>
     public MusicalKeySource? MusicalKeySource { get; set; }
 
-    /// <summary>Beats per minute from the file's BPM tag. Null when the file has none.</summary>
+    /// <summary>Beats per minute, from the file's BPM tag or estimated. Null when unknown.</summary>
     public double? Bpm { get; set; }
+
+    /// <summary>Where <see cref="Bpm"/> came from. A tag always wins over an estimate.</summary>
+    public BpmSource? BpmSource { get; set; }
 
     /// <summary>Mood scores from 0 to 1 (MusiCNN's mood heads). Null until the track is analysed with the mood models.</summary>
     public float? MoodAggressive { get; set; }

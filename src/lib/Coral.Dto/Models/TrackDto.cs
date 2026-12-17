@@ -1,4 +1,6 @@
-﻿namespace Coral.Dto.Models;
+using Coral.Database.Models;
+
+namespace Coral.Dto.Models;
 
 public record TrackDto
 {
@@ -28,7 +30,9 @@ public record TrackDto
     /// files), and when those models could not be downloaded.
     /// </summary>
     public TrackMoodDto? Mood { get; init; }
-    /// <summary>The track's tempo from its BPM tag. Null when the file has none (Coral does not estimate BPM).</summary>
+    /// <summary>The track's tempo in beats per minute, from its BPM tag or estimated by Coral. Null when unknown.</summary>
     public double? Bpm { get; init; }
+    /// <summary>Tag: read from the file's BPM tag (written by a DJ tool). Estimated: estimated by Coral. Null with no BPM.</summary>
+    public BpmSource? BpmSource { get; init; }
 
 }

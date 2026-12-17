@@ -1,0 +1,38 @@
+import { getDefaultStore } from 'jotai'
+import { api, APIError, get, type Artwork, type SimpleAlbum, type Track } from '../api/client'
+import { userAtom } from '../state/atoms'
+import { showToast } from '../state/toast'
+
+/** "Analyse again": key, BPM and mood for one track or a whole album. A key or BPM from a tag stays. */
+
+/** The server analyses tracks from 1 to 15 minutes long. */
+const minSeconds = 60
+const maxSeconds = 15 * 60
+
+const isAdmin = () => getDefaultStore().get(userAtom)?.role === 'Admin'
+
+/** Admins only, and only for a track the server analyses. */
+export const canAnalyseTrack = (t: Track) =>
+  isAdmin() && t.durationInSeconds >= minSeconds && t.durationInSeconds <= maxSeconds
+
+export const canAnalyseAlbum = () => isAdmin()
+
+/** "Analysing 12 tracks." The new values show the next time a list loads. */
+export const analysingText = (count: number) =>
+  count === 0 ? 'No tracks to analyse.' : count === 1 ? 'Analysing this track.' : `Analysing ${count} tracks.`
+
+async function request(load: () => Promise<{ tracks: number }>, artwork?: Artwork | null) {
+  try {
+    const { tracks } = await load()
+    showToast({ text: analysingText(tracks), artwork })
+  } catch (e) {
+    console.warn('[analysis] analyse again', e)
+    if (e instanceof APIError && e.status !== 0) showToast({ text: e.message, artwork })
+  }
+}
+
+export const analyseTrack = (t: Track, artwork?: Artwork | null) =>
+  request(() => get(api.POST('/api/tracks/{trackId}/analyse', { params: { path: { trackId: t.id } } })), artwork)
+
+export const analyseAlbum = (a: SimpleAlbum) =>
+  request(() => get(api.POST('/api/albums/{albumId}/analyse', { params: { path: { albumId: a.id } } })), a.artworks)

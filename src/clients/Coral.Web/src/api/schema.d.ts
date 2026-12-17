@@ -100,6 +100,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/albums/{albumId}/analyse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Analyses the album's tracks again: key, BPM, mood and embedding. A key or BPM from a tag stays. Tracks shorter than 1 minute or longer than 15 are left out. */
+        post: operations["AnalyseAlbum"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/artists/name-suggestions": {
         parameters: {
             query?: never;
@@ -1498,6 +1515,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tracks/{trackId}/analyse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Analyses the track again: its key, BPM, mood and embedding. A key or BPM from a tag stays. */
+        post: operations["AnalyseTrack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/transcodes/{transcodeId}": {
         parameters: {
             query?: never;
@@ -1604,6 +1638,10 @@ export interface components {
         };
         /** @enum {string} */
         AlbumType: "Single" | "EP" | "MiniAlbum" | "Album" | "Compilation";
+        AnalysisQueuedDto: {
+            /** Format: int32 */
+            tracks: number;
+        };
         ApiError: {
             error: string;
         };
@@ -1750,6 +1788,8 @@ export interface components {
             displayName: string;
             description: string;
         };
+        /** @enum {string} */
+        BpmSource: "Tag" | "Estimated";
         ChangePasswordRequest: {
             currentPassword: string;
             newPassword: string;
@@ -2331,6 +2371,7 @@ export interface components {
             mood?: components["schemas"]["TrackMoodDto"];
             /** Format: double */
             bpm?: number | null;
+            bpmSource?: components["schemas"]["BpmSource"];
         };
         SoundAnalysisStatusDto: {
             /** Format: int32 */
@@ -2418,6 +2459,7 @@ export interface components {
             mood?: components["schemas"]["TrackMoodDto"];
             /** Format: double */
             bpm?: number | null;
+            bpmSource?: components["schemas"]["BpmSource"];
         };
         TrackKeyDto: {
             camelot: string;
@@ -2637,6 +2679,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlbumRecommendationDto"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    AnalyseAlbum: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                albumId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisQueuedDto"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Not Found */
@@ -5625,6 +5707,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SimpleTrackDto"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    AnalyseTrack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisQueuedDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Not Found */

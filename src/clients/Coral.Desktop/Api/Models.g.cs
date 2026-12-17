@@ -64,6 +64,12 @@ public enum AlbumType
     Compilation,
 }
 
+public sealed record AnalysisQueuedDto
+{
+    [JsonPropertyName("tracks")]
+    public required int Tracks { get; init; }
+}
+
 public sealed record ApiError
 {
     [JsonPropertyName("error")]

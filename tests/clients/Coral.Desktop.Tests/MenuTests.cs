@@ -2,6 +2,7 @@ using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
 using Coral.Desktop.Services;
 using Coral.Desktop.ViewModels;
+using NSubstitute;
 
 namespace Coral.Desktop.Tests;
 
@@ -110,6 +111,38 @@ public class MenuTests
         };
         Assert.Equal("A1, A2 & A3", Album(3).ArtistLine());
         Assert.Equal("Various Artists", Album(4).ArtistLine());
+    }
+
+    [Fact]
+    public void AnalyseAgainIsForAdminsOnly_OnTracksFrom1To15Minutes()
+    {
+        var album = new AlbumTarget(Guid.NewGuid(), "Album", [Plain("Zero T")], null);
+        Assert.DoesNotContain("Analyse again", Labels(_shell.TrackMenu(new TrackTarget(Make.Track("A")))));
+        Assert.DoesNotContain("Analyse again", Labels(_shell.AlbumMenu(album)));
+
+        _shell.IsAdmin = true;
+        Assert.Equal(["—", "Analyse again", "Don’t recommend this track"], Labels(_shell.TrackMenu(new TrackTarget(Make.Track("A")))).TakeLast(3));
+        Assert.DoesNotContain("Analyse again", Labels(_shell.TrackMenu(new TrackTarget(Make.Track("Short", seconds: 30)))));
+        Assert.DoesNotContain("Analyse again", Labels(_shell.TrackMenu(new TrackTarget(Make.Track("Long", seconds: 16 * 60)))));
+        Assert.Equal(["—", "Analyse again"], Labels(_shell.AlbumMenu(album)).TakeLast(2));
+    }
+
+    [Fact]
+    public async Task AnalyseAgainToasts()
+    {
+        var t = Make.Track("A");
+        var albumId = Guid.NewGuid();
+        _shell.Api!.AnalyseTrack(t.Id, Arg.Any<CancellationToken>()).Returns(new AnalysisQueuedDto { Tracks = 1 });
+        _shell.Api!.AnalyseAlbum(albumId, Arg.Any<CancellationToken>()).Returns(new AnalysisQueuedDto { Tracks = 12 });
+
+        await _shell.AnalyseTrack(t);
+        Assert.Equal("Analysing this track.", _shell.Toast?.Line);
+        await _shell.AnalyseAlbum(new AlbumTarget(albumId, "Album", [], null), null);
+        Assert.Equal("Analysing 12 tracks.", _shell.Toast?.Line);
+
+        _shell.Api!.AnalyseAlbum(albumId, Arg.Any<CancellationToken>()).Returns(new AnalysisQueuedDto { Tracks = 0 });
+        await _shell.AnalyseAlbum(new AlbumTarget(albumId, "Album", [], null), null);
+        Assert.Equal("No tracks to analyse.", _shell.Toast?.Line);
     }
 
     [Fact]

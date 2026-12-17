@@ -94,43 +94,34 @@ is still open when the build starts). So:
 
 Design is on this branch (see below). After approval:
 - Drop the cast in `trackValenceEnergy` (`src/lib/musicalKey.ts`) once `schema.d.ts` has the fields.
-- `docs/design/web/README.md`, Track details: the new group, its note and states, and the dialog's top of 120 on
-  desktop.
+- `docs/design/web/README.md`, Track details: Valence and Energy in the Mood list as a percent of 1 to 9, the
+  states, and the dialog's top of 120 on desktop.
 
-## Design (built in code on this branch, screenshots on the task)
+## Design (built in code on this branch, screenshots on the task; the user chose option A)
 
-The question is how a 1 to 9 scale reads next to the 0 to 1 moods. Two options are on the task.
+**In Mood, as percent.**
+- Valence and Energy are two more rows in the Mood list, after Happy: the same 44px rows, the 120×6 meter and the
+  number, 40 wide, tabular.
+- The meter and the number are the place on the 1 to 9 scale as a percent, (v − 1) / 8, clamped to 0 to 100 and
+  rounded: 6.4 shows "68%". The moods keep their 0 to 1 score as a percent, so every row in the list reads the same
+  way. The database keeps the raw 1 to 9 values; only the dialog converts them.
+- No new label or note.
+- On desktop (768 and up) the taller dialog opens at top 120, as the merge wizard does, so it fits an 800 tall
+  window. Below 768 it stays centred.
 
-**B. Own list, 1 to 9 (recommended; the code on this branch).**
-- Under the Mood list: the label "Valence and energy" (the same 13/600 secondary label, 16 above, 8 below), then the
-  same grouped list with "Valence" and "Energy". Each row has the 120×6 meter and the value with one decimal ("6.4"),
-  40 wide, tabular.
-- The meter fills from 1 (empty) to 9 (full), clamped. The number is the raw value, the same as in the database and
-  the user's imported values.
-- "From 1 to 9." (the dialog note, 13/18 secondary, 8 below the list) says the scale, so "6.4" is not read as a
-  percent.
-- Why: the moods are probabilities and valence and energy are ratings, so they get their own list. The raw number
-  matches what the user imports and what other tools show.
+### States
 
-**A. In Mood, as percent.** Valence and Energy are two more rows in the Mood list. The meter and the number are
-the place on the 1 to 9 scale as a percent ((v − 1) / 8). Shorter, but "68%" for a 6.4 rating hides the raw value.
-
-**Both:** the dialog now has 3 groups and is about 580 tall, so on desktop (768 and up) Track details opens at top
-120, as the merge wizard does. Below 768 it stays centred.
-
-### States (option B)
-
-- **No valence and no energy:** "Not analysed yet." under the label (as Mood).
-- **Only one of them** (an import with one value): its row shows the meter; the other row shows "Unknown".
-- **No mood but valence and energy** (imported): Mood shows "Not analysed yet.", the new group shows the values.
+- **Mood, valence and energy:** five rows.
+- **Mood only** (no DEAM model): the three mood rows, as today.
+- **Valence and energy only** (imported, no mood yet): the two rows.
+- **Only one of valence and energy:** that row only.
+- **None:** "Not analysed yet." under the Mood label, as today.
 
 ### Copy (before → after)
 
-- — → "Valence and energy" (group label)
-- — → "Valence", "Energy" (row labels)
-- — → "6.4" (the value, one decimal)
-- — → "From 1 to 9." (note under the list)
-- "Not analysed yet." and "Unknown" are the existing lines, used again.
+- — → "Valence", "Energy" (row labels in the Mood list)
+- — → "68%" (the value, as the moods' percent)
+- "Not analysed yet." is the existing line, used again.
 
 Server log lines:
 - — → "Couldn't download the valence and energy model {file}. Tracks get no valence or energy. Error {message}"
@@ -171,7 +162,8 @@ Web:
   a track with them keeps them when a later analysis has none.
 - `tests/lib/Coral.Dto.Tests/TrackKeyAndMoodTests.cs`: a track with and without valence and energy, through both DTOs.
 - Coral.Web e2e (`key-bpm.spec.ts`, phone and desktop): Low Tide 1 gets valence 6.4 and energy 3.1 in `mock-api.ts`;
-  Track details shows "6.4", "3.1" and "From 1 to 9."; Low Tide 3 shows "Not analysed yet." twice.
+  Track details shows Valence "68%" and Energy "26%" after the moods; Low Tide 3 shows "Not analysed yet." once and
+  no Valence row.
 - `bunx eslint .`, `dotnet build`, `dotnet test` for the changed test projects (one at a time, for the box's memory).
 - A scratch Coral.Api scanning `tests/Content` to check that new tracks get values from 1 to 9.
 
@@ -180,6 +172,5 @@ Web:
 - Analyse again keeps imported valence and energy (see Saving). Say if it should replace them on purpose; that needs
   a source column.
 
-- Option A or B (B recommended).
 - Keep "Valence" as the label, or a plainer word?
 - Should recommendations use valence and energy (as they use mood)? Not in this task; it could be its own.

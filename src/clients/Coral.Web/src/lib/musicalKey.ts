@@ -35,7 +35,7 @@ export function trackValenceEnergy(track: Track): { valence: number | null; ener
   return { valence: t.valence ?? null, energy: t.energy ?? null }
 }
 
-/** The meter's fill for a 1 to 9 value, as a percent: 1 is empty, 9 is full. */
+/** A 1 to 9 value as a percent of its scale, for the meter and the number: 1 is 0 %, 9 is 100 %. */
 export function valenceEnergyFill(value: number): number {
   return Math.round(Math.min(Math.max((value - 1) / 8, 0), 1) * 100)
 }

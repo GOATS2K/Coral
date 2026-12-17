@@ -153,10 +153,10 @@ Web:
 
 - `tests/lib/Coral.Inference.Tests/MoodClassifierTests.cs`: a fake backend with and without valence and energy;
   the means over patches come out right and `ValenceEnergy` is null without DEAM.
-- An Inference test with the real DEAM head when the models are on disk (as the mood tests do with their fixture):
-  values for a fixture track fall in 1 to 9.
-- `tests/lib/Coral.Api.Tests/EmbeddingWorkerModelDownloadTests.cs`: a DEAM download that fails leaves the mood models
-  in use.
+- `tests/lib/Coral.Inference.Tests/ValenceEnergyTests.cs`, with the real models (skipped unless
+  `CORAL_MOOD_MODELS` names a folder with MusiCNN, the mood heads and the DEAM head): values for a fixture clip fall
+  in 1 to 9; without the DEAM head the mood is the same and there is no valence or energy (the case of a DEAM
+  download that failed). `EmbeddingWorkerModelDownloadTests` fakes the whole download, so it gets no DEAM case.
 - `tests/lib/Coral.Services.Tests`: `TrackAnalysisStore` saves valence and energy on a track with none; a track
   with values (imported) keeps them when a later analysis has new ones, including a `Reanalyse` job (Analyse again);
   a track with them keeps them when a later analysis has none.

@@ -2,8 +2,8 @@
 
 ## Goal
 
-Step 1 of a per-user taste profile. The user rates a recommended track: thumbs up ("Good pick") or thumbs down
-("Bad pick"), for the seed it was recommended from. The server stores the rating. Nothing ranks by it yet: later
+Step 1 of a per-user taste profile. The user rates a recommended track: thumbs up ("Like") or thumbs down
+("Dislike"), for the seed it was recommended from. The server stores the rating. Nothing ranks by it yet: later
 tasks (playlist profiles, a learned mood layer) read it.
 
 A thumbs down is a different thing from "Don’t recommend this track" (`ExcludedTrack`, task 107). Thumbs down says
@@ -81,28 +81,29 @@ tabs and devices mirror the queue through the hub. So the hub DTOs get one optio
 - Playlist page More like this rows rate with `playlistId` and source `PlaylistRecommendations`.
 
 **UI** (designed on this branch, see screenshots):
-- `ui/Rate.tsx` (new) `RateButtons`: Bad pick then Good pick, 36px `.ib` buttons in the secondary colour with 18px
+- `ui/Rate.tsx` (new) `RateButtons`: Dislike then Like, 36px `.ib` buttons in the secondary colour with 18px
   thumb glyphs. Shown only while the playing track is rateable. The chosen one has the filled glyph in the accent text
-  colour and `aria-pressed`. Clicking it again clears the rating. A `role="group"` named "Rate this pick".
+  colour and `aria-pressed`. Clicking it again clears the rating. A `role="group"` named "Rate this track".
 - Player bar (≥768): option A puts them between the title block and the ··· (recommended); option B puts them first
   in the right group, before Play on. Both shown in the screenshots.
 - Narrow Now playing page: 40px buttons (22px glyphs) before the heart, in the title row.
-- Row menus of More like this (Up next panel, narrow Now playing list, playlist page): "Good pick" and "Bad pick" join
+- Row menus of More like this (Up next panel, narrow Now playing list, playlist page): "Like" and "Dislike" join
   the recommend group, above "Don’t recommend this track". The chosen one shows the filled glyph (`menuitemradio`,
   `aria-checked`). Choosing it again clears it. The menu closes, so a toast with the cover says what happened.
 - Mini player and Up next rows: no change. Rows show no rating glyph (rows keep no space for buttons).
 - `ui/icons.tsx`: `ThumbUp` / `ThumbDown` (stroke, or filled when chosen).
 - `index.css`: `.rate`, `.rate .ib[aria-pressed='true']`, `.npp-title .rate .ib`.
-- `docs/design/web/README.md`: a "Rating picks" part under the Up next panel, plus the player bar, Now playing and
+- `docs/design/web/README.md`: a "Like and Dislike" part under the Up next panel, plus the player bar, Now playing and
   menu lines below.
 
 ### Copy (before → after)
 
-- — → "Good pick" (button label and menu item)
-- — → "Bad pick" (button label and menu item)
-- — → "Rate this pick" (the buttons' group, for screen readers)
-- — → "Marked as a good pick" (toast)
-- — → "Marked as a bad pick" (toast)
+- — → "Like" (button label and menu item)
+- — → "Dislike" (button label and menu item)
+- — → "Rate this track" (the buttons' group, for screen readers)
+- — → "More tracks like <track title>" (toast after Like, shortened from the user's "Coral will recommend more
+  tracks like <track title>")
+- — → "Fewer tracks like <track title>" (toast after Dislike)
 - — → "Rating removed" (toast)
 - — → "Can’t save your rating. Try again." (toast)
 - API errors (ApiError): — → "Track not found.", "Seed track not found.", "Playlist not found.",
@@ -133,12 +134,19 @@ tabs and devices mirror the queue through the hub. So the hub DTOs get one optio
   with curl, and the error bodies.
 - **e2e** (`e2e/ratings.spec.ts`, both sizes): the mock serves GET/PUT/DELETE `/api/recommendations/ratings` with an
   in-memory list (added to `routes` in `mock-api.ts`). Play an album, click a More like this row; the thumbs show;
-  Good pick → pressed and a PUT with the seed and `MoreLikeThis`; Bad pick → swaps; click Bad pick again → cleared,
-  DELETE sent. Row menu: Good pick → toast and the item checked on reopen; choose again → "Rating removed". An album
+  Like → pressed and a PUT with the seed and `MoreLikeThis`; Dislike → swaps; click Dislike again → cleared,
+  DELETE sent. Row menu: Like → toast "More tracks like <title>" and the item checked on reopen; choose again → "Rating removed". An album
   track has no thumbs. Narrow uses the Now playing page; menus open inside `toPass()` (the phone scroll trap).
 - **Real music**: `bun dev` against my scratch server with the coral service's tracks; rate from More like this, ∞
   and a radio, and check the rows with GET. Screenshots of the built screens.
 - `bunx eslint .` in Coral.Web.
+
+## Copy change (after the first design review)
+
+The user asked for "Like" / "Dislike" in place of "Good pick" / "Bad pick", and for a toast that says Coral will
+recommend more tracks like the rated one. The toasts read "More tracks like <title>" and "Fewer tracks like <title>".
+A long title ends in "…" as in every toast. Ratings change no ranking in this task. The toast says what later tasks
+do with them.
 
 ## Open questions
 

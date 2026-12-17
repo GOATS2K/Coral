@@ -267,7 +267,7 @@ i.split .yr { flex: none; white-space: pre; }
   white-space: nowrap; pointer-events: none; color: var(--text); background: var(--menu-bg); box-shadow: var(--menu-shadow);
   backdrop-filter: blur(30px) saturate(1.6); -webkit-backdrop-filter: blur(30px) saturate(1.6); }
 .player .now a.artist { display: block; font-size: 13px; line-height: 18px; color: var(--secondary); }
-/* Good pick / Bad pick (ui/Rate): two buttons that touch; the chosen one is filled in the accent text colour. */
+/* Like / Dislike (ui/Rate): two buttons that touch; the chosen one is filled in the accent text colour. */
 .rate { display: flex; flex: none; }
 .rate .ib[aria-pressed='true'] { color: var(--accent-text); }
 .player .centre { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 520px; flex: 0 1 520px; min-width: 0; }

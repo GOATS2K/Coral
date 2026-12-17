@@ -3,7 +3,7 @@ import type { Artwork, Track } from '../api/client'
 import { showToast } from '../state/toast'
 import { contextAtom, currentAtom, interludeAtom } from '../state/atoms'
 
-/** Thumbs up (Good pick) or down (Bad pick) on a recommended track, for the seed it was recommended from. */
+/** Thumbs up (Like) or down (Dislike) on a recommended track, for the seed it was recommended from. */
 export type Rating = 'Up' | 'Down'
 
 // DESIGN STUB (task 318): ratings live in this browser only until the server endpoints land.
@@ -38,5 +38,5 @@ export function rateRow(track: Track, r: Rating | null, artwork?: Artwork | null
   if (r) next[track.id] = r
   else delete next[track.id]
   store.set(ratingsAtom, next)
-  showToast({ text: r === 'Up' ? 'Marked as a good pick' : r === 'Down' ? 'Marked as a bad pick' : 'Rating removed', artwork })
+  showToast({ text: r === 'Up' ? `More tracks like ${track.title}` : r === 'Down' ? `Fewer tracks like ${track.title}` : 'Rating removed', artwork })
 }

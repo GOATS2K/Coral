@@ -30,6 +30,15 @@ namespace Coral.Services
         /// is a key.
         /// </summary>
         public Task<Dictionary<Guid, List<SimpleTrackDto>>> GetRecommendationsForTracks(IReadOnlyCollection<Guid> trackIds);
+        /// <summary>
+        /// The ids <see cref="GetRecommendationsForTracks"/> lists for each seed, in its order, with no track load.
+        /// Every seed is a key.
+        /// </summary>
+        public Task<Dictionary<Guid, List<Guid>>> GetRecommendationPools(IReadOnlyCollection<Guid> trackIds);
+        /// <summary>The tracks with these ids that exist, as the playlist scoring sees them, by id.</summary>
+        public Task<Dictionary<Guid, MoodFeatureTrack>> GetMoodFeatures(IEnumerable<Guid> trackIds);
+        /// <summary>The spread of each mood value over the library's tracks with all five.</summary>
+        public Task<FeatureSpread> GetFeatureSpread();
         public Task<List<SimpleTrackDto>> GetRadioForTrack(Guid trackId, int limit = 50);
         public Task<List<AlbumRecommendationDto>> GetRecommendationsForAlbum(Guid albumId);
         public Task<List<MusicLibraryDto>> GetMusicLibraries();
@@ -254,6 +263,21 @@ namespace Coral.Services
 
         public async Task<Dictionary<Guid, List<SimpleTrackDto>>> GetRecommendationsForTracks(IReadOnlyCollection<Guid> trackIds)
         {
+            var rankedBySeed = await GetRecommendationPools(trackIds);
+
+            // Full track info only for the tracks returned, once for every seed
+            var tracks = await LoadTracks(rankedBySeed.Values.SelectMany(ids => ids));
+            var result = rankedBySeed.ToDictionary(
+                pair => pair.Key,
+                pair => pair.Value.Where(tracks.ContainsKey).Select(id => tracks[id]).ToList());
+
+            // Two seeds can list the same track: it is the same object, mapped once
+            await _favoritedMappingHelper.MapFavoritedToTracks(result.Values.SelectMany(t => t).DistinctBy(t => t.Id).ToList());
+            return result;
+        }
+
+        public async Task<Dictionary<Guid, List<Guid>>> GetRecommendationPools(IReadOnlyCollection<Guid> trackIds)
+        {
             // Query DuckDB once for all seeds: a pool of similar tracks per seed, larger than the list, so the ranking
             // can spread across keys
             var similarBySeed = await _embeddingService.GetSimilarTracksForTracksAsync(
@@ -289,19 +313,60 @@ namespace Coral.Services
                 ? new Dictionary<Guid, RankingTrack>()
                 : await GetRankingInfo(toRank);
 
-            var rankedBySeed = poolBySeed.ToDictionary(
+            return poolBySeed.ToDictionary(
                 pair => pair.Key,
                 pair => RankRecommendations(pair.Key, pair.Value, rankingInfo));
+        }
 
-            // Full track info only for the tracks returned, once for every seed
-            var tracks = await LoadTracks(rankedBySeed.Values.SelectMany(ids => ids));
-            var result = rankedBySeed.ToDictionary(
-                pair => pair.Key,
-                pair => pair.Value.Where(tracks.ContainsKey).Select(id => tracks[id]).ToList());
+        public async Task<Dictionary<Guid, MoodFeatureTrack>> GetMoodFeatures(IEnumerable<Guid> trackIds)
+        {
+            var ids = trackIds.Distinct().ToList();
+            if (ids.Count == 0) return new Dictionary<Guid, MoodFeatureTrack>();
+            return await _context.Tracks
+                .Where(t => ids.Contains(t.Id))
+                .Select(t => new MoodFeatureTrack(
+                    t.Id,
+                    t.AlbumId,
+                    t.Title,
+                    t.ArtistLinks
+                        .Where(l => l.ArtistWithRole.Role == ArtistRole.Main)
+                        .Select(l => l.ArtistWithRole.ArtistId)
+                        .ToList(),
+                    new MoodFeatures(t.MusicalKey, t.Bpm, t.MoodAggressive, t.MoodRelaxed, t.MoodHappy, t.Valence,
+                        t.Energy)))
+                .ToDictionaryAsync(t => t.Id);
+        }
 
-            // Two seeds can list the same track: it is the same object, mapped once
-            await _favoritedMappingHelper.MapFavoritedToTracks(result.Values.SelectMany(t => t).DistinctBy(t => t.Id).ToList());
-            return result;
+        public async Task<FeatureSpread> GetFeatureSpread()
+        {
+            // SQLite has no STDEV: the population spread is sqrt(E[x²] - E[x]²), from one scan
+            var moments = await _context.Tracks
+                .Where(t => t.MoodAggressive != null && t.MoodRelaxed != null && t.MoodHappy != null
+                            && t.Valence != null && t.Energy != null)
+                .GroupBy(_ => 1)
+                .Select(g => new
+                {
+                    Aggressive = g.Average(t => (double)t.MoodAggressive!.Value),
+                    Aggressive2 = g.Average(t => (double)t.MoodAggressive!.Value * t.MoodAggressive!.Value),
+                    Relaxed = g.Average(t => (double)t.MoodRelaxed!.Value),
+                    Relaxed2 = g.Average(t => (double)t.MoodRelaxed!.Value * t.MoodRelaxed!.Value),
+                    Happy = g.Average(t => (double)t.MoodHappy!.Value),
+                    Happy2 = g.Average(t => (double)t.MoodHappy!.Value * t.MoodHappy!.Value),
+                    Valence = g.Average(t => (double)t.Valence!.Value),
+                    Valence2 = g.Average(t => (double)t.Valence!.Value * t.Valence!.Value),
+                    Energy = g.Average(t => (double)t.Energy!.Value),
+                    Energy2 = g.Average(t => (double)t.Energy!.Value * t.Energy!.Value),
+                })
+                .FirstOrDefaultAsync();
+            if (moments == null) return FeatureSpread.Unit;
+
+            static double Spread(double mean, double meanOfSquares) => Math.Sqrt(Math.Max(0, meanOfSquares - mean * mean));
+            return new FeatureSpread(
+                Spread(moments.Aggressive, moments.Aggressive2),
+                Spread(moments.Relaxed, moments.Relaxed2),
+                Spread(moments.Happy, moments.Happy2),
+                Spread(moments.Valence, moments.Valence2),
+                Spread(moments.Energy, moments.Energy2));
         }
 
         /// <summary>

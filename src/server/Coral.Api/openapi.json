@@ -3142,7 +3142,7 @@
         "tags": [
           "Playlists"
         ],
-        "summary": "Tracks like the playlist's that aren't in it, those recommended by most of its tracks first.",
+        "summary": "Tracks like the playlist's that aren't in it. Each call draws a new set. Send the same seed for the same set.",
         "operationId": "RecommendationsForPlaylist",
         "parameters": [
           {
@@ -3152,6 +3152,14 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "seed",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
             }
           }
         ],

@@ -12,7 +12,7 @@ namespace Coral.Services.Tests;
 
 /// <summary>
 /// Playlist recommendations from real embeddings: a DuckDB file with fixed vectors, the real library and playlist
-/// services. The expected lists were taken from the code before #300 made the search one batch, and must not change.
+/// services.
 /// </summary>
 public class PlaylistRecommendationTests(DatabaseFixture fixture) : TransactionTestBase(fixture), IAsyncLifetime
 {
@@ -70,7 +70,7 @@ public class PlaylistRecommendationTests(DatabaseFixture fixture) : TransactionT
     }
 
     [Fact]
-    public async Task GetRecommendations_SameListAsBeforeTheBatch()
+    public async Task GetRecommendations_LeavesOutPlaylistExcludedAndFar_SameSeedSameList()
     {
         // arrange: every track near the others except Fuwarin; Believe and LilSouljah (in the playlist) are
         // within 0.2 of each other, so each is in the other's DuckDB list
@@ -97,21 +97,96 @@ public class PlaylistRecommendationTests(DatabaseFixture fixture) : TransactionT
         Assert.DoesNotContain(db.Fuwarin.Id, (await _embeddings.GetSimilarTracksAsync(db.Believe.Id)).Select(t => t.TrackId));
 
         // act
-        var recommendations = await playlists.GetRecommendations(userId, playlist.Id);
+        var recommendations = await playlists.GetRecommendations(userId, playlist.Id, seed: 7);
 
-        // assert
-        var titles = recommendations!.Select(t => t.Title).ToList();
-        Assert.Equal(
-        [
-            "Starlight (feat. Fox)", "Combo (feat. Satl)", "Blank Pages", "Down For Whatever (Jubei Remix)",
-            "Yasukuni", "Old Times' Sake", "Zusterliefde",
-        ], titles);
+        // assert: near tracks only, one per album, as many as there are albums
+        var nearOthers = new[] { db.BlankPages, db.Zusterliefde, db.OldTimesSake, db.Starlight, db.Yasukuni, db.Combo, db.DownForWhatever };
+        Assert.All(recommendations!, t => Assert.Contains(t.Id, nearOthers.Select(n => n.Id)));
+        Assert.Equal(recommendations!.Count, recommendations.Select(t => t.Album.Id).Distinct().Count());
+        Assert.Equal(nearOthers.Select(t => t.AlbumId).Distinct().Count(), recommendations.Count);
+        Assert.Equal(recommendations.Select(t => t.Id),
+            (await playlists.GetRecommendations(userId, playlist.Id, seed: 7))!.Select(t => t.Id));
         var ids = recommendations!.Select(t => t.Id).ToList();
         Assert.DoesNotContain(db.Believe.Id, ids);          // in the playlist
         Assert.DoesNotContain(db.LilSouljah.Id, ids);       // in the playlist
         Assert.DoesNotContain(db.GimmeASec.Id, ids);        // excluded by the user
         Assert.DoesNotContain(believeOnAlbum.Id, ids);      // a playlist song on another release
         Assert.DoesNotContain(db.Fuwarin.Id, ids);          // further than 0.2
+    }
+
+    [Fact]
+    public async Task GetRecommendations_OlderTracksSeedToo()
+    {
+        // 24 tracks near each other, and the oldest entry far from them with one track near it alone
+        var db = TestDatabase;
+        var userId = db.SignIn();
+        var artist = db.Tatora;
+        var near = new List<Track>();
+        for (var i = 0; i < 24; i++)
+        {
+            near.Add(await AddRelease($"Near LP {i}", $"Near {i}", artist));
+            await _embeddings.InsertEmbeddingAsync(near[i].Id, Vector(i));
+        }
+
+        var oldest = await AddRelease("Far LP", "Far", artist);
+        var farVector = Vector(500, far: true);
+        await _embeddings.InsertEmbeddingAsync(oldest.Id, farVector);
+        var onlyNearOldest = await AddRelease("Far LP 2", "Far Friend", artist);
+        await _embeddings.InsertEmbeddingAsync(onlyNearOldest.Id, farVector.Select((v, i) => v + (i % 2 == 0 ? 0.02f : -0.02f)).ToArray());
+
+        var playlists = new UserPlaylistService(db.Context, Library(), new FavoritedMappingHelper(db.Context));
+        // Entries added at the same moment are newest first in playlist order, so the last entry is the oldest
+        var playlist = (await playlists.CreatePlaylist(userId,
+            new CreatePlaylistRequest("Long", null, near.Take(22).Select(t => t.Id).Append(oldest.Id).ToList()))).Playlist!;
+
+        var lists = new List<List<Guid>>();
+        for (var seed = 0; seed < 10; seed++)
+            lists.Add((await playlists.GetRecommendations(userId, playlist.Id, seed))!.Select(t => t.Id).ToList());
+
+        // Over 10 draws the oldest entry seeds at least once, and the draws differ
+        Assert.Contains(lists, list => list.Contains(onlyNearOldest.Id));
+        Assert.True(lists.Select(l => string.Join(",", l)).Distinct().Count() > 1);
+        Assert.All(lists, list => Assert.DoesNotContain(oldest.Id, list));
+    }
+
+    [Fact]
+    public async Task GetFeatureSpread_FromRatedTracksOnly()
+    {
+        var db = TestDatabase;
+        void Rate(Track track, float aggressive, float relaxed, float happy, float valence, float energy)
+        {
+            track.MoodAggressive = aggressive;
+            track.MoodRelaxed = relaxed;
+            track.MoodHappy = happy;
+            track.Valence = valence;
+            track.Energy = energy;
+        }
+
+        Rate(db.Believe, 0.2f, 0.5f, 0.1f, 3, 4);
+        Rate(db.BlankPages, 0.4f, 0.5f, 0.3f, 5, 4);
+        Rate(db.LilSouljah, 0.6f, 0.5f, 0.5f, 7, 7);
+        // Only valence: not rated, so it changes nothing
+        db.Zusterliefde.Valence = 9;
+        await db.Context.SaveChangesAsync();
+
+        var spread = await Library().GetFeatureSpread();
+
+        // Population deviations: of {0.2, 0.4, 0.6} and {0.1, 0.3, 0.5} sqrt(0.08/3), of {3, 5, 7} sqrt(8/3),
+        // of {4, 4, 7} sqrt(2), and 0 for relaxed (all 0.5)
+        Assert.Equal(Math.Sqrt(0.08 / 3), spread.MoodAggressive, 5);
+        Assert.Equal(0, spread.MoodRelaxed, 5);
+        Assert.Equal(Math.Sqrt(0.08 / 3), spread.MoodHappy, 5);
+        Assert.Equal(Math.Sqrt(8.0 / 3), spread.Valence, 5);
+        Assert.Equal(Math.Sqrt(2), spread.Energy, 5);
+    }
+
+    [Fact]
+    public async Task GetFeatureSpread_NothingRated_Unit()
+    {
+        TestDatabase.Zusterliefde.Valence = 9;
+        await TestDatabase.Context.SaveChangesAsync();
+
+        Assert.Equal(FeatureSpread.Unit, await Library().GetFeatureSpread());
     }
 
     [Fact]

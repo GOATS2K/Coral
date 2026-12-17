@@ -36,8 +36,8 @@ export function NowPlayingPage() {
   const queue = useAtomValue(queueAtom)
   const index = useAtomValue(indexAtom)
   const recs = useAtomValue(moreLikeThisAtom)
-  const ratings = useRowRatings()
   const recsFor = useAtomValue(moreLikeThisForAtom)
+  const rowRating = useRowRatings(recsFor ? { seedTrackId: recsFor, source: 'MoreLikeThis' } : null)
   const cantPlay = useAtomValue(cantPlayAtom)
   const paused = useAtomValue(pausedAtom)
   const shuffle = useAtomValue(shuffleAtom)
@@ -143,7 +143,7 @@ export function NowPlayingPage() {
         {!recs.length && recsFor === track.id && <EmptyLine>Similar tracks appear here after Coral analyses this track.</EmptyLine>}
         <div role="list" className="npp-list">
           {recs.slice(0, n).map((t) => (
-            <TrackRow key={t.id} track={t} playing={interlude?.track.id === t.id} subtitle={<TrackSubtitle track={t} album />} onPlay={() => engine.playInterlude(t)} menu={() => trackMenu(t, { rate: true })} rating={ratings[t.id]} />
+            <TrackRow key={t.id} track={t} playing={interlude?.track.id === t.id} subtitle={<TrackSubtitle track={t} album />} onPlay={() => engine.playInterlude(t)} menu={() => trackMenu(t, { rate: recsFor ? { seedTrackId: recsFor, source: 'MoreLikeThis' } : null })} rating={rowRating(t.id)} />
           ))}
         </div>
         {recs.length > n && n < 90 && (

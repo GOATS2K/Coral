@@ -113,6 +113,12 @@ async Task RunCommandLineApp(ServiceCollection services, string[] args)
             .WithDescription("Debug embedding generation by running inference on files in a directory")
             .WithAlias("de")
             .WithExample("debug-embeddings", @"""C:\path\to\broken-files""");
+
+        // Measure playlist recommendations on a copy of a server's data, read-only
+        opt.AddCommand<MeasureRecommendationsCommand>("measure-recommendations")
+            .WithDescription("Measure playlist recommendations")
+            .WithExample("measure-recommendations", "--data", "\"C:\\Coral copy\"")
+            .WithExample("measure-recommendations", "--data", "/tmp/coral", "--playlist", "<id>", "--classify", "<id>,<id>,<id>");
     });
 
     await app.RunAsync(args);

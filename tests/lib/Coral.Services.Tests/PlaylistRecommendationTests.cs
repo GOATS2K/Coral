@@ -86,7 +86,7 @@ public class PlaylistRecommendationTests(DatabaseFixture fixture) : TransactionT
             await _embeddings.InsertEmbeddingAsync(near[i].Id, Vector(i));
         await _embeddings.InsertEmbeddingAsync(db.Fuwarin.Id, Vector(99, far: true));
 
-        var playlists = new UserPlaylistService(db.Context, Library(), new FavoritedMappingHelper(db.Context));
+        var playlists = new UserPlaylistService(db.Context, Library(), new FavoritedMappingHelper(db.Context), new PlaylistRecommender(Library()));
         var playlist = (await playlists.CreatePlaylist(userId,
             new CreatePlaylistRequest("Mix", null, [db.Believe.Id, db.LilSouljah.Id]))).Playlist!;
         await new RecommendationExclusionService(db.Context, new FavoritedMappingHelper(db.Context))
@@ -134,7 +134,7 @@ public class PlaylistRecommendationTests(DatabaseFixture fixture) : TransactionT
         var onlyNearOldest = await AddRelease("Far LP 2", "Far Friend", artist);
         await _embeddings.InsertEmbeddingAsync(onlyNearOldest.Id, farVector.Select((v, i) => v + (i % 2 == 0 ? 0.02f : -0.02f)).ToArray());
 
-        var playlists = new UserPlaylistService(db.Context, Library(), new FavoritedMappingHelper(db.Context));
+        var playlists = new UserPlaylistService(db.Context, Library(), new FavoritedMappingHelper(db.Context), new PlaylistRecommender(Library()));
         // Entries added at the same moment are newest first in playlist order, so the last entry is the oldest
         var playlist = (await playlists.CreatePlaylist(userId,
             new CreatePlaylistRequest("Long", null, near.Take(22).Select(t => t.Id).Append(oldest.Id).ToList()))).Playlist!;

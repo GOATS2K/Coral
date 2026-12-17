@@ -24,6 +24,15 @@ public interface IEmbeddingService
     /// </summary>
     Task<Dictionary<Guid, List<SimilarTrack>>> GetSimilarTracksForTracksAsync(
         IReadOnlyCollection<Guid> trackIds, int limit = 100, double maxDistance = 0.2);
+
+    /// <summary>The embeddings of the given tracks. Tracks without one are left out.</summary>
+    Task<Dictionary<Guid, float[]>> GetEmbeddingsAsync(IReadOnlyCollection<Guid> trackIds);
+
+    /// <summary>
+    /// The cosine distance from <paramref name="point"/> to each of the given tracks, from one scan of the table.
+    /// Tracks without an embedding are left out.
+    /// </summary>
+    Task<Dictionary<Guid, double>> GetDistancesAsync(float[] point, IReadOnlyCollection<Guid> trackIds);
 }
 
 /// <summary>A track near a seed, and its cosine distance to it.</summary>
@@ -77,6 +86,19 @@ public class EmbeddingService : IEmbeddingService, IDisposable
     internal EmbeddingService(ILogger<EmbeddingService> logger, string databasePath, string memoryLimit = MemoryLimit)
     {
         _connectionString = $"Data Source={databasePath};memory_limit={memoryLimit}";
+        _logger = logger;
+    }
+
+    /// <summary>
+    /// Opens an embeddings file to read only (the measuring tool). Don't call <see cref="InitializeAsync"/> on it:
+    /// that creates tables.
+    /// </summary>
+    public static EmbeddingService OpenReadOnly(ILogger<EmbeddingService> logger, string databasePath) =>
+        new(logger, $"Data Source={databasePath};memory_limit={MemoryLimit};access_mode=READ_ONLY", connectionString: true);
+
+    private EmbeddingService(ILogger<EmbeddingService> logger, string connection, bool connectionString)
+    {
+        _connectionString = connection;
         _logger = logger;
     }
 
@@ -425,6 +447,39 @@ public class EmbeddingService : IEmbeddingService, IDisposable
         }
 
         return results;
+    }
+
+    public async Task<Dictionary<Guid, float[]>> GetEmbeddingsAsync(IReadOnlyCollection<Guid> trackIds)
+    {
+        var ids = trackIds.Distinct().ToList();
+        if (ids.Count == 0) return new Dictionary<Guid, float[]>();
+        var found = await OnOwnThread(() => FindSeeds(ids));
+        return found.Seeds.ToDictionary(s => s.TrackId, s => s.Embedding);
+    }
+
+    public async Task<Dictionary<Guid, double>> GetDistancesAsync(float[] point, IReadOnlyCollection<Guid> trackIds)
+    {
+        var wanted = trackIds.ToHashSet();
+        if (wanted.Count == 0) return new Dictionary<Guid, double>();
+        return await OnOwnThread(() =>
+        {
+            using var connection = Connection();
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                WITH point AS (SELECT $1::FLOAT[1280] AS p)
+                SELECT track_id, array_cosine_distance(embedding, p) FROM track_embeddings, point";
+            command.Parameters.Add(new DuckDBParameter(point));
+            var result = new Dictionary<Guid, double>();
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                var id = reader.GetGuid(0);
+                if (wanted.Contains(id) && !reader.IsDBNull(1)) result[id] = reader.GetFloat(1);
+            }
+
+            return result;
+        });
     }
 
     /// <summary>

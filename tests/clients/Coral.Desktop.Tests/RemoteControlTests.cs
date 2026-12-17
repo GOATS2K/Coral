@@ -663,6 +663,28 @@ public class RemoteControlTests
     }
 
     [AvaloniaFact]
+    public void TrackCommandsTakeATrackThatIsThereTwice()
+    {
+        var s = PhonePlaying();
+        try
+        {
+            s.Hub.Events!.TakeOver(new TakeOverDto(State(7, Phone, s.Items[0].Id, true), Queue(s.Items), Play: true));
+            Dispatcher.UIThread.RunJobs();
+            var a = Make.Track("A");
+            var b = Make.Track("B");
+            s.Hub.Events!.ExecuteCommand(new PlaybackCommandDto(PlaybackCommandKind.PlayTracks, TrackIds: [a.Id, b.Id, a.Id], StartIndex: 2, Tracks: [a, b, a]));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["A", "B", "A"], s.Player.Queue.Select(q => q.Track.Title));
+            Assert.Equal(2, s.Player.Queue.ToList().IndexOf(s.Player.Current!));
+            Assert.Empty(s.Hub.Problems);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
     public void ProblemsFromAnotherDeviceBecomeOneBanner()
     {
         var s = PhonePlaying();

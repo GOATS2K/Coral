@@ -278,6 +278,19 @@ Real music (scratch server, own port and data folder, never 5031):
 - If the box can't analyse the tracks (no Essentia CLI), I say so and run the same check in a test harness against
   the features and embeddings the coral service's API exposes.
 
+## As built
+
+- Built as planned. Script parity: `Pick_WindowOne_MatchesTheScript` runs the scorer with a window of 1 on a fixed
+  41-track fake library and gets the same 14 picks as the script's scoring (`/job/work/parity/parity.py`).
+- One track per album also applies to the fixture tests: `RecommendationExclusionTests` and
+  `PlaylistRecommendationTests` now expect one track from an album where they expected two.
+- Real run: a scratch server with 235 tracks from the coral service (about 200 drum & bass, the rest hip hop, rap,
+  reggae and trip hop), all analysed in the box. Playlist of 10 liquid drum & bass tracks. Main gives the same 50 on
+  every call. This branch gives 17 tracks (one per album: the library has about 20 drum & bass albums), all drum &
+  bass, 7 of the top 10 shared between two refreshes; `?seed=42` twice gives the same list. A call takes 0.1-0.17 s.
+  In a small library the list is shorter than main's because of one per album; a 28,000-track library has enough
+  albums for 50.
+
 ## Open questions
 
 1. First load is random too (no client change). Say if you want it stable until refresh; then Web sends a seed on

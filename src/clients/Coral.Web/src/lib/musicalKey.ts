@@ -21,7 +21,24 @@ export function keyLabel(track: Track, notation: KeyNotation): string | null {
   return `${track.key?.source === 'Estimated' ? 'Estimated key' : 'Key'} ${text}`
 }
 
-/** The track's BPM from its tag, rounded. Null when the file has none. */
+/** The track's BPM, from its tag or estimated, rounded. Null when unknown. */
 export function trackBpm(track: Track): number | null {
   return track.bpm ? Math.round(track.bpm) : null
+}
+
+/** Whether Coral estimated the BPM (no BPM tag). */
+export const bpmEstimated = (track: Track) => track.bpmSource === 'Estimated'
+
+/** The BPM as rows show it: "174 BPM", or "≈ 174 BPM" for an estimate. Empty when unknown. */
+export function bpmText(track: Track): string {
+  const bpm = trackBpm(track)
+  if (!bpm) return ''
+  return bpmEstimated(track) ? `≈ ${bpm} BPM` : `${bpm} BPM`
+}
+
+/** The BPM for screen readers: "174 BPM" or "Estimated 174 BPM". Null when unknown. */
+export function bpmLabel(track: Track): string | null {
+  const bpm = trackBpm(track)
+  if (!bpm) return null
+  return bpmEstimated(track) ? `Estimated ${bpm} BPM` : `${bpm} BPM`
 }

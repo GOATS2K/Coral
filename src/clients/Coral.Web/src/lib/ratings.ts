@@ -38,5 +38,5 @@ export function rateRow(track: Track, r: Rating | null, artwork?: Artwork | null
   if (r) next[track.id] = r
   else delete next[track.id]
   store.set(ratingsAtom, next)
-  showToast({ text: r === 'Up' ? `More tracks like ${track.title}` : r === 'Down' ? `Fewer tracks like ${track.title}` : 'Rating removed', artwork })
+  showToast({ text: r === 'Up' ? `Coral will recommend more tracks like ${track.title}` : r === 'Down' ? `Coral will recommend fewer tracks like ${track.title}` : 'Rating removed', artwork })
 }

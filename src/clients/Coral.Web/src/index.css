@@ -455,6 +455,9 @@ i.split .yr { flex: none; white-space: pre; }
 .toast:has(> .undo) { padding-right: 4px; }
 .toast .toast-art { width: 30px; height: 30px; border-radius: 4px; object-fit: cover; flex: none; }
 .toast b { font-size: 15px; font-weight: 600; white-space: nowrap; }
+/* A line too long for the window (a long track title) ends in "…". */
+.toast:not(.banner) { max-width: calc(100% - 24px); }
+.toast:not(.banner) > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .toast .undo { height: 32px; padding: 0 12px; border-radius: 8px; font-size: 15px; font-weight: 600; color: var(--accent-text); }
 dialog.chooser { margin: auto; width: 400px; max-width: calc(100vw - 32px); padding: 0; border: 0; border-radius: 16px; color: var(--text);
   background: var(--dialog-bg); box-shadow: var(--menu-hairline), var(--shadow-4); }

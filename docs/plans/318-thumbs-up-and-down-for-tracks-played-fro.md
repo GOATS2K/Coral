@@ -101,9 +101,8 @@ tabs and devices mirror the queue through the hub. So the hub DTOs get one optio
 - — → "Like" (button label and menu item)
 - — → "Dislike" (button label and menu item)
 - — → "Rate this track" (the buttons' group, for screen readers)
-- — → "More tracks like <track title>" (toast after Like, shortened from the user's "Coral will recommend more
-  tracks like <track title>")
-- — → "Fewer tracks like <track title>" (toast after Dislike)
+- — → "Coral will recommend more tracks like <track title>" (toast after Like, the user's words)
+- — → "Coral will recommend fewer tracks like <track title>" (toast after Dislike)
 - — → "Rating removed" (toast)
 - — → "Can’t save your rating. Try again." (toast)
 - API errors (ApiError): — → "Track not found.", "Seed track not found.", "Playlist not found.",
@@ -135,7 +134,7 @@ tabs and devices mirror the queue through the hub. So the hub DTOs get one optio
 - **e2e** (`e2e/ratings.spec.ts`, both sizes): the mock serves GET/PUT/DELETE `/api/recommendations/ratings` with an
   in-memory list (added to `routes` in `mock-api.ts`). Play an album, click a More like this row; the thumbs show;
   Like → pressed and a PUT with the seed and `MoreLikeThis`; Dislike → swaps; click Dislike again → cleared,
-  DELETE sent. Row menu: Like → toast "More tracks like <title>" and the item checked on reopen; choose again → "Rating removed". An album
+  DELETE sent. Row menu: Like → toast "Coral will recommend more tracks like <title>" and the item checked on reopen; choose again → "Rating removed". An album
   track has no thumbs. Narrow uses the Now playing page; menus open inside `toPass()` (the phone scroll trap).
 - **Real music**: `bun dev` against my scratch server with the coral service's tracks; rate from More like this, ∞
   and a radio, and check the rows with GET. Screenshots of the built screens.
@@ -144,9 +143,13 @@ tabs and devices mirror the queue through the hub. So the hub DTOs get one optio
 ## Copy change (after the first design review)
 
 The user asked for "Like" / "Dislike" in place of "Good pick" / "Bad pick", and for a toast that says Coral will
-recommend more tracks like the rated one. The toasts read "More tracks like <title>" and "Fewer tracks like <title>".
-A long title ends in "…" as in every toast. Ratings change no ranking in this task. The toast says what later tasks
-do with them.
+recommend more tracks like the rated one. After the second review the toasts use the user's sentence in full:
+"Coral will recommend more tracks like <title>" and "Coral will recommend fewer tracks like <title>". Ratings change
+no ranking in this task. The toast says what later tasks do with them.
+
+A plain toast was one line with no width limit, so a long line ran off a phone screen. `index.css` now caps a plain
+toast at the window width less 24 and ends its text in "…". On a phone the sentence alone is about as wide as the
+screen, so a long title is mostly or fully cut ("Coral will recommend fewer tracks lik…").
 
 ## Open questions
 
@@ -157,4 +160,6 @@ do with them.
    iOS hub decoding. I'd leave it for the Desktop/iOS tasks.
 3. When Desktop or iOS is the player, its queue items have no seed yet, so a web tab can't rate autoplay items they
    play (a radio still works, it uses the context). Fixed when those apps report `SeedTrackId`.
-4. Should a thumbs down also skip to the next track? I assumed no: it only saves the rating.
+4. On a phone the toast cuts most titles. If the title matters there, a shorter line ("More like <title>") or a
+   two-line toast would show it. I kept the user's sentence.
+5. Should a thumbs down also skip to the next track? I assumed no: it only saves the rating.

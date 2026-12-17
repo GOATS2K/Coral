@@ -89,10 +89,14 @@ tabs and devices mirror the queue through the hub. So the hub DTOs get one optio
 - Narrow Now playing page: 40px buttons (22px glyphs) before the heart, in the title row.
 - Row menus of More like this (Up next panel, narrow Now playing list, playlist page): "Like" and "Dislike" join
   the recommend group, above "Don’t recommend this track". The chosen one shows the filled glyph (`menuitemradio`,
-  `aria-checked`). Choosing it again clears it. The menu closes, so a toast with the cover says what happened.
-- Mini player and Up next rows: no change. Rows show no rating glyph (rows keep no space for buttons).
+  `aria-checked`). Choosing it again clears it. The menu closes, so at 768px and wider a toast with the cover says
+  what happened.
+- Below 768px there is no toast. A rated More like this row (narrow Now playing list, playlist page) shows its filled
+  thumb, 16px in the accent text colour, before the duration (`TrackRow`'s `rating` prop, `.tr .rated`). Screen readers
+  hear "Liked" or "Disliked". At 768px and wider rows show no glyph (rows keep no space there), so the toast stays.
+- Mini player and Up next rows: no change.
 - `ui/icons.tsx`: `ThumbUp` / `ThumbDown` (stroke, or filled when chosen).
-- `index.css`: `.rate`, `.rate .ib[aria-pressed='true']`, `.npp-title .rate .ib`.
+- `index.css`: `.rate`, `.rate .ib[aria-pressed='true']`, `.npp-title .rate .ib`, `.tr .rated` (narrow only).
 - `docs/design/web/README.md`: a "Like and Dislike" part under the Up next panel, plus the player bar, Now playing and
   menu lines below.
 
@@ -101,9 +105,10 @@ tabs and devices mirror the queue through the hub. So the hub DTOs get one optio
 - — → "Like" (button label and menu item)
 - — → "Dislike" (button label and menu item)
 - — → "Rate this track" (the buttons' group, for screen readers)
-- — → "Coral will recommend more tracks like <track title>" (toast after Like, the user's words)
-- — → "Coral will recommend fewer tracks like <track title>" (toast after Dislike)
-- — → "Rating removed" (toast)
+- — → "Coral will recommend more tracks like <track title>" (toast after Like, 768px and wider)
+- — → "Coral will recommend fewer tracks like <track title>" (toast after Dislike, 768px and wider)
+- — → "Rating removed" (toast, 768px and wider)
+- — → "Liked" / "Disliked" (the row's filled thumb, for screen readers, below 768px)
 - — → "Can’t save your rating. Try again." (toast)
 - API errors (ApiError): — → "Track not found.", "Seed track not found.", "Playlist not found.",
   "Choose a seed track or a playlist.", "No rating to remove."
@@ -134,7 +139,9 @@ tabs and devices mirror the queue through the hub. So the hub DTOs get one optio
 - **e2e** (`e2e/ratings.spec.ts`, both sizes): the mock serves GET/PUT/DELETE `/api/recommendations/ratings` with an
   in-memory list (added to `routes` in `mock-api.ts`). Play an album, click a More like this row; the thumbs show;
   Like → pressed and a PUT with the seed and `MoreLikeThis`; Dislike → swaps; click Dislike again → cleared,
-  DELETE sent. Row menu: Like → toast "Coral will recommend more tracks like <title>" and the item checked on reopen; choose again → "Rating removed". An album
+  DELETE sent. Row menu: Like → on desktop the toast "Coral will recommend more tracks like <title>", on the phone no
+  toast and the row's filled thumb ("Liked"); the item is checked on reopen; choose again → "Rating removed" on
+  desktop, the thumb goes on the phone. An album
   track has no thumbs. Narrow uses the Now playing page; menus open inside `toPass()` (the phone scroll trap).
 - **Real music**: `bun dev` against my scratch server with the coral service's tracks; rate from More like this, ∞
   and a radio, and check the rows with GET. Screenshots of the built screens.
@@ -151,6 +158,9 @@ A plain toast was one line with no width limit, so a long line ran off a phone s
 toast at the window width less 24 and ends its text in "…". On a phone the sentence alone is about as wide as the
 screen, so a long title is mostly or fully cut ("Coral will recommend fewer tracks lik…").
 
+After the third review: no toast below 768px. The rated row shows its filled thumb there. The toast width cap
+stays, since it keeps any long toast on screen.
+
 ## Open questions
 
 1. Player bar: A (next to the title, recommended) or B (right group)? A keeps the thumbs with the track, but a long
@@ -160,6 +170,4 @@ screen, so a long title is mostly or fully cut ("Coral will recommend fewer trac
    iOS hub decoding. I'd leave it for the Desktop/iOS tasks.
 3. When Desktop or iOS is the player, its queue items have no seed yet, so a web tab can't rate autoplay items they
    play (a radio still works, it uses the context). Fixed when those apps report `SeedTrackId`.
-4. On a phone the toast cuts most titles. If the title matters there, a shorter line ("More like <title>") or a
-   two-line toast would show it. I kept the user's sentence.
-5. Should a thumbs down also skip to the next track? I assumed no: it only saves the rating.
+4. Should a thumbs down also skip to the next track? I assumed no: it only saves the rating.

@@ -56,6 +56,15 @@ public sealed class InferenceService : IEmbeddingModelDownloader, IDisposable
             "250db7b11d058af80c13cec62f3b2e3712cd241d9a07c5a2f42239fe4362d9ac"),
     ];
 
+    /// <summary>
+    /// Essentia's DEAM head (valence and arousal, the same licence as the mood heads), on the mood models' MusiCNN.
+    /// Optional on its own: without it, tracks get a mood and no valence or energy.
+    /// </summary>
+    private static readonly ModelFile ValenceEnergyModel =
+        new(MoodModel.DeamFileName,
+            "https://essentia.upf.edu/models/classification-heads/deam/" + MoodModel.DeamFileName,
+            "2cb8f33f188d73fcb651f7c065b049959166c7852f454a59c13e66fe2c092bde");
+
     private readonly HttpClient _httpClient;
     private readonly string _modelPath;
     private readonly Lazy<EmbeddingPipeline> _pipeline;
@@ -68,8 +77,9 @@ public sealed class InferenceService : IEmbeddingModelDownloader, IDisposable
     }
 
     /// <summary>
-    /// Downloads the embedding model if it is missing or does not match its checksum, then the mood models. A mood
-    /// model that can't be fetched is logged and skipped: analysis then runs without mood.
+    /// Downloads the embedding model if it is missing or does not match its checksum, then the mood models and the
+    /// valence and energy model. A mood or valence and energy model that can't be fetched is logged and skipped:
+    /// analysis then runs without it.
     /// </summary>
     public async Task EnsureModelExists(CancellationToken cancellationToken = default)
     {
@@ -86,6 +96,17 @@ public sealed class InferenceService : IEmbeddingModelDownloader, IDisposable
                 File.Delete(Path.Combine(ApplicationConfiguration.Models, model.FileName));
                 Console.WriteLine($"Couldn't download the mood model {model.FileName}. Tracks get no mood. Error {ex.Message}");
             }
+        }
+
+        try
+        {
+            await EnsureFileAsync(ValenceEnergyModel, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            File.Delete(Path.Combine(ApplicationConfiguration.Models, ValenceEnergyModel.FileName));
+            Console.WriteLine($"Couldn't download the valence and energy model {ValenceEnergyModel.FileName}. " +
+                              $"Tracks get no valence or energy. Error {ex.Message}");
         }
     }
 
@@ -153,9 +174,11 @@ public sealed class InferenceService : IEmbeddingModelDownloader, IDisposable
     {
         var backend = new OnnxCpuBackend(_modelPath, ApplicationConfiguration.Inference.CpuMemoryArena);
         Console.WriteLine($"Embeddings run on {backend.Name} with ONNX Runtime.");
+        var valenceEnergy = File.Exists(Path.Combine(ApplicationConfiguration.Models, ValenceEnergyModel.FileName));
         var mood = MoodModelsPresent() ? new OnnxMoodBackend(ApplicationConfiguration.Models,
-            ApplicationConfiguration.Inference.CpuMemoryArena) : null;
+            ApplicationConfiguration.Inference.CpuMemoryArena, valenceEnergy) : null;
         if (mood == null) Console.WriteLine("The mood models are missing. Tracks get no mood.");
+        else if (!valenceEnergy) Console.WriteLine("The valence and energy model is missing. Tracks get no valence or energy.");
         return new EmbeddingPipeline(backend, mood);
     }
 

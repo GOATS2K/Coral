@@ -2372,6 +2372,10 @@ export interface components {
             /** Format: double */
             bpm?: number | null;
             bpmSource?: components["schemas"]["BpmSource"];
+            /** Format: float */
+            valence?: number | null;
+            /** Format: float */
+            energy?: number | null;
         };
         SoundAnalysisStatusDto: {
             /** Format: int32 */
@@ -2460,6 +2464,10 @@ export interface components {
             /** Format: double */
             bpm?: number | null;
             bpmSource?: components["schemas"]["BpmSource"];
+            /** Format: float */
+            valence?: number | null;
+            /** Format: float */
+            energy?: number | null;
         };
         TrackKeyDto: {
             camelot: string;

@@ -14,12 +14,13 @@ const artist: S['SimpleArtistDto'] = { id: '00000000-0000-4000-8000-0000000000a1
 const genre: S['GenreDto'] = { id: '00000000-0000-4000-8000-0000000000e1', name: 'Ambient' }
 
 /**
- * Low Tide's musical data: 1 has a tag key, BPM and mood, 2 an estimated key and BPM and no mood, 3 nothing.
+ * Low Tide's musical data: 1 has a tag key, BPM, mood, valence and energy, 2 an estimated key and BPM, no mood and
+ * imported valence and energy, 3 nothing.
  * 2 is 3:20 long, so it can be analysed again (1 to 15 minutes); the others are 4 s.
  */
 const musical: Record<number, Partial<S['SimpleTrackDto']>> = {
-  1: { key: { camelot: '8A', name: 'A minor', source: 'Tag' }, bpm: 174.2, bpmSource: 'Tag', mood: { aggressive: 0.42, relaxed: 0.96, happy: 0.66 } },
-  2: { key: { camelot: '3B', name: 'Db major', source: 'Estimated' }, bpm: 127.6, bpmSource: 'Estimated', durationInSeconds: 200 },
+  1: { key: { camelot: '8A', name: 'A minor', source: 'Tag' }, bpm: 174.2, bpmSource: 'Tag', mood: { aggressive: 0.42, relaxed: 0.96, happy: 0.66 }, valence: 6.4, energy: 3.1 },
+  2: { key: { camelot: '3B', name: 'Db major', source: 'Estimated' }, bpm: 127.6, bpmSource: 'Estimated', valence: 9.2, energy: 1, durationInSeconds: 200 },
 }
 
 function album(n: number, name: string): S['AlbumDto'] {

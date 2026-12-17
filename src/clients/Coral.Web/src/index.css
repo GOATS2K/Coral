@@ -270,6 +270,9 @@ i.split .yr { flex: none; white-space: pre; }
 /* Like / Dislike (ui/Rate): two buttons that touch; the chosen one is filled in the accent text colour. */
 .rate { display: flex; flex: none; }
 .rate .ib[aria-pressed='true'] { color: var(--accent-text); }
+/* Below 768px a rated More like this row shows its filled thumb (no toast there). */
+.tr .rated { display: none; color: var(--accent-text); flex: none; }
+@media (max-width: 767px) { .tr .rated { display: flex; } }
 .player .centre { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 520px; flex: 0 1 520px; min-width: 0; }
 .player .controls { display: flex; align-items: center; gap: 24px; }
 .player .pp { width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: flex; align-items: center; justify-content: center; }

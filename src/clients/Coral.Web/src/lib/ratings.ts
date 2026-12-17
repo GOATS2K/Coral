@@ -31,12 +31,19 @@ export function usePlayingRating(): { rateable: boolean; rating: Rating | null; 
 /** A More like this row's rating, for its menu (design stub: this browser only). */
 export const rowRating = (trackId: string): Rating | null => getDefaultStore().get(ratingsAtom)[trackId] ?? null
 
-/** Rates a More like this row from its menu; the menu closes, so a toast says what changed. */
+/** Every More like this row's rating, so rows show a filled thumb below 768px (design stub: this browser only). */
+export const useRowRatings = () => useAtomValue(ratingsAtom)
+
+/**
+ * Rates a More like this row from its menu. The menu closes, so at 768px and wider a toast says what changed.
+ * Below 768px there is no toast: the row shows the filled thumb.
+ */
 export function rateRow(track: Track, r: Rating | null, artwork?: Artwork | null) {
   const store = getDefaultStore()
   const next = { ...store.get(ratingsAtom) }
   if (r) next[track.id] = r
   else delete next[track.id]
   store.set(ratingsAtom, next)
+  if (window.innerWidth < 768) return
   showToast({ text: r === 'Up' ? `Coral will recommend more tracks like ${track.title}` : r === 'Down' ? `Coral will recommend fewer tracks like ${track.title}` : 'Rating removed', artwork })
 }

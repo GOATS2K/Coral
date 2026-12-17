@@ -159,4 +159,54 @@ public class AnalysisRequestsTests(DatabaseFixture fixture) : TransactionTestBas
 
         Assert.Equal(95.5, (await Reload(db.LilSouljah.Id)).Bpm);
     }
+
+    private static TrackAnalysis ValenceEnergyAnalysis(float valence, float energy) =>
+        new([], null, null, null, new ValenceEnergy(valence, energy));
+
+    [Fact]
+    public async Task Store_SavesValenceAndEnergy_OnATrackWithNone()
+    {
+        var db = TestDatabase;
+
+        await TrackAnalysisStore.SaveAsync(db.Context, db.LilSouljah.Id, ValenceEnergyAnalysis(6.4f, 3.1f),
+            NullLogger.Instance);
+
+        var saved = await Reload(db.LilSouljah.Id);
+        Assert.Equal(6.4f, saved.Valence);
+        Assert.Equal(3.1f, saved.Energy);
+    }
+
+    [Fact]
+    public async Task Store_KeepsImportedValenceAndEnergy()
+    {
+        var db = TestDatabase;
+        var track = db.LilSouljah;
+        track.Valence = 2.5f;
+        track.Energy = 7.5f;
+        await db.Context.SaveChangesAsync();
+
+        // A later analysis (a scan or Analyse again) has its own values
+        await TrackAnalysisStore.SaveAsync(db.Context, track.Id, ValenceEnergyAnalysis(6.4f, 3.1f), NullLogger.Instance);
+
+        var saved = await Reload(track.Id);
+        Assert.Equal(2.5f, saved.Valence);
+        Assert.Equal(7.5f, saved.Energy);
+    }
+
+    [Fact]
+    public async Task Store_AnalysisWithoutValenceEnergy_KeepsThem()
+    {
+        var db = TestDatabase;
+        var track = db.LilSouljah;
+        track.Valence = 2.5f;
+        track.Energy = 7.5f;
+        await db.Context.SaveChangesAsync();
+
+        await TrackAnalysisStore.SaveAsync(db.Context, track.Id, Analysis(120), NullLogger.Instance);
+
+        var saved = await Reload(track.Id);
+        Assert.Equal(2.5f, saved.Valence);
+        Assert.Equal(7.5f, saved.Energy);
+        Assert.Equal(0.6f, saved.MoodAggressive);
+    }
 }

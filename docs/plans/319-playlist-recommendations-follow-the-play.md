@@ -119,11 +119,13 @@ coral measure-recommendations --data <folder> [--playlist <id>]... [--classify <
   DuckDB with `ACCESS_MODE=READ_ONLY`, and the command never calls `EmbeddingService.InitializeAsync` (which creates
   tables). DuckDB refuses a file another process has open for writing, so on a running server the operator copies
   the two files to a folder first. The report says so when the open fails.
-- `--playlist`: playlists to measure (any user's). None given: all playlists with at least 5 tracks.
+- `--playlist`: playlists to measure (any user's). Neither `--playlist` nor `--classify` given: all playlists with at
+  least 5 tracks.
 - **Leave-one-out per playlist.** For each track (up to `--max-held-out`, drawn with `--seed`): hide it, call
   `Recommend` on the rest with `new Random(seed)`, and record the hidden track's place in the list. Recall@10 =
-  share found in the first 10 picks, recall@50 in the 50. Hidden tracks the user hid from recommendations
-  (`ExcludedTracks`, with `CurrentUserId` set to the playlist's owner) are counted apart.
+  share found in the first 10 picks, recall@50 in the 50. Tracks the owner hid from recommendations
+  (`ExcludedTracks`, with `CurrentUserId` set to the playlist's owner) and tracks without an embedding are not
+  hidden in turn: they can't come back. "measured" in the report counts the rest.
 - **Distances.** The playlist's own leave-one-out distances to its centre, next to the picks' distances to the
   centre of the playlist minus the hidden track (pooled over all runs): the 25th, 50th, 75th, 90th percentile and
   the max, and the share of picks farther than the playlist's farthest track.
@@ -172,8 +174,10 @@ Registered in `Program.cs` with `UserPlaylistService`'s dependencies it needs (`
 - `src/lib/Coral.Services/RecommendationMetrics.cs` (new)
 - `src/lib/Coral.Services/PlaylistRecommendationScorer.cs` (`Band`, quotas in `Pick`; `ChooseSeeds` removed)
 - `src/lib/Coral.Services/UserPlaylistService.cs` (calls `PlaylistRecommender`)
-- `src/lib/Coral.Services/EmbeddingService.cs` (`GetEmbeddingsAsync`, `GetDistancesAsync`, a read-only open)
-- `src/server/Coral.Api/Program.cs` (or where services are registered: `PlaylistRecommender`)
+- `src/lib/Coral.Services/EmbeddingService.cs` (`GetEmbeddingsAsync`, `GetDistancesAsync`, `OpenReadOnly`, seeds
+  in scans of 20)
+- `src/lib/Coral.Services/LibraryService.cs` (`GetRecommendationPools` takes a pool size)
+- `src/server/Coral.Api/ServiceCollectionExtensions.cs` (registers `PlaylistRecommender`)
 - `src/tools/Coral.Cli/Commands/MeasureRecommendationsCommand.cs` (new), `Program.cs`,
   `Extensions/ServiceCollectionExtensions.cs`
 - `tests/lib/Coral.Services.Tests/PlaylistSpreadTests.cs`, `RecommendationMetricsTests.cs` (new)
@@ -215,6 +219,91 @@ Real music and the before/after numbers:
   the scratch data → "before". Then the seed and spread change → "after". Both reports go in this plan, with the time
   per call on the 60-track playlist from the tool and from the endpoint.
 
+## As built
+
+Built as planned, with these changes:
+
+- **Seeds in scans of 20.** With every track a seed, one DuckDB scan with 59 seeds overran DuckDB's 1 GB cap, even on
+  a 285-track library: each seed's vector is copied into every chunk of rows the scan reads. Seeds now go in groups
+  of 20 (`EmbeddingService.SeedsPerScan`, the size 317 measured), one scan after another, so the memory stays as in
+  317. Each seed's pool is `8000 / seeds` (at most 400, at least 50), so all seeds together return about as many
+  neighbours as 317's 20 × 400.
+- **Not faster.** I tried other queries (seeds as rows, seeds looked up in the table, the vectors written into the
+  SQL, 8 slices, 30 seeds per scan): each was slower or ran out of memory. DuckDB's time goes to the cosine
+  distances, about 1.5 µs each on one thread, and their number grows with the seeds. So a 60-track playlist costs
+  about 3 times 317's search. See Timing.
+- **The tool keeps DuckDB open**, as the server does (`OpenReadOnly`); reopening it on each call made the
+  first timings 2 times too slow. Run it from its build folder: Coral.Cli reads its `appsettings.json` from the
+  working folder (as before this task).
+- **Read-only check.** `coral.db`, its `-wal` and `embeddings.db` are byte for byte the same after a run (md5). SQLite
+  updates `coral.db-shm`, its shared-memory index, for any reader; it holds no data.
+- **Copy:** an empty Picks row prints "-" in each column. With the server running, DuckDB names the lock it can't
+  get on stderr, then the report prints "Can't open the data. ...".
+
+### The real-music run
+
+The coral service has 300 tracks in 34 albums and no playlists. I downloaded all of them, registered them on a
+scratch server and let it analyse (285 with embeddings and moods: about 190 drum & bass, the rest hip hop, rap,
+reggae, trip hop). Playlists, made with a fixed random draw:
+
+- `rollin`: 60 drum & bass tracks. 56 from 9 albums (Hospital, Viper, Atlas and other compilations), plus 4 from
+  FD's "Better Days" as outliers.
+- `:(`: 20 liquid drum & bass (Hybrid Minds, Nu:Logic). `:o`: 20 hip hop and rap (MF DOOM, Cradle 2 The Grave).
+  `:D`: 20 reggae and trip hop (Reggae Gold 1996, DJ Shadow).
+
+`coral measure-recommendations` on a copy of the data, `--seed` 1, 2 and 3 (recall is the mean of the three):
+
+| Playlist | Recall@10 before → after | Recall@50 before → after | Time per call before → after |
+|---|---|---|---|
+| rollin (58 measured) | 15 % → 8 % | 25 % → 17 % | 0.16 s → 0.37 s |
+| :( (20) | 3 % → 3 % | 10 % → 10 % | 0.12 s → 0.13 s |
+| :o (19) | 0 % → 0 % | 0 % → 0 % | 0.09 s → 0.10 s |
+| :D (18) | 0 % → 0 % | 0 % → 0 % | 0.09 s → 0.09 s |
+
+Distances to the centre, rollin, seed 1:
+
+```
+                    p25   p50   p75   p90   max
+  Playlist         0.12  0.15  0.19  0.37  0.71
+  Picks before     0.13  0.16  0.19  0.24  0.29
+  Picks after      0.13  0.16  0.20  0.25  0.29
+```
+
+Which playlist a track belongs to (leave-one-out nearest centre; the same before and after, it reads only the data):
+
+- `:(` / `:o` / `:D`: embeddings 95 %, mood 77 % (57 tracks).
+- `rollin` / `:(` / `:o` / `:D`: embeddings 83 %, mood 69 % (115 tracks).
+
+The order matches your baseline: embeddings ahead of mood by 7 to 18 points. The numbers are higher than yours
+(75 % / 70 %), because these playlists are different genres.
+
+What the numbers say:
+
+- In this library, the list is limited by one track per album. About 24 drum & bass albums give about 22 picks, so
+  the band quotas (13 per band) never bind. Running without the quotas gave the same recall to the digit. The spread
+  step can't show here; it needs a library with more albums than picks.
+- Recall on rollin fell. The extra seeds (all 59, the FD outliers too) bring their neighbours from other albums, and
+  with one per album these push out some of the core tracks. This is the trade the task asks for: more of the
+  playlist's range, less of its core. Your library will show whether it is the right one.
+- No pick is past the playlist's farthest track, before or after. The embedding search only goes 0.3 from a seed,
+  and rollin's farthest track is 0.71 from its centre.
+- `:o` and `:D` find nothing: their tracks are more than 0.3 apart in the embedding.
+
+### Timing
+
+60-track rollin, one call. The tool keeps DuckDB open, as the server does. The endpoint is a scratch server on main
+(before) and on this branch (after), 6 calls each, the first one cold:
+
+| | Before (317) | After |
+|---|---|---|
+| Tool, 285 tracks | 0.16 s | 0.37 s |
+| Endpoint, 285 tracks | 0.12-0.16 s (first 0.36 s) | 0.46-0.52 s (first 0.89 s) |
+| Tool, 285 tracks + 28,000 random embeddings | 0.82 s | 2.19 s |
+
+The 28,000 run adds random vectors to a copy of `embeddings.db` (DuckDB 1.1.3 CLI), so the scan is as long as on
+your library; none of them is near a real track. The endpoint still draws a new set on each call
+(16 of 22 shared between two calls) and `?seed=42` twice gives the same list, before and after.
+
 ## Open questions
 
 1. **The classifier.** I use leave-one-out nearest centre. The 75 % / 70 % baseline may come from another method
@@ -222,6 +311,8 @@ Real music and the before/after numbers:
 2. **Distance space.** Bands use the embedding's cosine distance to the centre, not the mood values. I assume your
    "4× farther" was measured that way.
 3. **Bands.** 4 equal-count bands (quartiles). More bands follow the shape more closely but need bigger playlists.
-4. **Large playlists.** Up to 100 seeds; a bigger playlist uses 100 drawn at random on each call.
+4. **Large playlists and time.** Up to 100 seeds; a bigger playlist uses 100 drawn at random on each call. On a
+   28,000-track library a 60-track playlist now takes about 2.2 s per call in this box (0.8 s before). Lowering
+   `PlaylistRecommender.MaxSeeds` to 40 would cost about 1.5 s for long playlists. Say if you want that.
 5. **Running on your server.** The tool reads a copy of the data folder. On Docker that means copying `coral.db`
    and `embeddings.db` out of the data volume and running the CLI on the host (it needs .NET 11).

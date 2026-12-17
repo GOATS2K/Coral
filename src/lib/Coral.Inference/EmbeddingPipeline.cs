@@ -2,15 +2,16 @@ using System.Collections.Concurrent;
 
 namespace Coral.Inference;
 
-/// <summary>What one pass over a track gives: its embedding, key and mood.</summary>
+/// <summary>What one pass over a track gives: its embedding, key, mood and tempo.</summary>
 /// <param name="Key">Null when the track has no pitch to read.</param>
 /// <param name="Mood">Null without the mood models, or when the track's length was not given.</param>
-public sealed record TrackAnalysis(float[] Embedding, KeyEstimate? Key, Mood? Mood);
+/// <param name="Bpm">Null when the track has no pulse. Folded into 90 to 180 BPM (see <see cref="LibraryTempo"/>).</param>
+public sealed record TrackAnalysis(float[] Embedding, KeyEstimate? Key, Mood? Mood, BpmEstimate? Bpm = null);
 
 /// <summary>
-/// Computes a track's embedding, key and mood in one decode: ffmpeg → Essentia-identical mono 16 kHz conversion →
-/// mel frames → patches → model → mean (and the key estimator on the same 16 kHz samples, and the mood model on
-/// some of the same mel frames), streamed so memory does not grow with track length. Safe to call concurrently; the
+/// Computes a track's embedding, key, mood and tempo in one decode: ffmpeg → Essentia-identical mono 16 kHz conversion →
+/// mel frames → patches → model → mean (and the key estimator on the same 16 kHz samples, the mood model on
+/// some of the same mel frames, and the tempo estimator on all of them), streamed so memory does not grow with track length. Safe to call concurrently; the
 /// caller limits concurrency (EmbeddingWorker's MaxConcurrentInstances), and the pool keeps one worker state (about
 /// 2 MB) per concurrent call.
 /// </summary>
@@ -41,7 +42,7 @@ public sealed class EmbeddingPipeline : IDisposable
     public async Task<float[]> EmbedAsync(string path, CancellationToken cancellationToken = default) =>
         (await AnalyseAsync(path, 0, cancellationToken)).Embedding;
 
-    /// <summary>Returns the track's embedding, key and mood.</summary>
+    /// <summary>Returns the track's embedding, key, mood and tempo.</summary>
     /// <param name="durationSeconds">The track's length, to spread the mood patches over it (0: no mood).</param>
     /// <exception cref="EmbeddingException">The file could not be decoded or is too short.</exception>
     public async Task<TrackAnalysis> AnalyseAsync(string path, double durationSeconds,
@@ -52,11 +53,12 @@ public sealed class EmbeddingPipeline : IDisposable
         {
             worker.Embedder.Reset();
             worker.Key.Reset();
+            worker.Bpm.Reset();
             worker.Mood?.Reset(ExpectedFrames(durationSeconds));
             worker.Converter.Reset();
             await AudioDecoder.DecodeAsync(_ffmpegPath, path, worker.Converter, worker.Buffer, cancellationToken);
             var embedding = worker.Embedder.Complete();
-            return new TrackAnalysis(embedding, worker.Key.Complete(), worker.Mood?.Complete());
+            return new TrackAnalysis(embedding, worker.Key.Complete(), worker.Mood?.Complete(), worker.Bpm.Complete());
         }
         finally
         {
@@ -78,14 +80,26 @@ public sealed class EmbeddingPipeline : IDisposable
     private Worker CreateWorker()
     {
         var mood = _moodBackend == null ? null : new MoodClassifier(_moodBackend);
-        var embedder = new TrackEmbedder(_backend, melSink: mood);
+        var bpm = new BpmEstimator();
+        var embedder = new TrackEmbedder(_backend, melSink: new MelTee(bpm, mood));
         var key = new KeyEstimator();
         var converter = new SourceConverter(new MonoTee(embedder, key));
-        return new Worker(embedder, key, mood, converter, AudioDecoder.CreateBuffer());
+        return new Worker(embedder, key, mood, bpm, converter, AudioDecoder.CreateBuffer());
     }
 
     private sealed record Worker(
-        TrackEmbedder Embedder, KeyEstimator Key, MoodClassifier? Mood, SourceConverter Converter, byte[] Buffer);
+        TrackEmbedder Embedder, KeyEstimator Key, MoodClassifier? Mood, BpmEstimator Bpm, SourceConverter Converter,
+        byte[] Buffer);
+
+    /// <summary>Sends each mel frame to the tempo estimator and, when there is one, the mood model.</summary>
+    private sealed class MelTee(BpmEstimator bpm, MoodClassifier? mood) : IMelSink
+    {
+        public void PushFrame(int frame, ReadOnlySpan<float> bands)
+        {
+            bpm.PushFrame(frame, bands);
+            mood?.PushFrame(frame, bands);
+        }
+    }
 
     /// <summary>Sends the 16 kHz samples to the embedder and the key estimator.</summary>
     private sealed class MonoTee(TrackEmbedder embedder, KeyEstimator key) : IMonoSink

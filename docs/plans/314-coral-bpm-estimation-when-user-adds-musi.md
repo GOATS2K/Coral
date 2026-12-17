@@ -35,15 +35,41 @@ Method, own code from the papers (no GPL code is copied):
 1. Onset strength per frame: the sum over the bands of the rise since the last frame, `max(0, mel[t] − mel[t−1])`
    (spectral flux on a log-mel spectrum, as in D. Ellis, "Beat tracking by dynamic programming", JNMR 36(1), 2007).
    The envelope is kept for the whole track (at most 15 min = 56,000 floats, a buffer reused across tracks).
-2. Remove the slow trend (subtract a moving mean of about 1 s), then autocorrelate over the lags for 50 to 220 BPM
-   (G. Percival and G. Tzanetakis, "Streamlined tempo estimation based on autocorrelation and cross-correlation
-   with pulses", IEEE/ACM TASLP 22(12), 2014).
-3. Octave choice: fold the best candidates into one tempo range (default 88 to 176 BPM, so 174 drum and bass and
-   124 house both stay as DJ tools show them). The range is set by measuring against the tags (below).
-4. Precision: a lag of 21 or 22 frames is 178.6 or 170.5 BPM, too coarse. Refine around the candidate (±3 %, steps
-   of 0.05 BPM) with a pulse train: the score of a tempo is the best mean onset strength at its beat times over all
-   phases, with the envelope read between frames (linear interpolation). Round the result to 0.1 BPM.
-5. Return `BpmEstimate(Bpm, Confidence)`, or null for a track with no clear pulse (too little onset energy).
+2. Remove the slow trend (subtract a 1 s moving mean), then autocorrelate (G. Percival and G. Tzanetakis,
+   "Streamlined tempo estimation based on autocorrelation and cross-correlation with pulses", IEEE/ACM TASLP 22(12),
+   2014). Each tempo in 90 to 180 BPM scores the autocorrelation at 1 to 8 of its beat periods. One octave folds
+   half and double tempos into the range, as DJ software does.
+3. Precision: a lag of 21 or 22 frames is 178.6 or 170.5 BPM, too coarse. Refine around the best tempo (±2 %, steps
+   of 0.02 BPM) with a pulse train: the score of a tempo is the best mean onset strength at its beat times over all
+   phases, with the envelope read between frames. Round the result to 0.1 BPM.
+4. Return `BpmEstimate(Bpm, Confidence)`, or null for a track shorter than 10 s, with almost no onsets, or with a
+   weak pulse (confidence under 0.03: intros, skits, ambient tracks).
+
+### 1b. As close to the library's tags as possible (the user's change)
+
+The user asked that the estimate be as close as possible to the BPMs the library already has. A tempo has more
+than one reading (87 or 174, 92 or 184), and each DJ tool and genre writes one of them. So the estimate is written as
+the reading (×1, ×2 or ×½) that the most tag BPMs nearby agree with (within 4 %): the tracks of the same album when
+it has at least 3 with a BPM tag, else the tracks of the same genre. With no tags nearby, the estimate stays as it is
+(90 to 180). Code: `LibraryTempo.Choose` (`src/lib/Coral.Inference/LibraryTempo.cs`), called in
+`TrackAnalysisStore` with the album's and genre's tag BPMs from SQLite. 3/2 and 2/3 readings were tried and left
+out: they fixed some drum and bass tracks and broke more trip hop ones.
+
+### Measured on the `coral` library (300 tracks, 273 with a BPM tag)
+
+Each tagged track is estimated with its own tag left out of the library (leave one out).
+
+| | Within 1 BPM of the tag | Within 4 % | Half, double or 3/2 off | No tempo |
+|---|---|---|---|---|
+| Estimate alone (90 to 180) | 246 (90 %) | 246 | 18 | 6 |
+| With the library's tags | **258 (95 %)** | 259 | 5 | 6 |
+
+Of the 267 tracks that get a tempo, 258 (97 %) are within 1 BPM of the tag. The range was set by the same
+measurement: 80 gave 17 %, 85 gave 26 %, 88 gave 89 % and 90 gave 90 % alone. Scoring 8 periods did better than 2, 3,
+4 or 6. The tempo adds about 20 ms per track on top of the decode the analysis already does. Most misses left are
+hip hop tracks Serato tagged at 180 to 192 on an album with few tags, intros, and drum and bass with a 2/3 feel.
+The bench (a console that saves each track's onset envelope, then estimates from them) is in `/job/work/bench`,
+outside the repo.
 
 `EmbeddingPipeline` gets a `MelTee` that sends each mel frame to the mood model (when there is one) and the BPM
 estimator, so BPM works without the mood models too. `TrackAnalysis` gets a `Bpm` field.
@@ -56,7 +82,8 @@ estimator, so BPM works without the mood models too. `TrackAnalysis` gets a `Bpm
   clear both (the next analysis estimates one). An estimated BPM stays when the file has no BPM tag. The same rule as
   the key today.
 - `ReadKeyAndBpmTags` sets `BpmSource = Tag` through `Apply`.
-- `TrackAnalysisStore.SaveAsync`: store the estimated BPM only where `BpmSource != Tag`, in the same way as the key.
+- `TrackAnalysisStore.SaveAsync`: store the estimated BPM only where `BpmSource != Tag`, in the same way as the key,
+  after `LibraryTempo.Choose` with the album's and genre's tag BPMs.
 - `EmbeddingJob.NeedsReanalysis`: also true when `Bpm == null`.
 - DTOs: `TrackDto` and `SimpleTrackDto` get `BpmSource? BpmSource` next to `Bpm` (one added nullable field). Rebuild
   `openapi.json`, `bun generate-client`.
@@ -104,7 +131,8 @@ estimator, so BPM works without the mood models too. `TrackAnalysis` gets a `Bpm
 ## Files
 
 Server and libraries:
-- `src/lib/Coral.Inference/BpmEstimator.cs` (new), `EmbeddingPipeline.cs` (`MelTee`, `TrackAnalysis.Bpm`).
+- `src/lib/Coral.Inference/BpmEstimator.cs` and `LibraryTempo.cs` (new), `EmbeddingPipeline.cs` (`MelTee`,
+  `TrackAnalysis.Bpm`).
 - `src/lib/Coral.Database.Models/Track.cs`, `BpmSource.cs` (new); migration in `src/lib/Coral.Database/Migrations`.
 - `src/lib/Coral.Services/Helpers/MusicalKeys.cs` (`Apply`), `TrackAnalysisStore.cs`,
   `ChannelWrappers/EmbeddingChannel.cs` (`NeedsReanalysis`), `AnalysisRequests.cs` (new), DI registration.
@@ -120,9 +148,10 @@ Clients:
 
 ## Tests
 
-- `tests/lib/Coral.Inference.Tests/BpmEstimatorTests.cs`: a synthetic click track at 90, 124, 128 and 174 BPM
-  gives that BPM within 0.5; a 60 BPM click folds to 120; silence and a steady tone give null. A real fixture file
-  through the whole pipeline gives a BPM (and the embedding test stays the same, since the BPM sink only reads).
+- `tests/lib/Coral.Inference.Tests/BpmEstimatorTests.cs`: a drum pattern made in the test at 95, 124, 128, 172.5
+  and 174 BPM gives that BPM within 0.5; 70 folds to 140 and 200 to 100; silence, a steady tone and 5 s give null.
+  A WAV through the whole pipeline gives its BPM. `LibraryTempoTests`: album tags, too few album tags (genre), no
+  tags, ties.
 - `tests/lib/Coral.Services.Tests`: `MusicalKeys.Apply` keeps an estimated BPM without a tag, a tag replaces it, a
   gone tag clears a tag BPM; `TrackAnalysisStore` does not touch a tag BPM or key; `NeedsReanalysis` with no BPM;
   `AnalysisRequests` queues an album's in-range tracks with `Reanalyse` and clears their failed entries.
@@ -131,10 +160,7 @@ Clients:
 - Web e2e (`key-bpm.spec.ts`, phone and desktop): the admin sees "Analyse again" on a track and an album and gets
   the toast, a non-admin does not see it; an estimated BPM shows "≈".
 - Desktop view test: the menus show the item for an admin only.
-- Accuracy, measured once and written into this plan: download the `coral` service's tracks that have a BPM tag
-  (about 270), run the estimator from a small console in `/job/work`, and report: within 1 BPM of the tag, within
-  4 %, and half or double errors. Tune the tempo range and the refine step on these numbers. Target: at least 85 %
-  within 1 BPM. Also the added time per track.
+- Accuracy: measured on the `coral` library's tagged tracks (above).
 - A scratch server: add `tests/Content`, call "Analyse again" on an album, check the tracks get an estimated BPM and
   a tag BPM stays.
 
@@ -143,7 +169,7 @@ Clients:
 1. Existing libraries: I assumed no automatic re-analysis of every track (it decodes the whole library again).
    Tracks get a BPM when they are new, when the file changes, or by "Analyse again". Should Settings also get
    "Analyse library again"?
-2. Default tempo range 88 to 176 BPM. Fine for drum and bass and house. Half-time music under 88 shows doubled.
-   I will set it from the measurement. A setting for it is out of scope.
+2. The tempo range is 90 to 180 BPM when no tags are nearby, set from the measurement. A setting for it is out of
+   scope.
 3. "Analyse again" is admin only, since every user shares the result. Is that right?
 4. iOS gets the menu item in its own task.

@@ -204,7 +204,7 @@ i.split .yr { flex: none; white-space: pre; }
 .tr .k { display: none; position: relative; font-size: 13px; line-height: 18px; color: var(--secondary); flex: none; white-space: nowrap; }
 .tr .k.camelot { width: 48px; }
 .tr .k.traditional { width: 80px; }
-.tr .bpm { display: none; width: 64px; font-size: 13px; line-height: 18px; color: var(--secondary); flex: none; white-space: nowrap; text-align: right; }
+.tr .bpm { display: none; width: 80px; font-size: 13px; line-height: 18px; color: var(--secondary); flex: none; white-space: nowrap; text-align: right; }
 @media (min-width: 768px) {
   .tr .k, .tr .bpm { display: block; }
   .tr .k .tip { left: auto; right: 0; }

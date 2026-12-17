@@ -93,15 +93,50 @@ public class MusicalKeysTests
         Assert.Equal("8A", track.MusicalKey);
         Assert.Equal(MusicalKeySource.Tag, track.MusicalKeySource);
         Assert.Equal(120, track.Bpm);
+        Assert.Equal(BpmSource.Tag, track.BpmSource);
     }
 
     [Theory]
-    [InlineData("8A", 0.4f, false)]
-    [InlineData(null, 0.4f, true)]
-    [InlineData("8A", null, true)]
-    public void ChangedTrack_IsAnalysedAgain_WhenKeyOrMoodIsMissing(string? key, float? mood, bool expected)
+    [InlineData("8A", 174.0, 0.4f, false)]
+    [InlineData(null, 174.0, 0.4f, true)]
+    [InlineData("8A", null, 0.4f, true)]
+    [InlineData("8A", 174.0, null, true)]
+    public void ChangedTrack_IsAnalysedAgain_WhenKeyBpmOrMoodIsMissing(string? key, double? bpm, float? mood, bool expected)
     {
-        var track = new Track { Title = "t", MusicalKey = key, MoodAggressive = mood };
+        var track = new Track { Title = "t", MusicalKey = key, Bpm = bpm, MoodAggressive = mood };
         Assert.Equal(expected, Coral.Services.ChannelWrappers.EmbeddingJob.NeedsReanalysis(track));
+    }
+
+    [Fact]
+    public void Apply_ABpmTagWinsOverAnEstimate()
+    {
+        var track = new Track { Bpm = 87, BpmSource = BpmSource.Estimated };
+
+        MusicalKeys.Apply(track, new KeyAndBpmTags(null, 174));
+
+        Assert.Equal(174, track.Bpm);
+        Assert.Equal(BpmSource.Tag, track.BpmSource);
+    }
+
+    [Fact]
+    public void Apply_NoBpmTag_KeepsAnEstimate()
+    {
+        var track = new Track { Bpm = 128, BpmSource = BpmSource.Estimated };
+
+        MusicalKeys.Apply(track, new KeyAndBpmTags(null, null));
+
+        Assert.Equal(128, track.Bpm);
+        Assert.Equal(BpmSource.Estimated, track.BpmSource);
+    }
+
+    [Fact]
+    public void Apply_AGoneBpmTag_ClearsItsBpm()
+    {
+        var track = new Track { Bpm = 128, BpmSource = BpmSource.Tag };
+
+        MusicalKeys.Apply(track, new KeyAndBpmTags(null, null));
+
+        Assert.Null(track.Bpm);
+        Assert.Null(track.BpmSource);
     }
 }

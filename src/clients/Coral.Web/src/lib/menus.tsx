@@ -10,6 +10,7 @@ import { showToast } from '../state/toast'
 import { Mosaic } from '../ui/Cover'
 import * as I from '../ui/icons'
 import { trackArtwork } from './albums'
+import { analyseAlbum, analyseTrack, canAnalyseAlbum, canAnalyseTrack } from './analysis'
 import { isFavourite, setFavourite, type FavouriteKind } from './favourite'
 import { isCompilation, isVariousArtists } from './format'
 import { go } from './nav'
@@ -141,7 +142,7 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
       artistItem(mainArtists(t)),
     ]),
   ]
-  groups.push([trackDetailsItem(t)])
+  groups.push(compact([trackDetailsItem(t), analyseTrackItem(t)]))
   groups.push([isExcluded(t.id)
     ? { label: 'Recommend this track again', icon: <I.Sparkle />, onSelect: () => void recommendAgain(t, artworkOf(t)) }
     : { label: 'Don’t recommend this track', icon: <I.NoRecommend />, onSelect: () => void hideFromRecommendations(t, artworkOf(t)) }])
@@ -159,6 +160,11 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
 
 function trackDetailsItem(t: Track): MenuItem {
   return { label: 'Track details', icon: <I.PianoKeys />, onSelect: () => openTrackDetails(t) }
+}
+
+/** Admins: key, BPM and mood again for this track. */
+function analyseTrackItem(t: Track): MenuItem | false {
+  return canAnalyseTrack(t) && { label: 'Analyse again', icon: <I.Waveform />, onSelect: () => void analyseTrack(t, artworkOf(t)) }
 }
 
 /** Main artists first, then guests, then remixers, as on iOS; guests read "Featured". */
@@ -225,7 +231,7 @@ export function queueMenu(q: QueueItem): MenuSpec {
     groups: [
       [{ label: 'Play next', icon: <I.PlayNext />, onSelect: playNext }, playlistItems([t]), favouriteItem('track', t.id, t.favorited)],
       compact([{ label: 'Go to album', icon: <I.Albums />, onSelect: () => go(`/albums/${t.album.id}`) }, artistItem(mainArtists(t))]),
-      [trackDetailsItem(t)],
+      compact([trackDetailsItem(t), analyseTrackItem(t)]),
       [{ label: 'Remove from queue', icon: <I.Trash />, destructive: true, onSelect: () => engine.removeFromQueue(q.key) }],
     ],
   }
@@ -243,6 +249,7 @@ export function albumMenu(a: SimpleAlbum): MenuSpec {
         favouriteItem('album', a.id, a.favorited),
       ],
       compact([!isCompilation(a) && artistItem(a.artists)]),
+      compact([canAnalyseAlbum() && { label: 'Analyse again', icon: <I.Waveform />, onSelect: () => void analyseAlbum(a) }]),
     ],
   }
 }

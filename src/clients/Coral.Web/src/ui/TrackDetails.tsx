@@ -1,6 +1,6 @@
 import { useAtom, useAtomValue } from 'jotai'
 import { trackArtists, trackArtwork } from '../lib/albums'
-import { trackBpm } from '../lib/musicalKey'
+import { bpmEstimated, trackBpm } from '../lib/musicalKey'
 import { albumsAtom, keyNotationAtom } from '../state/atoms'
 import { trackDetailsAtom } from '../state/dialog'
 import { Cover } from './Cover'
@@ -17,6 +17,7 @@ export function TrackDetailsDialog() {
   const estimated = key?.source === 'Estimated'
   const keyText = key ? (notation === 'camelot' ? `${key.camelot} · ${key.name}` : `${key.name} · ${key.camelot}`) : 'Unknown'
   const bpm = trackBpm(track)
+  const bpmGuess = bpm !== null && bpmEstimated(track)
   const mood = track.mood
   return (
     <Dialog title="Track details" onClose={close} onCancel={close} className="track-details">
@@ -29,9 +30,9 @@ export function TrackDetailsDialog() {
       </div>
       <dl className="td-list">
         <div className="td-row"><dt>Key</dt><dd className="num">{estimated ? `≈ ${keyText}` : keyText}</dd></div>
-        <div className="td-row"><dt>BPM</dt><dd className="num">{bpm ?? 'Unknown'}</dd></div>
+        <div className="td-row"><dt>BPM</dt><dd className="num">{bpm === null ? 'Unknown' : bpmGuess ? `≈ ${bpm}` : bpm}</dd></div>
       </dl>
-      {estimated && <p className="dlg-note">≈ Estimated by Coral.</p>}
+      {(estimated || bpmGuess) && <p className="dlg-note">≈ Estimated by Coral.</p>}
       <h3 className="td-label">Mood</h3>
       {mood ? (
         <dl className="td-list">

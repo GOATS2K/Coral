@@ -489,10 +489,14 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             case PlaybackCommandKind.PlayTracks:
                 if (Tracks(c) is { Count: > 0 } all)
                 {
-                    var start = c.StartIndex is { } si && si < (c.TrackIds?.Count ?? 0) ? c.TrackIds![si] : all[0].Id;
+                    // StartIndex counts in TrackIds; skip the ids the server didn't find. A track can be there twice.
+                    var known = all.Select(t => t.Id).ToHashSet();
+                    var start = c.StartIndex is { } si && si < (c.TrackIds?.Count ?? 0) && known.Contains(c.TrackIds![si])
+                        ? c.TrackIds.Take(si).Count(known.Contains)
+                        : 0;
                     var playlist = c.Context is { Kind: HubContextKind.Playlist, Id: { } pl } ? pl : (Guid?)null;
                     var items = all.Select(t => new QueueItem(t, null, Playlist: playlist)).ToList();
-                    _player.Play(items, Math.Max(0, all.ToList().FindIndex(t => t.Id == start)), Player.FromHub(c.Context));
+                    _player.Play(items, start, Player.FromHub(c.Context));
                 }
                 break;
             case PlaybackCommandKind.PlayNext:
@@ -507,11 +511,12 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         }
     });
 
-    /// <summary>The command's tracks, as the server filled them in. Missing ones are reported (NotFound).</summary>
+    /// <summary>The command's tracks, as the server filled them in. Missing ones are reported (NotFound).
+    /// The same track can be in TrackIds more than once (a playlist that repeats a song), and then in Tracks too.</summary>
     private IReadOnlyList<SimpleTrackDto> Tracks(PlaybackCommandDto c)
     {
         var ids = c.TrackIds ?? [];
-        var found = (c.Tracks ?? []).ToDictionary(t => t.Id);
+        var found = (c.Tracks ?? []).DistinctBy(t => t.Id).ToDictionary(t => t.Id);
         var tracks = ids.Where(found.ContainsKey).Select(id => found[id]).ToList();
         if (ids.Count > 0 && tracks.Count == 0)
             _ = Send(() => _hub.ReportProblem(new PlaybackProblemDto(ThisDevice, null, PlaybackProblemReason.NotFound, null)));

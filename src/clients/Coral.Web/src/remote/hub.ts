@@ -335,7 +335,7 @@ function updatePlayingOn() {
 
 // MARK: mirroring another player
 
-const toItem = (i: QueueItemDto): QueueItem | null => (i.track ? { key: i.itemId, track: i.track, auto: i.auto, playlistId: i.playlistId } : null)
+const toItem = (i: QueueItemDto): QueueItem | null => (i.track ? { key: i.itemId, track: i.track, auto: i.auto, playlistId: i.playlistId, seedTrackId: i.seedTrackId ?? null } : null)
 const repeatFrom = (r: RepeatMode) => (r === 'All' ? 'all' : r === 'One' ? 'one' : 'off')
 let mirroredQueue = -1
 let mirroredTrack: string | null = null
@@ -421,7 +421,7 @@ function takeOver(t: TakeOver) {
   if (!t.play) reportSoon()
 }
 
-const toReport = (i: QueueItem): QueueItemReport => ({ itemId: i.key, trackId: i.track.id, auto: !!i.auto, playlistId: i.playlistId ?? null })
+const toReport = (i: QueueItem): QueueItemReport => ({ itemId: i.key, trackId: i.track.id, auto: !!i.auto, playlistId: i.playlistId ?? null, seedTrackId: i.seedTrackId ?? null })
 
 function reportQueue() {
   if (!engine.isLocalPlayer()) return

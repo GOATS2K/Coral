@@ -101,7 +101,7 @@ export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
             {!recs.length && recsFor === track.id && <EmptyLine>Similar tracks appear here after Coral analyses this track.</EmptyLine>}
             <div role="list">
               {recs.slice(0, n).map((t) => (
-                <TrackRow key={t.id} track={t} playing={false} subtitle={trackArtists(t)} onPlay={() => engine.playInterlude(t)} menu={() => trackMenu(t)}
+                <TrackRow key={t.id} track={t} playing={false} subtitle={trackArtists(t)} onPlay={() => engine.playInterlude(t)} menu={() => trackMenu(t, { rate: true })}
                   rowProps={draggable ? {
                     draggable: true,
                     onDragStart: (e) => { e.dataTransfer.effectAllowed = 'copy'; setDrag({ from: null, rec: t, over: upNext.length ? upNext.length - 1 : 0, after: true }) },

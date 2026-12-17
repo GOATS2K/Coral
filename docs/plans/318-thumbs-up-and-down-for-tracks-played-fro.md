@@ -1,0 +1,152 @@
+# 318: thumbs up and down for tracks played from More like this (server + web)
+
+## Goal
+
+Step 1 of a per-user taste profile. The user rates a recommended track: thumbs up ("Good pick") or thumbs down
+("Bad pick"), for the seed it was recommended from. The server stores the rating. Nothing ranks by it yet: later
+tasks (playlist profiles, a learned mood layer) read it.
+
+A thumbs down is a different thing from "Don’t recommend this track" (`ExcludedTrack`, task 107). Thumbs down says
+"a bad pick for this seed". Hide says "never suggest this track". Both stay, with their own tables and endpoints.
+
+Desktop and iOS follow in their own tasks, with the same endpoints and copy.
+
+## What changes
+
+### Server
+
+**Model** `src/lib/Coral.Database.Models/TrackRating.cs` (new), like `ExcludedTrack`:
+- `TrackId` (the rated track), `UserId`, `Rating` (`TrackRatingValue`: `Up`, `Down`), `Source`
+  (`TrackRatingSource`: `MoreLikeThis`, `Autoplay`, `Radio`, `PlaylistRecommendations`), and the context: exactly one
+  of `SeedTrackId` (More like this, autoplay, radio) or `SeedPlaylistId` (playlist recommendations).
+  `CreatedAt` / `UpdatedAt` from `BaseTable`; `UpdatedAt` is "when".
+- `CoralDbContext`: `DbSet<TrackRating> TrackRatings`, the per-user query filter (as `ExcludedTrack`), cascade
+  delete from the track, the user, the seed track and the playlist.
+- One rating per user, track and context: two filtered unique indexes,
+  `(UserId, TrackId, SeedTrackId) WHERE SeedTrackId IS NOT NULL` and
+  `(UserId, TrackId, SeedPlaylistId) WHERE SeedPlaylistId IS NOT NULL` (SQLite treats NULLs as distinct, so a plain
+  index would not hold). The source is not part of the key: a track picked by hand and by ∞ for the same seed is one
+  rating.
+- Migration `AddTrackRatings` (`dotnet ef migrations add`, see the note on dotnet-ef in the box).
+
+**Service** `src/lib/Coral.Services/TrackRatingService.cs` (new), `ITrackRatingService`, registered next to
+`IRecommendationExclusionService`:
+- `Set(trackId, SetTrackRatingDto)`: checks the track, and the seed track or the playlist (the user's own), then
+  upserts: an existing rating for the same context gets the new value, source and `UpdatedAt`. Returns the DTO or a
+  result enum (`Done`, `TrackNotFound`, `ContextNotFound`, `BadContext`).
+- `Clear(trackId, seedTrackId?, playlistId?)`: deletes that one rating (`ExecuteDeleteAsync`). NotFound when none.
+- `List(seedTrackId?, playlistId?)`: newest first (`UpdatedAt`), optionally only one context (the web uses this
+  to show the ratings for the playing seed). Built like `RecommendationExclusionService.List`: `SimpleTrackDto`s via
+  `ProjectToSimpleTrackDto`, artwork via `PlaylistArtwork.ByAlbum`, favourites mapped.
+- No locks: plain EF calls per request. A race of two PUTs for the same context hits the unique index; the service
+  catches that `DbUpdateException` once and updates the row the other request made.
+
+**DTOs** `src/lib/Coral.Dto/Models/`:
+- `SetTrackRatingDto { Rating, Source, SeedTrackId?, PlaylistId? }`
+- `TrackRatingDto { Track (SimpleTrackDto), Artworks?, Rating, Source, SeedTrack (SimpleTrackDto?), Playlist
+  ({ Id, Name }?), RatedAt }`
+
+**Controller** `src/server/Coral.Api/Controllers/TrackRatingsController.cs` (new), `[Authorize]`, route
+`api/recommendations/ratings` (beside `excluded-tracks`):
+- `GET /api/recommendations/ratings?seedTrackId=&playlistId=` → `List<TrackRatingDto>`, newest first.
+- `PUT /api/recommendations/ratings/{trackId}` with `SetTrackRatingDto` → 200 `TrackRatingDto`. 400 ApiError when
+  both or neither of seed/playlist are set, 404 ApiError for an unknown track, seed or playlist.
+- `DELETE /api/recommendations/ratings/{trackId}?seedTrackId=&playlistId=` → 200, 404 ApiError when there is no
+  such rating.
+- Build to regenerate `openapi.json`, then `bun generate-client`.
+
+**Play on: the seed travels with the queue.** The web marks where an item came from on the queue item, and other
+tabs and devices mirror the queue through the hub. So the hub DTOs get one optional field, like `PlaylistId`:
+- `QueueItemReportDto(..., Guid? PlaylistId = null, Guid? SeedTrackId = null)` and
+  `QueueItemDto(..., SimpleTrackDto? Track, Guid? SeedTrackId = null)`; `PlaybackHub` copies it.
+- Additive JSON only (no new enum value), so Desktop and iOS keep decoding the hub's messages. Desktop's own reports
+  send no seed until its task.
+
+### Web (src/clients/Coral.Web)
+
+**Where a playing track came from** (`state/atoms.ts`, `player/engine.ts`, `remote/hub.ts`):
+- `QueueItem` gets `seedTrackId?: string`.
+- `playInterlude(track)` (a click in More like this) sets it to `moreLikeThisForAtom` (the track the list is for).
+- `continueWithAutoplay()` sets it on every ∞ item it appends (same seed; these items are `auto`).
+- A radio queue (`context.kind === 'radio'`) has the seed in `context.id`; every item but the seed itself can be rated.
+- `toItem` / `toReport` in `remote/hub.ts` carry `seedTrackId`.
+- Source: interlude → `MoreLikeThis`, `auto` → `Autoplay`, radio → `Radio`.
+
+**Ratings state** `src/lib/ratings.ts` (replaces the design stub on this branch):
+- A react-query list per seed (`keys.ratings(seedTrackId)` → `GET /api/recommendations/ratings?seedTrackId=`), loaded
+  for the playing track's seed and for the More like this list's seed (the playing track).
+- `usePlayingRating()` → `{ rateable, rating, rate }`; `rate(r)` PUTs, `rate(null)` DELETEs, updates the cache at
+  once and puts it back if the call fails (toast "Can’t save your rating. Try again.").
+- `rowRating(trackId, ctx)` / `rateRow(track, r, ctx)` for the row menus, with the toasts below.
+- Playlist page More like this rows rate with `playlistId` and source `PlaylistRecommendations`.
+
+**UI** (designed on this branch, see screenshots):
+- `ui/Rate.tsx` (new) `RateButtons`: Bad pick then Good pick, 36px `.ib` buttons in the secondary colour with 18px
+  thumb glyphs. Shown only while the playing track is rateable. The chosen one has the filled glyph in the accent text
+  colour and `aria-pressed`. Clicking it again clears the rating. A `role="group"` named "Rate this pick".
+- Player bar (≥768): option A puts them between the title block and the ··· (recommended); option B puts them first
+  in the right group, before Play on. Both shown in the screenshots.
+- Narrow Now playing page: 40px buttons (22px glyphs) before the heart, in the title row.
+- Row menus of More like this (Up next panel, narrow Now playing list, playlist page): "Good pick" and "Bad pick" join
+  the recommend group, above "Don’t recommend this track". The chosen one shows the filled glyph (`menuitemradio`,
+  `aria-checked`). Choosing it again clears it. The menu closes, so a toast with the cover says what happened.
+- Mini player and Up next rows: no change. Rows show no rating glyph (rows keep no space for buttons).
+- `ui/icons.tsx`: `ThumbUp` / `ThumbDown` (stroke, or filled when chosen).
+- `index.css`: `.rate`, `.rate .ib[aria-pressed='true']`, `.npp-title .rate .ib`.
+- `docs/design/web/README.md`: a "Rating picks" part under the Up next panel, plus the player bar, Now playing and
+  menu lines below.
+
+### Copy (before → after)
+
+- — → "Good pick" (button label and menu item)
+- — → "Bad pick" (button label and menu item)
+- — → "Rate this pick" (the buttons' group, for screen readers)
+- — → "Marked as a good pick" (toast)
+- — → "Marked as a bad pick" (toast)
+- — → "Rating removed" (toast)
+- — → "Can’t save your rating. Try again." (toast)
+- API errors (ApiError): — → "Track not found.", "Seed track not found.", "Playlist not found.",
+  "Choose a seed track or a playlist.", "No rating to remove."
+
+## Files
+
+- New: `src/lib/Coral.Database.Models/TrackRating.cs`, migration in `src/lib/Coral.Database/Migrations/`,
+  `src/lib/Coral.Services/TrackRatingService.cs`, `src/lib/Coral.Dto/Models/TrackRatingDto.cs`,
+  `src/server/Coral.Api/Controllers/TrackRatingsController.cs`, `tests/lib/Coral.Services.Tests/TrackRatingTests.cs`,
+  `src/clients/Coral.Web/src/ui/Rate.tsx`, `src/clients/Coral.Web/src/lib/ratings.ts`,
+  `src/clients/Coral.Web/e2e/ratings.spec.ts`.
+- Changed: `CoralDbContext.cs`, service registration in `Coral.Api` (`Program.cs` or its service setup),
+  `RemoteControlDtos.cs`, `PlaybackHub.cs`, `openapi.json`, `src/api/schema.d.ts`, `state/atoms.ts`,
+  `player/engine.ts`, `remote/hub.ts`, `ui/Player.tsx`, `pages/NowPlaying.tsx`, `ui/NowPlaying.tsx`,
+  `pages/Library.tsx`, `lib/menus.tsx`, `ui/icons.tsx`, `index.css`, `e2e/mock-api.ts`,
+  `docs/design/web/README.md`.
+
+## Tests
+
+- **Server** (`TrackRatingTests`, xUnit, in-memory SQLite, like `RecommendationExclusionTests`): set up, set down
+  over it (one row, new value and time), clear, clear when none (NotFound), list newest first with track, seed and
+  playlist, list filtered by seed, the same track under two seeds is two ratings, one user can't see another's,
+  unknown track / seed / playlist, both or neither context (BadContext), cascade when the seed track is deleted, and a
+  rating leaves `ExcludedTrack` alone (and hiding leaves ratings alone). Run with `dotnet test
+  tests/lib/Coral.Services.Tests --filter TrackRating` (one project, to stay inside the box's memory).
+- **API by hand** on a scratch server (`dotnet run --no-launch-profile`, own data folder and port): PUT, GET, DELETE
+  with curl, and the error bodies.
+- **e2e** (`e2e/ratings.spec.ts`, both sizes): the mock serves GET/PUT/DELETE `/api/recommendations/ratings` with an
+  in-memory list (added to `routes` in `mock-api.ts`). Play an album, click a More like this row; the thumbs show;
+  Good pick → pressed and a PUT with the seed and `MoreLikeThis`; Bad pick → swaps; click Bad pick again → cleared,
+  DELETE sent. Row menu: Good pick → toast and the item checked on reopen; choose again → "Rating removed". An album
+  track has no thumbs. Narrow uses the Now playing page; menus open inside `toPass()` (the phone scroll trap).
+- **Real music**: `bun dev` against my scratch server with the coral service's tracks; rate from More like this, ∞
+  and a radio, and check the rows with GET. Screenshots of the built screens.
+- `bunx eslint .` in Coral.Web.
+
+## Open questions
+
+1. Player bar: A (next to the title, recommended) or B (right group)? A keeps the thumbs with the track, but a long
+   title gets about 100px. B keeps the title width and sits far from it.
+2. Playing a track from the playlist page's More like this uses no context today, so it gets no thumbs in the
+   player; only its row menu rates it. Giving it a context needs a new `PlaybackContextKind`, which breaks Desktop and
+   iOS hub decoding. I'd leave it for the Desktop/iOS tasks.
+3. When Desktop or iOS is the player, its queue items have no seed yet, so a web tab can't rate autoplay items they
+   play (a radio still works, it uses the context). Fixed when those apps report `SeedTrackId`.
+4. Should a thumbs down also skip to the next track? I assumed no: it only saves the rating.

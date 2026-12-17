@@ -138,8 +138,9 @@ test('the position has one writer after the hub stops and starts', async ({ page
   await mirrored(page, hub, 30)
   await page.clock.runFor(1000)
 
-  await reset(page)
   await page.evaluate((m) => import(/* @vite-ignore */ m).then((h: typeof import('../src/remote/hub.ts')) => h.stopHub()), hubModule)
+  // After stopHub: the clock runs between steps, so a reset before it could see the mirror's last tick.
+  await reset(page)
   await page.clock.runFor(2000)
   expect(new Set(await seen(page)).size, 'writes after stopHub').toBe(1)
 
@@ -163,7 +164,10 @@ test('taking over here stops the mirror’s clock', async ({ page }) => {
   hub.send('TakeOver', { state: { ...playing(2, 2000), isPlaying: false }, queue, play: false, transferId: '00000000-0000-4000-8000-0000000000e9' })
   await expect.poll(async () => Math.round((await seen(page)).at(-1) ?? -1)).toBe(2)
   await page.clock.runFor(2000)
-  expect(Math.max(...(await seen(page)).slice(1)), `writes ${(await seen(page)).join(', ')}`).toBeLessThan(3)
+  // From the take over on: the mirror may still have ticked once before it (the clock runs between steps).
+  const values = await seen(page)
+  const after = values.slice(values.findIndex((v) => v < 3))
+  expect(Math.max(...after), `writes ${values.join(', ')}`).toBeLessThan(3)
 })
 
 test.describe('the volume of the playing device', () => {
@@ -193,6 +197,9 @@ test.describe('the volume of the playing device', () => {
     const hub = await fakeHub(page, () => withVolume(1, 0.2), withSlider)
     await page.goto('/albums')
     await mirrored(page, hub, 30)
+    // Stop the clock: on a busy machine the real time between steps would run out the 1 s by itself.
+    // (2 s ahead, so the time it takes to ask is never past it.)
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 2000))
     await setVolume(page, 0.9)
     await page.clock.runFor(900)
     expect(hub.volumesSent).toEqual([0.9])
@@ -307,6 +314,7 @@ test.describe('hot update', () => {
     if (!mod) throw new Error('engine.ts is not loaded')
     await vite.reloadModule(mod)
     // A new page: the old audio element is gone with the old one.
-    await expect.poll(() => page.evaluate(() => 'before' in window)).toBe(false)
+    // While the page loads again, evaluate can fail ("context was destroyed"): that counts as not loaded yet.
+    await expect.poll(() => page.evaluate(() => 'before' in window).catch(() => true)).toBe(false)
   })
 })

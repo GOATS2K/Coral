@@ -27,6 +27,14 @@ export function SearchField({ className, focusIfVisible }: { className?: string,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.key])
 
+  // Back and Forward also set the text from the browser's URL. The effect above can miss them: after fast typing the
+  // router may not have rendered the typed URL yet, so Back lands on the location it still shows and its key is unchanged.
+  useEffect(() => {
+    const onPop = () => setText(window.location.pathname === '/search' ? new URLSearchParams(window.location.search).get('q') ?? '' : '')
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [setText])
+
   // The page's field shows only where the sidebar's does not (index.css), so CSS decides which one gets the focus.
   useEffect(() => {
     if (focusIfVisible && input.current?.checkVisibility()) input.current.focus()

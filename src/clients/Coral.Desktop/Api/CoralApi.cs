@@ -104,6 +104,9 @@ public interface ICoralApi
     Task<IReadOnlyList<ArtistListItemDto>> SearchArtists(string query, int limit, CancellationToken ct = default);
     /// <summary>Changes the server's config.json: only from the user's own action in Settings.</summary>
     Task SetSoundAnalysisConcurrency(int instances, CancellationToken ct = default);
+    /// <summary>Analyse again (admins): key, BPM and mood. Answers how many tracks are queued.</summary>
+    Task<AnalysisQueuedDto> AnalyseTrack(Guid trackId, CancellationToken ct = default);
+    Task<AnalysisQueuedDto> AnalyseAlbum(Guid albumId, CancellationToken ct = default);
 
     // Downloads
     /// <summary>Plans a download: the job lists each track with its signed link and size.</summary>
@@ -426,6 +429,12 @@ public sealed class CoralApi : ICoralApi
                 r.Kind switch { "Merge" => ArtistNameRuleKind.Merge, "KeptApart" => ArtistNameRuleKind.KeptApart, _ => ArtistNameRuleKind.NeverSplit },
                 r.Name, r.MergedNames, r.CreatedAt)).ToList());
     }
+
+    public Task<AnalysisQueuedDto> AnalyseTrack(Guid trackId, CancellationToken ct = default) =>
+        Call<AnalysisQueuedDto>(HttpMethod.Post, $"api/tracks/{trackId}/analyse", null, ct);
+
+    public Task<AnalysisQueuedDto> AnalyseAlbum(Guid albumId, CancellationToken ct = default) =>
+        Call<AnalysisQueuedDto>(HttpMethod.Post, $"api/albums/{albumId}/analyse", null, ct);
 
     public async Task<Guid> KeepApart(string suggestion, CancellationToken ct = default) =>
         (await Call<KeepApartResultDto>(HttpMethod.Post, "api/artists/duplicates/keep-apart", new { id = suggestion }, ct)).RuleId;

@@ -61,6 +61,7 @@ namespace Coral.Api
             services.AddSingleton(MyActionDescriptorChangeProvider.Instance);
             services.AddSingleton<IEmbeddingChannel, EmbeddingChannel>();
             services.AddSingleton<IEmbeddingService, EmbeddingService>();
+            services.AddScoped<IAnalysisRequests, AnalysisRequests>();
             services.AddSingleton<InferenceService>();
             services.AddSingleton<IEmbeddingModelDownloader>(sp => sp.GetRequiredService<InferenceService>());
 

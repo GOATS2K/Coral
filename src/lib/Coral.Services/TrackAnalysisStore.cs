@@ -7,17 +7,18 @@ using Microsoft.Extensions.Logging;
 
 namespace Coral.Services;
 
-/// <summary>Saves what the analysis found besides the embedding: the estimated key and the mood.</summary>
+/// <summary>Saves what the analysis found besides the embedding: the estimated key and BPM, and the mood.</summary>
 public static class TrackAnalysisStore
 {
     /// <summary>
-    /// Stores the mood, and the estimated key unless the track's key came from a tag. Logs a warning when the track
-    /// has no row: the scan queues a track only once it is saved, so that should not happen.
+    /// Stores the mood, and the estimated key and BPM unless they came from a tag. The BPM is written as the reading
+    /// (half, as is or double) the album's or genre's BPM tags agree with (<see cref="LibraryTempo"/>). Logs a warning
+    /// when the track has no row: the scan queues a track only once it is saved, so that should not happen.
     /// </summary>
     public static async Task SaveAsync(CoralDbContext context, Guid trackId, TrackAnalysis analysis, ILogger logger,
         CancellationToken cancellationToken = default)
     {
-        if (analysis.Key == null && analysis.Mood == null)
+        if (analysis.Key == null && analysis.Mood == null && analysis.Bpm == null)
             return;
 
         var updated = 0;
@@ -29,6 +30,16 @@ public static class TrackAnalysisStore
                 .ExecuteUpdateAsync(u => u
                     .SetProperty(t => t.MusicalKey, camelot)
                     .SetProperty(t => t.MusicalKeySource, MusicalKeySource.Estimated), cancellationToken);
+        }
+
+        if (analysis.Bpm is { } estimate)
+        {
+            var bpm = await MatchLibraryAsync(context, trackId, estimate.Bpm, cancellationToken);
+            updated += await context.Tracks
+                .Where(t => t.Id == trackId && t.BpmSource != BpmSource.Tag)
+                .ExecuteUpdateAsync(u => u
+                    .SetProperty(t => t.Bpm, bpm)
+                    .SetProperty(t => t.BpmSource, BpmSource.Estimated), cancellationToken);
         }
 
         if (analysis.Mood is { } mood)
@@ -43,6 +54,29 @@ public static class TrackAnalysisStore
 
         // A key from a tag updates no row on purpose, so check that the track is there
         if (updated == 0 && !await context.Tracks.AnyAsync(t => t.Id == trackId, cancellationToken))
-            logger.LogWarning("Track {TrackId} is not in the database. Its key and mood are not saved.", trackId);
+            logger.LogWarning("Track {TrackId} is not in the database. Its key, BPM and mood are not saved.", trackId);
     }
+
+    /// <summary>The estimate as the album's tag BPMs read it, or else the genre's (<see cref="LibraryTempo.Choose"/>).</summary>
+    private static async Task<double> MatchLibraryAsync(CoralDbContext context, Guid trackId, double bpm,
+        CancellationToken cancellationToken)
+    {
+        var track = await context.Tracks
+            .Where(t => t.Id == trackId)
+            .Select(t => new { t.AlbumId, t.GenreId })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (track == null) return bpm;
+
+        var albumTags = await TagBpms(context.Tracks.Where(t => t.AlbumId == track.AlbumId && t.Id != trackId))
+            .ToListAsync(cancellationToken);
+        var genreTags = albumTags.Count >= LibraryTempo.MinAlbumTags || track.GenreId == null
+            ? []
+            : await TagBpms(context.Tracks.Where(t => t.GenreId == track.GenreId && t.Id != trackId))
+                .ToListAsync(cancellationToken);
+        return LibraryTempo.Choose(bpm, albumTags, genreTags);
+    }
+
+    private static IQueryable<double> TagBpms(IQueryable<Track> tracks) => tracks
+        .Where(t => t.BpmSource == BpmSource.Tag && t.Bpm != null)
+        .Select(t => t.Bpm!.Value);
 }

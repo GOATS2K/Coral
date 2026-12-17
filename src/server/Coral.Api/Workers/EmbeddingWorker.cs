@@ -12,10 +12,10 @@ namespace Coral.Api.Workers;
 public class EmbeddingWorker : BackgroundService
 {
     /// <summary>Tracks shorter than this aren't analysed.</summary>
-    public const int MinDurationSeconds = 60;
+    public const int MinDurationSeconds = AnalysisRequests.MinDurationSeconds;
 
     /// <summary>Tracks longer than this aren't analysed.</summary>
-    public const int MaxDurationSeconds = 60 * 15;
+    public const int MaxDurationSeconds = AnalysisRequests.MaxDurationSeconds;
 
     private int _inFlight;
 

@@ -310,9 +310,9 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 - **Two columns:** the artist page's "Your most played" has two columns of rows with art, column gap 48, the album name as the second line.
 - **Key and BPM columns** (Settings › Key and BPM; both off by default): at 768 and up, each only when its switch is on. They sit between the title and the duration, gap 16, 13/18 secondary, tabular (the wash secondary on a wash).
   - Key: left aligned, 48 wide for Camelot ("8A"), 80 for Traditional ("A minor"). An estimated key reads "≈ 8A". Hover 500 ms shows the title tooltip's look: "Key 8A" or "Estimated key 8A".
-  - BPM: "174 BPM", rounded, right aligned, 64 wide.
+  - BPM: "174 BPM", rounded, right aligned, 80 wide. A BPM Coral estimated reads "≈ 174 BPM".
   - No key or no BPM: an empty cell, so the columns stay aligned. No column header.
-  - Screen readers hear the shown values in the row's description, before the menu hint: "Key 8A. 174 BPM. Actions: Shift+F10".
+  - Screen readers hear the shown values in the row's description, before the menu hint: "Key 8A. 174 BPM. Actions: Shift+F10". An estimated BPM reads "Estimated 174 BPM".
   - Every track list has them, except the Up next panel. Narrow (<768) rows leave both out.
   - Mood never shows on rows.
 - **Queue rows:** a drag handle glyph in the secondary colour first, then the 40px art, title and artist.
@@ -385,6 +385,7 @@ At narrow widths every menu is the iOS-style menu from the ··· (see "Track ro
   - Hide Go to album on that album's own page.
   - With 2+ main artists, Go to artist becomes a submenu of their names. On a compilation track it opens that track's own artist (the chooser when there are several), never Various Artists.
   - Then a group with "Don’t recommend this track" (circle-slash glyph). On a hidden track it reads "Recommend this track again" (sparkle glyph).
+  - **Analyse again** (waveform glyph): admins only, on tracks from 1 to 15 minutes (the ones Coral analyses), online only. On the web it follows Track details in that item's group, on track and Queue rows. Desktop has no Track details, so it opens the recommend group. It shows a toast: "Analysing this track." The new key, BPM and mood show the next time a list loads. A key or BPM from a tag stays.
   - In a playlist, a last group holds "Remove from playlist" (destructive), after the recommend group.
   - Start radio is on library rows only. Queue and Up next rows have no Start radio.
 - **Add to playlist ›:** New playlist, a separator, then the playlists with 24px mosaics, most recently changed first. Mosaics have r4 and 12px quarters.
@@ -392,6 +393,7 @@ At narrow widths every menu is the iOS-style menu from the ··· (see "Track ro
 - **Album (card or page ···):** Play next, Add to queue, Add to playlist ›, Download (desktop), Add to favourites, a separator, then Go to artist (a submenu with 2+ artists).
   - Go to artist lists the album's artists without Various Artists. It is left out for compilations and whenever no artist remains. Each track's own artist stays reachable from the track menu.
   - A focused card gets a 2px ring in the text colour while its menu is open.
+  - For admins, a separator and "Analyse again" (waveform glyph) come last. The toast reads "Analysing 12 tracks." ("Analysing 1 track.", or "No tracks to analyse." when no track is 1 to 15 minutes long).
 - **Artist:** Play next, Add to queue, Download (desktop), Add to favourites, a separator, then Discography. For admins, a separator and "Merge with…" (merge glyph) come last.
 - **Playlist header ···** (248px wide, the menu width): Rename, Add to queue, Download (desktop), a separator, then Delete playlist (destructive).
 - **Download** sits after Add to playlist in the track, album, artist and playlist menus, on desktop when the server is on another machine. Once downloaded it reads "Remove download", with no confirmation. The item is never hidden.
@@ -435,7 +437,7 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
 - **Track details:** "Track details" in every track's menu (track rows, Queue rows and the player bar's ···) opens the 420 dialog titled "Track details". A 32px close circle (glass, the × 16px in the text colour, "Close") sits right of the title, and there is no button row. Esc, × or a click on the scrim closes it. Focus starts on ×; its ring shows only when opened from the keyboard.
   - Head: a 48px cover (r6), the title 15/600 and the artists 13 secondary, gap 12, 16 below.
   - A list in the Pill fill, r12, 44px rows with hairlines, padding 0 16: "Key" with "8A · A minor" (the chosen notation first) and "BPM" with "174". Values 15px secondary, tabular. Missing: "Unknown".
-  - An estimated key reads "≈ 8A · A minor", with "≈ Estimated by Coral." (13/18 secondary) 8 under the list.
+  - An estimated key reads "≈ 8A · A minor" and an estimated BPM "≈ 174", with "≈ Estimated by Coral." (13/18 secondary) 8 under the list when either is estimated.
   - "Mood" (13/600 secondary, 16 above, 8 below), then the same list: Aggressive, Relaxed, Happy, each a 120×6 meter (the Track fill, the Accent fill for the score) and the percent, 40 wide. No mood: "Not analysed yet." 15/22 secondary.
 
 ### Card button (Sign in and Sign out)

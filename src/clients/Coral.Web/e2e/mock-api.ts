@@ -13,10 +13,13 @@ export const real = process.env.CORAL_E2E === 'coral'
 const artist: S['SimpleArtistDto'] = { id: '00000000-0000-4000-8000-0000000000a1', name: 'Tidal Lines', favorited: false }
 const genre: S['GenreDto'] = { id: '00000000-0000-4000-8000-0000000000e1', name: 'Ambient' }
 
-/** Low Tide's musical data: 1 has a tag key, BPM and mood, 2 an estimated key only, 3 nothing. */
+/**
+ * Low Tide's musical data: 1 has a tag key, BPM and mood, 2 an estimated key and BPM and no mood, 3 nothing.
+ * 2 is 3:20 long, so it can be analysed again (1 to 15 minutes); the others are 4 s.
+ */
 const musical: Record<number, Partial<S['SimpleTrackDto']>> = {
-  1: { key: { camelot: '8A', name: 'A minor', source: 'Tag' }, bpm: 174.2, mood: { aggressive: 0.42, relaxed: 0.96, happy: 0.66 } },
-  2: { key: { camelot: '3B', name: 'Db major', source: 'Estimated' } },
+  1: { key: { camelot: '8A', name: 'A minor', source: 'Tag' }, bpm: 174.2, bpmSource: 'Tag', mood: { aggressive: 0.42, relaxed: 0.96, happy: 0.66 } },
+  2: { key: { camelot: '3B', name: 'Db major', source: 'Estimated' }, bpm: 127.6, bpmSource: 'Estimated', durationInSeconds: 200 },
 }
 
 function album(n: number, name: string): S['AlbumDto'] {
@@ -101,7 +104,6 @@ type Answer = { json: unknown } | { status: number }
 type Routes = [method: string, path: RegExp, answer: (m: RegExpMatchArray, body: unknown, url: URL) => Answer][]
 const routes: Routes = [
   ['GET', /^\/api\/search$/, (_, __, url) => ({ json: search(url.searchParams.get('query') ?? '') })],
-  ['GET', /^\/api\/Auth\/me$/, () => ({ json: user })],
   ['GET', /^\/api\/albums\/all$/, () => ({ json: simple })],
   ['GET', /^\/api\/albums\/recently-added$/, () => ({ json: simple })],
   ['GET', /^\/api\/albums\/([^/]+)\/recommendations$/, () => ({ json: [] })],
@@ -155,6 +157,14 @@ function userRoutes(server: MockServer): Routes {
   let signedIn = true
   const favourite = (a: S['AlbumDto']) => ({ ...a, favorited: favourites.has(a.id) })
   return [
+    ['GET', /^\/api\/Auth\/me$/, () => ({ json: { ...user, role: server.role } })],
+    // Analyse again: the album's tracks from 1 to 15 minutes (Low Tide 2 only).
+    ['POST', /^\/api\/tracks\/([^/]+)\/analyse$/, (m) => { server.analysed.push(m[1]); return { json: { tracks: 1 } satisfies S['AnalysisQueuedDto'] } }],
+    ['POST', /^\/api\/albums\/([^/]+)\/analyse$/, (m) => {
+      server.analysed.push(m[1])
+      const count = albums.find((a) => a.id === m[1])?.tracks?.filter((t) => t.durationInSeconds >= 60).length ?? 0
+      return { json: { tracks: count } satisfies S['AnalysisQueuedDto'] }
+    }],
     ['GET', /^\/api\/Auth\/status$/, () => ({ json: { ...status, isAuthenticated: signedIn && !server.setup, requiresSetup: server.setup } })],
     ['POST', /^\/api\/Auth\/register$/, () => ({ json: { deviceId: '00000000-0000-4000-8000-0000000000d1', user } satisfies S['LoginResponse'] })],
     ['GET', /^\/api\/Onboarding\/system-info$/, () => ({ json: {} })],
@@ -180,12 +190,15 @@ type Hold = { re: RegExp; count: number; release: () => void; held: Promise<void
 /**
  * The test's handle on the mocked server: `hold(path)` keeps the next answers for a path back until released and
  * counts the requests; `fail(path, status, times)` answers the next ones with an error. `setup` makes the server
- * ask for first-run setup; `folders` are its music folders.
+ * ask for first-run setup; `folders` are its music folders. `role` is the signed-in user's; `analysed` lists the
+ * tracks and albums asked to be analysed again.
  */
 export class MockServer {
   holds: Hold[] = []
   setup = false
   folders: S['MusicFolderDto'][] = []
+  role: S['UserRole'] = 'Admin'
+  analysed: string[] = []
   private add(re: RegExp) {
     const h: Hold = { re, count: 0, release: () => {}, held: null, fail: 0, times: 0 }
     this.holds.push(h)

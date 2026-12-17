@@ -13,7 +13,7 @@ public class TrackKeyAndMoodTests(DatabaseFixture fixture) : TransactionTestBase
     private static readonly TrackKeyDto EstimatedKey = new() { Camelot = "3B", Name = "Db major", Source = MusicalKeySource.Estimated };
     private static readonly TrackMoodDto Mood = new() { Aggressive = 0.75f, Relaxed = 0.25f, Happy = 0.5f };
 
-    /// <summary>Three tracks: a tag key, mood and BPM, an estimated key and no mood or BPM, and none of them.</summary>
+    /// <summary>Three tracks: a tag key, mood and BPM, an estimated key and BPM and no mood, and none of them.</summary>
     private async Task<(Track Tagged, Track Estimated, Track Unknown)> Arrange()
     {
         var tagged = TestDatabase.Believe;
@@ -23,10 +23,13 @@ public class TrackKeyAndMoodTests(DatabaseFixture fixture) : TransactionTestBase
         tagged.MoodRelaxed = 0.25f;
         tagged.MoodHappy = 0.5f;
         tagged.Bpm = 174.0;
+        tagged.BpmSource = BpmSource.Tag;
 
         var estimated = TestDatabase.LilSouljah;
         estimated.MusicalKey = "3B";
         estimated.MusicalKeySource = MusicalKeySource.Estimated;
+        estimated.Bpm = 128.0;
+        estimated.BpmSource = BpmSource.Estimated;
 
         var unknown = TestDatabase.Fuwarin;
         await TestDatabase.Context.SaveChangesAsync();
@@ -52,7 +55,12 @@ public class TrackKeyAndMoodTests(DatabaseFixture fixture) : TransactionTestBase
         var projected = TestDatabase.Context.Tracks.Where(t => ids.Contains(t.Id)).ProjectToSimpleTrackDto()
             .ToDictionary(t => t.Id);
 
-        foreach (var (track, key, mood, bpm) in new[] { (tagged, TagKey, Mood, (double?)174.0), (estimated, EstimatedKey, null, null), (unknown, null, null, null) })
+        foreach (var (track, key, mood, bpm, bpmSource) in new[]
+                 {
+                     (tagged, TagKey, Mood, (double?)174.0, (BpmSource?)BpmSource.Tag),
+                     (estimated, EstimatedKey, null, 128.0, BpmSource.Estimated),
+                     (unknown, null, null, null, null),
+                 })
         {
             var inMemory = DtoMapper.ToSimpleTrackDto(Loaded(track.Id));
             Assert.Equal(key, projected[track.Id].Key);
@@ -61,6 +69,8 @@ public class TrackKeyAndMoodTests(DatabaseFixture fixture) : TransactionTestBase
             Assert.Equal(mood, inMemory.Mood);
             Assert.Equal(bpm, projected[track.Id].Bpm);
             Assert.Equal(bpm, inMemory.Bpm);
+            Assert.Equal(bpmSource, projected[track.Id].BpmSource);
+            Assert.Equal(bpmSource, inMemory.BpmSource);
         }
     }
 
@@ -73,7 +83,12 @@ public class TrackKeyAndMoodTests(DatabaseFixture fixture) : TransactionTestBase
         var projected = TestDatabase.Context.Tracks.Where(t => ids.Contains(t.Id)).ProjectToTrackDto()
             .ToDictionary(t => t.Id);
 
-        foreach (var (track, key, mood, bpm) in new[] { (tagged, TagKey, Mood, (double?)174.0), (estimated, EstimatedKey, null, null), (unknown, null, null, null) })
+        foreach (var (track, key, mood, bpm, bpmSource) in new[]
+                 {
+                     (tagged, TagKey, Mood, (double?)174.0, (BpmSource?)BpmSource.Tag),
+                     (estimated, EstimatedKey, null, 128.0, BpmSource.Estimated),
+                     (unknown, null, null, null, null),
+                 })
         {
             var inMemory = DtoMapper.ToTrackDto(Loaded(track.Id));
             Assert.Equal(key, projected[track.Id].Key);
@@ -82,6 +97,8 @@ public class TrackKeyAndMoodTests(DatabaseFixture fixture) : TransactionTestBase
             Assert.Equal(mood, inMemory.Mood);
             Assert.Equal(bpm, projected[track.Id].Bpm);
             Assert.Equal(bpm, inMemory.Bpm);
+            Assert.Equal(bpmSource, projected[track.Id].BpmSource);
+            Assert.Equal(bpmSource, inMemory.BpmSource);
         }
     }
 

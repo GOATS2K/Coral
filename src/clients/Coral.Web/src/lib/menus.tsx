@@ -127,7 +127,7 @@ export interface TrackMenuOptions {
   albumId?: string
   /** In a playlist: a last group with Remove from playlist. */
   playlist?: { id: string; entryId: string }
-  /** A More like this row: Good pick and Bad pick join the recommend group. */
+  /** A More like this row: Like and Dislike join the recommend group. */
   rate?: boolean
 }
 
@@ -149,8 +149,8 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
   const rating = opts.rate ? rowRating(t.id) : null
   groups.push([
     ...(opts.rate ? [
-      { label: 'Good pick', icon: <I.ThumbUp filled={rating === 'Up'} />, checked: rating === 'Up', onSelect: () => rateRow(t, rating === 'Up' ? null : 'Up', artworkOf(t)) },
-      { label: 'Bad pick', icon: <I.ThumbDown filled={rating === 'Down'} />, checked: rating === 'Down', onSelect: () => rateRow(t, rating === 'Down' ? null : 'Down', artworkOf(t)) },
+      { label: 'Like', icon: <I.ThumbUp filled={rating === 'Up'} />, checked: rating === 'Up', onSelect: () => rateRow(t, rating === 'Up' ? null : 'Up', artworkOf(t)) },
+      { label: 'Dislike', icon: <I.ThumbDown filled={rating === 'Down'} />, checked: rating === 'Down', onSelect: () => rateRow(t, rating === 'Down' ? null : 'Down', artworkOf(t)) },
     ] : []),
     isExcluded(t.id)
     ? { label: 'Recommend this track again', icon: <I.Sparkle />, onSelect: () => void recommendAgain(t, artworkOf(t)) }

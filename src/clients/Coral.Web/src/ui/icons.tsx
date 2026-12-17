@@ -28,7 +28,7 @@ export const Heart = ({ filled, ...p }: P & { filled?: boolean }) =>
   filled
     ? <Fill {...p}><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></Fill>
     : <Stroke {...p}><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></Stroke>
-/** Thumbs up and down: rate a recommended track (Good pick / Bad pick). Filled when chosen. */
+/** Thumbs up and down: rate a recommended track (Like / Dislike). Filled when chosen. */
 const thumb = 'M7.5 10.5v9.5M7.5 10.5l3.6-6.6a1.9 1.9 0 0 1 3.5 1.3l-.9 4.3h5.1a2 2 0 0 1 2 2.4l-1.3 6.4a2 2 0 0 1-2 1.7H7.5M7.5 10.5H4.8a1 1 0 0 0-1 1V19a1 1 0 0 0 1 1h2.7'
 export const ThumbUp = ({ filled, ...p }: P & { filled?: boolean }) =>
   <Stroke {...p}><path d={thumb} fill={filled ? 'currentColor' : 'none'} /></Stroke>

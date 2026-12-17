@@ -2,7 +2,7 @@ import { usePlayingRating } from '../lib/ratings'
 import * as I from './icons'
 
 /**
- * Good pick / Bad pick for the playing track, while it plays from More like this, ∞ autoplay or a radio.
+ * Like / Dislike for the playing track, while it plays from More like this, ∞ autoplay or a radio.
  * The chosen one is filled in the accent text colour; clicking it again clears the rating.
  */
 export function RateButtons({ size = 18, large = false }: { size?: number; large?: boolean }) {
@@ -15,9 +15,9 @@ export function RateButtons({ size = 18, large = false }: { size?: number; large
     </button>
   )
   return (
-    <div className="rate" role="group" aria-label="Rate this pick">
-      {button('Down', 'Bad pick')}
-      {button('Up', 'Good pick')}
+    <div className="rate" role="group" aria-label="Rate this track">
+      {button('Down', 'Dislike')}
+      {button('Up', 'Like')}
     </div>
   )
 }

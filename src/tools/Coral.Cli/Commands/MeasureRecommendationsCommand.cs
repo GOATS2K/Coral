@@ -152,6 +152,7 @@ internal class MeasureRecommendationsCommand : AsyncCommand<MeasureRecommendatio
         db.CurrentUserId = playlist.UserId;
         var excluded = (await db.ExcludedTracks.Select(e => e.TrackId).ToListAsync()).ToHashSet();
         var vectors = await embeddings.GetEmbeddingsAsync(playlist.NewestFirst);
+        // Empty (a "-" row) when fewer than 2 tracks have embeddings, as in a library not analysed yet
         var playlistDistances = PlaylistSpread.LeaveOneOutDistances(
             playlist.NewestFirst.Where(vectors.ContainsKey).Select(id => vectors[id]).ToList());
 

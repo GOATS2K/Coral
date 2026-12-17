@@ -32,9 +32,11 @@ namespace Coral.Services
         public Task<Dictionary<Guid, List<SimpleTrackDto>>> GetRecommendationsForTracks(IReadOnlyCollection<Guid> trackIds);
         /// <summary>
         /// The ids <see cref="GetRecommendationsForTracks"/> lists for each seed, in its order, with no track load.
-        /// Every seed is a key.
+        /// Every seed is a key. <paramref name="poolSize"/>: how many neighbours each seed's search returns for the
+        /// ranking (fewer for many seeds, as a playlist's).
         /// </summary>
-        public Task<Dictionary<Guid, List<Guid>>> GetRecommendationPools(IReadOnlyCollection<Guid> trackIds);
+        public Task<Dictionary<Guid, List<Guid>>> GetRecommendationPools(IReadOnlyCollection<Guid> trackIds,
+            int poolSize = RecommendationRanker.PoolSize);
         /// <summary>The tracks with these ids that exist, as the playlist scoring sees them, by id.</summary>
         public Task<Dictionary<Guid, MoodFeatureTrack>> GetMoodFeatures(IEnumerable<Guid> trackIds);
         /// <summary>The spread of each mood value over the library's tracks with all five.</summary>
@@ -276,13 +278,14 @@ namespace Coral.Services
             return result;
         }
 
-        public async Task<Dictionary<Guid, List<Guid>>> GetRecommendationPools(IReadOnlyCollection<Guid> trackIds)
+        public async Task<Dictionary<Guid, List<Guid>>> GetRecommendationPools(IReadOnlyCollection<Guid> trackIds,
+            int poolSize = RecommendationRanker.PoolSize)
         {
             // Query DuckDB once for all seeds: a pool of similar tracks per seed, larger than the list, so the ranking
             // can spread across keys
             var similarBySeed = await _embeddingService.GetSimilarTracksForTracksAsync(
                 trackIds,
-                limit: RecommendationRanker.PoolSize,
+                limit: poolSize,
                 maxDistance: RecommendationRanker.MaxDistance);
 
             // Tracks the signed-in user hid from recommendations (the query filter makes them theirs).

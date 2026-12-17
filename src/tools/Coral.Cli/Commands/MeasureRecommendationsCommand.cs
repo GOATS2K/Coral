@@ -64,22 +64,23 @@ internal class MeasureRecommendationsCommand : AsyncCommand<MeasureRecommendatio
             .UseSqlite($"Data Source={sqlite};Mode=ReadOnly",
                 o => o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery))
             .Options);
-        using var embeddings = EmbeddingService.OpenReadOnly(NullLogger<EmbeddingService>.Instance, duckdb);
-        var library = new LibraryService(db, new ScanChannel(), NullLogger<LibraryService>.Instance, embeddings,
-            new ArtworkMappingHelper(db), new FavoritedMappingHelper(db));
-        var recommender = new PlaylistRecommender(library);
-
+        EmbeddingService embeddings;
         List<PlaylistInfo> all;
         try
         {
+            embeddings = EmbeddingService.OpenReadOnly(NullLogger<EmbeddingService>.Instance, duckdb);
             all = await LoadPlaylists(db);
-            await embeddings.GetEmbeddingsAsync([Guid.Empty]);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Console.Error.WriteLine(ex.Message);
             return CantOpen();
         }
+
+        using var _ = embeddings;
+        var library = new LibraryService(db, new ScanChannel(), NullLogger<LibraryService>.Instance, embeddings,
+            new ArtworkMappingHelper(db), new FavoritedMappingHelper(db));
+        var recommender = new PlaylistRecommender(library, embeddings);
 
         var byId = all.ToDictionary(p => p.Id);
         var chosen = new List<PlaylistInfo>();
@@ -199,8 +200,9 @@ internal class MeasureRecommendationsCommand : AsyncCommand<MeasureRecommendatio
         Console.WriteLine("  Distance to centre    p25   p50   p75   p90   max");
         foreach (var row in rows)
         {
-            var values = quantiles.Select(q => RecommendationMetrics.Percentile(row.Values, q)
-                .ToString("0.00", CultureInfo.InvariantCulture).PadLeft(6));
+            var values = quantiles.Select(q => (row.Values.Count == 0
+                ? "-"
+                : RecommendationMetrics.Percentile(row.Values, q).ToString("0.00", CultureInfo.InvariantCulture)).PadLeft(6));
             Console.WriteLine($"    {row.Label,-16}{string.Concat(values)}");
         }
     }

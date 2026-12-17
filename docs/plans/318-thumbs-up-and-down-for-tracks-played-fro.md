@@ -27,7 +27,7 @@ Desktop and iOS follow in their own tasks, with the same endpoints and copy.
   `(UserId, TrackId, SeedPlaylistId) WHERE SeedPlaylistId IS NOT NULL` (SQLite treats NULLs as distinct, so a plain
   index would not hold). The source is not part of the key: a track picked by hand and by ∞ for the same seed is one
   rating.
-- Migration `AddTrackRatings` (`dotnet ef migrations add`, see the note on dotnet-ef in the box).
+- Migration `AddTrackRatings` (`dotnet ef migrations add`; the repo's local dotnet-ef ran as is in the box).
 
 **Service** `src/lib/Coral.Services/TrackRatingService.cs` (new), `ITrackRatingService`, registered next to
 `IRecommendationExclusionService`:
@@ -73,11 +73,16 @@ tabs and devices mirror the queue through the hub. So the hub DTOs get one optio
 - Source: interlude → `MoreLikeThis`, `auto` → `Autoplay`, radio → `Radio`.
 
 **Ratings state** `src/lib/ratings.ts` (replaces the design stub on this branch):
-- A react-query list per seed (`keys.ratings(seedTrackId)` → `GET /api/recommendations/ratings?seedTrackId=`), loaded
-  for the playing track's seed and for the More like this list's seed (the playing track).
-- `usePlayingRating()` → `{ rateable, rating, rate }`; `rate(r)` PUTs, `rate(null)` DELETEs, updates the cache at
+- A Jotai atom of ratings by seed and track (app-wide state, as CLAUDE.md asks), filled per seed with
+  `GET /api/recommendations/ratings?seedTrackId=` (or `playlistId=`) once per sign-in: for the playing track's seed and
+  for the More like this list's seed (`moreLikeThisForAtom`). A new user or sign-out empties it.
+- `playingRateContext(current, interlude, context)`: the queue item's `seedTrackId` (source `MoreLikeThis` for the
+  interlude, `Autoplay` for an `auto` item), else a radio's `context.id` (source `Radio`), else none. A seed equal to
+  the track itself counts as none.
+- `usePlayingRating()` → `{ rateable, rating, rate }`; `rate(r)` PUTs, `rate(null)` DELETEs, shows the change at
   once and puts it back if the call fails (toast "Can’t save your rating. Try again.").
-- `rowRating(trackId, ctx)` / `rateRow(track, r, ctx)` for the row menus, with the toasts below.
+- `rowRating(trackId, ctx)` / `useRowRatings(ctx)` / `rateRow(track, r, ctx)` for the row menus and the narrow row
+  thumb, with the toasts below. `trackMenu`'s `rate` option takes the list's `RateContext`.
 - Playlist page More like this rows rate with `playlistId` and source `PlaylistRecommendations`.
 
 **UI** (designed on this branch, see screenshots):
@@ -120,10 +125,11 @@ tabs and devices mirror the queue through the hub. So the hub DTOs get one optio
   `src/server/Coral.Api/Controllers/TrackRatingsController.cs`, `tests/lib/Coral.Services.Tests/TrackRatingTests.cs`,
   `src/clients/Coral.Web/src/ui/Rate.tsx`, `src/clients/Coral.Web/src/lib/ratings.ts`,
   `src/clients/Coral.Web/e2e/ratings.spec.ts`.
-- Changed: `CoralDbContext.cs`, service registration in `Coral.Api` (`Program.cs` or its service setup),
+- Also new: `tests/lib/Coral.Api.Tests/TrackRatingsControllerTests.cs`.
+- Changed: `CoralDbContext.cs`, service registration in `Coral.Api` (`ServiceCollectionExtensions.cs`),
   `RemoteControlDtos.cs`, `PlaybackHub.cs`, `openapi.json`, `src/api/schema.d.ts`, `state/atoms.ts`,
   `player/engine.ts`, `remote/hub.ts`, `ui/Player.tsx`, `pages/NowPlaying.tsx`, `ui/NowPlaying.tsx`,
-  `pages/Library.tsx`, `lib/menus.tsx`, `ui/icons.tsx`, `index.css`, `e2e/mock-api.ts`,
+  `pages/Library.tsx`, `lib/menus.tsx`, `ui/icons.tsx`, `ui/TrackRow.tsx`, `index.css`, `e2e/mock-api.ts`,
   `docs/design/web/README.md`.
 
 ## Tests
@@ -160,6 +166,34 @@ screen, so a long title is mostly or fully cut ("Coral will recommend fewer trac
 
 After the third review: no toast below 768px. The rated row shows its filled thumb there. The toast width cap
 stays, since it keeps any long toast on screen.
+
+## As built
+
+- Server as planned. The upsert retries once after a `DbUpdateException` from the unique index (two PUTs at once).
+  No locks.
+- Web as planned, with ratings in a Jotai atom (above). The design stub's local-only ratings are gone.
+- Found on the way: `addToQueue` and `enqueue` in `player/engine.ts` called `tracks.map(item)`, so `map` passed the
+  array index as `auto`. Every queued track after the first was marked as an autoplay item (reported to the hub as
+  auto, and dropped from the queue by "Don’t recommend this track"). Now `tracks.map((t) => item(t))`, which also keeps
+  the new `seedTrackId` parameter clean.
+- e2e `ratings.spec.ts` (both sizes, 6 tests): no buttons on an album track; Like, Dislike, clear from the buttons
+  with the PUT/DELETE the server gets; a failed save goes back with the toast; row menu Like / Dislike / clear with the
+  toast on desktop and the row thumb ("Liked", "Disliked") and no toast on the phone; ratings saved before show on load;
+  an ∞ autoplay track is rated with source `Autoplay` and the ended track as seed.
+- Design rules: `docs/design/web/README.md` has a "Like and Dislike" section, plus lines under the player bar and
+  the track menu.
+
+### Runs
+
+- `dotnet test tests/lib/Coral.Services.Tests`: 534 passed, 16 skipped (9 new `TrackRatingTests`).
+- `dotnet test tests/lib/Coral.Api.Tests` (ratings, exclusions, remote control): 7 passed (2 new).
+- `bun run e2e`: 108 passed, 8 skipped. `ratings.spec.ts` with `--repeat-each=3`: 36 passed.
+- `bunx eslint .`: clean.
+- Real run on a scratch Coral.Api from this branch (tests/Content): curl PUT, replace, GET by seed, DELETE and every
+  ApiError. In the browser against it, Like then Dislike from the player bar saved and replaced, a reload showed
+  Dislike from the server, and clicking it again cleared it. `/api/remote/snapshot` and a second tab showed the
+  interlude's `seedTrackId` over Play on. tests/Content has no analysed tracks, so the More like this pick was started
+  from code (`engine.playInterlude`).
 
 ## Open questions
 

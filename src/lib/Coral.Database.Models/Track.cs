@@ -46,6 +46,13 @@ public class Track : BaseTable
     public float? MoodRelaxed { get; set; }
     public float? MoodHappy { get; set; }
 
+    /// <summary>
+    /// Valence and energy, each from about 1 to 9 (Essentia's DEAM head; energy is its arousal), stored as the model
+    /// gives them. Null until analysed with the DEAM model or imported. An analysis never replaces a value that is set.
+    /// </summary>
+    public float? Valence { get; set; }
+    public float? Energy { get; set; }
+
     public Guid AudioFileId { get; set; }
     public AudioFile AudioFile { get; set; } = null!;
 

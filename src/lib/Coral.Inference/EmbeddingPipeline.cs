@@ -6,7 +6,9 @@ namespace Coral.Inference;
 /// <param name="Key">Null when the track has no pitch to read.</param>
 /// <param name="Mood">Null without the mood models, or when the track's length was not given.</param>
 /// <param name="Bpm">Null when the track has no pulse. Folded into 90 to 180 BPM (see <see cref="LibraryTempo"/>).</param>
-public sealed record TrackAnalysis(float[] Embedding, KeyEstimate? Key, Mood? Mood, BpmEstimate? Bpm = null);
+/// <param name="ValenceEnergy">Null without the DEAM head, or when there is no mood.</param>
+public sealed record TrackAnalysis(float[] Embedding, KeyEstimate? Key, Mood? Mood, BpmEstimate? Bpm = null,
+    ValenceEnergy? ValenceEnergy = null);
 
 /// <summary>
 /// Computes a track's embedding, key, mood and tempo in one decode: ffmpeg → Essentia-identical mono 16 kHz conversion →
@@ -37,6 +39,9 @@ public sealed class EmbeddingPipeline : IDisposable
     /// <summary>Whether <see cref="AnalyseAsync"/> gives a mood.</summary>
     public bool HasMood => _moodBackend != null;
 
+    /// <summary>Whether <see cref="AnalyseAsync"/> gives valence and energy.</summary>
+    public bool HasValenceEnergy => _moodBackend?.HasValenceEnergy == true;
+
     /// <summary>Returns the track's <see cref="EmbeddingModel.Dimensions"/>-float mean embedding.</summary>
     /// <exception cref="EmbeddingException">The file could not be decoded or is too short.</exception>
     public async Task<float[]> EmbedAsync(string path, CancellationToken cancellationToken = default) =>
@@ -58,7 +63,9 @@ public sealed class EmbeddingPipeline : IDisposable
             worker.Converter.Reset();
             await AudioDecoder.DecodeAsync(_ffmpegPath, path, worker.Converter, worker.Buffer, cancellationToken);
             var embedding = worker.Embedder.Complete();
-            return new TrackAnalysis(embedding, worker.Key.Complete(), worker.Mood?.Complete(), worker.Bpm.Complete());
+            var mood = worker.Mood?.Complete();
+            return new TrackAnalysis(embedding, worker.Key.Complete(), mood?.Mood, worker.Bpm.Complete(),
+                mood?.ValenceEnergy);
         }
         finally
         {

@@ -126,7 +126,7 @@ Records:
 - `FeatureSpread(double MoodAggressive, double MoodRelaxed, double MoodHappy, double Valence, double Energy)`: the
   standard deviations over the library's rated tracks. A spread of 0 or unknown counts as 1.
 - `PlaylistCandidate(Guid TrackId, Guid AlbumId, IReadOnlyCollection<Guid> MainArtistIds,
-  IReadOnlyCollection<string> SongKeys, MoodFeatures Features, int EmbeddingRank)`: a track from the seeds' pools.
+  string SongKey, MoodFeatures Features, int EmbeddingRank)`: a track from the seeds' pools.
   `EmbeddingRank` is its place in today's merged order (most seeds first, then best rank).
 - `PlaylistProfile(IReadOnlyList<MoodFeatures> Tracks)`: the playlist's tracks.
 - `ScoredCandidate(PlaylistCandidate Candidate, double Score)`.

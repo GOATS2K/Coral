@@ -150,6 +150,46 @@ public class PlaylistRecommendationTests(DatabaseFixture fixture) : TransactionT
     }
 
     [Fact]
+    public async Task GetFeatureSpread_FromRatedTracksOnly()
+    {
+        var db = TestDatabase;
+        void Rate(Track track, float aggressive, float relaxed, float happy, float valence, float energy)
+        {
+            track.MoodAggressive = aggressive;
+            track.MoodRelaxed = relaxed;
+            track.MoodHappy = happy;
+            track.Valence = valence;
+            track.Energy = energy;
+        }
+
+        Rate(db.Believe, 0.2f, 0.5f, 0.1f, 3, 4);
+        Rate(db.BlankPages, 0.4f, 0.5f, 0.3f, 5, 4);
+        Rate(db.LilSouljah, 0.6f, 0.5f, 0.5f, 7, 7);
+        // Only valence: not rated, so it changes nothing
+        db.Zusterliefde.Valence = 9;
+        await db.Context.SaveChangesAsync();
+
+        var spread = await Library().GetFeatureSpread();
+
+        // Population deviations: of {0.2, 0.4, 0.6} and {0.1, 0.3, 0.5} sqrt(0.08/3), of {3, 5, 7} sqrt(8/3),
+        // of {4, 4, 7} sqrt(2), and 0 for relaxed (all 0.5)
+        Assert.Equal(Math.Sqrt(0.08 / 3), spread.MoodAggressive, 5);
+        Assert.Equal(0, spread.MoodRelaxed, 5);
+        Assert.Equal(Math.Sqrt(0.08 / 3), spread.MoodHappy, 5);
+        Assert.Equal(Math.Sqrt(8.0 / 3), spread.Valence, 5);
+        Assert.Equal(Math.Sqrt(2), spread.Energy, 5);
+    }
+
+    [Fact]
+    public async Task GetFeatureSpread_NothingRated_Unit()
+    {
+        TestDatabase.Zusterliefde.Valence = 9;
+        await TestDatabase.Context.SaveChangesAsync();
+
+        Assert.Equal(FeatureSpread.Unit, await Library().GetFeatureSpread());
+    }
+
+    [Fact]
     public async Task GetRecommendationsForTracks_EachSeedAsOnItsOwn()
     {
         var db = TestDatabase;

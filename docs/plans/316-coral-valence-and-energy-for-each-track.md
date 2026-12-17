@@ -10,6 +10,20 @@ the values a separate tool already rated. The API sends them, and Coral.Web show
 
 Desktop and iOS follow in their own tasks.
 
+## Builds on #314
+
+#314 (BPM estimation and "Analyse again", has code) changes the same pieces: `TrackAnalysis` gets `Bpm`,
+`EmbeddingPipeline` gets a `MelTee` that sends mel frames to the BPM estimator and `MoodClassifier`,
+`TrackAnalysisStore.SaveAsync` stores the BPM, `EmbeddingJob.NeedsReanalysis` checks `Bpm`, and the DTOs change next
+to `Bpm`. It also adds an admin "Analyse again" for a track or an album (`Reanalyse: true` jobs).
+
+This task is built on top of #314: the branch is rebased onto main once #314 merges (or onto #314's branch if it
+is still open when the build starts). So:
+- `TrackAnalysis` becomes `(Embedding, Key, Mood, Bpm, ValenceEnergy)`: the new field is added after #314's `Bpm`.
+- The DEAM head runs inside `MoodClassifier`, which #314's `MelTee` already feeds. `MelTee` itself does not change.
+- `TrackAnalysisStore.SaveAsync` gets one more block after #314's BPM and mood blocks.
+- The migration is made after #314's `TrackBpmSource`, so the model snapshot has both.
+
 ## What changes
 
 ### Model download (`src/lib/Coral.Services/InferenceService.cs`)
@@ -49,12 +63,20 @@ Desktop and iOS follow in their own tasks.
 
 ### Saving (`src/lib/Coral.Services/TrackAnalysisStore.cs`)
 
-- When `analysis.ValenceEnergy` is set, one more `ExecuteUpdateAsync` sets `Valence` and `Energy`. The early return
-  and the "not in the database" warning count it too.
+- When `analysis.ValenceEnergy` is set, one more `ExecuteUpdateAsync` sets `Valence` and `Energy`, only on a row
+  where both are null (`Where(t => t.Id == trackId && t.Valence == null && t.Energy == null)`). The early return and
+  the "not in the database" warning count it too.
+- **Imported values are kept.** The user imports valence and energy from another tool, and the database has no
+  "source" column to tell an import from a DEAM value. So no analysis overwrites a value that is there: a new scan, a
+  changed file and #314's "Analyse again" all keep it. "Analyse again" still re-runs the key, BPM and mood as #314
+  says, and fills valence and energy on tracks that have none.
+- To get DEAM values for a track that already has some, clear its two columns, then use Analyse again. A changed
+  file also keeps its old values. Both are rare; a `ValenceEnergySource` column (as `BpmSource`) can come later if
+  the user wants DEAM to replace them.
 
 ### Re-analysis
 
-- Not changed. `EmbeddingChannel`'s "needs analysis" check stays `MusicalKey == null || MoodAggressive == null`, so
+- Not changed. `EmbeddingJob.NeedsReanalysis` stays as #314 leaves it (key, BPM or mood missing), so
   tracks that have a mood are not queued again for valence and energy. The user imports those values. New and
   changed files get them from the scan.
 
@@ -110,6 +132,14 @@ the place on the 1 to 9 scale as a percent ((v − 1) / 8). Shorter, but "68%" f
 - — → "From 1 to 9." (note under the list)
 - "Not analysed yet." and "Unknown" are the existing lines, used again.
 
+Server log lines:
+- — → "Couldn't download the valence and energy model {file}. Tracks get no valence or energy. Error {message}"
+  (as the mood model's line, "Couldn't download the mood model … Tracks get no mood. Error …")
+- — → "The valence and energy model is missing. Tracks get no valence or energy."
+  (as "The mood models are missing. Tracks get no mood.")
+- — → "Track {TrackId} is not in the database. Its key, BPM, mood, valence and energy are not saved."
+  (#314's line "… Its key, BPM and mood are not saved." gets the two new words)
+
 "Valence" is the user's name for the field, so it stays. A plainer word ("Positive") is possible if the user prefers.
 
 ## Files
@@ -136,8 +166,9 @@ Web:
   values for a fixture track fall in 1 to 9.
 - `tests/lib/Coral.Api.Tests/EmbeddingWorkerModelDownloadTests.cs`: a DEAM download that fails leaves the mood models
   in use.
-- `tests/lib/Coral.Services.Tests`: `TrackAnalysisStore` saves valence and energy; a track with them keeps them
-  when a later analysis has none.
+- `tests/lib/Coral.Services.Tests`: `TrackAnalysisStore` saves valence and energy on a track with none; a track
+  with values (imported) keeps them when a later analysis has new ones, including a `Reanalyse` job (Analyse again);
+  a track with them keeps them when a later analysis has none.
 - `tests/lib/Coral.Dto.Tests/TrackKeyAndMoodTests.cs`: a track with and without valence and energy, through both DTOs.
 - Coral.Web e2e (`key-bpm.spec.ts`, phone and desktop): Low Tide 1 gets valence 6.4 and energy 3.1 in `mock-api.ts`;
   Track details shows "6.4", "3.1" and "From 1 to 9."; Low Tide 3 shows "Not analysed yet." twice.
@@ -145,6 +176,9 @@ Web:
 - A scratch Coral.Api scanning `tests/Content` to check that new tracks get values from 1 to 9.
 
 ## Open questions
+
+- Analyse again keeps imported valence and energy (see Saving). Say if it should replace them on purpose; that needs
+  a source column.
 
 - Option A or B (B recommended).
 - Keep "Valence" as the label, or a plainer word?

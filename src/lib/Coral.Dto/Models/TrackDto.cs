@@ -34,5 +34,12 @@ public record TrackDto
     public double? Bpm { get; init; }
     /// <summary>Tag: read from the file's BPM tag (written by a DJ tool). Estimated: estimated by Coral. Null with no BPM.</summary>
     public BpmSource? BpmSource { get; init; }
+    /// <summary>
+    /// The track's valence (how positive it sounds), from about 1 to 9. Null until the track is analysed with the
+    /// valence and energy model, or the value is imported.
+    /// </summary>
+    public float? Valence { get; init; }
+    /// <summary>The track's energy (arousal), from about 1 to 9. Null in the same cases as <see cref="Valence"/>.</summary>
+    public float? Energy { get; init; }
 
 }

@@ -15,7 +15,7 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261217114113_TrackBpmSource";
+    public override string LastMigrationId => "20261217124421_TrackValenceEnergy";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -749,6 +749,9 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("DurationInSeconds")
                     .HasColumnType("INTEGER");
 
+                b.Property<float?>("Energy")
+                    .HasColumnType("REAL");
+
                 b.Property<Guid?>("GenreId")
                     .HasColumnType("TEXT");
 
@@ -788,6 +791,9 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("TEXT")
                     .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                b.Property<float?>("Valence")
+                    .HasColumnType("REAL");
 
                 b.HasKey("Id");
 

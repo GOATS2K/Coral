@@ -10,7 +10,7 @@ internal interface IMelSink
 
 /// <summary>
 /// A track's mood from <see cref="MoodModel.PatchesPerTrack"/> MusiCNN patches spread over the middle 80 % of the
-/// track: the mean of each head's score over the patches. Not thread-safe: one track at a time per instance.
+/// track: the mean of each head's score over the patches (valence and energy too, with the DEAM head). Not thread-safe: one track at a time per instance.
 /// </summary>
 internal sealed class MoodClassifier : IMelSink
 {
@@ -19,7 +19,7 @@ internal sealed class MoodClassifier : IMelSink
     private readonly IMoodBackend _backend;
     private readonly float[] _ring = new float[PatchSize];                // last 187 frames; slot = frame % 187
     private readonly float[] _patches = new float[PatchesPerTrack * PatchSize];
-    private readonly float[] _moods = new float[PatchesPerTrack * 3];
+    private readonly float[] _moods = new float[PatchesPerTrack * ScoresPerPatch];
     private readonly List<int> _ends = new(PatchesPerTrack);              // last frame of each patch to take
 
     private int _taken;
@@ -68,19 +68,21 @@ internal sealed class MoodClassifier : IMelSink
         _next++;
     }
 
-    /// <summary>Ends the track: its mood, or null when it was too short for one patch or its length was unknown.</summary>
-    public Mood? Complete()
+    /// <summary>
+    /// Ends the track: its mood (and valence and energy with the DEAM head), or null when it was too short for one
+    /// patch or its length was unknown.
+    /// </summary>
+    public MoodResult? Complete()
     {
         if (_taken == 0) return null;
         _backend.Run(_patches, _taken, _moods);
-        float aggressive = 0, relaxed = 0, happy = 0;
+        var sums = new float[ScoresPerPatch];
         for (var p = 0; p < _taken; p++)
-        {
-            aggressive += _moods[p * 3];
-            relaxed += _moods[p * 3 + 1];
-            happy += _moods[p * 3 + 2];
-        }
+        for (var s = 0; s < ScoresPerPatch; s++)
+            sums[s] += _moods[p * ScoresPerPatch + s];
 
-        return new Mood(aggressive / _taken, relaxed / _taken, happy / _taken);
+        var mood = new Mood(sums[0] / _taken, sums[1] / _taken, sums[2] / _taken);
+        var valenceEnergy = _backend.HasValenceEnergy ? new ValenceEnergy(sums[3] / _taken, sums[4] / _taken) : null;
+        return new MoodResult(mood, valenceEnergy);
     }
 }

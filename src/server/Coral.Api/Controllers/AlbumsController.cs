@@ -122,4 +122,19 @@ public class AlbumsController : ControllerBase
 
         return Ok(recommendations);
     }
+
+    [HttpPost]
+    [Route("{albumId}/analyse")]
+    [AdminOnly]
+    [EndpointSummary("Analyses the album's tracks again: key, BPM, mood and embedding. A key or BPM from a tag stays. Tracks shorter than 1 minute or longer than 15 are left out.")]
+    [ProducesResponseType<AnalysisQueuedDto>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AnalysisQueuedDto>> AnalyseAlbum(Guid albumId, [FromServices] IAnalysisRequests analysisRequests)
+    {
+        var queued = await analysisRequests.AnalyseAlbum(albumId, HttpContext.RequestAborted);
+        return queued == null
+            ? NotFound(new ApiError("This album isn’t in the library."))
+            : Accepted(new AnalysisQueuedDto { Tracks = queued.Value });
+    }
 }

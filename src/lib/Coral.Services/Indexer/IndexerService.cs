@@ -565,6 +565,7 @@ public class IndexerService : IIndexerService
                 MusicalKey = keyAndBpm.MusicalKey,
                 MusicalKeySource = keyAndBpm.MusicalKey != null ? MusicalKeySource.Tag : null,
                 Bpm = keyAndBpm.Bpm,
+                BpmSource = keyAndBpm.Bpm != null ? BpmSource.Tag : null,
                 SearchText = searchText,
                 CreatedAt = DateTime.UtcNow
             });

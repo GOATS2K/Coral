@@ -220,6 +220,58 @@
         }
       }
     },
+    "/api/albums/{albumId}/analyse": {
+      "post": {
+        "tags": [
+          "Albums"
+        ],
+        "summary": "Analyses the album's tracks again: key, BPM, mood and embedding. A key or BPM from a tag stays. Tracks shorter than 1 minute or longer than 15 are left out.",
+        "operationId": "AnalyseAlbum",
+        "parameters": [
+          {
+            "name": "albumId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisQueuedDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/artists/name-suggestions": {
       "get": {
         "tags": [
@@ -3949,6 +4001,68 @@
         }
       }
     },
+    "/api/tracks/{trackId}/analyse": {
+      "post": {
+        "tags": [
+          "Tracks"
+        ],
+        "summary": "Analyses the track again: its key, BPM, mood and embedding. A key or BPM from a tag stays.",
+        "operationId": "AnalyseTrack",
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisQueuedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/transcodes/{transcodeId}": {
       "get": {
         "tags": [
@@ -4338,6 +4452,18 @@
           "Compilation"
         ],
         "type": "string"
+      },
+      "AnalysisQueuedDto": {
+        "required": [
+          "tracks"
+        ],
+        "type": "object",
+        "properties": {
+          "tracks": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "ApiError": {
         "required": [
@@ -4857,6 +4983,13 @@
             "type": "string"
           }
         }
+      },
+      "BpmSource": {
+        "enum": [
+          "Tag",
+          "Estimated"
+        ],
+        "type": "string"
       },
       "ChangePasswordRequest": {
         "required": [
@@ -6826,6 +6959,9 @@
             "type": "number",
             "format": "double",
             "nullable": true
+          },
+          "bpmSource": {
+            "$ref": "#/components/schemas/BpmSource"
           }
         }
       },
@@ -7117,6 +7253,9 @@
             "type": "number",
             "format": "double",
             "nullable": true
+          },
+          "bpmSource": {
+            "$ref": "#/components/schemas/BpmSource"
           }
         }
       },

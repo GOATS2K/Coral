@@ -101,8 +101,9 @@ than 15 are never analysed.
 The server, web, desktop and ios areas also give the box itself `coral-lib` (`data:` in `areas.yml`): `music/`
 read-only at `/music` (where the library was registered), `config/` at `/coral-lib/config` and `data/` at
 `/coral-lib/data`. Config and data go under `/coral-lib`. In a box (`/.dockerenv`), a `/config` folder makes Coral
-ignore `CORAL_Paths__Data`. On the Mac kiruna gives the real folders in variables. `CORAL_LIB=<folder>` (with
-`music/`, `config/`, `data/`) overrides both, for a run by hand.
+ignore `CORAL_Paths__Data`. On the Mac kiruna gives the real folders in `KIRUNA_DATA_MUSIC`, `KIRUNA_DATA_CORAL_LIB_CONFIG`
+and `KIRUNA_DATA_CORAL_LIB_DATA`. Without those or the box paths, `CORAL_LIB=<folder>` (with `music/`, `config/`,
+`data/`) is used, for a run by hand.
 
 Use it for every screenshot or check of the branch's API changes:
 
@@ -110,6 +111,7 @@ Use it for every screenshot or check of the branch's API changes:
 .kiruna/scratch-api.sh                   # prints Coral: <url>, Token:, PID:, the bun dev and check lines, Stop:
 cd src/clients/Coral.Web && CORAL_API=<url> bun dev
 bun .kiruna/check-coral-service.ts <url>
+src/clients/Coral.iOS/scripts/test-server.sh <url>   # iOS: the app and UI tests on the branch's API
 .kiruna/scratch-api.sh stop <pid>        # stops the server and removes its folder
 ```
 

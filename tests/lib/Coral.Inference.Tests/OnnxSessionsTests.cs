@@ -113,8 +113,10 @@ public class OnnxSessionsTests
     public void Check_CpuAgainstCpu_Passes()
     {
         // A "GPU" that is the CPU: the check runs the real model twice and finds the same outputs.
+        // Find the model first: inside the check, Choose would catch the skip and fall back to the CPU.
+        var model = TestModel.Path();
         var sessions = OnnxSessions.Choose(false, new FakeProviders("CUDAExecutionProvider") { AppendNothing = true },
-            s => ProviderCheck.Run(s, [TestModel.Path()]));
+            s => ProviderCheck.Run(s, [model]));
 
         Assert.Equal(ExecutionProvider.Cuda, sessions.Provider);
     }

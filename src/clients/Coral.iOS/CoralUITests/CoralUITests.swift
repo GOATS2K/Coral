@@ -192,8 +192,17 @@ final class CoralUITests: XCTestCase {
     func tapWhenReady(_ element: XCUIElement, timeout: TimeInterval = 10, _ what: String) {
         if !element.waitForExistence(timeout: timeout) { shot("missing"); print(app.debugDescription) }
         XCTAssertTrue(element.exists, "no \(what)")
-        print("DIAG \(what): frame \(element.frame) hittable \(element.isHittable) window \(app.windows.firstMatch.frame)")
-        if what.hasPrefix("Remove from playlist") { print("DIAGTREE-START"); print(app.debugDescription); print("DIAGTREE-END") }
+        element.tap()
+    }
+
+    /// Taps the last item of a context menu. A menu taller than its space scrolls, and XCUITest still counts an item
+    /// below the visible part as hittable: on the CI VM the track menu ended at y 612 with Remove from playlist at
+    /// 611–679, and the tap closed the menu instead. Scrolling the menu to its end first brings the item into view.
+    func tapLastMenuItem(_ element: XCUIElement, _ what: String) {
+        if !element.waitForExistence(timeout: 10) { shot("missing"); print(app.debugDescription) }
+        XCTAssertTrue(element.exists, "no \(what)")
+        let menu = app.collectionViews.containing(NSPredicate(format: "label == %@", element.label)).firstMatch
+        if menu.exists { menu.swipeUp() }
         element.tap()
     }
 
@@ -1456,7 +1465,7 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(entry.waitForExistence(timeout: 10), "the track isn't on the playlist page")
         shot("pl-page")
         entry.tap()
-        tapWhenReady(app.buttons["Remove from playlist"].firstMatch, "Remove from playlist in the track menu")
+        tapLastMenuItem(app.buttons["Remove from playlist"].firstMatch, "Remove from playlist in the track menu")
         XCTAssertTrue(entry.waitForNonExistence(timeout: 10), "removing the only track didn't empty the playlist")
         XCTAssertTrue(app.buttons["Add music"].firstMatch.waitForExistence(timeout: 10), "no Add music on the empty playlist")
         shot("pl-removed")

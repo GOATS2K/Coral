@@ -55,7 +55,7 @@ and rules as the web. Ratings change no ranking yet.
 - `ViewModels/Ratings.cs` (new): `RateContext`, the ratings store, `RateRow` with the toasts. Now a design stub
   (local only).
 - `Api/Models.g.cs`: `SetTrackRatingDto`, `TrackRatingDto`, `RatingPlaylistDto`, `TrackRatingValue`,
-  `TrackRatingSource`, added by hand in the generator's order (running the generator adds stale models).
+  `TrackRatingSource`, by hand in the generator's order until #326 lands, then regenerated (see below).
 
 ### After approval
 
@@ -85,6 +85,17 @@ and rules as the web. Ratings change no ranking yet.
 - If #320 merges first, I rebase this branch on main and merge its edits to those files: both keep their models in the
   generator's sorted place, both icon sets and converters stay, and the README lines name both items.
 - If this task merges first, #320 rebases over it. The menu order above holds either way.
+
+## Builds on task #326 (generated models)
+
+#326 makes `Api/Models.g.cs` pure output of `Api/generate-models.py`, with a CI step that fails on hand edits.
+- The rating models (`SetTrackRatingDto`, `TrackRatingDto`, `RatingPlaylistDto`, `TrackRatingValue`,
+  `TrackRatingSource`) are hand edits on this branch for now, since the generator on main adds stale models.
+- If #326 merges first, I rebase on it, drop those hand edits and run `generate-models.py`, which writes them from
+  `openapi.json`. `Models.g.cs` then keeps no hand edits.
+- If this task merges first, #326's regeneration writes the same records, so nothing is lost.
+- `SeedTrackId` on `QueueItemReportDto` and `QueueItemDto` goes in the hand-written `Api/RemoteModels.cs`, which the
+  generator skips.
 
 ## Copy (before → after)
 

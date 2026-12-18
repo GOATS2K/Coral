@@ -1,0 +1,5 @@
+# Generated files: their tools write LF on every OS, and CI compares them byte for byte. With LF in the checkout too,
+# a Windows checkout (core.autocrlf=true) doesn't show them as changed after every build.
+src/server/Coral.Api/openapi.json text eol=lf
+src/clients/Coral.Web/src/api/schema.d.ts text eol=lf
+src/clients/Coral.Desktop/Api/Models.g.cs text eol=lf

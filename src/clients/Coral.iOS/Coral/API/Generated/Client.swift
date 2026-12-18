@@ -3969,7 +3969,7 @@ internal struct Client: APIProtocol {
             }
         )
     }
-    /// Tracks like the playlist's that aren't in it, those recommended by most of its tracks first.
+    /// Tracks like the playlist's that aren't in it. Each call draws a new set. Send the same seed for the same set.
     ///
     /// - Remark: HTTP `GET /api/playlists/{playlistId}/recommendations`.
     /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/recommendations/get(RecommendationsForPlaylist)`.
@@ -3989,6 +3989,13 @@ internal struct Client: APIProtocol {
                     method: .get
                 )
                 suppressMutabilityWarning(&request)
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "seed",
+                    value: input.query.seed
+                )
                 converter.setAcceptHeader(
                     in: &request.headerFields,
                     contentTypes: input.headers.accept

@@ -188,7 +188,7 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PUT /api/playlists/{playlistId}/tracks/{playlistTrackId}/position`.
     /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/tracks/{playlistTrackId}/position/put(SetPlaylistTrackPosition)`.
     func setPlaylistTrackPosition(_ input: Operations.SetPlaylistTrackPosition.Input) async throws -> Operations.SetPlaylistTrackPosition.Output
-    /// Tracks like the playlist's that aren't in it, those recommended by most of its tracks first.
+    /// Tracks like the playlist's that aren't in it. Each call draws a new set. Send the same seed for the same set.
     ///
     /// - Remark: HTTP `GET /api/playlists/{playlistId}/recommendations`.
     /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/recommendations/get(RecommendationsForPlaylist)`.
@@ -714,16 +714,18 @@ extension APIProtocol {
             body: body
         ))
     }
-    /// Tracks like the playlist's that aren't in it, those recommended by most of its tracks first.
+    /// Tracks like the playlist's that aren't in it. Each call draws a new set. Send the same seed for the same set.
     ///
     /// - Remark: HTTP `GET /api/playlists/{playlistId}/recommendations`.
     /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/recommendations/get(RecommendationsForPlaylist)`.
     internal func recommendationsForPlaylist(
         path: Operations.RecommendationsForPlaylist.Input.Path,
+        query: Operations.RecommendationsForPlaylist.Input.Query = .init(),
         headers: Operations.RecommendationsForPlaylist.Input.Headers = .init()
     ) async throws -> Operations.RecommendationsForPlaylist.Output {
         try await recommendationsForPlaylist(Operations.RecommendationsForPlaylist.Input(
             path: path,
+            query: query,
             headers: headers
         ))
     }

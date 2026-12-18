@@ -56,9 +56,10 @@ volume for **1 s after the last change**, reports in that time do not move it, a
 report shows. A generation number makes only the last change end the hold. On main the hold is `@State` in
 `VolumeSlider` (`NowPlayingView.swift`).
 
-This task reuses that hold. It adds no second hold and no new type. The build first rebases on main (this branch's
-`VolumeSlider` label change goes on top of #306's slider). Then the one `VolumeHold` moves from `VolumeSlider`'s
-`@State` into `RemoteControl`, so a button press, the panel's slider and Play on's row share it and always agree.
+This task reuses that hold. It adds no second hold and no new type. Main is already merged into this branch
+(a021b8bf), and this branch's `VolumeSlider` label change sits on top of #306's slider. The build moves the one
+`VolumeHold` from `VolumeSlider`'s `@State` into `RemoteControl`, so a button press, the panel's slider and Play on's
+row share it and always agree.
 #307 used 1.5 s; this task uses #306's 1 s.
 
 ## How it works
@@ -151,7 +152,7 @@ Copy, before → after (VoiceOver and the percent; nothing else new on screen):
 ## Files
 
 - `Coral/UI/VolumePanel.swift` (new): the card and previews (this commit), then the overlay with timing and VoiceOver.
-- `Coral/UI/NowPlayingView.swift`: `VolumeSlider` shared (this commit). After the rebase it takes its hold from
+- `Coral/UI/NowPlayingView.swift`: `VolumeSlider` shared (this commit). The build makes it take its hold from
   `RemoteControl` in place of its own `@State`. Play on's row and the panel pass the same one.
 - `Coral/App/CoralApp.swift`: the DEBUG design launch argument (this commit). Then the panel overlay at the top, and
   start / end with `scenePhase`.
@@ -159,6 +160,7 @@ Copy, before → after (VoiceOver and the percent; nothing else new on screen):
 - `Coral/Player/Player.swift`: end the watch before claiming the session.
 - `Coral/App/RemoteControl.swift`: keeps #306's `VolumeHold` (moved from `VolumeSlider`) for presses and both sliders.
 - `CoralTests/VolumeButtonTests.swift` (new).
+- `CoralTests/SharedVolumeHoldTests.swift` (new): the one hold, shared by presses and both sliders.
 - `docs/design/ios/README.md`: a "Volume panel" entry under Play on.
 
 ## Tests
@@ -173,6 +175,19 @@ Copy, before → after (VoiceOver and the percent; nothing else new on screen):
 - route change: a change 0.5 s after a route change is ignored. One at 1.2 s counts.
 - session: starting activates `.ambient` and observes. Ending deactivates and puts back `.playback`. Local play ends
   it first. The reset (option B) after a press is not counted as a press. No slider found → option A.
+`CoralTests/SharedVolumeHoldTests.swift` checks the reviewer's points: #306's hold is the only one, and presses,
+the panel and Play on's row share it. It drives a `RemoteControl` (with `@testable import`, a fake hub and
+`StateChanged` reports at 0.5, the device with a volume), and ends holds by generation, as `VolumeHoldTests` do, so it
+needs no clock:
+- one value: after a press to 0.5625, `remote.volumeHold.value`, the panel's value and Play on's row value are all
+  0.5625 (the panel and the row read the same `RemoteControl` property).
+- a late report: a `StateChanged` at 0.5 during the hold leaves all three at 0.5625.
+- across inputs: a press, then a drag on Play on's row to 0.75, then a press: the second press sends 0.8125 (from the
+  drag's value). The first press's wait ending does not end the drag's hold, only the last change's does.
+- the end: ending the last generation shows the latest report (0.5) in all three.
+- one type: the test uses `VolumeHold` itself (`#306`'s type, `VolumeHold.duration` is 1 s). `VolumeSlider` has no
+  `@State` hold left, so a slider can't hold a value of its own (checked by the first case with both sliders on
+  screen in a hosting controller).
 - Run with `kiruna-xcodebuild test -only-testing:CoralTests` on the Mac (CI's iOS job runs CoralTests).
 
 ### Checks on the iPhone (for the PR)

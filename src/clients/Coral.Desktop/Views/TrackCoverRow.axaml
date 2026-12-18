@@ -8,6 +8,14 @@
              x:DataType="vm:TrackRowViewModel">
   <!-- A 52px row with 40px art (Artist's most played, Search, Queue); the playing one shows bars over its art. -->
   <Button Classes="plain tr" Command="{Binding PlayCommand}" c:Offline.Target="{Binding Target}">
+    <AutomationProperties.HelpText>
+      <MultiBinding Converter="{x:Static c:Converters.RowDescription}">
+        <Binding Path="Track" />
+        <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.ShowKey" />
+        <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.ShowBpm" />
+        <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.Notation" />
+      </MultiBinding>
+    </AutomationProperties.HelpText>
     <!-- No ColumnSpacing: Grid adds it after an empty Leading column too, which pushed the art 16 right. -->
     <Grid ColumnDefinitions="Auto,40,*,Auto">
       <ContentPresenter Grid.Column="0" Content="{Binding $parent[v:TrackCoverRow].Leading}" Margin="0,0,16,0"
@@ -23,6 +31,7 @@
         <TextBlock Classes="t13 pageDim" Text="{Binding Subtitle}" IsVisible="{Binding HasSubtitle}" />
       </StackPanel>
       <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="12" Margin="16,0,0,0">
+        <v:TrackCells Margin="0,0,4,0" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.Any, FallbackValue=False}" />
         <c:DownloadMark TrackId="{Binding Track.Id}" Foreground="{DynamicResource Page.Secondary}" />
         <TextBlock Classes="num t13 pageDim" Text="{Binding Duration}" VerticalAlignment="Center" />
         <ContentPresenter Content="{Binding $parent[v:TrackCoverRow].Trailing}" VerticalAlignment="Center"

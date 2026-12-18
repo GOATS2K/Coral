@@ -23,6 +23,10 @@ fake music with no covers, embeddings, key, BPM or mood. After this task:
   `Artwork.Paths` (a JSON column, under the data folder, `/data/...` in coral-lib since the image made it).
   `ScheduledTasks.ScanOnStartup` is true, so a library whose files are not at the stored paths would be emptied by
   the first scan. The copy in `$RUN` is a new folder each start, so the script rewrites these prefixes in the copy.
+- Analysis (embeddings, key, BPM, mood) runs in the server process: Coral.Inference (ffmpeg decode, ONNX models in
+  `<data>/Models`, see InferenceService). Coral.Essentia.Cli is no longer called, so `-p:SkipEssentiaBuild=true`
+  (which only skips copying the CLI into the output) does not stop a re-analysis. The models come with the copied
+  `data/`. A missing optional mood model is downloaded from the CDN on first use.
 - The web sign-in cookie is protected by the keys in `DataProtection-Keys` (in the data folder), and bearer tokens
   by `Jwt.Secret` in config.json. A copy of both would keep old cookies valid across starts.
 
@@ -129,8 +133,13 @@ This run's box was made from main's areas.yml, so it has no `/music` yet. In thi
    on the branch), I run there: `.kiruna/scratch-api.sh`, then `bun .kiruna/check-coral-service.ts <url>` (albums
    above 0, recommendations), then `CORAL_API=<url> bun dev` and one kiruna-render of `/albums` with real covers.
    Then `stop`, and check the process and folder are gone.
-3. Start it twice: two folders, two ports, a cookie from the first is not valid on the second.
-4. `bash -n` and `shellcheck` if it is in the box.
+3. One re-analysis on the copy: note an album's tracks' key, BPM and mood, `POST
+   /api/albums/{id}/analyse`, wait until `GET /api/sound-analysis` (SoundAnalysisController) is idle, and check the
+   tracks have key, BPM and mood again with a newer analysis time. If no new values come back, I find why before the
+   docs give that advice, and either fix the script (for example a missing model or ffmpeg) or the docs say what a
+   real analysis run needs.
+4. Start it twice: two folders, two ports, a cookie from the first is not valid on the second.
+5. `bash -n` and `shellcheck` if it is in the box.
 
 ## Open questions
 

@@ -40,10 +40,18 @@ public class InferenceSettings
 {
     /// <summary>
     /// How many tracks are analysed at once for embeddings. Each one keeps about one core busy and needs about
-    /// 1 MB of its own buffers, plus the model's working memory while it runs.
-    /// Default: 4.
+    /// 1 MB of its own buffers, plus the model's working memory while it runs, and starts an ffmpeg process to decode.
+    /// Default: <see cref="DefaultConcurrentInstances"/> for this machine. Only new installs get it: a value already
+    /// in the configuration file stays as it is.
     /// </summary>
-    public int MaxConcurrentInstances { get; set; } = 4;
+    public int MaxConcurrentInstances { get; set; } = DefaultConcurrentInstances(Environment.ProcessorCount);
+
+    /// <summary>
+    /// Half the logical processors, at least 1 (as <see cref="TranscodingSettings.MaxConcurrentJobs"/>). Measured on a
+    /// 10-core, 20-thread CPU: 10 at once analysed a track every 321 ms, 91 % of the best rate (292 ms at 14; 20 at
+    /// once was no faster), against 601 ms at 4; the other half is left for playback, transcoding and ffmpeg.
+    /// </summary>
+    public static int DefaultConcurrentInstances(int processorCount) => Math.Max(1, processorCount / 2);
 
     /// <summary>
     /// ONNX Runtime's CPU memory arena. On, each concurrent analysis keeps the largest allocation it ever made

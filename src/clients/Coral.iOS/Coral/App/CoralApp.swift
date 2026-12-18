@@ -123,6 +123,8 @@ struct RootView: View {
         }
         .sheet(item: $app.newPlaylist) { r in NewPlaylistSheet(seed: r.seed) }
         .sheet(item: $app.addToPlaylist) { t in AddToPlaylistSheet(track: t) }
+        // Over Now playing too: it is an overlay in this view, so the sheet covers it.
+        .sheet(item: $app.trackDetails) { t in TrackDetailsSheet(track: t, artwork: app.api?.url(app.artwork(t.album.id)?.medium)) }
         .sheet(item: $app.downloadTrack) { t in
             DownloadSheet(title: t.title, tracks: [t]) { q in app.downloads.download(track: t, artwork: app.artwork(t.album.id), quality: q) }
         }

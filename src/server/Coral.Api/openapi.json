@@ -5428,9 +5428,18 @@
           }
         }
       },
+      "InferenceDevice": {
+        "enum": [
+          "Auto",
+          "Cpu",
+          "Gpu"
+        ],
+        "type": "string"
+      },
       "InferenceSettings": {
         "required": [
           "cpuMemoryArena",
+          "device",
           "maxConcurrentInstances"
         ],
         "type": "object",
@@ -5441,6 +5450,9 @@
           },
           "cpuMemoryArena": {
             "type": "boolean"
+          },
+          "device": {
+            "$ref": "#/components/schemas/InferenceDevice"
           }
         }
       },

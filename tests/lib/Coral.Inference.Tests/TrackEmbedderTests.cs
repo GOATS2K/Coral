@@ -1,4 +1,4 @@
-using static Coral.Inference.EmbeddingModel;
+﻿using static Coral.Inference.EmbeddingModel;
 
 namespace Coral.Inference.Tests;
 
@@ -50,6 +50,26 @@ public class TrackEmbedderTests
 
         Assert.Equal(whole.Count, chunked.Count);
         for (var p = 0; p < whole.Count; p++) Assert.Equal(whole[p], chunked[p]);
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(128)]
+    public void BackendBatchSize_SetsThePatchesPerCall_SamePatches(int batchSize)
+    {
+        var fixture = Fixture.Load("music_stereo_44k");
+        var standard = new RecordingBackend();
+        var standardEmbedder = new TrackEmbedder(standard, EssentiaPatchHop);
+        standardEmbedder.PushMono(fixture.Pcm);
+        standardEmbedder.Complete();
+        var batched = new RecordingBackend(batchSize: batchSize);
+        var embedder = new TrackEmbedder(batched, EssentiaPatchHop);
+        embedder.PushMono(fixture.Pcm);
+        embedder.Complete();
+
+        Assert.All(batched.Calls, count => Assert.InRange(count, 1, batchSize));
+        Assert.Equal((standard.Patches.Count + batchSize - 1) / batchSize, batched.Calls.Count);
+        Assert.Equal(standard.Patches, batched.Patches);
     }
 
     [Fact]

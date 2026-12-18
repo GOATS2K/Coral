@@ -1902,10 +1902,13 @@ export interface components {
             /** Format: int32 */
             maxConcurrentInstances: number;
         };
+        /** @enum {string} */
+        InferenceDevice: "Auto" | "Cpu" | "Gpu";
         InferenceSettings: {
             /** Format: int32 */
             maxConcurrentInstances: number;
             cpuMemoryArena: boolean;
+            device: components["schemas"]["InferenceDevice"];
         };
         JwtSettings: {
             secret: string;

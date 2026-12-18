@@ -25,6 +25,9 @@ The bar is the artist page's bar (`PageBar`).
   (`player.source`: the album, playlist or artist name, or "<track> radio"), Play on and ··· on the right.
 - Plain glyphs in the page's text colour, as on the artist page. Play on keeps its dark pill with the device name
   while music plays elsewhere.
+- The title is centred on the screen, clear of the wider side (the measured width of Play on and ···). When a long
+  device name leaves less than 100pt for a centred title, the title sits between Close and the pill and is cut at its
+  end. It never runs under a control.
 - The art starts under the bar. No top scrim. The status bar follows the theme.
 - Scrolled: the compact bar (cover, title, pause, progress) stays as it is.
 - The More options and Play on menus draw their copy of the bar's buttons where the bar has them (plain glyphs over

@@ -11,7 +11,8 @@ and `DELETE /api/recommendations/ratings/{trackId}` and the hub's `SeedTrackId` 
 
 ## Rules (from 318, kept as they are)
 
-- A rating belongs to a seed track (More like this, autoplay, radio). Rating again replaces it. Choosing the same
+- A rating belongs to a seed track (More like this, autoplay, radio) or a playlist (the playlist page's More like
+  this, `playlistId`, source `PlaylistRecommendations`). Rating again replaces it. Choosing the same
   rating again clears it.
 - The playing track can be rated when it came from a More like this tap (source `MoreLikeThis`), autoplay (`Autoplay`)
   or a radio (`Radio`, seed = the radio's first track). The radio's own first track and any other track (album,
@@ -35,6 +36,14 @@ opens the row menu. Ratings are a local design stub (`Coral/App/Ratings.swift`) 
   colour) before the ···.
 - **Row menu:** "Like" and "Dislike" open the last group, before "Don’t recommend this track". The chosen one has a
   check and the filled glyph. Choosing it again clears it. The menu closes with no notice (option A).
+- **Playlist page, More like this:** these rows had only the + (add to this playlist). They get the same ··· track
+  menu as every other track row, between the title and the +, with Like and Dislike rated for the playlist. A rated
+  row shows its filled thumb before the ···. The + stays on the margin. A track played from there gets no buttons on
+  Now playing, as on the web (318's open question 1: that play has no seed on the queue).
+  Not shot yet: since about 15:50 the simulator gets "cannot connect" (URLError -1004) from the `coral` service at
+  127.0.0.1, while curl from the session still reaches it, so the playlist page could not load. The code and the
+  design cases (`playlist`, `playlist-menu`, with `CORAL_DESIGN_PLAYLIST`) are on the branch. The shots come first
+  in the build run, for approval before anything else is built.
 - **Option B (for review):** the same, plus the glass notice "Liked" / "Disliked" / "Rating removed" with Undo after
   a row menu rating. Recommended: A, as the user ruled out toasts on phones in 318.
 - **Saving fails:** the old rating comes back and a glass notice without Undo reads "Can’t save your rating. Try
@@ -83,7 +92,8 @@ opens the row menu. Ratings are a local design stub (`Coral/App/Ratings.swift`) 
 
 ### Ratings (`Coral/App/Ratings.swift`, replaces the stub)
 - `@MainActor @Observable`, like `Recommendations`. Ratings by seed and track. Each seed's list loads once per sign-in
-  (`GET ?seedTrackId=`), for the playing item's seed and for each More like this seed shown. Ratings made meanwhile
+  (`GET ?seedTrackId=` or `?playlistId=`), for the playing item's seed, for each More like this seed shown, and for
+  the open playlist page. Ratings made meanwhile
   win over the loaded ones. `reset()` on sign-out.
 - `choose(_:track:context:)`: shows the change at once, then PUT (or DELETE when it clears). On failure the old rating
   comes back with the notice. Offline: the banner, no change. A 404 on DELETE counts as cleared.
@@ -91,8 +101,9 @@ opens the row menu. Ratings are a local design stub (`Coral/App/Ratings.swift`) 
 
 ### UI
 - `Coral/UI/RateViews.swift`: `RateButtons`, `RatedMark`, `RateMenuItems` (as in the design, wired to the store).
-- `NowPlayingView.swift` (title row, `SimilarRow`), `QueueView.swift` (More like this rows), `LibraryPages.swift`
-  (`TrackMenuItems(rate:)`).
+- `NowPlayingView.swift` (title row, `SimilarRow`), `QueueView.swift` (More like this rows), `PlaylistViews.swift`
+  (More like this rows: the ··· menu and the thumb), `LibraryPages.swift` (`TrackMenuItems(rate:)` takes the rate
+  context: a seed track or a playlist).
 - `docs/design/ios/README.md`: a "Like and Dislike" part under Now playing, and the track menu line.
 - The design harness (`RatingDesign.swift`, `RatingDesignUITests.swift`) stays for later shots, DEBUG only, and the
   UI test skips without its variables.
@@ -103,7 +114,7 @@ opens the row menu. Ratings are a local design stub (`Coral/App/Ratings.swift`) 
   `CoralTests/RatingsTests.swift`, `CoralUITests/RatingDesignUITests.swift`.
 - Changed: `Coral/App/Playlists.swift` (`QueueNotice.whole`), `Coral/UI/OfflineViews.swift`, `Coral/App/AppModel.swift`, `Coral/App/CoralApp.swift`, `Coral/Player/Player.swift`,
   `Coral/App/PlaybackHub.swift`, `Coral/App/RemoteControl.swift`, `Coral/UI/NowPlayingView.swift`,
-  `Coral/UI/QueueView.swift`, `Coral/UI/LibraryPages.swift`, `openapi/openapi-generator-config.yaml`,
+  `Coral/UI/QueueView.swift`, `Coral/UI/PlaylistViews.swift`, `Coral/UI/LibraryPages.swift`, `openapi/openapi-generator-config.yaml`,
   `Coral/API/Generated/*`, `docs/design/ios/README.md`.
 
 ## Tests
@@ -114,6 +125,8 @@ opens the row menu. Ratings are a local design stub (`Coral/App/Ratings.swift`) 
   - Choose Like again: a DELETE with the seed; the state is cleared.
   - A failed save puts the old rating back and posts the notice.
   - Offline: no request, the banner.
+  - A playlist row: the PUT and DELETE carry `playlistId` and source `PlaylistRecommendations`, no seed track; its
+    rating is apart from the same track's rating under a seed track.
   - Can't be rated: an album track, a user-queued item, the radio's first track, an item whose seed is itself → nil.
     Can: a More like this tap (`MoreLikeThis`), an autoplay item (`Autoplay`), a radio track (`Radio`), a mirrored
     hub item with a seed.
@@ -122,13 +135,14 @@ opens the row menu. Ratings are a local design stub (`Coral/App/Ratings.swift`) 
 - Player (`PlayerQueueTests`): `playRecommendation` puts the seed and `picked` on the item; the hub report carries
   `seedTrackId`.
 - `kiruna-xcodebuild test` for CoralTests. Real run on the `coral` service: play an album, tap a More like this row,
-  Like, Dislike, clear, check with `GET /api/recommendations/ratings`; rate from a row menu; then screenshots.
+  Like, Dislike, clear, check with `GET /api/recommendations/ratings`; rate from a row menu and from a playlist
+  page's More like this row (`GET ?playlistId=`); then screenshots.
 
 ## Open questions
 
 1. Option A (no notice after a row menu rating) or B (a glass notice with Undo)? I recommend A.
 2. Lock screen: I leave it out (no place on the iOS lock screen; CarPlay is on hold). OK?
-3. The playlist page's More like this rows have no ··· on iOS (only +), so they can't be rated there yet. The web
-   rates them with `playlistId`. Add a ··· menu there in a later task?
+3. Playlist page More like this: decided. They are rated, with `playlistId`, as in 318, through a new ··· menu on
+   those rows (see Design). Their screenshots are still to come (simulator network, above).
 4. iOS seeds More like this from several queued tracks. I rate against the one that ranks the track highest.
    OK, or always the newest queued track?

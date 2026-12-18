@@ -2,7 +2,8 @@ import XCTest
 
 /// Task 324's design shots (Like and Dislike): each `RatingDesign` case in dark and light, and a More like this row's
 /// menu with Like checked. Needs CORAL_TEST_SERVER, CORAL_TEST_DEBUG_TOKEN, CORAL_DESIGN_ALBUM (an album whose first
-/// track has recommendations) and CORAL_DESIGN_SHOTS (the folder for the PNGs). Skips without them.
+/// track has recommendations) and CORAL_DESIGN_SHOTS (the folder for the PNGs). Skips without them. The playlist
+/// cases also need CORAL_DESIGN_PLAYLIST.
 final class RatingDesignUITests: XCTestCase {
     func testDesignShots() throws {
         let env = ProcessInfo.processInfo.environment
@@ -18,10 +19,24 @@ final class RatingDesignUITests: XCTestCase {
                 app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
                 app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
                 app.launchEnvironment["CORAL_DESIGN_ALBUM"] = album
+                app.launchEnvironment["CORAL_DESIGN_PLAYLIST"] = env["CORAL_DESIGN_PLAYLIST"]
                 app.launchEnvironment["MPV_AO"] = "null"
                 app.launch()
-                XCTAssertTrue(app.staticTexts["np-title"].waitForExistence(timeout: 20))
-                if c == "menu" {
+                if c.hasPrefix("playlist") {
+                    // The playlist page, scrolled to More like this.
+                    XCTAssertTrue(app.staticTexts["More like this"].waitForExistence(timeout: 20))
+                    Thread.sleep(forTimeInterval: 2)
+                    app.swipeUp()
+                    Thread.sleep(forTimeInterval: 2)
+                    if c == "playlist-menu" {
+                        let liked = app.buttons.matching(NSPredicate(format: "label ENDSWITH ', Liked'")).firstMatch
+                        let title = liked.label.components(separatedBy: ", ").first ?? ""
+                        app.buttons["More options for \(title)"].firstMatch.tap()
+                        Thread.sleep(forTimeInterval: 1.5)
+                    }
+                } else if !app.staticTexts["np-title"].waitForExistence(timeout: 20) {
+                    XCTFail("Now playing did not open")
+                } else if c == "menu" {
                     Thread.sleep(forTimeInterval: 4)
                     // The second More like this row was liked by the design case.
                     let liked = app.buttons.matching(NSPredicate(format: "label ENDSWITH ', Liked'")).firstMatch

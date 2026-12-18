@@ -148,8 +148,8 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   light. Shadow: 0 8 24, black .35 on dark, ink .14 on light. It does not take the Wash's colour.
 - **Dark glass everywhere**: white .13 over an rgba(10,12,16,.20) layer, so text passes over a bright Wash.
   Light stays ink .07.
-- **Circles over cover art** (close, Play on, ···, back, the album and queue hero circles): rgba(10,12,16,.55) in
-  both modes and every state, over the thin material. The Play on device pill uses .82.
+- **Circles over cover art** (the playlist and queue hero circles): rgba(10,12,16,.55) in both modes and every
+  state, over the thin material. The Play on device pill uses .82 in both modes.
 - **Card shadow** on album covers: 0 8 20, black .3 on dark, ink .18 on light. Covers with no art have none.
 - **Top scrim over full-bleed art**: 170pt, rgba(8,10,14) at .66, .46, .18 and 0, so the status bar reads.
 - **Bottom scrim**: content fades into the ground behind the mini player and the tab bar.
@@ -218,6 +218,8 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   132pt wide, white .12 on dark and ink .084 on light; while it loads it shows a 20pt arc spinner and "Loading".
 - **Icon button**: a 44pt round target. Over art it sits on the dark .55 circle.
 - **Back button**: the previous page's title in the accent with a chevron, or a 44pt circle over art.
+- **Page bar** (album, artist, Discography, collection pages): 44pt, ‹ back on the left, ··· or page controls on
+  the right. The inline title is centred on the screen. Frosted with a hairline once content is under it.
 - **Done** in Settings: a 44pt glass pill.
 - **Chips** (search scopes, Discography filters): 34pt capsules in a 44pt target. The chosen chip is the accent fill
   with onCoral text.
@@ -346,7 +348,8 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - Offline: the Offline pill alone under the scopes. Results with nothing on the phone are greyed.
 
 ### Album page
-- Full-bleed square cover at the top with the top scrim, a back circle and a ··· circle over it.
+- A 44pt top bar (the page bar): ‹ back and ···, the Offline pill between them while offline. The square cover sits
+  under it, so the bar never covers the art. Once the panel reaches the bar, it is frosted with the album title.
 - The panel slides up over the art as you scroll. On dark the art darkens as it is covered (brightness .15); on light
   it fades into the ground (.25).
 - Title (title, bold) with a ♡ on the right, the album artist (a link in the accent, plain text on a compilation),
@@ -381,8 +384,9 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - Various Artists is never an artist: no link, no page, no Go to.
 
 ### Now playing
-- Full-bleed cover with the top scrim. Over it: Close (chevron down) on the left; Play on and More options on the
-  right, all on dark .55 circles.
+- A 44pt top bar: Close (chevron down) on the left, the playing source's title (headline) in the middle, Play on and
+  More options on the right, as plain glyphs. The square cover sits under it. The open menus draw the bar's buttons
+  in the same place over their scrim.
 - Under the art on the Wash: title (title bold) and ♡, the artist in the cover-tinted secondary, the seek bar with
   elapsed and "-remaining" times, then shuffle, previous, the big play button, next, repeat.
 - Repeat cycles Off, All, One. One shows a 14pt accent "1" badge on the glyph.

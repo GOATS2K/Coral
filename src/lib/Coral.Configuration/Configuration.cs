@@ -78,8 +78,10 @@ public static class ApplicationConfiguration
         EnsureConfigurationCreated();
         UpdateOutdatedConfiguration();
 
+        // The configuration doesn't own a provider passed in, so the losing thread below disposes it.
+        var provider = new ShareDeleteFileProvider(ConfigurationDirectory);
         var configuration = new ConfigurationBuilder()
-            .AddJsonFile(new ShareDeleteFileProvider(ConfigurationDirectory), ConfigFileName, optional: false, reloadOnChange: true)
+            .AddJsonFile(provider, ConfigFileName, optional: false, reloadOnChange: true)
             .AddEnvironmentVariables(prefix: "CORAL_")
             .Build();
 
@@ -89,6 +91,7 @@ public static class ApplicationConfiguration
             return configuration;
 
         (configuration as IDisposable)?.Dispose();
+        provider.Dispose();
         return stored;
     }
 

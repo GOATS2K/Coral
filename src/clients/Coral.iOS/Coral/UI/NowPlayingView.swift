@@ -750,6 +750,8 @@ private struct MoreOptionsMenu: View {
                             row(Image("download-slash"), "Remove download") { close(); app.downloads.removeTrack(t.id) }
                         }
                         groupGap
+                        row("pianokeys", "Track details") { close(); app.trackDetails = t }
+                        groupGap
                         row("smallcircle.filled.circle", "Go to album", detail: t.album.name) {
                             close(); app.nowPlayingOpen = false; app.path.append(Route.album(t.album.id))
                         }

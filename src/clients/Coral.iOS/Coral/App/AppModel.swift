@@ -232,6 +232,8 @@ final class AppModel {
     /// New playlist and Add to playlist, presented over everything.
     var newPlaylist: NewPlaylistRequest?
     var addToPlaylist: Track?
+    /// Track details (key, BPM, mood), from a track menu or Now playing's More options.
+    var trackDetails: Track?
     /// A track's Download when New downloads is Ask: the quality sheet.
     var downloadTrack: Track?
     /// The Playlists tab's edit mode and sort ("recent" or "name").

@@ -174,6 +174,7 @@ function userRoutes(server: MockServer): Routes {
     ['POST', /^\/api\/music-folders$/, (_, body) => {
       const folder: S['MusicFolderDto'] = { id: `00000000-0000-4000-8000-${String(server.folders.length).padStart(12, '0')}`, path: (body as S['AddMusicFolderRequest']).path, trackCount: 0, lastScan: '0001-01-01T00:00:00' }
       server.folders = [...server.folders, folder]
+      if (server.gpuOffer) server.gpu = { ...server.gpu, heldScans: server.gpu.heldScans + 1 }
       return { json: server.gpuOffer ? { ...folder, gpuOffer: { downloadBytes: server.gpu.downloadBytes } } : folder }
     }],
     // The NVIDIA GPU files: server.gpu is the status; server.gpuCalls lists the actions in order.
@@ -183,10 +184,10 @@ function userRoutes(server: MockServer): Routes {
       server.gpu = { ...server.gpu, state: 'Downloading', download: { item: 'cuBLAS', index: 3, count: 5, doneBytes: 352_000_000, totalBytes: 838_952_932 } }
       return { status: 202 }
     }],
-    ['POST', /^\/api\/gpu\/cancel$/, () => { server.gpuCalls.push('cancel'); server.gpu = { ...server.gpu, state: 'Available', download: null }; return { status: 204 } }],
-    ['POST', /^\/api\/gpu\/offer\/decline$/, () => { server.gpuCalls.push('decline'); return { status: 204 } }],
+    ['POST', /^\/api\/gpu\/cancel$/, () => { server.gpuCalls.push('cancel'); server.gpu = { ...server.gpu, state: 'Available', download: null, heldScans: 0 }; return { status: 204 } }],
+    ['POST', /^\/api\/gpu\/offer\/decline$/, () => { server.gpuCalls.push('decline'); server.gpu = { ...server.gpu, heldScans: 0 }; return { status: 204 } }],
     ['POST', /^\/api\/gpu\/restart$/, () => { server.gpuCalls.push('restart'); return { status: 202 } }],
-    ['DELETE', /^\/api\/gpu$/, () => { server.gpuCalls.push('remove'); server.gpu = { ...server.gpu, state: 'Available' }; return { status: 204 } }],
+    ['DELETE', /^\/api\/gpu$/, () => { server.gpuCalls.push('remove'); server.gpu = { ...server.gpu, state: 'Available', heldScans: 0 }; return { status: 204 } }],
     ['POST', /^\/api\/Auth\/logout$/, () => { signedIn = false; return { status: 204 } }],
     ['POST', /^\/api\/Auth\/login$/, () => { signedIn = true; return { json: { deviceId: '00000000-0000-4000-8000-0000000000d1', user } satisfies S['LoginResponse'] } }],
     ['GET', /^\/api\/albums\/([0-9a-f-]{36})$/, (m) => {

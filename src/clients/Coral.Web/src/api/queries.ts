@@ -90,6 +90,8 @@ const invalidate = (queryKey: readonly unknown[]) => queryClient.invalidateQueri
 
 /** A heart changed: the favourites lists and their counts. */
 export const favouritesChanged = () => invalidate(keys.favourites)
+/** Music folders and the GPU files' status (its held scans) after a folder was added or a GPU answer given. */
+export const foldersChanged = () => Promise.all([invalidate(keys.musicFolders), invalidate(keys.gpu)])
 
 /** A playlist changed (add, Undo, remove, rename, new, delete): the sidebar and the open playlist page. */
 export const playlistChanged = (id?: string) => Promise.all([invalidate(keys.playlists), invalidate(keys.playlist(id)), invalidate(keys.recent)])

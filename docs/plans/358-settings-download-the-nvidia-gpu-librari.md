@@ -172,6 +172,12 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
       Restart. At the next start the GPU build loads and the held scans are released.
     - failed or cancelled → the held scans are queued at once on the CPU and the dialog says so.
 - If the admin closes the browser mid-download, the server still finishes the steps above.
+- No path leaves a folder unscanned:
+  - Page closed or reloaded with the offer open: `GET /api/gpu` has `heldScans`, and the signed-in app
+    (`HeldScanOffer`, admins) shows the offer again on any page, at the step the server is at (the question, the
+    download, or Restart). Closed by hand, it stays closed on that page until no scan waits.
+  - Remove (also while waiting for the restart) releases the held scans: the files they waited for are going.
+  - Every start releases them.
 
 ### 7. API (`GpuController`, `api/gpu`, admin only, `ApiError` for errors)
 
@@ -188,8 +194,9 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
 
 ### 8. Coral.Web (designed on this branch; see Designs)
 
-- `src/ui/GpuOffer.tsx`: the dialog, shown after Add in first-run setup (`Auth.tsx` AddMusic) and Settings › Music
-  folders, when the add response has `gpuOffer`. Steps: offer → files (Yes) → downloading (Download) → restart →
+- `src/ui/GpuOffer.tsx`: the dialog. First-run setup (`Auth.tsx` AddMusic) opens it when the add answers `gpuOffer`.
+  In the signed-in app `HeldScanOffer` (in `App.tsx`) opens it whenever `heldScans` > 0, so Music folders' add only
+  refreshes the status. Steps: offer → files (Yes) → downloading (Download) → restart →
   closes; or failed. Settings' Download opens the same files step.
 - The files step lists each archive: its title and size, what it does, and "owner · source". The downloading step
   shows "Downloading: <title>", that file's bar, "41% · 352 MB of 839 MB" and "File 3 of 5". So the status carries the

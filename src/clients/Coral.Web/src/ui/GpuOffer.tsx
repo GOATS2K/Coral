@@ -1,5 +1,8 @@
+import { useAtomValue } from 'jotai'
 import { useEffect, useState } from 'react'
+import { foldersChanged } from '../api/queries'
 import { bytes, cancelDownload, currentDownload, declineOffer, downloadLine, probeGpu, restartServer, startDownload, useGpu, type GpuDownload, type GpuFile } from '../lib/gpu'
+import { userAtom } from '../state/atoms'
 import { Dialog } from './Dialog'
 
 /** The files Coral downloads: name and size, what it does, then owner and source. */
@@ -51,8 +54,8 @@ const restartWait = 60_000
  * Download fetches them with progress, then Coral restarts once and the scan runs on the GPU. No, Cancel or a failed
  * download let the scan run on the CPU, and Coral doesn't ask again.
  */
-export function GpuOffer({ downloadBytes, onClose }: { downloadBytes: number; onClose: () => void }) {
-  const [step, setStep] = useState<Step>('offer')
+export function GpuOffer({ downloadBytes, start = 'offer', onClose }: { downloadBytes: number; start?: 'offer' | 'watch'; onClose: () => void }) {
+  const [step, setStep] = useState<Step>(start)
   const [busy, setBusy] = useState(false)
   const gpu = useGpu()
   const s = gpu.data
@@ -145,4 +148,26 @@ export function GpuOffer({ downloadBytes, onClose }: { downloadBytes: number; on
       {d && <GpuDownloadProgress download={d} />}
     </Dialog>
   )
+}
+
+/**
+ * In the signed-in app, for admins: while folders' scans wait for the GPU answer (heldScans), the offer shows, also
+ * after the page was closed or reloaded with it open. A download that is running or waits for the restart shows its
+ * step. Closed by hand, it stays closed on this page until no scan waits.
+ */
+export function HeldScanOffer() {
+  const admin = useAtomValue(userAtom)?.role === 'Admin'
+  const gpu = useGpu(admin)
+  // The step it opened at; once open it stays until closed (a failure releases the scans and still says so).
+  const [open, setOpen] = useState<'offer' | 'watch' | null>(null)
+  const [closed, setClosed] = useState(false)
+  const s = gpu.data
+  const held = !!s && s.heldScans > 0
+  if (closed && s && !held) setClosed(false)
+  if (admin && !open && !closed && s && held) {
+    const start = s.state === 'Available' ? 'offer' : s.state === 'Downloading' || s.state === 'RestartNeeded' ? 'watch' : null
+    if (start) setOpen(start)
+  }
+  if (!admin || !open || !s) return null
+  return <GpuOffer downloadBytes={s.downloadBytes} start={open} onClose={() => { setOpen(null); setClosed(true); void foldersChanged() }} />
 }

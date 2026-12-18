@@ -261,6 +261,23 @@ public sealed class GpuRuntimeServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Remove_WhileWaitingForTheRestart_RunsTheHeldScans()
+    {
+        var pins = Pins(("a", Zip(("lib/a.so", "AAAA"))));
+        await using var run = await Started(pins);
+        var library = await AddLibrary(held: true);
+        await run.Service.StartDownload();
+        Assert.Equal(GpuState.RestartNeeded, (await WaitFor(run.Service, s => s.State != GpuState.Downloading)).State);
+        Assert.True(await IsHeld(library));
+
+        Assert.True(await run.Service.Remove());
+
+        Assert.Equal(GpuState.Available, run.Service.Status().State);
+        Assert.False(await IsHeld(library));
+        Assert.Equal(library.Id, (await NextScan()).Library.Id);
+    }
+
+    [Fact]
     public async Task Remove_DeletesAtOnceWhenTheCpuBuildIsLoaded()
     {
         var pins = Pins(("a", Zip(("lib/a.so", "AAAA"))));

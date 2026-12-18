@@ -90,6 +90,19 @@ Use any free port, never 5031 (the real server).
 `docker run` only pulls an image that isn't on the machine yet, and kiruna services have no pull policy. After main
 changes the server, run `docker pull ghcr.io/goats2k/coral:latest` on the machine.
 
+### Keeping the analysis current
+
+The test data stores every track's analysis (embedding, key, BPM, mood, valence and energy), so a run never computes
+it. When main adds a new kind of analysis, fill it in on each machine's test data:
+
+```bash
+bash .kiruna/analyse-test-data.sh /path/to/kiruna-testdata/coral [port]
+```
+
+It starts main's server on a copy of `data/`, analyses every album again, waits until it is idle, then swaps the copy
+in and keeps the old one as `data.bak-<time>`. About 5 minutes for 300 tracks. Tracks shorter than 1 minute or longer
+than 15 are never analysed.
+
 ## Notes from tasks
 
 - kiruna-render's browser keeps cookies between renders. When you compare signed-in states, give each scratch server run a fresh CORAL_Paths__Data folder. If you reuse one, an old cookie can still be valid and make a broken run look signed in.

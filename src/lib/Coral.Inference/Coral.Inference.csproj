@@ -10,6 +10,13 @@
 		<PackageReference Include="CliWrap" Version="3.10.0" />
 		<!-- Pinned: the GitHub repository disappeared in November 2026; NuGet still serves this version. -->
 		<PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
+		<!-- Reads NVIDIA's .tar.xz archives (the GPU files, GpuRuntime/ArchiveExtractor.cs): .NET has no xz decoder. -->
+		<PackageReference Include="SharpCompress" Version="1.0.0" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- The GPU files Coral downloads, pinned (src/tools/gpu-runtime/pin.py writes it). -->
+		<EmbeddedResource Include="GpuRuntime\gpu-runtime.json" LogicalName="Coral.Inference.gpu-runtime.json" />
 	</ItemGroup>
 
 	<ItemGroup>

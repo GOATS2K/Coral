@@ -193,6 +193,7 @@ public sealed class InferenceService : IEmbeddingModelDownloader, ITrackAnalyser
         var choice = ChooseSessions(settings.Device, settings.CpuMemoryArena, new OrtProviderSource(),
             sessions => ProviderCheck.Run(sessions, models));
         Console.WriteLine(choice.Log);
+        Coral.Inference.GpuRuntime.OnnxRuntimeLoader.ReportProvider(choice.Sessions.Provider.IsGpu);
         _sessions = choice.Sessions;
 
         var backend = new OnnxEmbeddingBackend(_modelPath, choice.Sessions);

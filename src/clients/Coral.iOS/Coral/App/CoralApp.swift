@@ -17,6 +17,15 @@ struct CoralApp: App {
 
     var body: some Scene {
         WindowGroup {
+            #if DEBUG
+            if let design = TrackDetailsDesign.launched { design } else { root }
+            #else
+            root
+            #endif
+        }
+    }
+
+    private var root: some View {
             RootView()
                 .environment(app)
                 .environment(player)
@@ -46,7 +55,6 @@ struct CoralApp: App {
                     // The library may have changed while the app was away (new albums, a rescan's regrouping).
                     Task { await app.loadLibrary() }
                 }
-        }
     }
 }
 

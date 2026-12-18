@@ -150,6 +150,8 @@ struct NowPlayingView: View {
                     Image(systemName: "ellipsis").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44)
                 }
                 .buttonStyle(IconButtonStyle()).accessibilityLabel("More options")
+                // The album page's bar under the sheet has a More options too.
+                .accessibilityIdentifier("np-more")
             }
         }
         .foregroundStyle(Theme.fg)

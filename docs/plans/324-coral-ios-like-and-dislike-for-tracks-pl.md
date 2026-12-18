@@ -35,7 +35,8 @@ opens the row menu. Ratings are a local design stub (`Coral/App/Ratings.swift`) 
 - **More like this rows** (Now playing and the Queue page): a rated row shows its filled thumb (15pt, accent text
   colour) before the ···.
 - **Row menu:** "Like" and "Dislike" open the last group, before "Don’t recommend this track". The chosen one has a
-  check and the filled glyph. Choosing it again clears it. The menu closes with no notice (option A).
+  check and the filled glyph. Choosing it again clears it. The menu closes with no notice. The row's filled thumb shows the rating (the
+  user chose this, option A).
 - **Playlist page, More like this:** these rows had only the + (add to this playlist). They get the same ··· track
   menu as every other track row, between the title and the +, with Like and Dislike rated for the playlist. A rated
   row shows its filled thumb before the ···. The + stays on the margin. A track played from there gets no buttons on
@@ -44,8 +45,6 @@ opens the row menu. Ratings are a local design stub (`Coral/App/Ratings.swift`) 
   127.0.0.1, while curl from the session still reaches it, so the playlist page could not load. The code and the
   design cases (`playlist`, `playlist-menu`, with `CORAL_DESIGN_PLAYLIST`) are on the branch. The shots come first
   in the build run, for approval before anything else is built.
-- **Option B (for review):** the same, plus the glass notice "Liked" / "Disliked" / "Rating removed" with Undo after
-  a row menu rating. Recommended: A, as the user ruled out toasts on phones in 318.
 - **Saving fails:** the old rating comes back and a glass notice without Undo reads "Can’t save your rating. Try
   again." (like "Can’t start radio. Try again."). A notice without Undo stops at 220pt, which cut this line, so
   `QueueNotice` gets `whole` to show the line in full (as the hidden-track notice does).
@@ -67,7 +66,6 @@ opens the row menu. Ratings are a local design stub (`Coral/App/Ratings.swift`) 
 - — → "Rate this track" (VoiceOver, the buttons' group)
 - — → "Liked" / "Disliked" (VoiceOver, a rated row)
 - — → "Can’t save your rating. Try again." (notice)
-- Option B only: — → "Liked", "Disliked", "Rating removed" (notice, with Undo)
 - Reused: "You’re offline" / "You can change recommendations when you’re back online."
 
 ## What changes (after approval)
@@ -140,7 +138,7 @@ opens the row menu. Ratings are a local design stub (`Coral/App/Ratings.swift`) 
 
 ## Open questions
 
-1. Option A (no notice after a row menu rating) or B (a glass notice with Undo)? I recommend A.
+1. Decided: after a row menu rating there is no notice, only the row's filled thumb (option A).
 2. Lock screen: I leave it out (no place on the iOS lock screen; CarPlay is on hold). OK?
 3. Playlist page More like this: decided. They are rated, with `playlistId`, as in 318, through a new ··· menu on
    those rows (see Design). Their screenshots are still to come (simulator network, above).

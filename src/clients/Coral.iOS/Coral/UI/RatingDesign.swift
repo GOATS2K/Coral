@@ -5,7 +5,7 @@ import SwiftUI
 /// launch with `-design-rating <case>` and `CORAL_DESIGN_ALBUM=<album id>`. The tracks and covers are the server's;
 /// the queue and the ratings are set here. Cases: `unrated`, `liked`, `disliked` (a More like this pick playing),
 /// `album` (an album track, which can't be rated), `list` (More like this with a liked and a disliked row),
-/// `notice` (option B: the row menu's notice with Undo), `failed` (saving failed), `playlist` and `playlist-menu`
+/// `failed` (saving failed), `playlist` and `playlist-menu`
 /// (the playlist page's More like this).
 @MainActor
 enum RatingDesign {
@@ -16,7 +16,7 @@ enum RatingDesign {
     }
 
     /// Now playing opens scrolled to More like this.
-    static var scrollsToSimilar: Bool { ["list", "notice", "menu", "failed"].contains(launched ?? "") }
+    static var scrollsToSimilar: Bool { ["list", "menu", "failed"].contains(launched ?? "") }
 
     /// `playlist`: the playlist page (CORAL_DESIGN_PLAYLIST) with its first More like this row liked and its third
     /// disliked.
@@ -51,7 +51,7 @@ enum RatingDesign {
         default: break
         }
         app.nowPlayingOpen = true
-        guard ["list", "notice", "menu", "failed"].contains(c) else { return }
+        guard ["list", "menu", "failed"].contains(c) else { return }
         for _ in 0..<100 where !player.recommendationsLoaded { try? await Task.sleep(for: .milliseconds(100)) }
         let shown = Array(player.shownRecommendations)
         guard shown.count > 3 else { return }
@@ -60,9 +60,7 @@ enum RatingDesign {
             app.ratings.set(.down, for: shown[3].id)
         }
         try? await Task.sleep(for: .seconds(1))
-        if c == "notice" {
-            app.queueNotice = QueueNotice(artwork: app.artwork(shown[1].album.id), text: "Liked", undo: UUID())
-        } else if c == "failed" {
+        if c == "failed" {
             app.queueNotice = QueueNotice(artwork: app.artwork(pick.album.id), text: "Can’t save your rating. Try again.", whole: true)
         }
     }

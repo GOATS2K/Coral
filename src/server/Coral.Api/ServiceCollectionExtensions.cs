@@ -65,6 +65,7 @@ namespace Coral.Api
             services.AddScoped<IAnalysisRequests, AnalysisRequests>();
             services.AddSingleton<InferenceService>();
             services.AddSingleton<IEmbeddingModelDownloader>(sp => sp.GetRequiredService<InferenceService>());
+            services.AddSingleton<ITrackAnalyser>(sp => sp.GetRequiredService<InferenceService>());
 
             // Phase 1: New refactored services
             services.AddSingleton<IScanChannel, ScanChannel>();

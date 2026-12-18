@@ -22,10 +22,23 @@ public class EmbeddingWorker : BackgroundService
     /// <summary>Tracks waiting for or undergoing analysis right now. 0 when sound analysis is idle.</summary>
     public int InFlight => Volatile.Read(ref _inFlight);
 
+    /// <summary>
+    /// Tracks queued with <see cref="EmbeddingJob.Reanalyse"/> whose new result isn't stored yet, with how many of
+    /// their jobs are open. They have an embedding, so the status counts them as remaining through this.
+    /// </summary>
+    private readonly ConcurrentDictionary<Guid, int> _reanalysing = new();
+
+    /// <summary>
+    /// Every job read from <see cref="_channel"/>, in order. The intake loop reads the channel as jobs arrive, so the
+    /// worker sees each "Analyse again" job the moment it is queued.
+    /// </summary>
+    private readonly Channel<EmbeddingJob> _queue = Channel.CreateUnbounded<EmbeddingJob>(
+        new UnboundedChannelOptions { SingleWriter = true, SingleReader = true });
+
     private readonly IEmbeddingChannel _channel;
     private readonly ILogger<EmbeddingWorker> _logger;
     private readonly IServiceScopeFactory _scopeFactory;
-    private readonly InferenceService _inferenceService;
+    private readonly ITrackAnalyser _analyser;
     private readonly IEmbeddingService _embeddingService;
     private readonly IEmbeddingModelDownloader _modelDownloader;
     private readonly TimeProvider _timeProvider;
@@ -36,7 +49,7 @@ public class EmbeddingWorker : BackgroundService
         IEmbeddingChannel channel,
         ILogger<EmbeddingWorker> logger,
         IServiceScopeFactory scopeFactory,
-        InferenceService inferenceService,
+        ITrackAnalyser analyser,
         IEmbeddingService embeddingService,
         IEmbeddingModelDownloader modelDownloader,
         TimeProvider timeProvider,
@@ -45,13 +58,18 @@ public class EmbeddingWorker : BackgroundService
         _channel = channel;
         _logger = logger;
         _scopeFactory = scopeFactory;
-        _inferenceService = inferenceService;
+        _analyser = analyser;
         _embeddingService = embeddingService;
         _modelDownloader = modelDownloader;
         _timeProvider = timeProvider;
         MaxConcurrentInstances = config.Value.Inference.MaxConcurrentInstances;
         _semaphore = new SemaphoreSlim(MaxConcurrentInstances);
     }
+
+    /// <summary>
+    /// Tracks queued to be analysed again, or being analysed again, whose new result isn't stored yet.
+    /// </summary>
+    public bool IsReanalysing(Guid trackId) => _reanalysing.ContainsKey(trackId);
 
     /// <summary>How many tracks are analysed at once: the configured value, or the last one set through onboarding.</summary>
     public int MaxConcurrentInstances { get; private set; }
@@ -71,8 +89,14 @@ public class EmbeddingWorker : BackgroundService
     {
         _logger.LogInformation("Embedding worker started!");
 
+        // Runs during the model download too, so queued jobs count from the start.
+        var intake = IntakeLoopAsync(stoppingToken);
+
         if (!await EnsureModelWithRetriesAsync(stoppingToken))
+        {
+            await intake;
             return;
+        }
 
         var prefetched = Channel.CreateBounded<EmbeddingJob>(new BoundedChannelOptions(SequentialFilePrefetcher.DefaultAhead)
         {
@@ -86,7 +110,7 @@ public class EmbeddingWorker : BackgroundService
 
         try
         {
-            await Task.WhenAll(prefetcher, dispatcher);
+            await Task.WhenAll(intake, prefetcher, dispatcher);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -142,6 +166,35 @@ public class EmbeddingWorker : BackgroundService
         }
     }
 
+    private async Task IntakeLoopAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await foreach (var job in _channel.GetReader().ReadAllAsync(stoppingToken))
+            {
+                if (job.Reanalyse)
+                    _reanalysing.AddOrUpdate(job.Track.Id, 1, (_, open) => open + 1);
+                _queue.Writer.TryWrite(job);
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            _queue.Writer.TryComplete();
+        }
+    }
+
+    /// <summary>Ends a job: an "Analyse again" track counts as remaining until its last open job ends.</summary>
+    private void JobEnded(EmbeddingJob job)
+    {
+        if (!job.Reanalyse) return;
+        var id = job.Track.Id;
+        if (_reanalysing.AddOrUpdate(id, 0, (_, open) => open - 1) <= 0)
+            _reanalysing.TryRemove(new KeyValuePair<Guid, int>(id, 0));
+    }
+
     private async Task PrefetchLoopAsync(ChannelWriter<EmbeddingJob> writer, CancellationToken stoppingToken)
     {
         var buffer = SequentialFilePrefetcher.CreateBuffer();
@@ -150,11 +203,14 @@ public class EmbeddingWorker : BackgroundService
             if (EmbeddingService.Unavailable != null)
                 _logger.LogWarning("Tracks won't be analysed: {Problem}", EmbeddingService.Unavailable);
 
-            await foreach (var job in _channel.GetReader().ReadAllAsync(stoppingToken))
+            await foreach (var job in _queue.Reader.ReadAllAsync(stoppingToken))
             {
                 // Its result couldn't be stored, so the analysis would only be repeated after a fix.
                 if (EmbeddingService.Unavailable != null)
+                {
+                    JobEnded(job);
                     continue;
+                }
 
                 Interlocked.Increment(ref _inFlight);
                 var queued = false;
@@ -173,6 +229,7 @@ public class EmbeddingWorker : BackgroundService
                     if (!queued)
                     {
                         if (claimed) _activeTrackIds.TryRemove(job.Track.Id, out _);
+                        JobEnded(job);
                         if (!stoppingToken.IsCancellationRequested)
                             await ReportCompletedAsync(job.RequestId);
                         Interlocked.Decrement(ref _inFlight);
@@ -198,6 +255,7 @@ public class EmbeddingWorker : BackgroundService
             catch
             {
                 _activeTrackIds.TryRemove(job.Track.Id, out _);
+                JobEnded(job);
                 Interlocked.Decrement(ref _inFlight);
                 throw;
             }
@@ -249,7 +307,7 @@ public class EmbeddingWorker : BackgroundService
         var sw = Stopwatch.StartNew();
         try
         {
-            var analysis = await _inferenceService.RunAnalysis(track.AudioFile.FilePath, track.DurationInSeconds, stoppingToken);
+            var analysis = await _analyser.RunAnalysis(track.AudioFile.FilePath, track.DurationInSeconds, stoppingToken);
             await _embeddingService.InsertEmbeddingAsync(track.Id, analysis.Embedding);
             await using (var scope = _scopeFactory.CreateAsyncScope())
             {
@@ -279,6 +337,7 @@ public class EmbeddingWorker : BackgroundService
         finally
         {
             _activeTrackIds.TryRemove(track.Id, out _);
+            JobEnded(job);
             semaphore.Release();
             if (!stoppingToken.IsCancellationRequested)
                 await ReportCompletedAsync(job.RequestId);

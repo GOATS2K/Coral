@@ -605,6 +605,9 @@ dialog.dlg { margin: 260px auto auto; width: 420px; max-width: calc(100vw - 32px
 dialog.dlg::backdrop { background: var(--scrim); }
 .dlg h2 { margin: 0 0 16px; font-size: 22px; line-height: 28px; font-weight: 700; }
 .dlg-body { margin: 0; font-size: 15px; line-height: 22px; color: var(--secondary); }
+.dlg-progress .bar { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
+.dlg-progress .bar span { display: block; height: 100%; background: var(--coral); border-radius: 4px; }
+.dlg-progress .dlg-body { margin-top: 8px; }
 .dlg-buttons { display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; }
 .dlg-row { display: flex; align-items: center; gap: 16px; }
 .dlg-tile { width: 72px; height: 72px; border-radius: 8px; background: var(--tile); color: var(--secondary); display: flex; align-items: center; justify-content: center; flex: none; overflow: hidden; }
@@ -667,6 +670,9 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .set-card.progress .check { color: var(--brand-text); display: flex; }
 .set-card.progress .bar { height: 8px; border-radius: 4px; background: var(--track); margin-top: 12px; overflow: hidden; }
 .set-card.progress .bar span { display: block; height: 100%; background: var(--coral); border-radius: 4px; }
+.set-card.progress.gpu .line { align-items: center; min-height: 32px; }
+.set-card.progress.gpu .bar { margin-top: 8px; }
+.set-card.progress .sub.error { color: var(--error); }
 .stepper { display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--pill); }
 .stepper button { width: 40px; height: 30px; border-radius: 999px; display: flex; align-items: center; justify-content: center; }
 .stepper button:hover:not(:disabled) { background: var(--row-hover); }

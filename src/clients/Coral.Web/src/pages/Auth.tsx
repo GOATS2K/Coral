@@ -7,6 +7,8 @@ import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/fold
 import { isLightAtom } from '../state/atoms'
 import { reachable } from '../state/net'
 import { proxyLine } from '../ui/States'
+import { designGpuOffer } from '../lib/gpu'
+import { GpuOffer } from '../ui/GpuOffer'
 
 /** Sign in: a centred column on the coral Wash with one glass field group and a 50px button. */
 function Column({ wide, children }: { wide?: boolean; children: ReactNode }) {
@@ -195,6 +197,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
 
 function AddMusic({ onDone }: { onDone: () => void }) {
   const { folders, watch } = useMusicFolders()
+  const [offer, setOffer] = useState(designGpuOffer)
   const placeholder = useFolderPlaceholder()
   const [path, setPath] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -235,6 +238,7 @@ function AddMusic({ onDone }: { onDone: () => void }) {
       {error && <p role="alert" className="auth-error">{error}</p>}
       <div style={{ height: 20 }} />
       <button className="auth-button" onClick={onDone}>Done</button>
+      {offer && <GpuOffer step={offer} onClose={() => setOffer(null)} />}
     </Column>
   )
 }

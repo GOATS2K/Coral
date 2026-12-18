@@ -446,6 +446,11 @@ extension Components {
                 case localSignInAvailable
             }
         }
+        /// - Remark: Generated from `#/components/schemas/BpmSource`.
+        internal enum BpmSource: String, Codable, Hashable, Sendable, CaseIterable {
+            case tag = "Tag"
+            case estimated = "Estimated"
+        }
         /// - Remark: Generated from `#/components/schemas/ChangePasswordRequest`.
         internal struct ChangePasswordRequest: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/ChangePasswordRequest/currentPassword`.
@@ -1659,6 +1664,14 @@ extension Components {
             internal var key: Components.Schemas.TrackKeyDto?
             /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/mood`.
             internal var mood: Components.Schemas.TrackMoodDto?
+            /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/bpm`.
+            internal var bpm: Swift.Double?
+            /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/bpmSource`.
+            internal var bpmSource: Components.Schemas.BpmSource?
+            /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/valence`.
+            internal var valence: Swift.Float?
+            /// - Remark: Generated from `#/components/schemas/SimpleTrackDto/energy`.
+            internal var energy: Swift.Float?
             /// Creates a new `SimpleTrackDto`.
             ///
             /// - Parameters:
@@ -1676,6 +1689,10 @@ extension Components {
             ///   - format:
             ///   - key:
             ///   - mood:
+            ///   - bpm:
+            ///   - bpmSource:
+            ///   - valence:
+            ///   - energy:
             internal init(
                 id: Swift.String,
                 title: Swift.String,
@@ -1690,7 +1707,11 @@ extension Components {
                 favorited: Swift.Bool,
                 format: Components.Schemas.AudioFormatDto,
                 key: Components.Schemas.TrackKeyDto? = nil,
-                mood: Components.Schemas.TrackMoodDto? = nil
+                mood: Components.Schemas.TrackMoodDto? = nil,
+                bpm: Swift.Double? = nil,
+                bpmSource: Components.Schemas.BpmSource? = nil,
+                valence: Swift.Float? = nil,
+                energy: Swift.Float? = nil
             ) {
                 self.id = id
                 self.title = title
@@ -1706,6 +1727,10 @@ extension Components {
                 self.format = format
                 self.key = key
                 self.mood = mood
+                self.bpm = bpm
+                self.bpmSource = bpmSource
+                self.valence = valence
+                self.energy = energy
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
@@ -1722,6 +1747,10 @@ extension Components {
                 case format
                 case key
                 case mood
+                case bpm
+                case bpmSource
+                case valence
+                case energy
             }
         }
         /// - Remark: Generated from `#/components/schemas/SoundAnalysisStatusDto`.
@@ -1975,6 +2004,14 @@ extension Components {
             internal var key: Components.Schemas.TrackKeyDto?
             /// - Remark: Generated from `#/components/schemas/TrackDto/mood`.
             internal var mood: Components.Schemas.TrackMoodDto?
+            /// - Remark: Generated from `#/components/schemas/TrackDto/bpm`.
+            internal var bpm: Swift.Double?
+            /// - Remark: Generated from `#/components/schemas/TrackDto/bpmSource`.
+            internal var bpmSource: Components.Schemas.BpmSource?
+            /// - Remark: Generated from `#/components/schemas/TrackDto/valence`.
+            internal var valence: Swift.Float?
+            /// - Remark: Generated from `#/components/schemas/TrackDto/energy`.
+            internal var energy: Swift.Float?
             /// Creates a new `TrackDto`.
             ///
             /// - Parameters:
@@ -1993,6 +2030,10 @@ extension Components {
             ///   - format:
             ///   - key:
             ///   - mood:
+            ///   - bpm:
+            ///   - bpmSource:
+            ///   - valence:
+            ///   - energy:
             internal init(
                 id: Swift.String,
                 title: Swift.String,
@@ -2008,7 +2049,11 @@ extension Components {
                 favorited: Swift.Bool,
                 format: Components.Schemas.AudioFormatDto,
                 key: Components.Schemas.TrackKeyDto? = nil,
-                mood: Components.Schemas.TrackMoodDto? = nil
+                mood: Components.Schemas.TrackMoodDto? = nil,
+                bpm: Swift.Double? = nil,
+                bpmSource: Components.Schemas.BpmSource? = nil,
+                valence: Swift.Float? = nil,
+                energy: Swift.Float? = nil
             ) {
                 self.id = id
                 self.title = title
@@ -2025,6 +2070,10 @@ extension Components {
                 self.format = format
                 self.key = key
                 self.mood = mood
+                self.bpm = bpm
+                self.bpmSource = bpmSource
+                self.valence = valence
+                self.energy = energy
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
@@ -2042,6 +2091,10 @@ extension Components {
                 case format
                 case key
                 case mood
+                case bpm
+                case bpmSource
+                case valence
+                case energy
             }
         }
         /// - Remark: Generated from `#/components/schemas/TrackKeyDto`.

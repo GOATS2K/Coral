@@ -8231,7 +8231,7 @@ internal enum Operations {
             }
         }
     }
-    /// Tracks like the playlist's that aren't in it, those recommended by most of its tracks first.
+    /// Tracks like the playlist's that aren't in it. Each call draws a new set. Send the same seed for the same set.
     ///
     /// - Remark: HTTP `GET /api/playlists/{playlistId}/recommendations`.
     /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/recommendations/get(RecommendationsForPlaylist)`.
@@ -8251,6 +8251,19 @@ internal enum Operations {
                 }
             }
             internal var path: Operations.RecommendationsForPlaylist.Input.Path
+            /// - Remark: Generated from `#/paths/api/playlists/{playlistId}/recommendations/GET/query`.
+            internal struct Query: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/playlists/{playlistId}/recommendations/GET/query/seed`.
+                internal var seed: Swift.Int32?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - seed:
+                internal init(seed: Swift.Int32? = nil) {
+                    self.seed = seed
+                }
+            }
+            internal var query: Operations.RecommendationsForPlaylist.Input.Query
             /// - Remark: Generated from `#/paths/api/playlists/{playlistId}/recommendations/GET/header`.
             internal struct Headers: Sendable, Hashable {
                 internal var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.RecommendationsForPlaylist.AcceptableContentType>]
@@ -8267,12 +8280,15 @@ internal enum Operations {
             ///
             /// - Parameters:
             ///   - path:
+            ///   - query:
             ///   - headers:
             internal init(
                 path: Operations.RecommendationsForPlaylist.Input.Path,
+                query: Operations.RecommendationsForPlaylist.Input.Query = .init(),
                 headers: Operations.RecommendationsForPlaylist.Input.Headers = .init()
             ) {
                 self.path = path
+                self.query = query
                 self.headers = headers
             }
         }

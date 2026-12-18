@@ -28,6 +28,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
                 break;
             case nameof(Player.Context):
                 OnPropertyChanged(nameof(PlayingFromTip));
+                RatedPlaying();
                 break;
             case nameof(Player.Position):
             case nameof(Player.Duration):
@@ -165,29 +166,35 @@ public sealed partial class NowPlayingViewModel : ObservableObject
 
     // MARK: Like and Dislike
 
-    /// <summary>
-    /// The playing track came from More like this, ∞ autoplay or a radio: the player bar shows Dislike and Like.
-    /// Design stub: set by hand until the plan is approved.
-    /// </summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Liked), nameof(Disliked))] private bool _canRate;
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Liked), nameof(Disliked))] private TrackRatingValue? _rating;
-    public bool Liked => CanRate && Rating == TrackRatingValue.Up;
-    public bool Disliked => CanRate && Rating == TrackRatingValue.Down;
+    /// <summary>The playing track's seed, when it came from More like this, ∞ autoplay or a radio.</summary>
+    public RateContext? PlayingRate => Player.PlayingSeed is { } seed ? RateContext.From(seed) : null;
+    /// <summary>The player bar shows Dislike and Like.</summary>
+    public bool CanRate => PlayingRate is not null;
+    public TrackRatingValue? Rating => Track is { } t && PlayingRate is { } c ? _shell.RatingFor(t.Id, c) : null;
+    public bool Liked => Rating == TrackRatingValue.Up;
+    public bool Disliked => Rating == TrackRatingValue.Down;
     /// <summary>Offline the buttons grey to .4; a click says why.</summary>
     public bool RateGreyed => _shell.Offline;
 
-    [RelayCommand] private void Like() => Rate(TrackRatingValue.Up);
-    [RelayCommand] private void Dislike() => Rate(TrackRatingValue.Down);
+    [RelayCommand] private Task Like() => Rate(TrackRatingValue.Up);
+    [RelayCommand] private Task Dislike() => Rate(TrackRatingValue.Down);
 
     /// <summary>Choosing the chosen one again clears it.</summary>
-    private void Rate(TrackRatingValue value)
+    private async Task Rate(TrackRatingValue value)
     {
-        if (_shell.Offline)
-        {
-            _shell.ShowOfflineRecommendations();
-            return;
-        }
-        Rating = Rating == value ? null : value;
+        if (Track is not { } t || PlayingRate is not { } c) return;
+        await _shell.SetRating(t, Rating == value ? null : value, c);
+    }
+
+    /// <summary>A rating, the playing track or its seed, or offline changed: the buttons show it.</summary>
+    public void RatingChanged()
+    {
+        OnPropertyChanged(nameof(PlayingRate));
+        OnPropertyChanged(nameof(CanRate));
+        OnPropertyChanged(nameof(Rating));
+        OnPropertyChanged(nameof(Liked));
+        OnPropertyChanged(nameof(Disliked));
+        OnPropertyChanged(nameof(RateGreyed));
     }
 
     // MARK: Up next and More like this (Now playing panel)
@@ -269,6 +276,8 @@ public sealed partial class NowPlayingViewModel : ObservableObject
             Favorited = Track?.Favorited ?? false;
         }
 
+        RatedPlaying();
+
         UpNext.Clear();
         if (Player.Index is { } i)
         {
@@ -300,13 +309,23 @@ public sealed partial class NowPlayingViewModel : ObservableObject
             MoreLikeThis.Add(new TrackRowViewModel(t, n++, t.ArtistLine(), _shell.AlbumArt(t.Album.Id), () => Player.PlayRecommendation(track, null))
             {
                 IsPlaying = Player.Current is { Auto: true } c && c.Track.Id == t.Id,
-                // Design stub: the seed is the playing track until each row knows its own.
-                Rate = Player.Current is { } now ? new RateContext(TrackRatingSource.MoreLikeThis, SeedTrackId: now.Track.Id) : null,
+                // The queued track this one was recommended from.
+                Rate = (Player.SeedFor(t.Id) ?? Player.Current?.Track.Id) is { } seed && seed != t.Id
+                    ? new RateContext(TrackRatingSource.MoreLikeThis, SeedTrackId: seed) : null,
             });
         }
         OnPropertyChanged(nameof(HasMoreLikeThis));
         OnPropertyChanged(nameof(NoMoreLikeThis));
         OnPropertyChanged(nameof(CanShowMore));
+        // The rows' ratings, so their menus show the chosen one.
+        foreach (var c in MoreLikeThis.Select(r => r.Rate).OfType<RateContext>().Distinct()) _ = _shell.LoadRatings(c);
+    }
+
+    /// <summary>The playing track changed: its seed's ratings load (once), and the buttons follow.</summary>
+    private void RatedPlaying()
+    {
+        if (PlayingRate is { } c) _ = _shell.LoadRatings(c);
+        RatingChanged();
     }
 }
 

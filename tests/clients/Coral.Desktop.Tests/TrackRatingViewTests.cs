@@ -82,6 +82,9 @@ public class TrackRatingViewTests
         var albumTracks = (await api.Album(album)).Tracks.ToList();
         var playlist = (await api.CreatePlaylist($"Rating design {theme}", albumTracks.Take(6).Select(t => t.Id).ToList())).Id;
 
+        // Ratings this test makes on the shared server go again at the end; ones there before stay.
+        var already = (await api.TrackRatings(seed.Id, null)).Select(r => r.Track.Id).ToHashSet();
+
         var view = await ViewShell.Create(api, name: "rating-view");
         var shell = view.Shell;
         var window = view.Window();
@@ -97,8 +100,9 @@ public class TrackRatingViewTests
 
             // A More like this pick: Dislike then Like between the title and the ···.
             shell.Player.PlayRecommendation(pick, null);
-            shell.NowPlaying.CanRate = true;
             await Pump(() => false, TimeSpan.FromMilliseconds(1500));
+            Assert.True(shell.NowPlaying.CanRate);
+            Assert.Equal(new RateContext(TrackRatingSource.MoreLikeThis, SeedTrackId: seed.Id), shell.NowPlaying.PlayingRate);
             Assert.True(Buttons(window).IsEffectivelyVisible);
             Assert.Equal("Rate this track", AutomationProperties.GetName(Buttons(window)));
             // The long title shows in full on two lines beside the buttons.
@@ -107,16 +111,20 @@ public class TrackRatingViewTests
             Assert.DoesNotContain(title.TextLayout.TextLines, l => l.HasCollapsed);
             Snap(window, $"rate-buttons-{theme}");
 
-            shell.NowPlaying.LikeCommand.Execute(null);
+            await shell.NowPlaying.LikeCommand.ExecuteAsync(null);
             await Pump(() => false, TimeSpan.FromMilliseconds(200));
+            Assert.Contains(await api.TrackRatings(seed.Id, null), r => r.Track.Id == pick.Id && r.Rating == TrackRatingValue.Up && r.Source == TrackRatingSource.MoreLikeThis);
             Assert.Equal("Selected", AutomationProperties.GetItemStatus(Named<Button>(window, "LikeButton")));
             Snap(window, $"rate-liked-{theme}");
 
-            shell.NowPlaying.DislikeCommand.Execute(null);
+            await shell.NowPlaying.DislikeCommand.ExecuteAsync(null);
             await Pump(() => false, TimeSpan.FromMilliseconds(200));
+            Assert.True(shell.NowPlaying.Disliked);
+            Assert.Contains(await api.TrackRatings(seed.Id, null), r => r.Track.Id == pick.Id && r.Rating == TrackRatingValue.Down);
             Snap(window, $"rate-disliked-{theme}");
-            shell.NowPlaying.DislikeCommand.Execute(null);
+            await shell.NowPlaying.DislikeCommand.ExecuteAsync(null);
             Assert.Null(shell.NowPlaying.Rating);
+            Assert.DoesNotContain(await api.TrackRatings(seed.Id, null), r => r.Track.Id == pick.Id);
 
             // The More like this row's menu: Like and Dislike open the recommend group.
             var row = shell.NowPlaying.MoreLikeThis.First(r => r.Track.Id == recs[3].Id);
@@ -130,6 +138,7 @@ public class TrackRatingViewTests
             await Pump(() => shell.Toast is not null);
             await Pump(() => false, TimeSpan.FromMilliseconds(1500));
             Assert.Equal($"Coral will recommend more tracks like {recs[3].Title}", shell.Toast?.Line);
+            Assert.Equal(shell.AlbumArt(recs[3].Album.Id), shell.Toast?.Cover);
             // The toast is centred over the player bar's Play, 20 above the bar.
             var toast = Named<Border>(window, "ToastPill");
             var play = window.GetVisualDescendants().OfType<Button>().First(b => ToolTip.GetTip(b) as string is "Pause" or "Play");
@@ -149,6 +158,7 @@ public class TrackRatingViewTests
             await Pump(() => false, TimeSpan.FromMilliseconds(1500));
             Snap(window, $"rate-row-removed-toast-{theme}");
 
+            Assert.Equal(shell.AlbumArt(recs[3].Album.Id), shell.Toast?.Cover);
             await shell.RateRow(recs[4], TrackRatingValue.Down, row.Target.Rate!);
             await Pump(() => false, TimeSpan.FromMilliseconds(1500));
             Snap(window, $"rate-row-disliked-toast-{theme}");
@@ -178,7 +188,9 @@ public class TrackRatingViewTests
         finally
         {
             window.Close();
-            await api.DeletePlaylist(playlist);
+            foreach (var r in await api.TrackRatings(seed.Id, null))
+                if (!already.Contains(r.Track.Id)) await api.ClearTrackRating(r.Track.Id, seed.Id, null);
+            await api.DeletePlaylist(playlist); // its ratings go with it
         }
     }
 

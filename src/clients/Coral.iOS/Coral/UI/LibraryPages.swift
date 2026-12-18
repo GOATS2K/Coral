@@ -980,6 +980,9 @@ struct PageBar<Trailing: View>: View {
     let title: String?
     let frosted: Bool
     let trailing: Trailing
+    @State private var backWidth: CGFloat = 0
+    @State private var trailingWidth: CGFloat = 0
+    private var leadingWidth: CGFloat { min(110, 30 + backWidth) }
 
     init(back: String, title: String?, frosted: Bool, @ViewBuilder menu: () -> some View) where Trailing == AnyView {
         self.back = back; self.title = title; self.frosted = frosted
@@ -997,8 +1000,12 @@ struct PageBar<Trailing: View>: View {
 
     var body: some View {
         let light = scheme == .light
-        // The inline title takes the room between the back button and the trailing controls.
-        HStack(spacing: 0) {
+        // The inline title is centred on the screen, clear of the wider of the back button and the trailing controls.
+        ZStack {
+            Text(title ?? "").font(.headline).lineLimit(1)
+                .padding(.horizontal, max(leadingWidth, trailingWidth) + 4)
+                .accessibilityAddTraits(.isHeader).accessibilityHidden(title == nil)
+            HStack(spacing: 0) {
                 Button { if !app.path.isEmpty { app.path.removeLast() } } label: {
                     HStack(spacing: 0) {
                         Image(systemName: "chevron.left").font(.system(size: 19, weight: .medium)).frame(width: 30, height: 44)
@@ -1006,16 +1013,20 @@ struct PageBar<Trailing: View>: View {
                     }
                     // Tracks, Recently played: the back label in the page's text colour.
                     .foregroundStyle(Theme.fg)
-                    .frame(maxWidth: 110, alignment: .leading)
+                    // As wide as the label, up to 110pt.
+                    .frame(width: leadingWidth, alignment: .leading)
+                    .background(alignment: .leading) {
+                        Text(back).font(.body).fixedSize().hidden()
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { backWidth = $0 }
+                    }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Back to \(back)")
-                .layoutPriority(1)
-                Text(title ?? "").font(.headline).lineLimit(1)
-                    .frame(maxWidth: .infinity).padding(.horizontal, 4)
-                    .accessibilityAddTraits(.isHeader).accessibilityHidden(title == nil)
+                Spacer(minLength: 0)
                 trailing.foregroundStyle(Theme.fg)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trailingWidth = $0 }
+            }
         }
         .padding(.horizontal, 8)
         .frame(height: 44)

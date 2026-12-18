@@ -14,6 +14,10 @@ The bar is the artist page's bar (`PageBar`).
 - The art starts under the bar (status bar + 44pt), full width and square. No top scrim and no dark circles over it.
 - At rest the bar sits on the Wash with no fill. When the panel reaches the bar, the bar turns frosted with a hairline
   and the album title shows in the middle (as today's scrolled bar).
+- The bar's title is centred on the screen. Today it is centred in the space between the back button and the
+  trailing controls, so it sits off centre. The fix is in `PageBar`, so the artist, Discography, playlist and
+  collection pages get a centred title too. The title keeps clear of the wider side (the back label is as wide as
+  its text, up to 110pt).
 - The status bar follows the theme (the art is no longer under it).
 
 ### Now playing (`NowPlayingView`)
@@ -34,6 +38,7 @@ The bar is the artist page's bar (`PageBar`).
 ### Design rules (`docs/design/ios/README.md`)
 - Album page: "Full-bleed square cover at the top with the top scrim, a back circle and a ··· circle over it." →
   "A 44pt top bar (the artist page's): ‹ back and ···. The square cover sits under it."
+- Page bars: — → "The inline title is centred on the screen."
 - Now playing: "Full-bleed cover with the top scrim. Over it: Close (chevron down) on the left; Play on and More
   options on the right, all on dark .55 circles." → "A 44pt top bar: Close (chevron down) on the left, the playing
   source's title in the middle, Play on and More options on the right, as plain glyphs. The square cover sits under
@@ -41,7 +46,8 @@ The bar is the artist page's bar (`PageBar`).
 - Circles over cover art: drop "close, Play on, ···, back, the album" from the list (playlist and queue keep theirs).
 
 ## Files
-- `src/clients/Coral.iOS/Coral/UI/LibraryPages.swift`: `AlbumView` layout, `PageBar.height`.
+- `src/clients/Coral.iOS/Coral/UI/LibraryPages.swift`: `AlbumView` layout, `PageBar.height`, `PageBar`'s centred
+  title.
 - `src/clients/Coral.iOS/Coral/UI/NowPlayingView.swift`: `topBar`, `art`, scroll spacer and threshold, status bar
   scheme, `PlayOnButton(plain:)`, the menus' button copies.
 - `src/clients/Coral.iOS/CoralUITests/CoralUITests.swift`: `testShotsTopBars` (screenshots of both screens and the

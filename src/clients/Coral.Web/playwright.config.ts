@@ -7,10 +7,14 @@ import { defineConfig } from '@playwright/test'
 const coral = process.env.CORAL_E2E === 'coral'
 const port = Number(process.env.PW_PORT ?? (coral ? 5191 : 5190))
 const ci = !!process.env.CI
+// A kiruna box (KIRUNA=1) can have 3 GB of memory. Playwright's default (half the cores) runs out there, and the
+// hot-update specs start their own Vite each. 2 workers was the fastest count that passed every time in a box.
+const kiruna = !!process.env.KIRUNA
 
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
+  workers: kiruna ? 2 : undefined,
   forbidOnly: ci,
   retries: 0,
   reporter: ci ? [['list'], ['html', { open: 'never' }]] : 'list',

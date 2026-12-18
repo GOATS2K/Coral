@@ -1,4 +1,4 @@
-# 358: download the NVIDIA GPU libraries so analysis runs on the graphics card
+# 358: download the NVIDIA GPU libraries so analysis runs on the GPU
 
 ## Goal
 
@@ -30,9 +30,10 @@ On saturn's RTX 3080 CUDA took 127 ms per track against 318 ms on the CPU (PR #2
   by `pin.py` and written into the pinned file.
 - The pinned file holds three totals per platform: `downloadBytes` (sum of the archives), `installedBytes` (sum of the
   files kept) and `spaceBytes` = `installedBytes` + the largest archive (the most disk the download uses at once: one
-  archive is on disk next to the files already kept). The free-space check uses `spaceBytes`. The offer dialog's
-  "This needs X of space" shows `spaceBytes`. Settings' "Download X of files" shows `downloadBytes`. The screenshots
-  use 3.2 GB (fake) and 2.0 GB (the sum of the measured Linux archives).
+  archive is on disk next to the files already kept). The free-space check uses `spaceBytes` (a server with less
+  space gets "The server is out of space."). The offer dialog's "This needs X of space" and Settings' "Download X of
+  files" both show `downloadBytes`, as the user asked: on Linux 2,014,709,167 bytes, shown as "2 GB" (the sum of the
+  five measured archives above; the screenshots use this number).
 - Each archive in the pinned file also has what the user sees before the download: `title` ("cuBLAS"), `does` (one
   short sentence), `owner` ("NVIDIA" or "Microsoft") and `source` (the host it comes from). The server sends this list
   to the client; the files dialog shows it as it is.
@@ -53,7 +54,7 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
   "platforms": {
     "linux-x64": {
       "archives": [
-        { "name": "onnxruntime-gpu", "title": "ONNX Runtime GPU", "does": "Runs the analysis models on the graphics card.",
+        { "name": "onnxruntime-gpu", "title": "ONNX Runtime GPU", "does": "Runs the analysis models on the GPU.",
           "owner": "Microsoft", "source": "nuget.org", "url": "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.gpu.linux/1.32.0/microsoft.ml.onnxruntime.gpu.linux.1.32.0.nupkg",
           "size": 245984223, "sha256": "3d01949bc846d41961b37988d1e63d782a6effcb93b650a6e0577fef982d38b5", "format": "zip",
           "files": ["runtimes/linux-x64/native/libonnxruntime.so", "…providers_shared.so", "…providers_cuda.so"] },
@@ -111,15 +112,15 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
 
 - At start, before any ONNX Runtime call, `Program.cs` calls `OnnxRuntimeLoader.Install()`. It sets `NativeLibrary.SetDllImportResolver` on the
   `Microsoft.ML.OnnxRuntime` assembly for the name `onnxruntime`.
-- The resolver decides when ONNX Runtime is first used, not at start. If `installed.json` matches the pinned file and the
+- The resolver runs when ONNX Runtime is first used. If `installed.json` matches the pinned file and the
   sizes match, it first loads the CUDA and cuDNN libraries in the pinned `load` order with `NativeLibrary.Load` (so the
   CUDA provider's NEEDED names are already in the process), then returns the GPU `libonnxruntime.so` /
   `onnxruntime.dll` from that folder. ONNX Runtime finds `providers_cuda` next to itself. Else it returns 0 and .NET
   loads the bundled CPU build.
-- Because the choice is made at first use, **no restart is needed when ONNX Runtime has not loaded yet** in this process.
-  That is the case on first run: the dialog holds the scan, so nothing has been analysed. The resolver records which
-  build it loaded (`LoadedBuild: Cpu | Gpu | NotLoaded`). Status says `restartNeeded` only when the CPU build is
-  already loaded.
+- The user's flow is followed: after a download Coral always restarts once, then the scan runs on the GPU. The loader
+  only reads the install stamp at start (the files a running Coral sees never change under it). Status is
+  `restartNeeded` from the end of the download until the restart. The resolver records which build it loaded
+  (`LoadedBuild: Cpu | Gpu`) for the status.
 - PR #210's check still decides. The loader logs one line of its own before it (all new, — → after):
   - — → "The GPU files are not installed. Analysis runs on the CPU."
   - — → "The GPU files are for ONNX Runtime 1.31.0. This Coral uses 1.32.0. Analysis runs on the CPU."
@@ -140,14 +141,13 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
 - `POST /api/music-folders` (and onboarding's add) counts the folder's audio files first (the indexer's extensions,
   stops counting at 1,001). The offer applies when: count > 1,000, detection says usable, the files are not installed,
   and the admin has not said No before (`Inference:GpuOffer = Declined`, saved in the config file).
-- When it applies, the folder is added but **its scan is not queued**. The response gets `gpuOffer: { spaceBytes, restart }`.
+- When it applies, the folder is added but **its scan is not queued**. The response gets `gpuOffer: { downloadBytes }`.
   The server also keeps a "held" flag for the folder, so a scheduled scan or a restart does not start it early.
 - Answers:
   - `POST /api/gpu/offer/decline`: saves Declined and queues the held scans now (CPU).
   - `POST /api/gpu/download` with `{ scanAfter: true }`: starts the download. Held scans stay held. When it ends:
-    - installed and ONNX Runtime not loaded yet → the held scans are queued; analysis uses the GPU.
-    - installed and the CPU build already loaded → state `restartNeeded`; scans stay held until the restart (the client
-      shows Restart). After the restart, held scans are queued at start.
+    - installed → state `restartNeeded`. The scans stay held, and no analysis starts on the CPU. The client shows
+      Restart. At the next start the GPU build loads and the held scans are queued.
     - failed or cancelled → the held scans are queued at once on the CPU and the dialog says so.
 - If the admin closes the browser mid-download, the server still finishes the steps above.
 
@@ -160,20 +160,19 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
 - `POST /api/gpu/download` (body `{ scanAfter }`) → 202; 409 if already downloading or installed; 400 when not usable.
 - `POST /api/gpu/cancel` → 204. `DELETE /api/gpu` (remove) → 204 or 202 when it needs a restart.
 - `POST /api/gpu/offer/decline` → 204. `POST /api/gpu/restart` → 202.
-- `AddMusicFolder` response (`MusicFolderDto`) gains nullable `gpuOffer { spaceBytes, restart }`. `restart` is true
-  when ONNX Runtime is already loaded in this process, so the GPU build needs a restart. This is an addition: minor bump in `VERSION`.
+- `AddMusicFolder` response (`MusicFolderDto`) gains nullable `gpuOffer { downloadBytes }`. This is an addition: minor bump in `VERSION`.
 - Regenerate `openapi.json` (build), `schema.d.ts` (`bun generate-client`) and `Models.g.cs` (`generate-models.py`).
 - Progress: the client polls `GET /api/gpu` every second while downloading (as Sound analysis polls today). No hub.
 
 ### 8. Coral.Web (designed on this branch; see Designs)
 
 - `src/ui/GpuOffer.tsx`: the dialog, shown after Add in first-run setup (`Auth.tsx` AddMusic) and Settings › Music
-  folders, when the add response has `gpuOffer`. Steps: offer → files (Yes) → downloading (Download) → (restart) →
+  folders, when the add response has `gpuOffer`. Steps: offer → files (Yes) → downloading (Download) → restart →
   closes; or failed. Settings' Download opens the same files step.
 - The files step lists each archive: its title and size, what it does, and "owner · source". The downloading step
   shows "Downloading: <title>", that file's bar, "41% · 352 MB of 839 MB" and "File 3 of 5". So the status carries the
   current file (`item`, `index`, `count`, `doneBytes`, `totalBytes`), not only a total.
-- Settings › Sound analysis: a "Graphics card" group under Tracks at once, only when `state` is not `none`.
+- Settings › Sound analysis: a "GPU" group under Tracks at once, only when `state` is not `none`.
 - `src/lib/gpu.ts`: the status query, byte format, actions.
 - `Dialog` gains `single` (one button) and `cancelLabel` ("No").
 - The `?gpu=` / `?gpuOffer=` design switches are removed when the API is wired.
@@ -220,7 +219,7 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
     hash → `failed: checksum` and no folder; cancel mid-stream → no folder; a crash-left staging folder is cleaned.
   - Resolver choice: install stamp matches → GPU path; other version, missing file, wrong size, remove marker → CPU.
   - Offer: count > 1,000 + usable + not declined → held and offered; each other case → scanned at once; decline,
-    download success (loaded / not loaded), failure → the held scans run.
+    download success → held until the restart, then run; failure → the held scans run on the CPU.
 - Web e2e (`e2e/gpu.spec.ts`, mocked): the offer after Add, Yes → progress → closes; No; failure; Settings states.
 - Real GPU (operator, written in the PR): saturn (Windows, RTX 3080, driver 621) with Coral.Api run by
   `dotnet run --project src/server/Coral.Api` and a scratch data folder (restart = stop and run again), and Docker `docker run --gpus all` on a Linux NVIDIA host: add a folder with > 1,000 tracks, Yes, watch the
@@ -231,20 +230,19 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
 ## Copy (every line new: — → after)
 
 Dialog after adding a folder:
-- — → "Use the graphics card?" (title)
-- — → "Coral can scan your library faster with your graphics card. This needs 3.2 GB of space." (X = the pinned
-  `spaceBytes`)
-- — → "Coral must restart once." added as a third sentence only when `gpuOffer.restart` is true. On first run it is
-  false, since ONNX Runtime has not loaded yet.
+- — → "Use your GPU?" (title; the user's "Would you like Coral to use your GPU?", moved to the title because the copy
+  rule has no questions in body text)
+- — → "Coral can scan your library faster with your GPU. This needs 2 GB of space. Coral must restart once." (the
+  user's wording with the grammar fixed; X = the pinned `downloadBytes`)
 - — → "No" / "Yes"
 - — → "Files to download" (title), "Coral downloads these files from their owners.", "Cancel" / "Download"
 - — → one row per file, from the pinned file:
-  - "ONNX Runtime GPU" · "Runs the analysis models on the graphics card." · "Microsoft · nuget.org"
-  - "CUDA Runtime" · "Lets programs use the graphics card." · "NVIDIA · developer.download.nvidia.com"
+  - "ONNX Runtime GPU" · "Runs the analysis models on the GPU." · "Microsoft · nuget.org"
+  - "CUDA Runtime" · "Lets programs use the GPU." · "NVIDIA · developer.download.nvidia.com"
   - "cuBLAS" · "Does the maths for the models." · "NVIDIA · developer.download.nvidia.com"
   - "cuRAND" · "Makes random numbers for the models." · "NVIDIA · developer.download.nvidia.com"
   - "cuDNN" · "Runs the layers of the models." · "NVIDIA · developer.download.nvidia.com"
-- — → "Graphics card" (title), "Downloading: cuBLAS", "41% · 352 MB of 839 MB", "File 3 of 5", "Cancel"
+- — → "GPU" (title), "Downloading: cuBLAS", "41% · 352 MB of 839 MB", "File 3 of 5", "Cancel"
   ("Downloading: <item>" is the user's own wording, kept with its colon)
 - — → "Restart Coral" (title), "The download is done. Restart Coral to start the scan.", "Restart"
 - — → "Coral is restarting. The scan starts after that." (while it restarts)
@@ -252,19 +250,19 @@ Dialog after adding a folder:
 - — → "Download failed" (title), "Coral scans your library on the CPU.", "OK"
 
 Settings › Sound analysis:
-- — → "Graphics card" (group header); the row title is the card's name ("NVIDIA GeForce RTX 3080")
-- — → "Download 2.0 GB of files to use it." (X = the pinned `downloadBytes`) + "Download"
+- — → "GPU" (group header); the row title is the card's name ("NVIDIA GeForce RTX 3080")
+- — → "Download 2 GB of files to use it." (X = the pinned `downloadBytes`) + "Download"
 - — → "Downloading: cuBLAS", the file's bar, "41% · 352 MB of 839 MB · File 3 of 5" + "Cancel"
 - — → "Restart Coral to use it." + "Remove"
-- — → "Analysis runs on this card." (with a check) + "Remove"
-- — → "Coral can’t use this card. Analysis runs on the CPU." + "Remove"
+- — → "Analysis runs on this GPU." (with a check) + "Remove"
+- — → "Coral can’t use this GPU. Analysis runs on the CPU." + "Remove"
 - — → "The download stopped. Try again." / "The files were damaged. Try again." / "The server is out of space." +
   "Try again"
 - — → "Update the NVIDIA driver to version 580 or newer."
 - — → "Restart Coral to remove the files."
 - "More is faster. It uses more of the server’s processor. The server has 20 cores." → "More is faster. It uses
   more of the server’s CPU. The server has 20 cores." (the user asked for "CPU" over "processor")
-- — → footer "Analysis is about 2 times faster on the graphics card. The files come from NVIDIA and Microsoft."
+- — → footer "Analysis is about 2 times faster on the GPU. The files come from NVIDIA and Microsoft."
 - — → Remove dialog "Remove the files?", "Analysis runs on the CPU after Coral restarts.", "Cancel" / "Remove"
 
 ## Designs
@@ -276,8 +274,9 @@ The UI is built on this branch with fake states (dev builds only): `/settings/so
 
 - "Before the scan starts" means the whole scan of the new folder waits for the answer (reading tags too), as the user
   wrote. The 1,000 count is audio files in the folder, counted before the scan.
-- "Restart Coral" in the web dialog restarts the server (`POST /api/gpu/restart`). It shows only when ONNX Runtime is
-  already loaded. On first run it has not loaded, so the scan starts on the GPU as soon as the download is done.
+- "Restart Coral" in the web dialog restarts the server (`POST /api/gpu/restart`). It always follows a download, as the
+  user's flow says.
+- The copy says "GPU", as the user wrote it, and "CPU" in place of "processor".
 - Cancel in the download dialog counts as a failed download: the scan runs on the CPU. The offer does not show
   again (same as No).
 - A Remove asks first: 2 GB is slow to download again.

@@ -24,10 +24,31 @@ public interface IEmbeddingService
     /// </summary>
     Task<Dictionary<Guid, List<SimilarTrack>>> GetSimilarTracksForTracksAsync(
         IReadOnlyCollection<Guid> trackIds, int limit = 100, double maxDistance = 0.2);
+
+    /// <summary>
+    /// A playlist's search, from one scan: for each seed (given with its vector) what
+    /// <see cref="GetSimilarTracksForTracksAsync"/> returns for it, and the distance to <paramref name="centre"/> of
+    /// every track within <paramref name="maxDistance"/> of a seed. Keep to about 20 seeds: each seed's vector is copied
+    /// into every chunk of rows the scan reads, and 59 seeds overran the 1 GB cap.
+    /// </summary>
+    Task<SeededSearch> SearchFromVectorsAsync(IReadOnlyDictionary<Guid, float[]> seeds, float[] centre,
+        int limit = 100, double maxDistance = 0.2);
+
+    /// <summary>The embeddings of the given tracks. Tracks without one are left out.</summary>
+    Task<Dictionary<Guid, float[]>> GetEmbeddingsAsync(IReadOnlyCollection<Guid> trackIds);
+
+    /// <summary>
+    /// The cosine distance from <paramref name="point"/> to each of the given tracks, from one scan of the table.
+    /// Tracks without an embedding are left out.
+    /// </summary>
+    Task<Dictionary<Guid, double>> GetDistancesAsync(float[] point, IReadOnlyCollection<Guid> trackIds);
 }
 
 /// <summary>A track near a seed, and its cosine distance to it.</summary>
 public record SimilarTrack(Guid TrackId, double Distance);
+
+/// <summary>Each seed's nearest tracks, and the distance to a centre point of every track near a seed.</summary>
+public record SeededSearch(Dictionary<Guid, List<SimilarTrack>> BySeed, Dictionary<Guid, double> FromCentre);
 
 /// <summary>The embeddings database can't be used (<see cref="EmbeddingService.Unavailable"/>); the API answers 503.</summary>
 public class EmbeddingsUnavailableException() : Exception("Recommendations are unavailable.");
@@ -77,6 +98,25 @@ public class EmbeddingService : IEmbeddingService, IDisposable
     internal EmbeddingService(ILogger<EmbeddingService> logger, string databasePath, string memoryLimit = MemoryLimit)
     {
         _connectionString = $"Data Source={databasePath};memory_limit={memoryLimit}";
+        _logger = logger;
+    }
+
+    /// <summary>
+    /// Opens an embeddings file to read only (the measuring tool), and keeps it open as the server does, so searches
+    /// are timed as on the server. Don't call <see cref="InitializeAsync"/> on it: that creates tables.
+    /// </summary>
+    public static EmbeddingService OpenReadOnly(ILogger<EmbeddingService> logger, string databasePath)
+    {
+        var service = new EmbeddingService(logger,
+            $"Data Source={databasePath};memory_limit={MemoryLimit};access_mode=READ_ONLY", connectionString: true);
+        service._keepOpen = new DuckDBConnection(service._connectionString);
+        service._keepOpen.Open();
+        return service;
+    }
+
+    private EmbeddingService(ILogger<EmbeddingService> logger, string connection, bool connectionString)
+    {
+        _connectionString = connection;
         _logger = logger;
     }
 
@@ -407,14 +447,36 @@ public class EmbeddingService : IEmbeddingService, IDisposable
             _logger.LogWarning("No embedding found for track {TrackId}", missing);
         if (seeds.Count == 0) return results;
 
-        // Each slice keeps every seed's nearest limit + 1 (the seed itself may be one of them); merged after all end
+        var search = await Search(seeds, rowCount, limit, maxDistance, centre: null);
+        foreach (var (seed, similar) in search.BySeed)
+            results[seed] = similar;
+        return results;
+    }
+
+    public async Task<SeededSearch> SearchFromVectorsAsync(IReadOnlyDictionary<Guid, float[]> seeds, float[] centre,
+        int limit = 100, double maxDistance = 0.2)
+    {
+        if (seeds.Count == 0) return new SeededSearch(new Dictionary<Guid, List<SimilarTrack>>(), new Dictionary<Guid, double>());
+        var rowCount = await OnOwnThread(RowCount);
+        return await Search(seeds.Select(s => new Seed(s.Key, s.Value)).ToList(), rowCount, limit, maxDistance, centre);
+    }
+
+    /// <summary>
+    /// The scan behind both searches. Each slice keeps every seed's nearest limit + 1 (the seed itself may be one of
+    /// them) and, with a centre, the centre distance of the rows within maxDistance of a seed; merged after all end.
+    /// </summary>
+    private async Task<SeededSearch> Search(List<Seed> seeds, long rowCount, int limit, double maxDistance,
+        float[]? centre)
+    {
         var sliceSize = Math.Max(1, (rowCount + Slices - 1) / Slices);
         var slices = await Task.WhenAll(Enumerable.Range(0, Slices)
-            .Select(i => OnOwnThread(() => SearchSlice(seeds, limit + 1, i * sliceSize, (i + 1) * sliceSize))));
+            .Select(i => OnOwnThread(() =>
+                SearchSlice(seeds, limit + 1, i * sliceSize, (i + 1) * sliceSize, centre, maxDistance))));
 
+        var bySeed = new Dictionary<Guid, List<SimilarTrack>>();
         foreach (var (seed, index) in seeds.Select((s, i) => (s.TrackId, i)))
         {
-            results[seed] = slices
+            bySeed[seed] = slices
                 .SelectMany(slice => slice[index])
                 .Where(t => t.TrackId != seed)
                 .OrderBy(t => t.Distance)
@@ -424,20 +486,68 @@ public class EmbeddingService : IEmbeddingService, IDisposable
                 .ToList();
         }
 
-        return results;
+        var fromCentre = centre == null
+            ? new Dictionary<Guid, double>()
+            : slices.SelectMany(slice => slice[seeds.Count]).DistinctBy(t => t.TrackId)
+                .ToDictionary(t => t.TrackId, t => t.Distance);
+        return new SeededSearch(bySeed, fromCentre);
+    }
+
+    public async Task<Dictionary<Guid, float[]>> GetEmbeddingsAsync(IReadOnlyCollection<Guid> trackIds)
+    {
+        var ids = trackIds.Distinct().ToList();
+        if (ids.Count == 0) return new Dictionary<Guid, float[]>();
+        var found = await OnOwnThread(() => FindSeeds(ids));
+        return found.Seeds.ToDictionary(s => s.TrackId, s => s.Embedding);
+    }
+
+    public async Task<Dictionary<Guid, double>> GetDistancesAsync(float[] point, IReadOnlyCollection<Guid> trackIds)
+    {
+        var wanted = trackIds.ToHashSet();
+        if (wanted.Count == 0) return new Dictionary<Guid, double>();
+        return await OnOwnThread(() =>
+        {
+            using var connection = Connection();
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                WITH point AS (SELECT $1::FLOAT[1280] AS p)
+                SELECT track_id, array_cosine_distance(embedding, p) FROM track_embeddings, point";
+            command.Parameters.Add(new DuckDBParameter(point));
+            var result = new Dictionary<Guid, double>();
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                var id = reader.GetGuid(0);
+                if (wanted.Contains(id) && !reader.IsDBNull(1)) result[id] = reader.GetFloat(1);
+            }
+
+            return result;
+        });
     }
 
     /// <summary>
     /// One pass over the rows with rowid in [from, to): every seed's distance per row, and per seed the nearest
-    /// <paramref name="keep"/> as (track, distance) pairs. Indexed like <paramref name="seeds"/>.
+    /// <paramref name="keep"/> as (track, distance) pairs. Indexed like <paramref name="seeds"/>; with a
+    /// <paramref name="centre"/>, one more entry: the centre distance of every row within maxDistance of a seed.
     /// </summary>
-    private List<SimilarTrack>[] SearchSlice(List<Seed> seeds, int keep, long from, long to)
+    private List<SimilarTrack>[] SearchSlice(List<Seed> seeds, int keep, long from, long to, float[]? centre,
+        double maxDistance)
     {
         // The seeds' vectors in a one-row table: a vector parameter cast inside the distance was cast again for every
         // row, which made the scan four times slower
         var vectors = string.Join(", ", seeds.Select((_, k) => $"${k + 1}::FLOAT[1280] AS s{k}"));
         var distances = string.Join(", ", seeds.Select((_, k) => $"array_cosine_distance(e.embedding, s{k}) AS d{k}"));
         var nearest = string.Join(", ", seeds.Select((_, k) => $"min_by({{'t': track_id, 'd': d{k}}}, d{k}, {keep})"));
+        if (centre != null)
+        {
+            // One more column, the centre, at index seeds.Count; kept only for rows near a seed
+            var near = seeds.Count == 1 ? "d0" : $"least({string.Join(", ", seeds.Select((_, k) => $"d{k}"))})";
+            vectors += $", ${seeds.Count + 1}::FLOAT[1280] AS c";
+            distances += ", array_cosine_distance(e.embedding, c) AS dc";
+            nearest += $", list({{'t': track_id, 'd': dc}}) FILTER (WHERE {near} <= " +
+                       $"{maxDistance.ToString(System.Globalization.CultureInfo.InvariantCulture)})";
+        }
 
         using var connection = Connection();
         connection.Open();
@@ -453,8 +563,11 @@ public class EmbeddingService : IEmbeddingService, IDisposable
             SELECT k, unnest(l, recursive := true) FROM per_seed";
         foreach (var seed in seeds)
             command.Parameters.Add(new DuckDBParameter(seed.Embedding));
+        if (centre != null)
+            command.Parameters.Add(new DuckDBParameter(centre));
 
-        var result = seeds.Select(_ => new List<SimilarTrack>()).ToArray();
+        var result = Enumerable.Range(0, seeds.Count + (centre != null ? 1 : 0))
+            .Select(_ => new List<SimilarTrack>()).ToArray();
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
@@ -484,9 +597,17 @@ public class EmbeddingService : IEmbeddingService, IDisposable
             }
         }
 
-        command.Parameters.Clear();
+        return new SeedRows(seeds, RowCount());
+    }
+
+    /// <summary>How far the row ids go, for the slices.</summary>
+    private long RowCount()
+    {
+        using var connection = Connection();
+        connection.Open();
+        using var command = connection.CreateCommand();
         command.CommandText = "SELECT coalesce(max(rowid) + 1, 0) FROM track_embeddings";
-        return new SeedRows(seeds, Convert.ToInt64(command.ExecuteScalar()));
+        return Convert.ToInt64(command.ExecuteScalar());
     }
 
     private record SeedRows(List<Seed> Seeds, long RowCount);

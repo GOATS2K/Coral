@@ -103,6 +103,24 @@ It starts main's server on a copy of `data/`, analyses every album again, waits 
 in and keeps the old one as `data.bak-<time>`. About 5 minutes for 300 tracks. Tracks shorter than 1 minute or longer
 than 15 are never analysed.
 
+## Tests in a box with little memory
+
+A box can have 3 GB of memory. A command that uses more is stopped with exit code 137.
+
+- **Web browser tests**: `bun run e2e` runs 2 workers when `KIRUNA` is set (`playwright.config.ts`). CI and a
+  developer machine keep Playwright's default. Pass `--workers=1` if a run still stops with 137.
+- **.NET tests**: build first with one MSBuild node, stop the build servers, then test without a build. Do one test
+  project at a time.
+
+  ```bash
+  dotnet build tests/lib/Coral.Api.Tests -m:1 -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true
+  dotnet build-server shutdown
+  dotnet test tests/lib/Coral.Api.Tests --no-build
+  ```
+
+  Measured in a box for Coral.Api.Tests: a plain `dotnet test` used about 0.9 GB at its peak, these steps about 0.5 GB.
+  Avoid a plain `dotnet test` or `dotnet build` of the whole solution in a box.
+
 ## Notes from tasks
 
 - kiruna-render's browser keeps cookies between renders. When you compare signed-in states, give each scratch server run a fresh CORAL_Paths__Data folder. If you reuse one, an old cookie can still be valid and make a broken run look signed in.

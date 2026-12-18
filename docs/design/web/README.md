@@ -321,6 +321,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 
 - 88 tall, padding 0 16, gap 16, the Glass fill and blur, a 1px hairline on its top edge.
 - **Left group** 300 wide, gap 12: 56px art r8, then title 15/20 600 and artist 13/18 secondary, then the 36px ··· button.
+  - Desktop: the left group also takes the free space up to the centre group (300 at a 1024 window, about 444 at 1440), and the title wraps to two lines before it ends in "…".
 - **Centre group** 520 wide, gap 8: the control row with gap 24, then the seek row.
   - Shuffle and repeat: 36px buttons with 18px glyphs, secondary. Previous and next: 36px with 20px filled glyphs in the text colour.
   - Play/pause: a 40px circle in the Accent fill with an 18px on-accent glyph.
@@ -328,6 +329,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 - **Right group** 300 wide, gap 4: Play on, Up next (20px glyph), volume (20px glyph), the 96px volume slider (4 tall, fill in the text colour, 8 to its right), then the expand button (18px glyph). All glyphs secondary. Expand is hidden on web.
 - **Up next toggle** when on: the Pill fill with the glyph in the accent text colour (light `hsl(h 35% L)`).
 - **Previous:** restarts the track only after it has played 3 s since the change. Ignore a late position report from the track before, so Previous goes back.
+- **Like and Dislike:** while the playing track came from More like this, ∞ autoplay or a radio, the left group holds Dislike then Like between the title block and the ···. See "Like and Dislike".
 - **Links:**
   - The artwork opens the track's album.
   - The title opens where playback started (`context` in the playback state): the album, playlist, artist, Favourites, Tracks, discography, or search (with the query restored). If that place has no page or is gone (a deleted playlist, recommendations, a radio, `None`), the title opens the album and has no tooltip. When the artist context isn't one of the track's artists, the title still opens that artist, with no tooltip.
@@ -385,7 +387,8 @@ At narrow widths every menu is the iOS-style menu from the ··· (see "Track ro
   - Hide Go to album on that album's own page.
   - With 2+ main artists, Go to artist becomes a submenu of their names. On a compilation track it opens that track's own artist (the chooser when there are several), never Various Artists.
   - Then a group with "Don’t recommend this track" (circle-slash glyph). On a hidden track it reads "Recommend this track again" (sparkle glyph).
-  - **Analyse again** (waveform glyph): admins only, on tracks from 1 to 15 minutes (the ones Coral analyses), online only. On the web it follows Track details in that item's group, on track and Queue rows. Desktop has no Track details, so it opens the recommend group. It shows a toast: "Analysing this track." The new key, BPM and mood show the next time a list loads. A key or BPM from a tag stays.
+  - On More like this rows (Up next, narrow Now playing, the playlist page), "Like" and "Dislike" (thumb glyphs) come first in that group. See "Like and Dislike".
+  - **Analyse again** (waveform glyph): admins only, on tracks from 1 to 15 minutes (the ones Coral analyses), online only. It follows Track details in that item's group, on track and Queue rows. It shows a toast: "Analysing this track." The new key, BPM and mood show the next time a list loads. A key or BPM from a tag stays.
   - In a playlist, a last group holds "Remove from playlist" (destructive), after the recommend group.
   - Start radio is on library rows only. Queue and Up next rows have no Start radio.
 - **Add to playlist ›:** New playlist, a separator, then the playlists with 24px mosaics, most recently changed first. Mosaics have r4 and 12px quarters.
@@ -409,7 +412,7 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
 
 ### Toasts and banners
 
-- **Toast:** a 48px glass pill. Web: centred on the window, above the player bar's Play. Desktop: centred over the content area, from the sidebar's right edge to the window's right edge. Its bottom is 108 from the window bottom (20 above the player bar). Use `role="status"`.
+- **Toast:** a 48px glass pill. Web: centred on the window, above the player bar's Play. Desktop: the same, centred on the window over Play, also while the Up next panel is open. Its bottom is 108 from the window bottom (20 above the player bar). Use `role="status"`.
   - The cover at 30px (r4), the text 15/600 on one line, and an action in accent text.
   - Padding 0 4 0 8 with Undo, 0 16 0 8 without. Gap 12. Radius 12.
   - Surface: the floating glass (`rgba(28,33,40,.42)` dark, `rgba(236,241,246,.55)` light, blur 14 saturate 1.8) with its edge and glow: a top highlight, a 1px edge and the level 2 shadow (see "Floating glass" under Narrow).
@@ -419,7 +422,7 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
   - Queue toasts: after Play next or Add to queue, "Playing next" or "Added to queue" with Undo.
   - Add to playlist: "Added to <name>" with the first track's cover and Undo. Undo takes out the entries that add made. The open playlist page shows the change at once.
 - **Banner:** a toast with two lines and a glyph.
-  - Centred as the toast is (web: on the window, desktop: on the content). Its bottom is 108 from the window bottom. Padding 12 12 12 16 with a button, 12 16 without. Gap 12, at most 520 wide (the desktop can't-play banner 560, so its second line stays on one line), r12, the toast's floating glass. It grows past 48px when needed.
+  - Centred as the toast is: on the window, over Play. Its bottom is 108 from the window bottom. Padding 12 12 12 16 with a button, 12 16 without. Gap 12, at most 520 wide (the desktop can't-play banner 560, so its second line stays on one line), r12, the toast's floating glass. It grows past 48px when needed.
   - The glyph is 20px, secondary. First line 15/20 600, second line 13/18 secondary.
   - The button is a 32px pill, padding 0 16, full radius, 13/600, 8 from the text. "Play here" uses the Accent fill. "Play on…" uses the Pill fill.
   - A long title wraps the first line to at most two lines. If it still doesn’t fit, only the title shortens with "…", so the rest of the line always shows (for example "For Your Sampling Pleasure A. B… isn’t downloaded"). Use the full title, including "(feat. …)".
@@ -440,6 +443,7 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
   - An estimated key reads "≈ 8A · A minor" and an estimated BPM "≈ 174", with "≈ Estimated by Coral." (13/18 secondary) 8 under the list when either is estimated.
   - "Mood" (13/600 secondary, 16 above, 8 below), then the same list: Aggressive, Relaxed, Happy, Valence, Energy, each a 120×6 meter (the Track fill, the Accent fill for the score) and the percent, 40 wide. Valence and energy run from 1 to 9; their percent is the place on that scale, (v − 1) / 8, clamped. A row shows only when its value is known. None known: "Not analysed yet." 15/22 secondary.
   - On desktop the dialog's top is 120, so it fits an 800 tall window. Below 768 it is centred.
+  - Desktop: the meter's fill is the playing cover's accent fill (coral when nothing plays), as the dialog's primary buttons.
 
 ### Card button (Sign in and Sign out)
 
@@ -666,7 +670,8 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - The circle is `#FF6B5E` with `#10141A` text 22/600 (light `#7C403C` with white).
 - **Server (admins only):** Music folders (count), Sound analysis ("N at once"), then Manage artists.
 - **App:** Appearance as an inline segmented control (Match system / Light / Dark), then Streaming quality with a value ("Original") and a ⌄ (gap 8) that opens a menu: Original, 320 kbps, 256 kbps, 192 kbps, 128 kbps. There's one quality, since big screens have no Wi-Fi/mobile split. No Equalizer, and no Downloads on web.
-- **Key and BPM:** after App, before About. A card with no icons: "Show key" (switch), "Key notation" with a value and ⌄ (a menu: "Camelot" with "8A", "Traditional" with "A minor"; Camelot by default), "Show BPM" (switch). Both switches are off by default. Kept in this browser. The notation also orders the key in Track details.
+- **Key and BPM:** after App, before About. A card with no icons: "Show key" (switch), "Key notation" with a value and ⌄ (a menu: "Camelot" with "8A", "Traditional" with "A minor"; Camelot by default), "Show BPM" (switch). Both switches are off by default. Kept in this browser (desktop: on this computer, with the other display settings). The notation also orders the key in Track details.
+  - Desktop: each switch is a whole 52px row (the row hover on hover) with a 40×24 switch at its right end: r12, the Slider track fill off and the brand coral on, a 20px white knob. Keyboard focus shows a 2px ring, 2 out. Space toggles it.
 - **About:** after Key and BPM. A card with two 52px rows, "App" and "Server", labels 15/600 with no icons, as the Account page's Username / Role card. The value is 15px secondary, tabular: "0.2.0 · 4e4eeea · 16 Dec 2026" (the version, the short commit and the commit's date, "d MMM yyyy" with an English short month). The text can be selected and copied. There is no copy button.
   - Desktop shows the server it is connected to. Its host is already in the Account row.
   - The app and the server can be at different commits. Both show, with no warning.
@@ -746,6 +751,19 @@ Web and desktop alike. The contract is `docs/plans/remote-control-api.md`.
   - Several per-track problems in a row collapse into one: "Some tracks couldn’t play on <device>".
 - **Contrast on art:** wherever the device pill sits over cover art, its glass fill is rgba(10,12,16,.82) in every state, so the accent text keeps 4.5:1 over bright covers. That's the narrow (<768) Now playing top bar on web. On that dark glass the pill's text and glyph use the dark scheme's accent text, hsl(h 85% 85%), in both themes, as iOS does and like the fixed-light round buttons beside it. Those round buttons (collapse, ···) take a rgba(10,12,16,.55) fill on art, so their #F4F6F8 glyphs keep at least 3:1 over a white cover. In the desktop player bar the pill sits on the bar's own surface.
 - **Desktop hosting the server:** quitting it takes the server away. Remotes then show the Offline state (the Offline pill) in place of "went offline".
+
+### Like and Dislike
+
+The user rates a recommended track for the track or playlist it was recommended from. It saves a rating only. "Don’t recommend this track" stays a separate item.
+- **When:** the playing track came from a More like this click, ∞ autoplay or a radio (the radio's own first track has none). Other tracks show no buttons.
+- **Buttons:** Dislike then Like, 36px round buttons with 18px thumb glyphs in the secondary colour, touching. The chosen one has the filled glyph in the accent text colour and `aria-pressed`. Clicking it again clears the rating. Their group is named "Rate this track".
+  - Player bar: between the title block and the ···. The title shortens with "…" while they show.
+  - Narrow Now playing: 40px buttons with 22px glyphs, before the heart in the title row.
+- **Row menus** of More like this: "Like" and "Dislike" open the recommend group. The chosen one has the filled glyph and is checked. Choosing it again clears it.
+  - 768 and wider: a toast with the cover. "Coral will recommend more tracks like <title>", "Coral will recommend fewer tracks like <title>", or "Rating removed". A toast too long for the window ends in "…".
+  - Narrow: no toast. A rated row shows its filled thumb, 16px in the accent text colour, before the duration. Screen readers hear "Liked" or "Disliked". Wider rows show no glyph.
+- **Saving fails:** the old rating comes back and the toast reads "Can’t save your rating. Try again."
+- **Desktop:** the window is at least 1024 wide, so it follows the 768-and-wider rules. The chosen button and menu item are "Selected" for screen readers. Offline the buttons and items grey to .4, and a click shows "You’re offline" / "You can change recommendations when you’re back online." A More like this track's seed is the queued track whose own list ranks it best.
 
 ### Track radio
 

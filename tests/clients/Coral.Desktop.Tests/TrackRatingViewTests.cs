@@ -80,16 +80,17 @@ public class TrackRatingViewTests
         var recs = all.Take(10).Where(r => r.Id != pick.Id).ToList();
         var album = seed.Album.Id;
         var albumTracks = (await api.Album(album)).Tracks.ToList();
-        var playlist = (await api.CreatePlaylist($"Rating design {theme}", albumTracks.Take(6).Select(t => t.Id).ToList())).Id;
-
         // Ratings this test makes on the shared server go again at the end; ones there before stay.
         var already = (await api.TrackRatings(seed.Id, null)).Select(r => r.Track.Id).ToHashSet();
 
-        var view = await ViewShell.Create(api, name: "rating-view");
-        var shell = view.Shell;
-        var window = view.Window();
+        // From here on everything it makes is removed in finally, even when a step throws.
+        var playlist = (await api.CreatePlaylist($"Rating design {theme}", albumTracks.Take(6).Select(t => t.Id).ToList())).Id;
+        MainWindow? window = null;
         try
         {
+            var view = await ViewShell.Create(api, name: "rating-view");
+            var shell = view.Shell;
+            window = view.Window();
             // An album track: no buttons.
             shell.Play([seed], 0, new PlaybackContext(PlaybackContextKind.Album, album));
             shell.NowPlayingOpen = true;
@@ -187,7 +188,7 @@ public class TrackRatingViewTests
         }
         finally
         {
-            window.Close();
+            window?.Close();
             foreach (var r in await api.TrackRatings(seed.Id, null))
                 if (!already.Contains(r.Track.Id)) await api.ClearTrackRating(r.Track.Id, seed.Id, null);
             await api.DeletePlaylist(playlist); // its ratings go with it

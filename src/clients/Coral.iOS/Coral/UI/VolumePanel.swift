@@ -1,7 +1,7 @@
 import SwiftUI
 
-// The volume panel (tasks 307 and 309, design): while this iPhone controls another device that has a volume, a press on the
-// volume buttons changes that device's volume and shows this panel. Design only: nothing shows it yet.
+// The volume panel (tasks 307 and 309): while this iPhone controls another device that has a volume, a press on the
+// volume buttons changes that device's volume and shows this panel (VolumeKeys.swift catches the presses).
 //
 // - The Play on menu's card (radius 16, the thin material with #FAFBFC .86 on light and #1E242C .72 on dark, a
 //   hairline, the menu's shadow), 300pt wide, centred, 8pt under the safe area. Over Now playing it covers the top circles while it shows.
@@ -17,7 +17,9 @@ struct VolumePanelCard: View {
     let name: String
     let kind: HubDeviceKind
     let volume: Double
-    let set: (Double) -> Void
+    var focused: AccessibilityFocusState<Bool>.Binding?
+    /// A change on the slider: the value, and whether to send it now (VolumeSlider's `change`).
+    let change: (Double, Bool) -> Void
 
     private var light: Bool { scheme == .light }
     private var ink: Color { light ? Color(UIColor(hex: 0x111821)) : Color(UIColor(hex: 0xEEF2F6)) }
@@ -38,7 +40,7 @@ struct VolumePanelCard: View {
             HStack(spacing: 10) {
                 Image(systemName: "speaker.fill").font(.system(size: 10))
                 VolumeSlider(value: volume, track: light ? Color(UIColor(hex: 0x111821)).opacity(0.126) : Color.white.opacity(0.18),
-                             fill: ink, label: "Volume on \(name)", set: set)
+                             fill: ink, label: "Volume on \(name)", focused: focused, change: change)
                 Image(systemName: "speaker.wave.2.fill").font(.system(size: 12))
             }
             .foregroundStyle(secondary)
@@ -63,6 +65,39 @@ struct VolumePanelCard: View {
 extension AnyTransition {
     static func volumePanel(reduceMotion: Bool) -> AnyTransition {
         reduceMotion ? .opacity : .offset(y: -12).combined(with: .opacity)
+    }
+}
+
+/// The panel over the whole app, while a volume button press shows it: 8pt under the safe area, in over 250 ms, out
+/// 2 s after the last press or slider change. A swipe up closes it.
+struct VolumePanelOverlay: View {
+    @Environment(RemoteControl.self) private var remote
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AccessibilityFocusState private var focused: Bool
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            if remote.volumePanelShown, let device = remote.playingOn, let volume = remote.shownVolume {
+                VolumePanelCard(name: device.name, kind: device.kind, volume: volume, focused: $focused) { v, send in
+                    remote.changeVolume(v, send: send)
+                    remote.showVolumePanel()
+                }
+                .padding(.top, 8)
+                .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { d in
+                    if d.translation.height < -20, abs(d.translation.height) > abs(d.translation.width) { remote.hideVolumePanel() }
+                })
+                .transition(.volumePanel(reduceMotion: reduceMotion))
+                .onAppear {
+                    // The first press of a run is announced.
+                    let percent = Int((min(1, max(0, volume)) * 100).rounded())
+                    UIAccessibility.post(notification: .announcement, argument: "Volume on \(device.name), \(percent) percent")
+                }
+            }
+        }
+        .animation(remote.volumePanelShown ? (reduceMotion ? .easeInOut(duration: 0.2) : .easeInOut(duration: 0.25))
+                                           : (reduceMotion ? .easeInOut(duration: 0.2) : .easeInOut(duration: 0.3)),
+                   value: remote.volumePanelShown)
+        .onChange(of: focused) { _, on in remote.pinVolumePanel(on) }
     }
 }
 
@@ -125,7 +160,7 @@ struct VolumePanelPreview: View {
             case .page: FakePage()
             case .nowPlaying: FakeNowPlaying()
             }
-            VolumePanelCard(name: name, kind: kind, volume: volume) { volume = $0 }
+            VolumePanelCard(name: name, kind: kind, volume: volume) { v, _ in volume = v }
                 .padding(.top, 8)
         }
         .environment(accent)
@@ -142,7 +177,7 @@ private struct VolumePanelComesAndGoes: View {
         ZStack(alignment: .top) {
             FakePage()
             if shown {
-                VolumePanelCard(name: "Living room", kind: .Desktop, volume: volume) { volume = $0 }
+                VolumePanelCard(name: "Living room", kind: .Desktop, volume: volume) { v, _ in volume = v }
                     .padding(.top, 8)
                     .transition(.volumePanel(reduceMotion: false))
             }
@@ -173,7 +208,7 @@ private struct VolumePanelFrame: View {
     var body: some View {
         ZStack(alignment: .top) {
             FakePage()
-            VolumePanelCard(name: "Living room", kind: .Desktop, volume: frame.volume) { _ in }
+            VolumePanelCard(name: "Living room", kind: .Desktop, volume: frame.volume) { _, _ in }
                 .padding(.top, 8)
                 .offset(y: -12 * (1 - frame.progress))
                 .opacity(frame.progress)

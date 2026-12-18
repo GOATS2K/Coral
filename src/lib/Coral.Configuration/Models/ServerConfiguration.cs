@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json.Serialization;
 
 namespace Coral.Configuration.Models;
 
@@ -52,6 +53,22 @@ public class InferenceSettings
     /// Default: false, pending a full library re-scan with each setting.
     /// </summary>
     public bool CpuMemoryArena { get; set; }
+
+    /// <summary>
+    /// Where the models run. Auto: on a GPU when ONNX Runtime has a GPU provider that works, else on the CPU. Gpu: the
+    /// same, with a warning when it falls back. Cpu: never tries a GPU. A GPU that fails never stops analysis.
+    /// Default: Auto.
+    /// </summary>
+    public InferenceDevice Device { get; set; } = InferenceDevice.Auto;
+}
+
+/// <summary>Where the analysis models run (<see cref="InferenceSettings.Device"/>).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<InferenceDevice>))]
+public enum InferenceDevice
+{
+    Auto,
+    Cpu,
+    Gpu,
 }
 
 public class TranscodingSettings

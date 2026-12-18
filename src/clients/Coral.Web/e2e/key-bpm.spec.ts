@@ -20,13 +20,15 @@ async function setting(page: Page, name: 'Show key' | 'Show BPM', on: boolean) {
 
 async function notation(page: Page, name: 'Camelot' | 'Traditional') {
   const item = page.getByRole('menuitemradio', { name: new RegExp(`^${name}`) })
-  // Clicking again when needed: the scroll from scrolling the button into view can close the menu (MenuHost).
+  const button = page.getByRole('button', { name: /^Key notation/ })
+  // Opening and picking again when needed: a scroll (scrolling the button or the item into view, on a slow machine
+  // even after the menu is open) closes the menu (MenuHost), so the item can go away before the click lands.
+  // Picking the same notation twice is harmless.
   await expect(async () => {
-    if (!await item.isVisible()) await page.getByRole('button', { name: /^Key notation/ }).click()
-    await expect(item).toBeVisible({ timeout: 1000 })
+    if (!await item.isVisible()) await button.click()
+    await item.click({ timeout: 1000 })
+    await expect(button).toContainText(name, { timeout: 1000 })
   }).toPass()
-  await item.click()
-  await expect(page.getByRole('button', { name: /^Key notation/ })).toContainText(name)
 }
 
 test('rows show no key or BPM by default', async ({ page }) => {

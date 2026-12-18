@@ -114,6 +114,7 @@ struct VolumeButtonLogic {
     func settled() async { await work?.value }
 
     private func start() {
+        console("volume buttons: watching")
         watching = true
         logic.started(at: now())
         listen()
@@ -125,6 +126,7 @@ struct VolumeButtonLogic {
     }
 
     private func end() {
+        console("volume buttons: back to iOS")
         watching = false
         logic.ended()
         observers.forEach(NotificationCenter.default.removeObserver)
@@ -143,7 +145,11 @@ struct VolumeButtonLogic {
     private func changed(from old: Float, to new: Float) {
         guard watching else { return }
         let base = remote.volumeHold.value ?? remote.volume
-        guard let x = logic.outputChanged(from: old, to: new, at: now(), base: base) else { return }
+        guard let x = logic.outputChanged(from: old, to: new, at: now(), base: base) else {
+            console("volume buttons: \(old) → \(new) is no press")
+            return
+        }
+        console("volume buttons: \(old) → \(new), volume \(x)")
         remote.pressedVolume(to: x)
         if system.putBack(old) { logic.putBack(old, at: now()) }
     }

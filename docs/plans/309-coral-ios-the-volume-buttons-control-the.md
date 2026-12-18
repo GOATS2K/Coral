@@ -78,7 +78,10 @@ Coral watches the buttons only while all of these hold. Otherwise it ends its se
   button repeats presses, and iOS may join two into one change of 2/16. A change that is not a whole number of steps
   (tolerance 0.01) is not a press and is ignored.
 - Ignored too: any change within 1 s after `AVAudioSession.routeChangeNotification` (a headset, CarPlay or AirPlay
-  coming or going sets its own volume), and the first value after the session starts.
+  coming or going sets its own volume), and changes in the first 0.3 s after the session starts (it settling). A
+  window keeps the first real press, which "the first value" would have dropped.
+- At the iPhone's 0 and 1 iOS stops short of a whole step (0.97 → 1). A smaller change that ends at 0 or 1 counts as
+  one press. A change of more than two steps is no press (a new route's volume).
 - Each press moves the target by ±1/16 per step, clamped to 0…1, and sends `SetVolume` (the existing
   `RemoteControl.setVolume`). The base comes from `RemoteControl`: `volumeHold.value ?? volume`. The press logic
   keeps no volume of its own.
@@ -110,7 +113,8 @@ Under B, an iPhone volume of exactly 0 or 1 when watching starts still loses the
 - start: `setCategory(.ambient)`, `setActive(true)` off the main thread, KVO on `outputVolume`, an `MPVolumeView`
   1×1 at alpha 0.01 in the key window.
 - end: KVO off, the view removed, `setActive(false)`, `setCategory(.playback)`. It ends before `Player.load` claims
-  the session (Player calls `VolumeKeys.end()` first), when the app leaves `.active`, when the remote device stops or
+  the session (Player awaits `VolumeKeys.endNow()` first, through `player.beforeClaim`), and `Player.halt` leaves the
+  session on while the buttons use it (`player.sessionLent`), when the app leaves `.active`, when the remote device stops or
   has no volume, on an interruption, when another app starts playing, and on sign out.
 
 ### Testable core
@@ -193,9 +197,8 @@ needs no clock:
 - quick presses: three ups from 0.5 send 0.5625, 0.625, 0.6875 (each from `volumeHold.value`). A late report of
   0.5625 does not move the panel back.
 - the end: ending the last generation shows the latest report in all three. After that a report of 0.3 wins.
-- one type: the test uses `VolumeHold` itself (`#306`'s type, `VolumeHold.duration` is 1 s). `VolumeSlider` has no
-  `@State` hold left, so a slider can't hold a value of its own (checked by the first case with both sliders on
-  screen in a hosting controller).
+- one type: `VolumeHold.duration` is #306's 1 s, and `VolumeSlider` has no `VolumeHold` of its own (checked with
+  `Mirror` on a slider), so a slider can't hold a value apart from `RemoteControl`.
 - Run with `kiruna-xcodebuild test -only-testing:CoralTests` on the Mac (CI's iOS job runs CoralTests).
 
 ### Checks on the iPhone (for the PR)
@@ -224,3 +227,19 @@ needs no clock:
 3. **Percent on the panel.** Added so 0 and 100% read clearly. Drop it if the user prefers the slider alone.
 4. **The panel covers Now playing's top circles** (Close, Play on, More) for about 2 s. The other place is under
    them, which moves it over the art's middle. I kept the top, where iOS shows its own banners.
+
+## As built
+
+- `Coral/Player/VolumeKeys.swift`: `VolumeButtonLogic`, the `SystemVolume` protocol, `VolumeKeys` (one chain of
+  session work, so an end never overtakes a start) and `AudioSessionVolume` (the real iPhone). Option B with A as the
+  fallback, the plan's default: the user approved the plan without picking.
+- `RemoteControl`: `volumeHold` (#306's `VolumeHold`, moved from `VolumeSlider`), `shownVolume`, `changeVolume(_:send:)`,
+  `pressedVolume(to:)`, and the panel's `volumePanelShown` with its 2 s timer. Another device or none ends the hold
+  and the panel. `VolumeSlider` takes `change(value, send)` and draws the value it gets.
+- `VolumePanelOverlay` sits over `RootView`, so it shows over Now playing and the Play on menu. It does not show over
+  a full-screen cover (Settings); a press there still changes the volume.
+- Logging (DEBUG): "volume buttons: watching", "back to iOS", and each change with its result.
+- A real run on the simulator with a pretend "Living room" device (a SignalR client over a WebSocket, outside the
+  repo) that plays with a volume: the app mirrors it and logs "volume buttons: watching" with no session error. When
+  the device leaves, "back to iOS". The simulator has no buttons, so presses are only in the unit tests and the
+  iPhone checks.

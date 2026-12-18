@@ -43,7 +43,9 @@ public sealed class Icon : Control
         var offset = new Point((Bounds.Width - Size) / 2, (Bounds.Height - Size) / 2);
         using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(offset.X, offset.Y)))
         {
-            if (Filled || Icons.Filled.Contains(Data))
+            if (Filled && Icons.FillAndStroke.Contains(Data))
+                context.DrawGeometry(brush, new Pen(brush, StrokeWidth, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), geometry);
+            else if (Filled || Icons.Filled.Contains(Data))
                 context.DrawGeometry(brush, null, geometry);
             else
                 context.DrawGeometry(null, new Pen(brush, StrokeWidth, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), geometry);

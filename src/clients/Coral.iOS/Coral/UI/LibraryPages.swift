@@ -896,7 +896,7 @@ struct TrackMenuItems: View {
     var onAlbumPage = false
 
     /// Play next, Add to queue, Start radio, Add to playlist, Download, Add to favourites, then the
-    /// album and artists, then Don't recommend this track.
+    /// album and artists, then Track details, then Don't recommend this track.
     var body: some View {
         let favourite = app.favourites.track(track)
         Button {
@@ -944,6 +944,9 @@ struct TrackMenuItems: View {
                 ForEach(artists, id: \.id) { a in Button(a.name) { go(a.id, a.name) } }
             } label: { Label("Go to artist", systemImage: "person") }
         }
+        // Track details: key, BPM and mood, in its own group before Don't recommend (as on web).
+        Divider()
+        Button { app.trackDetails = track } label: { Label("Track details", systemImage: "pianokeys") }
         // Don't recommend / Recommend again: the last group. Offline the tap says why nothing changes. A system
         // menu draws no greyed item that still taps (opacity is ignored; only .disabled dims), so it looks as online.
         Divider()

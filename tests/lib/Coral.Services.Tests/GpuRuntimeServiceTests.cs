@@ -140,6 +140,37 @@ public sealed class GpuRuntimeServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Download_DeletesTheFilesOfAnOlderOnnxRuntime_BeforeTheSpaceCheck()
+    {
+        var pins = Pins(("a", Zip(("lib/a.so", "AAAA"))));
+        var folder = new GpuRuntimeFolder(_data);
+        var old = folder.InstallDirectory(pins with { OnnxRuntime = "1.31.0" });
+        Directory.CreateDirectory(old);
+        await File.WriteAllTextAsync(Path.Combine(old, "a.so"), "OLD");
+        GpuRuntimeFolder.WriteStamp(old, pins with { OnnxRuntime = "1.31.0" }, Platform);
+        Assert.Equal(new InstallCheck(InstallState.OtherVersion, "1.31.0"), folder.Check(pins, Platform));
+
+        var spaceCheckedWithOld = (bool?)null;
+        var service = new GpuRuntimeService(new HttpClient(_http), pins, Platform, folder,
+            new FakeDriver([new NvidiaDevice("NVIDIA GeForce RTX 3080", 13000, 86)]), _offer,
+            _services.GetRequiredService<IServiceScopeFactory>(), NullLogger<GpuRuntimeService>.Instance,
+            _ => { spaceCheckedWithOld = Directory.Exists(old); return long.MaxValue; },
+            () => new LoaderSnapshot(false, OnnxRuntimeBuild.Cpu, false));
+        using var stop = new CancellationTokenSource();
+        var loop = service.RunAsync(stop.Token);
+        Assert.Equal(GpuState.Available, service.Status().State);
+
+        await service.StartDownload();
+        Assert.Equal(GpuState.RestartNeeded, (await WaitFor(service, s => s.State != GpuState.Downloading)).State);
+
+        Assert.False(spaceCheckedWithOld);
+        Assert.False(Directory.Exists(old));
+        Assert.Equal(["1.32.0"], Directory.GetDirectories(folder.Root).Select(Path.GetFileName));
+        await stop.CancelAsync();
+        await loop;
+    }
+
+    [Fact]
     public async Task FreeSpace_IsCheckedAgainstSpaceBytes()
     {
         var pins = Pins(("a", Zip(("lib/a.so", "AAAA"))), ("b", Zip(("lib/b.so", "BBBBBBBB"))));

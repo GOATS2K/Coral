@@ -83,19 +83,30 @@ test('a failed save puts the old rating back and says so', async ({ page, isMobi
 test('a More like this row is rated from its menu', async ({ page, isMobile, server, errors }) => {
   const list = await start(page, isMobile)
   const row = list.getByRole('listitem', { name: 'Salt Marsh 3' })
+  const item = (name: string) => page.getByRole('menuitemradio', { name, exact: true })
   const open = async (name: string) => {
-    const item = page.getByRole('menuitemradio', { name, exact: true })
     await expect(async () => {
-      if (!await item.isVisible()) {
+      if (!await item(name).isVisible()) {
         if (isMobile) await row.getByRole('button', { name: 'More options for Salt Marsh 3' }).click()
         else await row.click({ button: 'right' })
       }
-      await expect(item).toBeVisible({ timeout: 1000 })
+      await expect(item(name)).toBeVisible({ timeout: 1000 })
     }).toPass()
-    return item
+    return item(name)
+  }
+  /**
+   * Opens the menu and picks an item. A scroll closes the menu (MenuHost), on a slow machine even after it opened, so
+   * the item can go away before the click lands: open and click again until a click lands. A landed click closes the
+   * menu, so a pick is never made twice.
+   */
+  const pick = async (name: string) => {
+    await expect(async () => {
+      await open(name)
+      await item(name).click({ timeout: 1000 })
+    }).toPass()
   }
 
-  await (await open('Like')).click()
+  await pick('Like')
   await expect.poll(() => rows(server)).toEqual([{ trackId: saltMarsh[2].id, rating: 'Up', source: 'MoreLikeThis', seedTrackId: seed }])
   if (isMobile) {
     await expect(row.getByRole('img', { name: 'Liked' })).toBeVisible()
@@ -104,14 +115,13 @@ test('a More like this row is rated from its menu', async ({ page, isMobile, ser
     await expect(page.getByRole('status').filter({ hasText: 'Coral will recommend more tracks like Salt Marsh 3' })).toBeVisible()
   }
 
-  await (await open('Dislike')).click()
+  await pick('Dislike')
   await expect.poll(() => rows(server)).toEqual([{ trackId: saltMarsh[2].id, rating: 'Down', source: 'MoreLikeThis', seedTrackId: seed }])
   if (isMobile) await expect(row.getByRole('img', { name: 'Disliked' })).toBeVisible()
   else await expect(page.getByRole('status').filter({ hasText: 'Coral will recommend fewer tracks like Salt Marsh 3' })).toBeVisible()
 
-  const chosen = await open('Dislike')
-  await expect(chosen).toHaveAttribute('aria-checked', 'true')
-  await chosen.click()
+  await expect(await open('Dislike')).toHaveAttribute('aria-checked', 'true')
+  await pick('Dislike')
   await expect.poll(() => server.ratings.length).toBe(0)
   if (isMobile) await expect(row.getByRole('img', { name: /Liked|Disliked/ })).toHaveCount(0)
   else await expect(page.getByRole('status').filter({ hasText: 'Rating removed' })).toBeVisible()

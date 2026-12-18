@@ -22,6 +22,10 @@ public class TrackKeyAndMoodDecodeTests
 
         Assert.Null(track.Key);
         Assert.Null(track.Mood);
+        Assert.Null(track.Bpm);
+        Assert.Null(track.BpmSource);
+        Assert.Null(track.Valence);
+        Assert.Null(track.Energy);
     }
 
     [Fact]

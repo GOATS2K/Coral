@@ -405,12 +405,22 @@ public sealed record InferenceConfigRequest
     public required int MaxConcurrentInstances { get; init; }
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<InferenceDevice>))]
+public enum InferenceDevice
+{
+    Auto,
+    Cpu,
+    Gpu,
+}
+
 public sealed record InferenceSettings
 {
     [JsonPropertyName("maxConcurrentInstances")]
     public required int MaxConcurrentInstances { get; init; }
     [JsonPropertyName("cpuMemoryArena")]
     public required bool CpuMemoryArena { get; init; }
+    [JsonPropertyName("device")]
+    public required InferenceDevice Device { get; init; }
 }
 
 public sealed record JwtSettings

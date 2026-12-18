@@ -48,22 +48,21 @@ public interface IUserPlaylistService
 
 public class UserPlaylistService : IUserPlaylistService
 {
-    /// <summary>How many playlist tracks seed the embedding search (<see cref="PlaylistRecommendationScorer.ChooseSeeds"/>).</summary>
-    private const int RecommendationSeeds = 20;
-    private const int RecommendationLimit = 50;
-
     private readonly CoralDbContext _context;
     private readonly ILibraryService _libraryService;
     private readonly IFavoritedMappingHelper _favoritedMappingHelper;
+    private readonly PlaylistRecommender _recommender;
 
     public UserPlaylistService(
         CoralDbContext context,
         ILibraryService libraryService,
-        IFavoritedMappingHelper favoritedMappingHelper)
+        IFavoritedMappingHelper favoritedMappingHelper,
+        PlaylistRecommender recommender)
     {
         _context = context;
         _libraryService = libraryService;
         _favoritedMappingHelper = favoritedMappingHelper;
+        _recommender = recommender;
     }
 
     private IQueryable<Playlist> Owned(Guid userId) =>
@@ -280,62 +279,22 @@ public class UserPlaylistService : IUserPlaylistService
             return null;
         }
 
-        var random = new Random(seed ?? Random.Shared.Next());
         var newestFirst = playlist.Entries
             .OrderByDescending(t => t.AddedAt)
             .Select(t => t.TrackId)
             .Distinct()
             .ToList();
-        var seeds = PlaylistRecommendationScorer.ChooseSeeds(newestFirst, RecommendationSeeds, random);
-
-        // The embedding search finds the candidates: the merged pools, most seeds first, then best rank
-        var poolsBySeed = await _libraryService.GetRecommendationPools(seeds);
-        var merged = new Dictionary<Guid, PoolEntry>();
-        foreach (var pool in seeds.Select(s => poolsBySeed.GetValueOrDefault(s, [])))
-        {
-            for (var rank = 0; rank < pool.Count; rank++)
-            {
-                var id = pool[rank];
-                merged[id] = merged.TryGetValue(id, out var seen)
-                    ? new PoolEntry(id, seen.Seeds + 1, Math.Min(seen.BestRank, rank))
-                    : new PoolEntry(id, 1, rank);
-            }
-        }
-
-        var inPlaylist = newestFirst.ToHashSet();
-        var tracks = await _libraryService.GetMoodFeatures(inPlaylist.Concat(merged.Keys));
-        var playlistTracks = inPlaylist.Where(tracks.ContainsKey).Select(id => tracks[id]).ToList();
-        var songsInPlaylist = playlistTracks.Select(t => PlaylistRecommendationScorer.SongKey(t.Title)).ToHashSet();
-
-        var candidates = merged.Values
-            .OrderByDescending(c => c.Seeds)
-            .ThenBy(c => c.BestRank)
-            .Where(c => !inPlaylist.Contains(c.TrackId) && tracks.ContainsKey(c.TrackId))
-            .Select(c => tracks[c.TrackId])
-            .Select((t, rank) => new PlaylistCandidate(t.Id, t.AlbumId, t.MainArtistIds,
-                PlaylistRecommendationScorer.SongKey(t.Title), t.Features, rank))
-            .Where(c => !songsInPlaylist.Contains(c.SongKey))
-            .ToList();
-        if (candidates.Count == 0)
+        var picks = await _recommender.Recommend(newestFirst, new Random(seed ?? Random.Shared.Next()));
+        if (picks.Count == 0)
         {
             return [];
         }
-
-        // Re-ranked by BPM, mood and key, then drawn
-        var scored = PlaylistRecommendationScorer.Score(
-            new PlaylistProfile(playlistTracks.Select(t => t.Features).ToList()),
-            await _libraryService.GetFeatureSpread(),
-            candidates);
-        var picks = PlaylistRecommendationScorer.Pick(scored, RecommendationLimit, random);
 
         var dtos = await _libraryService.GetTracksById(picks);
         return picks.Where(dtos.ContainsKey).Select(id => dtos[id]).ToList();
     }
 
     private record PlaylistEntry(Guid TrackId, DateTime AddedAt);
-
-    /// <summary>A track from the seeds' pools: how many seeds listed it, and its best place in their lists.</summary>
-    private record PoolEntry(Guid TrackId, int Seeds, int BestRank);
 
     private static PlaylistTrack NewEntry(Guid trackId, int position, DateTime now) => new()
     {

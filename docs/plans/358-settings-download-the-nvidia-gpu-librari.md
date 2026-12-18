@@ -388,6 +388,15 @@ Docker on a Linux host with an NVIDIA GPU, driver 580 or newer, and the NVIDIA c
    container back by its restart policy. `docker logs coral-gpu` has the log lines.
 4. `docker run` without `--gpus all` on the same volumes: Settings has no GPU group, and analysis runs on the CPU.
 
+Operator results on 2760d725 (saturn, RTX 3080, driver 621):
+- Direct: Available; 1.9 GB downloaded and unpacked in 47 s; restart through the API; InUse; 288 of 288 coral-lib
+  tracks analysed on CUDA in 110 s.
+- Docker `--gpus all`, `restart: unless-stopped`: Available (2.0 GB); downloaded in about 600 s (a bind mount from
+  Windows, slow I/O); the restart brought the container back; InUse; 288 of 288 on CUDA in 441 s.
+- Seen once, not from this change: the image build's test run failed
+  `ConfigurationLocationTests.DesignTimeFactory_WithConfigurationLocation_UsesTheConfiguredDatabase` (empty config
+  JSON) and passed on a rebuild. Filed separately.
+
 Licences (downloading to the user's own machine; Coral does not host or ship the files):
 - ONNX Runtime GPU packages (Microsoft.ML.OnnxRuntime.Gpu.Linux / .Windows): MIT, the LICENSE in each nupkg, with its
   ThirdPartyNotices.txt.

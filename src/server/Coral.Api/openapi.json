@@ -1967,6 +1967,248 @@
         }
       }
     },
+    "/api/gpu": {
+      "get": {
+        "tags": [
+          "Gpu"
+        ],
+        "summary": "The NVIDIA GPU files: none (no usable GPU), driverTooOld, available, downloading, restartNeeded, inUse, notUsed, failed or removeRestart.",
+        "operationId": "GetGpu",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GpuStatusDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Gpu"
+        ],
+        "summary": "Removes the GPU files: now (204), or at the next start when they are loaded (202). 409 while they download: cancel first.",
+        "operationId": "Remove",
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gpu/download": {
+      "post": {
+        "tags": [
+          "Gpu"
+        ],
+        "summary": "Downloads the GPU files from nuget.org and NVIDIA. Held scans wait for the restart; a failed or cancelled download lets them run on the CPU.",
+        "operationId": "Download",
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gpu/cancel": {
+      "post": {
+        "tags": [
+          "Gpu"
+        ],
+        "summary": "Stops the download. Nothing stays on disk. Held scans run on the CPU.",
+        "operationId": "Cancel",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gpu/offer/decline": {
+      "post": {
+        "tags": [
+          "Gpu"
+        ],
+        "summary": "No to the GPU offer: Coral doesn't offer again and the held scans run now on the CPU.",
+        "operationId": "Decline",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gpu/restart": {
+      "post": {
+        "tags": [
+          "Gpu"
+        ],
+        "summary": "Stops Coral so it starts again with the GPU files. Docker brings it back with a restart policy (unless-stopped or always); a server started by hand stays stopped.",
+        "operationId": "Restart",
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/history/plays": {
       "post": {
         "tags": [
@@ -2449,7 +2691,7 @@
         "tags": [
           "MusicFolders"
         ],
-        "summary": "Adds a music folder and starts scanning it.",
+        "summary": "Adds a music folder and starts scanning it, or holds the scan and sets gpuOffer when Coral asks about the GPU first.",
         "operationId": "AddMusicFolder",
         "requestBody": {
           "content": {
@@ -5416,6 +5658,141 @@
           }
         }
       },
+      "GpuDownloadDto": {
+        "required": [
+          "count",
+          "doneBytes",
+          "index",
+          "item",
+          "totalBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "doneBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "GpuFailureDto": {
+        "enum": [
+          "Download",
+          "Checksum",
+          "Space"
+        ],
+        "type": "string"
+      },
+      "GpuFileDto": {
+        "required": [
+          "bytes",
+          "does",
+          "owner",
+          "source",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "does": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "GpuOfferDto": {
+        "required": [
+          "downloadBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "downloadBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "GpuStateDto": {
+        "enum": [
+          "None",
+          "DriverTooOld",
+          "Available",
+          "Downloading",
+          "RestartNeeded",
+          "InUse",
+          "NotUsed",
+          "Failed",
+          "RemoveRestart"
+        ],
+        "type": "string"
+      },
+      "GpuStatusDto": {
+        "required": [
+          "downloadBytes",
+          "files",
+          "heldScans",
+          "minDriver",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/GpuStateDto"
+          },
+          "gpu": {
+            "type": "string",
+            "nullable": true
+          },
+          "minDriver": {
+            "type": "string"
+          },
+          "downloadBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GpuFileDto"
+            }
+          },
+          "download": {
+            "$ref": "#/components/schemas/GpuDownloadDto"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/GpuFailureDto"
+          },
+          "heldScans": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "InferenceConfigRequest": {
         "required": [
           "maxConcurrentInstances"
@@ -5440,6 +5817,7 @@
         "required": [
           "cpuMemoryArena",
           "device",
+          "gpuOfferDeclined",
           "maxConcurrentInstances"
         ],
         "type": "object",
@@ -5453,6 +5831,9 @@
           },
           "device": {
             "$ref": "#/components/schemas/InferenceDevice"
+          },
+          "gpuOfferDeclined": {
+            "type": "boolean"
           }
         }
       },
@@ -5753,6 +6134,9 @@
           },
           "scan": {
             "$ref": "#/components/schemas/ScanJobProgress"
+          },
+          "gpuOffer": {
+            "$ref": "#/components/schemas/GpuOfferDto"
           }
         }
       },
@@ -5763,6 +6147,7 @@
           "id",
           "lastScan",
           "libraryPath",
+          "scanHeld",
           "updatedAt",
           "watchForChanges"
         ],
@@ -5788,6 +6173,9 @@
             "format": "date-time"
           },
           "watchForChanges": {
+            "type": "boolean"
+          },
+          "scanHeld": {
             "type": "boolean"
           },
           "audioFiles": {

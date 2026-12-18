@@ -232,12 +232,14 @@ or discography page it is that page's cover. On Home and the tabs it is the play
      (`text.badge.plus`), Download (`arrow.down.to.line`) or Remove download (the slashed glyph), Add to favourites.
   2. Go to album, then Go to artist. These labels are fixed in every track menu. Several artists open an Artists
      submenu. No Go to album on the track's own album page. Never offer Various Artists.
-  3. Don't recommend this track (`circle.slash`), or Recommend this track again (`sparkles`).
-  4. On a playlist page: Remove from playlist, in its own group.
+  3. Track details (`pianokeys`), in its own group. It opens the Track details sheet.
+  4. Don't recommend this track (`circle.slash`), or Recommend this track again (`sparkles`).
+  5. On a playlist page: Remove from playlist, in its own group.
   - Queue and Up next rows have no Start radio.
   - Stop download (cancel in progress) keeps `xmark.circle`.
 - **Now playing More options**: Find similar tracks, Add to queue, Add to playlist, Download or Remove
-  download, then Go to album with the album name as the value, then Equalizer with "AirPods Pro · Custom" as the value,
+  download, then Track details, then Go to album with the album name as the value, then Equalizer with
+  "AirPods Pro · Custom" as the value,
   then an Artists group with each artist and their role ("Main"). No Play next. Groups are split by an 8pt gap
   (black .22 on dark, ink .06 on light). It opens under the button over a dimmed blur.
 - **Album menu**: Add to queue, Download (Stop download while it downloads, Remove download when it is on the phone),
@@ -263,6 +265,14 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   on dark, ink at .25 on light). One card with the message and the destructive action, then a separate Cancel card,
   8pt from the screen edges. Light cards are #FAFBFC at .92 and .95, text #4F5A67, the action #7C403C.
 - **Add folder** (admin): Cancel, Add folder, Add; the path field. A refused path shows the error colour edge.
+- **Track details**: a large sheet with the grabber on the sheet card colour. "Track details" centred, a close X on
+  the right (a 30pt circle in the settings tile fill, a 44pt target, VoiceOver "Close"). Then the 48pt cover (radius
+  8), the title (headline) and the artists (subheadline). A settings card: "Key" with both notations, Camelot first
+  ("8A · A minor"), and "BPM" ("174"), in monospaced digits. "Unknown" when the track has none. An estimated value
+  starts with "≈" and the card's footer reads "≈ Estimated by Coral.". Then "Mood": a card with Aggressive, Relaxed,
+  Happy, Valence and Energy (only the ones the track has), each with a 96 × 6pt meter (track token, accent fill) and
+  the percent. Valence and energy show their place on the 1 to 9 scale. No mood at all: "Not analysed yet.". Key,
+  BPM and mood show only here: rows, the mini player and Now playing leave them out. iOS has no key notation setting.
 - **Rename this iPhone**: a large title, one field with a clear button, the hint "Your other devices show this
   name in Play on.", and a full-width accent Save. An empty name goes back to the device's own name. A failure reads
   "Couldn’t rename this iPhone. Try again." under the field.

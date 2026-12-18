@@ -9,4 +9,7 @@ public record ServerVersionDto
     public string? Commit { get; init; }
 
     public DateTimeOffset? Date { get; init; }
+
+    /// <summary>The newest Coral release ("1.1.0"), checked once a day. Null when unknown, when the check is off or after a failed check.</summary>
+    public string? Latest { get; init; }
 }

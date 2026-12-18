@@ -24,8 +24,9 @@ internal sealed class TrackEmbedder : IMonoSink
     private readonly MelFrontend _mel = new();
     private readonly float[] _samples = new float[BlockSamples + 2 * FrameSize]; // samples not yet framed
     private readonly float[] _ring = new float[PatchSize];                      // last 128 frames; slot = frame % 128
-    private readonly float[] _batch = new float[BatchSize * PatchSize];
-    private readonly float[] _output = new float[BatchSize * Dimensions];
+    private readonly int _batchSize;
+    private readonly float[] _batch;
+    private readonly float[] _output;
     private readonly double[] _sum = new double[Dimensions];
 
     private int _count;
@@ -42,6 +43,9 @@ internal sealed class TrackEmbedder : IMonoSink
         _backend = backend;
         _melSink = melSink;
         _patchHop = patchHop;
+        _batchSize = backend.BatchSize;
+        _batch = new float[_batchSize * PatchSize];
+        _output = new float[_batchSize * Dimensions];
         Reset();
     }
 
@@ -132,7 +136,7 @@ internal sealed class TrackEmbedder : IMonoSink
         _ring.AsSpan(start, tail).CopyTo(destination);
         _ring.AsSpan(0, start).CopyTo(destination[tail..]);
 
-        if (++_inBatch == BatchSize) RunBatch();
+        if (++_inBatch == _batchSize) RunBatch();
     }
 
     private void RunBatch()

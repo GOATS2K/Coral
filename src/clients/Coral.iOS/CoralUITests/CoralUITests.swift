@@ -349,6 +349,32 @@ final class CoralUITests: XCTestCase {
         shot("play-on-alone")
     }
 
+    /// Settings › About: the App and Server rows show "0.2.0 · <commit> · <date>". Then the same session pointed
+    /// at a port with nothing on it: the Server row reads Offline. Needs a debug session.
+    func testAboutShowsVersions() throws {
+        guard env["CORAL_TEST_DEBUG_TOKEN"] != nil, env["CORAL_TEST_SERVER"] != nil else { throw XCTSkip("needs a debug session") }
+        let row = { (title: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", title + ", ")).firstMatch }
+        func openAbout() {
+            tapButton("Account", timeout: 20)
+            app.swipeUp()
+            XCTAssertTrue(row("App").waitForExistence(timeout: 10), "no App row in About")
+        }
+        try debugLaunch(offline: false)
+        openAbout()
+        let version = NSPredicate(format: "label MATCHES %@", "Server, [0-9]+\\.[0-9]+\\.[0-9]+( · [0-9a-f]{7} · [0-9]{1,2} [A-Z][a-z]{2} [0-9]{4})?")
+        wait(for: [expectation(for: version, evaluatedWith: row("Server"))], timeout: 15)
+        XCTAssertTrue(row("App").label.range(of: "^App, [0-9]+\\.[0-9]+\\.[0-9]+", options: .regularExpression) != nil, row("App").label)
+        shot("about")
+
+        // Nothing listens on this port.
+        app.terminate()
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = env["CORAL_TEST_DEAD_SERVER"] ?? "http://127.0.0.1:9"
+        app.launch()
+        openAbout()
+        wait(for: [expectation(for: NSPredicate(format: "label == 'Server, Offline'"), evaluatedWith: row("Server"))], timeout: 40)
+        shot("about-offline")
+    }
+
     /// This iPhone's row in Sessions opens Rename; the new name shows in Sessions. Ends by
     /// clearing the name, which goes back to the one it signed in with.
     func testRenameDevice() {

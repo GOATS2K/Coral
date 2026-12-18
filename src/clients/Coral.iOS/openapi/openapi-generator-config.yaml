@@ -69,3 +69,4 @@ filter:
     - TrackRatings
     - RateTrack
     - ClearTrackRating
+    - ServerVersion

@@ -33,36 +33,44 @@ public sealed class ConfigurationWriteTests : IDisposable
             .Build();
         const int writes = 2000;
         var done = 0;
+        var reads = 0;
+        // Each reader reads once before the writer starts, so the readers run while it writes on a busy machine too.
+        using var start = new Barrier(3);
 
-        var writer = Task.Run(() =>
+        void ReadBytes()
         {
+            using var document = JsonDocument.Parse(ApplicationConfiguration.ReadConfigurationBytes(ConfigFile));
+            Interlocked.Increment(ref reads);
+        }
+
+        void ReadConfiguration()
+        {
+            configuration.Reload();
+            Assert.NotNull(configuration["Version"]);
+            Interlocked.Increment(ref reads);
+        }
+
+        Task Reader(Action read) => Task.Factory.StartNew(() =>
+        {
+            try { read(); }
+            finally { start.SignalAndWait(); } // a failed first read still lets the writer start, so the test can't hang
+            while (Volatile.Read(ref done) == 0)
+                read();
+        }, TaskCreationOptions.LongRunning);
+
+        var readers = new[] { Reader(ReadBytes), Reader(ReadConfiguration) };
+        var writer = Task.Factory.StartNew(() =>
+        {
+            start.SignalAndWait();
             // Sizes change on every write, so a half-written or mixed file can't parse.
             for (var i = 1; i <= writes; i++)
                 ApplicationConfiguration.WriteOwnerOnly(ConfigFile, Json(i, padding: i % 7 * 500));
             Volatile.Write(ref done, 1);
-        });
-        var reads = 0;
-        var bytesReader = Task.Run(() =>
-        {
-            while (Volatile.Read(ref done) == 0)
-            {
-                using var document = JsonDocument.Parse(ApplicationConfiguration.ReadConfigurationBytes(ConfigFile));
-                Interlocked.Increment(ref reads);
-            }
-        });
-        var configurationReader = Task.Run(() =>
-        {
-            while (Volatile.Read(ref done) == 0)
-            {
-                configuration.Reload();
-                Assert.NotNull(configuration["Version"]);
-                Interlocked.Increment(ref reads);
-            }
-        });
+        }, TaskCreationOptions.LongRunning);
 
-        await Task.WhenAll(writer, bytesReader, configurationReader);
+        await Task.WhenAll([writer, .. readers]);
 
-        Assert.True(reads > 0);
+        Assert.True(reads >= 2);
         Assert.Equal(writes.ToString(), JsonDocument.Parse(File.ReadAllText(ConfigFile)).RootElement.GetProperty("Version").ToString());
         Assert.Empty(TempFiles());
     }

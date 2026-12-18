@@ -178,6 +178,8 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
             _recommendationsShown = RecommendationsStep;
             RecommendationsLoaded = true;
             RefreshMoreLikeThis();
+            // The rows' Like / Dislike for this playlist, so their menus show the chosen one.
+            _ = Shell.LoadRatings(new RateContext(TrackRatingSource.PlaylistRecommendations, PlaylistId: Id));
         }
         catch (CoralApiException e)
         {

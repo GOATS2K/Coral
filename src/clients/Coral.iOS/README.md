@@ -22,6 +22,12 @@ Signing uses `DEVELOPMENT_TEAM` in `project.yml`; Xcode must be signed in to tha
   `Player.swift` owns the queue and keeps mpv's playlist at [current, next] for gapless playback.
 - `Coral/UI`: screens and design tokens (`Theme.swift`).
 
+## Version
+
+Settings › About shows the repo's `VERSION`, the commit and the commit's date. The build step "Coral build info"
+(`scripts/build-info.sh`) writes them into the built app's Info.plist; `CORAL_COMMIT` and `CORAL_COMMIT_DATE` override
+git. `MARKETING_VERSION` in `project.yml` is the App Store number and is not shown.
+
 ## API client
 
 `Coral/API/Generated` is generated from the server's spec (`src/server/Coral.Api/openapi.json`) by

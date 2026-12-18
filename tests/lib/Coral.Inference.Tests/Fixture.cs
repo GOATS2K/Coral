@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Text.Json;
 using Coral.Inference;
 
@@ -84,15 +84,22 @@ public static class TestModel
 }
 
 /// <summary>Records every patch it is given and optionally forwards to a real backend.</summary>
-internal sealed class RecordingBackend(IEmbeddingBackend? inner = null) : IEmbeddingBackend
+internal sealed class RecordingBackend(IEmbeddingBackend? inner = null, int batchSize = EmbeddingModel.BatchSize)
+    : IEmbeddingBackend
 {
     public List<float[]> Patches { get; } = [];
     public List<float[]> Embeddings { get; } = [];
 
+    /// <summary>The patch count of each call.</summary>
+    public List<int> Calls { get; } = [];
+
     public string Name => "Recording";
+
+    public int BatchSize => batchSize;
 
     public void Run(float[] patches, int count, float[] embeddings)
     {
+        Calls.Add(count);
         for (var p = 0; p < count; p++)
             Patches.Add(patches.AsSpan(p * EmbeddingModel.PatchSize, EmbeddingModel.PatchSize).ToArray());
 

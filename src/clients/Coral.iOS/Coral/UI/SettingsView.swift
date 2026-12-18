@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Settings: you, Sessions, the Server section for admins (Music folders, Sound
-/// analysis), App (Appearance, Playback, Equalizer) and Sign out. Downloads waits for the sync API.
+/// analysis), App (Appearance, Playback, Equalizer), About (the app's and the server's version) and Sign out. Downloads waits for the sync API.
 struct SettingsSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
@@ -9,6 +9,8 @@ struct SettingsSheet: View {
     @State private var sessions: Int?
     @State private var folders: Int?
     @State private var atOnce: Int32?
+    /// About's Server value; nil while it loads.
+    @State private var serverVersion: String?
     @Environment(\.colorScheme) private var scheme
     @State private var showDownloads = false
 
@@ -64,9 +66,17 @@ struct SettingsSheet: View {
                                      value: app.downloads.items.isEmpty ? nil : byteSize(app.downloads.bytesOnDisk), last: true) { DownloadsPage() }
                     }
                 }
+                AboutSection(app: versionText(BuildInfo.main), server: serverVersion)
                 SignOutCard()
             }
             .navigationDestination(isPresented: $showDownloads) { DownloadsPage() }
+            // About's Server row, beside the other loads so a slow answer holds up nothing. A failure never fails
+            // the page: the row says why.
+            .task {
+                guard let api = app.api else { return }
+                do { serverVersion = serverVersionText(.success(try await api.run { try await $0.serverVersion().ok.body.json })) }
+                catch { serverVersion = serverVersionText(.failure(error as? APIError ?? .server(""))) }
+            }
             .onAppear { if app.settingsOpensDownloads { app.settingsOpensDownloads = false; showDownloads = true } }
             .navigationTitle("Settings")
             .toolbar {
@@ -457,23 +467,46 @@ private struct SettingsValueRow: View {
     let title: String
     let value: String
     var last = false
+    /// About: a long press copies the value (as iOS Settings › General › About), and digits line up.
+    var copyable = false
     var body: some View {
         VStack(spacing: 0) {
             ViewThatFits(in: .horizontal) {
                 HStack {
                     Text(title).font(.body).lineLimit(1)
                     Spacer()
-                    Text(value).font(.body).foregroundStyle(SettingsColor.value).lineLimit(1)
+                    valueText.lineLimit(1)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.body)
-                    Text(value).font(.body).foregroundStyle(SettingsColor.value)
+                    valueText
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52)
             .accessibilityElement(children: .combine)
             if !last { SettingsSeparator(inset: 16) }
+        }
+    }
+
+    @ViewBuilder private var valueText: some View {
+        let text = Text(value).font(.body).foregroundStyle(SettingsColor.value)
+        if copyable { text.monospacedDigit().textSelection(.enabled) } else { text }
+    }
+}
+
+/// About: the app's and the server's version, "0.2.0 · 4e4eeea · 16 Dec 2026" (version, short commit, commit date).
+/// The Server value is "Offline", "Older version" or "Unknown" when it can't be read, and nil (an empty row of the
+/// same height) while it loads.
+struct AboutSection: View {
+    let app: String
+    let server: String?
+    var body: some View {
+        SettingsSection("About") {
+            SettingsCard {
+                SettingsValueRow(title: "App", value: app, copyable: true)
+                SettingsValueRow(title: "Server", value: server ?? "", last: true, copyable: true)
+            }
         }
     }
 }
@@ -1170,3 +1203,39 @@ private enum FolderField {
     static let error = dyn(UIColor(hex: 0xA3352E), UIColor(hex: 0xFF8A80))
     static let caret = SheetField.caret
 }
+
+// MARK: Previews
+
+#if DEBUG
+
+/// Settings' last sections with fake values: both versions known, the server offline, and a server too old to say.
+struct AboutPreview: View {
+    let server: String?
+    var body: some View {
+        NavigationStack {
+            SettingsPage {
+                SettingsSection("App") {
+                    SettingsCard {
+                        SettingsLink(icon: "circle.lefthalf.filled", title: "Appearance", value: "Match iPhone") { EmptyView() }
+                        SettingsLink(icon: "play", title: "Playback") { EmptyView() }
+                        SettingsLink(icon: "slider.horizontal.3", title: "Equalizer", value: "Flat") { EmptyView() }
+                        SettingsLink(icon: "arrow.down.to.line", title: "Downloads", value: "1.2 GB", last: true) { EmptyView() }
+                    }
+                }
+                AboutSection(app: "0.2.0 · 10cfaac · 17 Dec 2026", server: server)
+                SignOutCard()
+            }
+            .navigationTitle("Settings")
+        }
+        .environment(AppModel())
+        .environment(Accent())
+    }
+}
+
+#Preview("Both known") { AboutPreview(server: "0.2.0 · 4e4eeea · 16 Dec 2026").preferredColorScheme(.dark) }
+#Preview("Both known, light") { AboutPreview(server: "0.2.0 · 4e4eeea · 16 Dec 2026").preferredColorScheme(.light) }
+#Preview("Offline") { AboutPreview(server: "Offline").preferredColorScheme(.dark) }
+#Preview("Offline, light") { AboutPreview(server: "Offline").preferredColorScheme(.light) }
+#Preview("Older server") { AboutPreview(server: "Older version").preferredColorScheme(.dark) }
+#Preview("Older server, light") { AboutPreview(server: "Older version").preferredColorScheme(.light) }
+#endif

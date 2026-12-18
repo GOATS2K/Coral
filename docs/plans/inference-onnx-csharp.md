@@ -84,7 +84,7 @@ need them.
 | `SourceConverter` | Mixing and libsamplerate-identical linear resampling to 16 kHz, streaming. |
 | `TrackEmbedder` | Framing, mel, 128-frame ring, batches of 16, running mean. |
 | `MelFrontend` | The TensorflowInputMusiCNN port. |
-| `IEmbeddingBackend` / `OnnxCpuBackend` | The model: patches in, embeddings out. One implementation per execution provider. |
+| `IEmbeddingBackend` / `OnnxEmbeddingBackend` | The model: patches in, embeddings out, on the provider `OnnxSessions` chose. |
 | `EmbeddingModel` | Every fixed parameter and the model file name. |
 
 `InferenceService.RunInference(string)` keeps its signature and delegates to `EmbeddingPipeline`, mapping
@@ -102,17 +102,17 @@ the full library re-scan in phase 2.
 
 ### Backend selection (CPU first, GPU when present)
 
-At worker start, in order, the first that passes wins; the choice and the reason are logged:
+Built on branch `inference-gpu` (`OnnxSessions`, `ProviderCheck`, `GpuRunner`). `Inference:Device` = `Auto | Cpu | Gpu`
+(default Auto). Auto and Gpu try, in order, **CUDA** then **DirectML**, only those the loaded ONNX Runtime package
+has; the first whose sessions open and whose outputs match the CPU's (cosine ≥ 0.9999 on every row, both models)
+wins. Anything else is the CPU, with one log line giving the reason (a warning with Gpu). The CPU package Coral ships
+has no GPU provider, so nothing changes until the package is chosen (the user's decision).
 
-1. Configured override `Inference:Backend` = `auto | cpu | cuda | directml`.
-2. **CUDA** (Windows/Linux, NVIDIA, only in the optional GPU package).
-3. **DirectML** (Windows, any vendor).
-4. **CPU**.
-
-"Passes" means: the session opens *and* one fixed input batch produces output within cosine 0.9999 of the CPU
-backend's. ONNX Runtime's provider list only reflects how the package was built, not whether a GPU exists, so
-the probe has to run the model. With a GPU, `MaxConcurrentInstances` still sets the number of decode workers.
-CoreML (macOS) is out of scope for now.
+On a GPU: EffNet batches of 128 (0.12 ms per patch on an RTX 3080 against 0.67 at 16), padded to 16/32/64/128 rows
+because each new batch size costs about 200 ms once; MusiCNN padded to 12; the heads stay on the CPU; every GPU call
+runs on one thread (`GpuRunner`), as the CUDA provider keeps per-thread state (GPU memory 1.8 GB flat instead of
+about 7 GB with 12 workers). TF32 is off and cuDNN's algorithm search is HEURISTIC. CoreML (macOS) is left out until
+measured on a Mac. `MaxConcurrentInstances` still sets the number of decode workers.
 
 ### Storage and re-embedding
 

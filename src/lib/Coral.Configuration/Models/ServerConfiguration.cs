@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json.Serialization;
 
 namespace Coral.Configuration.Models;
 
@@ -14,6 +15,7 @@ public class ServerConfiguration
     public TranscodingSettings Transcoding { get; set; } = new();
     public ScheduledTaskSettings ScheduledTasks { get; set; } = new();
     public AuthSettings Auth { get; set; } = new();
+    public UpdateCheckSettings UpdateCheck { get; set; } = new();
 }
 
 public class FileWatcherSettings
@@ -51,6 +53,22 @@ public class InferenceSettings
     /// Default: false, pending a full library re-scan with each setting.
     /// </summary>
     public bool CpuMemoryArena { get; set; }
+
+    /// <summary>
+    /// Where the models run. Auto: on a GPU when ONNX Runtime has a GPU provider that works, else on the CPU. Gpu: the
+    /// same, with a warning when it falls back. Cpu: never tries a GPU. A GPU that fails never stops analysis.
+    /// Default: Auto.
+    /// </summary>
+    public InferenceDevice Device { get; set; } = InferenceDevice.Auto;
+}
+
+/// <summary>Where the analysis models run (<see cref="InferenceSettings.Device"/>).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<InferenceDevice>))]
+public enum InferenceDevice
+{
+    Auto,
+    Cpu,
+    Gpu,
 }
 
 public class TranscodingSettings
@@ -112,4 +130,13 @@ public class AuthSettings
     /// for https or localhost. Default: false (in Production the cookie is always Secure).
     /// </summary>
     public bool AllowHttpCookies { get; set; }
+}
+
+public class UpdateCheckSettings
+{
+    /// <summary>
+    /// Once a day, read the newest Coral release from GitHub and show it in Settings › About (GET /api/version's
+    /// latest). Only a Release build outside the Development environment checks. Default: true.
+    /// </summary>
+    public bool Enabled { get; set; } = true;
 }

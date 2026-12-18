@@ -197,6 +197,8 @@ Coral.Web generates TypeScript types from the backend OpenAPI spec:
 
 The backend uses custom operation IDs based on controller method names for cleaner client code.
 
+Versions follow API compatibility (`docs/versioning.md`): CI fails a PR whose openapi.json change since the last `v*` tag needs a higher major (breaking) or minor (addition) in `VERSION`.
+
 ## Design rules
 
 Read the app's design rules before you change any UI.

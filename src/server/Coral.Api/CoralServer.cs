@@ -85,6 +85,12 @@ public static class CoralServer
         builder.Services.AddSingleton(TimeProvider.System);
         // Settings › About: this server's version, commit and commit date (GET /api/version).
         builder.Services.AddSingleton(BuildInfo.Of(typeof(CoralServer).Assembly));
+        // The newest Coral release, read once a day in Release builds outside Development (GET /api/version's latest).
+        builder.Services.AddHttpClient(Coral.Api.Updates.GitHubReleaseSource.ClientName, (sp, http) =>
+            Coral.Api.Updates.GitHubReleaseSource.Configure(http, sp.GetRequiredService<BuildInfo>()));
+        builder.Services.AddSingleton<Coral.Api.Updates.IReleaseSource, Coral.Api.Updates.GitHubReleaseSource>();
+        builder.Services.AddSingleton<Coral.Api.Updates.UpdateCheck>();
+        builder.Services.AddHostedService<UpdateCheckWorker>();
         builder.Services.AddSingleton<Coral.Api.RemoteControl.PlaybackCoordinator>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<Coral.Api.RemoteControl.PlaybackCoordinator>());
         // ASP.NET warns on every request that finds a check Degraded; a monitor polling /api/health would flood the log.

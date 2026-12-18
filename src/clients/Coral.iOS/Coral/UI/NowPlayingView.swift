@@ -105,6 +105,13 @@ struct NowPlayingView: View {
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
             elsewhere = PlayOn.elsewhere()
         }
+        #if DEBUG
+        .task {
+            guard RatingDesign.scrollsToSimilar else { return }
+            try? await Task.sleep(for: .seconds(2))
+            scroll.scrollTo(id: "similar", anchor: .top)
+        }
+        #endif
     }
 
     // MARK: Art and bars
@@ -253,13 +260,17 @@ struct NowPlayingView: View {
                 }
                 Spacer(minLength: 0)
                 if let t = item?.track {
-                    let fav = app.favourites.track(t)
-                    Button { toggleFavourite(t, fav) } label: {
-                        Image(systemName: fav ? "heart.fill" : "heart").font(.system(size: 22))
-                            .foregroundStyle(fav ? accent.coral : Theme.fg).frame(width: 44, height: 44)
+                    HStack(spacing: 0) {
+                        // Dislike and Like, touching, before the heart (task 324).
+                        if Ratings.rateable(item, context: player.context) { RateButtons(track: t) }
+                        let fav = app.favourites.track(t)
+                        Button { toggleFavourite(t, fav) } label: {
+                            Image(systemName: fav ? "heart.fill" : "heart").font(.system(size: 22))
+                                .foregroundStyle(fav ? accent.coral : Theme.fg).frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(IconButtonStyle())
+                        .accessibilityLabel(fav ? "Remove from favourites" : "Add to favourites")
                     }
-                    .buttonStyle(IconButtonStyle())
-                    .accessibilityLabel(fav ? "Remove from favourites" : "Add to favourites")
                     .padding(.top, -6).padding(.trailing, -10)
                 }
             }
@@ -634,11 +645,12 @@ private struct SimilarRow: View {
         .buttonStyle(RowStyle())
         .accessibilityAddTraits(playing ? .isSelected : [])
         // "<title>, <artist>, Playing", like the playing Up next row.
-        .accessibilityLabel("\(track.title), \(track.artistLine)\(playing ? ", Playing" : "")")
+        .accessibilityLabel("\(track.title), \(track.artistLine)\(playing ? ", Playing" : "")\(RatedMark.spoken(app.ratings.rating(track.id)))")
         .accessibilityIdentifier("similar-row")
+            if let r = app.ratings.rating(track.id) { RatedMark(rating: r) }
             // The track menu on a recommendation: Play next and Add to queue move it into the queue.
             Menu {
-                TrackMenuItems(track: track)
+                TrackMenuItems(track: track, rate: true)
             } label: {
                 Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(playing ? accent.playingDots : accent.secondary)
                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())

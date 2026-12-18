@@ -1,0 +1,47 @@
+import XCTest
+
+/// Task 324's design shots (Like and Dislike): each `RatingDesign` case in dark and light, and a More like this row's
+/// menu with Like checked. Needs CORAL_TEST_SERVER, CORAL_TEST_DEBUG_TOKEN, CORAL_DESIGN_ALBUM (an album whose first
+/// track has recommendations) and CORAL_DESIGN_SHOTS (the folder for the PNGs). Skips without them.
+final class RatingDesignUITests: XCTestCase {
+    func testDesignShots() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let server = env["CORAL_TEST_SERVER"], let token = env["CORAL_TEST_DEBUG_TOKEN"],
+              let album = env["CORAL_DESIGN_ALBUM"], let dir = env["CORAL_DESIGN_SHOTS"] else {
+            throw XCTSkip("needs CORAL_TEST_SERVER, CORAL_TEST_DEBUG_TOKEN, CORAL_DESIGN_ALBUM and CORAL_DESIGN_SHOTS")
+        }
+        let cases = (env["CORAL_DESIGN_CASES"] ?? "unrated,liked,disliked,album,list,notice,failed,menu").split(separator: ",").map(String.init)
+        for theme in ["Dark", "Light"] {
+            for c in cases {
+                let app = XCUIApplication()
+                app.launchArguments = ["-design-rating", c, "-theme", theme]
+                app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+                app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+                app.launchEnvironment["CORAL_DESIGN_ALBUM"] = album
+                app.launchEnvironment["MPV_AO"] = "null"
+                app.launch()
+                XCTAssertTrue(app.staticTexts["np-title"].waitForExistence(timeout: 20))
+                if c == "menu" {
+                    Thread.sleep(forTimeInterval: 4)
+                    // The second More like this row was liked by the design case.
+                    let liked = app.buttons.matching(NSPredicate(format: "label ENDSWITH ', Liked'")).firstMatch
+                    let title = liked.label.components(separatedBy: ", ").first ?? ""
+                    app.buttons["More options for \(title)"].firstMatch.tap()
+                    Thread.sleep(forTimeInterval: 1.5)
+                } else {
+                    Thread.sleep(forTimeInterval: ["list", "notice", "failed"].contains(c) ? 5 : 3)
+                }
+                let png = XCUIScreen.main.screenshot().pngRepresentation
+                try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(c)-\(theme.lowercased()).png"))
+                if c == "liked" || c == "list" {
+                    // What VoiceOver reads: the rate buttons and the rows.
+                    let lines = app.descendants(matching: .any).allElementsBoundByIndex
+                        .filter { ["Like", "Dislike", "Rate this track"].contains($0.label) || $0.label.contains("Liked") || $0.label.contains("Disliked") }
+                        .map { "\($0.elementType.rawValue) \($0.label) selected=\($0.isSelected)" }
+                    try lines.joined(separator: "\n").write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(c)-\(theme.lowercased())-a11y.txt"), atomically: true, encoding: .utf8)
+                }
+                app.terminate()
+            }
+        }
+    }
+}

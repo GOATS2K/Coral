@@ -222,6 +222,8 @@ final class AppModel {
     let favourites = Favourites()
     /// The tracks hidden from recommendations.
     let recommendations = Recommendations()
+    /// Like and Dislike on recommended tracks (task 324).
+    let ratings = Ratings()
     let playlists = Playlists()
     /// Every track (the Tracks page), loaded when first needed.
     let library = LibraryTracks()

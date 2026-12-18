@@ -149,9 +149,11 @@ struct QueueView: View {
                 .padding(.vertical, 6).frame(minHeight: 56).contentShape(Rectangle())
             }
             .buttonStyle(RowStyle())
+            .accessibilityLabel("\(t.title), \(t.artistLine)\(RatedMark.spoken(app.ratings.rating(t.id)))")
+            if let r = app.ratings.rating(t.id) { RatedMark(rating: r) }
             Menu {
                 // The whole track menu.
-                TrackMenuItems(track: t)
+                TrackMenuItems(track: t, rate: true)
             } label: {
                 Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(playing ? accent.playingDots : accent.secondary)
                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())

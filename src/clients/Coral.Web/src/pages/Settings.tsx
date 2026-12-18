@@ -10,7 +10,7 @@ import { clearUserData, devicesChanged, keys, loadExcluded, queryClient } from '
 import { plural } from '../lib/format'
 import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/folders'
 import { useServer } from '../lib/hooks'
-import { versionError, versionText, type BuildInfo } from '../lib/version'
+import { serverAbout, versionError, versionText, type BuildInfo, type ServerAbout } from '../lib/version'
 import * as engine from '../player/engine'
 import { openMerge, type ArtistListItem } from '../state/artistNames'
 import { keyNotationAtom, showBpmAtom, showKeyAtom, streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type KeyNotation, type StreamQuality } from '../state/atoms'
@@ -78,7 +78,7 @@ const qualities: { value: StreamQuality; label: string }[] = [
 
 /**
  * About: the app's build (in dev, the dev server's git on every open: a checkout while it runs shows the new commit),
- * and the server's GET /api/Version. Never fails: an error reads Offline, Older version or Unknown.
+ * and the server's GET /api/Version with the newest release. Never fails: an error reads Offline, Older version or Unknown.
  */
 async function appVersion() {
   if (import.meta.env.DEV) {
@@ -92,13 +92,10 @@ async function appVersion() {
   return versionText(__CORAL_BUILD__)
 }
 
-const serverVersion = () => get(api.GET('/api/Version')).then(
-  versionText,
-  (e: unknown) => versionError(e instanceof APIError ? e.status : -1),
+const serverVersion = (): Promise<ServerAbout> => get(api.GET('/api/Version')).then(
+  serverAbout,
+  (e: unknown) => ({ text: versionError(e instanceof APIError ? e.status : -1) }),
 )
-
-/** Design only (task 336): `?latest=1.1.0` fakes a newer release until GET /api/version's `latest` is wired. */
-const fakeLatest = () => new URLSearchParams(window.location.search).get('latest') ?? undefined
 
 /** `update`: the newest release when it is newer than the server; a line under the About card then names it. */
 function AboutGroup({ app, server, update }: { app: string; server: string; update?: string }) {
@@ -214,7 +211,7 @@ export function Settings() {
             <Toggle title="Show BPM" on={showBpm} onChange={setShowBpm} />
           </Card>
         </Group>
-        <AboutGroup app={app.data ?? ''} server={server.data ?? ''} update={fakeLatest()} />
+        <AboutGroup app={app.data ?? ''} server={server.data?.text ?? ''} update={server.data?.update} />
         <button className="card-button" onClick={() => void signOut(setUser)}><span className="label">Sign out</span></button>
       </div>
     </Page>

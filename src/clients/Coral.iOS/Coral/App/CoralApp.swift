@@ -58,7 +58,19 @@ struct CoralApp: App {
             }
             // The volume buttons: watched while the app is open and another device with a volume plays.
             .onChange(of: scenePhase, initial: true) { _, phase in volumeKeys.setActive(phase == .active) }
-            .onChange(of: remote.volume != nil) { _, _ in volumeKeys.update() }
+            .onChange(of: remote.volume != nil) { _, on in
+                volumeKeys.update()
+                #if DEBUG
+                // Shots of the live panel (the simulator has no volume buttons): shown while a device with a volume
+                // plays, over Settings with -volume-panel-over-settings.
+                let args = CommandLine.arguments
+                if on, args.contains("-volume-panel-live") {
+                    remote.panelDuration = .seconds(3600)
+                    remote.showVolumePanel()
+                    if args.contains("-volume-panel-over-settings") { app.accountOpen = true }
+                }
+                #endif
+            }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .active else { return }
                 remote.foreground()
@@ -72,6 +84,7 @@ struct RootView: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
+    @Environment(RemoteControl.self) private var remote
     @State private var screenH: CGFloat = 1000
 
     var body: some View {
@@ -118,7 +131,8 @@ struct RootView: View {
         .overlay(alignment: .bottom) { ToastView().padding(.bottom, 146).animation(Theme.ease, value: app.toast) }
         .overlay(alignment: .bottom) { RemoteBannerView().padding(.bottom, 146) }
         .overlay { OfflineInfo() }
-        .overlay(alignment: .top) { VolumePanelOverlay() }
+        // The volume panel, in its own window over everything (sheets and full-screen covers too).
+        .background { VolumePanelWindowInstaller(app: app, remote: remote, accent: accent) }
         .modifier(StatusBarScheme(scheme: app.heroStatusBar && !app.nowPlayingOpen && !app.searchOpen ? .dark : nil))
         .animation(Theme.ease, value: app.offline)
         .animation(Theme.ease, value: app.backOnline)

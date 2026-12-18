@@ -72,6 +72,8 @@ extension AnyTransition {
 /// 2 s after the last press or slider change. A swipe up closes it.
 struct VolumePanelOverlay: View {
     @Environment(RemoteControl.self) private var remote
+    /// Where the card is, in the window (.zero while hidden): its window takes touches only there.
+    var cardFrame: (CGRect) -> Void = { _ in }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityFocusState private var focused: Bool
 
@@ -87,6 +89,8 @@ struct VolumePanelOverlay: View {
                     if d.translation.height < -20, abs(d.translation.height) > abs(d.translation.width) { remote.hideVolumePanel() }
                 })
                 .transition(.volumePanel(reduceMotion: reduceMotion))
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { cardFrame($0) }
+                .onDisappear { cardFrame(.zero) }
                 .onAppear {
                     // The first press of a run is announced.
                     let percent = Int((min(1, max(0, volume)) * 100).rounded())
@@ -98,6 +102,80 @@ struct VolumePanelOverlay: View {
                                            : (reduceMotion ? .easeInOut(duration: 0.2) : .easeInOut(duration: 0.3)),
                    value: remote.volumePanelShown)
         .onChange(of: focused) { _, on in remote.pinVolumePanel(on) }
+    }
+}
+
+/// The panel's own window, above every other one, so the panel also shows over sheets and full-screen covers
+/// (Settings, Search). It covers only the top of the screen, so the status bar stays the app's, and it takes touches
+/// only on the card: everything else reaches the app below.
+final class VolumePanelWindow: UIWindow {
+    var cardFrame: CGRect = .zero
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        cardFrame.contains(point) ? super.hitTest(point, with: event) : nil
+    }
+}
+
+/// Puts the panel's window on the scene of the view it sits in, once, and keeps its width with the scene's.
+struct VolumePanelWindowInstaller: UIViewRepresentable {
+    let app: AppModel
+    let remote: RemoteControl
+    let accent: Accent
+
+    final class Coordinator { var window: VolumePanelWindow? }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> InstallerView {
+        let v = InstallerView()
+        v.isUserInteractionEnabled = false
+        v.install = { [app, remote, accent] scene in
+            let c = context.coordinator
+            if c.window == nil || c.window?.windowScene !== scene {
+                let w = VolumePanelWindow(windowScene: scene)
+                w.windowLevel = .normal + 1
+                w.backgroundColor = .clear
+                let host = UIHostingController(rootView: VolumePanelHost(app: app, remote: remote, accent: accent) { [weak w] in
+                    w?.cardFrame = $0
+                })
+                host.view.backgroundColor = .clear
+                w.rootViewController = host
+                w.isHidden = false
+                c.window = w
+            }
+            // The card's top (safe area + 8pt), the card (88pt) and room for its shadow.
+            let bounds = scene.coordinateSpace.bounds
+            let top = scene.windows.first { $0.isKeyWindow }?.safeAreaInsets.top ?? 59
+            c.window?.frame = CGRect(x: 0, y: 0, width: bounds.width, height: top + 8 + 88 + 64)
+        }
+        return v
+    }
+    func updateUIView(_ uiView: InstallerView, context: Context) {}
+
+    final class InstallerView: UIView {
+        var install: ((UIWindowScene) -> Void)?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if let scene = window?.windowScene { install?(scene) }
+        }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            if let scene = window?.windowScene { install?(scene) }
+        }
+    }
+}
+
+/// What the panel's window shows: the overlay, in the app's light or dark setting.
+private struct VolumePanelHost: View {
+    let app: AppModel
+    let remote: RemoteControl
+    let accent: Accent
+    let cardFrame: (CGRect) -> Void
+    var body: some View {
+        VolumePanelOverlay(cardFrame: cardFrame)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .environment(remote)
+            .environment(accent)
+            .foregroundStyle(Theme.fg)
+            .preferredColorScheme(app.theme == .system ? nil : app.theme == .light ? .light : .dark)
     }
 }
 

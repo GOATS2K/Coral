@@ -3,8 +3,10 @@ using System.Text.Json.Serialization;
 
 namespace Coral.Desktop.Api;
 
-// Remote control ("Play on") hub messages, docs/plans/remote-control-api.md draft 4. Written by hand until the backend's
-// PlaybackHubTypesDto reaches openapi.json; names and fields follow Coral.Dto.RemoteControl.
+// Remote control ("Play on") hub messages, docs/plans/remote-control-api.md draft 4. Names and fields follow
+// Coral.Dto.RemoteControl. Written by hand for their defaults and the tolerant HubContextKind reader:
+// generate-models.py skips them (HAND_WRITTEN). The server's PlaybackContextKind and RepeatMode are HubContextKind and
+// HubRepeatMode here.
 
 [JsonConverter(typeof(JsonStringEnumConverter<PlaybackDeviceKind>))]
 public enum PlaybackDeviceKind { Phone, Tablet, Desktop, Web }

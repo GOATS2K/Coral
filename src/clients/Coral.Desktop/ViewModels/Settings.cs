@@ -123,6 +123,11 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
             OnPropertyChanged(nameof(Quality));
         }) { Checked = br == Shell.Prefs.Bitrate }).ToList();
 
+    /// <summary>Key notation: the menu with a checkmark column; each item has its example on the right.</summary>
+    public IReadOnlyList<MenuEntry> NotationMenu() =>
+        MusicalKey.Notations.Select(n => new MenuEntry(MusicalKey.NotationName(n.Notation), null,
+            () => Shell.TrackInfo.Notation = n.Notation) { Checked = n.Notation == Shell.TrackInfo.Notation, Detail = n.Example }).ToList();
+
     [RelayCommand] private void OpenAccount() => Shell.Navigate(new AccountPageViewModel(Shell));
     [RelayCommand] private void OpenSessions() => Shell.Navigate(new SessionsPageViewModel(Shell));
     [RelayCommand] private void OpenFolders() => Shell.Navigate(new MusicFoldersPageViewModel(Shell));

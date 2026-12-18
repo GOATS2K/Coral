@@ -1,0 +1,20 @@
+# The GPU files Coral downloads (src/lib/Coral.Inference/GpuRuntime/gpu-runtime.json) come from nuget.org and NVIDIA's
+# redist site, never from us. This checks every pinned URL still answers with the pinned size and sha256. About 4 GB a
+# run, so once a week, and by hand (Actions › GPU runtime URLs › Run workflow).
+name: GPU runtime URLs
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Check every pinned archive
+      run: python3 -I src/tools/gpu-runtime/check_urls.py src/lib/Coral.Inference/GpuRuntime/gpu-runtime.json

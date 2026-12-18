@@ -115,6 +115,27 @@
       </StackPanel>
     </Border>
 
+    <!-- Key and BPM: no icons. Show key (switch), Key notation (value and ⌄, a menu with a checkmark column), Show BPM
+         (switch). Both switches are off by default. The notation also orders the key in Track details. -->
+    <TextBlock Classes="setHeader" Text="Key and BPM" />
+    <Border Classes="setCard">
+      <StackPanel>
+        <ToggleButton Classes="set" HorizontalAlignment="Stretch" Content="Show key" AutomationProperties.Name="Show key"
+                      IsChecked="{Binding $parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.ShowKey, FallbackValue=False}" />
+        <Border Classes="setRule" />
+        <Button Name="NotationButton" Classes="plain setRow" Click="OnNotation">
+          <DockPanel>
+            <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.ChevronDown}" Size="14" StrokeWidth="2" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
+            <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding $parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.NotationName, FallbackValue=''}" />
+            <TextBlock Text="Key notation" VerticalAlignment="Center" />
+          </DockPanel>
+        </Button>
+        <Border Classes="setRule" />
+        <ToggleButton Classes="set" HorizontalAlignment="Stretch" Content="Show BPM" AutomationProperties.Name="Show BPM"
+                      IsChecked="{Binding $parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.ShowBpm, FallbackValue=False}" />
+      </StackPanel>
+    </Border>
+
     <!-- About: App and Server rows, labels 15/600 with no icons as the Account card; the version text can be selected. -->
     <StackPanel>
       <TextBlock Classes="setHeader" Text="About" />

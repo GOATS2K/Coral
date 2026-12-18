@@ -145,6 +145,7 @@ public sealed partial class ShellViewModel
         if (menu[^1] == MenuEntry.Separator) menu.RemoveAt(menu.Count - 1); // neither Go to entry: no stray rule
         // A last group, before Remove from queue / Remove from playlist.
         menu.Add(MenuEntry.Separator);
+        menu.Add(new("Track details", Icons.PianoKeys, () => ShowTrackDetails(t)));
         if (CanAnalyse(t)) menu.Add(new("Analyse again", Icons.Waveform, () => _ = AnalyseTrack(t)));
         menu.Add(RecommendEntry(t));
         if (inQueue)
@@ -178,6 +179,7 @@ public sealed partial class ShellViewModel
         menu.Add(MenuEntry.Separator);
         menu.Add(new("Go to album", Icons.GoToAlbum, () => OpenAlbum(t.Album.Id)) { Detail = t.Album.Name });
         menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Track, t.Id, !fav)));
+        menu.Add(new("Track details", Icons.PianoKeys, () => ShowTrackDetails(t)));
         if (t.Artists.Count == 0) return menu;
         menu.Add(MenuEntry.Separator);
         menu.Add(MenuEntry.Header("Artists"));
@@ -365,6 +367,9 @@ public sealed partial class ShellViewModel
         Player.Shuffle = false;
         Play(tracks, 0, new PlaybackContext(PlaybackContextKind.Radio, t.Id, t.Title));
     }
+
+    /// <summary>Track details: key, BPM and mood from the track the list already loaded (no request).</summary>
+    public void ShowTrackDetails(SimpleTrackDto t) => Modal = new TrackDetailsDialog(t, AlbumArt(t.Album.Id), TrackInfo.Notation);
 
     /// <summary>Analyse again: admins, online, and tracks from 1 to 15 minutes (the server analyses only those).</summary>
     private bool CanAnalyse(SimpleTrackDto t) => IsAdmin && !Offline && t.DurationInSeconds is >= 60 and <= 15 * 60;

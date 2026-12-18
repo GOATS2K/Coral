@@ -11,7 +11,7 @@ final class RatingDesignUITests: XCTestCase {
               let album = env["CORAL_DESIGN_ALBUM"], let dir = env["CORAL_DESIGN_SHOTS"] else {
             throw XCTSkip("needs CORAL_TEST_SERVER, CORAL_TEST_DEBUG_TOKEN, CORAL_DESIGN_ALBUM and CORAL_DESIGN_SHOTS")
         }
-        let cases = (env["CORAL_DESIGN_CASES"] ?? "unrated,liked,disliked,album,list,notice,failed,menu").split(separator: ",").map(String.init)
+        let cases = (env["CORAL_DESIGN_CASES"] ?? "unrated,liked,disliked,album,list,failed,menu").split(separator: ",").map(String.init)
         for theme in ["Dark", "Light"] {
             for c in cases {
                 let app = XCUIApplication()
@@ -44,7 +44,7 @@ final class RatingDesignUITests: XCTestCase {
                     app.buttons["More options for \(title)"].firstMatch.tap()
                     Thread.sleep(forTimeInterval: 1.5)
                 } else {
-                    Thread.sleep(forTimeInterval: ["list", "notice", "failed"].contains(c) ? 5 : 3)
+                    Thread.sleep(forTimeInterval: ["list", "failed"].contains(c) ? 5 : 3)
                 }
                 let png = XCUIScreen.main.screenshot().pngRepresentation
                 try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(c)-\(theme.lowercased()).png"))

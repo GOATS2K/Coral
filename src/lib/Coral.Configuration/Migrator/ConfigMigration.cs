@@ -26,12 +26,13 @@ public class ConfigMigration
     {
         foreach (var migrator in _migrators)
         {
-            var configBytes = File.ReadAllBytes(_configFilePath);
+            var configBytes = ApplicationConfiguration.ReadConfigurationBytes(_configFilePath);
             var config = JsonSerializer.Deserialize<JsonNode>(configBytes)!;
 
-            // Create backup before migration
+            // Create backup before migration, from the bytes read: copying the live file would hold it open without
+            // FileShare.Delete, which blocks a replace on Windows.
             var backupPath = _configFilePath.Replace(".json", $".v{migrator.TargetVersion}.json.bak");
-            File.Copy(_configFilePath, backupPath, overwrite: true);
+            ApplicationConfiguration.WriteOwnerOnly(backupPath, System.Text.Encoding.UTF8.GetString(configBytes));
 
             Console.WriteLine($"Migrating configuration: v{migrator.TargetVersion} → v{migrator.DestinationVersion}");
 

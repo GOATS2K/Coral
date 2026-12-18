@@ -3,7 +3,7 @@ import SwiftUI
 // A track's analysis on iOS (task 321): key, BPM, mood, valence and energy, as Coral.Web shows them (#194, #195,
 // #196). A phone shows them only in Track details, from the "Track details" menu item; rows and Now playing show
 // none. There is no notation setting: Track details shows both, Camelot first. Design: the views draw from the values
-// they are given; the menus are wired after approval.
+// they are given. AppModel.trackDetails presents the sheet (CoralApp).
 
 extension Track {
     var keyEstimated: Bool { key?.source == .estimated }

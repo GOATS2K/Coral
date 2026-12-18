@@ -145,6 +145,64 @@
             </StackPanel>
           </Border>
         </DataTemplate>
+        <!-- Track details: 420px at top 120 (fits an 800 tall window), the title and a 32px close circle, no buttons.
+             Head: 48px cover r6, title 15/600, artists 13 secondary. Lists: the Pill fill, r12, 44px rows with hairlines,
+             values 15 secondary tabular. Mood rows: a 120x6 meter (the Slider track, the accent fill) and the percent, 40 wide. -->
+        <DataTemplate DataType="vm:TrackDetailsDialog">
+          <Border Classes="dialog trackDetails" Width="420" Margin="0,120,0,0" Padding="24">
+            <StackPanel>
+              <DockPanel Margin="0,0,0,16">
+                <Button DockPanel.Dock="Right" Classes="plain closeCircle cancel" ToolTip.Tip="Close" AutomationProperties.Name="Close"
+                        Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}">
+                  <c:Icon Data="{x:Static t:Icons.Close}" Size="16" />
+                </Button>
+                <TextBlock Classes="h2" Text="Track details" VerticalAlignment="Center" />
+              </DockPanel>
+              <DockPanel Margin="0,0,0,16">
+                <c:Cover DockPanel.Dock="Left" Width="48" Height="48" Radius="6" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Margin="0,0,12,0" />
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Title}" FontSize="15" LineHeight="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Classes="t13 dim" Text="{Binding Artists}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </DockPanel>
+              <Border Classes="tdList">
+                <ItemsControl ItemsSource="{Binding Rows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:DetailRow">
+                      <Border Classes="tdRow">
+                        <DockPanel>
+                          <TextBlock DockPanel.Dock="Right" Classes="num tdValue" Text="{Binding Value}" />
+                          <TextBlock Text="{Binding Label}" FontSize="15" VerticalAlignment="Center" />
+                        </DockPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Border>
+              <TextBlock Classes="t13 dim" Text="≈ Estimated by Coral." Margin="0,8,0,0" IsVisible="{Binding HasEstimate}" />
+              <TextBlock Classes="t13 b dim" Text="Mood" Margin="0,16,0,8" />
+              <Border Classes="tdList" IsVisible="{Binding HasMood}">
+                <ItemsControl ItemsSource="{Binding Mood}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:MoodRow">
+                      <Border Classes="tdRow">
+                        <DockPanel>
+                          <TextBlock DockPanel.Dock="Right" Classes="num tdValue" Text="{Binding Text}" Width="40" TextAlignment="Right" />
+                          <Border DockPanel.Dock="Right" Width="120" Height="6" CornerRadius="3" Background="{DynamicResource SliderTrack}" Margin="0,0,12,0"
+                                  VerticalAlignment="Center" ClipToBounds="True">
+                            <Border Width="{Binding FillWidth}" CornerRadius="3" Background="{DynamicResource Now.AccentFill}" HorizontalAlignment="Left" />
+                          </Border>
+                          <TextBlock Text="{Binding Label}" FontSize="15" VerticalAlignment="Center" />
+                        </DockPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Border>
+              <TextBlock Text="Not analysed yet." FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" IsVisible="{Binding !HasMood}" />
+            </StackPanel>
+          </Border>
+        </DataTemplate>
         <!-- Download quality: the standard dialog at 440px; 68px r12 options, the chosen one with a 2px accent ring. -->
         <DataTemplate DataType="vm:DownloadQualityDialog">
           <Border Classes="dialog" Width="440" Margin="0,240,0,0" Padding="24">

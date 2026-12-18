@@ -244,6 +244,13 @@ public sealed record AvailableIntegrationDto
     public required string Description { get; init; }
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<BpmSource>))]
+public enum BpmSource
+{
+    Tag,
+    Estimated,
+}
+
 public sealed record ChangePasswordRequest
 {
     [JsonPropertyName("currentPassword")]
@@ -877,6 +884,14 @@ public sealed record SimpleTrackDto
     public TrackKeyDto? Key { get; init; }
     [JsonPropertyName("mood")]
     public TrackMoodDto? Mood { get; init; }
+    [JsonPropertyName("bpm")]
+    public double? Bpm { get; init; }
+    [JsonPropertyName("bpmSource")]
+    public BpmSource? BpmSource { get; init; }
+    [JsonPropertyName("valence")]
+    public double? Valence { get; init; }
+    [JsonPropertyName("energy")]
+    public double? Energy { get; init; }
 }
 
 public sealed record SoundAnalysisStatusDto
@@ -996,6 +1011,14 @@ public sealed record TrackDto
     public TrackKeyDto? Key { get; init; }
     [JsonPropertyName("mood")]
     public TrackMoodDto? Mood { get; init; }
+    [JsonPropertyName("bpm")]
+    public double? Bpm { get; init; }
+    [JsonPropertyName("bpmSource")]
+    public BpmSource? BpmSource { get; init; }
+    [JsonPropertyName("valence")]
+    public double? Valence { get; init; }
+    [JsonPropertyName("energy")]
+    public double? Energy { get; init; }
 }
 
 public sealed record TrackKeyDto

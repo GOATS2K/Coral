@@ -31,6 +31,9 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>Server address, appearance and streaming quality; saved apart from the session.</summary>
     public Preferences Prefs { get; private set; }
 
+    /// <summary>Settings › Key and BPM: the Key and BPM columns and the key notation every track row binds to.</summary>
+    public TrackColumns TrackInfo { get; } = new();
+
     public void SavePrefs(Preferences prefs)
     {
         Prefs = prefs;

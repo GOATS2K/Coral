@@ -115,6 +115,9 @@ public static class Icons
     /// <summary>Settings › Music folders.</summary>
     public const string Folder = "M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z";
 
+    /// <summary>Track details: a keyboard (the web's PianoKeys).</summary>
+    public const string PianoKeys = "M5.5 5h13a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-13a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2z M8 19v-5M12 19v-5M16 19v-5M7 5v9h2V5M15 5v9h2V5";
+
     /// <summary>Settings › Sound analysis: a waveform.</summary>
     public const string Waveform = "M3 12h2M7 8v8M11 5v14M15 9v6M19 7v10M21 12h0";
 

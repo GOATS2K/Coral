@@ -31,7 +31,8 @@ public sealed record ArtistNames(IReadOnlyList<SpellingSuggestion> Spellings, IR
     public int Suggestions => Spellings.Count + Together.Count;
 }
 
-// The server's shapes (openapi.json at backend 8e195c3).
+// The server's shapes (openapi.json at backend 8e195c3). Written by hand: generate-models.py skips them (HAND_WRITTEN).
+// ArtistNameRuleDto.Kind stays a string so a kind this app doesn't know reads as NeverSplit (CoralApi.ArtistNames).
 
 public sealed record ArtistSpellingGroupDto(string Id, IReadOnlyList<ArtistListItemDto> Artists, int ReleaseCount);
 

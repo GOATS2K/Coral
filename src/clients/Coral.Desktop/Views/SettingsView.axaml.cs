@@ -14,5 +14,13 @@ public partial class SettingsView : UserControl
         if (DataContext is SettingsPageViewModel vm) MenuHost.Show(QualityButton, vm.QualityMenu(), atPointer: false, width: 220);
     }
 
+    /// <summary>Key notation's ⌄: Camelot ("8A") and Traditional ("A minor"), ticked on the current one.</summary>
+    public void ShowNotationMenu()
+    {
+        if (DataContext is SettingsPageViewModel vm) MenuHost.Show(NotationButton, vm.NotationMenu(), atPointer: false, width: 220);
+    }
+
+    private void OnNotation(object? sender, RoutedEventArgs e) => ShowNotationMenu();
+
     private void OnQuality(object? sender, RoutedEventArgs e) => ShowQualityMenu();
 }

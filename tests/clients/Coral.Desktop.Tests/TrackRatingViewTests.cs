@@ -130,6 +130,12 @@ public class TrackRatingViewTests
             await Pump(() => shell.Toast is not null);
             await Pump(() => false, TimeSpan.FromMilliseconds(1500));
             Assert.Equal($"Coral will recommend more tracks like {recs[3].Title}", shell.Toast?.Line);
+            // The toast is centred over the player bar's Play, 20 above the bar.
+            var toast = Named<Border>(window, "ToastPill");
+            var play = window.GetVisualDescendants().OfType<Button>().First(b => ToolTip.GetTip(b) as string is "Pause" or "Play");
+            var toastBox = toast.TransformToVisual(window)!.Value.Transform(toast.Bounds.WithX(0).WithY(0).Center);
+            var playBox = play.TransformToVisual(window)!.Value.Transform(play.Bounds.WithX(0).WithY(0).Center);
+            Assert.Equal(playBox.X, toastBox.X, 1.0);
             Snap(window, $"rate-row-liked-toast-{theme}");
 
             // Reopened: Like is filled. Choosing it again removes the rating.

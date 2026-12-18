@@ -28,48 +28,36 @@ struct AlbumView: View {
             let w = geo.size.width
             let top = geo.safeAreaInsets.top
             ZStack(alignment: .top) {
-                // The glow sits under the art (330) and rides up with the panel (-120).
-                OffsetReader(scroll: pageScroll) { y in Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + top + geo.safeAreaInsets.bottom, glowY: max(-120, 330 - y), page: true) }
+                // The glow sits under the art (374) and rides up with the panel (-120).
+                OffsetReader(scroll: pageScroll) { y in Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + top + geo.safeAreaInsets.bottom, glowY: max(-120, 374 - y), page: true) }
                     .ignoresSafeArea()
+                // The art sits under the top bar, so the bar never covers it.
                 // Offline, the original when the download kept it, else the medium cover cards have cached.
                 Cover(url: ImageStore.fullSize(album?.artworks, api: app.api, offline: app.offline), radius: 0)
                     .frame(width: w, height: w)
                     .clipped()
-                    .overlay(alignment: .top) { ArtScrim() }
                     // The glass slides over the art; the art darkens as it is covered.
                     .overlay(OffsetReader(scroll: pageScroll) { y in ArtCover(progress: max(0, y / w)) })
-                    .ignoresSafeArea(edges: .top)
+                    .padding(.top, PageBar<AnyView>.height)
                     .accessibilityLabel(album.map { "Cover of \($0.name) by \($0.artistLine)" } ?? "")
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 0) {
-                        Color.clear.frame(height: w - top)
+                        Color.clear.frame(height: PageBar<AnyView>.height + w)
                         panel(album)
-                            .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
+                            .frame(maxWidth: .infinity, minHeight: geo.size.height - PageBar<AnyView>.height, alignment: .top)
                             .background(alignment: .top) { PanelGlass().padding(.bottom, -1200) }
                     }
                 }
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, v in
                     pageScroll.y = v
-                    let s = v > w - top - 52
+                    // Frosted once the panel reaches the bar.
+                    let s = v > w - 8
                     if s != scrolled { scrolled = s }
                 }
-                if scrolled {
-                    PageBar(back: app.backTitle(.album(id)), title: album?.name, frosted: true, menu: { menu(album) })
-                        .transition(.opacity)
-                } else {
-                    HStack {
-                        Button { app.path.removeLast() } label: { OverArtIcon(symbol: "chevron.left") }
-                            .buttonStyle(IconButtonStyle()).accessibilityLabel("Back")
-                        Spacer()
-                        OfflinePill()
-                        Spacer()
-                        Menu { menu(album) } label: { OverArtIcon(symbol: "ellipsis") }.tint(Theme.fg).accessibilityLabel("More options")
-                    }
-                    .padding(.horizontal, 16).frame(height: 44)
-                }
+                PageBar(back: app.backTitle(.album(id)), title: scrolled ? album?.name : nil, frosted: scrolled, menu: { menu(album) })
+                    .overlay { if !scrolled { OfflinePill() } }
             }
             .animation(.easeOut(duration: 0.18), value: scrolled)
-            .modifier(HeroStatusBar(overArt: !scrolled))
         }
         .overlay(alignment: .bottom) { BottomScrim() }
         .toolbar(.hidden, for: .navigationBar)
@@ -983,6 +971,8 @@ struct TrackMenuItems: View {
 /// Navigation bar: back button carrying the previous page's title (in the accent), an optional inline
 /// title, and More options or page controls. Frosted with a hairline once content is under it.
 struct PageBar<Trailing: View>: View {
+    /// The bar's height under the status bar.
+    static var height: CGFloat { 44 }
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme

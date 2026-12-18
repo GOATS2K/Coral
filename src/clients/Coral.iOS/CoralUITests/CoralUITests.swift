@@ -426,6 +426,42 @@ final class CoralUITests: XCTestCase {
         shot("album-hero")
     }
 
+    /// Screenshots of the top bars over the album page and Now playing (task 357), in the session given by
+    /// CORAL_TEST_DEBUG_TOKEN. CORAL_TEST_DEBUG_ALBUM (an id) plays at launch; its page is opened by name from search.
+    func testShotsTopBars() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let id = env["CORAL_TEST_DEBUG_ALBUM"],
+              let album = env["CORAL_TEST_ALBUM"] else { throw XCTSkip("needs a debug session and an album") }
+        app.terminate()
+        app.launchArguments = ["-autoplay-album", id] + (env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? [])
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        openAlbum(album)
+        // Played from the page, so the queue carries the album's cover (autoplay can start before the library loads).
+        app.buttons["Play " + album].firstMatch.tap()
+        sleep(2)
+        shot("album")
+        app.swipeUp()
+        sleep(1)
+        shot("album-scrolled")
+        openNowPlaying()
+        sleep(2)
+        shot("now-playing")
+        app.buttons["More options"].firstMatch.tap()
+        sleep(1)
+        shot("now-playing-more")
+        app.buttons["Close options"].firstMatch.tap()
+        sleep(1)
+        app.buttons["Play on"].firstMatch.tap()
+        sleep(2)
+        shot("now-playing-play-on")
+        app.descendants(matching: .any)["Close Play on"].firstMatch.tap()
+        sleep(1)
+        app.swipeUp()
+        sleep(1)
+        shot("now-playing-scrolled")
+    }
+
     /// Track radio (task 121), in the session given by CORAL_TEST_DEBUG_TOKEN. CORAL_TEST_RADIO_TRACK has sound
     /// analysis and similar tracks on other albums (else one from the library); CORAL_TEST_RADIO_NONE has none (the
     /// server answers 404).
@@ -1901,7 +1937,7 @@ extension CoralUITests {
         sleep(5); shot("\(tag)-np")
         if env["CORAL_TEST_PLAYON"] != nil {
             app.buttons["Play on"].firstMatch.tap(); sleep(1); shot("\(tag)-playon")
-            app.buttons["Close Play on"].firstMatch.tap(); sleep(1)
+            app.descendants(matching: .any)["Close Play on"].firstMatch.tap(); sleep(1)
         }
         (app.buttons.matching(identifier: "More options").allElementsBoundByIndex.last { $0.isHittable } ?? app.buttons["More options"].firstMatch).tap(); sleep(1); shot("\(tag)-menu")
         if env["CORAL_TEST_EQ"] != nil {

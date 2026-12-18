@@ -18,7 +18,7 @@ Coral is a self-hosted music streaming platform with:
 - `src/inference`: Coral.Essentia.Cli, Coral.Essentia.API
 - `src/plugins`: Coral.PluginBase, Coral.PluginHost, Coral.Plugin.LastFM
 - `src/clients`: Coral.Web, Coral.iOS, Coral.Desktop
-- `src/tools`: Coral.Cli, libmpv-build
+- `src/tools`: Coral.Cli, libmpv-build, ios-ci (runs ios.yml jobs on satellite, each in a fresh Tart VM)
 - `tests`: mirrors `src` (`tests/lib`, `tests/clients`); `tests/Content` holds the shared test media
 - `docs`: `design` and `plans`
 

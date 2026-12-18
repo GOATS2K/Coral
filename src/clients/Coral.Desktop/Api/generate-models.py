@@ -136,7 +136,7 @@ def main() -> None:
                 lines.append(f"    public required {t} {member} {{ get; init; }}")
         lines.append("}")
         lines.append("")
-    OUT.write_text("\n".join(lines))
+    OUT.write_text("\n".join(lines), newline="\n")  # LF on every OS, like the committed file
     print(f"wrote {OUT} ({len(schemas) - len(HAND_WRITTEN)} schemas, {len(HAND_WRITTEN)} written by hand)")
 
 

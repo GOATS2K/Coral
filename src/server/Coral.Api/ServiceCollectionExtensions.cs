@@ -48,6 +48,7 @@ namespace Coral.Api
             services.AddScoped<IFileSystemService, FileSystemService>();
             services.AddScoped<IFavoritesService, FavoritesService>();
             services.AddScoped<IRecommendationExclusionService, RecommendationExclusionService>();
+            services.AddScoped<ITrackRatingService, TrackRatingService>();
             services.AddScoped<IArtistListService, ArtistListService>();
             services.AddScoped<IArtistNamesService, ArtistNamesService>();
             services.AddScoped<IHistoryService, HistoryService>();
@@ -65,6 +66,7 @@ namespace Coral.Api
             services.AddScoped<IAnalysisRequests, AnalysisRequests>();
             services.AddSingleton<InferenceService>();
             services.AddSingleton<IEmbeddingModelDownloader>(sp => sp.GetRequiredService<InferenceService>());
+            services.AddSingleton<ITrackAnalyser>(sp => sp.GetRequiredService<InferenceService>());
 
             // Phase 1: New refactored services
             services.AddSingleton<IScanChannel, ScanChannel>();

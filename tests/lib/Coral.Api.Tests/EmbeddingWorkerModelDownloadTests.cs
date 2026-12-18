@@ -58,7 +58,7 @@ public class EmbeddingWorkerModelDownloadTests
         builder.Services.AddSingleton(embeddings);
         builder.Services.AddSingleton(downloader);
         builder.Services.AddSingleton(time);
-        builder.Services.AddSingleton(new InferenceService(new HttpClient()));
+        builder.Services.AddSingleton<ITrackAnalyser>(new InferenceService(new HttpClient()));
         builder.Services.AddScoped(_ => reporter);
         builder.Services.AddSingleton<EmbeddingWorker>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<EmbeddingWorker>());

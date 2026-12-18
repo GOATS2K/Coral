@@ -115,7 +115,7 @@ Not changed: the server, web and Desktop.
   - `scalePercent`: 1 → 0, 5 → 50, 9 → 100, out of range clamps.
   - Settings: `KeyNotation` defaults to Camelot and reads a stored value; an unknown stored value falls back.
 - Previews: the design cases above stay as #Previews for every new state.
-- Build and run the unit tests with `kiruna-xcodebuild test`. A UI smoke test is not planned (open question 3).
+- Build and run the unit tests with `kiruna-xcodebuild test`. A UI smoke test is not planned (open question 2).
 - Real data: after the build, screenshots on the `coral` service (`scripts/test-server.sh`, 31 albums of real music
   with covers). Hospital: We Are 21, 99.9% and Drum & Bass Sessions have tag keys and BPMs; no track there has mood,
   valence or energy yet, so those shots show "Not analysed yet.". Moods stay on the fake-data previews.
@@ -125,7 +125,7 @@ Not changed: the server, web and Desktop.
 1. The sheet opens at full height (`.large`, as the app's other sheets). A medium detent would show Key and BPM and
    cut the mood list. Keep large?
 2. Add a UI test that opens Track details from a track menu on the real server? It needs a track with a key on the
-   test library; CI's tone albums have none.
+   test library; CI's tone albums have none. Default: no UI test. The unit tests and previews cover the states.
 3. "Analyse again" for admins (#314) is not in this task. It needs its own iOS menu item and toast.
 
 ## Build notes

@@ -329,3 +329,42 @@ The UI is built on this branch with fake states (dev builds only): `/settings/so
    load, and unused ones can be dropped later.
 4. **CUDA minor version.** Pinned to CUDA 13.0.2 (what the driver-580 minimum promises). Newer 13.x would also work
    with minor version compatibility.
+
+## For the PR: the real GPU runs (no box has an NVIDIA GPU)
+
+What the box ran for real: pin.py and check_urls.py against nuget.org and NVIDIA (every size and sha256 matches); the
+extractor on all ten real archives; and a branch server with the Linux GPU files in its data folder. That server
+loaded the GPU build (the 14 CUDA and cuDNN libraries first), ONNX Runtime found its CUDA provider and stopped only
+at `libcuda.so.1` (the driver, absent without a GPU), PR #210's check put analysis on the CPU, and 3 of 3 tracks were
+analysed. A restart with a held folder and a leftover staging folder cleaned the folder and ran the scan.
+
+saturn (Windows, RTX 3080, driver 621):
+1. `git checkout <branch>`; `dotnet run --project src/server/Coral.Api --no-launch-profile` with
+   `CORAL_Paths__Data=C:\coral-gpu-test` (an empty folder) and `ASPNETCORE_URLS=http://127.0.0.1:5040`.
+2. `cd src/clients/Coral.Web`, `CORAL_API=http://127.0.0.1:5040 bun dev`, open it, set up the first user.
+3. Add a music folder with more than 1,000 tracks. Check "Use your GPU?" shows with "2 GB" (1.9 GB on Windows).
+4. Yes → check the five files with owner and source → Download. Watch "Downloading: <file>" move through 5 files.
+5. When "Restart Coral" shows: Restart, then stop the server (Ctrl+C if it is still up) and run step 1 again.
+6. The log shows "Loading the GPU build of ONNX Runtime 1.32.0.", then "Loaded the GPU build of ONNX Runtime 1.32.0."
+   and "Analysis runs on the GPU with ONNX Runtime's CUDA provider." Note ms per track against the CPU (318 ms).
+7. Settings › Sound analysis shows "Analysis runs on this GPU." Remove → "Restart Coral to remove the files." Restart
+   (step 1), check `C:\coral-gpu-test\gpu-runtime` has no `1.32.0` folder and the log says the files are not installed.
+8. Interrupted download: start a download in Settings, stop the server half way, start it again: no `.staging-*`
+   folder is left, and Settings shows Download again.
+
+Docker on a Linux host with an NVIDIA GPU, driver 580 or newer, and the NVIDIA container toolkit:
+1. `docker build -t coral:gpu-test .`
+2. `docker run -d --name coral-gpu --gpus all --restart unless-stopped -p 5040:5000 -v coral-gpu-config:/config
+   -v coral-gpu-data:/data -v /path/to/music:/music:ro coral:gpu-test`
+3. Open http://<host>:5040, set up, add /music (more than 1,000 tracks). Steps 3 to 7 above; Restart brings the
+   container back by its restart policy. `docker logs coral-gpu` has the log lines.
+4. `docker run` without `--gpus all` on the same volumes: Settings has no GPU group, and analysis runs on the CPU.
+
+Licences (downloading to the user's own machine; Coral does not host or ship the files):
+- ONNX Runtime GPU packages (Microsoft.ML.OnnxRuntime.Gpu.Linux / .Windows): MIT, the LICENSE in each nupkg, with its
+  ThirdPartyNotices.txt.
+- CUDA runtime, cuBLAS, cuRAND: the NVIDIA CUDA Toolkit EULA (NVIDIA's manifest says `"license": "CUDA Toolkit"`).
+  These libraries are in its Attachment A list of redistributable files.
+- cuDNN: the NVIDIA cuDNN Software License Agreement (Supplement to the NVIDIA Software License Agreement), which
+  allows use on the user's own systems.
+- SharpCompress (in the build, for xz): MIT.

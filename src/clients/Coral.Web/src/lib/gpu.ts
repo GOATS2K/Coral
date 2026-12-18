@@ -40,6 +40,9 @@ export function useGpu(enabled = true) {
 const invalidate = (queryKey: readonly unknown[]) => queryClient.invalidateQueries({ queryKey })
 const refresh = () => invalidate(keys.gpu)
 
+/** Puts a status read with probeGpu in the cache, so every reader sees it at once. */
+export const showGpuStatus = (status: GpuStatus) => queryClient.setQueryData(keys.gpu, status)
+
 export async function startDownload() {
   await get(api.POST('/api/gpu/download'))
   queryClient.setQueryData<GpuStatus | null>(keys.gpu, (old) => old && { ...old, state: 'Downloading', download: null })

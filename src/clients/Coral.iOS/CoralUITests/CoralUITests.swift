@@ -214,6 +214,18 @@ final class CoralUITests: XCTestCase {
         XCTFail("no tappable \"\(label)\" button")
     }
 
+    /// Taps the page bar's back button ("Back to <previous page>") that is on screen.
+    func tapBack(timeout: TimeInterval = 10) {
+        let back = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back to '"))
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if let b = back.allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable }) { b.tap(); return }
+            _ = back.firstMatch.waitForExistence(timeout: 0.25)
+        } while Date() < deadline
+        shot("no-tappable-back")
+        XCTFail("no tappable back button")
+    }
+
     /// The keyboard's one-time swipe typing tip ("Speed up your typing…" with Continue) covers the keyboard, its
     /// Search key included. A fresh simulator shows it at some point after a few keyboards (CI, testTrackRadio).
     func dismissSwipeTypingTip() {
@@ -406,7 +418,7 @@ final class CoralUITests: XCTestCase {
         XCTAssertFalse(renamed.exists, "clearing the name didn't restore it")
     }
 
-    /// Screenshots: an album hero (OverArtIcon circles over the cover) in the session given by CORAL_TEST_DEBUG_TOKEN.
+    /// Screenshots: an album hero (the page bar over the cover) in the session given by CORAL_TEST_DEBUG_TOKEN.
     func testShotsAlbumHero() throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
         let album = try albumToPlay()
@@ -424,6 +436,42 @@ final class CoralUITests: XCTestCase {
         hit.tap()
         XCTAssertTrue(app.buttons["More options"].firstMatch.waitForExistence(timeout: 10))
         shot("album-hero")
+    }
+
+    /// Screenshots of the top bars over the album page and Now playing (task 357), in the session given by
+    /// CORAL_TEST_DEBUG_TOKEN. CORAL_TEST_DEBUG_ALBUM (an id) plays at launch; its page is opened by name from search.
+    func testShotsTopBars() throws {
+        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let id = env["CORAL_TEST_DEBUG_ALBUM"],
+              let album = env["CORAL_TEST_ALBUM"] else { throw XCTSkip("needs a debug session and an album") }
+        app.terminate()
+        app.launchArguments = ["-autoplay-album", id] + (env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? [])
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+        app.launch()
+        openAlbum(album)
+        // Played from the page, so the queue carries the album's cover (autoplay can start before the library loads).
+        app.buttons["Play " + album].firstMatch.tap()
+        sleep(2)
+        shot("album")
+        app.swipeUp()
+        sleep(1)
+        shot("album-scrolled")
+        openNowPlaying()
+        sleep(2)
+        shot("now-playing")
+        app.buttons["np-more"].tap()
+        sleep(1)
+        shot("now-playing-more")
+        app.buttons["Close options"].firstMatch.tap()
+        sleep(1)
+        app.buttons["Play on"].firstMatch.tap()
+        sleep(2)
+        shot("now-playing-play-on")
+        app.descendants(matching: .any)["Close Play on"].firstMatch.tap()
+        sleep(1)
+        app.swipeUp()
+        sleep(1)
+        shot("now-playing-scrolled")
     }
 
     /// Track radio (task 121), in the session given by CORAL_TEST_DEBUG_TOKEN. CORAL_TEST_RADIO_TRACK has sound
@@ -809,7 +857,7 @@ final class CoralUITests: XCTestCase {
         app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
         app.launch()
         openNowPlaying()
-        app.buttons["More options"].firstMatch.tap()
+        app.buttons["np-more"].tap()
         let add = app.buttons["Add to playlist"]
         XCTAssertTrue(add.waitForExistence(timeout: 5), "no Add to playlist in More options")
         XCTAssertFalse(app.buttons["Play next"].exists, "Play next shouldn't be in Now playing's menu")
@@ -821,12 +869,12 @@ final class CoralUITests: XCTestCase {
         // The fixture's tracks are 20 s: pause so the menu stays on the same track while it downloads.
         if app.buttons["np-play"].label == "Pause" { app.buttons["np-play"].tap() }
         // Download: the playing track only; then Remove download.
-        XCTAssertTrue(app.buttons["More options"].firstMatch.waitForExistence(timeout: 5))
-        app.buttons["More options"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["np-more"].waitForExistence(timeout: 5))
+        app.buttons["np-more"].tap()
         let menuButton = { (label: String) in self.app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch }
         if menuButton("Remove download").waitForExistence(timeout: 3) {
             menuButton("Remove download").tap()
-            app.buttons["More options"].firstMatch.tap()
+            app.buttons["np-more"].tap()
         }
         XCTAssertTrue(menuButton("Download").waitForExistence(timeout: 5), "no Download in More options")
         menuButton("Download").tap()
@@ -835,7 +883,7 @@ final class CoralUITests: XCTestCase {
         let deadline = Date().addingTimeInterval(60)
         var downloaded = false
         while !downloaded, Date() < deadline {
-            app.buttons["More options"].firstMatch.tap()
+            app.buttons["np-more"].tap()
             downloaded = menuButton("Remove download").waitForExistence(timeout: 2)
             if !downloaded { app.buttons["Close options"].firstMatch.tap(); _ = menuButton("Download").waitForNonExistence(timeout: 2) }
         }
@@ -1595,8 +1643,8 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(done.exists, "album did not finish downloading")
         shot("dl-done")
         // Settings → Downloads lists it.
-        // The album page can have an off-screen copy of Back first, so tap one that is on screen.
-        tapButton("Back", byLabel: true)
+        // The album page's bar: "Back to <previous page>".
+        tapBack()
         tapWhenReady(app.buttons["Account"].firstMatch, "Account button on the hub")
         tapWhenReady(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Downloads")).firstMatch, "Downloads in Settings")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", albumName)).firstMatch.waitForExistence(timeout: 10),
@@ -1645,8 +1693,9 @@ final class CoralUITests: XCTestCase {
         app.swipeUp(); sleep(1); shot("07-album-scrolled")
         app.swipeDown(); sleep(1)
 
-        // Play: the now playing sheet opens and time advances.
+        // Play, then open Now playing from the mini player: time advances.
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.tap()
+        openNowPlaying()
         let seek = app.otherElements["Seek"]
         XCTAssertTrue(seek.waitForExistence(timeout: 10))
         sleep(6)
@@ -1662,7 +1711,7 @@ final class CoralUITests: XCTestCase {
         shot("09-next-track")
 
         // More options opens the track menu; tapping outside closes it.
-        app.buttons["More options"].tap(); sleep(1)
+        app.buttons["np-more"].tap(); sleep(1)
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Go to album")).firstMatch.waitForExistence(timeout: 3), "More options menu did not open")
         shot("09b-more-options")
         app.buttons["Close options"].firstMatch.tap(); sleep(1)
@@ -1704,8 +1753,8 @@ final class CoralUITests: XCTestCase {
         // Artist page from the album.
         app.buttons[artist].firstMatch.tap(); sleep(3)
         shot("13-artist")
-        app.buttons["Back"].firstMatch.tap(); sleep(1)
-        app.buttons["Back"].firstMatch.tap(); sleep(2)
+        tapBack(); sleep(1)
+        tapBack(); sleep(2)
         shot("14-home-after-play")
 
         // Account sheet.
@@ -1901,7 +1950,7 @@ extension CoralUITests {
         sleep(5); shot("\(tag)-np")
         if env["CORAL_TEST_PLAYON"] != nil {
             app.buttons["Play on"].firstMatch.tap(); sleep(1); shot("\(tag)-playon")
-            app.buttons["Close Play on"].firstMatch.tap(); sleep(1)
+            app.descendants(matching: .any)["Close Play on"].firstMatch.tap(); sleep(1)
         }
         (app.buttons.matching(identifier: "More options").allElementsBoundByIndex.last { $0.isHittable } ?? app.buttons["More options"].firstMatch).tap(); sleep(1); shot("\(tag)-menu")
         if env["CORAL_TEST_EQ"] != nil {

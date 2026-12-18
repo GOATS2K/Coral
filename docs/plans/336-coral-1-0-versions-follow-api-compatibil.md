@@ -66,7 +66,7 @@ New script `.github/scripts/check-api-version.sh`, run by a new step in the `bui
 
 ### 4. Update check on the server
 
-- `IReleaseSource` (Coral.Services): `Task<string?> LatestVersion(CancellationToken)`. The one implementation,
+- `IReleaseSource` (Coral.Api/Updates, next to its worker; Coral.Api has IHttpClientFactory, so no package is added): `Task<string?> LatestVersion(CancellationToken)`. The one implementation,
   `GitHubReleaseSource`, reads `GET https://api.github.com/repos/GOATS2K/Coral/releases/latest` (no token;
   `User-Agent: Coral/<version>`, `Accept: application/vnd.github+json`) and returns `tag_name` without its `v`.
   That endpoint skips drafts and pre-releases. A 404 (no releases) answers null. A proxy (Constellation) later is a
@@ -115,11 +115,11 @@ not changed).
 
 ## Files
 
-- `VERSION`, `docs/versioning.md` (new), `docs/design/web/README.md`
+- `VERSION`, `docs/versioning.md` (new), `docs/design/web/README.md`, `CLAUDE.md` (one line pointing to versioning.md)
 - `.github/workflows/dotnet.yml`, `.github/scripts/check-api-version.sh` (new), `.github/oasdiff-levels.txt` (new)
 - `.kiruna/areas.yml`
 - `src/lib/Coral.Configuration/CoralVersion.cs` (new), `Models/ServerConfiguration.cs`
-- `src/lib/Coral.Services/Updates/IReleaseSource.cs`, `GitHubReleaseSource.cs`, `UpdateCheck.cs` (new)
+- `src/server/Coral.Api/Updates/IReleaseSource.cs`, `GitHubReleaseSource.cs`, `UpdateCheck.cs` (new)
 - `src/server/Coral.Api/Workers/UpdateCheckWorker.cs` (new), `CoralServer.cs`, `Controllers/VersionController.cs`
 - `src/lib/Coral.Dto/Models/ServerVersionDto.cs`, `src/server/Coral.Api/openapi.json`
 - `src/clients/Coral.Web/src/api/schema.d.ts`, `src/lib/version.ts`, `src/pages/Settings.tsx`, `src/index.css`
@@ -151,3 +151,8 @@ not changed).
 - The update line shows to every user, admins and others. It could show to admins only.
 - No link to the release notes. A later task could add the release's URL to the DTO.
 - The check passes until a tag with openapi.json exists (first 1.0.0 release).
+- Found while building: `ServerConfiguration` is the body of `PUT /api/Configuration`, and the schema filter marks
+  every non-nullable property required. So a new settings section (here `updateCheck`) is a "new required request
+  property", which oasdiff rates breaking. At runtime a missing section binds its default. This PR passes (no 1.x
+  tag yet), but after 1.0.0 every new config section would need a major bump. A follow-up could mark config
+  sections optional in the schema.

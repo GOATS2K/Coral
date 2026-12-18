@@ -26,6 +26,7 @@ x-coral-service: &coral
   env:
     CORAL_Auth__TrustedHostNames__0: coral
     CORAL_Auth__AllowHttpCookies: "true" # kiruna-render reaches it over plain http by a host name
+    CORAL_UpdateCheck__Enabled: "false"  # agent boxes never call GitHub's releases API
   ready: { http: /api/health }
   timeout: 300
 

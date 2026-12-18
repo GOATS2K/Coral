@@ -773,6 +773,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/gpu": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The NVIDIA GPU files: none (no usable GPU), driverTooOld, available, downloading, restartNeeded, inUse, notUsed, failed or removeRestart. */
+        get: operations["GetGpu"];
+        put?: never;
+        post?: never;
+        /** Removes the GPU files: now (204), or at the next start when they are loaded (202). */
+        delete: operations["Remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gpu/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Downloads the GPU files from nuget.org and NVIDIA. Held scans wait for the restart; a failed or cancelled download lets them run on the CPU. */
+        post: operations["Download"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gpu/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stops the download. Nothing stays on disk. Held scans run on the CPU. */
+        post: operations["Cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gpu/offer/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** No to the GPU offer: Coral doesn't offer again and the held scans run now on the CPU. */
+        post: operations["Decline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gpu/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stops Coral so it starts again with the GPU files. Docker brings it back with a restart policy (unless-stopped or always); a server started by hand stays stopped. */
+        post: operations["Restart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/history/plays": {
         parameters: {
             query?: never;
@@ -979,7 +1065,7 @@ export interface paths {
         /** Every music folder with its track count, last check and running scan, by path. */
         get: operations["GetMusicFolders"];
         put?: never;
-        /** Adds a music folder and starts scanning it. */
+        /** Adds a music folder and starts scanning it, or holds the scan and sets gpuOffer when Coral asks about the GPU first. */
         post: operations["AddMusicFolder"];
         delete?: never;
         options?: never;
@@ -1898,6 +1984,45 @@ export interface components {
             id: string;
             name: string;
         };
+        GpuDownloadDto: {
+            item: string;
+            /** Format: int32 */
+            index: number;
+            /** Format: int32 */
+            count: number;
+            /** Format: int64 */
+            doneBytes: number;
+            /** Format: int64 */
+            totalBytes: number;
+        };
+        /** @enum {string} */
+        GpuFailureDto: "Download" | "Checksum" | "Space";
+        GpuFileDto: {
+            title: string;
+            does: string;
+            owner: string;
+            source: string;
+            /** Format: int64 */
+            bytes: number;
+        };
+        GpuOfferDto: {
+            /** Format: int64 */
+            downloadBytes: number;
+        };
+        /** @enum {string} */
+        GpuStateDto: "None" | "DriverTooOld" | "Available" | "Downloading" | "RestartNeeded" | "InUse" | "NotUsed" | "Failed" | "RemoveRestart";
+        GpuStatusDto: {
+            state: components["schemas"]["GpuStateDto"];
+            gpu?: string | null;
+            minDriver: string;
+            /** Format: int64 */
+            downloadBytes: number;
+            files: components["schemas"]["GpuFileDto"][];
+            download?: components["schemas"]["GpuDownloadDto"];
+            reason?: components["schemas"]["GpuFailureDto"];
+            /** Format: int32 */
+            heldScans: number;
+        };
         InferenceConfigRequest: {
             /** Format: int32 */
             maxConcurrentInstances: number;
@@ -1909,6 +2034,7 @@ export interface components {
             maxConcurrentInstances: number;
             cpuMemoryArena: boolean;
             device: components["schemas"]["InferenceDevice"];
+            gpuOfferDeclined: boolean;
         };
         JwtSettings: {
             secret: string;
@@ -2000,6 +2126,7 @@ export interface components {
             /** Format: date-time */
             lastScan: string;
             scan?: components["schemas"]["ScanJobProgress"];
+            gpuOffer?: components["schemas"]["GpuOfferDto"];
         };
         MusicLibrary: {
             /** Format: uuid */
@@ -2012,6 +2139,7 @@ export interface components {
             /** Format: date-time */
             lastScan: string;
             watchForChanges: boolean;
+            scanHeld: boolean;
             audioFiles: components["schemas"]["AudioFile"][];
         };
         MusicLibraryDto: {
@@ -4192,6 +4320,249 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    GetGpu: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GpuStatusDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    Remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    Download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    Cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    Decline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    Restart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };

@@ -101,6 +101,13 @@ public class ScanWorker : BackgroundService
             return;
         }
 
+        // Waits for the GPU offer's answer or the restart after the GPU download; released then (GpuRuntimeService).
+        if (library.ScanHeld)
+        {
+            _logger.LogInformation("The scan of {Library} waits for the GPU answer", library.LibraryPath);
+            return;
+        }
+
         var expectedTracks = await scanner.CountFiles(library, job.Incremental);
         _logger.LogInformation("Expecting {ExpectedTracks} tracks to process", expectedTracks);
 

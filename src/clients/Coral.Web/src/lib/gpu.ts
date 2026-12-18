@@ -1,54 +1,80 @@
+import { useState } from 'react'
+import { api, get, type Schemas } from '../api/client'
+import { keys, queryClient } from '../api/queries'
+import { useServer } from './hooks'
+
+/** The NVIDIA GPU files (GET /api/gpu, admins only). */
+export type GpuStatus = Schemas['GpuStatusDto']
+export type GpuFile = Schemas['GpuFileDto']
+export type GpuDownload = Schemas['GpuDownloadDto']
+
 /** 1.8 GB, 620 MB: one decimal below 10. */
 export function bytes(n: number) {
   const [v, unit] = n >= 1e9 ? [n / 1e9, 'GB'] : [n / 1e6, 'MB']
   return `${v.toLocaleString('en-GB', { maximumFractionDigits: v < 10 ? 1 : 0 })} ${unit}`
 }
 
-/** One file Coral downloads, as the pinned file lists it: what it does, who owns it, where it comes from. */
-export type GpuFile = { name: string; does: string; owner: string; source: string; bytes: number }
-
-/** Design only: the Linux list from the plan, with the measured archive sizes. */
-export const designGpuFiles: GpuFile[] = [
-  { name: 'ONNX Runtime GPU', does: 'Runs the analysis models on the GPU.', owner: 'Microsoft', source: 'nuget.org', bytes: 245_984_223 },
-  { name: 'CUDA Runtime', does: 'Lets programs use the GPU.', owner: 'NVIDIA', source: 'developer.download.nvidia.com', bytes: 1_487_960 },
-  { name: 'cuBLAS', does: 'Does the maths for the models.', owner: 'NVIDIA', source: 'developer.download.nvidia.com', bytes: 838_952_932 },
-  { name: 'cuRAND', does: 'Makes random numbers for the models.', owner: 'NVIDIA', source: 'developer.download.nvidia.com', bytes: 86_175_028 },
-  { name: 'cuDNN', does: 'Runs the layers of the models.', owner: 'NVIDIA', source: 'developer.download.nvidia.com', bytes: 842_109_024 },
-]
-
-/** The file being downloaded: its name, its place in the list, and its own progress. */
-export type GpuDownload = { item: string; index: number; count: number; doneBytes: number; totalBytes: number }
-
-export const designGpuDownload: GpuDownload = { item: 'cuBLAS', index: 3, count: 5, doneBytes: 352_000_000, totalBytes: 838_952_932 }
-
-/** "42% · 352 MB of 839 MB" */
+/** "41% · 352 MB of 839 MB" */
 export function downloadLine(d: GpuDownload) {
-  return `${Math.floor((100 * d.doneBytes) / d.totalBytes)}% · ${bytes(d.doneBytes)} of ${bytes(d.totalBytes)}`
+  return `${Math.floor((100 * d.doneBytes) / Math.max(1, d.totalBytes))}% · ${bytes(d.doneBytes)} of ${bytes(d.totalBytes)}`
+}
+
+/** The archive being downloaded; before the first progress, the first archive at 0. */
+export function currentDownload(s: GpuStatus): GpuDownload | null {
+  if (s.download) return s.download
+  const first = s.files[0]
+  return first ? { item: first.title, index: 1, count: s.files.length, doneBytes: 0, totalBytes: first.bytes } : null
+}
+
+const loadGpu = () => get(api.GET('/api/gpu'))
+
+/** The status; read every second while it downloads. */
+export function useGpu(enabled = true) {
+  const [downloading, setDownloading] = useState(false)
+  const status = useServer(keys.gpu, loadGpu, { enabled, refetchInterval: downloading ? 1000 : false })
+  const now = status.data?.state === 'Downloading'
+  if (now !== downloading) setDownloading(now)
+  return status
+}
+
+const invalidate = (queryKey: readonly unknown[]) => queryClient.invalidateQueries({ queryKey })
+const refresh = () => invalidate(keys.gpu)
+
+export async function startDownload() {
+  await get(api.POST('/api/gpu/download'))
+  queryClient.setQueryData<GpuStatus | null>(keys.gpu, (old) => old && { ...old, state: 'Downloading', download: null })
+  await refresh()
+}
+
+export async function cancelDownload() {
+  await get(api.POST('/api/gpu/cancel'))
+  await refresh()
+}
+
+export async function removeFiles() {
+  await get(api.DELETE('/api/gpu'))
+  await refresh()
+}
+
+/** No to the offer: the held scans start on the CPU, and Coral doesn't ask again. */
+export async function declineOffer() {
+  await get(api.POST('/api/gpu/offer/decline'))
+  await Promise.all([refresh(), invalidate(keys.musicFolders)])
+}
+
+export async function restartServer() {
+  await get(api.POST('/api/gpu/restart'))
 }
 
 /**
- * The offer shown after a music folder is added, before its scan starts, when the folder has more than 1,000 tracks
- * and the server has an NVIDIA card it can use. Yes shows the files (what each does, its owner, where it comes from),
- * Download fetches them (progress here), then Coral restarts once, then the scan starts on the GPU.
- * No scans on the CPU, and the offer never shows again.
+ * GET /api/gpu with plain fetch, or null while the server can't be reached: it is restarting, and the app's own
+ * client would show the offline card meanwhile.
  */
-export type GpuOfferStep =
-  | { step: 'offer'; downloadBytes: number }
-  | { step: 'files'; files: GpuFile[] }
-  | { step: 'downloading'; download: GpuDownload }
-  | { step: 'restart'; restarting: boolean }
-  | { step: 'failed' }
-
-/** Design only: ?gpuOffer=<step> in a dev build opens the offer at that step with fake data. */
-export function designGpuOffer(): GpuOfferStep | null {
-  const pick = import.meta.env.DEV ? new URLSearchParams(location.search).get('gpuOffer') : null
-  switch (pick) {
-    case 'offer': return { step: 'offer', downloadBytes: designGpuFiles.reduce((n, f) => n + f.bytes, 0) }
-    case 'files': return { step: 'files', files: designGpuFiles }
-    case 'downloading': return { step: 'downloading', download: designGpuDownload }
-    case 'restart': return { step: 'restart', restarting: false }
-    case 'restarting': return { step: 'restart', restarting: true }
-    case 'failed': return { step: 'failed' }
-    default: return null
+export async function probeGpu(): Promise<GpuStatus | null> {
+  try {
+    const r = await fetch('/api/gpu', { credentials: 'include', cache: 'no-store' })
+    return r.ok ? (await r.json()) as GpuStatus : null
+  } catch {
+    return null
   }
 }

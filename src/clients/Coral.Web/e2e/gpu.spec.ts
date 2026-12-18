@@ -1,0 +1,136 @@
+import type { Page } from '@playwright/test'
+import { expect, gpuStatus, real, test } from './mock-api.ts'
+
+// The NVIDIA GPU files: the offer after a big music folder is added, and Settings › Sound analysis › GPU.
+
+test.beforeEach(() => test.skip(real, 'needs a server with an NVIDIA GPU'))
+
+const card = (page: Page) => page.locator('.set-card.gpu')
+const dialog = (page: Page) => page.getByRole('dialog')
+
+async function addFolder(page: Page) {
+  await page.goto('/settings/folders')
+  await page.getByRole('textbox', { name: 'Folder path' }).fill('/music/big')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+}
+
+test('Settings hides the GPU group without an NVIDIA GPU', async ({ page }) => {
+  await page.goto('/settings/sound-analysis')
+  await expect(page.getByText('Tracks at once')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'GPU' })).toHaveCount(0)
+})
+
+test('Settings downloads the files after showing each one, and cancels', async ({ page, server }) => {
+  server.gpu = gpuStatus('Available')
+  await page.goto('/settings/sound-analysis')
+  await expect(card(page)).toContainText('NVIDIA GeForce RTX 3080')
+  await expect(card(page)).toContainText('Download 2 GB of files to use it.')
+
+  await page.getByRole('button', { name: 'Download' }).click()
+  await expect(dialog(page).getByRole('heading', { name: 'Files to download' })).toBeVisible()
+  const rows = dialog(page).locator('.dlg-files li')
+  await expect(rows).toHaveCount(5)
+  await expect(rows.nth(0)).toContainText('ONNX Runtime GPU')
+  await expect(rows.nth(0)).toContainText('Microsoft · nuget.org')
+  await expect(rows.nth(4)).toContainText('cuDNN')
+  await expect(rows.nth(4)).toContainText('NVIDIA · developer.download.nvidia.com')
+
+  await dialog(page).getByRole('button', { name: 'Download' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(card(page)).toContainText('Downloading: cuBLAS')
+  await expect(card(page)).toContainText('41% · 352 MB of 839 MB · File 3 of 5')
+  expect(server.gpuCalls).toEqual(['download'])
+
+  await card(page).getByRole('button', { name: 'Cancel' }).click()
+  await expect(card(page)).toContainText('Download 2 GB of files to use it.')
+  expect(server.gpuCalls).toEqual(['download', 'cancel'])
+})
+
+const lines: [Parameters<typeof gpuStatus>, string][] = [
+  [['DriverTooOld'], 'Update the NVIDIA driver to version 580 or newer.'],
+  [['RestartNeeded'], 'Restart Coral to use it.'],
+  [['InUse'], 'Analysis runs on this GPU.'],
+  [['NotUsed'], 'Coral can’t use this GPU. Analysis runs on the CPU.'],
+  [['Failed', { reason: 'Space' }], 'The server is out of space.'],
+  [['Failed', { reason: 'Checksum' }], 'The files were damaged. Try again.'],
+  [['RemoveRestart'], 'Restart Coral to remove the files.'],
+]
+for (const [status, line] of lines) {
+  test(`Settings shows ${status[0]}${status[1]?.reason ? ` (${status[1].reason})` : ''}`, async ({ page, server }) => {
+    server.gpu = gpuStatus(...status)
+    await page.goto('/settings/sound-analysis')
+    await expect(card(page)).toContainText(line)
+  })
+}
+
+test('Settings removes the files after asking', async ({ page, server }) => {
+  server.gpu = gpuStatus('InUse')
+  await page.goto('/settings/sound-analysis')
+  await card(page).getByRole('button', { name: 'Remove' }).click()
+  await expect(dialog(page)).toContainText('Analysis runs on the CPU after Coral restarts.')
+  await dialog(page).getByRole('button', { name: 'Remove' }).click()
+  await expect(card(page)).toContainText('Download 2 GB of files to use it.')
+  expect(server.gpuCalls).toEqual(['remove'])
+})
+
+test('adding a big folder asks first; No scans on the CPU', async ({ page, server }) => {
+  server.gpu = gpuStatus('Available')
+  server.gpuOffer = true
+  await addFolder(page)
+  await expect(dialog(page).getByRole('heading', { name: 'Use your GPU?' })).toBeVisible()
+  await expect(dialog(page)).toContainText('Coral can scan your library faster with your GPU. This needs 2 GB of space. Coral must restart once.')
+  await dialog(page).getByRole('button', { name: 'No' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  expect(server.gpuCalls).toEqual(['decline'])
+})
+
+test('Yes shows the files, downloads with progress, then restarts Coral', async ({ page, server }) => {
+  server.gpu = gpuStatus('Available')
+  server.gpuOffer = true
+  await addFolder(page)
+  await dialog(page).getByRole('button', { name: 'Yes' }).click()
+  await expect(dialog(page).locator('.dlg-files li')).toHaveCount(5)
+  await dialog(page).getByRole('button', { name: 'Download' }).click()
+
+  await expect(dialog(page)).toContainText('Downloading: cuBLAS')
+  await expect(dialog(page)).toContainText('41% · 352 MB of 839 MB')
+  await expect(dialog(page)).toContainText('File 3 of 5')
+
+  server.gpu = gpuStatus('RestartNeeded')
+  await expect(dialog(page).getByRole('heading', { name: 'Restart Coral' })).toBeVisible()
+  await expect(dialog(page)).toContainText('The download is done. Restart Coral to start the scan.')
+  await dialog(page).getByRole('button', { name: 'Restart' }).click()
+  await expect(dialog(page)).toContainText('Coral is restarting. The scan starts after that.')
+
+  // Back from the restart with the GPU build loaded.
+  server.gpu = gpuStatus('InUse')
+  await expect(dialog(page)).toHaveCount(0)
+  expect(server.gpuCalls).toEqual(['download', 'restart'])
+})
+
+test('a failed download says the scan runs on the CPU', async ({ page, server }) => {
+  server.gpu = gpuStatus('Available')
+  server.gpuOffer = true
+  await addFolder(page)
+  await dialog(page).getByRole('button', { name: 'Yes' }).click()
+  await dialog(page).getByRole('button', { name: 'Download' }).click()
+  await expect(dialog(page)).toContainText('Downloading: cuBLAS')
+
+  server.gpu = gpuStatus('Failed', { reason: 'Download' })
+  await expect(dialog(page).getByRole('heading', { name: 'Download failed' })).toBeVisible()
+  await expect(dialog(page)).toContainText('Coral scans your library on the CPU.')
+  await dialog(page).getByRole('button', { name: 'OK' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+})
+
+test('Cancel during the download scans on the CPU and doesn’t ask again', async ({ page, server }) => {
+  server.gpu = gpuStatus('Available')
+  server.gpuOffer = true
+  await addFolder(page)
+  await dialog(page).getByRole('button', { name: 'Yes' }).click()
+  await dialog(page).getByRole('button', { name: 'Download' }).click()
+  await expect(dialog(page)).toContainText('Downloading: cuBLAS')
+  await dialog(page).getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  expect(server.gpuCalls).toEqual(['download', 'cancel', 'decline'])
+})

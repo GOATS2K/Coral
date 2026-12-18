@@ -43,6 +43,8 @@ struct HubItemReport: Codable {
     let trackId: String
     var auto = false
     var playlistId: String?
+    /// The track it was recommended from (More like this, autoplay), so every device can rate it.
+    var seedTrackId: String?
 }
 
 /// A queue entry with the track, as the server sends it.
@@ -52,6 +54,7 @@ struct HubItem: Codable {
     let auto: Bool
     let playlistId: String?
     let track: Track?
+    var seedTrackId: String? = nil
 }
 
 struct HubQueue: Codable {

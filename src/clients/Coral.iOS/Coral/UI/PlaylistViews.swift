@@ -273,7 +273,7 @@ struct UserPlaylistView: View {
             accent.lightPage(app.api?.url(p?.artworks.first?.medium))
             if !app.offline, recs == nil { recs = await app.playlists.recommendations(id) }
             #if DEBUG
-            RatingDesign.ratePlaylistRecs(recs ?? [], app: app)
+            RatingDesign.ratePlaylistRecs(recs ?? [], playlist: id, app: app)
             #endif
         }
     }
@@ -480,11 +480,11 @@ struct UserPlaylistView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(RowStyle())
-                        .accessibilityLabel("\(t.title), \(t.artistLine)\(RatedMark.spoken(app.ratings.rating(t.id)))")
-                        if let r = app.ratings.rating(t.id) { RatedMark(rating: r) }
+                        .accessibilityLabel("\(t.title), \(t.artistLine)\(RatedMark.spoken(app.ratings.rating(t.id, .playlist(id))))")
+                        RatedMark(trackId: t.id, context: .playlist(id))
                         // The track menu, with Like and Dislike for this playlist (task 324).
                         Menu {
-                            TrackMenuItems(track: t, rate: true)
+                            TrackMenuItems(track: t, rate: .playlist(id))
                         } label: {
                             Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
                                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())

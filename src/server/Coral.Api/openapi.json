@@ -2011,7 +2011,7 @@
         "tags": [
           "Gpu"
         ],
-        "summary": "Removes the GPU files: now (204), or at the next start when they are loaded (202).",
+        "summary": "Removes the GPU files: now (204), or at the next start when they are loaded (202). 409 while they download: cancel first.",
         "operationId": "Remove",
         "responses": {
           "202": {
@@ -2032,6 +2032,16 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {

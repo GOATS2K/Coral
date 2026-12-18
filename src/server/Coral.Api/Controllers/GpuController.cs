@@ -104,10 +104,16 @@ public class GpuController(GpuRuntimeService gpu, IHostApplicationLifetime lifet
     }
 
     [HttpDelete]
-    [EndpointSummary("Removes the GPU files: now (204), or at the next start when they are loaded (202).")]
+    [EndpointSummary("Removes the GPU files: now (204), or at the next start when they are loaded (202). 409 while they download: cancel first.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
-    public async Task<IActionResult> Remove() => await gpu.Remove() ? NoContent() : Accepted();
+    [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Remove() => await gpu.Remove() switch
+    {
+        GpuRemoveResult.Removed => NoContent(),
+        GpuRemoveResult.AtRestart => Accepted(),
+        _ => Conflict(new ApiError("The GPU files are downloading. Cancel the download first.")),
+    };
 
     [HttpPost("offer/decline")]
     [EndpointSummary("No to the GPU offer: Coral doesn't offer again and the held scans run now on the CPU.")]

@@ -784,7 +784,7 @@ export interface paths {
         get: operations["GetGpu"];
         put?: never;
         post?: never;
-        /** Removes the GPU files: now (204), or at the next start when they are loaded (202). */
+        /** Removes the GPU files: now (204), or at the next start when they are loaded (202). 409 while they download: cancel first. */
         delete: operations["Remove"];
         options?: never;
         head?: never;
@@ -4395,6 +4395,15 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -6,7 +6,7 @@ import SwiftUI
 /// the queue and the ratings are set here. Cases: `unrated`, `liked`, `disliked` (a More like this pick playing),
 /// `album` (an album track, which can't be rated), `list` (More like this with a liked and a disliked row),
 /// `failed` (saving failed), `playlist` and `playlist-menu`
-/// (the playlist page's More like this).
+/// (the playlist page's More like this), `playlist-open` (the playlist page, nothing rated: RatingUITests).
 @MainActor
 enum RatingDesign {
     static var launched: String? {

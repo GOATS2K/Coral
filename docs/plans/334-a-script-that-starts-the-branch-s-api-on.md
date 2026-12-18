@@ -154,3 +154,19 @@ This run's box was made from main's areas.yml, so it has no `/music` yet. In thi
    I use `cp -a` (and `-c` clone on macOS APFS when it works). If it is too slow, a later task can link the model.
 4. **The Mac host run** may not allow `dotnet run` in its sandbox. The script has no Mac-only parts, but I can only
    test it in a box.
+
+## As built
+
+- **Variable names**: kiruna's `dataVar(path)` was not readable here, and this run's box had no box data (it was made
+  from main's areas.yml). The script reads `KIRUNA_DATA_MUSIC`, `KIRUNA_DATA_CORAL_LIB_CONFIG` and
+  `KIRUNA_DATA_CORAL_LIB_DATA` (a guess at the names) and falls back to the box mount paths, so a box works either
+  way. If the Mac's names differ, change the three names in `lib_folder` calls, or set `CORAL_LIB`.
+- **Path rewrite**: the old music prefix is the one `MusicLibraries.LibraryPath` (the script requires exactly one
+  library), the old data prefix is config.json's `Paths.Data`. Every TEXT column in coral.db is rewritten: values that
+  start with the old prefix, and `"<old>/` inside JSON (Artworks.Paths). This also covers `SkippedFiles.FilePath`.
+- **Stop**: `scratch-api.sh stop <pid>` reads the folder from `/tmp/coral-scratch-<pid>.dir`, kills the process group
+  and removes the folder. The copy skips `DataProtection-Keys` with `cp -a` then `rm` (no GNU-only tar flags).
+- **Tested on a stand-in coral-lib** (3 albums downloaded from the `coral` service with covers, analysed by a scratch
+  server registered at another path, laid out as `music/`, `config/`, `data/`), because the box had no coral-lib.
+  The stored paths were under `/tmp/build-lib`, deleted before the test, so the rewrite was exercised for both music
+  and data. kiruna-render is not in this box, so the check render used playwright-cli.

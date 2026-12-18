@@ -22,6 +22,7 @@ public class CoralDbContext : DbContext
     public DbSet<Playlist> Playlists { get; set; } = null!;
     public DbSet<PlaylistTrack> PlaylistTracks { get; set; } = null!;
     public DbSet<ExcludedTrack> ExcludedTracks { get; set; } = null!;
+    public DbSet<TrackRating> TrackRatings { get; set; } = null!;
 
     // Auth
     public DbSet<User> Users { get; set; } = null!;
@@ -145,6 +146,17 @@ public class CoralDbContext : DbContext
         modelBuilder.Entity<ExcludedTrack>().HasIndex(e => new { e.UserId, e.TrackId }).IsUnique();
         modelBuilder.Entity<ExcludedTrack>().HasOne(e => e.Track).WithMany().HasForeignKey(e => e.TrackId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<ExcludedTrack>().HasOne(e => e.User).WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Cascade);
+
+        // Like / Dislike on recommended tracks: one per user, track and seed (a seed track or a playlist). SQLite treats
+        // NULLs as distinct, so each seed kind has its own filtered unique index.
+        modelBuilder.Entity<TrackRating>().HasQueryFilter(r => r.UserId == CurrentUserId);
+        modelBuilder.Entity<TrackRating>().HasIndex(r => new { r.UserId, r.TrackId, r.SeedTrackId }).IsUnique().HasFilter("SeedTrackId IS NOT NULL");
+        modelBuilder.Entity<TrackRating>().HasIndex(r => new { r.UserId, r.TrackId, r.SeedPlaylistId }).IsUnique().HasFilter("SeedPlaylistId IS NOT NULL");
+        modelBuilder.Entity<TrackRating>().HasIndex(r => new { r.UserId, r.UpdatedAt });
+        modelBuilder.Entity<TrackRating>().HasOne(r => r.Track).WithMany().HasForeignKey(r => r.TrackId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<TrackRating>().HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<TrackRating>().HasOne(r => r.SeedTrack).WithMany().HasForeignKey(r => r.SeedTrackId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<TrackRating>().HasOne(r => r.SeedPlaylist).WithMany().HasForeignKey(r => r.SeedPlaylistId).OnDelete(DeleteBehavior.Cascade);
 
         // Playlists belong to a user; deleting the user deletes their playlists
         modelBuilder.Entity<Models.Playlist>()

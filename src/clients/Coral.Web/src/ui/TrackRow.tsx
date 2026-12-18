@@ -8,7 +8,7 @@ import { bpmLabel, bpmText, keyLabel, keyText } from '../lib/musicalKey'
 import { albumsAtom, keyNotationAtom, pausedAtom, showBpmAtom, showKeyAtom } from '../state/atoms'
 import { Cover } from './Cover'
 import { isMenuKey, openMenuAt, rowMenuProps, type MenuSpec } from '../state/menu'
-import { Bars, More, Play } from './icons'
+import { Bars, More, Play, ThumbDown, ThumbUp } from './icons'
 import { HoverTip } from './Tip'
 
 export interface TrackRowProps {
@@ -31,10 +31,12 @@ export interface TrackRowProps {
   trail?: ReactNode
   /** One click plays (playlist More like this); other rows play on a double-click or the cover. */
   clickToPlay?: boolean
+  /** A rated More like this row: a filled thumb before the duration, below 768px only. */
+  rating?: 'Up' | 'Down' | null
 }
 
 /** 52px rows: hover turns the number into ▶; the playing row has an accent title and bars. No ··· at 768px and wider. */
-export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead, rowProps, className = '', alwaysShowMore, trail, clickToPlay }: TrackRowProps) {
+export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead, rowProps, className = '', alwaysShowMore, trail, clickToPlay, rating }: TrackRowProps) {
   const paused = useAtomValue(pausedAtom)
   const albums = useAtomValue(albumsAtom)
   const notation = useAtomValue(keyNotationAtom)
@@ -83,6 +85,8 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
       {/* Wide screens only, when turned on in Settings: an empty cell keeps the column for a track with no value. */}
       {showKey && <HoverTip className={`k num ${notation}`} label={label}><span aria-hidden="true">{key}</span></HoverTip>}
       {showBpm && <span className="bpm num" aria-hidden="true">{bpmText(track)}</span>}
+      {rating && <span className="rated" role="img" aria-label={rating === 'Up' ? 'Liked' : 'Disliked'}>
+        {rating === 'Up' ? <ThumbUp size={16} filled /> : <ThumbDown size={16} filled />}</span>}
       <span className="d num">{duration(track.durationInSeconds)}</span>
       {trail}
       <button className="ib more" aria-label={`More options for ${track.title}`} style={alwaysShowMore ? { opacity: 1 } : undefined}

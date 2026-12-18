@@ -691,6 +691,21 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - Rename fails: the dialog stays open and "Couldn’t rename this browser. Try again." ("this computer" on desktop) replaces the footnote, in the error colour.
 - **Music folders page:** the setup folder list (path, count or "Scanning · n of m") ending in the add row (/path/to/music and Add), then a card with "Scan all folders now". Sound analysis follows the iOS Sound analysis page in the same column.
   - Rows are 52 tall with the path 15px. Add is a 40px glass pill, .4 while disabled. "Scan all folders now" is a 52px row, centred 15/600 in the brand text colour.
+- **GPU** (admins only, Sound analysis page): a group under "Tracks at once", shown only when the server has an NVIDIA GPU the GPU files can use. Header "GPU". One card in the Sound analysis progress style (padding 16): the GPU's name 17/600 with a small glass pill at the right (32 tall), then one 15px secondary line 8 below.
+  - Available: "Download 2 GB of files to use it." (the pinned download size) and "Download", which opens Files to download.
+  - Downloading: "Downloading: cuBLAS" 15px in the text colour, the 8px bar (the coral fill) 8 below, then "41% · 352 MB of 839 MB · File 3 of 5" tabular. "Cancel".
+  - Restart needed: "Restart Coral to use it." In use: a check in the brand text colour before the name, "Analysis runs on this GPU." Not used: "Coral can’t use this GPU. Analysis runs on the CPU." All three have "Remove".
+  - Failed, in the error colour, with "Try again": "The download stopped. Try again." / "The files were damaged. Try again." / "The server is out of space."
+  - Driver too old: "Update the NVIDIA driver to version 580 or newer." No pill. Removed, waiting for a restart: "Restart Coral to remove the files." No pill.
+  - Footer while available, downloading or failed: "Analysis is about 2 times faster on the GPU. The files come from NVIDIA and Microsoft."
+  - Remove opens the 420 dialog "Remove the files?", "Analysis runs on the CPU after Coral restarts.", Cancel / Remove (destructive).
+- **Files to download:** a dialog 520 wide, top 120 (24 below 768). "Coral downloads these files from their owners." Then a list in the Pill fill, r12, padding 0 16, rows 12 above and below with hairlines between: the title 15/600 and the size 15px secondary at the right, what it does 13/18 secondary, then "Owner · source" 13/18 secondary. The list scrolls inside the dialog. Cancel / Download.
+- **GPU offer:** after a music folder is added (first-run setup and Music folders), when the folder has more than 1,000 audio files and the server has a usable NVIDIA GPU with no GPU files, the scan waits and the 420 dialog asks once:
+  - "Use your GPU?" "Coral can scan your library faster with your GPU. This needs 2 GB of space. Coral must restart once." No / Yes. No scans on the CPU and never asks again.
+  - Yes opens Files to download. Cancel there counts as No.
+  - Downloading: the 520 dialog titled "GPU", "Downloading: cuBLAS" 15/600, the 8px bar 12 below, then "41% · 352 MB of 839 MB" and "File 3 of 5" 15px secondary, tabular. Cancel only (counts as No).
+  - "Restart Coral": "The download is done. Restart Coral to start the scan." Restart alone. While it restarts the button is busy and the text reads "Coral is restarting. The scan starts after that." The dialog closes when Coral answers again. After 60 s without an answer: "Start Coral again to finish." with OK.
+  - "Download failed": "Coral scans your library on the CPU." OK.
 - **Hidden from recommendations:** the row (circle-slash glyph, count, chevron) opens a page with the h1 (12 below), then 15/22 secondary "These tracks don’t appear in More like this, radio or playlist suggestions." (24 below), then a card of 64px rows, newest first: 40px cover (r4), title 15/20, "Artist · Album" 13/18 secondary, and a small "Recommend again" pill. A row leaves the list at once and the toast shows.
   - Rows have padding 0 16 and gap 16. The title and the detail are each on one line with "…". Separators span the full width.
   - Empty: the h1, then "To hide a track, open its menu and choose “Don’t recommend this track”." 15/22 secondary. The Settings row shows no count.

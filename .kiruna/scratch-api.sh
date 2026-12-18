@@ -7,7 +7,8 @@
 #
 # The test data: in a box, the server, web, desktop and ios areas mount it (.kiruna/areas.yml): music read-only at
 # /music, config and data at /coral-lib/config and /coral-lib/data. On the Mac, kiruna gives the real folders in
-# KIRUNA_DATA_* variables. CORAL_LIB=<folder with music/, config/ and data/> overrides both, for a run by hand.
+# KIRUNA_DATA_<mount path> variables (KIRUNA_DATA_MUSIC, ...). Without either, CORAL_LIB=<folder with music/,
+# config/ and data/>, for a run by hand.
 # Each start copies config.json and data/ into its own folder, so a run may change them and old sign-ins never work.
 set -euo pipefail
 self="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
@@ -26,9 +27,11 @@ if [ "${1:-}" = stop ]; then
   exit 0
 fi
 
-# kiruna names a box data variable after its mount path; the mount path itself works in a box.
+# kiruna's variable (dataVar in kiruna: KIRUNA_DATA_ and the mount path), else the mount path in a box, else CORAL_LIB.
 lib_folder() { # <mount path> <variable> <folder under CORAL_LIB>
-  if [ -n "${CORAL_LIB:-}" ]; then echo "${CORAL_LIB%/}/$3"; else echo "${!2:-$1}"; fi
+  if [ -n "${!2:-}" ]; then echo "${!2}"
+  elif [ -e "$1" ] || [ -z "${CORAL_LIB:-}" ]; then echo "$1"
+  else echo "${CORAL_LIB%/}/$3"; fi
 }
 music=$(lib_folder /music KIRUNA_DATA_MUSIC music)
 config=$(lib_folder /coral-lib/config KIRUNA_DATA_CORAL_LIB_CONFIG config)
@@ -128,5 +131,6 @@ Log: $run/api.log
 Web: cd src/clients/Coral.Web && CORAL_API=$url bun dev
 Check: bun .kiruna/check-coral-service.ts $url
 Desktop: KIRUNA_SERVICE_CORAL_URL=$url for RealServer.SignIn() in the view tests
+iOS: src/clients/Coral.iOS/scripts/test-server.sh $url
 Stop: .kiruna/scratch-api.sh stop $pid
 EOF

@@ -88,6 +88,7 @@ Steps:
    Web: cd src/clients/Coral.Web && CORAL_API=http://127.0.0.1:41237 bun dev
    Check: bun .kiruna/check-coral-service.ts http://127.0.0.1:41237
    Desktop: KIRUNA_SERVICE_CORAL_URL=http://127.0.0.1:41237 (RealServer.SignIn)
+   iOS: src/clients/Coral.iOS/scripts/test-server.sh http://127.0.0.1:41237
    Stop: .kiruna/scratch-api.sh stop 12345
    ```
    `stop` kills the process group (`kill -- -PID`, so `dotnet run`'s child Coral.Api stops too), waits for it, and
@@ -157,10 +158,14 @@ This run's box was made from main's areas.yml, so it has no `/music` yet. In thi
 
 ## As built
 
-- **Variable names**: kiruna's `dataVar(path)` was not readable here, and this run's box had no box data (it was made
-  from main's areas.yml). The script reads `KIRUNA_DATA_MUSIC`, `KIRUNA_DATA_CORAL_LIB_CONFIG` and
-  `KIRUNA_DATA_CORAL_LIB_DATA` (a guess at the names) and falls back to the box mount paths, so a box works either
-  way. If the Mac's names differ, change the three names in `lib_folder` calls, or set `CORAL_LIB`.
+- **Variable names** (from the user: kiruna's `dataVar` is `KIRUNA_DATA_` plus the mount path with every run of
+  non-alphanumerics as `_`, trimmed, upper-cased): `KIRUNA_DATA_MUSIC`, `KIRUNA_DATA_CORAL_LIB_CONFIG`,
+  `KIRUNA_DATA_CORAL_LIB_DATA`. Each folder comes from its variable, else the box mount path if it exists, else
+  `CORAL_LIB/<music|config|data>`.
+- **iOS line** (review finding): the printout and `.kiruna/README.md` add
+  `iOS: src/clients/Coral.iOS/scripts/test-server.sh <url>` (it takes the URL as its first argument).
+- **Happy path on real coral-lib**: this build run had no box data, so the dry parts were tested on a stand-in (below).
+  The user runs the happy path after merge.
 - **Path rewrite**: the old music prefix is the one `MusicLibraries.LibraryPath` (the script requires exactly one
   library), the old data prefix is config.json's `Paths.Data`. Every TEXT column in coral.db is rewritten: values that
   start with the old prefix, and `"<old>/` inside JSON (Artworks.Paths). This also covers `SkippedFiles.FilePath`.

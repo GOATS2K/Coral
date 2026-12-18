@@ -63,6 +63,17 @@ public interface IGpuOfferSettings
     void Decline();
 }
 
+public enum GpuRemoveResult
+{
+    Removed,
+
+    /// <summary>The GPU build is loaded: the files go at the next start.</summary>
+    AtRestart,
+
+    /// <summary>Refused: a download runs. Cancel it first.</summary>
+    Downloading,
+}
+
 public enum GpuStartResult
 {
     Started,
@@ -183,8 +194,7 @@ public sealed class GpuRuntimeService
 
     public async Task CancelDownload() => await Send<bool>(new CancelCommand());
 
-    /// <summary>True when the files are gone; false when that waits for a restart.</summary>
-    public async Task<bool> Remove() => await Send<bool>(new RemoveCommand());
+    public async Task<GpuRemoveResult> Remove() => await Send<GpuRemoveResult>(new RemoveCommand());
 
     /// <summary>No to the offer: remembered, and the held scans run now on the CPU. Runs in the loop.</summary>
     public async Task Decline() => await Send<bool>(new DeclineCommand());
@@ -253,7 +263,7 @@ public sealed class GpuRuntimeService
                             cancel.Reply.TrySetResult(true);
                             break;
                         case RemoveCommand remove:
-                            remove.Reply.TrySetResult(await RemoveFiles());
+                            remove.Reply.TrySetResult(await RemoveFiles(download != null));
                             break;
                         case DeclineCommand decline:
                             _offerSettings.Decline();
@@ -288,7 +298,8 @@ public sealed class GpuRuntimeService
     {
         var state = Status().State;
         if (state is GpuState.None or GpuState.DriverTooOld) return GpuStartResult.NotUsable;
-        if (state is not (GpuState.Available or GpuState.Failed)) return GpuStartResult.Busy;
+        // One download at a time: the phase says so, and so does a download the loop hasn't heard finish yet.
+        if (state is not (GpuState.Available or GpuState.Failed) || download != null) return GpuStartResult.Busy;
 
         download = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
         _phase = Phase.Downloading;
@@ -305,23 +316,26 @@ public sealed class GpuRuntimeService
     /// Removes the files, now or at the next start. Scans held for the restart after a download run now: the files they
     /// waited for are going.
     /// </summary>
-    private async Task<bool> RemoveFiles()
+    private async Task<GpuRemoveResult> RemoveFiles(bool downloading)
     {
-        bool removed;
+        // A running download owns the staging folder and the phase: Remove waits for Cancel.
+        if (downloading || _phase is Phase.DownloadingPhase) return GpuRemoveResult.Downloading;
+
+        GpuRemoveResult result;
         if (_loader().GpuChosenAtStart || !_folder.RemoveNow())
         {
             _folder.MarkForRemoval();
             _phase = Phase.RemovePending;
-            removed = false;
+            result = GpuRemoveResult.AtRestart;
         }
         else
         {
             _phase = Phase.Idle;
-            removed = true;
+            result = GpuRemoveResult.Removed;
         }
 
         await ReleaseHeldScans();
-        return removed;
+        return result;
     }
 
     private async Task Finish(FinishedCommand finished)
@@ -511,7 +525,7 @@ public sealed class GpuRuntimeService
 
     private sealed record CancelCommand : Command<bool>;
 
-    private sealed record RemoveCommand : Command<bool>;
+    private sealed record RemoveCommand : Command<GpuRemoveResult>;
 
     private sealed record DeclineCommand : Command<bool>;
 

@@ -171,6 +171,29 @@ public sealed class GpuRuntimeServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Remove_AndASecondStart_AreRefusedWhileADownloadRuns()
+    {
+        var pins = Pins(("a", Zip(("lib/a.so", "AAAA"))));
+        _http.Stall(pins.For(Platform)!.Archives[0].Url);
+        await using var run = await Started(pins);
+        var library = await AddLibrary(held: true);
+
+        Assert.Equal(GpuStartResult.Started, await run.Service.StartDownload());
+        await _http.Stalled.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(GpuRemoveResult.Downloading, await run.Service.Remove());
+        Assert.Equal(GpuState.Downloading, run.Service.Status().State);
+        Assert.True(await IsHeld(library));
+        Assert.Equal(GpuStartResult.Busy, await run.Service.StartDownload());
+        Assert.False(_services.GetRequiredService<IScanChannel>().GetReader().TryRead(out _));
+
+        // The one download still cancels, and then Remove is answered again.
+        await run.Service.CancelDownload();
+        Assert.Equal(GpuState.Available, (await WaitFor(run.Service, s => s.State != GpuState.Downloading)).State);
+        Assert.Equal(GpuRemoveResult.Removed, await run.Service.Remove());
+    }
+
+    [Fact]
     public async Task FreeSpace_IsCheckedAgainstSpaceBytes()
     {
         var pins = Pins(("a", Zip(("lib/a.so", "AAAA"))), ("b", Zip(("lib/b.so", "BBBBBBBB"))));
@@ -280,7 +303,7 @@ public sealed class GpuRuntimeServiceTests : IAsyncLifetime
 
         await using (var loaded = Start(pins, loader: new LoaderSnapshot(true, OnnxRuntimeBuild.Gpu, true)))
         {
-            Assert.False(await loaded.Service.Remove());
+            Assert.Equal(GpuRemoveResult.AtRestart, await loaded.Service.Remove());
             Assert.Equal(GpuState.RemoveRestart, loaded.Service.Status().State);
         }
 
@@ -301,7 +324,7 @@ public sealed class GpuRuntimeServiceTests : IAsyncLifetime
         Assert.Equal(GpuState.RestartNeeded, (await WaitFor(run.Service, s => s.State != GpuState.Downloading)).State);
         Assert.True(await IsHeld(library));
 
-        Assert.True(await run.Service.Remove());
+        Assert.Equal(GpuRemoveResult.Removed, await run.Service.Remove());
 
         Assert.Equal(GpuState.Available, run.Service.Status().State);
         Assert.False(await IsHeld(library));
@@ -316,7 +339,7 @@ public sealed class GpuRuntimeServiceTests : IAsyncLifetime
         await run.Service.StartDownload();
         await WaitFor(run.Service, s => s.State != GpuState.Downloading);
 
-        Assert.True(await run.Service.Remove());
+        Assert.Equal(GpuRemoveResult.Removed, await run.Service.Remove());
         Assert.Equal(GpuState.Available, run.Service.Status().State);
         Assert.False(Directory.Exists(new GpuRuntimeFolder(_data).InstallDirectory(pins)));
     }

@@ -197,7 +197,9 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
   `{ item, index, count, doneBytes, totalBytes }` for the current file.
   `state`: `none | driverTooOld | available | downloading | restartNeeded | inUse | notUsed | failed | removeRestart`.
 - `POST /api/gpu/download` → 202; 409 if already downloading or installed; 400 when not usable.
-- `POST /api/gpu/cancel` → 204. `DELETE /api/gpu` (remove) → 204 or 202 when it needs a restart.
+- `POST /api/gpu/cancel` → 204. `DELETE /api/gpu` (remove) → 204, 202 when it needs a restart, 409 while a download
+  runs (cancel it first: the download owns the staging folder and the phase). A second download start while one runs
+  is also 409.
 - `POST /api/gpu/offer/decline` → 204. `POST /api/gpu/restart` → 202.
 - `AddMusicFolder` response (`MusicFolderDto`) gains nullable `gpuOffer { downloadBytes }`. This is an addition: minor bump in `VERSION`.
 - Regenerate `openapi.json` (build), `schema.d.ts` (`bun generate-client`) and `Models.g.cs` (`generate-models.py`).

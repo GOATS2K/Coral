@@ -20,10 +20,10 @@ enum RatingDesign {
 
     /// `playlist`: the playlist page (CORAL_DESIGN_PLAYLIST) with its first More like this row liked and its third
     /// disliked.
-    static func ratePlaylistRecs(_ recs: [Track], app: AppModel) {
+    static func ratePlaylistRecs(_ recs: [Track], playlist id: String, app: AppModel) {
         guard launched == "playlist" || launched == "playlist-menu", recs.count > 2 else { return }
-        app.ratings.set(.up, for: recs[0].id)
-        app.ratings.set(.down, for: recs[2].id)
+        app.ratings.setForDesign(.up, trackId: recs[0].id, .playlist(id))
+        app.ratings.setForDesign(.down, trackId: recs[2].id, .playlist(id))
     }
 
     static func apply(app: AppModel, player: Player) async {
@@ -41,13 +41,15 @@ enum RatingDesign {
         let seed = Track.albumOrder(d.tracks)[0]
         let recs = (try? await api.run { try await $0.recommendationsForTrack(path: .init(trackId: seed.id)).ok.body.json }) ?? []
         guard let pick = Track.moreLikeThis(recs, for: seed).first else { return }
-        let item = { (t: Track, auto: Bool) in QueueItem(track: t, artwork: app.artwork(t.album.id), auto: auto) }
-        let items = c == "album" ? [item(seed, false)] : [item(seed, false), item(pick, true)]
+        let first = QueueItem(track: seed, artwork: app.artwork(seed.album.id))
+        let picked = QueueItem(track: pick, artwork: app.artwork(pick.album.id), auto: true, seedTrackId: seed.id, picked: true)
+        let items = c == "album" ? [first] : [first, picked]
+        let pickContext = RateContext.track(seed.id, .moreLikeThis)
         player.mirror(.init(items: items, index: items.count - 1, playing: true, position: 74, shuffle: false, unshuffled: [],
                             repeatMode: .off, autoplay: true, context: .album(albumId), source: d.name))
         switch c {
-        case "liked": app.ratings.set(.up, for: pick.id)
-        case "disliked": app.ratings.set(.down, for: pick.id)
+        case "liked": app.ratings.setForDesign(.up, trackId: pick.id, pickContext)
+        case "disliked": app.ratings.setForDesign(.down, trackId: pick.id, pickContext)
         default: break
         }
         app.nowPlayingOpen = true
@@ -56,8 +58,9 @@ enum RatingDesign {
         let shown = Array(player.shownRecommendations)
         guard shown.count > 3 else { return }
         if c != "failed" {
-            app.ratings.set(.up, for: shown[1].id)
-            app.ratings.set(.down, for: shown[3].id)
+            for (t, r) in [(shown[1], Rating.up), (shown[3], .down)] {
+                if let ctx = player.rateContext(forRecommendation: t) { app.ratings.setForDesign(r, trackId: t.id, ctx) }
+            }
         }
         try? await Task.sleep(for: .seconds(1))
         if c == "failed" {

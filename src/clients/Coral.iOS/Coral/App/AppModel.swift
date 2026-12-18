@@ -302,6 +302,7 @@ final class AppModel {
         downloads.app = self
         favourites.app = self
         recommendations.app = self
+        ratings.app = self
         playlists.app = self
         library.app = self
         offlineLibrary.app = self
@@ -380,6 +381,7 @@ final class AppModel {
         AuthLog.add("sign out")
         favourites.reset()
         recommendations.reset()
+        ratings.reset()
         playlists.reset()
         library.reset()
         offlineLibrary.reset()

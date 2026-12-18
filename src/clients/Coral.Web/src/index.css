@@ -624,10 +624,8 @@ dialog.dlg::backdrop { background: var(--scrim); }
 /* About: App and Server rows (labels 15/600, no icons, as the Account card). The version text can be selected and copied. */
 .set-card.about .title { font-weight: 600; }
 .set-card.about .value { user-select: text; -webkit-user-select: text; cursor: text; }
-/* A newer release than the server: a 13/18 line under the Server version, right-aligned in the brand text colour; the row grows to 64. */
-.set-card.about .set-row.update { min-height: 64px; }
-.set-card.about .set-row.update .value { flex-direction: column; align-items: flex-end; gap: 0; }
-.set-card.about .set-row.update .value .new { font-size: 13px; line-height: 18px; color: var(--brand-text); }
+/* A newer release than the server: the card's footer line (13/18, 8 under the card) in the brand text colour. */
+.set-footer.update { color: var(--brand-text); }
 .set-lede { margin: -12px 0 24px; font-size: 15px; line-height: 22px; color: var(--secondary); }
 .set-row { position: relative; display: flex; align-items: center; gap: 16px; width: 100%; min-height: 52px; padding: 0 16px; box-sizing: border-box;
   font-size: 15px; color: var(--text); text-align: left; text-decoration: none; }

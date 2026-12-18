@@ -100,17 +100,15 @@ const serverVersion = () => get(api.GET('/api/Version')).then(
 /** Design only (task 336): `?latest=1.1.0` fakes a newer release until GET /api/version's `latest` is wired. */
 const fakeLatest = () => new URLSearchParams(window.location.search).get('latest') ?? undefined
 
-/** `update`: the newest release when it is newer than the server; the Server row then shows it under its version. */
+/** `update`: the newest release when it is newer than the server; a line under the About card then names it. */
 function AboutGroup({ app, server, update }: { app: string; server: string; update?: string }) {
   return (
     <Group title="About">
       <Card className="about">
         <div className="set-row"><span className="title">App</span><span className="value num">{app}</span></div>
-        <div className={`set-row${update ? ' update' : ''}`}>
-          <span className="title">Server</span>
-          <span className="value num">{server}{update && <span className="new">{update} is available</span>}</span>
-        </div>
+        <div className="set-row"><span className="title">Server</span><span className="value num">{server}</span></div>
       </Card>
+      {update && <p className="set-footer update num">Server update available: {update}</p>}
     </Group>
   )
 }

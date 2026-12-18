@@ -194,7 +194,10 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
     /// </summary>
     private PlaylistRecommendationViewModel Recommendation(SimpleTrackDto t) =>
         new(new TrackRowViewModel(t, 0, t.ArtistLine(), Shell.AlbumArt(t.Album.Id),
-            () => Shell.Play([t], 0, new PlaybackContext(PlaybackContextKind.Other, Guid.Empty, Title))), AddRecommendation);
+            () => Shell.Play([t], 0, new PlaybackContext(PlaybackContextKind.Other, Guid.Empty, Title)))
+        {
+            Rate = new RateContext(TrackRatingSource.PlaylistRecommendations, PlaylistId: Id),
+        }, AddRecommendation);
 
     private void RefreshMoreLikeThis()
     {

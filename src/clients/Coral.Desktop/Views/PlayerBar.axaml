@@ -40,6 +40,23 @@
                   AutomationProperties.Name="{Binding MoreLabel}">
             <c:Icon Data="{x:Static t:Icons.More}" Size="18" />
           </Button>
+          <!-- Like and Dislike while the track came from More like this, ∞ autoplay or a radio: Dislike then Like,
+               36px, touching, 12 from the title and the ···. The chosen one is filled in the accent text colour;
+               choosing it again clears it. The title shortens with "…" while they show. -->
+          <StackPanel Name="RateButtons" DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0"
+                      IsVisible="{Binding CanRate}" Opacity="{Binding RateGreyed, Converter={x:Static c:Converters.DimWhen}}"
+                      AutomationProperties.Name="Rate this track">
+            <Button Name="DislikeButton" Classes="plain ib dim" Classes.on="{Binding Disliked}" Command="{Binding DislikeCommand}"
+                    ToolTip.Tip="Dislike" AutomationProperties.Name="Dislike"
+                    AutomationProperties.ItemStatus="{Binding Disliked, Converter={x:Static c:Converters.Selected}}">
+              <c:Icon Data="{x:Static t:Icons.ThumbDown}" Size="18" Filled="{Binding Disliked}" />
+            </Button>
+            <Button Name="LikeButton" Classes="plain ib dim" Classes.on="{Binding Liked}" Command="{Binding LikeCommand}"
+                    ToolTip.Tip="Like" AutomationProperties.Name="Like"
+                    AutomationProperties.ItemStatus="{Binding Liked, Converter={x:Static c:Converters.Selected}}">
+              <c:Icon Data="{x:Static t:Icons.ThumbUp}" Size="18" Filled="{Binding Liked}" />
+            </Button>
+          </StackPanel>
           <StackPanel VerticalAlignment="Center">
             <!-- The tooltip after 500 ms of hover, at once on keyboard focus (code-behind); hidden on
                  leave, blur or click. Screen readers get it as the description. -->

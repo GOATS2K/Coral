@@ -1,0 +1,234 @@
+import XCTest
+@testable import Coral
+
+/// The volume buttons (task 309): the steps a press makes, who gets the press, and the session.
+@MainActor
+final class VolumeButtonTests: XCTestCase {
+    private let t0 = Date(timeIntervalSinceReferenceDate: 1000)
+    private let step = Float(1.0 / 16)
+
+    private func started() -> VolumeButtonLogic {
+        var logic = VolumeButtonLogic()
+        logic.started(at: t0)
+        return logic
+    }
+
+    // MARK: Steps and limits (VolumeButtonLogic, the base passed in)
+
+    func testOnePressIsOneStepFromTheBase() {
+        var logic = started()
+        XCTAssertEqual(logic.outputChanged(from: 0.5, to: 0.5 + step, at: t0 + 1, base: 0.5), 0.5625)
+        XCTAssertEqual(logic.outputChanged(from: 0.5, to: 0.5 - step, at: t0 + 2, base: 0.5), 0.4375)
+        // The base is the other device's, whatever the iPhone's own volume is.
+        XCTAssertEqual(logic.outputChanged(from: 0.25, to: 0.25 + step, at: t0 + 3, base: 0.8) ?? -1, 0.8625, accuracy: 1e-9)
+    }
+
+    func testTwoJoinedStepsAreTwoPresses() {
+        var logic = started()
+        XCTAssertEqual(logic.outputChanged(from: 0.5, to: 0.5 + 2 * step, at: t0 + 1, base: 0.5), 0.625)
+    }
+
+    func testAChangeThatIsNoWholeStepIsNoPress() {
+        var logic = started()
+        XCTAssertNil(logic.outputChanged(from: 0.5, to: 0.53, at: t0 + 1, base: 0.5))
+        XCTAssertNil(logic.outputChanged(from: 0.2, to: 0.6, at: t0 + 2, base: 0.5)) // a jump: a new route's volume
+    }
+
+    func testTheOtherDeviceStopsAtItsLimits() {
+        var logic = started()
+        XCTAssertEqual(logic.outputChanged(from: 0.5, to: 0.5 + step, at: t0 + 1, base: 15.5 / 16), 1)
+        XCTAssertEqual(logic.outputChanged(from: 0.5, to: 0.5 - step, at: t0 + 2, base: 0.02), 0)
+    }
+
+    func testAShortStepIntoTheIPhonesLimitIsOnePress() {
+        var logic = started()
+        XCTAssertEqual(logic.outputChanged(from: 0.97, to: 1, at: t0 + 1, base: 0.5), 0.5625)
+        XCTAssertEqual(logic.outputChanged(from: 0.03, to: 0, at: t0 + 2, base: 0.5), 0.4375)
+    }
+
+    func testNoReportedVolumeSendsNothing() {
+        var logic = started()
+        XCTAssertNil(logic.outputChanged(from: 0.5, to: 0.5 + step, at: t0 + 1, base: nil))
+    }
+
+    // MARK: Who gets the press
+
+    func testWhoGetsThePress() {
+        XCTAssertTrue(VolumeButtonLogic.shouldWatch(remoteVolume: 0.5, active: true, otherAudio: false))
+        XCTAssertFalse(VolumeButtonLogic.shouldWatch(remoteVolume: nil, active: true, otherAudio: false))
+        XCTAssertFalse(VolumeButtonLogic.shouldWatch(remoteVolume: 0.5, active: false, otherAudio: false))
+        XCTAssertFalse(VolumeButtonLogic.shouldWatch(remoteVolume: 0.5, active: true, otherAudio: true))
+    }
+
+    func testNotStartedIsNoPress() {
+        var logic = VolumeButtonLogic()
+        XCTAssertNil(logic.outputChanged(from: 0.5, to: 0.5 + step, at: t0, base: 0.5))
+        logic = started()
+        logic.ended()
+        XCTAssertNil(logic.outputChanged(from: 0.5, to: 0.5 + step, at: t0 + 1, base: 0.5))
+    }
+
+    func testTheSessionSettlingIsNoPress() {
+        var logic = started()
+        XCTAssertNil(logic.outputChanged(from: 0.5, to: 0.5 + step, at: t0 + 0.1, base: 0.5))
+        XCTAssertNotNil(logic.outputChanged(from: 0.5, to: 0.5 + step, at: t0 + 0.4, base: 0.5))
+    }
+
+    func testAChangeSoonAfterARouteChangeIsNoPress() {
+        var logic = started()
+        logic.routeChanged(at: t0 + 10)
+        XCTAssertNil(logic.outputChanged(from: 0.5, to: 0.5 + step, at: t0 + 10.5, base: 0.5))
+        XCTAssertEqual(logic.outputChanged(from: 0.5, to: 0.5 + step, at: t0 + 11.2, base: 0.5), 0.5625)
+    }
+
+    func testThePutBackIsNoPress() {
+        var logic = started()
+        XCTAssertEqual(logic.outputChanged(from: 0.5, to: 0.5 + step, at: t0 + 1, base: 0.5), 0.5625)
+        logic.putBack(0.5, at: t0 + 1)
+        XCTAssertNil(logic.outputChanged(from: 0.5 + step, to: 0.5, at: t0 + 1.05, base: 0.5625))
+        // The next real press counts.
+        XCTAssertEqual(logic.outputChanged(from: 0.5, to: 0.5 + step, at: t0 + 1.2, base: 0.5625), 0.625)
+    }
+
+    func testAPutBackThatNeverCameDoesNotEatALaterPress() {
+        var logic = started()
+        logic.putBack(0.5, at: t0 + 1)
+        XCTAssertEqual(logic.outputChanged(from: 0.5 + step, to: 0.5, at: t0 + 2, base: 0.5625), 0.5)
+    }
+
+    // MARK: The session (VolumeKeys with a fake iPhone)
+
+    func testStartingAndEndingTheSession() async {
+        let h = Harness.make()
+        h.keys.setActive(true)
+        await h.keys.settled()
+        XCTAssertEqual(h.system.calls, ["activate", "observe"])
+        h.keys.setActive(false)
+        await h.keys.settled()
+        XCTAssertEqual(h.system.calls, ["activate", "observe", "stopObserving", "deactivate"])
+        XCTAssertFalse(h.keys.watching)
+    }
+
+    func testNoVolumeOrOtherAudioKeepsTheButtonsWithIOS() async {
+        let h = Harness.make(supportsVolume: false)
+        h.keys.setActive(true)
+        await h.keys.settled()
+        XCTAssertEqual(h.system.calls, [])
+
+        let other = Harness.make()
+        other.system.otherAudio = true
+        other.keys.setActive(true)
+        await other.keys.settled()
+        XCTAssertEqual(other.system.calls, [])
+    }
+
+    func testTheDeviceStoppingEndsTheWatch() async {
+        let h = Harness.make()
+        h.keys.setActive(true)
+        await h.keys.settled()
+        h.remote.stateChanged(Harness.state(revision: 2, active: nil, volume: nil))
+        h.keys.update()
+        await h.keys.settled()
+        XCTAssertEqual(h.system.calls.suffix(2), ["stopObserving", "deactivate"])
+    }
+
+    func testPlayingHereEndsTheWatchFirst() async {
+        let h = Harness.make()
+        let keys = h.keys
+        h.player.beforeClaim = { await keys.endNow() }
+        keys.setActive(true)
+        await keys.settled()
+        await h.player.beforeClaim?()
+        XCTAssertFalse(keys.watching)
+        XCTAssertEqual(h.system.calls.last, "deactivate")
+    }
+
+    func testAPressSendsAndPutsTheIPhoneBack() async {
+        let h = Harness.make()
+        h.keys.setActive(true)
+        await h.keys.settled()
+        h.clock.now += 1
+        h.system.changed?(0.5, 0.5 + step)
+        XCTAssertEqual(h.sent, [0.5625])
+        XCTAssertEqual(h.system.putBacks, [0.5])
+        // iOS reports the put-back: it is no press.
+        h.system.changed?(0.5 + step, 0.5)
+        XCTAssertEqual(h.sent, [0.5625])
+        XCTAssertTrue(h.remote.volumePanelShown)
+    }
+
+    func testNoSliderMeansThePublicWay() async {
+        let h = Harness.make()
+        h.system.canPutBack = false
+        h.keys.setActive(true)
+        await h.keys.settled()
+        h.clock.now += 1
+        h.system.changed?(0.5, 0.5 + step)
+        h.clock.now += 0.1
+        // The iPhone's volume stays where the press took it, and the next press goes on from there.
+        h.system.changed?(0.5 + step, 0.5 + 2 * step)
+        XCTAssertEqual(h.sent, [0.5625, 0.625])
+        XCTAssertEqual(h.system.putBacks, [])
+    }
+}
+
+/// A RemoteControl that mirrors a device with a volume at 0.5, with VolumeKeys on a fake iPhone.
+@MainActor
+enum Harness {
+    final class Clock { var now = Date(timeIntervalSinceReferenceDate: 1000) }
+
+    struct Parts {
+        let remote: RemoteControl
+        let player: Player
+        let keys: VolumeKeys
+        let system: FakeSystemVolume
+        let clock: Clock
+        let box: SentBox
+        var sent: [Double] { box.volumes }
+    }
+
+    final class SentBox { var volumes: [Double] = [] }
+
+    static func make(supportsVolume: Bool = true) -> Parts {
+        let player = Player()
+        let remote = RemoteControl(player: player)
+        // Long enough that no hold or panel ends by itself in a test: the tests end holds by generation.
+        remote.holdDuration = .seconds(3600)
+        remote.panelDuration = .seconds(3600)
+        let box = SentBox()
+        remote.commandSent = { c in if c.kind == .SetVolume, let v = c.volume { box.volumes.append(v) } }
+        remote.devicesChanged([PlaybackDevice(id: "living", name: "Living room", kind: .Desktop, isOnline: true, isActive: true,
+                                              canPlay: true, supportsVolume: supportsVolume, lastActiveAt: nil)])
+        remote.stateChanged(state(revision: 1, active: "living", volume: 0.5))
+        let system = FakeSystemVolume()
+        let clock = Clock()
+        let keys = VolumeKeys(remote: remote, system: system, now: { clock.now })
+        return Parts(remote: remote, player: player, keys: keys, system: system, clock: clock, box: box)
+    }
+
+    static func state(revision: Int64, active: String?, volume: Double?) -> HubState {
+        HubState(revision: revision, activeDeviceId: active, queueRevision: 0, currentItemId: nil, interlude: nil,
+                 isPlaying: true, positionMs: 0, updatedAt: Date(), serverTime: Date(), shuffle: false,
+                 unshuffledOrder: nil, repeat: .Off, autoplay: false, volume: volume, context: nil)
+    }
+}
+
+@MainActor
+final class FakeSystemVolume: SystemVolume {
+    var otherAudio = false
+    var canPutBack = true
+    private(set) var calls: [String] = []
+    private(set) var putBacks: [Float] = []
+    private(set) var changed: (@MainActor (Float, Float) -> Void)?
+
+    var otherAudioPlaying: Bool { otherAudio }
+    func activate() async { calls.append("activate") }
+    func deactivate() async { calls.append("deactivate") }
+    func observe(_ changed: @escaping @MainActor (Float, Float) -> Void) { calls.append("observe"); self.changed = changed }
+    func stopObserving() { calls.append("stopObserving"); changed = nil }
+    func putBack(_ value: Float) -> Bool {
+        guard canPutBack else { return false }
+        putBacks.append(value)
+        return true
+    }
+}

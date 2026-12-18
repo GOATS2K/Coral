@@ -1,5 +1,6 @@
 ﻿using System.Security.Cryptography;
 using Coral.Configuration;
+using Coral.Configuration.Models;
 using Coral.Inference;
 
 namespace Coral.Services;
@@ -74,6 +75,7 @@ public sealed class InferenceService : IEmbeddingModelDownloader, ITrackAnalyser
     private readonly HttpClient _httpClient;
     private readonly string _modelPath;
     private readonly Lazy<EmbeddingPipeline> _pipeline;
+    private OnnxSessions? _sessions;
 
     public InferenceService(HttpClient httpClient)
     {
@@ -174,18 +176,48 @@ public sealed class InferenceService : IEmbeddingModelDownloader, ITrackAnalyser
     public void Dispose()
     {
         if (_pipeline.IsValueCreated) _pipeline.Value.Dispose();
+        _sessions?.Dispose();
     }
 
     private EmbeddingPipeline CreatePipeline()
     {
-        var backend = new OnnxCpuBackend(_modelPath, ApplicationConfiguration.Inference.CpuMemoryArena);
-        Console.WriteLine($"Embeddings run on {backend.Name} with ONNX Runtime.");
+        var settings = ApplicationConfiguration.Inference;
         var valenceEnergy = File.Exists(Path.Combine(ApplicationConfiguration.Models, ValenceEnergyModel.FileName));
-        var mood = MoodModelsPresent() ? new OnnxMoodBackend(ApplicationConfiguration.Models,
-            ApplicationConfiguration.Inference.CpuMemoryArena, valenceEnergy) : null;
+        var moodPresent = MoodModelsPresent();
+        string[] models = moodPresent
+            ? [_modelPath, Path.Combine(ApplicationConfiguration.Models, MoodModel.BackboneFileName)]
+            : [_modelPath];
+        var choice = ChooseSessions(settings.Device, settings.CpuMemoryArena, new OrtProviderSource(),
+            sessions => ProviderCheck.Run(sessions, models));
+        Console.WriteLine(choice.Log);
+        _sessions = choice.Sessions;
+
+        var backend = new OnnxEmbeddingBackend(_modelPath, choice.Sessions);
+        var mood = moodPresent ? new OnnxMoodBackend(ApplicationConfiguration.Models, choice.Sessions, valenceEnergy) : null;
         if (mood == null) Console.WriteLine("The mood models are missing. Tracks get no mood.");
         else if (!valenceEnergy) Console.WriteLine("The valence and energy model is missing. Tracks get no valence or energy.");
         return new EmbeddingPipeline(backend, mood);
+    }
+
+    /// <summary>The sessions the models run on, and the one line to log about it.</summary>
+    public sealed record SessionChoice(OnnxSessions Sessions, string Log);
+
+    /// <summary>
+    /// Where the models run for <paramref name="device"/>: the CPU, or the first GPU provider that passes
+    /// <paramref name="check"/>. A GPU that can't be used falls back to the CPU, never stops analysis.
+    /// </summary>
+    public static SessionChoice ChooseSessions(InferenceDevice device, bool memoryArena, IProviderSource source,
+        Func<OnnxSessions, string?> check)
+    {
+        if (device == InferenceDevice.Cpu)
+            return new SessionChoice(OnnxSessions.Cpu(memoryArena), "Analysis runs on the CPU (Inference:Device is Cpu).");
+
+        var sessions = OnnxSessions.Choose(memoryArena, source, check);
+        if (sessions.FallbackReason == null)
+            return new SessionChoice(sessions, $"Analysis runs on the GPU with ONNX Runtime's {sessions.Provider.DisplayName} provider.");
+
+        var log = $"Analysis runs on the CPU: no GPU could be used ({sessions.FallbackReason}).";
+        return new SessionChoice(sessions, device == InferenceDevice.Gpu ? "Warning: Inference:Device is Gpu. " + log : log);
     }
 
     /// <summary>Whether every mood model is on disk. EnsureModelExists deletes one that fails its hash.</summary>

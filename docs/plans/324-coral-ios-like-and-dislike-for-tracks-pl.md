@@ -41,10 +41,8 @@ opens the row menu. Ratings are a local design stub (`Coral/App/Ratings.swift`) 
   menu as every other track row, between the title and the +, with Like and Dislike rated for the playlist. A rated
   row shows its filled thumb before the ···. The + stays on the margin. A track played from there gets no buttons on
   Now playing, as on the web (318's open question 1: that play has no seed on the queue).
-  Not shot yet: since about 15:50 the simulator gets "cannot connect" (URLError -1004) from the `coral` service at
-  127.0.0.1, while curl from the session still reaches it, so the playlist page could not load. The code and the
-  design cases (`playlist`, `playlist-menu`, with `CORAL_DESIGN_PLAYLIST`) are on the branch. The shots come first
-  in the build run, for approval before anything else is built.
+  Shot in the build run (design cases `playlist`, `playlist-menu`, with `CORAL_DESIGN_PLAYLIST`). The plan run
+  couldn't: the `coral` service had moved to a new port for the next run (the old URL answered "cannot connect").
 - **Saving fails:** the old rating comes back and a glass notice without Undo reads "Can’t save your rating. Try
   again." (like "Can’t start radio. Try again."). A notice without Undo stops at 220pt, which cut this line, so
   `QueueNotice` gets `whole` to show the line in full (as the hidden-track notice does).
@@ -113,7 +111,7 @@ opens the row menu. Ratings are a local design stub (`Coral/App/Ratings.swift`) 
 ## Files
 
 - New: `Coral/App/Ratings.swift`, `Coral/UI/RateViews.swift`, `Coral/UI/RatingDesign.swift`,
-  `CoralTests/RatingsTests.swift`, `CoralUITests/RatingDesignUITests.swift`.
+  `CoralTests/RatingsTests.swift`, `CoralUITests/RatingDesignUITests.swift`, `CoralUITests/RatingUITests.swift`.
 - Changed: `Coral/App/Playlists.swift` (`QueueNotice.whole`), `Coral/UI/OfflineViews.swift`, `Coral/App/AppModel.swift`, `Coral/App/CoralApp.swift`, `Coral/Player/Player.swift`,
   `Coral/App/PlaybackHub.swift`, `Coral/App/RemoteControl.swift`, `Coral/UI/NowPlayingView.swift`,
   `Coral/UI/QueueView.swift`, `Coral/UI/PlaylistViews.swift`, `Coral/UI/LibraryPages.swift`, `openapi/openapi-generator-config.yaml`,
@@ -145,6 +143,35 @@ opens the row menu. Ratings are a local design stub (`Coral/App/Ratings.swift`) 
 1. Decided: after a row menu rating there is no notice, only the row's filled thumb (option A).
 2. Lock screen: I leave it out (no place on the iOS lock screen; CarPlay is on hold). OK?
 3. Playlist page More like this: decided. They are rated, with `playlistId`, as in 318, through a new ··· menu on
-   those rows (see Design). Their screenshots are still to come (simulator network, above).
+   those rows (see Design). Shot in the build run.
 4. iOS seeds More like this from several queued tracks. I rate against the one that ranks the track highest.
    OK, or always the newest queued track?
+
+## As built
+
+- API client: the three operations added to the generator config and regenerated (additions only). The script's
+  `swift run` can't clone its packages inside the repo here (the sandbox blocks git's hook templates under
+  `openapi/.build`), so the generator ran from a copy of `openapi/Package.swift` in the task's work folder with the
+  repo's config: the same pinned generator and output.
+- `Rating` and `RatingSource` are the generated `TrackRatingValue` and `TrackRatingSource`. `RateContext` is the seed
+  (a track or a playlist) and the source; `RateContext.playing` holds the rules for the playing item.
+- `Ratings` (`@MainActor @Observable`, no locks): one dictionary by seed and track, each seed loaded once per sign-in
+  (a generation number drops loads from before a sign-out), ratings made here win over a later load. `choose` shows
+  the change at once and saves in a Task; `rate` is the same, awaited (tests). A failed save puts the old rating
+  back only if nothing changed it since, and posts the notice. A 404 on remove counts as removed. Offline: the
+  existing banner. The server calls go through `RatingsServer` (the API, or a fake in tests).
+- `Player`: `QueueItem.seedTrackId` and `picked`; `recommendationSeeds` from `Player.bestSeeds` (the seed whose
+  list ranks the track highest, the newest on a tie) and the "ran out" refill; `playRecommendation` and autoplay put
+  the seed on the item. Rows rate with `rateContext(forRecommendation:)`.
+- Play on: `HubItemReport` and `HubItem` carry `seedTrackId` (optional, old messages decode).
+- Design rules: `docs/design/ios/README.md` has "Like and Dislike" under Now playing and the track menu line.
+
+### Runs
+
+- `kiruna-xcodebuild test -only-testing:CoralTests`: 79 passed, 18 of them new in `RatingsTests`.
+- `RatingUITests` on the `coral` service (real music): play Riya's "Sublimation", tap a More like this row, Like,
+  Dislike, tap Dislike again; after each step `GET /api/recommendations/ratings` showed Up, then Down with source
+  `MoreLikeThis` and the seed track, then nothing. An album track showed no buttons. On a playlist page, Like from a
+  More like this row's menu saved `PlaylistRecommendations` for the playlist, the row read "…, Liked", and choosing
+  Like again removed it. Both passed.
+

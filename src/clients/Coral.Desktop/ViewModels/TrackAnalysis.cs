@@ -1,10 +1,8 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Coral.Desktop.Api;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.ViewModels;
-
-/// <summary>How keys show on rows and in Track details: Camelot ("8A") or Traditional ("A minor").</summary>
-public enum KeyNotation { Camelot, Traditional }
 
 /// <summary>A Key notation menu item: the notation and its example ("8A", "A minor").</summary>
 public sealed record NotationOption(KeyNotation Notation, string Example);
@@ -15,6 +13,13 @@ public sealed record NotationOption(KeyNotation Notation, string Example);
 /// </summary>
 public sealed partial class TrackColumns : ObservableObject
 {
+    public TrackColumns(bool showKey = false, bool showBpm = false, KeyNotation notation = KeyNotation.Camelot)
+    {
+        _showKey = showKey;
+        _showBpm = showBpm;
+        _notation = notation;
+    }
+
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Any))] private bool _showKey;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Any))] private bool _showBpm;
 
@@ -57,6 +62,13 @@ public static class MusicalKey
 
     /// <summary>The row's description: "174 BPM" or "Estimated 174 BPM"; null when unknown.</summary>
     public static string? BpmLabel(SimpleTrackDto t) => Bpm(t) is { } b ? BpmEstimated(t) ? $"Estimated {b} BPM" : $"{b} BPM" : null;
+
+    /// <summary>
+    /// A track row's description for screen readers: the shown key and BPM, then the menu hint, as
+    /// "Key 8A. 174 BPM. Actions: Shift+F10". A hidden or missing value is left out.
+    /// </summary>
+    public static string RowDescription(SimpleTrackDto t, bool showKey, bool showBpm, KeyNotation n) =>
+        string.Join(". ", new[] { showKey ? KeyLabel(t, n) : null, showBpm ? BpmLabel(t) : null, "Actions: Shift+F10" }.OfType<string>());
 
     /// <summary>Valence or energy (about 1 to 9) as its place on that scale: 1 is 0 %, 9 is 100 %.</summary>
     public static int ScalePercent(double v) => (int)Math.Round(Math.Clamp((v - 1) / 8, 0, 1) * 100, MidpointRounding.AwayFromZero);

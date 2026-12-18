@@ -32,7 +32,7 @@ public sealed partial class ShellViewModel : ObservableObject
     public Preferences Prefs { get; private set; }
 
     /// <summary>Settings › Key and BPM: the Key and BPM columns and the key notation every track row binds to.</summary>
-    public TrackColumns TrackInfo { get; } = new();
+    public TrackColumns TrackInfo { get; }
 
     public void SavePrefs(Preferences prefs)
     {
@@ -63,6 +63,13 @@ public sealed partial class ShellViewModel : ObservableObject
         _cacheRoot = cacheRoot;
         Prefs = preferences?.Load() ?? new Preferences();
         Player.Bitrate = Prefs.Bitrate;
+        // Key and BPM: kept on this computer with the other display settings; a change is saved at once.
+        TrackInfo = new TrackColumns(Prefs.ShowKey, Prefs.ShowBpm, Prefs.KeyNotation);
+        TrackInfo.PropertyChanged += (_, _) =>
+        {
+            if (Prefs.ShowKey != TrackInfo.ShowKey || Prefs.ShowBpm != TrackInfo.ShowBpm || Prefs.KeyNotation != TrackInfo.Notation)
+                SavePrefs(Prefs with { ShowKey = TrackInfo.ShowKey, ShowBpm = TrackInfo.ShowBpm, KeyNotation = TrackInfo.Notation });
+        };
         // The saved volume, else full; a change here is saved once the slider rests.
         Player.Volume = Prefs.Volume ?? 100;
         Player.VolumeSet = SaveVolume;

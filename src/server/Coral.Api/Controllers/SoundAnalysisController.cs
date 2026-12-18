@@ -67,8 +67,9 @@ public class SoundAnalysisController : ControllerBase
         var analysed = await _embeddingService.GetAllTrackIdsWithEmbeddingsAsync();
         var failed = await _embeddingService.GetAllFailedTrackIdsAsync();
 
-        var analysedCount = trackIds.Count(analysed.Contains);
-        var failedCount = trackIds.Count(id => failed.Contains(id) && !analysed.Contains(id));
+        // A track analysed again counts as remaining until its new result is stored.
+        var analysedCount = trackIds.Count(id => analysed.Contains(id) && !_embeddingWorker.IsReanalysing(id));
+        var failedCount = trackIds.Count(id => failed.Contains(id) && !analysed.Contains(id) && !_embeddingWorker.IsReanalysing(id));
 
         return Ok(new SoundAnalysisStatusDto
         {

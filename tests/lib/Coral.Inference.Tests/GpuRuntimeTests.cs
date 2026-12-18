@@ -27,7 +27,11 @@ public class GpuRuntimeTests : IDisposable
 
         Assert.Equal(version, pins.OnnxRuntime);
         foreach (var archive in pins.Platforms.Values.SelectMany(p => p.Archives).Where(a => a.Url.Contains("nuget.org")))
+        {
             Assert.Contains($"/{version}/", archive.Url);
+            // check_pins.py compares it with nuget.org's catalog, with no download.
+            Assert.Equal(64, Convert.FromBase64String(archive.Sha512 ?? "").Length);
+        }
     }
 
     [Fact]

@@ -75,7 +75,11 @@ public sealed record GpuArchive(
     long Size,
     string Sha256,
     string Format,
-    IReadOnlyList<GpuFile> Files);
+    IReadOnlyList<GpuFile> Files)
+{
+    /// <summary>nuget.org archives only: the package hash as nuget.org publishes it (SHA512, base64), for check_pins.py.</summary>
+    public string? Sha512 { get; init; }
+}
 
 /// <param name="Path">The entry's path in the archive.</param>
 /// <param name="Name">The file's name once installed (on Linux the library's SONAME).</param>

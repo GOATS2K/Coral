@@ -40,6 +40,12 @@ kiruna-xcodebuild --cwd src/clients/Coral.iOS --test-env CORAL_SHOTS=<folder> --
 Outside kiruna, use `xcodebuild` with `TEST_RUNNER_CORAL_SHOTS` and `TEST_RUNNER_CORAL_SHOT`, and a simulator
 `-destination`.
 
+## Version
+
+Settings › About shows the repo's `VERSION`, the commit and the commit's date. The build step "Coral build info"
+(`scripts/build-info.sh`) writes them into the built app's Info.plist; `CORAL_COMMIT` and `CORAL_COMMIT_DATE` override
+git. `MARKETING_VERSION` in `project.yml` is the App Store number and is not shown.
+
 ## API client
 
 `Coral/API/Generated` is generated from the server's spec (`src/server/Coral.Api/openapi.json`) by

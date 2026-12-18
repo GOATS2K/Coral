@@ -3,7 +3,7 @@ using static Coral.Inference.MoodModel;
 
 namespace Coral.Inference;
 
-/// <summary>MusiCNN, the three mood heads and the DEAM head (optional) on ONNX Runtime's CPU provider, one thread per call.</summary>
+/// <summary>MusiCNN, the three mood heads and the DEAM head (optional) on ONNX Runtime, one thread per call on the CPU.</summary>
 public sealed class OnnxMoodBackend : IMoodBackend
 {
     private readonly InferenceSession _backbone;
@@ -11,38 +11,46 @@ public sealed class OnnxMoodBackend : IMoodBackend
     private readonly InferenceSession? _deam;
     private readonly int[] _headIndex = [AggressiveIndex, RelaxedIndex, HappyIndex];
     private readonly RunOptions _runOptions = new();
+    private readonly bool _isGpu;
+    private readonly OnnxSessions _sessions;
 
     /// <param name="directory">The folder with <see cref="MoodModel"/>'s files.</param>
-    /// <param name="memoryArena">ONNX Runtime's CPU arena (see <see cref="OnnxCpuBackend"/>).</param>
+    /// <param name="memoryArena">ONNX Runtime's CPU arena (see <see cref="OnnxEmbeddingBackend"/>).</param>
     /// <param name="valenceEnergy">Whether to load the DEAM head (<see cref="MoodModel.DeamFileName"/>).</param>
     public OnnxMoodBackend(string directory, bool memoryArena, bool valenceEnergy = false)
+        : this(directory, OnnxSessions.Cpu(memoryArena), valenceEnergy)
     {
-        using var options = new SessionOptions
-        {
-            GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
-            IntraOpNumThreads = 1,
-            EnableCpuMemArena = memoryArena,
-        };
-        _backbone = new InferenceSession(Path.Combine(directory, BackboneFileName), options);
+    }
+
+    /// <summary>MusiCNN on the provider <paramref name="sessions"/> chose; the heads, tiny, on the CPU.</summary>
+    public OnnxMoodBackend(string directory, OnnxSessions sessions, bool valenceEnergy = false)
+    {
+        _sessions = sessions;
+        _isGpu = sessions.Provider.IsGpu;
+        _backbone = sessions.Open(Path.Combine(directory, BackboneFileName));
         _heads = new[] { AggressiveFileName, RelaxedFileName, HappyFileName }
-            .Select(file => new InferenceSession(Path.Combine(directory, file), options))
+            .Select(file => sessions.OpenOnCpu(Path.Combine(directory, file)))
             .ToArray();
         if (valenceEnergy)
-            _deam = new InferenceSession(Path.Combine(directory, DeamFileName), options);
+            _deam = sessions.OpenOnCpu(Path.Combine(directory, DeamFileName));
     }
 
     public bool HasValenceEnergy => _deam != null;
 
     public void Run(float[] patches, int count, float[] moods)
     {
-        var embeddings = new float[count * EmbeddingDimensions];
+        // On a GPU, padded to a fixed size as in OnnxEmbeddingBackend: a short track has fewer patches.
+        var rows = _isGpu ? GpuBatch.Rows(count, PatchesPerTrack, patches.Length / PatchSize, int.MaxValue) : count;
+        var all = new float[rows * EmbeddingDimensions];
         using (var input = OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance,
-                   patches.AsMemory(0, count * PatchSize), [count, PatchFrames, EmbeddingModel.Bands]))
+                   patches.AsMemory(0, rows * PatchSize), [rows, PatchFrames, EmbeddingModel.Bands]))
         using (var output = OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance,
-                   embeddings.AsMemory(), [count, EmbeddingDimensions]))
+                   all.AsMemory(), [rows, EmbeddingDimensions]))
         {
-            _backbone.Run(_runOptions, [_backbone.InputNames[0]], [input], ["embeddings"], [output]);
+            _sessions.Invoke(() => _backbone.Run(_runOptions, [_backbone.InputNames[0]], [input], ["embeddings"], [output]));
         }
+
+        var embeddings = rows == count ? all : all.AsSpan(0, count * EmbeddingDimensions).ToArray();
 
         var scores = new float[count * 2];
         using var headInput = OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance,

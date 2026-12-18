@@ -1493,6 +1493,35 @@ extension Components {
             case albums = "Albums"
             case artists = "Artists"
         }
+        /// - Remark: Generated from `#/components/schemas/ServerVersionDto`.
+        internal struct ServerVersionDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ServerVersionDto/version`.
+            internal var version: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ServerVersionDto/commit`.
+            internal var commit: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ServerVersionDto/date`.
+            internal var date: Foundation.Date?
+            /// Creates a new `ServerVersionDto`.
+            ///
+            /// - Parameters:
+            ///   - version:
+            ///   - commit:
+            ///   - date:
+            internal init(
+                version: Swift.String,
+                commit: Swift.String? = nil,
+                date: Foundation.Date? = nil
+            ) {
+                self.version = version
+                self.commit = commit
+                self.date = date
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case version
+                case commit
+                case date
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/SetPlaylistTrackPositionRequest`.
         internal struct SetPlaylistTrackPositionRequest: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/SetPlaylistTrackPositionRequest/position`.

@@ -642,7 +642,7 @@ const failedText = {
   space: 'The server is out of space.',
 } as const
 
-/** Sound analysis › Graphics card: download the NVIDIA files, follow the download, remove them. */
+/** Sound analysis › GPU: download the NVIDIA files, follow the download, remove them. */
 function GpuGroup({ status }: { status: Exclude<GpuStatus, { state: 'none' }> }) {
   const [removing, setRemoving] = useState(false)
   const [files, setFiles] = useState(false)
@@ -661,15 +661,15 @@ function GpuGroup({ status }: { status: Exclude<GpuStatus, { state: 'none' }> })
       : s.state === 'available' ? `Download ${bytes(s.downloadBytes)} of files to use it.`
         : s.state === 'downloading' ? `${downloadLine(s.download)} · File ${s.download.index} of ${s.download.count}`
           : s.state === 'restartNeeded' ? 'Restart Coral to use it.'
-            : s.state === 'inUse' ? 'Analysis runs on this card.'
-              : s.state === 'notUsed' ? 'Coral can’t use this card. Analysis runs on the CPU.'
+            : s.state === 'inUse' ? 'Analysis runs on this GPU.'
+              : s.state === 'notUsed' ? 'Coral can’t use this GPU. Analysis runs on the CPU.'
                 : s.state === 'failed' ? failedText[s.reason]
                   : 'Restart Coral to remove the files.'
   const footer = s.state === 'available' || s.state === 'failed' || s.state === 'downloading'
-    ? 'Analysis is about 2 times faster on the graphics card. The files come from NVIDIA and Microsoft.'
+    ? 'Analysis is about 2 times faster on the GPU. The files come from NVIDIA and Microsoft.'
     : undefined
   return (
-    <Group title="Graphics card" footer={footer}>
+    <Group title="GPU" footer={footer}>
       <Card className="progress gpu">
         <div className="line">
           <b>{s.state === 'inUse' && <span className="check"><I.Check size={20} /></span>}{s.gpu}</b>

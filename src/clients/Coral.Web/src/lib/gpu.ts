@@ -9,8 +9,8 @@ export type GpuFile = { name: string; does: string; owner: string; source: strin
 
 /** Design only: the Linux list from the plan, with the measured archive sizes. */
 export const designGpuFiles: GpuFile[] = [
-  { name: 'ONNX Runtime GPU', does: 'Runs the analysis models on the graphics card.', owner: 'Microsoft', source: 'nuget.org', bytes: 245_984_223 },
-  { name: 'CUDA Runtime', does: 'Lets programs use the graphics card.', owner: 'NVIDIA', source: 'developer.download.nvidia.com', bytes: 1_487_960 },
+  { name: 'ONNX Runtime GPU', does: 'Runs the analysis models on the GPU.', owner: 'Microsoft', source: 'nuget.org', bytes: 245_984_223 },
+  { name: 'CUDA Runtime', does: 'Lets programs use the GPU.', owner: 'NVIDIA', source: 'developer.download.nvidia.com', bytes: 1_487_960 },
   { name: 'cuBLAS', does: 'Does the maths for the models.', owner: 'NVIDIA', source: 'developer.download.nvidia.com', bytes: 838_952_932 },
   { name: 'cuRAND', does: 'Makes random numbers for the models.', owner: 'NVIDIA', source: 'developer.download.nvidia.com', bytes: 86_175_028 },
   { name: 'cuDNN', does: 'Runs the layers of the models.', owner: 'NVIDIA', source: 'developer.download.nvidia.com', bytes: 842_109_024 },
@@ -29,11 +29,11 @@ export function downloadLine(d: GpuDownload) {
 /**
  * The offer shown after a music folder is added, before its scan starts, when the folder has more than 1,000 tracks
  * and the server has an NVIDIA card it can use. Yes shows the files (what each does, its owner, where it comes from),
- * Download fetches them (progress here), then Coral restarts if it must, then the scan starts on the graphics card.
+ * Download fetches them (progress here), then Coral restarts once, then the scan starts on the GPU.
  * No scans on the CPU, and the offer never shows again.
  */
 export type GpuOfferStep =
-  | { step: 'offer'; spaceBytes: number; restart: boolean }
+  | { step: 'offer'; downloadBytes: number }
   | { step: 'files'; files: GpuFile[] }
   | { step: 'downloading'; download: GpuDownload }
   | { step: 'restart'; restarting: boolean }
@@ -43,8 +43,7 @@ export type GpuOfferStep =
 export function designGpuOffer(): GpuOfferStep | null {
   const pick = import.meta.env.DEV ? new URLSearchParams(location.search).get('gpuOffer') : null
   switch (pick) {
-    case 'offer': return { step: 'offer', spaceBytes: 3_200_000_000, restart: false }
-    case 'offerRestart': return { step: 'offer', spaceBytes: 3_200_000_000, restart: true }
+    case 'offer': return { step: 'offer', downloadBytes: designGpuFiles.reduce((n, f) => n + f.bytes, 0) }
     case 'files': return { step: 'files', files: designGpuFiles }
     case 'downloading': return { step: 'downloading', download: designGpuDownload }
     case 'restart': return { step: 'restart', restarting: false }

@@ -15,7 +15,7 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261217181321_AddTrackRatings";
+    public override string LastMigrationId => "20261218172742_AddMusicLibraryScanHeld";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -580,6 +580,9 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("LibraryPath")
                     .IsRequired()
                     .HasColumnType("TEXT");
+
+                b.Property<bool>("ScanHeld")
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("UpdatedAt")
                     .ValueGeneratedOnAdd()

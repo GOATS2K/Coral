@@ -60,6 +60,12 @@ public class InferenceSettings
     /// Default: Auto.
     /// </summary>
     public InferenceDevice Device { get; set; } = InferenceDevice.Auto;
+
+    /// <summary>
+    /// The admin said No when Coral offered to download the GPU files before a scan. Coral doesn't offer again;
+    /// Settings › Sound analysis still has the option. Default: false.
+    /// </summary>
+    public bool GpuOfferDeclined { get; set; }
 }
 
 /// <summary>Where the analysis models run (<see cref="InferenceSettings.Device"/>).</summary>

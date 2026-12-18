@@ -170,6 +170,24 @@ function userRoutes(server: MockServer): Routes {
     ['POST', /^\/api\/Auth\/register$/, () => ({ json: { deviceId: '00000000-0000-4000-8000-0000000000d1', user } satisfies S['LoginResponse'] })],
     ['GET', /^\/api\/Onboarding\/system-info$/, () => ({ json: {} })],
     ['GET', /^\/api\/music-folders$/, () => ({ json: server.folders })],
+    // Adds the folder; with server.gpuOffer the add answers gpuOffer and the scan waits (the server holds it).
+    ['POST', /^\/api\/music-folders$/, (_, body) => {
+      const folder: S['MusicFolderDto'] = { id: `00000000-0000-4000-8000-${String(server.folders.length).padStart(12, '0')}`, path: (body as S['AddMusicFolderRequest']).path, trackCount: 0, lastScan: '0001-01-01T00:00:00' }
+      server.folders = [...server.folders, folder]
+      if (server.gpuOffer) server.gpu = { ...server.gpu, heldScans: server.gpu.heldScans + 1 }
+      return { json: server.gpuOffer ? { ...folder, gpuOffer: { downloadBytes: server.gpu.downloadBytes } } : folder }
+    }],
+    // The NVIDIA GPU files: server.gpu is the status; server.gpuCalls lists the actions in order.
+    ['GET', /^\/api\/gpu$/, () => ({ json: server.gpu })],
+    ['POST', /^\/api\/gpu\/download$/, () => {
+      server.gpuCalls.push('download')
+      server.gpu = { ...server.gpu, state: 'Downloading', download: { item: 'cuBLAS', index: 3, count: 5, doneBytes: 352_000_000, totalBytes: 838_952_932 } }
+      return { status: 202 }
+    }],
+    ['POST', /^\/api\/gpu\/cancel$/, () => { server.gpuCalls.push('cancel'); server.gpu = { ...server.gpu, state: 'Available', download: null, heldScans: 0 }; return { status: 204 } }],
+    ['POST', /^\/api\/gpu\/offer\/decline$/, () => { server.gpuCalls.push('decline'); server.gpu = { ...server.gpu, heldScans: 0 }; return { status: 204 } }],
+    ['POST', /^\/api\/gpu\/restart$/, () => { server.gpuCalls.push('restart'); return { status: 202 } }],
+    ['DELETE', /^\/api\/gpu$/, () => { server.gpuCalls.push('remove'); server.gpu = { ...server.gpu, state: 'Available', heldScans: 0 }; return { status: 204 } }],
     ['POST', /^\/api\/Auth\/logout$/, () => { signedIn = false; return { status: 204 } }],
     ['POST', /^\/api\/Auth\/login$/, () => { signedIn = true; return { json: { deviceId: '00000000-0000-4000-8000-0000000000d1', user } satisfies S['LoginResponse'] } }],
     ['GET', /^\/api\/albums\/([0-9a-f-]{36})$/, (m) => {
@@ -213,6 +231,22 @@ const ratingDto = (r: MockRating): S['TrackRatingDto'] => ({
   ratedAt: '2026-12-17T12:00:00Z',
 })
 
+/** The GPU files' status in a state, with the pinned Linux files. */
+export function gpuStatus(state: S['GpuStateDto'], more: Partial<S['GpuStatusDto']> = {}): S['GpuStatusDto'] {
+  const nvidia = 'developer.download.nvidia.com'
+  const files: S['GpuFileDto'][] = [
+    { title: 'ONNX Runtime GPU', does: 'Runs the analysis models on the GPU.', owner: 'Microsoft', source: 'nuget.org', bytes: 245_984_223 },
+    { title: 'CUDA Runtime', does: 'Lets programs use the GPU.', owner: 'NVIDIA', source: nvidia, bytes: 1_487_960 },
+    { title: 'cuBLAS', does: 'Does the maths for the models.', owner: 'NVIDIA', source: nvidia, bytes: 838_952_932 },
+    { title: 'cuRAND', does: 'Makes random numbers for the models.', owner: 'NVIDIA', source: nvidia, bytes: 86_175_028 },
+    { title: 'cuDNN', does: 'Runs the layers of the models.', owner: 'NVIDIA', source: nvidia, bytes: 842_109_024 },
+  ]
+  return {
+    state, gpu: state === 'None' ? null : 'NVIDIA GeForce RTX 3080', minDriver: '580', downloadBytes: 2_014_709_167,
+    files, download: null, reason: null, heldScans: 0, ...more,
+  }
+}
+
 /** A request a test holds back (until `release`) or fails once, and how many came. */
 type Hold = { re: RegExp; count: number; release: () => void; held: Promise<void> | null; fail: number; times: number }
 
@@ -230,6 +264,11 @@ export class MockServer {
   analysed: string[] = []
   /** Like / Dislike ratings, newest first. */
   ratings: MockRating[] = []
+  /** The GPU files' status: no NVIDIA GPU unless a test sets one (gpuStatus). */
+  gpu: S['GpuStatusDto'] = gpuStatus('None')
+  /** Adding a music folder answers gpuOffer. */
+  gpuOffer = false
+  gpuCalls: string[] = []
   private add(re: RegExp) {
     const h: Hold = { re, count: 0, release: () => {}, held: null, fail: 0, times: 0 }
     this.holds.push(h)

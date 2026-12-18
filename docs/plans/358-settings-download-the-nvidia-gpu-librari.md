@@ -6,7 +6,8 @@ Coral ships only the CPU build of ONNX Runtime (`Microsoft.ML.OnnxRuntime` 1.32.
 loaded ONNX Runtime has it and its outputs match the CPU's (ProviderCheck). This task lets an admin download the GPU
 build of ONNX Runtime plus the CUDA and cuDNN files it loads, straight from nuget.org and NVIDIA, into Coral's data
 folder. At start Coral loads that build when it is there and matches the pinned versions. One mechanism serves the
-Docker server and the Windows and Linux desktop apps (the desktop embeds the server; its Settings UI is a later task).
+Docker server and a server run on Windows or Linux. Coral.Desktop has no embedded server yet (SingleInstance.cs: "later");
+when it gets one, it calls the same loader. Its Settings UI is a later task.
 
 Coral offers it at the moment it matters: when a music folder with more than 1,000 tracks is added and a usable NVIDIA
 card is found, a dialog asks before the scan starts. Settings › Sound analysis keeps the option for later.
@@ -25,8 +26,13 @@ On saturn's RTX 3080 CUDA took 127 ms per track against 318 ms on the CPU (PR #2
 - NVIDIA redist (CUDA 13.0.2 manifest): cudart 13.0.96 (1.5 MB Linux / 2.9 MB Windows), cublas 13.1.0.3 (839 MB tar.xz
   / 404 MB zip), curand 10.4.0.35 (86 MB / 55 MB). cuDNN 9.29.0.40 `cuda13` variant: 842 MB tar.xz / 1,300 MB zip.
   Each manifest entry has `relative_path`, `size` and `sha256`.
-- Download total: about 2.0 GB on Linux, 1.9 GB on Windows. Installed (only the libraries taken) is measured during the
-  build and written into the pinned file; the dialog shows the download size.
+- Download total: about 2.0 GB on Linux, 1.9 GB on Windows. The installed size (only the libraries taken) is measured
+  by `pin.py` and written into the pinned file.
+- The pinned file holds three totals per platform: `downloadBytes` (sum of the archives), `installedBytes` (sum of the
+  files kept) and `spaceBytes` = `installedBytes` + the largest archive (the most disk the download uses at once: one
+  archive is on disk next to the files already kept). The free-space check uses `spaceBytes`. The offer dialog's
+  "This needs X of space" shows `spaceBytes`. Settings' "Download X of files" shows `downloadBytes`. The screenshots
+  use fake numbers (3.2 GB and 1.8 GB).
 - Facts from task 355 kept: CUDA 13, driver 580 or newer, Turing (compute capability 7.5) or newer, cuDNN 9 loaded with
   dlopen, cufft not needed, TensorRT not used.
 
@@ -99,8 +105,7 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
 
 ### 4. Loading (`Coral.Inference/GpuRuntime/OnnxRuntimeLoader.cs`)
 
-- At start, before any ONNX Runtime call, `Program.cs` (and the desktop's embedded server, which runs the same host
-  code) calls `OnnxRuntimeLoader.Install()`. It sets `NativeLibrary.SetDllImportResolver` on the
+- At start, before any ONNX Runtime call, `Program.cs` calls `OnnxRuntimeLoader.Install()`. It sets `NativeLibrary.SetDllImportResolver` on the
   `Microsoft.ML.OnnxRuntime` assembly for the name `onnxruntime`.
 - The resolver decides when ONNX Runtime is first used, not at start. If `installed.json` matches the pinned file and the
   sizes match, it first loads the CUDA and cuDNN libraries in the pinned `load` order with `NativeLibrary.Load` (so the
@@ -111,23 +116,27 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
   That is the case on first run: the dialog holds the scan, so nothing has been analysed. The resolver records which
   build it loaded (`LoadedBuild: Cpu | Gpu | NotLoaded`). Status says `restartNeeded` only when the CPU build is
   already loaded.
-- PR #210's check still decides. Its log line gains the reason from the loader: "Analysis runs on the CPU: the GPU files
-  are not installed." / "…: the GPU files are for ONNX Runtime 1.31.0; this Coral uses 1.32.0." / the CUDA check's
-  reason as today.
+- PR #210's check still decides. The loader logs one line of its own before it (all new, — → after):
+  - — → "The GPU files are not installed. Analysis runs on the CPU."
+  - — → "The GPU files are for ONNX Runtime 1.31.0. This Coral uses 1.32.0. Analysis runs on the CPU."
+  - — → "The GPU files are damaged. Analysis runs on the CPU."
+  - — → "Loaded the GPU build of ONNX Runtime 1.32.0."
+  - PR #210's own lines stay as they are (out of scope here).
 - A GPU build loaded but the check fell back → state `notUsed` (the reason is in the log).
 
 ### 5. Restart
 
-- `POST /api/gpu/restart` calls `IHostApplicationLifetime.StopApplication()` with exit code 3. The desktop's host
-  restarts its embedded server on that code. Docker restarts the container when its restart policy is `unless-stopped`
-  or `always` (the README's compose file uses one; add it if not). See open question 2.
+- `POST /api/gpu/restart` calls `IHostApplicationLifetime.StopApplication()`. Today that only brings Coral back in
+  Docker with a restart policy of `unless-stopped` or `always` (the README's compose file gets one if it lacks it). A
+  server run by hand or as a service without restart stays stopped, and the dialog says "Start Coral again to finish."
+  after 60 s. Nothing in Coral.Desktop changes. See open question 2.
 
 ### 6. Holding the scan for the question
 
 - `POST /api/music-folders` (and onboarding's add) counts the folder's audio files first (the indexer's extensions,
   stops counting at 1,001). The offer applies when: count > 1,000, detection says usable, the files are not installed,
   and the admin has not said No before (`Inference:GpuOffer = Declined`, saved in the config file).
-- When it applies, the folder is added but **its scan is not queued**. The response gets `gpuOffer: { downloadBytes }`.
+- When it applies, the folder is added but **its scan is not queued**. The response gets `gpuOffer: { spaceBytes, restart }`.
   The server also keeps a "held" flag for the folder, so a scheduled scan or a restart does not start it early.
 - Answers:
   - `POST /api/gpu/offer/decline`: saves Declined and queues the held scans now (CPU).
@@ -145,7 +154,8 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
 - `POST /api/gpu/download` (body `{ scanAfter }`) → 202; 409 if already downloading or installed; 400 when not usable.
 - `POST /api/gpu/cancel` → 204. `DELETE /api/gpu` (remove) → 204 or 202 when it needs a restart.
 - `POST /api/gpu/offer/decline` → 204. `POST /api/gpu/restart` → 202.
-- `AddMusicFolder` response (`MusicFolderDto`) gains nullable `gpuOffer`. This is an addition: minor bump in `VERSION`.
+- `AddMusicFolder` response (`MusicFolderDto`) gains nullable `gpuOffer { spaceBytes, restart }`. `restart` is true
+  when ONNX Runtime is already loaded in this process, so the GPU build needs a restart. This is an addition: minor bump in `VERSION`.
 - Regenerate `openapi.json` (build), `schema.d.ts` (`bun generate-client`) and `Models.g.cs` (`generate-models.py`).
 - Progress: the client polls `GET /api/gpu` every second while downloading (as Sound analysis polls today). No hub.
 
@@ -163,7 +173,8 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
 
 - **CI (no GPU)**, a test in `Coral.Inference.Tests`: the pinned `onnxRuntime` equals the `Microsoft.ML.OnnxRuntime`
   version in `Coral.Inference.csproj` (read from the assembly's `AssemblyInformationalVersion` or the csproj), and
-  every URL contains that version. Runs in the existing `dotnet.yml`.
+  each nuget.org URL contains that version. The NVIDIA URLs carry their own versions and are checked by the scheduled
+  job only. Runs in the existing `dotnet.yml`.
 - **Scheduled check**, `.github/workflows/gpu-runtime-urls.yml` (weekly + manual): for each pinned archive, a HEAD
   for size and a full GET piped to `sha256sum` (about 4 GB per run, so weekly). Fails the run when any differs.
 
@@ -185,6 +196,7 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
   `LibraryService.cs` (held scans), `InferenceService.cs` (log reason), `Coral.Configuration` (`Inference:GpuOffer`),
   `Dockerfile` (NVIDIA env), `VERSION`, `openapi.json`, `schema.d.ts`, `Models.g.cs`
 - New: `src/tools/gpu-runtime/pin.py`, `.github/workflows/gpu-runtime-urls.yml`
+- Desktop: none in this task.
 - Web: `src/ui/GpuOffer.tsx`, `src/lib/gpu.ts`, `src/ui/Dialog.tsx`, `src/pages/Settings.tsx`, `src/pages/Auth.tsx`,
   `src/index.css`, `e2e/gpu.spec.ts`, `e2e/mock-api.ts`
 - Docs: `docs/design/web/README.md`
@@ -200,8 +212,8 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
   - Offer: count > 1,000 + usable + not declined → held and offered; each other case → scanned at once; decline,
     download success (loaded / not loaded), failure → the held scans run.
 - Web e2e (`e2e/gpu.spec.ts`, mocked): the offer after Add, Yes → progress → closes; No; failure; Settings states.
-- Real GPU (operator, written in the PR): saturn (Windows, RTX 3080, driver 621) with the desktop app's embedded
-  server, and Docker `docker run --gpus all` on a Linux NVIDIA host: add a folder with > 1,000 tracks, Yes, watch the
+- Real GPU (operator, written in the PR): saturn (Windows, RTX 3080, driver 621) with Coral.Api run by
+  `dotnet run --project src/server/Coral.Api` and a scratch data folder (restart = stop and run again), and Docker `docker run --gpus all` on a Linux NVIDIA host: add a folder with > 1,000 tracks, Yes, watch the
   progress, check the log line "Analysis runs on the GPU with ONNX Runtime's CUDA provider.", time per track, Remove,
   restart, check it is back on the CPU. Then pull the network mid-download and check nothing is left in
   `<data>/gpu-runtime`.
@@ -210,17 +222,20 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
 
 Dialog after adding a folder:
 - — → "Use the graphics card?" (title)
-- — → "Coral can scan your library faster with your graphics card. This needs 1.8 GB of space. Coral must restart
-  once." (the size from the pinned file)
+- — → "Coral can scan your library faster with your graphics card. This needs 3.2 GB of space." (X = the pinned
+  `spaceBytes`)
+- — → "Coral must restart once." added as a third sentence only when `gpuOffer.restart` is true. On first run it is
+  false, since ONNX Runtime has not loaded yet.
 - — → "No" / "Yes"
 - — → "Downloading" (title), "620 MB of 1.8 GB", "Cancel"
 - — → "Restart Coral" (title), "The download is done. Restart Coral to start the scan.", "Restart"
 - — → "Coral is restarting. The scan starts after that." (while it restarts)
+- — → "Start Coral again to finish." (when the server is not back after 60 s)
 - — → "Download failed" (title), "Coral scans your library on the processor.", "OK"
 
 Settings › Sound analysis:
 - — → "Graphics card" (group header); the row title is the card's name ("NVIDIA GeForce RTX 3080")
-- — → "Download 1.8 GB of files to use it." + "Download"
+- — → "Download 2.0 GB of files to use it." (X = the pinned `downloadBytes`) + "Download"
 - — → "Downloading · 620 MB of 1.8 GB" + "Cancel"
 - — → "Restart Coral to use it." + "Remove"
 - — → "Analysis runs on this card." (with a check) + "Remove"
@@ -241,8 +256,8 @@ The UI is built on this branch with fake states (dev builds only): `/settings/so
 
 - "Before the scan starts" means the whole scan of the new folder waits for the answer (reading tags too), as the user
   wrote. The 1,000 count is audio files in the folder, counted before the scan.
-- "Restart Coral" in the web dialog restarts the server (`POST /api/gpu/restart`). On first run it is usually skipped:
-  ONNX Runtime has not loaded yet, so the scan starts on the GPU as soon as the download is done.
+- "Restart Coral" in the web dialog restarts the server (`POST /api/gpu/restart`). It shows only when ONNX Runtime is
+  already loaded. On first run it has not loaded, so the scan starts on the GPU as soon as the download is done.
 - Cancel in the download dialog counts as a failed download: the scan runs on the processor. The offer does not show
   again (same as No).
 - A Remove asks first: 2 GB is slow to download again.

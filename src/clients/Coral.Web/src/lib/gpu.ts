@@ -10,7 +10,7 @@ export function bytes(n: number) {
  * must, then the scan starts on the graphics card. No scans on the processor, and the offer never shows again.
  */
 export type GpuOfferStep =
-  | { step: 'offer'; downloadBytes: number }
+  | { step: 'offer'; spaceBytes: number; restart: boolean }
   | { step: 'downloading'; doneBytes: number; totalBytes: number }
   | { step: 'restart'; restarting: boolean }
   | { step: 'failed' }
@@ -20,7 +20,8 @@ export function designGpuOffer(): GpuOfferStep | null {
   const total = 1_843_000_000
   const pick = import.meta.env.DEV ? new URLSearchParams(location.search).get('gpuOffer') : null
   switch (pick) {
-    case 'offer': return { step: 'offer', downloadBytes: total }
+    case 'offer': return { step: 'offer', spaceBytes: 3_200_000_000, restart: false }
+    case 'offerRestart': return { step: 'offer', spaceBytes: 3_200_000_000, restart: true }
     case 'downloading': return { step: 'downloading', doneBytes: 620_000_000, totalBytes: total }
     case 'restart': return { step: 'restart', restarting: false }
     case 'restarting': return { step: 'restart', restarting: true }

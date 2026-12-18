@@ -6,7 +6,7 @@ export function GpuOffer({ step, onClose }: { step: GpuOfferStep; onClose: () =>
   if (s.step === 'offer') {
     return (
       <Dialog title="Use the graphics card?" confirm="Yes" cancelLabel="No" onCancel={onClose} onConfirm={onClose}>
-        <p className="dlg-body">Coral can scan your library faster with your graphics card. This needs {bytes(s.downloadBytes)} of space. Coral must restart once.</p>
+        <p className="dlg-body">Coral can scan your library faster with your graphics card. This needs {bytes(s.spaceBytes)} of space.{s.restart && ' Coral must restart once.'}</p>
       </Dialog>
     )
   }

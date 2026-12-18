@@ -45,6 +45,14 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         OTHER_LDFLAGS: ["-ObjC"]
+    # Settings › About: the repo's VERSION, the commit and its date in the built Info.plist.
+    postBuildScripts:
+      - name: Coral build info
+        script: "\"$SRCROOT/scripts/build-info.sh\""
+        # The processed Info.plist as an input, so this runs after Xcode writes it.
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+        basedOnDependencyAnalysis: false
   # The download Live Activity.
   CoralWidgets:
     type: app-extension

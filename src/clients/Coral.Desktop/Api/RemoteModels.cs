@@ -64,9 +64,9 @@ public sealed record PlaybackDeviceDto(
 
 public sealed record PlaybackContextDto(HubContextKind Kind, Guid? Id = null, string? Name = null);
 
-public sealed record QueueItemReportDto(Guid ItemId, Guid TrackId, bool Auto = false, Guid? PlaylistId = null);
+public sealed record QueueItemReportDto(Guid ItemId, Guid TrackId, bool Auto = false, Guid? PlaylistId = null, Guid? SeedTrackId = null);
 
-public sealed record QueueItemDto(Guid ItemId, Guid TrackId, bool Auto, Guid? PlaylistId, SimpleTrackDto? Track);
+public sealed record QueueItemDto(Guid ItemId, Guid TrackId, bool Auto, Guid? PlaylistId, SimpleTrackDto? Track, Guid? SeedTrackId = null);
 
 public sealed record PlaybackQueueDto(long QueueRevision, IReadOnlyList<QueueItemDto> Items);
 

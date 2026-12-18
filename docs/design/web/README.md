@@ -328,6 +328,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 - **Right group** 300 wide, gap 4: Play on, Up next (20px glyph), volume (20px glyph), the 96px volume slider (4 tall, fill in the text colour, 8 to its right), then the expand button (18px glyph). All glyphs secondary. Expand is hidden on web.
 - **Up next toggle** when on: the Pill fill with the glyph in the accent text colour (light `hsl(h 35% L)`).
 - **Previous:** restarts the track only after it has played 3 s since the change. Ignore a late position report from the track before, so Previous goes back.
+- **Like and Dislike:** while the playing track came from More like this, ∞ autoplay or a radio, the left group holds Dislike then Like between the title block and the ···. See "Like and Dislike".
 - **Links:**
   - The artwork opens the track's album.
   - The title opens where playback started (`context` in the playback state): the album, playlist, artist, Favourites, Tracks, discography, or search (with the query restored). If that place has no page or is gone (a deleted playlist, recommendations, a radio, `None`), the title opens the album and has no tooltip. When the artist context isn't one of the track's artists, the title still opens that artist, with no tooltip.
@@ -385,6 +386,7 @@ At narrow widths every menu is the iOS-style menu from the ··· (see "Track ro
   - Hide Go to album on that album's own page.
   - With 2+ main artists, Go to artist becomes a submenu of their names. On a compilation track it opens that track's own artist (the chooser when there are several), never Various Artists.
   - Then a group with "Don’t recommend this track" (circle-slash glyph). On a hidden track it reads "Recommend this track again" (sparkle glyph).
+  - On More like this rows (Up next, narrow Now playing, the playlist page), "Like" and "Dislike" (thumb glyphs) come first in that group. See "Like and Dislike".
   - **Analyse again** (waveform glyph): admins only, on tracks from 1 to 15 minutes (the ones Coral analyses), online only. On the web it follows Track details in that item's group, on track and Queue rows. Desktop has no Track details, so it opens the recommend group. It shows a toast: "Analysing this track." The new key, BPM and mood show the next time a list loads. A key or BPM from a tag stays.
   - In a playlist, a last group holds "Remove from playlist" (destructive), after the recommend group.
   - Start radio is on library rows only. Queue and Up next rows have no Start radio.
@@ -746,6 +748,18 @@ Web and desktop alike. The contract is `docs/plans/remote-control-api.md`.
   - Several per-track problems in a row collapse into one: "Some tracks couldn’t play on <device>".
 - **Contrast on art:** wherever the device pill sits over cover art, its glass fill is rgba(10,12,16,.82) in every state, so the accent text keeps 4.5:1 over bright covers. That's the narrow (<768) Now playing top bar on web. On that dark glass the pill's text and glyph use the dark scheme's accent text, hsl(h 85% 85%), in both themes, as iOS does and like the fixed-light round buttons beside it. Those round buttons (collapse, ···) take a rgba(10,12,16,.55) fill on art, so their #F4F6F8 glyphs keep at least 3:1 over a white cover. In the desktop player bar the pill sits on the bar's own surface.
 - **Desktop hosting the server:** quitting it takes the server away. Remotes then show the Offline state (the Offline pill) in place of "went offline".
+
+### Like and Dislike
+
+The user rates a recommended track for the track or playlist it was recommended from. It saves a rating only. "Don’t recommend this track" stays a separate item.
+- **When:** the playing track came from a More like this click, ∞ autoplay or a radio (the radio's own first track has none). Other tracks show no buttons.
+- **Buttons:** Dislike then Like, 36px round buttons with 18px thumb glyphs in the secondary colour, touching. The chosen one has the filled glyph in the accent text colour and `aria-pressed`. Clicking it again clears the rating. Their group is named "Rate this track".
+  - Player bar: between the title block and the ···. The title shortens with "…" while they show.
+  - Narrow Now playing: 40px buttons with 22px glyphs, before the heart in the title row.
+- **Row menus** of More like this: "Like" and "Dislike" open the recommend group. The chosen one has the filled glyph and is checked. Choosing it again clears it.
+  - 768 and wider: a toast with the cover. "Coral will recommend more tracks like <title>", "Coral will recommend fewer tracks like <title>", or "Rating removed". A toast too long for the window ends in "…".
+  - Narrow: no toast. A rated row shows its filled thumb, 16px in the accent text colour, before the duration. Screen readers hear "Liked" or "Disliked". Wider rows show no glyph.
+- **Saving fails:** the old rating comes back and the toast reads "Can’t save your rating. Try again."
 
 ### Track radio
 

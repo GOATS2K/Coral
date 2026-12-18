@@ -280,33 +280,40 @@ public class PlaylistRecommendationScorerTests
         Assert.All(firsts, id => Assert.Contains(id, pool.Take(DrawWindow).Select(s => s.Candidate.TrackId)));
     }
 
-    // Seeds
+    // Bands
+
+    /// <summary>Candidates in two bands, each on its own album and in a compatible key; the core ones score better.</summary>
+    private static List<ScoredCandidate> TwoBands(int core, int edge) =>
+        Enumerable.Range(0, core).Select(i => new ScoredCandidate(Candidate(Mood(0, 0, 0, 0, 0), i) with { Band = 0 }, 0.1))
+            .Concat(Enumerable.Range(0, edge).Select(i =>
+                new ScoredCandidate(Candidate(Mood(0, 0, 0, 0, 0), core + i) with { Band = 1 }, 0.4)))
+            .ToList();
 
     [Fact]
-    public void ChooseSeeds_NewestAlwaysIn_OlderTracksToo()
+    public void Pick_Quotas_FollowThePlaylistsMix()
     {
-        var playlist = Enumerable.Range(0, 100).Select(_ => Guid.NewGuid()).ToList();
+        var pool = TwoBands(100, 100);
+        var edge = pool.Where(s => s.Candidate.Band == 1).Select(s => s.Candidate.TrackId).ToHashSet();
 
-        var draws = Enumerable.Range(0, 50).Select(seed => ChooseSeeds(playlist, 20, new Random(seed))).ToList();
+        var picks = Pick(pool, 50, new Random(1), quotas: [35, 15]);
+        var unbanded = Pick(pool, 50, new Random(1));
 
-        Assert.All(draws, seeds =>
-        {
-            Assert.Equal(20, seeds.Distinct().Count());
-            Assert.Equal(playlist.Take(NewestSeeds), seeds.Take(NewestSeeds));
-        });
-        // Older tracks get drawn, recent ones more often
-        var drawn = draws.SelectMany(s => s).Select(id => playlist.IndexOf(id)).ToList();
-        Assert.Contains(drawn, i => i >= 50);
-        Assert.True(drawn.Count(i => i is >= 5 and < 30) > drawn.Count(i => i >= 75));
-        Assert.Equal(ChooseSeeds(playlist, 20, new Random(3)), ChooseSeeds(playlist, 20, new Random(3)));
+        Assert.Equal(50, picks.Count);
+        Assert.Equal(15, picks.Count(edge.Contains));
+        // Without quotas the better-scoring core takes nearly every pick
+        Assert.True(unbanded.Count(edge.Contains) < 5);
     }
 
     [Fact]
-    public void ChooseSeeds_ShortPlaylist_AllTracks()
+    public void Pick_Quotas_FewCandidatesInABand_FilledFromTheOthers()
     {
-        var playlist = Enumerable.Range(0, 12).Select(_ => Guid.NewGuid()).ToList();
+        var pool = TwoBands(100, 4);
+        var edge = pool.Where(s => s.Candidate.Band == 1).Select(s => s.Candidate.TrackId).ToHashSet();
 
-        Assert.Equal(playlist, ChooseSeeds(playlist, 20, new Random(1)));
+        var picks = Pick(pool, 50, new Random(1), quotas: [25, 25]);
+
+        Assert.Equal(50, picks.Count);
+        Assert.Equal(4, picks.Count(edge.Contains));
     }
 
     // The user's proof of concept

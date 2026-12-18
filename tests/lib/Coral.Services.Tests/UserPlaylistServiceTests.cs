@@ -10,11 +10,13 @@ namespace Coral.Services.Tests;
 public class UserPlaylistServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixture)
 {
     private readonly ILibraryService _libraryService = Substitute.For<ILibraryService>();
+    private readonly IEmbeddingService _embeddings = Substitute.For<IEmbeddingService>();
 
     private IUserPlaylistService Service => new UserPlaylistService(
         TestDatabase.Context,
         _libraryService,
-        Substitute.For<IFavoritedMappingHelper>());
+        Substitute.For<IFavoritedMappingHelper>(),
+        new PlaylistRecommender(_libraryService, _embeddings));
 
     private async Task<Guid> CreateUser(string name)
     {
@@ -171,6 +173,8 @@ public class UserPlaylistServiceTests(DatabaseFixture fixture) : TransactionTest
                 t => new MoodFeatureTrack(t.Id, Guid.NewGuid(), t.Title, [Guid.NewGuid()],
                     new MoodFeatures(null, null, null, null, null, null, null))));
         _libraryService.GetFeatureSpread().Returns(FeatureSpread.Unit);
+        // No embeddings: no spread step
+        _embeddings.GetEmbeddingsAsync(Arg.Any<IReadOnlyCollection<Guid>>()).Returns(new Dictionary<Guid, float[]>());
         _libraryService.GetTracksById(Arg.Any<IEnumerable<Guid>>())
             .Returns(call => call.Arg<IEnumerable<Guid>>().Distinct().ToDictionary(id => id, id => new SimpleTrackDto
             {

@@ -58,6 +58,7 @@ export const keys = {
   devices: ['devices'] as const,
   musicFolders: ['music-folders'] as const,
   soundAnalysis: ['sound-analysis'] as const,
+  gpu: ['gpu'] as const,
   systemInfo: ['system-info'] as const,
   appVersion: ['app-version'] as const,
   serverVersion: ['server-version'] as const,

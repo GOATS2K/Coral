@@ -7,7 +7,6 @@ import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/fold
 import { isLightAtom } from '../state/atoms'
 import { reachable } from '../state/net'
 import { proxyLine } from '../ui/States'
-import { designGpuOffer } from '../lib/gpu'
 import { GpuOffer } from '../ui/GpuOffer'
 
 /** Sign in: a centred column on the coral Wash with one glass field group and a 50px button. */
@@ -197,7 +196,8 @@ export function Setup({ onDone }: { onDone: () => void }) {
 
 function AddMusic({ onDone }: { onDone: () => void }) {
   const { folders, watch } = useMusicFolders()
-  const [offer, setOffer] = useState(designGpuOffer)
+  // The add's gpuOffer: Coral asks about the GPU before the scan starts.
+  const [offer, setOffer] = useState<number | null>(null)
   const placeholder = useFolderPlaceholder()
   const [path, setPath] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -206,7 +206,8 @@ function AddMusic({ onDone }: { onDone: () => void }) {
     e.preventDefault()
     if (!path.trim()) return
     try {
-      await get(api.POST('/api/music-folders', { body: { path: path.trim() } }))
+      const added = await get(api.POST('/api/music-folders', { body: { path: path.trim() } }))
+      if (added.gpuOffer) setOffer(added.gpuOffer.downloadBytes)
       setPath('')
       setError(null)
       watch()
@@ -238,7 +239,7 @@ function AddMusic({ onDone }: { onDone: () => void }) {
       {error && <p role="alert" className="auth-error">{error}</p>}
       <div style={{ height: 20 }} />
       <button className="auth-button" onClick={onDone}>Done</button>
-      {offer && <GpuOffer step={offer} onClose={() => setOffer(null)} />}
+      {offer !== null && <GpuOffer downloadBytes={offer} onClose={() => { setOffer(null); watch() }} />}
     </Column>
   )
 }

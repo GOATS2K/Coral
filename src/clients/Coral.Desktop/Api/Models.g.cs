@@ -226,12 +226,26 @@ public sealed record AudioMetadata
     public required string Codec { get; init; }
 }
 
+public sealed record AuthSettings
+{
+    [JsonPropertyName("localNetworkSignIn")]
+    public required bool LocalNetworkSignIn { get; init; }
+    [JsonPropertyName("trustedHostNames")]
+    public required IReadOnlyList<string> TrustedHostNames { get; init; }
+    [JsonPropertyName("trustedOrigins")]
+    public required IReadOnlyList<string> TrustedOrigins { get; init; }
+    [JsonPropertyName("allowHttpCookies")]
+    public required bool AllowHttpCookies { get; init; }
+}
+
 public sealed record AuthStatusResponse
 {
     [JsonPropertyName("requiresSetup")]
     public required bool RequiresSetup { get; init; }
     [JsonPropertyName("isAuthenticated")]
     public required bool IsAuthenticated { get; init; }
+    [JsonPropertyName("localSignInAvailable")]
+    public required bool LocalSignInAvailable { get; init; }
 }
 
 public sealed record AvailableIntegrationDto
@@ -242,6 +256,13 @@ public sealed record AvailableIntegrationDto
     public required string DisplayName { get; init; }
     [JsonPropertyName("description")]
     public required string Description { get; init; }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<BpmSource>))]
+public enum BpmSource
+{
+    Tag,
+    Estimated,
 }
 
 public sealed record ChangePasswordRequest
@@ -388,6 +409,8 @@ public sealed record InferenceSettings
 {
     [JsonPropertyName("maxConcurrentInstances")]
     public required int MaxConcurrentInstances { get; init; }
+    [JsonPropertyName("cpuMemoryArena")]
+    public required bool CpuMemoryArena { get; init; }
 }
 
 public sealed record JwtSettings
@@ -396,6 +419,12 @@ public sealed record JwtSettings
     public required string Secret { get; init; }
     [JsonPropertyName("sessionExpirationDays")]
     public required int SessionExpirationDays { get; init; }
+}
+
+public sealed record KeepApartRequest
+{
+    [JsonPropertyName("id")]
+    public required string Id { get; init; }
 }
 
 public sealed record LastFmConfigRequest
@@ -414,6 +443,20 @@ public sealed record LastFmConfigResponse
     public required bool IsConnected { get; init; }
     [JsonPropertyName("hasCredentials")]
     public required bool HasCredentials { get; init; }
+}
+
+public sealed record LeaveRequestDto
+{
+    [JsonPropertyName("connectionId")]
+    public required string ConnectionId { get; init; }
+}
+
+public sealed record LocalLoginRequest
+{
+    [JsonPropertyName("device")]
+    public required DeviceInfo Device { get; init; }
+    [JsonPropertyName("deviceId")]
+    public Guid? DeviceId { get; init; }
 }
 
 public sealed record LogPlayRequest
@@ -448,6 +491,14 @@ public sealed record LoginResponse
     public required UserDto User { get; init; }
     [JsonPropertyName("refreshToken")]
     public string? RefreshToken { get; init; }
+}
+
+public sealed record MergeArtistsRequest
+{
+    [JsonPropertyName("keepId")]
+    public required Guid KeepId { get; init; }
+    [JsonPropertyName("mergeIds")]
+    public required IReadOnlyList<Guid> MergeIds { get; init; }
 }
 
 public sealed record MusicFolderDto
@@ -499,6 +550,14 @@ public enum MusicalKeySource
     Estimated,
 }
 
+public sealed record NeverSplitRequest
+{
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+    [JsonPropertyName("mergeIds")]
+    public IReadOnlyList<Guid>? MergeIds { get; init; }
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<DeviceOs>))]
 public enum DeviceOs
 {
@@ -513,6 +572,22 @@ public sealed record PathSettings
 {
     [JsonPropertyName("data")]
     public required string Data { get; init; }
+}
+
+public sealed record PlaybackHubTypesDto
+{
+    [JsonPropertyName("command")]
+    public required PlaybackCommandDto Command { get; init; }
+    [JsonPropertyName("stateReport")]
+    public required PlaybackStateReportDto StateReport { get; init; }
+    [JsonPropertyName("queueItemReport")]
+    public required QueueItemReportDto QueueItemReport { get; init; }
+    [JsonPropertyName("takeOver")]
+    public required TakeOverDto TakeOver { get; init; }
+    [JsonPropertyName("transferFailed")]
+    public required TransferFailedDto TransferFailed { get; init; }
+    [JsonPropertyName("problem")]
+    public required PlaybackProblemDto Problem { get; init; }
 }
 
 public sealed record PlayedTrackDto
@@ -593,6 +668,14 @@ public sealed record PlaylistTrackDto
     public ArtworkDto? Artworks { get; init; }
 }
 
+public sealed record RatingPlaylistDto
+{
+    [JsonPropertyName("id")]
+    public required Guid Id { get; init; }
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+}
+
 public sealed record RecentlyPlayedDto
 {
     [JsonPropertyName("kind")]
@@ -662,6 +745,8 @@ public sealed record ScanJobProgress
     public required int TracksUpdated { get; init; }
     [JsonPropertyName("tracksDeleted")]
     public required int TracksDeleted { get; init; }
+    [JsonPropertyName("tracksSkipped")]
+    public required int TracksSkipped { get; init; }
     [JsonPropertyName("embeddingsCompleted")]
     public required int EmbeddingsCompleted { get; init; }
     [JsonPropertyName("startedAt")]
@@ -767,6 +852,8 @@ public sealed record ServerConfiguration
     public required TranscodingSettings Transcoding { get; init; }
     [JsonPropertyName("scheduledTasks")]
     public required ScheduledTaskSettings ScheduledTasks { get; init; }
+    [JsonPropertyName("auth")]
+    public required AuthSettings Auth { get; init; }
 }
 
 public sealed record ServerVersionDto
@@ -789,6 +876,18 @@ public sealed record SetSoundAnalysisConcurrencyRequest
 {
     [JsonPropertyName("maxConcurrentInstances")]
     public required int MaxConcurrentInstances { get; init; }
+}
+
+public sealed record SetTrackRatingDto
+{
+    [JsonPropertyName("rating")]
+    public required TrackRatingValue Rating { get; init; }
+    [JsonPropertyName("source")]
+    public required TrackRatingSource Source { get; init; }
+    [JsonPropertyName("seedTrackId")]
+    public Guid? SeedTrackId { get; init; }
+    [JsonPropertyName("playlistId")]
+    public Guid? PlaylistId { get; init; }
 }
 
 public sealed record SetUserRoleRequest
@@ -877,6 +976,14 @@ public sealed record SimpleTrackDto
     public TrackKeyDto? Key { get; init; }
     [JsonPropertyName("mood")]
     public TrackMoodDto? Mood { get; init; }
+    [JsonPropertyName("bpm")]
+    public double? Bpm { get; init; }
+    [JsonPropertyName("bpmSource")]
+    public BpmSource? BpmSource { get; init; }
+    [JsonPropertyName("valence")]
+    public double? Valence { get; init; }
+    [JsonPropertyName("energy")]
+    public double? Energy { get; init; }
 }
 
 public sealed record SoundAnalysisStatusDto
@@ -915,6 +1022,14 @@ public sealed record StreamDto
     public required bool Transcoded { get; init; }
     [JsonPropertyName("transcodeId")]
     public Guid? TranscodeId { get; init; }
+}
+
+public sealed record StringApiError
+{
+    [JsonPropertyName("error")]
+    public required string Error { get; init; }
+    [JsonPropertyName("data")]
+    public string? Data { get; init; }
 }
 
 public sealed record SyncJobDto
@@ -962,6 +1077,8 @@ public sealed record SystemInfoDto
     public required int CpuCores { get; init; }
     [JsonPropertyName("maxConcurrentInstances")]
     public required int MaxConcurrentInstances { get; init; }
+    [JsonPropertyName("os")]
+    public required DeviceOs Os { get; init; }
 }
 
 public sealed record TrackDto
@@ -996,6 +1113,14 @@ public sealed record TrackDto
     public TrackKeyDto? Key { get; init; }
     [JsonPropertyName("mood")]
     public TrackMoodDto? Mood { get; init; }
+    [JsonPropertyName("bpm")]
+    public double? Bpm { get; init; }
+    [JsonPropertyName("bpmSource")]
+    public BpmSource? BpmSource { get; init; }
+    [JsonPropertyName("valence")]
+    public double? Valence { get; init; }
+    [JsonPropertyName("energy")]
+    public double? Energy { get; init; }
 }
 
 public sealed record TrackKeyDto
@@ -1016,6 +1141,40 @@ public sealed record TrackMoodDto
     public required double Relaxed { get; init; }
     [JsonPropertyName("happy")]
     public required double Happy { get; init; }
+}
+
+public sealed record TrackRatingDto
+{
+    [JsonPropertyName("track")]
+    public required SimpleTrackDto Track { get; init; }
+    [JsonPropertyName("artworks")]
+    public ArtworkDto? Artworks { get; init; }
+    [JsonPropertyName("rating")]
+    public required TrackRatingValue Rating { get; init; }
+    [JsonPropertyName("source")]
+    public required TrackRatingSource Source { get; init; }
+    [JsonPropertyName("seedTrack")]
+    public SimpleTrackDto? SeedTrack { get; init; }
+    [JsonPropertyName("playlist")]
+    public RatingPlaylistDto? Playlist { get; init; }
+    [JsonPropertyName("ratedAt")]
+    public required DateTimeOffset RatedAt { get; init; }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<TrackRatingSource>))]
+public enum TrackRatingSource
+{
+    MoreLikeThis,
+    Autoplay,
+    Radio,
+    PlaylistRecommendations,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<TrackRatingValue>))]
+public enum TrackRatingValue
+{
+    Up,
+    Down,
 }
 
 public sealed record TranscodeJobDto

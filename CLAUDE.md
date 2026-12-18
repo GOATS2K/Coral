@@ -208,7 +208,7 @@ Read the app's design rules before you change any UI.
 
 ## Development Workflow
 
-1. **Backend Changes**: After modifying controllers or DTOs, rebuild to regenerate OpenAPI spec, then run `bun generate-client` in src/clients/Coral.Web
+1. **Backend Changes**: After modifying controllers or DTOs, rebuild to regenerate OpenAPI spec, then run `bun generate-client` in src/clients/Coral.Web and `python3 -I src/clients/Coral.Desktop/Api/generate-models.py`, and commit `Models.g.cs` as the script writes it (never edit it by hand; CI checks it). Types Desktop writes by hand are listed in the script's `HAND_WRITTEN`.
 2. **Database Changes**: Create migrations with `dotnet ef migrations add <name> --project src/lib/Coral.Database`, they apply automatically on next API startup
 3. **New Audio Encoders**: Implement IEncoder with EncoderFrontendAttribute, factory will auto-discover based on platform
 4. **New Plugins**: Implement IPlugin interface, place in plugin directory, PluginInitializer worker loads on startup

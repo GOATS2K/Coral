@@ -161,7 +161,7 @@ public class UserPlaylistServiceTests(DatabaseFixture fixture) : TransactionTest
         var playlist = await Create(userId, "Mix", db.Believe, db.LilSouljah);
         Track[] tracks = [db.Believe, db.LilSouljah, db.Zusterliefde, db.GimmeASec];
 
-        _libraryService.GetRecommendationPools(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<int>()).Returns(new Dictionary<Guid, List<Guid>>
+        _libraryService.GetRecommendationPools(Arg.Any<IReadOnlyCollection<Guid>>()).Returns(new Dictionary<Guid, List<Guid>>
         {
             [db.Believe.Id] = [db.Zusterliefde.Id, db.LilSouljah.Id, db.GimmeASec.Id],
             [db.LilSouljah.Id] = [db.GimmeASec.Id, db.Believe.Id],

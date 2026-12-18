@@ -32,11 +32,14 @@ namespace Coral.Services
         public Task<Dictionary<Guid, List<SimpleTrackDto>>> GetRecommendationsForTracks(IReadOnlyCollection<Guid> trackIds);
         /// <summary>
         /// The ids <see cref="GetRecommendationsForTracks"/> lists for each seed, in its order, with no track load.
-        /// Every seed is a key. <paramref name="poolSize"/>: how many neighbours each seed's search returns for the
-        /// ranking (fewer for many seeds, as a playlist's).
+        /// Every seed is a key.
         /// </summary>
-        public Task<Dictionary<Guid, List<Guid>>> GetRecommendationPools(IReadOnlyCollection<Guid> trackIds,
-            int poolSize = RecommendationRanker.PoolSize);
+        public Task<Dictionary<Guid, List<Guid>>> GetRecommendationPools(IReadOnlyCollection<Guid> trackIds);
+        /// <summary>
+        /// <see cref="GetRecommendationPools"/> for seeds given with their vectors, and, from the same scan, the
+        /// distance to <paramref name="centre"/> of every track in the pools.
+        /// </summary>
+        public Task<PlaylistPools> GetPlaylistPools(IReadOnlyDictionary<Guid, float[]> seeds, float[] centre);
         /// <summary>The tracks with these ids that exist, as the playlist scoring sees them, by id.</summary>
         public Task<Dictionary<Guid, MoodFeatureTrack>> GetMoodFeatures(IEnumerable<Guid> trackIds);
         /// <summary>The spread of each mood value over the library's tracks with all five.</summary>
@@ -278,15 +281,28 @@ namespace Coral.Services
             return result;
         }
 
-        public async Task<Dictionary<Guid, List<Guid>>> GetRecommendationPools(IReadOnlyCollection<Guid> trackIds,
-            int poolSize = RecommendationRanker.PoolSize)
+        public async Task<Dictionary<Guid, List<Guid>>> GetRecommendationPools(IReadOnlyCollection<Guid> trackIds)
         {
             // Query DuckDB once for all seeds: a pool of similar tracks per seed, larger than the list, so the ranking
             // can spread across keys
             var similarBySeed = await _embeddingService.GetSimilarTracksForTracksAsync(
                 trackIds,
-                limit: poolSize,
+                limit: RecommendationRanker.PoolSize,
                 maxDistance: RecommendationRanker.MaxDistance);
+            return await RankPools(similarBySeed);
+        }
+
+        public async Task<PlaylistPools> GetPlaylistPools(IReadOnlyDictionary<Guid, float[]> seeds, float[] centre)
+        {
+            var search = await _embeddingService.SearchFromVectorsAsync(seeds, centre,
+                limit: RecommendationRanker.PoolSize,
+                maxDistance: RecommendationRanker.MaxDistance);
+            return new PlaylistPools(await RankPools(search.BySeed), search.FromCentre);
+        }
+
+        /// <summary>Each seed's neighbours without the user's hidden tracks, ranked (<see cref="RankRecommendations"/>).</summary>
+        private async Task<Dictionary<Guid, List<Guid>>> RankPools(Dictionary<Guid, List<SimilarTrack>> similarBySeed)
+        {
 
             // Tracks the signed-in user hid from recommendations (the query filter makes them theirs).
             // Every track recommendation (More like this, playlist suggestions, radio) comes through here.

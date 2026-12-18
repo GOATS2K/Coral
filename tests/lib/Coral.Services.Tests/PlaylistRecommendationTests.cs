@@ -116,7 +116,7 @@ public class PlaylistRecommendationTests(DatabaseFixture fixture) : TransactionT
     }
 
     [Fact]
-    public async Task GetRecommendations_EveryTrackSeeds_TheOutliersNeighbourShowsEachTime()
+    public async Task GetRecommendations_TheOutlierSeedsEachTime_ItsNeighbourShows()
     {
         // 24 tracks near each other, and one entry far from them with one track near it alone
         var db = TestDatabase;
@@ -143,7 +143,7 @@ public class PlaylistRecommendationTests(DatabaseFixture fixture) : TransactionT
         for (var seed = 0; seed < 5; seed++)
             lists.Add((await playlists.GetRecommendations(userId, playlist.Id, seed))!.Select(t => t.Id).ToList());
 
-        // The outlier is a seed on every call, so its neighbour is in every list
+        // The outlier is in the edge band, which always gets seeds, so its neighbour is in every list
         Assert.All(lists, list => Assert.Contains(onlyNearOutlier.Id, list));
         Assert.All(lists, list => Assert.DoesNotContain(outlier.Id, list));
     }
@@ -175,6 +175,28 @@ public class PlaylistRecommendationTests(DatabaseFixture fixture) : TransactionT
 
         Assert.Equal(tracks.Skip(8).Select(t => t.Id).ToHashSet(), ids.ToHashSet());
         Assert.DoesNotContain(wide.Id, ids);
+    }
+
+    [Fact]
+    public async Task SearchFromVectorsAsync_SameAsByIdAndCentreDistancesOfNearTracks()
+    {
+        var ids = Enumerable.Range(0, 8).Select(_ => Guid.NewGuid()).ToList();
+        for (var i = 0; i < ids.Count; i++)
+            await _embeddings.InsertEmbeddingAsync(ids[i], Vector(i));
+        var far = Guid.NewGuid();
+        await _embeddings.InsertEmbeddingAsync(far, Vector(50, far: true));
+        var seeds = ids.Take(2).ToDictionary(id => id, id => Vector(ids.IndexOf(id)));
+        var centre = PlaylistSpread.Centre(seeds.Values.ToList());
+
+        var search = await _embeddings.SearchFromVectorsAsync(seeds, centre, limit: 5, maxDistance: 0.2);
+        var byId = await _embeddings.GetSimilarTracksForTracksAsync(seeds.Keys.ToList(), limit: 5, maxDistance: 0.2);
+        var expected = await _embeddings.GetDistancesAsync(centre, ids);
+
+        foreach (var seed in seeds.Keys)
+            Assert.Equal(byId[seed], search.BySeed[seed]);
+        Assert.Equal(ids.ToHashSet(), search.FromCentre.Keys.ToHashSet());   // the far track is near no seed
+        foreach (var id in ids)
+            Assert.Equal(expected[id], search.FromCentre[id], 5);
     }
 
     [Fact]

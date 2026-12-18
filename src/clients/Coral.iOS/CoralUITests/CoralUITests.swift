@@ -205,12 +205,20 @@ final class CoralUITests: XCTestCase {
         repeat {
             // iOS's "Save Password?" prompt can come up seconds after sign-in and cover everything.
             if app.buttons["Not Now"].exists { app.buttons["Not Now"].tap() }
+            dismissSwipeTypingTip()
             if let b = matches.allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable }) { b.tap(); return }
             _ = matches.firstMatch.waitForExistence(timeout: 0.25)
         } while Date() < deadline
         shot("no-tappable-" + label)
         print(app.debugDescription)
         XCTFail("no tappable \"\(label)\" button")
+    }
+
+    /// The keyboard's one-time swipe typing tip ("Speed up your typing…" with Continue) covers the keyboard, its
+    /// Search key included. A fresh simulator shows it at some point after a few keyboards (CI, testTrackRadio).
+    func dismissSwipeTypingTip() {
+        let tip = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Speed up your typing'")).firstMatch
+        if tip.exists, app.buttons["Continue"].exists { app.buttons["Continue"].tap() }
     }
 
     /// Waits until one of two elements exists; returns it, or nil on timeout.
@@ -500,8 +508,10 @@ final class CoralUITests: XCTestCase {
 
     /// Searches for a track and opens its ··· menu.
     func openTrackMenu(_ title: String) {
-        tapButton("Search", timeout: 20)
         let field = app.textFields["Artists, albums, tracks"]
+        // Search may be open already (a second track): its tab button then sits under the keyboard, and "Search"
+        // would only match the keyboard's Search key.
+        if !(field.exists && field.isHittable) { tapButton("Search", timeout: 20) }
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.enter(title, in: app)
         // A lone match shows as the Top result card, which has no ··· menu; the Tracks scope lists it as a row.

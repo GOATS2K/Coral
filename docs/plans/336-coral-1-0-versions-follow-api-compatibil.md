@@ -74,8 +74,8 @@ New script `.github/scripts/check-api-version.sh`, run by a new step in the `bui
 - `UpdateCheck` (singleton) holds the newest version as one immutable value, swapped in one step
   (`Volatile.Write`). Only `UpdateCheckWorker` writes it. `VersionController` reads it. No lock.
 - `UpdateCheckWorker : BackgroundService`: when enabled, checks 1 minute after start, then every 24 h
-  (`PeriodicTimer` with the injected `TimeProvider`). A failure is logged as a warning and keeps the last known
-  value (null when none). It never throws out of the loop.
+  (`PeriodicTimer` with the injected `TimeProvider`). A failure is logged as a warning and sets the value to null,
+  as the task says. It never throws out of the loop.
 - When it runs: `UpdateCheck.IsOn(bool releaseBuild, IHostEnvironment env, UpdateCheckSettings settings)`:
   - a Release build (`#if DEBUG` in Coral.Api gives `releaseBuild`), and
   - not the Development environment, and
@@ -131,7 +131,7 @@ not changed).
 - `CoralVersionTests`: parse ("1.2.3", "v1.2.3", "1.2.3-beta.1", junk → false), `IsNewerThan`, `Supports`
   (1.3 app on 1.3.0 / 1.5.2 server yes; on 1.2.9 or 2.0.0 no).
 - `UpdateCheckTests` with a fake `IReleaseSource`: newer, same and older release (Latest is the release; the web
-  decides "newer"), a failure (exception: logged, Latest stays null / keeps the last value), off in Development,
+  decides "newer"), a failure (exception: logged, Latest becomes null, also after an earlier success), off in Development,
   off in a Debug build, off by the setting (the source is never called).
 - `GitHubReleaseSource` with a fake `HttpMessageHandler`: parses `tag_name`, 404 → null, bad JSON → throws.
 - `VersionControllerTests`: `latest` comes from `UpdateCheck`.
@@ -144,8 +144,8 @@ not changed).
 
 ## Open questions (with what I'll do)
 
-- Failure while a version is known: I keep the last known `latest` (the task says failures "leave latest null";
-  I read that as "never set a wrong value"). Say if a failure should clear it.
+- Failure while a version is known: `latest` becomes null, as the task says. The other choice is to keep the last
+  known version until the next check succeeds.
 - WARN-level changes (maybe-breaking) need a major bump, as ERR. Strict, but safe for the compatibility promise.
 - The update line shows to every user, admins and others. It could show to admins only.
 - No link to the release notes. A later task could add the release's URL to the DTO.

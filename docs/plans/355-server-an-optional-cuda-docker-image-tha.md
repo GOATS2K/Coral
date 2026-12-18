@@ -54,7 +54,10 @@ Driver: CUDA 13.0 needs NVIDIA driver **580 or newer** on Linux. CUDA 13 support
 - `Coral.Inference.csproj`:
   - `Cpu` (default): `Microsoft.ML.OnnxRuntime` `$(OnnxRuntimeVersion)`, as today. Normal builds are unchanged.
   - `Cuda`: `Microsoft.ML.OnnxRuntime.Gpu.Linux` `$(OnnxRuntimeVersion)`.
-  - Any other value, or `Cuda` with a `RuntimeIdentifier` other than `linux-x64`, fails the build with a clear error.
+  - Any other value fails the build with a clear error.
+  - `Cuda` with a `RuntimeIdentifier` that is set and is not `linux-x64` fails the build with a clear error. With no
+    RID (`dotnet restore`, `dotnet build`, `dotnet test`) the build goes on: the package's linux-x64 natives load from
+    `runtimes/linux-x64/native`.
 - Build with `dotnet publish ... -p:CoralOnnxRuntime=Cuda`. MSBuild also reads it from an environment variable of
   the same name, which the Dockerfile uses (below).
 
@@ -95,8 +98,10 @@ layers, so it is left out.
 - New job `build-cuda`, `ubuntu-24.04`, linux/amd64 only, next to `build` and `merge`:
   - `docker/build-push-action` with `target: runtime-cuda`, `build-args: CoralOnnxRuntime=Cuda` plus the commit args,
     the same OCI labels, cache scope `server-cuda`.
-  - Tags: `:<version>-cuda` (from `VERSION`), `:latest-cuda`, `:sha-<short>-cuda`. Single platform, so it pushes the
-    tags directly (no digest merge).
+  - Tags: `:sha-<short>-cuda` on every push run. `:<version>-cuda` (from `VERSION`) and `:latest-cuda` only when the
+    ref is `refs/heads/main`, as the merge job does for `:latest`, so unmerged code never becomes latest. A
+    `workflow_dispatch` from another branch pushes only the sha tag. Single platform, so it pushes the tags directly
+    (no digest merge).
   - Frees runner disk first (removes the preinstalled Android SDK, .NET and GHC folders) if the build runs out of
     space; the CUDA layers are large.
 - New `pull_request` trigger on the same paths. On a pull request `build-cuda` builds only (push: false), so "the
@@ -135,6 +140,7 @@ In the box (no Docker, no GPU):
   package (CPU fallback).
 - `dotnet publish src/server/Coral.Api -r linux-x64 -p:CoralOnnxRuntime=Cuda`: the output has the CUDA provider.
 - `dotnet publish` with `-r linux-arm64 -p:CoralOnnxRuntime=Cuda`: fails with the clear error.
+- `dotnet restore` and `dotnet test` with `-p:CoralOnnxRuntime=Cuda` and no RID do not hit that error.
 - The `ldd` check is tried in the box against the four apt packages unpacked by hand (`dpkg -x`).
 
 In CI: the PR's `build-cuda` job builds the image (tests, build-time checks). The PR gives its size.

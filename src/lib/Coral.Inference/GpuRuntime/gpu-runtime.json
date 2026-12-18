@@ -1,0 +1,392 @@
+{
+  "onnxRuntime": "1.32.0",
+  "cuda": "13.0.2",
+  "cudnn": "9.29.0",
+  "minDriverCudaVersion": 13000,
+  "minDriver": "580",
+  "minComputeCapability": 75,
+  "platforms": {
+    "linux-x64": {
+      "downloadBytes": 2014709167,
+      "installedBytes": 1919261960,
+      "spaceBytes": 2761370984,
+      "onnxRuntimeLibrary": "libonnxruntime.so",
+      "load": [
+        "libcublasLt.so.13",
+        "libcublas.so.13",
+        "libcudart.so.13",
+        "libcudnn.so.9",
+        "libcudnn_graph.so.9",
+        "libcudnn_ops.so.9",
+        "libcudnn_adv.so.9",
+        "libcudnn_cnn.so.9",
+        "libcudnn_engines_precompiled.so.9",
+        "libcudnn_engines_runtime_compiled.so.9",
+        "libcudnn_engines_tensor_ir.so.9",
+        "libcudnn_ext.so.9",
+        "libcudnn_heuristic.so.9",
+        "libcurand.so.10"
+      ],
+      "archives": [
+        {
+          "name": "onnxruntime-gpu",
+          "title": "ONNX Runtime GPU",
+          "does": "Runs the analysis models on the GPU.",
+          "owner": "Microsoft",
+          "source": "nuget.org",
+          "url": "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.gpu.linux/1.32.0/microsoft.ml.onnxruntime.gpu.linux.1.32.0.nupkg",
+          "size": 245984223,
+          "sha256": "3d01949bc846d41961b37988d1e63d782a6effcb93b650a6e0577fef982d38b5",
+          "format": "zip",
+          "files": [
+            {
+              "path": "runtimes/linux-x64/native/libonnxruntime.so",
+              "name": "libonnxruntime.so",
+              "size": 38068736,
+              "sha256": "36127776a276532a7b5c9470a603fdcf08afc7cd7db22b7d4622d52b815b751b"
+            },
+            {
+              "path": "runtimes/linux-x64/native/libonnxruntime_providers_cuda.so",
+              "name": "libonnxruntime_providers_cuda.so",
+              "size": 289454752,
+              "sha256": "2b43d6c403f711c13a9403f54bd6c9682fed5dd652ca411a1d9c2ae28e264426"
+            },
+            {
+              "path": "runtimes/linux-x64/native/libonnxruntime_providers_shared.so",
+              "name": "libonnxruntime_providers_shared.so",
+              "size": 14632,
+              "sha256": "556fcbdd79f47d11a4efd24d6927a2603848bd89e52d7fd8f05a6963b055f5c4"
+            }
+          ]
+        },
+        {
+          "name": "cudart",
+          "title": "CUDA Runtime",
+          "does": "Lets programs use the GPU.",
+          "owner": "NVIDIA",
+          "source": "developer.download.nvidia.com",
+          "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cudart/linux-x86_64/cuda_cudart-linux-x86_64-13.0.96-archive.tar.xz",
+          "size": 1487960,
+          "sha256": "25b8071951baba827be1580b841d363464f6ee6c39f48d33a81646f90cc95ed1",
+          "format": "tar.xz",
+          "files": [
+            {
+              "path": "cuda_cudart-linux-x86_64-13.0.96-archive/lib/libcudart.so.13.0.96",
+              "name": "libcudart.so.13",
+              "size": 704288,
+              "sha256": "96c42e418cec19054186b9429c321603cc190bf26a18104e19408117a2a817b0"
+            }
+          ]
+        },
+        {
+          "name": "cublas",
+          "title": "cuBLAS",
+          "does": "Does the maths for the models.",
+          "owner": "NVIDIA",
+          "source": "developer.download.nvidia.com",
+          "url": "https://developer.download.nvidia.com/compute/cuda/redist/libcublas/linux-x86_64/libcublas-linux-x86_64-13.1.0.3-archive.tar.xz",
+          "size": 838952932,
+          "sha256": "88bc951efd906032a371153ca61975e0d9c4761e4012169169a6b3a47931606e",
+          "format": "tar.xz",
+          "files": [
+            {
+              "path": "libcublas-linux-x86_64-13.1.0.3-archive/lib/libcublas.so.13.1.0.3",
+              "name": "libcublas.so.13",
+              "size": 54177976,
+              "sha256": "e70f38efabe986acd5eb683497c62f0f1730a6176ee291d9d24c6e339d1fbf86"
+            },
+            {
+              "path": "libcublas-linux-x86_64-13.1.0.3-archive/lib/libcublasLt.so.13.1.0.3",
+              "name": "libcublasLt.so.13",
+              "size": 541595600,
+              "sha256": "656298c804f5adbb0df930545c17911b9584ab4e5101c0eeb65d1fe881d880f8"
+            }
+          ]
+        },
+        {
+          "name": "curand",
+          "title": "cuRAND",
+          "does": "Makes random numbers for the models.",
+          "owner": "NVIDIA",
+          "source": "developer.download.nvidia.com",
+          "url": "https://developer.download.nvidia.com/compute/cuda/redist/libcurand/linux-x86_64/libcurand-linux-x86_64-10.4.0.35-archive.tar.xz",
+          "size": 86175028,
+          "sha256": "ee0dbf473998050bda876cb945634bec87d44b90b05a5550e9c2499ab7c1a5c3",
+          "format": "tar.xz",
+          "files": [
+            {
+              "path": "libcurand-linux-x86_64-10.4.0.35-archive/lib/libcurand.so.10.4.0.35",
+              "name": "libcurand.so.10",
+              "size": 132698328,
+              "sha256": "b53732a66b302b11926e00f762e2c2ba67058347ff93cf4ae709de45e93e06da"
+            }
+          ]
+        },
+        {
+          "name": "cudnn",
+          "title": "cuDNN",
+          "does": "Runs the layers of the models.",
+          "owner": "NVIDIA",
+          "source": "developer.download.nvidia.com",
+          "url": "https://developer.download.nvidia.com/compute/cudnn/redist/cudnn/linux-x86_64/cudnn-linux-x86_64-9.29.0.40_cuda13-archive.tar.xz",
+          "size": 842109024,
+          "sha256": "2d3bd3b2a0eea4ac499f6c42004d14c38bb485bb771f7df1c445baf0352cb9c6",
+          "format": "tar.xz",
+          "files": [
+            {
+              "path": "cudnn-linux-x86_64-9.29.0.40_cuda13-archive/lib/libcudnn.so.9.29.0",
+              "name": "libcudnn.so.9",
+              "size": 137432,
+              "sha256": "b01fd1f5040e58ca4dbdfe7b3715abd04d223e6cad803420b895861546217bb8"
+            },
+            {
+              "path": "cudnn-linux-x86_64-9.29.0.40_cuda13-archive/lib/libcudnn_adv.so.9.29.0",
+              "name": "libcudnn_adv.so.9",
+              "size": 91178328,
+              "sha256": "54f430f6eff380fceddaf35f2e31c8af62405a4161729e8eabbb5796947003ed"
+            },
+            {
+              "path": "cudnn-linux-x86_64-9.29.0.40_cuda13-archive/lib/libcudnn_cnn.so.9.29.0",
+              "name": "libcudnn_cnn.so.9",
+              "size": 2357976,
+              "sha256": "5784d86306d334107d345680db834da611b84f61ee860d7c2de3a095254f7828"
+            },
+            {
+              "path": "cudnn-linux-x86_64-9.29.0.40_cuda13-archive/lib/libcudnn_engines_precompiled.so.9.29.0",
+              "name": "libcudnn_engines_precompiled.so.9",
+              "size": 260379144,
+              "sha256": "e4d35bd822d1faae1833756c2824b689d85074d5d994a032c3304ff9bdca4253"
+            },
+            {
+              "path": "cudnn-linux-x86_64-9.29.0.40_cuda13-archive/lib/libcudnn_engines_runtime_compiled.so.9.29.0",
+              "name": "libcudnn_engines_runtime_compiled.so.9",
+              "size": 41207128,
+              "sha256": "f5ed624fb80cb6c590c02c49139bb291ead48bdf1e8459658d54769d6488a9d9"
+            },
+            {
+              "path": "cudnn-linux-x86_64-9.29.0.40_cuda13-archive/lib/libcudnn_engines_tensor_ir.so.9.29.0",
+              "name": "libcudnn_engines_tensor_ir.so.9",
+              "size": 177747440,
+              "sha256": "b218c7cc9b025443312dfc3db8739fa72314f9d7e5649baeaea9601743404a72"
+            },
+            {
+              "path": "cudnn-linux-x86_64-9.29.0.40_cuda13-archive/lib/libcudnn_ext.so.9.29.0",
+              "name": "libcudnn_ext.so.9",
+              "size": 9624576,
+              "sha256": "6f0a18def54cfdb3617fb3d921f5ae859b301ab870a935352789002d5d50538d"
+            },
+            {
+              "path": "cudnn-linux-x86_64-9.29.0.40_cuda13-archive/lib/libcudnn_graph.so.9.29.0",
+              "name": "libcudnn_graph.so.9",
+              "size": 147816048,
+              "sha256": "986c8c86cc48af6bc34d2bf6962100d4c9a02cebd1525bc4766d86100dd58fb0"
+            },
+            {
+              "path": "cudnn-linux-x86_64-9.29.0.40_cuda13-archive/lib/libcudnn_heuristic.so.9.29.0",
+              "name": "libcudnn_heuristic.so.9",
+              "size": 97693776,
+              "sha256": "dd8382d2cd83e4ce9c8371cf1e31c40af46abaa65cf74d9d54abcf0c70a69f12"
+            },
+            {
+              "path": "cudnn-linux-x86_64-9.29.0.40_cuda13-archive/lib/libcudnn_ops.so.9.29.0",
+              "name": "libcudnn_ops.so.9",
+              "size": 34405800,
+              "sha256": "277ee6ffc0e74851970d149107bf97c6b71a6891610a500c911d33b78888d257"
+            }
+          ]
+        }
+      ]
+    },
+    "win-x64": {
+      "downloadBytes": 1916801262,
+      "installedBytes": 1411880376,
+      "spaceBytes": 2712163339,
+      "onnxRuntimeLibrary": "onnxruntime.dll",
+      "load": [
+        "cublasLt64_13.dll",
+        "cublas64_13.dll",
+        "cudart64_13.dll",
+        "cudnn64_9.dll",
+        "cudnn_graph64_9.dll",
+        "cudnn_ops64_9.dll",
+        "cudnn_adv64_9.dll",
+        "cudnn_cnn64_9.dll",
+        "cudnn_engines_precompiled64_9.dll",
+        "cudnn_engines_runtime_compiled64_9.dll",
+        "cudnn_engines_tensor_ir64_9.dll",
+        "cudnn_ext64_9.dll",
+        "cudnn_heuristic64_9.dll",
+        "curand64_10.dll"
+      ],
+      "archives": [
+        {
+          "name": "onnxruntime-gpu",
+          "title": "ONNX Runtime GPU",
+          "does": "Runs the analysis models on the GPU.",
+          "owner": "Microsoft",
+          "source": "nuget.org",
+          "url": "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.gpu.windows/1.32.0/microsoft.ml.onnxruntime.gpu.windows.1.32.0.nupkg",
+          "size": 155209053,
+          "sha256": "485c1af4e5719d7336c2f1cdf6d3342a3fcec88d3bad9621e33a283fff77c4c7",
+          "format": "zip",
+          "files": [
+            {
+              "path": "runtimes/win-x64/native/onnxruntime.dll",
+              "name": "onnxruntime.dll",
+              "size": 21034296,
+              "sha256": "482ef0ced4d3dd035e61066e8672bae02b32ab835dc49a2ffc154809c94149c6"
+            },
+            {
+              "path": "runtimes/win-x64/native/onnxruntime_providers_cuda.dll",
+              "name": "onnxruntime_providers_cuda.dll",
+              "size": 195548512,
+              "sha256": "a101b256c0dc39280542b517d911e006bde3719aaf5b3e7ad8b5af74642b967f"
+            },
+            {
+              "path": "runtimes/win-x64/native/onnxruntime_providers_shared.dll",
+              "name": "onnxruntime_providers_shared.dll",
+              "size": 21816,
+              "sha256": "c65bec36d453ae3439c6eeac993d6c989c1328a0ae11e079c9cdd9f7fbc6eec9"
+            }
+          ]
+        },
+        {
+          "name": "cudart",
+          "title": "CUDA Runtime",
+          "does": "Lets programs use the GPU.",
+          "owner": "NVIDIA",
+          "source": "developer.download.nvidia.com",
+          "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-13.0.96-archive.zip",
+          "size": 2873447,
+          "sha256": "a2ed875f9997aa24904fb70cc9db3acd9308433cde99bc8e63ec1271c9da31b4",
+          "format": "zip",
+          "files": [
+            {
+              "path": "cuda_cudart-windows-x86_64-13.0.96-archive/bin/x64/cudart64_13.dll",
+              "name": "cudart64_13.dll",
+              "size": 470640,
+              "sha256": "769440f43991b2af0fbc7ee69d77f6f6d60f7468f585ae7cf1fb86451a51fcb1"
+            }
+          ]
+        },
+        {
+          "name": "cublas",
+          "title": "cuBLAS",
+          "does": "Does the maths for the models.",
+          "owner": "NVIDIA",
+          "source": "developer.download.nvidia.com",
+          "url": "https://developer.download.nvidia.com/compute/cuda/redist/libcublas/windows-x86_64/libcublas-windows-x86_64-13.1.0.3-archive.zip",
+          "size": 403672823,
+          "sha256": "4ac4847bbe4f7709b244956fcfc32197a2954ee70b155cb67eebd9ee26f7e339",
+          "format": "zip",
+          "files": [
+            {
+              "path": "libcublas-windows-x86_64-13.1.0.3-archive/bin/x64/cublas64_13.dll",
+              "name": "cublas64_13.dll",
+              "size": 51561584,
+              "sha256": "6abcf26071ff69bb01346613f05abac085778efb8a7a9f91e23da478e3938562"
+            },
+            {
+              "path": "libcublas-windows-x86_64-13.1.0.3-archive/bin/x64/cublasLt64_13.dll",
+              "name": "cublasLt64_13.dll",
+              "size": 480401520,
+              "sha256": "fdcaca4277a72f87607f9804bf845ea8bb77785c97abb74179bdab058028c046"
+            }
+          ]
+        },
+        {
+          "name": "curand",
+          "title": "cuRAND",
+          "does": "Makes random numbers for the models.",
+          "owner": "NVIDIA",
+          "source": "developer.download.nvidia.com",
+          "url": "https://developer.download.nvidia.com/compute/cuda/redist/libcurand/windows-x86_64/libcurand-windows-x86_64-10.4.0.35-archive.zip",
+          "size": 54762976,
+          "sha256": "c4db1ed0595fcdba3c4da0f5605ca4c3f4340b6be833d94765994e239c775a32",
+          "format": "zip",
+          "files": [
+            {
+              "path": "libcurand-windows-x86_64-10.4.0.35-archive/bin/x64/curand64_10.dll",
+              "name": "curand64_10.dll",
+              "size": 58863672,
+              "sha256": "da51792dc1b4768ea8207a21f5a2e05226263ae399b310cfd9bc7efb481b5530"
+            }
+          ]
+        },
+        {
+          "name": "cudnn",
+          "title": "cuDNN",
+          "does": "Runs the layers of the models.",
+          "owner": "NVIDIA",
+          "source": "developer.download.nvidia.com",
+          "url": "https://developer.download.nvidia.com/compute/cudnn/redist/cudnn/windows-x86_64/cudnn-windows-x86_64-9.29.0.40_cuda13-archive.zip",
+          "size": 1300282963,
+          "sha256": "45ef0ef560be027d3d3febacf6c1025a055766ff029f585bdd80481ec6078e3a",
+          "format": "zip",
+          "files": [
+            {
+              "path": "cudnn-windows-x86_64-9.29.0.40_cuda13-archive/bin/x64/cudnn_engines_runtime_compiled64_9.dll",
+              "name": "cudnn_engines_runtime_compiled64_9.dll",
+              "size": 35322992,
+              "sha256": "490c3d017f176b63b1e8286281085dd49fb5ff5c92677f838caec59c6a5ae03e"
+            },
+            {
+              "path": "cudnn-windows-x86_64-9.29.0.40_cuda13-archive/bin/x64/cudnn_ops64_9.dll",
+              "name": "cudnn_ops64_9.dll",
+              "size": 33081968,
+              "sha256": "460f5c5d2d00d25eb25c381cb43da4aa6870c76b454de3a5413b65fbd394be78"
+            },
+            {
+              "path": "cudnn-windows-x86_64-9.29.0.40_cuda13-archive/bin/x64/cudnn_graph64_9.dll",
+              "name": "cudnn_graph64_9.dll",
+              "size": 126057584,
+              "sha256": "7137a840d3c699b044ac2cf9e2842e8c7bde538b78d4b55b95cbcde81cac934e"
+            },
+            {
+              "path": "cudnn-windows-x86_64-9.29.0.40_cuda13-archive/bin/x64/cudnn_engines_tensor_ir64_9.dll",
+              "name": "cudnn_engines_tensor_ir64_9.dll",
+              "size": 156784,
+              "sha256": "03c2bc97bcc89e6a313c6383d8b253fb3a8eea3aba51b73e70174dc6ce15c7a8"
+            },
+            {
+              "path": "cudnn-windows-x86_64-9.29.0.40_cuda13-archive/bin/x64/cudnn_cnn64_9.dll",
+              "name": "cudnn_cnn64_9.dll",
+              "size": 1462384,
+              "sha256": "59ea2320668de5903d9c7649b80fc0e5171da3c9ca4a15f2c6d95824f55e4561"
+            },
+            {
+              "path": "cudnn-windows-x86_64-9.29.0.40_cuda13-archive/bin/x64/cudnn_engines_precompiled64_9.dll",
+              "name": "cudnn_engines_precompiled64_9.dll",
+              "size": 220987504,
+              "sha256": "8251b559404daaf0dff2d03834069c528325c297ce697d1447899bd7196dae43"
+            },
+            {
+              "path": "cudnn-windows-x86_64-9.29.0.40_cuda13-archive/bin/x64/cudnn_ext64_9.dll",
+              "name": "cudnn_ext64_9.dll",
+              "size": 130672,
+              "sha256": "1d84c7495fd3e698fd27a10c2ba741ca6063d2f3a7ace201c131a2ee2e2d89a8"
+            },
+            {
+              "path": "cudnn-windows-x86_64-9.29.0.40_cuda13-archive/bin/x64/cudnn_adv64_9.dll",
+              "name": "cudnn_adv64_9.dll",
+              "size": 89197168,
+              "sha256": "a944375b8fcc683f40024c3d8607d3583e01f2efed3b49294dd69d337628238b"
+            },
+            {
+              "path": "cudnn-windows-x86_64-9.29.0.40_cuda13-archive/bin/x64/cudnn64_9.dll",
+              "name": "cudnn64_9.dll",
+              "size": 275056,
+              "sha256": "c93a4c275f9dde5dbdae66b37e43f89efcd4da6371d3377c4435e4cd24728a21"
+            },
+            {
+              "path": "cudnn-windows-x86_64-9.29.0.40_cuda13-archive/bin/x64/cudnn_heuristic64_9.dll",
+              "name": "cudnn_heuristic64_9.dll",
+              "size": 97306224,
+              "sha256": "0a89d20332dd317298f3a0d17e8c35b67f987ac02fe578e85c6066c0fd1aa7b3"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

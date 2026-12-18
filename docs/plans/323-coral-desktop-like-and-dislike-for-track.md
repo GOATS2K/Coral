@@ -38,6 +38,12 @@ and rules as the web. Ratings change no ranking yet.
 
 - `Theme/Icons.cs`: `ThumbUp`, `ThumbDown` (the web's path, and the same turned 180°), `FillAndStroke` set.
 - `Views/Controls/Icon.cs`: `Filled` on a `FillAndStroke` glyph fills and keeps the stroke, as the web draws it.
+- `Views/PlayerBar.axaml`, wider title block (the user asked to avoid cutting long titles):
+  - The left group spans its 300 column and the free column beside it, up to the centre group. That is 300 at a
+    1024 window and about 444 at 1440. The centre group stays centred.
+  - The title wraps to two lines (15/20), then ends in "…". With the artist line that is 58 tall, inside the 88 bar
+    and beside the 56 cover. At 1440 a 62-character title shows in full beside Like and Dislike.
+  - `docs/design/web/README.md` gets a "Desktop:" line for both under "Player bar". The web keeps one line at 300.
 - `Views/PlayerBar.axaml`: `RateButtons` (Dislike then Like), 36px `ib dim` buttons with 18px glyphs, touching,
   12 from the title and from the ···. The chosen one has the filled glyph in `Now.AccentText` (`.on`). Tooltips
   "Dislike" / "Like", group named "Rate this track", the chosen one has ItemStatus "Selected".
@@ -119,7 +125,9 @@ All lines are the web's from #199 except "Selected", which the web says with ari
 - **View renders** (`TrackRatingViewTests`, dark and light, `CORAL_VIEW_OUT`). They use the library's own tracks
   on the coral server (`RealServer.SignIn()`), never made-up ones. The test picks an album with a cover and a track
   whose first 10 More like this tracks all have covers. It plays that track alone, makes a playlist from its album
-  for the playlist page, and deletes the playlist at the end. Without `KIRUNA_SERVICE_CORAL_URL` it returns at once,
+  for the playlist page, and deletes the playlist at the end. Of the tracks that qualify, it plays the one with the
+  longest title in its list ("The Time Is Here At Last (feat. Hybrid Minds) (Mitekiss Remix)" today). It asserts
+  that the title shows in full (no line cut with "…"). Without `KIRUNA_SERVICE_CORAL_URL` it returns at once,
   as `RealServerViewTests` does.
   - Once ratings are wired, the test writes real ratings to the shared server (other tasks, such as iOS #324, read
     them). So it cleans up in `finally`, even when an assert fails: it lists the ratings for each seed it used (the

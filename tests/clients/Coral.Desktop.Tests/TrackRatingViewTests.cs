@@ -49,12 +49,14 @@ public class TrackRatingViewTests
 
     /// <summary>
     /// A track from the coral server whose album has a cover and whose first 10 More like this tracks all have covers,
-    /// so every row, toast and the player bar show real artwork.
+    /// so every row, toast and the player bar show real artwork. Of those, the one whose list holds the longest title:
+    /// that track (<c>Pick</c>) plays from More like this, to show a long title beside Like and Dislike.
     /// </summary>
-    private static async Task<(SimpleTrackDto Seed, IReadOnlyList<SimpleTrackDto> Recs)> PickSeed(ICoralApi api)
+    private static async Task<(SimpleTrackDto Seed, IReadOnlyList<SimpleTrackDto> Recs, SimpleTrackDto Pick)> PickSeed(ICoralApi api)
     {
         var withArt = (await api.AllAlbums()).Where(a => a.Artworks is not null).ToList();
         var art = withArt.Select(a => a.Id).ToHashSet();
+        (SimpleTrackDto Seed, IReadOnlyList<SimpleTrackDto> Recs, SimpleTrackDto Pick)? best = null;
         foreach (var a in withArt.OrderBy(a => a.Name))
         {
             foreach (var t in (await api.Album(a.Id)).Tracks)
@@ -62,16 +64,20 @@ public class TrackRatingViewTests
                 IReadOnlyList<SimpleTrackDto> recs;
                 try { recs = Recommend.MoreLikeThis(await api.RecommendationsForTrack(t.Id), t); }
                 catch (CoralApiException) { continue; } // not analysed
-                if (recs.Count >= 10 && recs.Take(10).All(r => art.Contains(r.Album.Id))) return (t, recs);
+                if (recs.Count < 10 || !recs.Take(10).All(r => art.Contains(r.Album.Id))) continue;
+                var pick = recs.Take(10).MaxBy(r => r.Title.Length)!;
+                if (best is null || pick.Title.Length > best.Value.Pick.Title.Length) best = (t, recs, pick);
             }
         }
-        throw new InvalidOperationException("no track with 10 recommendations that all have covers");
+        return best ?? throw new InvalidOperationException("no track with 10 recommendations that all have covers");
     }
 
     private static async Task Draw(string theme)
     {
         var api = await RealServer.SignIn();
-        var (seed, recs) = await PickSeed(api);
+        var (seed, all, pick) = await PickSeed(api);
+        // The rows rated from the menu: any but the playing one.
+        var recs = all.Take(10).Where(r => r.Id != pick.Id).ToList();
         var album = seed.Album.Id;
         var albumTracks = (await api.Album(album)).Tracks.ToList();
         var playlist = (await api.CreatePlaylist($"Rating design {theme}", albumTracks.Take(6).Select(t => t.Id).ToList())).Id;
@@ -90,11 +96,15 @@ public class TrackRatingViewTests
             Snap(window, $"rate-album-track-{theme}");
 
             // A More like this pick: Dislike then Like between the title and the ···.
-            shell.Player.PlayRecommendation(recs[1], null);
+            shell.Player.PlayRecommendation(pick, null);
             shell.NowPlaying.CanRate = true;
             await Pump(() => false, TimeSpan.FromMilliseconds(1500));
             Assert.True(Buttons(window).IsEffectivelyVisible);
             Assert.Equal("Rate this track", AutomationProperties.GetName(Buttons(window)));
+            // The long title shows in full on two lines beside the buttons.
+            var title = (TextBlock)Named<Button>(window, "TitleButton").Content!;
+            Assert.Equal(pick.Title, title.Text);
+            Assert.DoesNotContain(title.TextLayout.TextLines, l => l.HasCollapsed);
             Snap(window, $"rate-buttons-{theme}");
 
             shell.NowPlaying.LikeCommand.Execute(null);

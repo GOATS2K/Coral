@@ -405,12 +405,22 @@ public sealed record InferenceConfigRequest
     public required int MaxConcurrentInstances { get; init; }
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<InferenceDevice>))]
+public enum InferenceDevice
+{
+    Auto,
+    Cpu,
+    Gpu,
+}
+
 public sealed record InferenceSettings
 {
     [JsonPropertyName("maxConcurrentInstances")]
     public required int MaxConcurrentInstances { get; init; }
     [JsonPropertyName("cpuMemoryArena")]
     public required bool CpuMemoryArena { get; init; }
+    [JsonPropertyName("device")]
+    public required InferenceDevice Device { get; init; }
 }
 
 public sealed record JwtSettings
@@ -854,6 +864,8 @@ public sealed record ServerConfiguration
     public required ScheduledTaskSettings ScheduledTasks { get; init; }
     [JsonPropertyName("auth")]
     public required AuthSettings Auth { get; init; }
+    [JsonPropertyName("updateCheck")]
+    public required UpdateCheckSettings UpdateCheck { get; init; }
 }
 
 public sealed record ServerVersionDto
@@ -864,6 +876,8 @@ public sealed record ServerVersionDto
     public string? Commit { get; init; }
     [JsonPropertyName("date")]
     public DateTimeOffset? Date { get; init; }
+    [JsonPropertyName("latest")]
+    public string? Latest { get; init; }
 }
 
 public sealed record SetPlaylistTrackPositionRequest
@@ -1219,6 +1233,12 @@ public sealed record TranscodingSettings
     public required int MaxConcurrentJobs { get; init; }
     [JsonPropertyName("abandonedStreamSeconds")]
     public required int AbandonedStreamSeconds { get; init; }
+}
+
+public sealed record UpdateCheckSettings
+{
+    [JsonPropertyName("enabled")]
+    public required bool Enabled { get; init; }
 }
 
 public sealed record UpdatePlaylistRequest

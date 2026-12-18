@@ -262,6 +262,11 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/tracks/{trackId}/radio`.
     /// - Remark: Generated from `#/paths//api/tracks/{trackId}/radio/get(RadioForTrack)`.
     func radioForTrack(_ input: Operations.RadioForTrack.Input) async throws -> Operations.RadioForTrack.Output
+    /// The server's version, commit and commit date, and the newest Coral release. Commit and date are null for a build without git. Latest is null when unknown or the update check is off.
+    ///
+    /// - Remark: HTTP `GET /api/Version`.
+    /// - Remark: Generated from `#/paths//api/Version/get(ServerVersion)`.
+    func serverVersion(_ input: Operations.ServerVersion.Input) async throws -> Operations.ServerVersion.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -908,6 +913,13 @@ extension APIProtocol {
             path: path,
             headers: headers
         ))
+    }
+    /// The server's version, commit and commit date, and the newest Coral release. Commit and date are null for a build without git. Latest is null when unknown or the update check is off.
+    ///
+    /// - Remark: HTTP `GET /api/Version`.
+    /// - Remark: Generated from `#/paths//api/Version/get(ServerVersion)`.
+    internal func serverVersion(headers: Operations.ServerVersion.Input.Headers = .init()) async throws -> Operations.ServerVersion.Output {
+        try await serverVersion(Operations.ServerVersion.Input(headers: headers))
     }
 }
 

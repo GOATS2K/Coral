@@ -450,8 +450,14 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 ### Settings
 - A sheet with "Settings" as a large title and Done. The first card: you (initial, name, "saturn · Admin"),
   Sessions with a count, Hidden from recommendations with a count (none at 0). Then Server (admins): Music folders,
-  Sound analysis. Then App: Appearance ("Match iPhone"), Playback, Equalizer (the current curve), Downloads. You opens the
-  account page: Username, Role, Change password.
+  Sound analysis. Then App: Appearance ("Match iPhone"), Playback, Equalizer (the current curve), Downloads. Then
+  About, then Sign out. You opens the account page: Username, Role, Change password.
+- **About**: one card with two 52pt value rows, "App" and "Server", as the account page's Username / Role. No icons,
+  no chevrons. The value is "0.2.0 · 4e4eeea · 16 Dec 2026" (the version, the short commit and the commit's date,
+  "d MMM yyyy" with an English short month), in the value colour with monospaced digits. A long press copies it.
+  - A build without git shows the version alone ("0.2.0"). The app and the server can be at different commits.
+  - The Server row while it loads: empty, the row keeps its height. It can't be reached: "Offline". An older server
+    with no version answer: "Older version". Any other error: "Unknown".
 - Offline, rows that need the server are at .4 and still tappable. A tap shows the offline banner.
 - **Sessions**: "This iPhone" (opens Rename this iPhone), then "Other sessions", 64pt rows "iOS app · 2 h ago". Swipe
   to Sign out. "Sign out all other sessions" in the accent at the bottom, with an action sheet.

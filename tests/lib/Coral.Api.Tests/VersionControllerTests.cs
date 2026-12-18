@@ -1,7 +1,10 @@
 using System.Reflection;
 using Coral.Api.Controllers;
+using Coral.Api.Updates;
 using Coral.Configuration;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
 using Xunit;
 
 namespace Coral.Api.Tests;
@@ -41,7 +44,7 @@ public class VersionControllerTests
     public void Get_WithCommit()
     {
         var date = new DateTimeOffset(2026, 12, 16, 9, 0, 0, TimeSpan.Zero);
-        var dto = new VersionController(new BuildInfo("0.2.0", Sha, date)).ServerVersion().Value!;
+        var dto = new VersionController(new BuildInfo("0.2.0", Sha, date), Off()).ServerVersion().Value!;
         Assert.Equal("0.2.0", dto.Version);
         Assert.Equal(Sha, dto.Commit);
         Assert.Equal(date, dto.Date);
@@ -50,11 +53,27 @@ public class VersionControllerTests
     [Fact]
     public void Get_WithoutCommit()
     {
-        var dto = new VersionController(new BuildInfo("0.2.0", null, null)).ServerVersion().Value!;
+        var dto = new VersionController(new BuildInfo("0.2.0", null, null), Off()).ServerVersion().Value!;
         Assert.Equal("0.2.0", dto.Version);
         Assert.Null(dto.Commit);
         Assert.Null(dto.Date);
+        Assert.Null(dto.Latest);
     }
+
+    [Fact]
+    public async Task Get_LatestIsTheUpdateChecksRelease()
+    {
+        var source = Substitute.For<IReleaseSource>();
+        source.LatestVersion(Arg.Any<CancellationToken>()).Returns("v1.1.0");
+        var check = new UpdateCheck(source, NullLogger<UpdateCheck>.Instance);
+        await check.Run(CancellationToken.None);
+        var dto = new VersionController(new BuildInfo("1.0.0", Sha, null), check).ServerVersion().Value!;
+        Assert.Equal("1.0.0", dto.Version);
+        Assert.Equal("1.1.0", dto.Latest);
+    }
+
+    /// <summary>An update check that never ran: Latest is null.</summary>
+    private static UpdateCheck Off() => new(Substitute.For<IReleaseSource>(), NullLogger<UpdateCheck>.Instance);
 
     [Fact]
     public void Get_IsForSignedInUsersOnly()

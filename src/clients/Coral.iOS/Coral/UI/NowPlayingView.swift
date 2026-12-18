@@ -23,6 +23,10 @@ struct NowPlayingView: View {
     @State private var anchor: (id: String, y: CGFloat)?
     @AccessibilityFocusState private var similarFocus: String?
     @State private var topH: CGFloat = 64
+    /// The width of the top bar's Play on and More options (wider while Play on shows a device name).
+    @State private var barTrailing: CGFloat = 88
+    /// The top bar's width inside its side padding.
+    @State private var barWidth: CGFloat = 377
     @State private var scroll = ScrollPosition(edge: .top)
     @State private var menuOpen = false
     @State private var playOnOpen = false
@@ -134,17 +138,13 @@ struct NowPlayingView: View {
     /// The bar above the art: Close on the left, what is playing in the middle (album, playlist, artist or radio),
     /// Play on and More options on the right. Plain glyphs in the page's text colour, as the album page's bar.
     private var topBar: some View {
-        ZStack {
-            Text(player.source).font(.headline).lineLimit(1)
-                .padding(.horizontal, 104)
-                .accessibilityLabel("Playing from \(player.source)")
-                .accessibilityHidden(player.source.isEmpty)
+        HStack(spacing: 0) {
+            Button { app.nowPlayingOpen = false } label: {
+                Image(systemName: "chevron.down").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44)
+            }
+            .buttonStyle(IconButtonStyle()).accessibilityLabel("Close player")
+            Spacer()
             HStack(spacing: 0) {
-                Button { app.nowPlayingOpen = false } label: {
-                    Image(systemName: "chevron.down").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44)
-                }
-                .buttonStyle(IconButtonStyle()).accessibilityLabel("Close player")
-                Spacer()
                 PlayOnButton(elsewhere: playingOn, expanded: false, plain: true) { withAnimation(.easeOut(duration: 0.2)) { playOnOpen = true } }
                 Button { withAnimation(.easeOut(duration: 0.2)) { menuOpen = true } } label: {
                     Image(systemName: "ellipsis").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44)
@@ -153,12 +153,27 @@ struct NowPlayingView: View {
                 // The album page's bar under the sheet has a More options too.
                 .accessibilityIdentifier("np-more")
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barTrailing = $0 }
+        }
+        // The title is an overlay, so it never widens the bar. It is centred on the screen while it has 100pt between
+        // the two sides; with a long Play on pill (the device name) it sits between Close and the pill instead.
+        .overlay {
+            let side = max(44, barTrailing) + 4
+            let centred = barWidth - 2 * side >= 100
+            Text(player.source).font(.headline).lineLimit(1)
+                .padding(.leading, centred ? side : 48).padding(.trailing, (centred ? side : barTrailing + 4))
+                .frame(maxWidth: .infinity)
+                .allowsHitTesting(false)
+                .accessibilityLabel("Playing from \(player.source)")
+                .accessibilityHidden(player.source.isEmpty)
         }
         .foregroundStyle(Theme.fg)
         .padding(.horizontal, 8)
         .frame(height: Self.barHeight)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width - 16 } action: { barWidth = $0 }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topH = $0 }
     }
+
 
     /// Scrolled: frosted bar with the track, a flat pause button and a 3pt progress line.
     /// A More like this tap: play it now without queueing it. On the scrolled player its cover flies to the bar's

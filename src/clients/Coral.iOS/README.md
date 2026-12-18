@@ -35,8 +35,9 @@ SPEC=/path/to/openapi.json scripts/generate-client.sh   # from another spec, e.g
 ```
 
 Only the operations listed under `filter.operations` in `openapi/openapi-generator-config.yaml` are generated: add
-an endpoint's operationId there when the app needs it. The script runs `swift run`, which can't run inside
-another sandbox (such as an agent's); run it in a normal terminal.
+an endpoint's operationId there when the app needs it. SwiftPM's build folder and clones go to
+`$TMPDIR/coral-openapi-<hash>`, outside the repo, so the script also runs in kiruna's sandbox. `OPENAPI_BUILD`
+sets another folder.
 
 ## UI tests
 

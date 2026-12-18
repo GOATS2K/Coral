@@ -102,7 +102,7 @@ code builds unchanged.
 
 - `src/clients/Coral.Desktop/Api/generate-models.py`, `Models.g.cs`
 - `src/clients/Coral.Desktop/Api/ArtistNames.cs`, `RemoteModels.cs` (comments only)
-- `tests/clients/Coral.Desktop.Tests`: the unknown rule kind test
+- `tests/clients/Coral.Desktop.Tests`: the unknown rule kind test (`ArtistNameRuleKindTests.cs`), and `StateTests.cs` sets the newly generated required `ScanJobProgress.TracksSkipped`
 - `.github/workflows/dotnet.yml`, `CLAUDE.md`
 
 ## How I test it

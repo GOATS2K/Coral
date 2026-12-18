@@ -179,3 +179,26 @@ All lines are the web's from #199 except "Selected", which the web says with ari
    question 1 of #199). Only its row menu rates it.
 3. While mirroring a radio on another device, the hub sends the radio as a nameless Other, so the radio items can't
    be rated there (same on the web). A More like this or ∞ item can.
+
+## As built
+
+- Rebased on main after #320 and #326 merged. `generate-models.py` writes the rating models from `openapi.json`, and
+  `Models.g.cs` matches main's generated file (no hand edits). `SeedTrackId` is in `Api/RemoteModels.cs`.
+- Like and Dislike come first in the recommend group, then Track details (#320), Analyse again and "Don’t recommend
+  this track".
+- `Player`: `QueueItem.Seed` (`RateSeed`), `SeedFor` (a map swapped whole after each More like this fetch),
+  `PlayingSeed`. A More like this click with no known seed falls back to the playing track, as the web does.
+- `ShellViewModel` (`ViewModels/Ratings.cs`): ratings and loaded seeds in dictionaries the UI thread owns, a version
+  number drops a load that returns after sign-out. No locks.
+- `NowPlayingViewModel`: `PlayingRate`, `CanRate`, `Rating`, `Liked`, `Disliked`, `RateGreyed`, async Like/Dislike
+  commands. More like this rows and the playing seed load their ratings once. The playlist page loads its playlist's.
+- `Make.Api()` stubs `TrackRatings` to empty, and `FakeHubData.Queue` carries the seed.
+- Design rules: the "Desktop:" lines for the wider title, the toast and banner over Play, and Like and Dislike.
+
+### Runs
+
+- `dotnet test tests/clients/Coral.Desktop.Tests`: 494 passed (13 new `TrackRatingTests`, `TrackRatingViewTests`
+  on the coral server).
+- `TrackRatingViewTests` on the coral server: Like, Dislike and clear reach the server (checked with GET), the toasts
+  have the track's cover and sit over Play, and afterwards the server has no ratings and no test playlist.
+- `generate-models.py`: no change to `Models.g.cs`.

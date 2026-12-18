@@ -28,6 +28,8 @@ export interface QueueItem {
   auto?: boolean
   /** The playlist it was queued from, for play logging. */
   playlistId?: string | null
+  /** The track it was recommended from (a More like this click or autoplay), so it can be rated. */
+  seedTrackId?: string | null
 }
 
 /** Where the queue was started from: that page shows Pause on its accent pill while playing (iOS rule). */

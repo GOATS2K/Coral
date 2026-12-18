@@ -3897,6 +3897,169 @@
         }
       }
     },
+    "/api/recommendations/ratings": {
+      "get": {
+        "tags": [
+          "TrackRatings"
+        ],
+        "summary": "The user's ratings, newest first. Pass seedTrackId or playlistId for one seed's ratings.",
+        "operationId": "TrackRatings",
+        "parameters": [
+          {
+            "name": "seedTrackId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "playlistId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrackRatingDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/recommendations/ratings/{trackId}": {
+      "put": {
+        "tags": [
+          "TrackRatings"
+        ],
+        "summary": "Likes or dislikes a track for the seed it was recommended from. Rating again replaces the old rating.",
+        "operationId": "RateTrack",
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTrackRatingDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackRatingDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "TrackRatings"
+        ],
+        "summary": "Removes the rating of a track for one seed.",
+        "operationId": "ClearTrackRating",
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "seedTrackId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "playlistId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tracks": {
       "get": {
         "tags": [
@@ -6328,6 +6491,11 @@
           },
           "track": {
             "$ref": "#/components/schemas/SimpleTrackDto"
+          },
+          "seedTrackId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         }
       },
@@ -6354,6 +6522,27 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "seedTrackId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        }
+      },
+      "RatingPlaylistDto": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -6772,6 +6961,31 @@
           "maxConcurrentInstances": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "SetTrackRatingDto": {
+        "required": [
+          "rating",
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "rating": {
+            "$ref": "#/components/schemas/TrackRatingValue"
+          },
+          "source": {
+            "$ref": "#/components/schemas/TrackRatingSource"
+          },
+          "seedTrackId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "playlistId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         }
       },
@@ -7327,6 +7541,55 @@
             "format": "float"
           }
         }
+      },
+      "TrackRatingDto": {
+        "required": [
+          "ratedAt",
+          "rating",
+          "source",
+          "track"
+        ],
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/components/schemas/SimpleTrackDto"
+          },
+          "artworks": {
+            "$ref": "#/components/schemas/ArtworkDto"
+          },
+          "rating": {
+            "$ref": "#/components/schemas/TrackRatingValue"
+          },
+          "source": {
+            "$ref": "#/components/schemas/TrackRatingSource"
+          },
+          "seedTrack": {
+            "$ref": "#/components/schemas/SimpleTrackDto"
+          },
+          "playlist": {
+            "$ref": "#/components/schemas/RatingPlaylistDto"
+          },
+          "ratedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TrackRatingSource": {
+        "enum": [
+          "MoreLikeThis",
+          "Autoplay",
+          "Radio",
+          "PlaylistRecommendations"
+        ],
+        "type": "string"
+      },
+      "TrackRatingValue": {
+        "enum": [
+          "Up",
+          "Down"
+        ],
+        "type": "string"
       },
       "TranscodeJobDto": {
         "required": [

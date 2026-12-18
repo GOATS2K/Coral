@@ -1466,6 +1466,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/recommendations/ratings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The user's ratings, newest first. Pass seedTrackId or playlistId for one seed's ratings. */
+        get: operations["TrackRatings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recommendations/ratings/{trackId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Likes or dislikes a track for the seed it was recommended from. Rating again replaces the old rating. */
+        put: operations["RateTrack"];
+        post?: never;
+        /** Removes the rating of a track for one seed. */
+        delete: operations["ClearTrackRating"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tracks": {
         parameters: {
             query?: never;
@@ -2178,6 +2213,8 @@ export interface components {
             /** Format: uuid */
             playlistId?: string | null;
             track?: components["schemas"]["SimpleTrackDto"];
+            /** Format: uuid */
+            seedTrackId?: string | null;
         };
         QueueItemReportDto: {
             /** Format: uuid */
@@ -2187,6 +2224,13 @@ export interface components {
             auto: boolean;
             /** Format: uuid */
             playlistId?: string | null;
+            /** Format: uuid */
+            seedTrackId?: string | null;
+        };
+        RatingPlaylistDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         RecentlyPlayedDto: {
             kind: components["schemas"]["RecentlyPlayedKind"];
@@ -2312,6 +2356,14 @@ export interface components {
         SetSoundAnalysisConcurrencyRequest: {
             /** Format: int32 */
             maxConcurrentInstances: number;
+        };
+        SetTrackRatingDto: {
+            rating: components["schemas"]["TrackRatingValue"];
+            source: components["schemas"]["TrackRatingSource"];
+            /** Format: uuid */
+            seedTrackId?: string | null;
+            /** Format: uuid */
+            playlistId?: string | null;
         };
         SetUserRoleRequest: {
             role: components["schemas"]["UserRole"];
@@ -2482,6 +2534,20 @@ export interface components {
             /** Format: float */
             happy: number;
         };
+        TrackRatingDto: {
+            track: components["schemas"]["SimpleTrackDto"];
+            artworks?: components["schemas"]["ArtworkDto"];
+            rating: components["schemas"]["TrackRatingValue"];
+            source: components["schemas"]["TrackRatingSource"];
+            seedTrack?: components["schemas"]["SimpleTrackDto"];
+            playlist?: components["schemas"]["RatingPlaylistDto"];
+            /** Format: date-time */
+            ratedAt: string;
+        };
+        /** @enum {string} */
+        TrackRatingSource: "MoreLikeThis" | "Autoplay" | "Radio" | "PlaylistRecommendations";
+        /** @enum {string} */
+        TrackRatingValue: "Up" | "Down";
         TranscodeJobDto: {
             /** Format: uuid */
             id: string;
@@ -5645,6 +5711,114 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    TrackRatings: {
+        parameters: {
+            query?: {
+                seedTrackId?: string;
+                playlistId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackRatingDto"][];
+                };
+            };
+        };
+    };
+    RateTrack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTrackRatingDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackRatingDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ClearTrackRating: {
+        parameters: {
+            query?: {
+                seedTrackId?: string;
+                playlistId?: string;
+            };
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };

@@ -71,19 +71,28 @@ public static class ApplicationConfiguration
 
     public static IConfiguration GetConfiguration()
     {
-        if (_configuration == null)
-        {
-            EnsureDirectoriesCreated();
-            EnsureConfigurationCreated();
-            UpdateOutdatedConfiguration();
+        if (_configuration is { } existing)
+            return existing;
 
-            _configuration = new ConfigurationBuilder()
-                .AddJsonFile(ConfigurationFile, optional: false, reloadOnChange: true)
-                .AddEnvironmentVariables(prefix: "CORAL_")
-                .Build();
-        }
+        EnsureDirectoriesCreated();
+        EnsureConfigurationCreated();
+        UpdateOutdatedConfiguration();
 
-        return _configuration;
+        // The configuration doesn't own a provider passed in, so the losing thread below disposes it.
+        var provider = new ShareDeleteFileProvider(ConfigurationDirectory);
+        var configuration = new ConfigurationBuilder()
+            .AddJsonFile(provider, ConfigFileName, optional: false, reloadOnChange: true)
+            .AddEnvironmentVariables(prefix: "CORAL_")
+            .Build();
+
+        // Threads that start at once each build one; the first stored is the one everyone uses.
+        var stored = Interlocked.CompareExchange(ref _configuration, configuration, null);
+        if (stored is null)
+            return configuration;
+
+        (configuration as IDisposable)?.Dispose();
+        provider.Dispose();
+        return stored;
     }
 
     private static ServerConfiguration Config
@@ -126,10 +135,11 @@ public static class ApplicationConfiguration
         var shared = Path.Combine(SharedConfigurationDirectory, ConfigFileName);
         if (DataDirectoryOverride is { } data && File.Exists(shared))
         {
-            var config = JsonSerializer.Deserialize<ServerConfiguration>(File.ReadAllBytes(shared))!;
+            var config = JsonSerializer.Deserialize<ServerConfiguration>(ReadConfigurationBytes(shared))!;
             config.Paths.Data = data;
             config.Jwt = new JwtSettings { SessionExpirationDays = config.Jwt.SessionExpirationDays };
-            WriteConfiguration(config);
+            if (!CreateOwnerOnly(ConfigurationFile, Serialize(config)))
+                return;
             Console.WriteLine($"Copied the configuration at {shared} to: {ConfigurationFile}");
             return;
         }
@@ -137,7 +147,8 @@ public static class ApplicationConfiguration
         var defaultConfig = CreateDefaultConfiguration();
         if (DataDirectoryOverride is { } dataDirectory)
             defaultConfig.Paths.Data = dataDirectory;
-        WriteConfiguration(defaultConfig);
+        if (!CreateOwnerOnly(ConfigurationFile, Serialize(defaultConfig)))
+            return;
         Console.WriteLine($"Created default configuration at: {ConfigurationFile}");
     }
 
@@ -145,7 +156,7 @@ public static class ApplicationConfiguration
     {
         try
         {
-            var configBytes = File.ReadAllBytes(ConfigurationFile);
+            var configBytes = ReadConfigurationBytes(ConfigurationFile);
             var config = JsonSerializer.Deserialize<ServerConfiguration>(configBytes)!;
 
             if (config.ConfigVersion < ServerConfiguration.CurrentVersion)
@@ -180,24 +191,109 @@ public static class ApplicationConfiguration
         };
     }
 
+    private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
+
+    private static string Serialize(ServerConfiguration config) => JsonSerializer.Serialize(config, WriteOptions);
+
     public static void WriteConfiguration(ServerConfiguration config)
     {
-        var options = new JsonSerializerOptions
-        {
-            WriteIndented = true
-        };
-
-        var json = JsonSerializer.Serialize(config, options);
-        WriteOwnerOnly(ConfigurationFile, json);
+        WriteOwnerOnly(ConfigurationFile, Serialize(config));
         Console.WriteLine($"Configuration saved to: {ConfigurationFile}");
     }
 
-    /// <summary>Writes the file readable by its owner only (0600) where the system has Unix permissions: it holds secrets.</summary>
+    /// <summary>
+    /// Writes the file readable by its owner only (0600) where the system has Unix permissions: it holds secrets.
+    /// The contents go to a temp file in the same folder, which then replaces the file in one rename, so a reader sees
+    /// the old file or the new one, never a half-written one. On Windows the rename needs every open reader to allow
+    /// delete: read the file with <see cref="OpenForRead"/>.
+    /// </summary>
     public static void WriteOwnerOnly(string path, string contents)
     {
-        File.WriteAllText(path, contents);
-        if (!OperatingSystem.IsWindows())
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        var temp = WriteTemp(path, contents);
+        try
+        {
+            File.Move(temp, path, overwrite: true);
+        }
+        catch
+        {
+            File.Delete(temp);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Like <see cref="WriteOwnerOnly"/>, but only if the file doesn't exist yet. False when another thread or process
+    /// created it first; that file is kept.
+    /// </summary>
+    public static bool CreateOwnerOnly(string path, string contents)
+    {
+        var temp = WriteTemp(path, contents);
+        try
+        {
+            PublishIfMissing(temp, path);
+            return true;
+        }
+        catch (IOException) when (File.Exists(path))
+        {
+            return false;
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
+    }
+
+    /// <summary>
+    /// Puts <paramref name="temp"/> at <paramref name="path"/> in one step, failing if the path exists. On Windows a move
+    /// without overwrite does this. On Unix .NET's move checks, then renames, so two callers can both pass the check;
+    /// a hard link (link(2)) fails if the path exists. A file system without hard links falls back to the move.
+    /// </summary>
+    private static void PublishIfMissing(string temp, string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            File.Move(temp, path, overwrite: false);
+            return;
+        }
+
+        try
+        {
+            File.CreateHardLink(path, temp);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException && !File.Exists(path))
+        {
+            File.Move(temp, path, overwrite: false);
+        }
+    }
+
+    private static string WriteTemp(string path, string contents)
+    {
+        var temp = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(temp, contents);
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            return temp;
+        }
+        catch
+        {
+            File.Delete(temp);
+            throw;
+        }
+    }
+
+    /// <summary>Opens a config file to read, letting a writer replace it meanwhile (see <see cref="WriteOwnerOnly"/>).</summary>
+    public static FileStream OpenForRead(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 1, FileOptions.SequentialScan);
+
+    /// <summary>Reads a config file whole, letting a writer replace it meanwhile (see <see cref="WriteOwnerOnly"/>).</summary>
+    public static byte[] ReadConfigurationBytes(string path)
+    {
+        using var stream = OpenForRead(path);
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        return memory.ToArray();
     }
 
     public static void EnsureDirectoriesAreCreated()

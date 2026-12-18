@@ -66,3 +66,4 @@ filter:
     - ExcludedTracks
     - ExcludeTrack
     - IncludeTrack
+    - ServerVersion

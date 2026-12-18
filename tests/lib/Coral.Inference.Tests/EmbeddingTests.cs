@@ -10,7 +10,7 @@ public class EmbeddingTests
     public void Embeddings_MatchEssentia_OnEssentiasAudio(string name)
     {
         var fixture = Fixture.Load(name);
-        using var backend = new RecordingBackend(new OnnxCpuBackend(TestModel.Path(), memoryArena: false));
+        using var backend = new RecordingBackend(new OnnxEmbeddingBackend(TestModel.Path(), memoryArena: false));
         var embedder = new TrackEmbedder(backend, EssentiaPatchHop);
 
         embedder.PushMono(fixture.Pcm);
@@ -28,7 +28,7 @@ public class EmbeddingTests
     public async Task Pipeline_MatchesEssentia_FromTheFile(string name)
     {
         var fixture = Fixture.Load(name);
-        using var pipeline = new EmbeddingPipeline(new OnnxCpuBackend(TestModel.Path(), memoryArena: false));
+        using var pipeline = new EmbeddingPipeline(new OnnxEmbeddingBackend(TestModel.Path(), memoryArena: false));
 
         var embedding = await pipeline.EmbedAsync(fixture.AudioPath);
 
@@ -40,7 +40,7 @@ public class EmbeddingTests
     [SkippableFact]
     public async Task Pipeline_ConcurrentCalls_GiveTheSameResultAsSequentialOnes()
     {
-        using var pipeline = new EmbeddingPipeline(new OnnxCpuBackend(TestModel.Path(), memoryArena: false));
+        using var pipeline = new EmbeddingPipeline(new OnnxEmbeddingBackend(TestModel.Path(), memoryArena: false));
         var paths = Fixture.Names.Select(n => Fixture.Load(n).AudioPath).ToArray();
 
         var sequential = new List<float[]>();
@@ -54,7 +54,7 @@ public class EmbeddingTests
     [SkippableFact]
     public async Task Pipeline_UndecodableFile_ThrowsEmbeddingException()
     {
-        using var pipeline = new EmbeddingPipeline(new OnnxCpuBackend(TestModel.Path(), memoryArena: false));
+        using var pipeline = new EmbeddingPipeline(new OnnxEmbeddingBackend(TestModel.Path(), memoryArena: false));
         var path = Path.Combine(Path.GetTempPath(), $"coral-not-audio-{Guid.NewGuid():N}.flac");
         await File.WriteAllBytesAsync(path, new byte[4096]);
         try

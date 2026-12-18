@@ -1,7 +1,8 @@
 import SwiftUI
 
 // A track's analysis on iOS (task 321): key, BPM, mood, valence and energy, as Coral.Web shows them (#194, #195,
-// #196). Design: the views draw from the values they are given; the settings and the menus are wired after approval.
+// #196). A phone shows them only in Track details, from the "Track details" menu item; rows and Now playing show
+// none. Design: the views draw from the values they are given; the setting and the menus are wired after approval.
 
 /// How keys show: Camelot ("8A") or traditional ("A minor"). The same names and default as Coral.Web.
 enum KeyNotation: String, CaseIterable {
@@ -11,34 +12,11 @@ enum KeyNotation: String, CaseIterable {
 }
 
 extension Track {
-    /// The key in one notation, "8A" or "A minor". Nil with no key.
-    func keyName(_ notation: KeyNotation) -> String? {
-        guard let key else { return nil }
-        return notation == .camelot ? key.camelot : key.name
-    }
-
     var keyEstimated: Bool { key?.source == .estimated }
     var bpmEstimated: Bool { bpmSource == .estimated }
 
     /// The BPM, rounded. Nil when unknown.
     var roundedBpm: Int? { bpm.flatMap { $0 > 0 ? Int($0.rounded()) : nil } }
-
-    /// Now playing's badge: "8A · 174 BPM", each part only when its setting is on and the track has it. "≈" marks
-    /// what Coral estimated. Nil when nothing shows.
-    func keyBpmBadge(_ notation: KeyNotation, showKey: Bool, showBpm: Bool) -> String? {
-        var parts: [String] = []
-        if showKey, let k = keyName(notation) { parts.append(keyEstimated ? "≈ \(k)" : k) }
-        if showBpm, let b = roundedBpm { parts.append(bpmEstimated ? "≈ \(b) BPM" : "\(b) BPM") }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
-    /// The badge for VoiceOver: "Key 8A, 174 BPM", "Estimated key 8A, Estimated 174 BPM".
-    func keyBpmLabel(_ notation: KeyNotation, showKey: Bool, showBpm: Bool) -> String? {
-        var parts: [String] = []
-        if showKey, let k = keyName(notation) { parts.append("\(keyEstimated ? "Estimated key" : "Key") \(k)") }
-        if showBpm, let b = roundedBpm { parts.append(bpmEstimated ? "Estimated \(b) BPM" : "\(b) BPM") }
-        return parts.isEmpty ? nil : parts.joined(separator: ", ")
-    }
 
     /// Track details' Key value: both notations, the chosen one first ("≈ 8A · A minor"), or "Unknown".
     func keyDetail(_ notation: KeyNotation) -> String {
@@ -191,75 +169,39 @@ private struct MoodRow: View {
     }
 }
 
-// MARK: Settings › Key and BPM
+// MARK: Settings › Key notation
 
-/// Settings › Key and BPM: Show key and Show BPM (Now playing's badge), then Key notation as a checklist with
-/// each notation's example.
-struct KeyBpmPage: View {
+/// Settings › Key notation: a checklist with each notation's example. It sets which notation Track details shows
+/// first.
+struct KeyNotationPage: View {
     @Environment(Accent.self) private var accent
-    @Binding var showKey: Bool
-    @Binding var showBpm: Bool
     @Binding var notation: KeyNotation
 
     var body: some View {
         SettingsPage {
             SettingsCard {
-                toggle("Show key", $showKey)
-                SettingsSeparator(inset: 16)
-                toggle("Show BPM", $showBpm)
-            } footer: { "Now playing shows them under the seek bar." }
-            SettingsSection("Key notation") {
-                SettingsCard {
-                    ForEach(Array(KeyNotation.allCases.enumerated()), id: \.element) { i, n in
-                        VStack(spacing: 0) {
-                            Button { notation = n } label: {
-                                HStack(spacing: 8) {
-                                    Text(n.label).font(.body)
-                                    Spacer(minLength: 8)
-                                    Text(n.example).font(.body).foregroundStyle(SettingsColor.value)
-                                    Image(systemName: "checkmark").font(.callout.weight(.semibold)).foregroundStyle(accent.coral)
-                                        .opacity(n == notation ? 1 : 0).frame(width: 20)
-                                }
-                                .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
+                ForEach(Array(KeyNotation.allCases.enumerated()), id: \.element) { i, n in
+                    VStack(spacing: 0) {
+                        Button { notation = n } label: {
+                            HStack(spacing: 8) {
+                                Text(n.label).font(.body)
+                                Spacer(minLength: 8)
+                                Text(n.example).font(.body).foregroundStyle(SettingsColor.value)
+                                Image(systemName: "checkmark").font(.callout.weight(.semibold)).foregroundStyle(accent.coral)
+                                    .opacity(n == notation ? 1 : 0).frame(width: 20)
                             }
-                            .buttonStyle(RowStyle())
-                            .accessibilityLabel("\(n.label), \(n.example)")
-                            .accessibilityAddTraits(n == notation ? .isSelected : [])
-                            if i < KeyNotation.allCases.count - 1 { SettingsSeparator(inset: 16) }
+                            .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
                         }
+                        .buttonStyle(RowStyle())
+                        .accessibilityLabel("\(n.label), \(n.example)")
+                        .accessibilityAddTraits(n == notation ? .isSelected : [])
+                        if i < KeyNotation.allCases.count - 1 { SettingsSeparator(inset: 16) }
                     }
-                } footer: { "Track details shows both." }
-            }
+                }
+            } footer: { "Track details shows this one first." }
         }
-        .navigationTitle("Key and BPM")
+        .navigationTitle("Key notation")
         .plainBack("Settings")
-    }
-
-    private func toggle(_ title: String, _ on: Binding<Bool>) -> some View {
-        Toggle(isOn: on) { Text(title).font(.body) }
-            .tint(accent.coral)
-            .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
-    }
-}
-
-// MARK: Now playing
-
-/// Now playing's key and BPM, centred between the elapsed and remaining times: a 22pt capsule (Theme.track) with
-/// the footnote text. A 44pt target that opens Track details.
-struct KeyBpmBadge: View {
-    let text: String
-    let label: String
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            Text(text).font(.footnote.weight(.semibold)).monospacedDigit().lineLimit(1)
-                .padding(.horizontal, 8).frame(height: 22)
-                .background(Capsule().fill(Theme.track))
-                .frame(minHeight: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityLabel(label)
-        .accessibilityHint("Shows track details")
     }
 }
 
@@ -269,14 +211,12 @@ struct KeyBpmBadge: View {
 /// The design's cases. The #Previews below use them, and so does the launch argument `-design-track-details <n>`,
 /// which shows case n full screen on the simulator for screenshots.
 enum TrackDetailsDesign {
-    enum Screen { case settings(withRow: Bool), keyBpm, details, nowPlaying(badge: Bool) }
+    enum Screen { case settings(withRow: Bool), notation, details, nowPlaying(menu: Bool?) }
     struct Case {
         let title: String
         let screen: Screen
         var track: Track = TrackDetailsDesign.full
         var notation = KeyNotation.camelot
-        var showKey = true
-        var showBpm = true
         var scheme = ColorScheme.dark
     }
 
@@ -304,8 +244,8 @@ enum TrackDetailsDesign {
         Case(title: "settings-before-light", screen: .settings(withRow: false), scheme: .light),
         Case(title: "settings-dark", screen: .settings(withRow: true)),
         Case(title: "settings-light", screen: .settings(withRow: true), scheme: .light),
-        Case(title: "keybpm-dark", screen: .keyBpm, showKey: false, showBpm: false),
-        Case(title: "keybpm-light", screen: .keyBpm, showKey: false, showBpm: false, scheme: .light),
+        Case(title: "notation-dark", screen: .notation),
+        Case(title: "notation-light", screen: .notation, scheme: .light),
         Case(title: "details-dark", screen: .details),
         Case(title: "details-light", screen: .details, scheme: .light),
         Case(title: "details-estimated-traditional-dark", screen: .details, track: estimated, notation: .traditional),
@@ -313,12 +253,12 @@ enum TrackDetailsDesign {
         Case(title: "details-no-bpm-no-mood-dark", screen: .details, track: keyOnly),
         Case(title: "details-nothing-dark", screen: .details, track: bare),
         Case(title: "details-nothing-light", screen: .details, track: bare, scheme: .light),
-        Case(title: "nowplaying-before-dark", screen: .nowPlaying(badge: false)),
-        Case(title: "nowplaying-dark", screen: .nowPlaying(badge: true)),
-        Case(title: "nowplaying-light", screen: .nowPlaying(badge: true), scheme: .light),
-        Case(title: "nowplaying-estimated-traditional-dark", screen: .nowPlaying(badge: true), track: estimated, notation: .traditional),
-        Case(title: "nowplaying-no-key-dark", screen: .nowPlaying(badge: true), track: track("Glasshouse", bpm: 128, bpmSource: .tag)),
-        Case(title: "nowplaying-key-only-light", screen: .nowPlaying(badge: true), showBpm: false, scheme: .light),
+        Case(title: "moreoptions-before-dark", screen: .nowPlaying(menu: false)),
+        Case(title: "moreoptions-dark", screen: .nowPlaying(menu: true)),
+        Case(title: "moreoptions-light", screen: .nowPlaying(menu: true), scheme: .light),
+        Case(title: "nowplaying-estimated-dark", screen: .nowPlaying(menu: nil), track: estimated, notation: .traditional),
+        Case(title: "nowplaying-no-key-dark", screen: .nowPlaying(menu: nil), track: track("Glasshouse", bpm: 128, bpmSource: .tag)),
+        Case(title: "nowplaying-light", screen: .nowPlaying(menu: nil), scheme: .light),
     ]
 
     /// The view for the launch argument, or nil without it.
@@ -340,18 +280,18 @@ enum TrackDetailsDesign {
         @ViewBuilder private var content: some View {
             switch c.screen {
             case .settings(let withRow): SettingsDesign(withRow: withRow, notation: c.notation)
-            case .keyBpm: KeyBpmDesign(showKey: c.showKey, showBpm: c.showBpm, notation: c.notation)
+            case .notation: NotationDesign(notation: c.notation)
             case .details:
                 Theme.ground.ignoresSafeArea()
                     .sheet(isPresented: .constant(true)) { TrackDetailsSheet(track: c.track, artwork: nil, notation: c.notation) }
-            case .nowPlaying(let badge):
-                NowPlayingDesign(track: c.track, badge: badge ? c.track.keyBpmBadge(c.notation, showKey: c.showKey, showBpm: c.showBpm) : nil,
-                                 label: c.track.keyBpmLabel(c.notation, showKey: c.showKey, showBpm: c.showBpm) ?? "")
+            case .nowPlaying(let menu):
+                NowPlayingDesign(track: c.track)
+                    .overlay { if let menu { MoreOptionsDesign(trackDetails: menu) } }
             }
         }
     }
 
-    /// Settings' App card, with Key and BPM after Playback.
+    /// Settings' App card, with Key notation after Playback.
     struct SettingsDesign: View {
         let withRow: Bool
         let notation: KeyNotation
@@ -363,7 +303,7 @@ enum TrackDetailsDesign {
                             SettingsLink(icon: "circle.lefthalf.filled", title: "Appearance", value: "Dark") { EmptyView() }
                             SettingsLink(icon: "play", title: "Playback") { EmptyView() }
                             if withRow {
-                                SettingsLink(icon: "pianokeys", title: "Key and BPM", value: notation.label) { EmptyView() }
+                                SettingsLink(icon: "pianokeys", title: "Key notation", value: notation.label) { EmptyView() }
                             }
                             SettingsLink(icon: "slider.horizontal.3", title: "Equalizer", value: "Flat") { EmptyView() }
                             SettingsLink(icon: "arrow.down.to.line", title: "Downloads", value: "2.4 GB", last: true) { EmptyView() }
@@ -375,22 +315,79 @@ enum TrackDetailsDesign {
         }
     }
 
-    struct KeyBpmDesign: View {
-        @State var showKey: Bool
-        @State var showBpm: Bool
+    struct NotationDesign: View {
         @State var notation: KeyNotation
         var body: some View {
-            NavigationStack { KeyBpmPage(showKey: $showKey, showBpm: $showBpm, notation: $notation) }
+            NavigationStack { KeyNotationPage(notation: $notation) }
         }
     }
 
-    /// Now playing's panel as drawn: the cover, title and artist, the seek bar with the badge between the times,
+    /// Now playing's More options as drawn (`MoreOptionsMenu`): Track details is its own group after Download.
+    struct MoreOptionsDesign: View {
+        @Environment(Accent.self) private var accent
+        let trackDetails: Bool
+        var body: some View {
+            ZStack(alignment: .topTrailing) {
+                Rectangle().fill(.ultraThinMaterial).overlay(Color(red: 6 / 255, green: 8 / 255, blue: 11 / 255).opacity(0.42))
+                    .ignoresSafeArea()
+                VStack(alignment: .trailing, spacing: 8) {
+                    Image(systemName: "ellipsis").font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.onArt)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(Color(red: 10 / 255, green: 12 / 255, blue: 16 / 255).opacity(0.55)))
+                    VStack(spacing: 0) {
+                        row("sparkles", "Find similar tracks")
+                        Theme.line.frame(height: 1)
+                        row("text.line.last.and.arrowtriangle.forward", "Add to queue")
+                        Theme.line.frame(height: 1)
+                        row("text.badge.plus", "Add to playlist")
+                        Theme.line.frame(height: 1)
+                        row("arrow.down.to.line", "Download")
+                        if trackDetails {
+                            gap
+                            row("pianokeys", "Track details")
+                        }
+                        gap
+                        row("smallcircle.filled.circle", "Go to album", detail: "Night Signals")
+                        gap
+                        row("slider.horizontal.3", "Equalizer", detail: "iPhone Speaker · Flat")
+                        gap
+                        Text("Artists").font(.footnote).foregroundStyle(accent.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 2)
+                        row("person", "Lenzman", detail: "Main")
+                    }
+                    .frame(width: 300)
+                    .background {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.ultraThinMaterial)
+                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(UIColor(hex: 0x1E242C)).opacity(0.72)))
+                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.08)))
+                            .shadow(color: .black.opacity(0.45), radius: 30, y: 24)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .padding(.trailing, 16)
+                .foregroundStyle(Color(UIColor(hex: 0xEEF2F6)))
+            }
+            .environment(\.colorScheme, .dark)
+        }
+
+        private var gap: some View { Color.black.opacity(0.22).frame(height: 8) }
+
+        private func row(_ symbol: String, _ label: String, detail: String? = nil) -> some View {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.system(size: 17)).frame(width: 20)
+                Text(label).font(.callout).lineLimit(1).layoutPriority(1)
+                Spacer(minLength: 8)
+                if let detail { Text(detail).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1).frame(maxWidth: 180, alignment: .trailing) }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 46)
+        }
+    }
+
+    /// Now playing's panel as drawn, unchanged by this task: the cover, title and artist, the seek bar and times,
     /// and the controls.
     struct NowPlayingDesign: View {
         @Environment(Accent.self) private var accent
         let track: Track
-        let badge: String?
-        let label: String
         var body: some View {
             GeometryReader { g in
                 VStack(alignment: .leading, spacing: 0) {
@@ -411,15 +408,12 @@ enum TrackDetailsDesign {
                                 Circle().fill(accent.coral).frame(width: 16, height: 16).offset(x: (g.size.width - 32) * 0.3 - 8)
                             }
                             .frame(height: 22)
-                            // The badge sits at the centre, whatever the times' widths.
                             HStack {
-                                Text("1:30").opacity(0.8)
+                                Text("1:30")
                                 Spacer()
-                                Text("-3:30").opacity(0.8)
+                                Text("-3:30")
                             }
-                            .overlay { if let badge { KeyBpmBadge(text: badge, label: label) {} } }
-                            .font(.footnote).monospacedDigit()
-                            .frame(height: badge == nil ? nil : 22)
+                            .font(.footnote).monospacedDigit().opacity(0.8)
                         }
                         .padding(.top, 16)
                         HStack {
@@ -449,15 +443,13 @@ enum TrackDetailsDesign {
 
 #Preview("Settings") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[2]) }
 #Preview("Settings light") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[3]) }
-#Preview("Key and BPM") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[4]) }
-#Preview("Key and BPM light") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[5]) }
+#Preview("Key notation") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[4]) }
+#Preview("Key notation light") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[5]) }
 #Preview("Track details") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[6]) }
 #Preview("Track details light") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[7]) }
 #Preview("Estimated, Traditional") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[8]) }
 #Preview("No BPM, no mood") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[10]) }
 #Preview("Not analysed") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[11]) }
-#Preview("Now playing") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[14]) }
-#Preview("Now playing light") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[15]) }
-#Preview("Now playing estimated") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[16]) }
-#Preview("Now playing no key") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[17]) }
+#Preview("More options") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[14]) }
+#Preview("More options light") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[15]) }
 #endif

@@ -9,19 +9,22 @@ The data is already in every track the app loads: `key` (`camelot`, `name`, `sou
 `relaxed`, `happy`), `bpm`, `bpmSource`, `valence` and `energy` on `SimpleTrackDto` and `TrackDto`. No extra request
 per track.
 
-## Where key and BPM go on a phone (recommended)
+## Where key and BPM go on a phone
 
-A phone row has no room for columns. Rows are full with cover, title, artist, duration and ···.
+The user's choice after the first design: iOS shows the analysis only in Track details, opened from a "Track details"
+menu item. No key or BPM pill on Now playing.
 
 1. **Track details sheet** (all the data). A "Track details" item in every track menu and in Now playing's More
-   options opens it. It always shows key, BPM and mood, whatever the settings say.
-2. **Now playing badge** (key and BPM only, opt in). With Show key or Show BPM on, a small capsule sits centred
-   between the elapsed and remaining times: "8A · 174 BPM". It adds no height, like Apple Music's Lossless badge in
-   the same place. A tap opens Track details.
-3. **Left out of rows:** album, playlist, search, Tracks, Favourites, Queue, Up next and More like this rows show no
-   key, BPM or mood. The mini player shows none either.
+   options opens it.
+2. **Left out:** every track row (album, playlist, search, Tracks, Favourites, Queue, Up next, More like this), the
+   mini player and Now playing's panel show no key, BPM or mood.
+3. **Settings:** only "Key notation". Web's "Show key" and "Show BPM" switches turn on row columns, and iOS has
+   nothing for them to turn on, so iOS leaves them out.
 
-So Show key and Show BPM keep web's names and defaults (both off). On iOS they turn the Now playing badge on.
+## User's changes after the first design
+
+1. No key / BPM pill on Now playing. Only the Track details menu item.
+2. So the Show key and Show BPM switches are gone, and the Settings row is "Key notation" (was "Key and BPM").
 
 ## Design (built in code on this branch, screenshots on the task)
 
@@ -29,16 +32,12 @@ Rendered from `TrackDetailsDesign` (`Coral/UI/TrackDetails.swift`, DEBUG only) w
 and light. `-design-track-details <n>` shows case n full screen. The Settings and Now playing "before" shots are the
 same replicas without the change.
 
-### Settings › App › Key and BPM
+### Settings › App › Key notation
 
-- A new row in the App card after Playback: the `pianokeys` tile, "Key and BPM", the notation as the value
+- A new row in the App card after Playback: the `pianokeys` tile, "Key notation", the notation as the value
   ("Camelot"), chevron.
-- The page (large title "Key and BPM", back "Settings"):
-  - Card: "Show key" and "Show BPM" switches (accent tint), both off by default. Footer: "Now playing shows them
-    under the seek bar."
-  - Section "Key notation": a checklist card. "Camelot" with "8A", "Traditional" with "A minor", the check on the
-    chosen one. Footer: "Track details shows both." Default Camelot, as on web.
-  - The notation also sets the order in Track details, so it stays active with Show key off.
+- The page (large title "Key notation", back "Settings"): a checklist card. "Camelot" with "8A", "Traditional" with
+  "A minor", the check on the chosen one. Footer: "Track details shows this one first." Default Camelot, as on web.
 
 ### Track details sheet
 
@@ -55,76 +54,64 @@ same replicas without the change.
   - No mood: "Not analysed yet." under the Mood label. Valence and energy without moods (or the reverse) show only
     the rows that exist.
 
-### Now playing badge
-
-- Between "1:30" and "-3:30", centred: a 22pt capsule (track token fill), footnote semibold, monospaced digits.
-- Its text: the key (with Show key on and a key), then the BPM (with Show BPM on and a BPM), joined by " · ".
-  "≈ " marks each estimated part: "≈ Db major · ≈ 172 BPM". With neither, no badge.
-- VoiceOver: "Key 8A, 174 BPM" ("Estimated key 8A", "Estimated 174 BPM"), hint "Shows track details".
-- It follows the playing track, also while another device plays (hub tracks are the same `Track`).
-
 ### Menus
 
 - Track menu (`TrackMenuItems`, every row's ··· and long press): "Track details" (`pianokeys`) in its own group before
   "Don’t recommend this track", as on web. It closes Now playing's sheet first when needed.
-- Now playing More options: a "Track details" row after "Add to playlist" / Download, before the Go to album group.
-- System menus are not in the screenshots: the item is a plain label and SF Symbol.
+- Now playing More options: "Track details" (`pianokeys`) in its own group after Download, before Go to album.
+  The screenshots "Now playing: key and BPM badge" show it. The other Now playing shots show the panel unchanged.
+- The track menu is a system `Menu`, so it is not in the screenshots. Its item is a plain label and SF Symbol.
 
 ### Copy (before → after)
 
-- — → "Key and BPM" (Settings row and page title)
-- — → "Show key", "Show BPM" (switches)
-- — → "Now playing shows them under the seek bar." (footer)
-- — → "Key notation" (section)
+- — → "Key notation" (Settings row and page title)
 - — → "Camelot" / "8A", "Traditional" / "A minor" (checklist rows and examples)
-- — → "Track details shows both." (footer)
+- — → "Track details shows this one first." (footer)
 - — → "Track details" (menu item, More options row, sheet title)
 - — → "Key", "BPM", "Mood", "Aggressive", "Relaxed", "Happy", "Valence", "Energy" (sheet labels)
 - — → "Unknown" (no key, no BPM)
 - — → "≈ Estimated by Coral." (sheet footer)
 - — → "Not analysed yet." (no mood)
 - — → "Close" (the X's VoiceOver label)
-- — → "8A · 174 BPM", "≈ A minor · ≈ 174 BPM" (badge)
-- — → "Key 8A, 174 BPM", "Estimated key 8A, Estimated 174 BPM" (badge VoiceOver), "Shows track details" (hint)
 
-Every line except the two footers and the hint is web's. Key names come from the server.
+Every line except the footer is web's. Key names come from the server.
 
 ## Settings storage
 
-Like Appearance, Playback and Downloads: `AppModel` properties saved to `UserDefaults` in `didSet`, keys `showKey`
-(false), `showBpm` (false), `keyNotation` ("camelot"). They stay on this iPhone. On web they stay per browser too; the
-user wants them to follow the user to other devices in a later task (a per-user server setting). The values match
-web's, so that task can move them as they are.
+Like Appearance, Playback and Downloads: an `AppModel` property saved to `UserDefaults` in `didSet`, key
+`keyNotation` ("camelot" or "traditional", default "camelot"). It stays on this iPhone. On web it stays per browser too;
+the user wants it to follow the user to other devices in a later task (a per-user server setting). The values match
+web's, so that task can move it as it is.
 
-`AppModel` is `@Observable`, and the badge, the sheet and the page read `app.keyNotation` / `showKey` / `showBpm`. A
-change redraws every key on screen at once (the sheet and the badge are the only places that show one).
+`AppModel` is `@Observable`, and the sheet and the page read `app.keyNotation`. A change redraws every key on screen
+at once (Track details is the only place that shows one).
 
 ## What changes (files)
 
 - `Coral/API/Generated/*`: regenerated from `openapi.json` (adds `bpm`, `bpmSource`, `valence`, `energy`,
   `BpmSource`, and #317's `seed` query). Done on this branch.
 - `Coral/API/Models.swift`: `Track(TrackDto)` passes the four new fields (search results). Done.
-- `Coral/UI/TrackDetails.swift` (new): `KeyNotation`, the `Track` helpers (`keyBpmBadge`, `keyBpmLabel`, `keyDetail`,
-  `bpmDetail`, `moodScores`, `scalePercent`), `TrackDetailsSheet`, `KeyBpmPage`, `KeyBpmBadge`, and the DEBUG design
-  cases and #Previews. Design done; after approval the page and sheet read `AppModel`.
-- `Coral/App/AppModel.swift`: `showKey`, `showBpm`, `keyNotation`; `trackDetails: Track?` to present the sheet over
+- `Coral/UI/TrackDetails.swift` (new): `KeyNotation`, the `Track` helpers (`keyDetail`, `bpmDetail`, `moodScores`,
+  `scalePercent`), `TrackDetailsSheet`, `KeyNotationPage`, and the DEBUG design cases and #Previews. Design done;
+  after approval the page and sheet read `AppModel`.
+- `Coral/App/AppModel.swift`: `keyNotation`; `trackDetails: Track?` to present the sheet over
   everything (like `addToPlaylist`).
 - `Coral/App/CoralApp.swift`: the DEBUG design launch argument (done); the `.sheet(item: $app.trackDetails)` where
   `addToPlaylist`'s sheet is.
-- `Coral/UI/SettingsView.swift`: the Key and BPM row in the App card.
+- `Coral/UI/SettingsView.swift`: the Key notation row in the App card.
 - `Coral/UI/LibraryPages.swift`: "Track details" in `TrackMenuItems`.
-- `Coral/UI/NowPlayingView.swift`: the badge in `SeekBar`'s time row (overlay, centred) and the More options row.
-- `docs/design/ios/README.md`: Track menu (the new item), Now playing (the badge), Settings (Key and BPM), Sheets
-  (Track details).
+- `Coral/UI/NowPlayingView.swift`: the Track details row in `MoreOptionsMenu`.
+- `docs/design/ios/README.md`: Track menu and More options (the new item), Settings (Key notation), Sheets (Track
+  details).
 
 Not changed: the server, web and Desktop.
 
 ## Tests
 
 - Unit tests (`CoralTests/TrackAnalysisTests.swift`, new):
-  - Notation: `keyBpmBadge` and `keyDetail` in Camelot and Traditional, tag and estimated ("≈"), Show key / Show BPM
-    off, BPM rounding (172.4 → 172), a zero BPM is unknown.
-  - A track without analysis: no badge, "Unknown" twice, `moodScores` empty; valence without mood gives one row.
+  - Notation: `keyDetail` in Camelot and Traditional, tag and estimated ("≈"); `bpmDetail` rounding (172.4 → 172),
+    estimated ("≈ 172"), a zero BPM is unknown.
+  - A track without analysis: "Unknown" twice, `moodScores` empty; valence without mood gives one row.
   - `scalePercent`: 1 → 0, 5 → 50, 9 → 100, out of range clamps.
   - Settings: `KeyNotation` defaults to Camelot and reads a stored value; an unknown stored value falls back.
 - Previews: the design cases above stay as #Previews for every new state.
@@ -135,13 +122,11 @@ Not changed: the server, web and Desktop.
 
 ## Open questions
 
-1. The Now playing badge: keep it (recommended), or leave key and BPM only in Track details and drop the two
-   switches on iOS?
-2. The sheet opens at full height (`.large`, as the app's other sheets). A medium detent would show Key and BPM and
+1. The sheet opens at full height (`.large`, as the app's other sheets). A medium detent would show Key and BPM and
    cut the mood list. Keep large?
-3. Add a UI test that opens Track details from a track menu on the real server? It needs a track with a key on the
+2. Add a UI test that opens Track details from a track menu on the real server? It needs a track with a key on the
    test library; CI's tone albums have none.
-4. "Analyse again" for admins (#314) is not in this task. It needs its own iOS menu item and toast.
+3. "Analyse again" for admins (#314) is not in this task. It needs its own iOS menu item and toast.
 
 ## Build notes
 

@@ -21,7 +21,8 @@ and rules as the web. Ratings change no ranking yet.
 
 ## Desktop differences
 
-- **Desktop is always ≥1024 wide**, so it follows the web's 768-and-wider rules: a toast after a menu rating, no
+- **Desktop is always ≥1024 wide**, so it follows the web's 768-and-wider rules: a toast with the rated track's
+  cover (its album art, as the web passes the artwork) after a menu rating, no
   thumb on rows.
 - **Which seed.** Desktop's More like this is built from up to 10 queued tracks (`Player.Reseed`), the web's from one.
   Each recommendation gets the seed whose list ranks it best (lowest index; a tie goes to the newest queued track).
@@ -48,6 +49,9 @@ and rules as the web. Ratings change no ranking yet.
   the player bar's Play, 20 above the bar. It moved out of the content area into the window grid (all three columns,
   above the Up next panel), so it no longer moves left when the panel opens. `docs/design/web/README.md`'s Toast line
   changes its "Desktop: centred over the content area" to "centred on the window, over Play", as the web has it.
+  - Banners move with it. The can't-play banner, the Play on banners and the offline toasts are the same
+    `ToastPill` element, so they are centred over Play too. The README's Banner line "Centred as the toast is (web: on
+    the window, desktop: on the content)" becomes "Centred as the toast is: on the window, over Play".
 - `Views/PlayerBar.axaml`: `RateButtons` (Dislike then Like), 36px `ib dim` buttons with 18px glyphs, touching,
   12 from the title and from the ···. The chosen one has the filled glyph in `Now.AccentText` (`.on`). Tooltips
   "Dislike" / "Like", group named "Rate this track", the chosen one has ItemStatus "Selected".
@@ -159,6 +163,8 @@ All lines are the web's from #199 except "Selected", which the web says with ari
     (`rate-row-menu-liked`).
   - The toast's centre is the Play button's centre (within 1px), with the Up next panel open.
   - Undo: choosing the checked Like again shows "Rating removed" and the rating is null (`rate-row-removed-toast`).
+  - The Like, Dislike and "Rating removed" toasts show the rated track's cover: `Toast.Cover` is that track's album
+    art, and the PNGs show it. The failure toast has no cover, as on the web.
   - Dislike toast (`rate-row-disliked-toast`), the failure toast (`rate-failed-toast`), and the playlist page's row
     menu with `PlaylistRecommendations` (`rate-playlist-menu`).
 - `dotnet test tests/clients/Coral.Desktop.Tests` (one project, to stay inside the box's memory).

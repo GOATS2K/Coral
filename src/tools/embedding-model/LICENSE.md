@@ -14,3 +14,16 @@ the 512-dim similarity head, and its batch size is dynamic instead of 64. The we
 
 Alonso-Jiménez, P., Serra, X., & Bogdanov, D. (2022). Music Representation Learning Based on Editorial Metadata
 from Discogs. International Society for Music Information Retrieval Conference (ISMIR).
+
+## Mood and valence/energy models
+
+Coral's CDN (<https://cdn.nectarine.sh/models/>) also has unchanged copies of these Essentia models by the Music
+Technology Group, Universitat Pompeu Fabra, from <https://essentia.upf.edu/models/>:
+
+- `msd-musicnn-1.onnx` (MusiCNN, feature-extractors/musicnn)
+- `mood_aggressive-msd-musicnn-1.onnx`, `mood_relaxed-msd-musicnn-1.onnx`, `mood_happy-msd-musicnn-1.onnx`
+  (classification-heads)
+- `deam-msd-musicnn-2.onnx` (classification-heads/deam)
+
+Copyright Universitat Pompeu Fabra. Licensed under
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (source: <https://essentia.upf.edu/models/LICENSE>).

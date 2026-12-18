@@ -79,8 +79,10 @@ for _ in $(seq 1 120); do
 done
 [ "$count" = "1" ] || { tail -50 "$work/api.log"; echo "the fixture album never appeared" >&2; exit 1; }
 
-# The album shows before the scan ends; wait for it to end, so the first test doesn't race it.
-for _ in $(seq 1 120); do
+# The album shows before the scan ends; wait for it to end, so the first test doesn't race it. The scan ends when
+# its tracks are analysed, which waits for the models. A cold model cache downloads them first, and an optional
+# mood model that can't be reached takes about 75 s to time out (there are five), so allow 10 minutes.
+for _ in $(seq 1 600); do
   active=$(curl -fsS "$base/api/scan/active" -H "Authorization: Bearer $token" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')
   [ "$active" = "0" ] && break
   sleep 1

@@ -10,9 +10,19 @@ out=Coral/API/Generated
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
+# SwiftPM's build folder and git clones live outside the repo, one per checkout. Sandboxes (kiruna's, an agent's)
+# block writes to .git folders inside a repo. OPENAPI_BUILD overrides the folder.
+key=$(pwd | shasum | cut -c1-12)
+build=${OPENAPI_BUILD:-${TMPDIR:-/tmp}/coral-openapi-$key}
+mkdir -p "$build"
+
 cp "$spec" "$tmp/openapi.json"
 
+swift run --package-path openapi --scratch-path "$build" \
+    swift-openapi-generator generate "$tmp/openapi.json" \
+    --config openapi/openapi-generator-config.yaml --output-directory "$tmp/out"
+
+# Replace the old files only when the generator succeeded.
 rm -rf "$out"
-mkdir -p "$out"
-swift run --package-path openapi swift-openapi-generator generate "$tmp/openapi.json" \
-    --config openapi/openapi-generator-config.yaml --output-directory "$out"
+mkdir -p "$(dirname "$out")"
+mv "$tmp/out" "$out"

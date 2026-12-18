@@ -1,0 +1,27 @@
+import SwiftUI
+@testable import Coral
+
+/// The views `ViewShots` can shoot, by name. Fake data only. To shoot a new view or design case, add it here.
+/// Each case is shot in light and dark, so a case should not set its own colour scheme.
+enum ShotCases {
+    struct Case {
+        let name: String
+        let view: @MainActor () -> AnyView
+        init(_ name: String, _ view: @escaping @MainActor () -> some View) {
+            self.name = name
+            self.view = { AnyView(view()) }
+        }
+    }
+
+    @MainActor static let all: [Case] = [
+        Case("track-details") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.full, artwork: nil)) },
+        Case("track-details-estimated") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.estimated, artwork: nil)) },
+        Case("track-details-nothing") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.bare, artwork: nil)) },
+        Case("now-playing") { TrackDetailsDesign.NowPlayingDesign(track: TrackDetailsDesign.full) },
+    ]
+
+    /// Shows `content` as a sheet over the app's ground colour.
+    static func sheet(_ content: some View) -> some View {
+        Theme.ground.ignoresSafeArea().sheet(isPresented: .constant(true)) { content }
+    }
+}

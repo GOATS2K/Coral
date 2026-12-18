@@ -46,9 +46,13 @@ come from the source once it can be read. The build step needs one of:
    - The same lower-by-one-while-a-VM-runs and restore-after (and restore after a crash, from ios-ci's saved state)
      flow as today, with the same call sites. The kiruna worker re-reads `machine.yml` within 5 s; the file is the
      contract, so nothing in kiruna changes.
-   - Parsing: Bun has no YAML in the allowed set (no new YAML package unless the source already needs one), so a
-     line-based edit of the one key under its parent. Files where the key is missing or not a number give an error
-     result and ios-ci leaves the file alone, as today.
+   - Parsing: chosen at build time after two checks. First, kiruna's original `machine-file`/`machine-config`
+     code: if it already parses with a library or `Bun.YAML`, keep that way of reading. Second, `bun --version` on
+     satellite: `Bun.YAML.parse` exists in Bun 1.4.5 (checked in this box). If satellite's Bun has it too, reading
+     uses `Bun.YAML.parse`. Else the README states the lowest Bun version, or reading falls back to the line scan.
+     Writing stays a line edit of the one number, because a YAML round trip drops comments. After the write, the
+     file is parsed again and must give the new number and the same other keys. Files where the key is missing or
+     not a number give an error result and ios-ci leaves the file alone, as today.
 4. **Package.** `src/tools/ios-ci/package.json` (private, `type: module`) with script `ios-ci` (`bun src/main.ts`,
    or whatever the entry is), `test` (`bun test`) and `lint` (`eslint .`); dependency `zod` at the version kiruna
    uses; dev dependencies `typescript`, `@types/bun`, `eslint`, `@eslint/js`, `typescript-eslint`, `globals` at
@@ -93,7 +97,9 @@ No user-facing app copy changes. Log lines move as they are. README text follows
 
 ## Open questions
 
-- **Source access** (above): needed before the build step.
+- **Source access** (above). Default if nobody answers: at build time, retry a plain `git clone` of the kiruna repo
+  into a temp folder (and look in `/job/work/kiruna-ios-ci/`). If both fail, stop and report the blocker. ios-ci is
+  never rebuilt from the task text, because the task needs the same behaviour.
 - **CI for these tests:** not added in this task. I suggest a small job in a later task that runs `bun test` and
   `bun run lint` in `src/tools/ios-ci` on pull requests that change it (ubuntu, Bun only). The PR will say this.
 - **Package install:** this needs a new `package.json` and `bun.lock` with zod and eslint. That is adding packages

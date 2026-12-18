@@ -143,6 +143,26 @@ public class GpuRuntimeTests : IDisposable
     }
 
     [Fact]
+    public void RemoveOtherVersions_DeletesOnlyInstallsForAnotherOnnxRuntime()
+    {
+        var pins = TestPins();
+        var folder = new GpuRuntimeFolder(_data);
+        var current = folder.InstallDirectory(pins);
+        var old = folder.InstallDirectory(pins with { OnnxRuntime = "1.31.0" });
+        var newer = folder.InstallDirectory(pins with { OnnxRuntime = "1.33.0" });
+        foreach (var dir in new[] { current, old, newer }) Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(old, "libonnxruntime.so"), "old");
+        var staging = folder.NewStaging();
+
+        folder.RemoveOtherVersions(pins);
+
+        Assert.True(Directory.Exists(current));
+        Assert.True(Directory.Exists(staging));
+        Assert.False(Directory.Exists(old));
+        Assert.False(Directory.Exists(newer));
+    }
+
+    [Fact]
     public void CleanUp_DeletesStagingFolders_AndAMarkedInstall()
     {
         var pins = TestPins();

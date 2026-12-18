@@ -353,6 +353,8 @@ public sealed class GpuRuntimeService
         try
         {
             Directory.CreateDirectory(_folder.Root);
+            // Files for another ONNX Runtime never load: their space counts for this download.
+            _folder.RemoveOtherVersions(_pins);
             var free = _freeSpace(_folder.Root);
             if (free < pins.SpaceBytes)
             {

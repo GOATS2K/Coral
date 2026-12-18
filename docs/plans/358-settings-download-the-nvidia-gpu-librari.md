@@ -110,6 +110,10 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
   followed. An entry the archive names "../x" or "/x" still lands inside, under its pinned name. This holds without
   the hash pins. Tests: `Extract_RefusesAPinnedNameThatLeavesTheFolder` (7 names), `Extract_EntriesNamedOutside...`
   and `Extract_NeverFollowsALink` on `Fixtures/gpu-hostile.tar.xz`, and a zip with "../../outside.dll".
+- Files for another ONNX Runtime (an older or newer Coral downloaded them) never load. They are deleted at start, after
+  the log line that names them ("The GPU files are for ONNX Runtime 1.31.0. …"), and again before a download's
+  free-space check, so about 2 GB never stays behind. New log line: — → "Removed the GPU files for ONNX Runtime
+  1.31.0."
 - When all are done: writes `installed.json` (the pinned file's version and the file list), then renames the staging
   folder to `<data>/gpu-runtime/<onnxruntime version>/` in one step. Any failure or Cancel deletes the staging folder:
   nothing is half installed. A staging folder left by a crash is deleted at start.

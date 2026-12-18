@@ -68,6 +68,8 @@ public static class OnnxRuntimeLoader
         _platform = platform;
         _choice = Choose(folder.Check(pins, platform), pins, folder.InstallDirectory(pins));
         if (pins.For(platform) != null) Console.WriteLine(_choice.Log);
+        // After the line that names them: files for another ONNX Runtime never load here.
+        folder.RemoveOtherVersions(pins);
         NativeLibrary.SetDllImportResolver(typeof(InferenceSession).Assembly, Resolve);
     }
 

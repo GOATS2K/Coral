@@ -66,6 +66,21 @@ public sealed class GpuRuntimeFolder(string dataDirectory)
         Console.WriteLine("Removed the GPU files.");
     }
 
+    /// <summary>
+    /// Deletes installs for another ONNX Runtime than <paramref name="pins"/> (an older or newer Coral downloaded them).
+    /// They never load, and each is about 2 GB. Called at start, before ONNX Runtime loads, and before a download.
+    /// </summary>
+    public void RemoveOtherVersions(GpuRuntimePins pins)
+    {
+        if (!Directory.Exists(Root)) return;
+        foreach (var install in Directory.GetDirectories(Root))
+        {
+            var name = Path.GetFileName(install);
+            if (name.StartsWith('.') || name == pins.OnnxRuntime) continue;
+            if (TryDelete(install)) Console.WriteLine($"Removed the GPU files for ONNX Runtime {name}.");
+        }
+    }
+
     public void MarkForRemoval()
     {
         Directory.CreateDirectory(Root);

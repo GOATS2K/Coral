@@ -38,6 +38,7 @@
           "size": 245984223,
           "sha256": "3d01949bc846d41961b37988d1e63d782a6effcb93b650a6e0577fef982d38b5",
           "format": "zip",
+          "sha512": "PsEf6CEpArFKuJx/BzwV/++modOEQLd6Zj9kVQNP095JE69zURNt7EZjXzDeuCoOlLoZXn+uCysClZcsr4+ZDQ==",
           "files": [
             {
               "path": "runtimes/linux-x64/native/libonnxruntime.so",
@@ -229,6 +230,7 @@
           "size": 155209053,
           "sha256": "485c1af4e5719d7336c2f1cdf6d3342a3fcec88d3bad9621e33a283fff77c4c7",
           "format": "zip",
+          "sha512": "qy3xfedrUzC1jdFs2GCwdOmYKyaaIavw/u/FO57Dh2m8mROICasNj1OTsjiJrFEahzMFp0/Ojh+DPr8o+zlLTg==",
           "files": [
             {
               "path": "runtimes/win-x64/native/onnxruntime.dll",

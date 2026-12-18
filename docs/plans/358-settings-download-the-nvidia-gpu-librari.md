@@ -215,9 +215,13 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
   version in `Coral.Inference.csproj` (read from the assembly's `AssemblyInformationalVersion` or the csproj), and
   each nuget.org URL contains that version. The NVIDIA URLs carry their own versions and are checked by the scheduled
   job only. Runs in the existing `dotnet.yml`.
-- **Scheduled check**, `.github/workflows/gpu-runtime-urls.yml` (weekly + manual) runs
-  `src/tools/gpu-runtime/check_urls.py`: each pinned archive is streamed and hashed (about 4 GB per run, so weekly).
-  Fails the run when any size or sha256 differs.
+- **Scheduled check**, `.github/workflows/gpu-runtime-urls.yml` (weekly + manual, `contents: read`) runs
+  `src/tools/gpu-runtime/check_pins.py`. It downloads no archive. It compares the pinned file with the published
+  metadata: NVIDIA's redist manifests (`redistrib_<cuda>.json`, `redistrib_<cudnn>.json`: size and sha256 per
+  `relative_path`), and for nuget.org the registration leaf (`packageContent` must be the pinned URL), its catalog entry
+  (`packageHash`, SHA512 base64, and `packageSize`) and a HEAD on the flat-container URL (`Content-Length`). nuget.org
+  publishes SHA512, so pin.py also pins each nupkg's `sha512` in that form. One line per archive, one line per
+  mismatch, exit 1 when any differs or can't be read. About 3 seconds.
 
 ### 10. Licences (for the PR text)
 
@@ -241,7 +245,7 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
   `LibraryService.cs` (`AddMusicLibrary(path, holdScan)`), `InferenceService.cs` (reports the provider for the
   status), `ServerConfiguration.cs` (`Inference:GpuOfferDeclined`), `Dockerfile` (NVIDIA env), `VERSION` (1.1.0),
   `openapi.json`, `schema.d.ts`, `Models.g.cs`
-- New: `src/tools/gpu-runtime/pin.py`, `src/tools/gpu-runtime/check_urls.py`, `.github/workflows/gpu-runtime-urls.yml`
+- New: `src/tools/gpu-runtime/pin.py`, `src/tools/gpu-runtime/check_pins.py`, `.github/workflows/gpu-runtime-urls.yml`
 - Desktop: none in this task.
 - Web: `src/ui/GpuOffer.tsx`, `src/lib/gpu.ts`, `src/ui/Dialog.tsx`, `src/pages/Settings.tsx`, `src/pages/Auth.tsx`,
   `src/api/queries.ts`, `src/index.css`, `e2e/gpu.spec.ts`, `e2e/mock-api.ts`
@@ -341,7 +345,7 @@ The UI is built on this branch with fake states (dev builds only): `/settings/so
 
 ## For the PR: the real GPU runs (no box has an NVIDIA GPU)
 
-What the box ran for real: pin.py and check_urls.py against nuget.org and NVIDIA (every size and sha256 matches); the
+What the box ran for real: pin.py against nuget.org and NVIDIA, and check_pins.py against their published metadata (every size and hash matches); the
 extractor on all ten real archives; and a branch server with the Linux GPU files in its data folder. That server
 loaded the GPU build (the 14 CUDA and cuDNN libraries first), ONNX Runtime found its CUDA provider and stopped only
 at `libcuda.so.1` (the driver, absent without a GPU), PR #210's check put analysis on the CPU, and 3 of 3 tracks were

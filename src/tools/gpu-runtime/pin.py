@@ -9,6 +9,7 @@ with their size and sha256. It also works out the order Coral loads the CUDA lib
 needs). Nothing from the archives runs: they are only read.
 """
 import argparse
+import base64
 import hashlib
 import io
 import json
@@ -81,6 +82,14 @@ def sha256_file(path):
         while chunk := f.read(1 << 20):
             h.update(chunk)
     return h.hexdigest()
+
+
+def sha512_base64(path):
+    h = hashlib.sha512()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 20):
+            h.update(chunk)
+    return base64.b64encode(h.digest()).decode()
 
 
 def elf_info(data):
@@ -262,9 +271,13 @@ def main():
                 sys.exit(f"{url}: no files kept")
             deps.update(d)
             title, does, owner, source = TEXT[name]
-            archives.append({"name": name, "title": title, "does": does, "owner": owner, "source": source,
-                             "url": url, "size": os.path.getsize(path), "sha256": actual, "format": fmt,
-                             "files": files})
+            entry = {"name": name, "title": title, "does": does, "owner": owner, "source": source,
+                     "url": url, "size": os.path.getsize(path), "sha256": actual, "format": fmt}
+            if name == "onnxruntime-gpu":
+                # nuget.org publishes SHA512 (base64) as the package hash: check_pins.py compares it without a download.
+                entry["sha512"] = sha512_base64(path)
+            entry["files"] = files
+            archives.append(entry)
 
         ort_names = {f["name"] for f in archives[0]["files"]}
         known = {n.lower() for n in deps}

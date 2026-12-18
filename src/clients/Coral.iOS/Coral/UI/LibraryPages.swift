@@ -894,6 +894,8 @@ struct TrackMenuItems: View {
     let track: Track
     /// On the track's own album page, where Go to album would go nowhere.
     var onAlbumPage = false
+    /// A More like this row: Like and Dislike open the last group (task 324).
+    var rate = false
 
     /// Play next, Add to queue, Start radio, Add to playlist, Download, Add to favourites, then the
     /// album and artists, then Don't recommend this track.
@@ -947,6 +949,7 @@ struct TrackMenuItems: View {
         // Don't recommend / Recommend again: the last group. Offline the tap says why nothing changes. A system
         // menu draws no greyed item that still taps (opacity is ignored; only .disabled dims), so it looks as online.
         Divider()
+        if rate { RateMenuItems(track: track) }
         let hidden = app.recommendations.isHidden(track.id)
         Button {
             if hidden { app.recommendations.recommendAgain(track, player: player) } else { app.recommendations.hide(track, player: player) }

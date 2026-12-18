@@ -145,6 +145,7 @@ public sealed partial class ShellViewModel
         if (menu[^1] == MenuEntry.Separator) menu.RemoveAt(menu.Count - 1); // neither Go to entry: no stray rule
         // A last group, before Remove from queue / Remove from playlist.
         menu.Add(MenuEntry.Separator);
+        if (CanAnalyse(t)) menu.Add(new("Analyse again", Icons.Waveform, () => _ = AnalyseTrack(t)));
         menu.Add(RecommendEntry(t));
         if (inQueue)
         {
@@ -234,7 +235,10 @@ public sealed partial class ShellViewModel
         else if (Player.Current?.Track.Album.Id is { } album) OpenAlbum(album);
     }
 
-    /// <summary>Album: Play next, Add to queue, Add to playlist ›, favourite, then Go to artist (a submenu with 2+).</summary>
+    /// <summary>
+    /// Album: Play next, Add to queue, Add to playlist ›, favourite, then Go to artist (a submenu with 2+), and for
+    /// admins Analyse again.
+    /// </summary>
     public IReadOnlyList<MenuEntry> AlbumMenu(AlbumTarget a)
     {
         var cover = Art(a.Artwork) ?? AlbumArt(a.Id);
@@ -250,9 +254,16 @@ public sealed partial class ShellViewModel
         // The album's artists minus Various Artists; a compilation, or none left: no Go to
         // Artist and no separator (each track's own artist is in its track menu).
         var artists = a.Artists.Where(x => !x.IsVariousArtists()).ToList();
-        if (artists.Count == 0 || ModelExtensions.IsCompilation(a.Type, a.Artists.Count)) return menu;
-        menu.Add(MenuEntry.Separator);
-        menu.Add(GoToArtist(artists.Select(x => new ArtistTarget(x.Id, x.Name)).ToList()));
+        if (artists.Count > 0 && !ModelExtensions.IsCompilation(a.Type, a.Artists.Count))
+        {
+            menu.Add(MenuEntry.Separator);
+            menu.Add(GoToArtist(artists.Select(x => new ArtistTarget(x.Id, x.Name)).ToList()));
+        }
+        if (IsAdmin && !Offline)
+        {
+            menu.Add(MenuEntry.Separator);
+            menu.Add(new("Analyse again", Icons.Waveform, () => _ = AnalyseAlbum(a, cover)));
+        }
         return menu;
     }
 
@@ -353,6 +364,33 @@ public sealed partial class ShellViewModel
         }
         Player.Shuffle = false;
         Play(tracks, 0, new PlaybackContext(PlaybackContextKind.Radio, t.Id, t.Title));
+    }
+
+    /// <summary>Analyse again: admins, online, and tracks from 1 to 15 minutes (the server analyses only those).</summary>
+    private bool CanAnalyse(SimpleTrackDto t) => IsAdmin && !Offline && t.DurationInSeconds is >= 60 and <= 15 * 60;
+
+    /// <summary>Analyse again for one track: key, BPM and mood. The new values show the next time a list loads.</summary>
+    public async Task AnalyseTrack(SimpleTrackDto t) =>
+        await Analyse(() => Api!.AnalyseTrack(t.Id), _ => "Analysing this track.", AlbumArt(t.Album.Id), $"track {t.Id}");
+
+    /// <summary>Analyse again for an album's tracks from 1 to 15 minutes.</summary>
+    public async Task AnalyseAlbum(AlbumTarget a, Uri? cover) =>
+        await Analyse(() => Api!.AnalyseAlbum(a.Id),
+            n => n == 0 ? "No tracks to analyse." : $"Analysing {n} {(n == 1 ? "track" : "tracks")}.", cover, $"album {a.Id}");
+
+    private async Task Analyse(Func<Task<AnalysisQueuedDto>> request, Func<int, string> text, Uri? cover, string what)
+    {
+        try
+        {
+            var queued = await request();
+            ShowToast(new ToastViewModel(cover, text(queued.Tracks), null));
+        }
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] analyse {what}: {(int?)e.Status} {e.Message}");
+            if (e.Unreachable) GoOffline();
+            else ShowToast(new ToastViewModel(cover, e.Message, null));
+        }
     }
 
     private void RadioFailed(SimpleTrackDto t, bool none) =>

@@ -1,9 +1,10 @@
 import Hls from 'hls.js'
 import { getDefaultStore } from 'jotai'
 import { api, APIError, get, type Track } from '../api/client'
+import { playLogged } from '../api/queries'
 import {
   autoplayAtom, bufferingAtom, contextAtom, currentAtom, durationAtom, indexAtom, interludeAtom,
-  cantPlayAtom, moreLikeThisAtom, moreLikeThisForAtom, pausedAtom, playerErrorAtom, positionAtom, queueAtom, repeatAtom, shuffleAtom, volumeAtom,
+  cantPlayAtom, moreLikeThisAtom, moreLikeThisForAtom, pausedAtom, playerErrorAtom, positionAtom, queueAtom, repeatAtom, savedVolumeAtom, shuffleAtom, volumeAtom,
   type PlaybackContext, type QueueItem, streamQualityAtom,
 } from '../state/atoms'
 import { isRemote, sendCommand } from '../state/remote'
@@ -233,14 +234,34 @@ export function seek(seconds: number) {
 }
 
 let volumeTimer = 0
+/**
+ * Play on: a change on this slider holds it for 1 s after the last change. Reports that arrive in that time don't
+ * move it (they may be from before the command landed). When the hold ends, the hub shows the latest report.
+ */
+let volumeHold = 0
+let onVolumeHoldEnd: (() => void) | null = null
+export const volumeHeld = () => volumeHold !== 0
+export function setVolumeHoldEndListener(f: typeof onVolumeHoldEnd) { onVolumeHoldEnd = f }
+/** Leaving remote mode (take over, sign-out): the hold ends with nothing to show. */
+export function endVolumeHold() {
+  window.clearTimeout(volumeHold)
+  volumeHold = 0
+}
+
 export function setVolume(v: number) {
   if (isRemote()) {
     store.set(volumeAtom, v)
     window.clearTimeout(volumeTimer)
     volumeTimer = window.setTimeout(() => sendCommand({ kind: 'SetVolume', volume: v }), 150)
+    window.clearTimeout(volumeHold)
+    volumeHold = window.setTimeout(() => {
+      volumeHold = 0
+      onVolumeHoldEnd?.()
+    }, 1000)
     return
   }
-  store.set(volumeAtom, v)
+  store.set(savedVolumeAtom, v)
+  store.set(volumeAtom, null)
   audio.volume = v
 }
 
@@ -503,7 +524,7 @@ function logPlay(track: Track) {
   const playlistId = store.get(currentAtom)?.playlistId ?? undefined
   void api.POST('/api/history/plays', {
     body: { trackId: track.id, playlistId },
-  }).catch((e: unknown) => console.info('[player] logPlay failed', e))
+  }).then(playLogged, (e: unknown) => console.info('[player] logPlay failed', e))
 }
 
 // MARK: element events

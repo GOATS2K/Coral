@@ -12,10 +12,10 @@ namespace Coral.Api.Workers;
 public class EmbeddingWorker : BackgroundService
 {
     /// <summary>Tracks shorter than this aren't analysed.</summary>
-    public const int MinDurationSeconds = 60;
+    public const int MinDurationSeconds = AnalysisRequests.MinDurationSeconds;
 
     /// <summary>Tracks longer than this aren't analysed.</summary>
-    public const int MaxDurationSeconds = 60 * 15;
+    public const int MaxDurationSeconds = AnalysisRequests.MaxDurationSeconds;
 
     private int _inFlight;
 
@@ -228,7 +228,7 @@ public class EmbeddingWorker : BackgroundService
         }
         onClaimed();
 
-        if (await _embeddingService.HasEmbeddingAsync(track.Id))
+        if (!job.Reanalyse && await _embeddingService.HasEmbeddingAsync(track.Id))
         {
             _logger.LogDebug("Embedding already exists for track {FilePath}", track.AudioFile.FilePath);
             return false;
@@ -249,8 +249,13 @@ public class EmbeddingWorker : BackgroundService
         var sw = Stopwatch.StartNew();
         try
         {
-            var embeddings = await _inferenceService.RunInference(track.AudioFile.FilePath, stoppingToken);
-            await _embeddingService.InsertEmbeddingAsync(track.Id, embeddings);
+            var analysis = await _inferenceService.RunAnalysis(track.AudioFile.FilePath, track.DurationInSeconds, stoppingToken);
+            await _embeddingService.InsertEmbeddingAsync(track.Id, analysis.Embedding);
+            await using (var scope = _scopeFactory.CreateAsyncScope())
+            {
+                var context = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
+                await TrackAnalysisStore.SaveAsync(context, track.Id, analysis, _logger, stoppingToken);
+            }
 
             _logger.LogInformation("Stored embeddings for track {FilePath} in {Time:F2}s",
                 track.AudioFile.FilePath, sw.Elapsed.TotalSeconds);

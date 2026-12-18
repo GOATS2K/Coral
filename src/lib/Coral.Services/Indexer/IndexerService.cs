@@ -27,7 +27,12 @@ public enum IndexerOperation
 {
     Create, Update, Delete,
     /// <summary>A file in the scan that holds no audio: not indexed.</summary>
-    Skip
+    Skip,
+    /// <summary>
+    /// Every track created before this event is now saved. Not a file: FilePath is empty and Track is null.
+    /// Tracks created after the last of these are saved by FinalizeIndexing.
+    /// </summary>
+    BatchSaved
 }
 
 public record IndexEvent(IndexerOperation Operation, string FilePath, Track? Track);
@@ -536,6 +541,8 @@ public class IndexerService : IIndexerService
             album.CatalogNumber,
             trackIsrc);
 
+        var keyAndBpm = MusicalKeys.ReadTags(atlTrack);
+
         // Create new track using bulk extensions
         var track = await _context.Tracks.GetOrAddBulk(
             t => t.AudioFile!.FilePath,
@@ -555,6 +562,10 @@ public class IndexerService : IIndexerService
                 AudioFile = audioFile,
                 AudioFileId = audioFile.Id,
                 ArtistTag = TextSanitizer.SanitizeForUtf8(atlTrack.Artist),
+                MusicalKey = keyAndBpm.MusicalKey,
+                MusicalKeySource = keyAndBpm.MusicalKey != null ? MusicalKeySource.Tag : null,
+                Bpm = keyAndBpm.Bpm,
+                BpmSource = keyAndBpm.Bpm != null ? BpmSource.Tag : null,
                 SearchText = searchText,
                 CreatedAt = DateTime.UtcNow
             });
@@ -634,6 +645,7 @@ public class IndexerService : IIndexerService
         existingTrack.DurationInSeconds = atlTrack.Duration;
         existingTrack.Isrc = TextSanitizer.SanitizeForUtf8(atlTrack.ISRC);
         existingTrack.ArtistTag = TextSanitizer.SanitizeForUtf8(atlTrack.Artist);
+        MusicalKeys.Apply(existingTrack, MusicalKeys.ReadTags(atlTrack));
 
         // Another album (its name, year, totals or album artist changed, or the grouping did): move the track.
         // Its old album is deleted once empty, and a favourite on it follows the tracks (see MoveFavorites).
@@ -1267,6 +1279,8 @@ public class IndexerService : IIndexerService
                     stats.TotalEntitiesInserted,
                     stats.TotalRelationshipsInserted,
                     directoryCount);
+
+                yield return new IndexEvent(IndexerOperation.BatchSaved, string.Empty, null);
             }
         }
     }

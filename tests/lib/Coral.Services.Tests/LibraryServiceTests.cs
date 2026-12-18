@@ -1,3 +1,4 @@
+using Coral.Services.Tests.Helpers;
 ﻿using Coral.Services.ChannelWrappers;
 using Coral.Services.Helpers;
 using Coral.TestProviders;
@@ -106,7 +107,7 @@ namespace Coral.Services.Tests
             var differentArtistSameTitle = await AddRelease("Covers", "Believe", TestDatabase.Satl);
 
             var embeddings = Substitute.For<IEmbeddingService>();
-            embeddings.GetSimilarTracksAsync(seed.Id, Arg.Any<int>(), Arg.Any<double>()).Returns(new List<(Guid, double)>
+            embeddings.SimilarTo(seed.Id, new List<(Guid, double)>
             {
                 (seed.Id, 0.0),
                 (TestDatabase.BlankPages.Id, 0.01),       // same release as the seed
@@ -144,9 +145,67 @@ namespace Coral.Services.Tests
         private static IEmbeddingService Neighbours(Guid seedId, IEnumerable<Guid> ids)
         {
             var embeddings = Substitute.For<IEmbeddingService>();
-            embeddings.GetSimilarTracksAsync(seedId, Arg.Any<int>(), Arg.Any<double>())
-                .Returns(ids.Select((id, i) => (id, 0.001 * (i + 1))).ToList());
+            embeddings.SimilarTo(seedId, ids.Select((id, i) => (id, 0.001 * (i + 1))));
             return embeddings;
+        }
+
+        [Fact]
+        public async Task GetRecommendationsForTrack_FartherTracksOnlyWhenCloseInBpmMoodAndKey()
+        {
+            // arrange: the seed has a key and BPM; three tracks between 0.2 and 0.3
+            var seed = TestDatabase.Believe;
+            seed.MusicalKey = "8A";
+            seed.Bpm = 174;
+            var close = await AddRelease("Close", "Close", TestDatabase.Satl);
+            var inRange = await AddRelease("In range", "In range", TestDatabase.Tatora);
+            inRange.MusicalKey = "9A";
+            inRange.Bpm = 172;
+            var otherTempo = await AddRelease("Other tempo", "Other tempo", TestDatabase.Lenzman);
+            otherTempo.MusicalKey = "8A";
+            otherTempo.Bpm = 128;
+            var unknown = await AddRelease("Unknown", "Unknown", TestDatabase.Satl);
+            await TestDatabase.Context.SaveChangesAsync();
+
+            var embeddings = Substitute.For<IEmbeddingService>();
+            embeddings.SimilarTo(seed.Id, new List<(Guid, double)>
+            {
+                (close.Id, 0.15), (inRange.Id, 0.22), (otherTempo.Id, 0.23), (unknown.Id, 0.24),
+            });
+
+            // act
+            var recommendations = await WithEmbeddings(embeddings).GetRecommendationsForTrack(seed.Id);
+
+            // assert
+            Assert.Equal(new[] { close.Id, inRange.Id }, recommendations.Select(t => t.Id));
+        }
+
+        [Fact]
+        public async Task GetRecommendationsForTrack_RanksAPoolLargerThanTheList()
+        {
+            // arrange: 120 close neighbours in the seed's key, then one in another key past the first 100
+            var seed = TestDatabase.Believe;
+            seed.MusicalKey = "8A";
+            var neighbours = new List<Guid>();
+            for (var i = 0; i < 120; i++)
+            {
+                var track = await AddRelease($"Release {i}", $"Song {i}", TestDatabase.Satl);
+                track.MusicalKey = "8A";
+                neighbours.Add(track.Id);
+            }
+            var otherKey = await AddRelease("Other key", "Other key", TestDatabase.Tatora);
+            otherKey.MusicalKey = "3A";
+            neighbours.Add(otherKey.Id);
+            await TestDatabase.Context.SaveChangesAsync();
+            var embeddings = Neighbours(seed.Id, neighbours);
+
+            // act
+            var recommendations = await WithEmbeddings(embeddings).GetRecommendationsForTrack(seed.Id);
+
+            // assert: the pool is searched, the list keeps its size, and the other key moves up
+            await embeddings.Received().GetSimilarTracksForTracksAsync(
+                Arg.Any<IReadOnlyCollection<Guid>>(), RecommendationRanker.PoolSize, RecommendationRanker.MaxDistance);
+            Assert.Equal(RecommendationRanker.MaxResults, recommendations.Count);
+            Assert.Contains(otherKey.Id, recommendations.Take(10).Select(t => t.Id));
         }
 
         [Fact]
@@ -184,8 +243,9 @@ namespace Coral.Services.Tests
             // act
             var radio = await service.GetRadioForTrack(seed.Id);
 
-            // assert: spread out, and the one that can't be placed is left out
-            Assert.Equal(new[] { seed.Id, first.Id, other.Id, second.Id, last.Id, third.Id }, radio.Select(t => t.Id));
+            // assert: spread out (the ranking already moves the shared album's other tracks back), and the one that
+            // can't be placed is left out
+            Assert.Equal(new[] { seed.Id, first.Id, other.Id, last.Id, second.Id }, radio.Select(t => t.Id));
             Assert.All(radio.Zip(radio.Skip(1)), pair => Assert.NotEqual(pair.First.Album.Id, pair.Second.Album.Id));
         }
 

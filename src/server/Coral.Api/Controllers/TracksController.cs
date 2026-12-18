@@ -12,10 +12,12 @@ namespace Coral.Api.Controllers;
 public class TracksController : ControllerBase
 {
     private readonly ILibraryService _libraryService;
+    private readonly IAnalysisRequests _analysisRequests;
 
-    public TracksController(ILibraryService libraryService)
+    public TracksController(ILibraryService libraryService, IAnalysisRequests analysisRequests)
     {
         _libraryService = libraryService;
+        _analysisRequests = analysisRequests;
     }
 
     [HttpGet]
@@ -50,5 +52,24 @@ public class TracksController : ControllerBase
         if (tracks.Count == 0)
             return NotFound(new ApiError("No recommendations for this track."));
         return Ok(tracks);
+    }
+
+    [HttpPost]
+    [Route("{trackId}/analyse")]
+    [AdminOnly]
+    [EndpointSummary("Analyses the track again: its key, BPM, mood and embedding. A key or BPM from a tag stays.")]
+    [ProducesResponseType<AnalysisQueuedDto>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AnalysisQueuedDto>> AnalyseTrack(Guid trackId)
+    {
+        var queued = await _analysisRequests.AnalyseTrack(trackId, HttpContext.RequestAborted);
+        return queued switch
+        {
+            null => NotFound(new ApiError("This track isn’t in the library.")),
+            0 => BadRequest(new ApiError("Only tracks from 1 to 15 minutes are analysed.")),
+            _ => Accepted(new AnalysisQueuedDto { Tracks = queued.Value }),
+        };
     }
 }

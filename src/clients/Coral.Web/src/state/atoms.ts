@@ -56,7 +56,18 @@ export const cantPlayAtom = atom(false)
 
 export const shuffleAtom = atomWithStorage('coral.shuffle', false)
 export const repeatAtom = atomWithStorage<'off' | 'all' | 'one'>('coral.repeat', 'off')
-export const volumeAtom = atomWithStorage('coral.volume', 0.8)
+/** This browser's own volume, kept for the next visit. */
+export const savedVolumeAtom = atomWithStorage('coral.volume', 0.8)
+/** Play on: the volume another player reports, while this browser mirrors it. Null while this browser plays. */
+const mirroredVolumeAtom = atom<number | null>(null)
+/**
+ * The volume the slider shows: the mirrored one while another player plays, else this browser's own.
+ * Writing it sets the mirrored volume (null shows the saved one again), so mirroring never changes the saved volume.
+ */
+export const volumeAtom = atom(
+  (get) => get(mirroredVolumeAtom) ?? get(savedVolumeAtom),
+  (_get, set, v: number | null) => set(mirroredVolumeAtom, v),
+)
 export const autoplayAtom = atomWithStorage('coral.autoplay', true)
 
 export const nowPlayingOpenAtom = atomWithStorage('coral.nowPlayingOpen', false)
@@ -66,10 +77,6 @@ export const moreLikeThisAtom = atom<Track[]>([])
 /** The track More like this was last loaded for: with no tracks, that one hasn't been analysed yet. */
 export const moreLikeThisForAtom = atom<string | null>(null)
 
-/** The sidebar's playlists. */
-export const playlistsAtom = atom<import('../api/client').PlaylistSummary[]>([])
-/** Goes up each time this client changes a playlist: the open playlist page loads it again. */
-export const playlistsVersionAtom = atom(0)
 
 /** Library page settings (sort order, grid or list), kept per page. */
 export type View = 'grid' | 'list'
@@ -83,3 +90,9 @@ export const playlistsSortAtom = atomWithStorage('coral.playlists.sort', 'change
 /** One streaming quality on big screens: original, or AAC at a bitrate for lossless sources. */
 export type StreamQuality = 'original' | '320' | '256' | '192' | '128'
 export const streamQualityAtom = atomWithStorage<StreamQuality>('coral.streamQuality', 'original')
+/** How keys show (track rows and Track details): Camelot ("8A") or traditional ("A minor"). Kept per browser. */
+export type KeyNotation = 'camelot' | 'traditional'
+export const keyNotationAtom = atomWithStorage<KeyNotation>('coral.keyNotation', 'camelot')
+/** Key and BPM columns on wide track rows. Both off until the user turns them on in Settings. */
+export const showKeyAtom = atomWithStorage('coral.showKey', false)
+export const showBpmAtom = atomWithStorage('coral.showBpm', false)

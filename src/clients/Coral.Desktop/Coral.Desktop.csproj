@@ -61,6 +61,11 @@
 		      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
 	</ItemGroup>
 
+	<!-- Settings › About: the build's version, commit and date (Directory.Build.targets), read by the server's own BuildInfo. -->
+	<ItemGroup>
+		<Compile Include="..\..\lib\Coral.Configuration\BuildInfo.cs" Link="Api\BuildInfo.cs" />
+	</ItemGroup>
+
 	<ItemGroup>
 		<InternalsVisibleTo Include="Coral.Desktop.Tests" />
 	</ItemGroup>

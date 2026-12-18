@@ -152,30 +152,41 @@ public class UserPlaylistServiceTests(DatabaseFixture fixture) : TransactionTest
     }
 
     [Fact]
-    public async Task GetRecommendations_LeavesOutWhatsInThePlaylist_AndRanksSharedTracksFirst()
+    public async Task GetRecommendations_LeavesOutWhatsInThePlaylist()
     {
         var userId = await CreateUser("owner");
         var db = TestDatabase;
         var playlist = await Create(userId, "Mix", db.Believe, db.LilSouljah);
+        Track[] tracks = [db.Believe, db.LilSouljah, db.Zusterliefde, db.GimmeASec];
 
-        SimpleTrackDto Dto(Track track) => playlist.Tracks.Select(t => t.Track).FirstOrDefault(t => t.Id == track.Id)
-            ?? new SimpleTrackDto
+        _libraryService.GetRecommendationPools(Arg.Any<IReadOnlyCollection<Guid>>()).Returns(new Dictionary<Guid, List<Guid>>
+        {
+            [db.Believe.Id] = [db.Zusterliefde.Id, db.LilSouljah.Id, db.GimmeASec.Id],
+            [db.LilSouljah.Id] = [db.GimmeASec.Id, db.Believe.Id],
+        });
+        _libraryService.GetMoodFeatures(Arg.Any<IEnumerable<Guid>>())
+            .Returns(call => tracks.Where(t => call.Arg<IEnumerable<Guid>>().Contains(t.Id)).ToDictionary(
+                t => t.Id,
+                // Each on its own album: the list takes one track per album
+                t => new MoodFeatureTrack(t.Id, Guid.NewGuid(), t.Title, [Guid.NewGuid()],
+                    new MoodFeatures(null, null, null, null, null, null, null))));
+        _libraryService.GetFeatureSpread().Returns(FeatureSpread.Unit);
+        _libraryService.GetTracksById(Arg.Any<IEnumerable<Guid>>())
+            .Returns(call => call.Arg<IEnumerable<Guid>>().Distinct().ToDictionary(id => id, id => new SimpleTrackDto
             {
-                Id = track.Id,
-                Title = track.Title,
+                Id = id,
+                Title = tracks.First(t => t.Id == id).Title,
                 Artists = [],
-                Album = new SimpleTrackAlbumDto { Id = track.AlbumId, Name = "" },
-            };
+                Album = new SimpleTrackAlbumDto { Id = Guid.NewGuid(), Name = "" },
+            }));
 
-        _libraryService.GetRecommendationsForTrack(db.Believe.Id)
-            .Returns([Dto(db.Zusterliefde), Dto(db.LilSouljah), Dto(db.GimmeASec)]);
-        _libraryService.GetRecommendationsForTrack(db.LilSouljah.Id)
-            .Returns([Dto(db.GimmeASec), Dto(db.Believe)]);
+        var recommendations = await Service.GetRecommendations(userId, playlist.Id, seed: 1);
 
-        var recommendations = await Service.GetRecommendations(userId, playlist.Id);
-
-        // GimmeASec is recommended by both tracks; nothing already in the playlist comes back
-        Assert.Equal([db.GimmeASec.Id, db.Zusterliefde.Id], recommendations!.Select(t => t.Id));
+        // Nothing already in the playlist comes back; the same seed gives the same list
+        Assert.Equal(new[] { db.GimmeASec.Id, db.Zusterliefde.Id }.ToHashSet(),
+            recommendations!.Select(t => t.Id).ToHashSet());
+        Assert.Equal(recommendations.Select(t => t.Id),
+            (await Service.GetRecommendations(userId, playlist.Id, seed: 1))!.Select(t => t.Id));
         Assert.Null(await Service.GetRecommendations(await CreateUser("other"), playlist.Id));
     }
 }

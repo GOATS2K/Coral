@@ -1183,11 +1183,11 @@ struct VolumeSlider: View {
     let fill: Color
     var label = "Volume"
     let set: (Double) -> Void
-    @State private var dragging: Double?
+    @State private var hold = VolumeHold()
     @State private var sent = Date.distantPast
 
     var body: some View {
-        let v = dragging ?? value
+        let v = hold.value ?? value
         GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(track).frame(height: 4)
@@ -1199,11 +1199,11 @@ struct VolumeSlider: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { d in
                 let x = min(1, max(0, d.location.x / max(1, g.size.width)))
-                dragging = x
+                hold.set(x)
                 if Date().timeIntervalSince(sent) > 0.1 { sent = Date(); set(x) }
             }.onEnded { _ in
-                if let x = dragging { set(x) }
-                Task { try? await Task.sleep(for: .seconds(1)); dragging = nil }
+                if let x = hold.value { set(x) }
+                endHold(after: hold.generation)
             })
         }
         .frame(height: 22)
@@ -1212,8 +1212,15 @@ struct VolumeSlider: View {
         .accessibilityValue("\(Int(v * 100)) percent")
         .accessibilityAdjustableAction { dir in
             let x = min(1, max(0, v + (dir == .increment ? 0.1 : -0.1)))
+            let generation = hold.set(x)
             set(x)
+            endHold(after: generation)
         }
+    }
+
+    /// Only the last change's wait ends the hold: an earlier drag's wait can't end it under the finger.
+    private func endHold(after generation: Int) {
+        Task { try? await Task.sleep(for: VolumeHold.duration); hold.end(generation) }
     }
 }
 

@@ -1,3 +1,4 @@
+import { usePlaylists } from '../api/queries'
 import { useAtom, useAtomValue } from 'jotai'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
@@ -9,7 +10,7 @@ import { openMenuAt, openMenuAtPointer } from '../state/menu'
 import * as engine from '../player/engine'
 import {
   albumsAtom, bufferingAtom, cantPlayAtom, contextAtom, currentAtom, durationAtom, nowPlayingOpenAtom, pausedAtom, playerErrorAtom, positionAtom,
-  playlistsAtom, repeatAtom, shuffleAtom, volumeAtom,
+  repeatAtom, shuffleAtom, volumeAtom,
 } from '../state/atoms'
 import { Cover } from './Cover'
 import * as I from './icons'
@@ -45,7 +46,7 @@ export function PlayerBar() {
   const [lastVolume, setLastVolume] = useState(0.8)
   const playingOn = useAtomValue(playingOnAtom)
   const context = useAtomValue(contextAtom)
-  const playlists = useAtomValue(playlistsAtom)
+  const playlists = usePlaylists()
   const track = current?.track
   // Nothing queued yet: no bar at all (the shell drops its inset too).
   if (!track) return null

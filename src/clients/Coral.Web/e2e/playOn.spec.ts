@@ -26,11 +26,11 @@ const playing = (revision: number, positionMs: number): S['PlaybackStateDto'] =>
 })
 
 const rs = '\x1e'
-type HubMessage = { type: number; invocationId?: string; target?: string }
+type HubMessage = { type: number; invocationId?: string; target?: string; arguments?: unknown[] }
 
-/** /hubs/playback: every Register answers with `snapshot()`; the test pushes with `send`. */
-async function fakeHub(page: Page, snapshot: (n: number) => S['PlaybackStateDto']) {
-  const hub = { registrations: 0, socket: null as WebSocketRoute | null }
+/** /hubs/playback: every Register answers with `snapshot()`; the test pushes with `send`, and reads what the page sent in `invoked`. */
+async function fakeHub(page: Page, snapshot: (n: number) => S['PlaybackStateDto'], deviceList = devices) {
+  const hub = { registrations: 0, registeredAt: 0, socket: null as WebSocketRoute | null, invoked: [] as { target: string; args: unknown[] }[] }
   await page.route((u) => u.pathname === '/api/Devices', (r) => r.fulfill({
     json: [{ id: me, name: 'Browser', type: 'Web', os: 'Linux', lastSeenAt: at, hasActiveSession: true, isCurrent: true }],
   }))
@@ -44,13 +44,22 @@ async function fakeHub(page: Page, snapshot: (n: number) => S['PlaybackStateDto'
         const m = JSON.parse(part) as HubMessage & { protocol?: string }
         if (m.protocol) { ws.send(`{}${rs}`); continue }
         if (m.type !== 1 || !m.invocationId) continue
-        const result = m.target === 'Register' ? { devices, queue, state: snapshot(++hub.registrations) } : null
+        hub.invoked.push({ target: m.target ?? '', args: m.arguments ?? [] })
+        const result = m.target === 'Register' ? { devices: deviceList, queue, state: snapshot(++hub.registrations) } : null
+        if (result) hub.registeredAt = Date.now()
         ws.send(JSON.stringify({ type: 3, invocationId: m.invocationId, result }) + rs)
       }
     })
   })
   return {
     get registrations() { return hub.registrations },
+    /** The volumes the page sent with SetVolume commands. */
+    get volumesSent() {
+      return hub.invoked.filter((i) => i.target === 'Command').map((i) => i.args[0] as S['PlaybackCommandDto'])
+        .filter((c) => c.kind === 'SetVolume').map((c) => c.volume)
+    },
+    /** When the last Register was answered (the test's clock). */
+    get registeredAt() { return hub.registeredAt },
     send: (target: string, arg: unknown) => hub.socket?.send(JSON.stringify({ type: 1, target, arguments: [arg] }) + rs),
   }
 }
@@ -87,11 +96,38 @@ function oneWriter(values: number[], from: number, ms: number) {
   expect(values.at(-1), `the last of ${values.join(', ')}`).toBeLessThanOrEqual(values[0] + ms / 1000 + 0.5)
 }
 
-const mirrored = async (page: Page, seconds: number) => {
+/** Where the mirrored position should be now: `seconds` in when the hub answered, plus the time since. */
+const now = (hub: { registeredAt: number }, seconds: number) => seconds + (Date.now() - hub.registeredAt) / 1000
+
+/**
+ * The page mirrors the state the hub sent last, `seconds` in: the position is that plus the time since the hub
+ * answered (the clock runs between steps). A page that loads slowly can't miss it.
+ */
+const mirrored = async (page: Page, hub: { registeredAt: number }, seconds: number) => {
   await watchPosition(page)
-  await expect.poll(async () => Math.round((await seen(page)).at(-1) ?? -1)).toBe(seconds)
+  await expect.poll(async () => {
+    const last = (await seen(page)).at(-1) ?? -1
+    return Math.round(last - now(hub, 0))
+  }).toBe(seconds)
 }
 const hubModule = '/src/remote/hub.ts'
+
+/** The volume the page's sliders show (volumeAtom), read from the app's own store. */
+const shownVolume = (page: Page) => page.evaluate(async () => {
+  const src = await (await fetch('/src/state/atoms.ts')).text()
+  const jotai = src.match(/from "([^"]*\/jotai\.js[^"]*)"/)?.[1]
+  if (!jotai) throw new Error('no jotai import in atoms.ts')
+  const { getDefaultStore } = await import(/* @vite-ignore */ jotai) as typeof import('jotai')
+  const { volumeAtom } = await import(/* @vite-ignore */ '/src/state/atoms.ts') as typeof import('../src/state/atoms.ts')
+  return getDefaultStore().get(volumeAtom)
+})
+/** Moves this page's volume slider, as a drag or a key does. */
+const setVolume = (page: Page, v: number) => page.evaluate(([v]) =>
+  import(/* @vite-ignore */ '/src/player/engine.ts').then((e: typeof import('../src/player/engine.ts')) => e.setVolume(v)), [v])
+const savedVolume = (page: Page) => page.evaluate(() => localStorage.getItem('coral.volume'))
+const withVolume = (revision: number, volume: number, positionMs = 30_000) => ({ ...playing(revision, positionMs), volume })
+// The playing device has a volume: the player bar shows its slider.
+const withSlider = devices.map((d) => (d.id === desktop ? { ...d, supportsVolume: true } : d))
 
 test.beforeEach(() => test.skip(real, 'a fake hub'))
 
@@ -99,34 +135,143 @@ test('the position has one writer after the hub stops and starts', async ({ page
   await page.clock.install()
   const hub = await fakeHub(page, (n) => playing(n, n === 1 ? 30_000 : 100_000))
   await page.goto('/albums')
-  await mirrored(page, 30)
+  await mirrored(page, hub, 30)
   await page.clock.runFor(1000)
 
-  await reset(page)
   await page.evaluate((m) => import(/* @vite-ignore */ m).then((h: typeof import('../src/remote/hub.ts')) => h.stopHub()), hubModule)
+  // After stopHub: the clock runs between steps, so a reset before it could see the mirror's last tick.
+  await reset(page)
   await page.clock.runFor(2000)
   expect(new Set(await seen(page)).size, 'writes after stopHub').toBe(1)
 
   // Signed in again: the other device seeked to 1:40 meanwhile.
   await page.evaluate((m) => import(/* @vite-ignore */ m).then((h: typeof import('../src/remote/hub.ts')) => h.startHub()), hubModule)
   await expect.poll(() => hub.registrations).toBe(2)
-  await expect.poll(async () => Math.round((await seen(page)).at(-1) ?? -1)).toBe(100)
+  await mirrored(page, hub, 100)
   await reset(page)
+  const from = now(hub, 100)
   await page.clock.runFor(2000)
-  oneWriter(await seen(page), 100, 2000)
+  oneWriter(await seen(page), from, 2000)
 })
 
 test('taking over here stops the mirror’s clock', async ({ page }) => {
   await page.clock.install()
   const hub = await fakeHub(page, () => playing(1, 30_000))
   await page.goto('/albums')
-  await mirrored(page, 30)
+  await mirrored(page, hub, 30)
   await reset(page)
   // Picked up paused at 0:02: only the audio element moves the position now, and it doesn't play.
   hub.send('TakeOver', { state: { ...playing(2, 2000), isPlaying: false }, queue, play: false, transferId: '00000000-0000-4000-8000-0000000000e9' })
   await expect.poll(async () => Math.round((await seen(page)).at(-1) ?? -1)).toBe(2)
   await page.clock.runFor(2000)
-  expect(Math.max(...(await seen(page)).slice(1)), `writes ${(await seen(page)).join(', ')}`).toBeLessThan(3)
+  // From the take over on: the mirror may still have ticked once before it (the clock runs between steps).
+  const values = await seen(page)
+  const after = values.slice(values.findIndex((v) => v < 3))
+  expect(Math.max(...after), `writes ${values.join(', ')}`).toBeLessThan(3)
+})
+
+test.describe('the volume of the playing device', () => {
+  test('a report from before the change doesn’t move the slider back', async ({ page }) => {
+    await page.clock.install()
+    const hub = await fakeHub(page, () => withVolume(1, 0.2), withSlider)
+    await page.goto('/albums')
+    await mirrored(page, hub, 30)
+    expect(await shownVolume(page)).toBe(0.2)
+
+    await setVolume(page, 0.9)
+    await page.clock.runFor(300)
+    expect(hub.volumesSent).toEqual([0.9])
+    // A report sent before the command landed: still 20%. Its new position shows it has arrived.
+    hub.send('StateChanged', withVolume(2, 0.2, 60_000))
+    await expect.poll(async () => Math.round((await seen(page)).at(-1) ?? -1)).toBe(60)
+    expect(await shownVolume(page)).toBe(0.9)
+    // The player took it.
+    hub.send('StateChanged', withVolume(3, 0.9, 90_000))
+    await expect.poll(async () => Math.round((await seen(page)).at(-1) ?? -1)).toBe(90)
+    await page.clock.runFor(1000)
+    expect(await shownVolume(page)).toBe(0.9)
+  })
+
+  test('with no answer the slider goes back to the player’s volume after 1 s', async ({ page }) => {
+    await page.clock.install()
+    const hub = await fakeHub(page, () => withVolume(1, 0.2), withSlider)
+    await page.goto('/albums')
+    await mirrored(page, hub, 30)
+    // Stop the clock: on a busy machine the real time between steps would run out the 1 s by itself.
+    // (2 s ahead, so the time it takes to ask is never past it.)
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 2000))
+    await setVolume(page, 0.9)
+    await page.clock.runFor(900)
+    expect(hub.volumesSent).toEqual([0.9])
+    expect(await shownVolume(page)).toBe(0.9)
+    await page.clock.runFor(200)
+    expect(await shownVolume(page)).toBe(0.2)
+  })
+
+  test('mirroring leaves this browser’s own volume', async ({ page }) => {
+    await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('coral.volume', '0.5'); sessionStorage.setItem('seeded', '1') } })
+    await page.clock.install()
+    const hub = await fakeHub(page, (n) => withVolume(n, 0.3), withSlider)
+    await page.goto('/albums')
+    await mirrored(page, hub, 30)
+    expect(await shownVolume(page)).toBe(0.3)
+    expect(await savedVolume(page)).toBe('0.5')
+    await setVolume(page, 0.7)
+    await page.clock.runFor(300)
+    expect(hub.volumesSent).toEqual([0.7])
+    expect(await savedVolume(page)).toBe('0.5')
+
+    // Signed out: this browser's own volume shows again.
+    await page.evaluate((m) => import(/* @vite-ignore */ m).then((h: typeof import('../src/remote/hub.ts')) => h.stopHub()), hubModule)
+    expect(await shownVolume(page)).toBe(0.5)
+
+    // Taking over keeps the session's volume, as before.
+    await page.evaluate((m) => import(/* @vite-ignore */ m).then((h: typeof import('../src/remote/hub.ts')) => h.startHub()), hubModule)
+    await expect.poll(() => hub.registrations).toBe(2)
+    await expect.poll(() => shownVolume(page)).toBe(0.3)
+    hub.send('TakeOver', { state: { ...withVolume(3, 0.3), isPlaying: false }, queue, play: false, transferId: '00000000-0000-4000-8000-0000000000e9' })
+    await expect.poll(() => savedVolume(page)).toBe('0.3')
+    expect(await shownVolume(page)).toBe(0.3)
+  })
+
+  test('mute shows on both sides', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'the phone’s player bar has no volume')
+    await page.clock.install()
+    const hub = await fakeHub(page, () => withVolume(1, 0.4), withSlider)
+    await page.goto('/albums')
+    await mirrored(page, hub, 30)
+    await expect(page.getByRole('slider', { name: 'Volume', exact: true })).toHaveAttribute('aria-valuetext', '40%')
+
+    hub.send('StateChanged', withVolume(2, 0))
+    await expect(page.getByRole('button', { name: 'Unmute' })).toBeVisible()
+    hub.send('StateChanged', withVolume(3, 0.4))
+    await page.getByRole('button', { name: 'Mute' }).click()
+    await page.clock.runFor(300)
+    expect(hub.volumesSent).toEqual([0])
+    await expect(page.getByRole('button', { name: 'Unmute' })).toBeVisible()
+  })
+
+  test('the Play on menu shows the volume only where the player bar has none', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'the big-screen player bar, at both sides of 1024')
+    await page.clock.install()
+    const hub = await fakeHub(page, () => withVolume(1, 0.4), withSlider)
+    await page.goto('/albums')
+    await mirrored(page, hub, 30)
+    const pill = page.getByRole('button', { name: 'Play on, playing on Studio' })
+    const menu = page.getByRole('menu', { name: 'Play on' })
+    const barSlider = page.getByRole('slider', { name: 'Volume', exact: true })
+    const menuSlider = menu.getByRole('slider', { name: 'Volume on Studio' })
+    for (const [width, bar] of [[1024, true], [1023, false], [834, false], [1280, true]] as const) {
+      await page.setViewportSize({ width, height: 800 })
+      await pill.click()
+      await expect(menu.getByRole('menuitemradio', { name: 'Studio' })).toHaveAttribute('aria-checked', 'true')
+      // Always one slider: the bar's, else the menu's.
+      await expect(barSlider, `${width}`).toBeVisible({ visible: bar })
+      await expect(menuSlider, `${width}`).toHaveCount(bar ? 0 : 1)
+      await page.keyboard.press('Escape')
+      await expect(menu).toHaveCount(0)
+    }
+  })
 })
 
 // A hot update of hub.ts from Vite's dev server, on a server of this test's own (reloadModule, as if the file
@@ -146,17 +291,18 @@ test.describe('hot update', () => {
     await page.clock.install()
     const hub = await fakeHub(page, (n) => playing(n, n === 1 ? 30_000 : 100_000))
     await page.goto(`${vite.resolvedUrls?.local[0]}albums`)
-    await mirrored(page, 30)
+    await mirrored(page, hub, 30)
     await page.clock.runFor(1000)
 
     const mod = await vite.moduleGraph.getModuleByUrl(hubModule)
     if (!mod) throw new Error(`${hubModule} is not loaded`)
     await vite.reloadModule(mod)
     await expect.poll(() => hub.registrations).toBe(2)
-    await mirrored(page, 100)
+    await mirrored(page, hub, 100)
     await reset(page)
+    const from = now(hub, 100)
     await page.clock.runFor(2000)
-    oneWriter(await seen(page), 100, 2000)
+    oneWriter(await seen(page), from, 2000)
   })
 
   test('a hot update of engine.ts loads the page again', async ({ page, isMobile }) => {
@@ -168,6 +314,7 @@ test.describe('hot update', () => {
     if (!mod) throw new Error('engine.ts is not loaded')
     await vite.reloadModule(mod)
     // A new page: the old audio element is gone with the old one.
-    await expect.poll(() => page.evaluate(() => 'before' in window)).toBe(false)
+    // While the page loads again, evaluate can fail ("context was destroyed"): that counts as not loaded yet.
+    await expect.poll(() => page.evaluate(() => 'before' in window).catch(() => true)).toBe(false)
   })
 })

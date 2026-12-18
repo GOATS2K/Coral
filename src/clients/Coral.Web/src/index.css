@@ -200,6 +200,16 @@ i.split .yr { flex: none; white-space: pre; }
 .tr .t i a { color: inherit; }
 .tr.playing .t b { color: var(--playing, var(--accent-text)); }
 .tr .d { font-size: 13px; color: var(--secondary); flex: none; }
+/* Key column: wide screens only, left out of the Up next panel. "≈" marks a key Coral estimated. */
+.tr .k { display: none; position: relative; font-size: 13px; line-height: 18px; color: var(--secondary); flex: none; white-space: nowrap; }
+.tr .k.camelot { width: 48px; }
+.tr .k.traditional { width: 80px; }
+.tr .bpm { display: none; width: 80px; font-size: 13px; line-height: 18px; color: var(--secondary); flex: none; white-space: nowrap; text-align: right; }
+@media (min-width: 768px) {
+  .tr .k, .tr .bpm { display: block; }
+  .tr .k .tip { left: auto; right: 0; }
+  .np .tr .k, .np .tr .bpm { display: none; }
+}
 .tr .more { width: 32px; height: 32px; color: var(--secondary); opacity: 0; }
 .tr:hover .more, .tr .more:focus-visible, .tr .more[aria-expanded='true'] { opacity: 1; }
 /* Right-click replaces the hover ··· on wide screens; rows keep no space for it. Touch keeps it. */
@@ -213,7 +223,14 @@ i.split .yr { flex: none; white-space: pre; }
 .tr.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .tr.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
 .tr.dragging { opacity: .4; }
-.on-wash .tr .n, .on-wash .tr .d, .on-wash .tr .more, .on-wash .tr .t i, .on-wash .tracks .disc { color: var(--wash-secondary); }
+/* Playlist More like this: 48 above (the track list's margin), the + circle that turns ✓ once added. */
+.recs .h2 { align-items: center; }
+.recs .tracks { margin-bottom: 0; }
+.recs .showmore { margin-top: 8px; }
+.tr .rec-add { width: 32px; height: 32px; color: var(--text); }
+.tr .rec-add.added { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+:root[data-theme='light'] .tr .rec-add.added { color: #fff; }
+.on-wash .tr .n, .on-wash .tr .d, .on-wash .tr .k, .on-wash .tr .bpm, .on-wash .tr .more, .on-wash .tr .t i, .on-wash .tracks .disc { color: var(--wash-secondary); }
 
 .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; width: 14px; justify-content: center; }
 .bars span { width: 3px; background: var(--accent); border-radius: 1px; animation: bar 0.9s ease-in-out infinite alternate; }
@@ -594,6 +611,9 @@ dialog.dlg::backdrop { background: var(--scrim); }
 :root[data-theme='light'] .set-card { box-shadow: inset 0 0 0 1px var(--hairline); }
 .set-group > .set-card + .set-footer { margin-top: -24px; }
 .set-footer { margin: 0 0 32px; padding: 0 16px; font-size: 13px; line-height: 18px; color: var(--secondary); }
+/* About: App and Server rows (labels 15/600, no icons, as the Account card). The version text can be selected and copied. */
+.set-card.about .title { font-weight: 600; }
+.set-card.about .value { user-select: text; -webkit-user-select: text; cursor: text; }
 .set-lede { margin: -12px 0 24px; font-size: 15px; line-height: 22px; color: var(--secondary); }
 .set-row { position: relative; display: flex; align-items: center; gap: 16px; width: 100%; min-height: 52px; padding: 0 16px; box-sizing: border-box;
   font-size: 15px; color: var(--text); text-align: left; text-decoration: none; }
@@ -913,3 +933,24 @@ dialog.dlg.wizard { width: 520px; margin-top: 120px; }
 .set-row.hidden-track { gap: 16px; }
 .set-row.hidden-track .hidden-art { width: 40px; height: 40px; flex: none; border-radius: 4px; object-fit: cover; }
 .set-row.hidden-track .title > .ell + .ell { font-size: 13px; line-height: 18px; color: var(--secondary); }
+
+/* Track details: key, BPM and mood from a track's menu */
+.track-details .td-head { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; }
+.track-details .td-art, .track-details .td-art img, .track-details .td-art > div { width: 48px; height: 48px; border-radius: 6px; flex: none; }
+.track-details .td-title { display: flex; flex-direction: column; min-width: 0; }
+.track-details .td-title b { font-size: 15px; line-height: 20px; font-weight: 600; }
+.track-details .td-title span { font-size: 13px; line-height: 18px; color: var(--secondary); }
+.td-list { margin: 0; border-radius: 12px; background: var(--pill); }
+.td-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 44px; padding: 0 16px; font-size: 15px; }
+.td-row + .td-row { box-shadow: inset 0 1px 0 var(--hairline); }
+.td-row dt { margin: 0; }
+.td-row dd { margin: 0; display: flex; align-items: center; gap: 12px; color: var(--secondary); }
+.td-label { margin: 16px 0 8px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--secondary); }
+.td-meter { width: 120px; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.td-meter > span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.td-empty { margin: 0; font-size: 15px; line-height: 22px; color: var(--secondary); }
+.td-pct { width: 40px; text-align: right; }
+@media (min-width: 768px) { dialog.dlg.track-details { margin-top: 120px; } }
+.dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 16px; }
+.dlg-head h2 { margin: 0; }
+.dlg .dlg-close { width: 32px; height: 32px; color: var(--text); }

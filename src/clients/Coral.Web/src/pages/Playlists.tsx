@@ -1,11 +1,12 @@
-import { useAtom, useAtomValue } from 'jotai'
+import { useAtom } from 'jotai'
 import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { api, get } from '../api/client'
 import { plural } from '../lib/format'
-import { useLoad } from '../lib/hooks'
+import { keys, usePlaylists } from '../api/queries'
+import { useServer } from '../lib/hooks'
 import { EmptyLine } from '../ui/States'
-import { playlistsAtom, playlistsSortAtom } from '../state/atoms'
+import { playlistsSortAtom } from '../state/atoms'
 import { openDialog } from '../state/dialog'
 import { SortMenu } from '../ui/Library'
 import { PlaylistCard, Section } from '../ui/Cards'
@@ -15,12 +16,12 @@ import { Page } from '../ui/Shell'
 const playlistSorts = [{ value: 'changed', label: 'Recently changed' }, { value: 'added', label: 'Recently added' }, { value: 'name', label: 'Name' }]
 
 export function Playlists() {
-  const all = useAtomValue(playlistsAtom)
+  const all = usePlaylists()
   const [sort, setSort] = useAtom(playlistsSortAtom)
   const playlists = useMemo(() => [...all].sort((a, b) =>
     sort === 'name' ? a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true })
       : sort === 'added' ? b.createdAt.localeCompare(a.createdAt) : b.updatedAt.localeCompare(a.updatedAt)), [all, sort])
-  const summary = useLoad(() => get(api.GET('/api/favorites/summary')), [])
+  const summary = useServer(keys.favourite('summary'), () => get(api.GET('/api/favorites/summary')))
   const s = summary.data
   const favDetail = s ? [plural(s.tracks, 'track'), plural(s.albums, 'album'), plural(s.artists, 'artist')].join(' · ') : undefined
 

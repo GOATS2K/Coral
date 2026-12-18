@@ -42,9 +42,12 @@ example `ConfigurationController` and `InferenceConcurrency` write the file whil
   then `File.Move(temp, path, overwrite: true)`. A rename in one folder is atomic, so a reader sees the old file or the
   new one. The temp file is deleted if the write fails. Used by `WriteConfiguration` and `ConfigMigration`, so both
   get it.
-- New first-write path for `EnsureConfigurationCreated`: write the temp file, then
-  `File.Move(temp, path, overwrite: false)`. If another thread or process created `config.json` first, the move
-  throws `IOException`; we delete our temp file and use theirs. So the first config (and its JWT secret) is written
+- New first-write path for `EnsureConfigurationCreated` (`CreateOwnerOnly`): write the temp file, then put it in place
+  only if `config.json` is missing. On Windows that is `File.Move(temp, path, overwrite: false)`. On Unix, .NET's move
+  without overwrite checks for the target and then renames, so two callers can both pass the check; it uses
+  `File.CreateHardLink(path, temp)` (link(2) fails if the path exists), and falls back to the move on a file system
+  without hard links. If another thread or process created `config.json` first, we delete our temp file and use
+  theirs. So the first config (and its JWT secret) is written
   once, and every caller reads the same one.
 - `GetConfiguration()` builds the configuration, then keeps the first one stored with
   `Interlocked.CompareExchange`, so all callers share one `IConfigurationRoot` (one file watcher). No lock.
@@ -102,7 +105,8 @@ reload keeps working. I will check this in a test (below).
   - A write succeeds while a stream from `ShareDeleteFileProvider` is still open, and that stream still reads the old
     contents.
   - After a write, a configuration built with `reloadOnChange` and `ShareDeleteFileProvider` shows the new value. It
-    waits on the change token's callback with a timeout, no sleeps.
+    waits on the change token's callback with a timeout, no sleeps. The box uses the polling watcher
+    (`DOTNET_USE_POLLING_FILE_WATCHER`), which compares write times, so the test ages the first file first.
   - Many threads call the create-once helper on the same path at once; exactly one wins, the file parses, and no
     `.tmp` files are left.
   - The file is 0600 after a write (non-Windows).

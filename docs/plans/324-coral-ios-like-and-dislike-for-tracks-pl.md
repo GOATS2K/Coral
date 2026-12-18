@@ -164,11 +164,14 @@ opens the row menu. Ratings are a local design stub (`Coral/App/Ratings.swift`) 
   list ranks the track highest, the newest on a tie) and the "ran out" refill; `playRecommendation` and autoplay put
   the seed on the item. Rows rate with `rateContext(forRecommendation:)`.
 - Play on: `HubItemReport` and `HubItem` carry `seedTrackId` (optional, old messages decode).
+  A More like this tap is reported as not auto (as the web reports its taps), so the web and Desktop, which take the
+  source from `auto`, rate it as `MoreLikeThis`; only autoplay's items go out as auto. On this phone the item stays
+  auto.
 - Design rules: `docs/design/ios/README.md` has "Like and Dislike" under Now playing and the track menu line.
 
 ### Runs
 
-- `kiruna-xcodebuild test -only-testing:CoralTests`: 79 passed, 18 of them new in `RatingsTests`.
+- `kiruna-xcodebuild test -only-testing:CoralTests`: 80 passed, 19 of them new in `RatingsTests`.
 - `RatingUITests` on the `coral` service (real music): play Riya's "Sublimation", tap a More like this row, Like,
   Dislike, tap Dislike again; after each step `GET /api/recommendations/ratings` showed Up, then Down with source
   `MoreLikeThis` and the seed track, then nothing. An album track showed no buttons. On a playlist page, Like from a

@@ -154,10 +154,23 @@ that task can move both apps to the server at once.
 - View renders (`TrackAnalysisViewTests`, on this branch now): Settings off and on, the notation menu, album rows
   in both notations, playlist rows, the key tooltip, the track menu, Track details full, estimated and not analysed,
   dark and light, saved with `CORAL_VIEW_OUT`. Asserts are added for the drawn texts and widths.
-- A real-music check with `RealServer.SignIn()` on the coral service: an album with analysed tracks, shot once.
+- A real-music check (`RealServerKeyBpmViewTests`) with `RealServer.SignIn()` on the coral service: the first Home
+  album with analysed tracks, both columns on, then Track details. It returns at once without the service.
+- Existing menu tests (`MenuTests`, `HiddenTracksTests`, `PlayerBarTests`) pin the menus, so they now list Track
+  details.
 
-## Open questions
+## As built
 
-- The switch size: 40×24 for a mouse (my choice), or the web's 51×31? I went with the smaller one so it matches
-  desktop density.
-- Syncing the settings across devices stays a later task for both apps (see above).
+- The settings are saved as `showKey`, `showBpm` and `keyNotation` (a number, as `appearance`) in `prefs.json`.
+  An older `prefs.json` without them loads the defaults. The shell saves when `TrackInfo` changes.
+- `KeyNotation` lives in `Services/PreferencesStore.cs` next to `Appearance`, since `Preferences` stores it.
+- Track details takes the notation when it opens. Queue rows use the track menu, so they have it too.
+- The 40×24 switch was approved with the designs. Syncing the settings across devices stays a later task for both
+  apps (see above).
+
+## Test results
+
+- `dotnet test tests/clients/Coral.Desktop.Tests`: 479 passed, with the
+  `TrackAnalysisTests` (16) and the `TrackAnalysisViewTests` renders with asserts pass.
+- `RealServerKeyBpmViewTests` on the coral service: "All Eyez On Me" shows estimated keys and BPMs on every row,
+  and Track details shows key, BPM, the three moods, valence and energy.

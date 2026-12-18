@@ -97,6 +97,10 @@ public sealed class GpuRuntimeService
     private readonly ILogger<GpuRuntimeService> _logger;
     private readonly Channel<Command> _commands = Channel.CreateUnbounded<Command>(new UnboundedChannelOptions { SingleReader = true });
     private readonly Lazy<GpuDetection> _detection;
+    private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Done once the loop has released the scans held before this start.</summary>
+    public Task Ready => _ready.Task;
 
     // Written by the loop only.
     private volatile Phase _phase = Phase.Idle;
@@ -227,6 +231,8 @@ public sealed class GpuRuntimeService
         {
             _logger.LogError(ex, "Couldn't start the held scans");
         }
+
+        _ready.TrySetResult();
 
         CancellationTokenSource? download = null;
         try

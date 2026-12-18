@@ -161,7 +161,7 @@ public class StateTests
             Scan = new ScanJobProgress
             {
                 RequestId = Guid.NewGuid(), LibraryId = Guid.NewGuid(), LibraryName = "music", ExpectedTracks = 640, TracksAdded = 200,
-                TracksUpdated = 12, TracksDeleted = 0, EmbeddingsCompleted = 0, StartedAt = DateTimeOffset.Now, IsFailed = false,
+                TracksUpdated = 12, TracksDeleted = 0, TracksSkipped = 0, EmbeddingsCompleted = 0, StartedAt = DateTimeOffset.Now, IsFailed = false,
             },
         };
         Assert.Equal("Scanning · 212 of 640", MusicFoldersPageViewModel.Detail(scanning));

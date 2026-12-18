@@ -71,6 +71,14 @@
             <TextBlock Classes="t13 b pageDim" Text="{Binding DiscHeader}" IsVisible="{Binding HasDiscHeader}"
                        Height="32" Padding="0,7" Margin="{Binding DiscHeaderMargin}" AutomationProperties.HeadingLevel="3" />
             <Button Classes="plain tr" Command="{Binding PlayCommand}" c:Offline.Target="{Binding Target}">
+              <AutomationProperties.HelpText>
+                <MultiBinding Converter="{x:Static c:Converters.RowDescription}">
+                  <Binding Path="Track" />
+                  <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.ShowKey" />
+                  <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.ShowBpm" />
+                  <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.Notation" />
+                </MultiBinding>
+              </AutomationProperties.HelpText>
               <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="16">
                 <Panel Grid.Column="0" HorizontalAlignment="Center">
                   <Panel Classes="restOnly">

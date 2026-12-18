@@ -103,7 +103,8 @@ nothing, so no KVO fires and the press is lost. Two ways (the choice for the use
   here again.
 - **B (recommended, undocumented):** after each press set the hidden `MPVolumeView`'s slider back to the value from
   before the press. Presses then work at every level, and the iPhone's own volume ends where it was. The KVO from that
-  reset is ignored (it is the expected value). If the slider is not there (as on the simulator) or the reset value
+  reset is ignored (it is the expected value). A held button can bring the next press before a reset's KVO, so each
+  reset waits until its change comes or 0.5 s pass, and a press during a run goes back to where the run started. If the slider is not there (as on the simulator) or the reset value
   never arrives, Coral falls back to A by itself.
 
 Under B, an iPhone volume of exactly 0 or 1 when watching starts still loses the first press in one direction.

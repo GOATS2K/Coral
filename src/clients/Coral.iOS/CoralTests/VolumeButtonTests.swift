@@ -98,6 +98,21 @@ final class VolumeButtonTests: XCTestCase {
         XCTAssertEqual(logic.outputChanged(from: 0.5, to: 0.5 + step, at: t0 + 1.2, base: 0.5625), 0.625)
     }
 
+    func testAPressBetweenAPressAndItsPutBackCountsAndThePutBackStillIsNoPress() {
+        var logic = started()
+        // Held button: press 1, and press 2 comes before press 1's put-back.
+        XCTAssertEqual(logic.outputChanged(from: 0.5, to: 0.5 + step, at: t0 + 1, base: 0.5), 0.5625)
+        logic.putBack(logic.putBackValue(old: 0.5, at: t0 + 1), at: t0 + 1)
+        XCTAssertEqual(logic.outputChanged(from: 0.5 + step, to: 0.5 + 2 * step, at: t0 + 1.05, base: 0.5625), 0.625)
+        // Press 2 goes back to where the run started too.
+        XCTAssertEqual(logic.putBackValue(old: 0.5 + step, at: t0 + 1.05), 0.5)
+        logic.putBack(0.5, at: t0 + 1.05)
+        // The put-back lands: 0.625 → 0.5 is no press the other way.
+        XCTAssertNil(logic.outputChanged(from: 0.5 + 2 * step, to: 0.5, at: t0 + 1.1, base: 0.625))
+        // The next real press counts.
+        XCTAssertEqual(logic.outputChanged(from: 0.5, to: 0.5 + step, at: t0 + 1.3, base: 0.625), 0.6875)
+    }
+
     func testAPutBackThatNeverCameDoesNotEatALaterPress() {
         var logic = started()
         logic.putBack(0.5, at: t0 + 1)
@@ -199,6 +214,20 @@ final class VolumeButtonTests: XCTestCase {
         h.system.changed?(0.5 + step, 0.5)
         XCTAssertEqual(h.sent, [0.5625])
         XCTAssertTrue(h.remote.volumePanelShown)
+    }
+
+    func testAHeldButtonPutsTheIPhoneBackWhereTheRunStarted() async {
+        let h = Harness.make()
+        h.keys.setActive(true)
+        await h.keys.settled()
+        h.clock.now += 1
+        h.system.changed?(0.5, 0.5 + step)
+        h.clock.now += 0.05
+        h.system.changed?(0.5 + step, 0.5 + 2 * step) // before the first put-back's change
+        h.clock.now += 0.05
+        h.system.changed?(0.5 + 2 * step, 0.5) // the put-back lands
+        XCTAssertEqual(h.sent, [0.5625, 0.625])
+        XCTAssertEqual(h.system.putBacks, [0.5, 0.5])
     }
 
     func testNoSliderMeansThePublicWay() async {

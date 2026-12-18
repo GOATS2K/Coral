@@ -7,11 +7,15 @@ namespace Coral.Desktop.Playback;
 /// <summary>One entry in the play queue.</summary>
 /// <param name="Auto">Played by autoplay from More like this, not queued by the user: the queue lists leave it out.</param>
 /// <param name="Playlist">The user playlist it was played from: plays are logged against it.</param>
-public sealed record QueueItem(SimpleTrackDto Track, ArtworkDto? Artwork, bool Auto = false, Guid? Playlist = null)
+/// <param name="Seed">A More like this click or an autoplay item: the track it was recommended from (Like and Dislike).</param>
+public sealed record QueueItem(SimpleTrackDto Track, ArtworkDto? Artwork, bool Auto = false, Guid? Playlist = null, RateSeed? Seed = null)
 {
     /// <summary>The entry's id (the hub's itemId): new for every entry, or the one another device gave it.</summary>
     public Guid Id { get; init; } = Guid.NewGuid();
 }
+
+/// <summary>What a recommended track was recommended from, for Like and Dislike: the seed track and how it came.</summary>
+public sealed record RateSeed(Guid TrackId, TrackRatingSource Source);
 
 /// <summary>A whole player state, to show another device's playback or to carry on with it here.</summary>
 /// <param name="Position">Seconds into the current entry.</param>
@@ -245,6 +249,29 @@ public sealed partial class Player : ObservableObject
         }
     }
 
+    /// <summary>
+    /// The seed each More like this track came from: of the queued tracks the list was built from, the one whose own
+    /// list ranks it best (a tie goes to the newest queued track). Swapped whole, on the UI thread.
+    /// </summary>
+    private IReadOnlyDictionary<Guid, Guid> _seedOf = new Dictionary<Guid, Guid>();
+
+    /// <summary>The track a More like this track was recommended from, or null.</summary>
+    public Guid? SeedFor(Guid trackId) => _seedOf.TryGetValue(trackId, out var seed) ? seed : null;
+
+    /// <summary>
+    /// What the playing track can be rated for: its queue item's seed (a More like this click or an autoplay item), or
+    /// a radio's first track. Null for anything else, and for the seed track itself.
+    /// </summary>
+    public RateSeed? PlayingSeed => Current switch
+    {
+        { Seed: { } seed } c when seed.TrackId != c.Track.Id => seed,
+        { Seed: null } c when Context is { Kind: PlaybackContextKind.Radio, Id: var id } && id != c.Track.Id => new(id, TrackRatingSource.Radio),
+        _ => null,
+    };
+
+    private RateSeed? Seeded(Guid trackId, TrackRatingSource source) =>
+        (SeedFor(trackId) ?? Current?.Track.Id) is { } seed && seed != trackId ? new(seed, source) : null;
+
     public bool CanShowMore => Recommendations.Count > RecommendationsShown && RecommendationsShown < RecommendationsMax;
 
     /// <summary>Drains engine events on the calling (UI) thread until the engine shuts down.</summary>
@@ -327,7 +354,7 @@ public sealed partial class Player : ObservableObject
     {
         if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.PlayInterlude, TrackIds: [track.Id]))) return;
         if (Blocked(PlayTracks([new QueueItem(track, artwork)], 0, null))) return;
-        var item = new QueueItem(track, artwork, Auto: true);
+        var item = new QueueItem(track, artwork, Auto: true, Seed: Seeded(track.Id, TrackRatingSource.MoreLikeThis));
         if (Index is not { } i)
         {
             Play([item with { Auto = false }]);
@@ -938,6 +965,7 @@ public sealed partial class Player : ObservableObject
         Duration = 0;
         Error = null;
         Recommendations = [];
+        _seedOf = new Dictionary<Guid, Guid>();
         RecommendationsShown = 10;
         RecommendationsLoaded = false;
         Changed();
@@ -1047,6 +1075,16 @@ public sealed partial class Player : ObservableObject
                 catch (Exception e) when (e is CoralApiException or OperationCanceledException) { return []; }
             }));
             if (cts.IsCancellationRequested || _seed != key) return;
+            var seedOf = new Dictionary<Guid, Guid>();
+            var bestRank = new Dictionary<Guid, int>();
+            for (var k = 0; k < lists.Length; k++) // newest seed first, so a tie keeps it
+                for (var r = 0; r < lists[k].Count; r++)
+                    if (!bestRank.TryGetValue(lists[k][r].Id, out var best) || r < best)
+                    {
+                        bestRank[lists[k][r].Id] = r;
+                        seedOf[lists[k][r].Id] = seeds[k].Id;
+                    }
+            _seedOf = seedOf;
             var ranked = Recommend.Shared(lists).ToList();
             var ids = ranked.Select(t => t.Id).ToHashSet();
             ranked.AddRange(Recommend.Ranked(lists).Where(t => ids.Add(t.Id)));
@@ -1066,7 +1104,7 @@ public sealed partial class Player : ObservableObject
         var t = Recommendations.FirstOrDefault(r => !_played.Contains(r.Id) && r.Id != _queue[i].Track.Id);
         if (t is not null)
         {
-            _queue.Add(new QueueItem(t, null, Auto: true));
+            _queue.Add(new QueueItem(t, null, Auto: true, Seed: Seeded(t.Id, TrackRatingSource.Autoplay)));
             Changed();
             if (_loaded.Count > 0) RefreshNext();
             return;
@@ -1087,6 +1125,9 @@ public sealed partial class Player : ObservableObject
                 if (_seed != now.Id.ToString()) return;
                 var fresh = Recommend.MoreLikeThis(recs, now).Where(r => !_played.Contains(r.Id) && Recommendations.All(x => x.Id != r.Id)).ToList();
                 if (fresh.Count == 0) return;
+                var seedOf = new Dictionary<Guid, Guid>(_seedOf);
+                foreach (var f in fresh) seedOf.TryAdd(f.Id, now.Id);
+                _seedOf = seedOf;
                 Recommendations = Recommendations.Concat(fresh).ToList();
                 LineUpAuto();
             }

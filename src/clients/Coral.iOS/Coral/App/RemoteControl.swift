@@ -92,7 +92,9 @@ final class RemoteControl {
     @ObservationIgnored var holdDuration = VolumeHold.duration
     @ObservationIgnored var panelDuration: Duration = .seconds(2)
     @ObservationIgnored private var panelVersion = 0
-    @ObservationIgnored private var panelPinned = false
+    /// What keeps the volume panel up: a finger on it, VoiceOver on its slider.
+    enum PanelHold: Hashable { case touch, voiceOver }
+    @ObservationIgnored private var panelHolds: Set<PanelHold> = []
     /// Tests: sees each command in place of the hub.
     @ObservationIgnored var commandSent: ((HubCommand) -> Void)?
 
@@ -585,7 +587,7 @@ final class RemoteControl {
         let version = panelVersion, wait = panelDuration
         Task { [weak self] in
             try? await Task.sleep(for: wait)
-            guard let self, version == self.panelVersion, !self.panelPinned else { return }
+            guard let self, version == self.panelVersion, self.panelHolds.isEmpty else { return }
             self.volumePanelShown = false
         }
     }
@@ -595,10 +597,11 @@ final class RemoteControl {
         volumePanelShown = false
     }
 
-    /// VoiceOver is on the panel's slider: the panel stays. When it leaves, the 2 s start again.
-    func pinVolumePanel(_ on: Bool) {
-        panelPinned = on
-        if !on, volumePanelShown { showVolumePanel() }
+    /// A finger on the panel, or VoiceOver on its slider: the panel stays. When the last one leaves, the 2 s start
+    /// again.
+    func holdVolumePanel(_ hold: PanelHold, _ on: Bool) {
+        if on { panelHolds.insert(hold) } else { panelHolds.remove(hold) }
+        if !on, panelHolds.isEmpty, volumePanelShown { showVolumePanel() }
     }
 
     private func failed(_ deviceId: String, _ reason: HubTransferFailure) {

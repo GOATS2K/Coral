@@ -97,12 +97,19 @@ const serverVersion = () => get(api.GET('/api/Version')).then(
   (e: unknown) => versionError(e instanceof APIError ? e.status : -1),
 )
 
-function AboutGroup({ app, server }: { app: string; server: string }) {
+/** Design only (task 336): `?latest=1.1.0` fakes a newer release until GET /api/version's `latest` is wired. */
+const fakeLatest = () => new URLSearchParams(window.location.search).get('latest') ?? undefined
+
+/** `update`: the newest release when it is newer than the server; the Server row then shows it under its version. */
+function AboutGroup({ app, server, update }: { app: string; server: string; update?: string }) {
   return (
     <Group title="About">
       <Card className="about">
         <div className="set-row"><span className="title">App</span><span className="value num">{app}</span></div>
-        <div className="set-row"><span className="title">Server</span><span className="value num">{server}</span></div>
+        <div className={`set-row${update ? ' update' : ''}`}>
+          <span className="title">Server</span>
+          <span className="value num">{server}{update && <span className="new">{update} is available</span>}</span>
+        </div>
       </Card>
     </Group>
   )
@@ -209,7 +216,7 @@ export function Settings() {
             <Toggle title="Show BPM" on={showBpm} onChange={setShowBpm} />
           </Card>
         </Group>
-        <AboutGroup app={app.data ?? ''} server={server.data ?? ''} />
+        <AboutGroup app={app.data ?? ''} server={server.data ?? ''} update={fakeLatest()} />
         <button className="card-button" onClick={() => void signOut(setUser)}><span className="label">Sign out</span></button>
       </div>
     </Page>

@@ -42,8 +42,8 @@ and rules as the web. Ratings change no ranking yet.
   12 from the title and from the ···. The chosen one has the filled glyph in `Now.AccentText` (`.on`). Tooltips
   "Dislike" / "Like", group named "Rate this track", the chosen one has ItemStatus "Selected".
 - `ViewModels/Menus.cs` / `Views/MenuHost.cs`: `MenuEntry.Filled` (filled glyph and "Selected"). `TrackTarget.Rate`:
-  on More like this rows "Like" and "Dislike" open the recommend group (before Analyse again and "Don’t recommend
-  this track"), as the design rules say.
+  on More like this rows "Like" and "Dislike" open the recommend group, as the design rules say. Order after #320:
+  Like, Dislike, Track details, Analyse again, "Don’t recommend this track".
 - `ViewModels/Rows.cs`: `TrackRowViewModel.Rate`. The Up next panel's More like this rows and the playlist page's
   More like this rows set it.
 - `ViewModels/Ratings.cs` (new): `RateContext`, the ratings store, `RateRow` with the toasts. Now a design stub
@@ -70,6 +70,15 @@ and rules as the web. Ratings change no ranking yet.
   refresh on a track change, on a loaded seed and when `Offline` changes.
 - `docs/design/web/README.md`: the "Like and Dislike" section says desktop follows the 768-and-wider rules, and the
   offline greying.
+
+## Builds on task #320 (Track details)
+
+#320 adds "Track details" as the first item of the same recommend group, and it hand-edits `Api/Models.g.cs`,
+`Theme/Icons.cs`, `Views/Controls/Converters.cs`, `ViewModels/Menus.cs` and the README's Analyse again line.
+- This task builds on #320's menu. Like and Dislike come first, then Track details, as the web README orders them.
+- If #320 merges first, I rebase this branch on main and merge its edits to those files: both keep their models in the
+  generator's sorted place, both icon sets and converters stay, and the README lines name both items.
+- If this task merges first, #320 rebases over it. The menu order above holds either way.
 
 ## Copy (before → after)
 
@@ -107,7 +116,18 @@ All lines are the web's from #199 except "Selected", which the web says with ari
     `PlaylistRecommendations`); the toasts; the chosen item is `Filled`; saved ratings from GET show once loaded.
   - Offline: no API call, the offline toast.
   - Play on: reports carry `SeedTrackId`; a mirrored queue with `SeedTrackId` can be rated.
-- **View renders** (`TrackRatingViewTests`, dark and light, `CORAL_VIEW_OUT`): the states in the screenshots.
+- **View renders** (`TrackRatingViewTests`, dark and light, `CORAL_VIEW_OUT`). Each state has a PNG and an assert:
+  - Where the buttons are: a More like this pick plays, `RateButtons` is visible between the title and the ···,
+    named "Rate this track" (`rate-buttons`).
+  - Liked: Like is filled, ItemStatus "Selected" (`rate-liked`).
+  - Disliked: Dislike is filled, Like is not (`rate-disliked`).
+  - Can't be rated: an album track plays and `RateButtons` is hidden (`rate-album-track`).
+  - Row menu: Like and Dislike come first in the recommend group (`rate-row-menu`); after Like, the toast "Coral will
+    recommend more tracks like <title>" (`rate-row-liked-toast`); reopened, Like is the filled, "Selected" item
+    (`rate-row-menu-liked`).
+  - Undo: choosing the checked Like again shows "Rating removed" and the rating is null (`rate-row-removed-toast`).
+  - Dislike toast (`rate-row-disliked-toast`), the failure toast (`rate-failed-toast`), and the playlist page's row
+    menu with `PlaylistRecommendations` (`rate-playlist-menu`).
 - `dotnet test tests/clients/Coral.Desktop.Tests` (one project, to stay inside the box's memory).
 - **Real server**: a scratch Coral.Api from main on a free port with tracks downloaded from the coral service, signed
   in from a view test with `RealServer`-style sign-in; rate, then GET to check the rows.

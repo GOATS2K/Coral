@@ -15,6 +15,7 @@ import { isFavourite, setFavourite, type FavouriteKind } from './favourite'
 import { isCompilation, isVariousArtists } from './format'
 import { go } from './nav'
 import { hideFromRecommendations, isExcluded, recommendAgain } from './recommendations'
+import { rateRow, rowRating, type RateContext } from './ratings'
 import { albumTracks, artistTracks } from './tracks'
 
 /** Menus for tracks, queue rows, albums, artists and playlists. */
@@ -126,6 +127,8 @@ export interface TrackMenuOptions {
   albumId?: string
   /** In a playlist: a last group with Remove from playlist. */
   playlist?: { id: string; entryId: string }
+  /** A More like this row: Like and Dislike join the recommend group. */
+  rate?: RateContext | null
 }
 
 export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
@@ -143,9 +146,17 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
     ]),
   ]
   groups.push(compact([trackDetailsItem(t), analyseTrackItem(t)]))
-  groups.push([isExcluded(t.id)
+  const rate = opts.rate
+  const rating = rate ? rowRating(t.id, rate) : null
+  groups.push([
+    ...(rate ? [
+      { label: 'Like', icon: <I.ThumbUp filled={rating === 'Up'} />, checked: rating === 'Up', onSelect: () => void rateRow(t, rating === 'Up' ? null : 'Up', rate, artworkOf(t)) },
+      { label: 'Dislike', icon: <I.ThumbDown filled={rating === 'Down'} />, checked: rating === 'Down', onSelect: () => void rateRow(t, rating === 'Down' ? null : 'Down', rate, artworkOf(t)) },
+    ] : []),
+    isExcluded(t.id)
     ? { label: 'Recommend this track again', icon: <I.Sparkle />, onSelect: () => void recommendAgain(t, artworkOf(t)) }
-    : { label: 'Don’t recommend this track', icon: <I.NoRecommend />, onSelect: () => void hideFromRecommendations(t, artworkOf(t)) }])
+    : { label: 'Don’t recommend this track', icon: <I.NoRecommend />, onSelect: () => void hideFromRecommendations(t, artworkOf(t)) },
+  ])
   if (opts.playlist) {
     const { id, entryId } = opts.playlist
     groups.push([{

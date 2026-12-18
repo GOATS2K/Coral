@@ -26,8 +26,10 @@
         <ColumnDefinition Width="300" />
       </Grid.ColumnDefinitions>
       <!-- Track: artwork → album, title → where playback started, each artist → that artist, then ···. 56px art r6,
-           12 to the text (title 15/600, artist line 13 secondary), 12 to the ···. -->
-      <Grid Grid.Column="0" ColumnDefinitions="Auto,*" IsVisible="{Binding HasTrack}" VerticalAlignment="Center" Classes="menuSource" Background="Transparent">
+           12 to the text (title 15/600, artist line 13 secondary), 12 to the ···. It spans the free space left of the
+           centre group too (at least 300, about 444 at 1440), and the title wraps to two lines before "…", so long
+           titles show in full beside Like and Dislike. -->
+      <Grid Grid.Column="0" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" IsVisible="{Binding HasTrack}" VerticalAlignment="Center" Classes="menuSource" Background="Transparent">
         <Button Name="CoverButton" Classes="plain coverLink" CornerRadius="8" Command="{Binding OpenAlbumCommand}"
                 AutomationProperties.Name="{Binding CoverLabel}">
           <Panel>
@@ -62,7 +64,7 @@
                  leave, blur or click. Screen readers get it as the description. -->
             <Button Name="TitleButton" Classes="plain textLink" HorizontalAlignment="Left" Command="{Binding OpenPlayingFromCommand}"
                     ToolTip.Tip="{Binding PlayingFromTip}" ToolTip.ShowDelay="500" AutomationProperties.HelpText="{Binding PlayingFromTip}">
-              <TextBlock Classes="t15 b" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="t15 b" Text="{Binding Title}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
             </Button>
             <Panel IsVisible="{Binding !HasError}">
               <ItemsControl Name="ArtistLinks" ItemsSource="{Binding ArtistLinks}">

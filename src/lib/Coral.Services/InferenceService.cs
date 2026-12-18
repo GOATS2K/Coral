@@ -34,9 +34,11 @@ public interface ITrackAnalyser
 /// </summary>
 public sealed class InferenceService : IEmbeddingModelDownloader, ITrackAnalyser, IDisposable
 {
-    /// <summary>Coral's build of the model (src/tools/embedding-model), on Coral's CDN (a Cloudflare R2 bucket).</summary>
-    private const string ModelUrl =
-        "https://cdn.nectarine.sh/models/" + EmbeddingModel.FileName;
+    /// <summary>Coral's CDN (a Cloudflare R2 bucket): every model file Coral downloads, by its file name.</summary>
+    private const string CdnModels = "https://cdn.nectarine.sh/models/";
+
+    /// <summary>Coral's build of the model (src/tools/embedding-model).</summary>
+    private const string ModelUrl = CdnModels + EmbeddingModel.FileName;
 
     private const string ModelSha256 = "87026dec9a824a241b4eb5b7ca24e101b39759cf50aa59b6b8b071446ccfd54d";
 
@@ -44,22 +46,23 @@ public sealed class InferenceService : IEmbeddingModelDownloader, ITrackAnalyser
     private sealed record ModelFile(string FileName, string Url, string Sha256);
 
     /// <summary>
-    /// Essentia's MusiCNN and mood heads (essentia.upf.edu/models, CC BY-NC-SA 4.0, as the embedding model). Optional:
+    /// Essentia's MusiCNN and mood heads: unchanged copies of essentia.upf.edu/models on Coral's CDN (CC BY-NC-SA 4.0,
+    /// as the embedding model). Optional:
     /// without them, tracks get an embedding and a key, and no mood.
     /// </summary>
     private static readonly ModelFile[] MoodModels =
     [
         new(MoodModel.BackboneFileName,
-            "https://essentia.upf.edu/models/feature-extractors/musicnn/" + MoodModel.BackboneFileName,
+            CdnModels + MoodModel.BackboneFileName,
             "49668ffec47e52e94b96f45930bb46a28a1368d4bdfb5c05378fa834aca616e1"),
         new(MoodModel.AggressiveFileName,
-            "https://essentia.upf.edu/models/classification-heads/mood_aggressive/" + MoodModel.AggressiveFileName,
+            CdnModels + MoodModel.AggressiveFileName,
             "28121d76b36549584f99d3ab2f2ea11561dd5a2617ae15c2d83b9a4cd96ae9a8"),
         new(MoodModel.RelaxedFileName,
-            "https://essentia.upf.edu/models/classification-heads/mood_relaxed/" + MoodModel.RelaxedFileName,
+            CdnModels + MoodModel.RelaxedFileName,
             "0f80db5cbbb4913687875a03174d734f49acdcce02b7247aaeade8463d18e04a"),
         new(MoodModel.HappyFileName,
-            "https://essentia.upf.edu/models/classification-heads/mood_happy/" + MoodModel.HappyFileName,
+            CdnModels + MoodModel.HappyFileName,
             "250db7b11d058af80c13cec62f3b2e3712cd241d9a07c5a2f42239fe4362d9ac"),
     ];
 
@@ -69,7 +72,7 @@ public sealed class InferenceService : IEmbeddingModelDownloader, ITrackAnalyser
     /// </summary>
     private static readonly ModelFile ValenceEnergyModel =
         new(MoodModel.DeamFileName,
-            "https://essentia.upf.edu/models/classification-heads/deam/" + MoodModel.DeamFileName,
+            CdnModels + MoodModel.DeamFileName,
             "2cb8f33f188d73fcb651f7c065b049959166c7852f454a59c13e66fe2c092bde");
 
     private readonly HttpClient _httpClient;

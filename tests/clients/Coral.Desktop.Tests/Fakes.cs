@@ -153,7 +153,7 @@ internal static class FakeHubData
         new(id, name, kind, online, active, CanPlay: true, SupportsVolume: volume, lastActive);
 
     public static PlaybackQueueDto Queue(IEnumerable<Coral.Desktop.Playback.QueueItem> items, long revision = 1) =>
-        new(revision, items.Select(i => new QueueItemDto(i.Id, i.Track.Id, i.Auto, i.Playlist, i.Track)).ToList());
+        new(revision, items.Select(i => new QueueItemDto(i.Id, i.Track.Id, i.Auto, i.Playlist, i.Track, i.Seed?.TrackId)).ToList());
 
     public static PlaybackStateDto State(long revision, Guid? active, Guid? current, bool playing, int positionMs = 0, long queueRevision = 1,
         PlaybackContextDto? context = null, double? volume = 0.7) =>

@@ -9,9 +9,9 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
+using Coral.Desktop.Theme;
 using Coral.Desktop.ViewModels;
 using Coral.Desktop.Views;
-using NSubstitute;
 
 namespace Coral.Desktop.Tests;
 
@@ -28,6 +28,8 @@ public class TrackRatingViewTests
     [AvaloniaFact]
     public async Task LikeAndDislikeDraw()
     {
+        if (RealServer.Url is null) return;
+        Motion.Override = true;
         var app = Application.Current!;
         var before = app.RequestedThemeVariant;
         try
@@ -41,26 +43,38 @@ public class TrackRatingViewTests
         finally
         {
             app.RequestedThemeVariant = before;
+            Motion.Override = null;
         }
+    }
+
+    /// <summary>
+    /// A track from the coral server whose album has a cover and whose first 10 More like this tracks all have covers,
+    /// so every row, toast and the player bar show real artwork.
+    /// </summary>
+    private static async Task<(SimpleTrackDto Seed, IReadOnlyList<SimpleTrackDto> Recs)> PickSeed(ICoralApi api)
+    {
+        var withArt = (await api.AllAlbums()).Where(a => a.Artworks is not null).ToList();
+        var art = withArt.Select(a => a.Id).ToHashSet();
+        foreach (var a in withArt.OrderBy(a => a.Name))
+        {
+            foreach (var t in (await api.Album(a.Id)).Tracks)
+            {
+                IReadOnlyList<SimpleTrackDto> recs;
+                try { recs = Recommend.MoreLikeThis(await api.RecommendationsForTrack(t.Id), t); }
+                catch (CoralApiException) { continue; } // not analysed
+                if (recs.Count >= 10 && recs.Take(10).All(r => art.Contains(r.Album.Id))) return (t, recs);
+            }
+        }
+        throw new InvalidOperationException("no track with 10 recommendations that all have covers");
     }
 
     private static async Task Draw(string theme)
     {
-        var api = Make.Api();
-        var album = Guid.NewGuid();
-        var tracks = new[] { "Lil Souljah (feat. Slay)", "Zusterliefde", "Gimmie a Sec (feat. Danny Sanchez)", "Old Times' Sake" }
-            .Select(t => Make.Track(t, album, "Lenzman")).ToList();
-        var recs = new[] { "Northern Lights", "Paper Planes", "Slow Motion", "Late Train", "Blue Hour", "Cold Water" }
-            .Select(t => Make.Track(t, artist: "Redeyes")).ToList();
-        api.RecommendationsForTrack(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<SimpleTrackDto>>(recs));
-        var playlist = Guid.NewGuid();
-        api.Playlist(playlist, Arg.Any<CancellationToken>()).Returns(new PlaylistDto
-        {
-            Id = playlist, Name = "Late night rollers", Description = "", TrackCount = tracks.Count, DurationInSeconds = tracks.Sum(t => t.DurationInSeconds),
-            Artworks = [], CreatedAt = DateTimeOffset.UnixEpoch, UpdatedAt = DateTimeOffset.UnixEpoch,
-            Tracks = tracks.Select((t, i) => new PlaylistTrackDto { Id = Guid.NewGuid(), Position = i, AddedAt = DateTimeOffset.UnixEpoch, Track = t }).ToList(),
-        });
-        api.RecommendationsForPlaylist(playlist, Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<SimpleTrackDto>>(recs));
+        var api = await RealServer.SignIn();
+        var (seed, recs) = await PickSeed(api);
+        var album = seed.Album.Id;
+        var albumTracks = (await api.Album(album)).Tracks.ToList();
+        var playlist = (await api.CreatePlaylist($"Rating design {theme}", albumTracks.Take(6).Select(t => t.Id).ToList())).Id;
 
         var view = await ViewShell.Create(api, name: "rating-view");
         var shell = view.Shell;
@@ -68,17 +82,17 @@ public class TrackRatingViewTests
         try
         {
             // An album track: no buttons.
-            shell.Play(tracks, 2, new PlaybackContext(PlaybackContextKind.Album, album));
+            shell.Play([seed], 0, new PlaybackContext(PlaybackContextKind.Album, album));
             shell.NowPlayingOpen = true;
             await Pump(() => shell.NowPlaying.MoreLikeThis.Count > 0);
-            await Pump(() => false, TimeSpan.FromMilliseconds(300));
+            await Pump(() => false, TimeSpan.FromMilliseconds(1500));
             Assert.False(Buttons(window).IsEffectivelyVisible);
             Snap(window, $"rate-album-track-{theme}");
 
             // A More like this pick: Dislike then Like between the title and the ···.
             shell.Player.PlayRecommendation(recs[1], null);
             shell.NowPlaying.CanRate = true;
-            await Pump(() => false, TimeSpan.FromMilliseconds(300));
+            await Pump(() => false, TimeSpan.FromMilliseconds(1500));
             Assert.True(Buttons(window).IsEffectivelyVisible);
             Assert.Equal("Rate this track", AutomationProperties.GetName(Buttons(window)));
             Snap(window, $"rate-buttons-{theme}");
@@ -104,7 +118,7 @@ public class TrackRatingViewTests
             MenuItem(window, "Like").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.MenuItem.ClickEvent));
             CloseMenus(window);
             await Pump(() => shell.Toast is not null);
-            await Pump(() => false, TimeSpan.FromMilliseconds(300));
+            await Pump(() => false, TimeSpan.FromMilliseconds(1500));
             Assert.Equal($"Coral will recommend more tracks like {recs[3].Title}", shell.Toast?.Line);
             Snap(window, $"rate-row-liked-toast-{theme}");
 
@@ -116,23 +130,23 @@ public class TrackRatingViewTests
             MenuItem(window, "Like").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.MenuItem.ClickEvent));
             CloseMenus(window);
             await Pump(() => shell.Toast?.Line == "Rating removed");
-            await Pump(() => false, TimeSpan.FromMilliseconds(300));
+            await Pump(() => false, TimeSpan.FromMilliseconds(1500));
             Snap(window, $"rate-row-removed-toast-{theme}");
 
             await shell.RateRow(recs[4], TrackRatingValue.Down, row.Target.Rate!);
-            await Pump(() => false, TimeSpan.FromMilliseconds(300));
+            await Pump(() => false, TimeSpan.FromMilliseconds(1500));
             Snap(window, $"rate-row-disliked-toast-{theme}");
 
             shell.RatingFailed();
-            await Pump(() => false, TimeSpan.FromMilliseconds(300));
+            await Pump(() => false, TimeSpan.FromMilliseconds(1500));
             Snap(window, $"rate-failed-toast-{theme}");
             shell.Toast = null;
 
             // The playlist page's More like this: the same two items, rated for the playlist.
             shell.NowPlayingOpen = false;
-            shell.OpenPlaylist(playlist, "Late night rollers");
+            shell.OpenPlaylist(playlist, $"Rating design {theme}");
             await Pump(() => shell.CurrentPage is PlaylistPageViewModel { IsLoading: false, RecommendationsLoaded: true });
-            await Pump(() => false, TimeSpan.FromMilliseconds(300));
+            await Pump(() => false, TimeSpan.FromMilliseconds(1500));
             var page = (PlaylistPageViewModel)shell.CurrentPage!;
             var pv = window.GetVisualDescendants().OfType<PlaylistView>().Single();
             window.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault(s => s.GetVisualDescendants().Contains(pv))?.ScrollToEnd();
@@ -148,6 +162,7 @@ public class TrackRatingViewTests
         finally
         {
             window.Close();
+            await api.DeletePlaylist(playlist);
         }
     }
 

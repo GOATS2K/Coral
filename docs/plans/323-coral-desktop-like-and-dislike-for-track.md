@@ -116,7 +116,11 @@ All lines are the web's from #199 except "Selected", which the web says with ari
     `PlaylistRecommendations`); the toasts; the chosen item is `Filled`; saved ratings from GET show once loaded.
   - Offline: no API call, the offline toast.
   - Play on: reports carry `SeedTrackId`; a mirrored queue with `SeedTrackId` can be rated.
-- **View renders** (`TrackRatingViewTests`, dark and light, `CORAL_VIEW_OUT`). Each state has a PNG and an assert:
+- **View renders** (`TrackRatingViewTests`, dark and light, `CORAL_VIEW_OUT`). They use the library's own tracks
+  on the coral server (`RealServer.SignIn()`), never made-up ones. The test picks an album with a cover and a track
+  whose first 10 More like this tracks all have covers. It plays that track alone, makes a playlist from its album
+  for the playlist page, and deletes the playlist at the end. Without `KIRUNA_SERVICE_CORAL_URL` it returns at once,
+  as `RealServerViewTests` does. Each state has a PNG and an assert:
   - Where the buttons are: a More like this pick plays, `RateButtons` is visible between the title and the ···,
     named "Rate this track" (`rate-buttons`).
   - Liked: Like is filled, ItemStatus "Selected" (`rate-liked`).

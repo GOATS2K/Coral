@@ -128,11 +128,17 @@ jobs:
       - name: Build the API
         run: dotnet build src/server/Coral.Api -p:SkipSwaggerGen=true -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true
 
-      # The embedding model the server downloads on first start (it checks the file's SHA-256 itself).
+      # The models the server downloads on first start: the embedding model and the mood models (it checks each
+      # file's SHA-256 itself). The key is those SHA-256s, so an edit elsewhere in InferenceService.cs keeps the
+      # cache: a cold start downloads from essentia.upf.edu, which can be slow or unreachable from the runner.
+      - name: Model cache key
+        id: models
+        run: echo "key=models-$(grep -oE '"[0-9a-f]{64}"' src/lib/Coral.Services/InferenceService.cs | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
       - uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/coral/data/Models
-          key: embedding-model-${{ hashFiles('src/lib/Coral.Services/InferenceService.cs') }}
+          key: ${{ steps.models.outputs.key }}
 
       - name: Start the test server
         run: |

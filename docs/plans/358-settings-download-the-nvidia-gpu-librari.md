@@ -6,8 +6,9 @@ Coral ships only the CPU build of ONNX Runtime (`Microsoft.ML.OnnxRuntime` 1.32.
 loaded ONNX Runtime has it and its outputs match the CPU's (ProviderCheck). This task lets an admin download the GPU
 build of ONNX Runtime plus the CUDA and cuDNN files it loads, straight from nuget.org and NVIDIA, into Coral's data
 folder. At start Coral loads that build when it is there and matches the pinned versions. One mechanism serves the
-Docker server and a server run on Windows or Linux. Coral.Desktop has no embedded server yet (SingleInstance.cs: "later");
-when it gets one, it calls the same loader. Its Settings UI is a later task.
+Docker server and a server run on Windows or Linux. Coral.Desktop doesn't host the server yet (SingleInstance.cs: "later");
+the loader is set up in `CoralServer.Build`, which `CoralHost.StartEmbedded` also uses, so an embedded server gets it
+too. The desktop Settings UI is a later task.
 
 Coral offers it at the moment it matters: when a music folder with more than 1,000 tracks is added and a usable NVIDIA
 card is found, a dialog asks before the scan starts. Settings › Sound analysis keeps the option for later.
@@ -73,16 +74,21 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
   re-hosted.
 - `files` are the only entries taken from each archive. The archive's other files (headers, static libraries, the
   TensorRT provider) are skipped while reading the stream.
-- Each extracted file's size and sha256 are also pinned (`installed` list), so a start-up check can tell a complete
-  install from a damaged one without hashing 2 GB: the start check compares sizes and a small `installed.json` stamp; a
-  full hash runs only after a download.
-- A small script, `src/tools/gpu-runtime/pin.py`, writes the file from the version numbers (reads the manifests and the
-  nupkg, extracts once, hashes). It is how the file is updated when ONNX Runtime moves.
+- Each extracted file's path in the archive, installed name, size and sha256 are pinned in the archive's `files`. The
+  extractor checks size and sha256 as it writes. A start compares the `installed.json` stamp and each file's size, so it
+  never hashes 2 GB. The installed names are the libraries' SONAMEs on Linux (pin.py reads them from the ELF files,
+  skipping `lib/stubs`). `load` is the CUDA and cuDNN libraries ordered so each comes after the ones it needs (pin.py
+  reads ELF NEEDED and PE imports).
+- `src/tools/gpu-runtime/pin.py <cache>` writes the file from the version numbers (reads the manifests and the
+  nupkgs, downloads into the cache, checks NVIDIA's sha256, hashes the kept files). It is how the file is updated when
+  ONNX Runtime moves. Measured: linux-x64 downloads 2,014,709,167 bytes, keeps 1,919,261,960, needs 2,761,370,984 at
+  most; win-x64 1,916,801,262 / 1,411,880,376 / 2,712,163,339. No kept library needs a file outside the list (nvrtc
+  isn't needed).
 
 ### 2. Detection (`Coral.Inference/GpuRuntime/NvidiaGpu.cs`)
 
 - Only on linux-x64 and win-x64 (`RuntimeInformation`). Elsewhere: `state: none` and the option is hidden.
-- Loads the driver library with `NativeLibrary.TryLoad`: `libcuda.so.1` on Linux, `nvcuda.dll` on Windows. No extra
+- `CudaDriver` loads the driver library with `NativeLibrary.TryLoad`: `libcuda.so.1` on Linux, `nvcuda.dll` on Windows. No extra
   tools. Calls `cuInit`, `cuDriverGetVersion` (≥ 13000 means the driver runs CUDA 13, i.e. 580 or newer),
   `cuDeviceGetCount`, `cuDeviceGetName` and `cuDeviceGetAttribute` (compute capability ≥ 7.5).
 - Results: no library or no device → `none`. A device older than Turing → `none`. Driver too old → `driverTooOld` with
@@ -90,18 +96,21 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
 - In Docker the driver library only exists with `--gpus all` (the NVIDIA container toolkit mounts it). The image sets
   `NVIDIA_DRIVER_CAPABILITIES=compute,utility` so `docker run --gpus all` gives CUDA access with no extra flags.
 
-### 3. Download (`Coral.Services/GpuRuntimeService.cs`, a hosted worker)
+### 3. Download (`Coral.Services/GpuRuntimeService.cs`, run by `GpuRuntimeWorker` in `Coral.Api/GpuRuntimeSetup.cs`)
 
-- One owner: a `BackgroundService` reading a `Channel<GpuCommand>` (Start, Cancel, Remove). Its state is an immutable
-  `GpuRuntimeState` record swapped in one step; the API reads it. No locks.
+- One owner: `RunAsync` reads a channel of commands (Start, Cancel, Remove, and the download's Finished). The phase
+  is an immutable record only the loop writes; the running download writes only its progress record. No locks.
 - Downloads each archive with `HttpClient` into `<data>/gpu-runtime/.staging-<random>/`, hashing while it streams
   (`IncrementalHash`). Progress = bytes received over the pinned total, updated in the state every 250 ms.
-- After an archive's sha256 matches, it extracts only the pinned files (zip: `System.IO.Compression`; tar.xz: see open
-  question 1), checks each file's size and sha256, and deletes the archive at once to keep disk use low.
+- After an archive's sha256 matches, it extracts only the pinned files (zip: `System.IO.Compression`; tar.xz:
+  SharpCompress's `XZStream` under .NET's `TarReader`), checks each file's size and sha256, and deletes the archive at
+  once to keep disk use low. A read that gets no data for 60 s fails the download.
 - When all are done: writes `installed.json` (the pinned file's version and the file list), then renames the staging
   folder to `<data>/gpu-runtime/<onnxruntime version>/` in one step. Any failure or Cancel deletes the staging folder:
   nothing is half installed. A staging folder left by a crash is deleted at start.
-- Before starting it checks free space (pinned download size + installed size); not enough → `failed: space`.
+- Before starting it checks free space against the pinned `spaceBytes` (installed + the largest archive); less →
+  `failed: space`. A full disk during the download is `space` too. The tests use the same rule (one byte less fails,
+  exactly `spaceBytes` passes).
 - Failure reasons sent to clients: `download` (network, HTTP error, cancelled by the server stopping), `checksum`,
   `space`. The full error goes to the log.
 - `Paths.Data` is under `/data` in Docker and Coral's app data folder on the desktop, so updates keep the files.
@@ -110,7 +119,8 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
 
 ### 4. Loading (`Coral.Inference/GpuRuntime/OnnxRuntimeLoader.cs`)
 
-- At start, before any ONNX Runtime call, `Program.cs` calls `OnnxRuntimeLoader.Install()`. It sets `NativeLibrary.SetDllImportResolver` on the
+- At start, before any ONNX Runtime call, `CoralServer.Build` (`AddGpuRuntime`) calls `OnnxRuntimeLoader.Install()`.
+  It first cleans the folder (staging folders a stopped download left, an install Remove marked). It sets `NativeLibrary.SetDllImportResolver` on the
   `Microsoft.ML.OnnxRuntime` assembly for the name `onnxruntime`.
 - The resolver runs when ONNX Runtime is first used. If `installed.json` matches the pinned file and the
   sizes match, it first loads the CUDA and cuDNN libraries in the pinned `load` order with `NativeLibrary.Load` (so the
@@ -121,33 +131,43 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
   only reads the install stamp at start (the files a running Coral sees never change under it). Status is
   `restartNeeded` from the end of the download until the restart. The resolver records which build it loaded
   (`LoadedBuild: Cpu | Gpu`) for the status.
-- PR #210's check still decides. The loader logs one line of its own before it (all new, — → after):
+- PR #210's check still decides. The loader logs its own lines (all new, — → after):
   - — → "The GPU files are not installed. Analysis runs on the CPU."
   - — → "The GPU files are for ONNX Runtime 1.31.0. This Coral uses 1.32.0. Analysis runs on the CPU."
   - — → "The GPU files are damaged. Analysis runs on the CPU."
-  - — → "Loaded the GPU build of ONNX Runtime 1.32.0."
+  - — → "Loading the GPU build of ONNX Runtime 1.32.0." (at start, when installed)
+  - — → "Loaded the GPU build of ONNX Runtime 1.32.0." (at first use)
+  - — → "Couldn't load the GPU build of ONNX Runtime. Analysis runs on the CPU. Error <message>"
+  - — → "Removed the GPU files." (at start, after Remove)
   - PR #210's own lines stay as they are (out of scope here).
 - A GPU build loaded but the check fell back → state `notUsed` (the reason is in the log).
 
 ### 5. Restart
 
-- `POST /api/gpu/restart` calls `IHostApplicationLifetime.StopApplication()`. Today that only brings Coral back in
-  Docker with a restart policy of `unless-stopped` or `always` (the README's compose file gets one if it lacks it). A
+- `POST /api/gpu/restart` calls `IHostApplicationLifetime.StopApplication()` after the response, with exit code 3 (so
+  `on-failure` also restarts). Today that only brings Coral back in
+  Docker with a restart policy of `unless-stopped` or `always` (docker-compose.yml already has `unless-stopped`). A
   server run by hand or as a service without restart stays stopped, and the dialog says "Start Coral again to finish."
   after 60 s. Nothing in Coral.Desktop changes. See open question 2.
 
 ### 6. Holding the scan for the question
 
-- `POST /api/music-folders` (and onboarding's add) counts the folder's audio files first (the indexer's extensions,
-  stops counting at 1,001). The offer applies when: count > 1,000, detection says usable, the files are not installed,
-  and the admin has not said No before (`Inference:GpuOffer = Declined`, saved in the config file).
-- When it applies, the folder is added but **its scan is not queued**. The response gets `gpuOffer: { downloadBytes }`.
-  The server also keeps a "held" flag for the folder, so a scheduled scan or a restart does not start it early.
+- `POST /api/music-folders` (the web's first-run setup and Settings both use it) counts the folder's audio files first
+  (the indexer's extensions, stops counting at 1,001). The offer applies when: count > 1,000, the status is
+  `available` (usable GPU, no files, no download), and the admin has not said No before (`Inference:GpuOfferDeclined`,
+  saved in the config file). `POST /api/Onboarding/register` (no client in this repo calls it for the offer) is
+  unchanged.
+- When it applies, the folder is added with **`MusicLibrary.ScanHeld = true`** (a database column, migration
+  `AddMusicLibraryScanHeld`) and its scan is not queued. The response gets `gpuOffer: { downloadBytes }`. `ScanWorker`
+  skips any scan job for a held folder (scheduled scans, the file watcher, Scan all), so nothing starts it early.
+- Releasing means: clear `ScanHeld` and queue a `LibraryAdded` scan. Every start releases all held folders (the
+  service's loop does it first; `Ready` completes after). After a finished download the GPU build is loaded by then;
+  after an interrupted one the staging folder is gone and the scan runs on the CPU.
 - Answers:
   - `POST /api/gpu/offer/decline`: saves Declined and queues the held scans now (CPU).
-  - `POST /api/gpu/download` with `{ scanAfter: true }`: starts the download. Held scans stay held. When it ends:
+  - `POST /api/gpu/download` (no body): starts the download. Held scans stay held. When it ends:
     - installed → state `restartNeeded`. The scans stay held, and no analysis starts on the CPU. The client shows
-      Restart. At the next start the GPU build loads and the held scans are queued.
+      Restart. At the next start the GPU build loads and the held scans are released.
     - failed or cancelled → the held scans are queued at once on the CPU and the dialog says so.
 - If the admin closes the browser mid-download, the server still finishes the steps above.
 
@@ -157,7 +177,7 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
   `files`: the pinned list for this platform (`title, does, owner, source, bytes`). `download` while downloading:
   `{ item, index, count, doneBytes, totalBytes }` for the current file.
   `state`: `none | driverTooOld | available | downloading | restartNeeded | inUse | notUsed | failed | removeRestart`.
-- `POST /api/gpu/download` (body `{ scanAfter }`) → 202; 409 if already downloading or installed; 400 when not usable.
+- `POST /api/gpu/download` → 202; 409 if already downloading or installed; 400 when not usable.
 - `POST /api/gpu/cancel` → 204. `DELETE /api/gpu` (remove) → 204 or 202 when it needs a restart.
 - `POST /api/gpu/offer/decline` → 204. `POST /api/gpu/restart` → 202.
 - `AddMusicFolder` response (`MusicFolderDto`) gains nullable `gpuOffer { downloadBytes }`. This is an addition: minor bump in `VERSION`.
@@ -173,19 +193,22 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
   shows "Downloading: <title>", that file's bar, "41% · 352 MB of 839 MB" and "File 3 of 5". So the status carries the
   current file (`item`, `index`, `count`, `doneBytes`, `totalBytes`), not only a total.
 - Settings › Sound analysis: a "GPU" group under Tracks at once, only when `state` is not `none`.
-- `src/lib/gpu.ts`: the status query, byte format, actions.
+- `src/lib/gpu.ts`: the status query (every second while downloading), byte format, actions. Restart waits with a
+  plain `fetch` of `/api/gpu` every 2 s (the app's client would show the offline card meanwhile) and closes when
+  Coral answers from a new start.
 - `Dialog` gains `single` (one button) and `cancelLabel` ("No").
 - The `?gpu=` / `?gpuOffer=` design switches are removed when the API is wired.
-- `docs/design/web/README.md`: the dialog and the group are written into the Settings section after approval.
+- `docs/design/web/README.md`: the GPU group, Files to download and the GPU offer are in the Settings section.
 
 ### 9. Upkeep
 
-- **CI (no GPU)**, a test in `Coral.Inference.Tests`: the pinned `onnxRuntime` equals the `Microsoft.ML.OnnxRuntime`
+- **CI (no GPU)**, `GpuRuntimeTests.Pins_MatchTheOnnxRuntimePackageInTheBuild` in `Coral.Inference.Tests`: the pinned `onnxRuntime` equals the `Microsoft.ML.OnnxRuntime`
   version in `Coral.Inference.csproj` (read from the assembly's `AssemblyInformationalVersion` or the csproj), and
   each nuget.org URL contains that version. The NVIDIA URLs carry their own versions and are checked by the scheduled
   job only. Runs in the existing `dotnet.yml`.
-- **Scheduled check**, `.github/workflows/gpu-runtime-urls.yml` (weekly + manual): for each pinned archive, a HEAD
-  for size and a full GET piped to `sha256sum` (about 4 GB per run, so weekly). Fails the run when any differs.
+- **Scheduled check**, `.github/workflows/gpu-runtime-urls.yml` (weekly + manual) runs
+  `src/tools/gpu-runtime/check_urls.py`: each pinned archive is streamed and hashed (about 4 GB per run, so weekly).
+  Fails the run when any size or sha256 differs.
 
 ### 10. Licences (for the PR text)
 
@@ -199,15 +222,22 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
 
 ## Files
 
-- New: `src/lib/Coral.Inference/GpuRuntime/{gpu-runtime.json, GpuRuntimePins.cs, NvidiaGpu.cs, OnnxRuntimeLoader.cs, ArchiveExtractor.cs}`
-- New: `src/lib/Coral.Services/GpuRuntimeService.cs`, `src/server/Coral.Api/Controllers/GpuController.cs`
-- Changed: `src/server/Coral.Api/Program.cs` (loader, worker), `MusicFoldersController.cs`, `OnboardingController.cs`,
-  `LibraryService.cs` (held scans), `InferenceService.cs` (log reason), `Coral.Configuration` (`Inference:GpuOffer`),
-  `Dockerfile` (NVIDIA env), `VERSION`, `openapi.json`, `schema.d.ts`, `Models.g.cs`
-- New: `src/tools/gpu-runtime/pin.py`, `.github/workflows/gpu-runtime-urls.yml`
+- New: `src/lib/Coral.Inference/GpuRuntime/{gpu-runtime.json, GpuRuntimePins.cs, NvidiaGpu.cs, GpuRuntimeFolder.cs,
+  OnnxRuntimeLoader.cs, ArchiveExtractor.cs}`; `Coral.Inference.csproj` embeds the json and adds SharpCompress 1.0.0
+  (MIT, for xz).
+- New: `src/lib/Coral.Services/GpuRuntimeService.cs`, `src/server/Coral.Api/GpuRuntimeSetup.cs` (registration, the
+  worker, `ConfigGpuOfferSettings`), `src/server/Coral.Api/Controllers/GpuController.cs`
+- New: `MusicLibrary.ScanHeld` and the migration `AddMusicLibraryScanHeld`
+- Changed: `CoralServer.cs` (`AddGpuRuntime`), `MusicFoldersController.cs` (offer), `ScanWorker.cs` (skips held),
+  `LibraryService.cs` (`AddMusicLibrary(path, holdScan)`), `InferenceService.cs` (reports the provider for the
+  status), `ServerConfiguration.cs` (`Inference:GpuOfferDeclined`), `Dockerfile` (NVIDIA env), `VERSION` (1.1.0),
+  `openapi.json`, `schema.d.ts`, `Models.g.cs`
+- New: `src/tools/gpu-runtime/pin.py`, `src/tools/gpu-runtime/check_urls.py`, `.github/workflows/gpu-runtime-urls.yml`
 - Desktop: none in this task.
 - Web: `src/ui/GpuOffer.tsx`, `src/lib/gpu.ts`, `src/ui/Dialog.tsx`, `src/pages/Settings.tsx`, `src/pages/Auth.tsx`,
-  `src/index.css`, `e2e/gpu.spec.ts`, `e2e/mock-api.ts`
+  `src/api/queries.ts`, `src/index.css`, `e2e/gpu.spec.ts`, `e2e/mock-api.ts`
+- Tests: `tests/lib/Coral.Inference.Tests/GpuRuntimeTests.cs` (+ `Fixtures/gpu-fake.tar.xz`),
+  `tests/lib/Coral.Services.Tests/GpuRuntimeServiceTests.cs`
 - Docs: `docs/design/web/README.md`
 
 ## Tests
@@ -220,6 +250,12 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
   - Resolver choice: install stamp matches → GPU path; other version, missing file, wrong size, remove marker → CPU.
   - Offer: count > 1,000 + usable + not declined → held and offered; each other case → scanned at once; decline,
     download success → held until the restart, then run; failure → the held scans run on the CPU.
+  - Restart (the user's review point): after an interrupted download (a staging folder left, a folder with
+    `ScanHeld`), the start cleans the staging folder, clears the flag and queues the scan, and the status is
+    `available`. After a finished download the start releases the scan and the status is `inUse`.
+  - Free space: the check uses `spaceBytes`; the dialog and Settings show `downloadBytes`.
+  - The real archives (when `CORAL_GPU_CACHE` points at pin.py's cache): Coral's extractor gives every pinned file of
+    both platforms.
 - Web e2e (`e2e/gpu.spec.ts`, mocked): the offer after Add, Yes → progress → closes; No; failure; Settings states.
 - Real GPU (operator, written in the PR): saturn (Windows, RTX 3080, driver 621) with Coral.Api run by
   `dotnet run --project src/server/Coral.Api` and a scratch data folder (restart = stop and run again), and Docker `docker run --gpus all` on a Linux NVIDIA host: add a folder with > 1,000 tracks, Yes, watch the
@@ -283,8 +319,8 @@ The UI is built on this branch with fake states (dev builds only): `/settings/so
 
 ## Open questions
 
-1. **tar.xz on Linux.** .NET has no xz decoder. Options: add a package (SharpCompress, MIT) or run the system `xz`
-   (not in the Docker image today; adding `xz-utils` is 300 KB). Plan: SharpCompress, added when the build starts.
+1. **tar.xz on Linux.** Done: SharpCompress 1.0.0 (MIT), its `XZStream` only. It reads the 842 MB cuDNN archive in
+   about a minute.
 2. **Restart in Docker.** The server can only stop itself; Docker brings it back only with a restart policy. Plan: keep
    the Restart button, document `restart: unless-stopped`, and when the server does not come back within 60 s the
    dialog says "Start Coral again to finish." Alternative: no button, only the text.

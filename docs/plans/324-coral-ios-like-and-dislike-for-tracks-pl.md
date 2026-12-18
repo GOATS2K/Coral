@@ -73,6 +73,10 @@ opens the row menu. Ratings are a local design stub (`Coral/App/Ratings.swift`) 
 ### API client
 - `openapi/openapi-generator-config.yaml`: add `TrackRatings`, `RateTrack`, `ClearTrackRating`, then
   `scripts/generate-client.sh` (`swift run` works in the task folder here).
+- Task #322 (PR open) also adds an operation (`ServerVersion`) to the same config and regenerates
+  `Coral/API/Generated/*`. Whichever of the two merges second rebases onto main, keeps both operations in
+  `openapi-generator-config.yaml`, and runs `scripts/generate-client.sh` again. The generated files are never merged
+  by hand: on a conflict, take main's copy and regenerate.
 
 ### Where a playing track came from (`Coral/Player/Player.swift`)
 - `QueueItem` gets `seedTrackId: String?` and `picked: Bool` (a More like this tap, so the source is `MoreLikeThis`;

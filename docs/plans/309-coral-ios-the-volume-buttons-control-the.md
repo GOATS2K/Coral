@@ -77,8 +77,9 @@ Coral watches the buttons only while all of these hold. Otherwise it ends its se
 - The KVO gives the old and new `outputVolume`. A press is a change of one iOS step (1/16) up or down. Holding the
   button repeats presses, and iOS may join two into one change of 2/16. A change that is not a whole number of steps
   (tolerance 0.01) is not a press and is ignored.
-- Ignored too: any change within 1 s after `AVAudioSession.routeChangeNotification` (a headset, CarPlay or AirPlay
-  coming or going sets its own volume), and changes in the first 0.3 s after the session starts (it settling). A
+- Ignored too: any change within 1 s after a route change for a new output (`.newDeviceAvailable`,
+  `.oldDeviceUnavailable`, `.override`: a headset, CarPlay or AirPlay coming or going sets its own volume). Coral's
+  own switch to `.ambient` (`.categoryChange`) does not count, and changes in the first 0.3 s after the session starts (it settling). A
   window keeps the first real press, which "the first value" would have dropped.
 - At the iPhone's 0 and 1 iOS stops short of a whole step (0.97 → 1). A smaller change that ends at 0 or 1 counts as
   one press. A change of more than two steps is no press (a new route's volume).
@@ -113,8 +114,9 @@ Under B, an iPhone volume of exactly 0 or 1 when watching starts still loses the
 - start: `setCategory(.ambient)`, `setActive(true)` off the main thread, KVO on `outputVolume`, an `MPVolumeView`
   1×1 at alpha 0.01 in the key window.
 - end: KVO off, the view removed, `setActive(false)`, `setCategory(.playback)`. It ends before `Player.load` claims
-  the session (Player awaits `VolumeKeys.endNow()` first, through `player.beforeClaim`), and `Player.halt` leaves the
-  session on while the buttons use it (`player.sessionLent`), when the app leaves `.active`, when the remote device stops or
+  the session (Player awaits `VolumeKeys.endNow()` first, through `player.beforeClaim`). `Player.halt` ends its
+  session through the same chain (`player.releaseSession` → `VolumeKeys.playerStopped()`), and only when the buttons
+  are not watching by then, so a halt just before the watch starts can't end the watch's session, when the app leaves `.active`, when the remote device stops or
   has no volume, on an interruption, when another app starts playing, and on sign out.
 
 ### Testable core

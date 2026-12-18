@@ -81,6 +81,14 @@ final class VolumeButtonTests: XCTestCase {
         XCTAssertEqual(logic.outputChanged(from: 0.5, to: 0.5 + step, at: t0 + 11.2, base: 0.5), 0.5625)
     }
 
+    func testOnlyANewOutputStartsTheQuietSecond() {
+        XCTAssertTrue(VolumeButtonLogic.isNewOutput(.newDeviceAvailable))
+        XCTAssertTrue(VolumeButtonLogic.isNewOutput(.oldDeviceUnavailable))
+        XCTAssertTrue(VolumeButtonLogic.isNewOutput(.override))
+        // Coral's own switch to .ambient when watching starts.
+        XCTAssertFalse(VolumeButtonLogic.isNewOutput(.categoryChange))
+    }
+
     func testThePutBackIsNoPress() {
         var logic = started()
         XCTAssertEqual(logic.outputChanged(from: 0.5, to: 0.5 + step, at: t0 + 1, base: 0.5), 0.5625)
@@ -141,6 +149,27 @@ final class VolumeButtonTests: XCTestCase {
         await h.player.beforeClaim?()
         XCTAssertFalse(keys.watching)
         XCTAssertEqual(h.system.calls.last, "deactivate")
+    }
+
+    func testAHaltJustBeforeWatchingCannotEndTheWatchsSession() async {
+        let h = Harness.make()
+        let keys = h.keys
+        h.player.releaseSession = { keys.playerStopped() }
+        // Playback moved to the other device: Player halts, then the watch starts at once.
+        h.player.halt()
+        keys.setActive(true)
+        await keys.settled()
+        XCTAssertEqual(h.system.calls, ["activate", "observe"])
+        XCTAssertTrue(keys.watching)
+    }
+
+    func testAHaltWhileNotWatchingEndsPlayersSessionInOrder() async {
+        let h = Harness.make(supportsVolume: false)
+        let keys = h.keys
+        h.player.releaseSession = { keys.playerStopped() }
+        h.player.halt()
+        await keys.settled()
+        XCTAssertEqual(h.system.calls, ["release"])
     }
 
     func testAPressSendsAndPutsTheIPhoneBack() async {
@@ -224,6 +253,7 @@ final class FakeSystemVolume: SystemVolume {
     var otherAudioPlaying: Bool { otherAudio }
     func activate() async { calls.append("activate") }
     func deactivate() async { calls.append("deactivate") }
+    func release() async { calls.append("release") }
     func observe(_ changed: @escaping @MainActor (Float, Float) -> Void) { calls.append("observe"); self.changed = changed }
     func stopObserving() { calls.append("stopObserving"); changed = nil }
     func putBack(_ value: Float) -> Bool {

@@ -16,7 +16,7 @@ struct CoralApp: App {
         let keys = VolumeKeys(remote: remote, system: AudioSessionVolume())
         // Playing here: the volume buttons are the iPhone's again before Player claims the session.
         player.beforeClaim = { await keys.endNow() }
-        player.sessionLent = { keys.watching }
+        player.releaseSession = { keys.playerStopped() }
         _player = State(initialValue: player)
         _remote = State(initialValue: remote)
         _volumeKeys = State(initialValue: keys)

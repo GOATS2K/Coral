@@ -143,8 +143,9 @@ final class Player {
     @ObservationIgnored var couldNotPlay: ((Track) -> Void)?
     /// Runs before this iPhone claims the audio session to play (the volume buttons give it back).
     @ObservationIgnored var beforeClaim: (() async -> Void)?
-    /// True while the volume buttons use the session: halting leaves it on.
-    @ObservationIgnored var sessionLent: (() -> Bool)?
+    /// Ends the session after a halt, in line with the volume buttons' own session work (they may need it next).
+    /// Without it, halt ends the session itself.
+    @ObservationIgnored var releaseSession: (() -> Void)?
     /// The queue's item ids before shuffling, while shuffled.
     var unshuffledOrder: [UUID]? { shuffle && !unshuffled.isEmpty ? unshuffled : nil }
 
@@ -245,7 +246,7 @@ final class Player {
         paused = true
         mirroring = false
         buffering = false
-        if sessionLent?() == true { return }
+        if let releaseSession { releaseSession(); return }
         Task.detached { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
     }
 

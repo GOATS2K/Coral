@@ -5,7 +5,8 @@ import SwiftUI
 /// launch with `-design-rating <case>` and `CORAL_DESIGN_ALBUM=<album id>`. The tracks and covers are the server's;
 /// the queue and the ratings are set here. Cases: `unrated`, `liked`, `disliked` (a More like this pick playing),
 /// `album` (an album track, which can't be rated), `list` (More like this with a liked and a disliked row),
-/// `notice` (option B: the row menu's notice with Undo), `failed` (saving failed).
+/// `notice` (option B: the row menu's notice with Undo), `failed` (saving failed), `playlist` and `playlist-menu`
+/// (the playlist page's More like this).
 @MainActor
 enum RatingDesign {
     static var launched: String? {
@@ -17,8 +18,23 @@ enum RatingDesign {
     /// Now playing opens scrolled to More like this.
     static var scrollsToSimilar: Bool { ["list", "notice", "menu", "failed"].contains(launched ?? "") }
 
+    /// `playlist`: the playlist page (CORAL_DESIGN_PLAYLIST) with its first More like this row liked and its third
+    /// disliked.
+    static func ratePlaylistRecs(_ recs: [Track], app: AppModel) {
+        guard launched == "playlist" || launched == "playlist-menu", recs.count > 2 else { return }
+        app.ratings.set(.up, for: recs[0].id)
+        app.ratings.set(.down, for: recs[2].id)
+    }
+
     static func apply(app: AppModel, player: Player) async {
         guard let c = launched, let api = app.api else { return }
+        for _ in 0..<100 where app.albums.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
+        if c.hasPrefix("playlist"), let id = ProcessInfo.processInfo.environment["CORAL_DESIGN_PLAYLIST"] {
+            try? await Task.sleep(for: .seconds(1))
+            app.tab = .playlists
+            app.paths[.playlists] = [.userPlaylist(id)]
+            return
+        }
         for _ in 0..<100 where app.albums.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
         guard let albumId = ProcessInfo.processInfo.environment["CORAL_DESIGN_ALBUM"] ?? app.albums.first?.id,
               let d = try? await api.run({ try await $0.album(path: .init(albumId: albumId)).ok.body.json }) else { return }

@@ -101,6 +101,8 @@ Not changed: the server, web and Desktop.
 - Real data: after the build, screenshots on the `coral` service (`scripts/test-server.sh`, 31 albums of real music
   with covers). Hospital: We Are 21, 99.9% and Drum & Bass Sessions have tag keys and BPMs; no track there has mood,
   valence or energy yet, so those shots show "Not analysed yet.". Moods stay on the fake-data previews.
+  As built: the `coral` service stopped answering during the run, so the real run used a scratch Coral.Api (see Build
+  notes).
 
 ## Open questions
 
@@ -115,3 +117,14 @@ Not changed: the server, web and Desktop.
 - `scripts/generate-client.sh` fails in the agent sandbox: SwiftPM can't write `.git/config` in the clones under the
   repo. Ran the generator from a copy of `openapi/` in the task's work folder, with `GIT_TEMPLATE_DIR` set to an empty
   folder, and copied the output into `Coral/API/Generated`.
+
+- Built as planned: `AppModel.trackDetails`, the sheet in `CoralApp` (next to Add to playlist's, so it covers Now
+  playing too), the item in `TrackMenuItems` (every track menu, Queue and Up next rows too) and in `MoreOptionsMenu`,
+  and `docs/design/ios/README.md` (Track menu, More options, Track details sheet).
+- `CoralTests/TrackAnalysisTests.swift`: 10 tests. `kiruna-xcodebuild … -only-testing:CoralTests test`: 61 tests, 0
+  failures.
+- Real run: the `coral` service (127.0.0.1:32828) refused connections partway through the task. A scratch Coral.Api
+  on 47210 with `tests/Content` and a copy of Neptune's "Discovery" tagged with ffmpeg (`INITIALKEY=8A`, `BPM=174` on
+  one track, `INITIALKEY=Dbm` on the other) took its place. A throwaway UI test (not committed) opened the album, the
+  track menu's Track details ("8A · A minor", "174", "Not analysed yet."), closed it with the X, then opened Track
+  details from Now playing's More options ("12A · C# minor", "BPM Unknown"). It passed; the shots are on the task.

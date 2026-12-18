@@ -186,3 +186,34 @@ test('Esc and a click outside never answer No or stop the download', async ({ pa
   await expect(dialog(page)).toContainText('Downloading: cuBLAS')
   expect(server.gpuCalls).toEqual(['download'])
 })
+
+test('a download that can’t start says so and lets the scan run on the CPU', async ({ page, server }) => {
+  server.gpu = gpuStatus('Available')
+  server.gpuOffer = true
+  await page.route((u) => u.pathname === '/api/gpu/download', (r) => r.fulfill({ status: 500, json: { error: 'Something went wrong.' } }))
+  await addFolder(page)
+  await dialog(page).getByRole('button', { name: 'Yes' }).click()
+  await dialog(page).getByRole('button', { name: 'Download' }).click()
+
+  await expect(dialog(page).getByRole('heading', { name: 'Download failed' })).toBeVisible()
+  await expect(dialog(page)).toContainText('Coral scans your library on the CPU.')
+  expect(server.gpuCalls).toEqual(['decline'])
+  expect(server.gpu.heldScans).toBe(0)
+  await dialog(page).getByRole('button', { name: 'OK' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+})
+
+test('a download started elsewhere shows its progress when this start is refused', async ({ page, server }) => {
+  server.gpu = gpuStatus('Available')
+  server.gpuOffer = true
+  await page.route((u) => u.pathname === '/api/gpu/download', (r) => {
+    server.gpu = { ...server.gpu, state: 'Downloading', download: { item: 'cuRAND', index: 4, count: 5, doneBytes: 10_000_000, totalBytes: 86_175_028 } }
+    return r.fulfill({ status: 409, json: { error: 'The GPU files are already downloading or installed.' } })
+  })
+  await addFolder(page)
+  await dialog(page).getByRole('button', { name: 'Yes' }).click()
+  await dialog(page).getByRole('button', { name: 'Download' }).click()
+
+  await expect(dialog(page)).toContainText('Downloading: cuRAND')
+  expect(server.gpuCalls).toEqual([])
+})

@@ -1,7 +1,7 @@
 import { useAtomValue } from 'jotai'
 import { useEffect, useState } from 'react'
 import { foldersChanged } from '../api/queries'
-import { bytes, cancelDownload, currentDownload, declineOffer, downloadLine, probeGpu, restartServer, startDownload, useGpu, type GpuDownload, type GpuFile } from '../lib/gpu'
+import { bytes, cancelDownload, currentDownload, declineOffer, downloadLine, probeGpu, restartServer, showGpuStatus, startDownload, useGpu, type GpuDownload, type GpuFile } from '../lib/gpu'
 import { userAtom } from '../state/atoms'
 import { Dialog } from './Dialog'
 
@@ -74,6 +74,19 @@ export function GpuOffer({ downloadBytes, start = 'offer', onClose }: { download
       if (next) setStep(next)
     } catch (e) {
       console.warn('[gpu]', e)
+      // A download that runs or waits for the restart (started elsewhere, or the start's answer was lost) keeps
+      // its step. Else the scans run on the CPU, as the failed step says: the server lets them go on No.
+      const now = await probeGpu()
+      if (now?.state === 'Downloading' || now?.state === 'RestartNeeded') {
+        showGpuStatus(now)
+        setStep('watch')
+        return
+      }
+      try {
+        await declineOffer()
+      } catch (e2) {
+        console.warn('[gpu] decline after a failure', e2)
+      }
       setStep('failed')
     } finally {
       setBusy(false)

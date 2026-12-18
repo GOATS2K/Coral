@@ -177,6 +177,8 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
     (`HeldScanOffer`, admins) shows the offer again on any page, at the step the server is at (the question, the
     download, or Restart). Closed by hand, it stays closed on that page until no scan waits.
   - Remove (also while waiting for the restart) releases the held scans: the files they waited for are going.
+  - A start or another step of the offer that fails: a download that runs or waits for the restart keeps its step;
+    else the dialog sends No (the scans run on the CPU) and says "Download failed".
   - Every start releases them.
 
 ### 7. API (`GpuController`, `api/gpu`, admin only, `ApiError` for errors)

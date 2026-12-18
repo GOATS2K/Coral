@@ -1628,7 +1628,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The server's version, commit and commit date. Commit and date are null for a build without git. */
+        /** The server's version, commit and commit date, and the newest Coral release. Commit and date are null for a build without git. Latest is null when unknown or the update check is off. */
         get: operations["ServerVersion"];
         put?: never;
         post?: never;
@@ -2342,12 +2342,14 @@ export interface components {
             transcoding: components["schemas"]["TranscodingSettings"];
             scheduledTasks: components["schemas"]["ScheduledTaskSettings"];
             auth: components["schemas"]["AuthSettings"];
+            updateCheck: components["schemas"]["UpdateCheckSettings"];
         };
         ServerVersionDto: {
             version: string;
             commit?: string | null;
             /** Format: date-time */
             date?: string | null;
+            latest?: string | null;
         };
         SetPlaylistTrackPositionRequest: {
             /** Format: int32 */
@@ -2584,6 +2586,9 @@ export interface components {
         };
         /** @enum {string} */
         TransferFailureReason: "Timeout" | "Declined" | "NeedsUserGesture" | "DeviceOffline";
+        UpdateCheckSettings: {
+            enabled: boolean;
+        };
         UpdatePlaylistRequest: {
             name?: string | null;
             description?: string | null;

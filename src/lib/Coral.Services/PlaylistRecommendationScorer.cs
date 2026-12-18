@@ -32,8 +32,9 @@ public sealed record FeatureSpread(double MoodAggressive, double MoodRelaxed, do
 /// <summary>A track from the seeds' embedding pools.</summary>
 /// <param name="SongKey">From <see cref="PlaylistRecommendationScorer.SongKey"/>.</param>
 /// <param name="EmbeddingRank">Its place in the embedding order: most seeds first, then best rank. 0 is first.</param>
+/// <param name="Band">Its distance band around the playlist's centre (<see cref="PlaylistSpread"/>), 0 is the core.</param>
 public sealed record PlaylistCandidate(Guid TrackId, Guid AlbumId, IReadOnlyCollection<Guid> MainArtistIds,
-    string SongKey, MoodFeatures Features, int EmbeddingRank);
+    string SongKey, MoodFeatures Features, int EmbeddingRank, int Band = 0);
 
 /// <summary>The playlist's tracks.</summary>
 public sealed record PlaylistProfile(IReadOnlyList<MoodFeatures> Tracks);
@@ -88,15 +89,6 @@ public static partial class PlaylistRecommendationScorer
     /// <summary>Between two candidates without mood values, next to each other in embedding order.</summary>
     public const double UnratedStep = 0.002;
 
-    /// <summary>Seeds that are always among the seeds: the newest adds.</summary>
-    public const int NewestSeeds = 5;
-
-    /// <summary>
-    /// The seed draw's weight is 1 / (1 + i / this), where i is the track's place in newest-first order. So a track
-    /// added 10 tracks ago is half as likely as the newest, and 90 tracks ago a tenth.
-    /// </summary>
-    public const double SeedRecencyScale = 10;
-
     /// <summary>
     /// The candidates that pass the BPM gate, each with its score: the mood fit plus <see cref="KeyMismatchPenalty"/>
     /// when the key is not compatible. A candidate without all five mood values gets the upper quartile of the rated
@@ -144,10 +136,13 @@ public static partial class PlaylistRecommendationScorer
     /// earlier pick by one of its main artists. Candidates from an album or of a song already picked are left out.
     /// Each pick is drawn from the <paramref name="window"/> lowest costs, weighted by
     /// exp(-(cost - lowest) / <see cref="DrawTemperature"/>).
+    /// With <paramref name="quotas"/> (picks per <see cref="PlaylistCandidate.Band"/>), only candidates in a band with
+    /// quota left take part; when none is left in such a band, the rest of the picks come from every band.
     /// </summary>
     public static List<Guid> Pick(IReadOnlyList<ScoredCandidate> scored, int limit, Random random,
-        int window = DrawWindow)
+        int window = DrawWindow, IReadOnlyList<int>? quotas = null)
     {
+        var left = quotas?.ToArray();
         var pending = scored.ToList();
         var picked = new List<Guid>();
         var albums = new HashSet<Guid>();
@@ -160,9 +155,13 @@ public static partial class PlaylistRecommendationScorer
             pending.RemoveAll(s => albums.Contains(s.Candidate.AlbumId) || songs.Contains(s.Candidate.SongKey));
             if (pending.Count == 0) break;
 
+            var open = left != null && pending.Any(s => HasQuota(left, s.Candidate.Band));
+
             // Ties keep the scored order (score, then embedding order)
             var best = pending
-                .Select((s, i) => new DrawOption(i, Cost(s.Candidate, s.Score, artistCounts, keyCounts)))
+                .Select((s, i) => new { Scored = s, Index = i })
+                .Where(o => !open || HasQuota(left!, o.Scored.Candidate.Band))
+                .Select(o => new DrawOption(o.Index, Cost(o.Scored.Candidate, o.Scored.Score, artistCounts, keyCounts)))
                 .OrderBy(o => o.Cost)
                 .ThenBy(o => o.Index)
                 .Take(Math.Max(1, window))
@@ -172,6 +171,7 @@ public static partial class PlaylistRecommendationScorer
             var pick = pending[choice.Index].Candidate;
             pending.RemoveAt(choice.Index);
             picked.Add(pick.TrackId);
+            if (open) left![pick.Band]--;
             albums.Add(pick.AlbumId);
             songs.Add(pick.SongKey);
             foreach (var artist in pick.MainArtistIds.Distinct())
@@ -181,37 +181,6 @@ public static partial class PlaylistRecommendationScorer
         }
 
         return picked;
-    }
-
-    /// <summary>
-    /// Up to <paramref name="count"/> seeds from a playlist's tracks, newest first. The <see cref="NewestSeeds"/>
-    /// newest are always in. The rest are drawn without repeats, weighted toward recent adds
-    /// (<see cref="SeedRecencyScale"/>). Returned in newest-first order.
-    /// </summary>
-    public static List<Guid> ChooseSeeds(IReadOnlyList<Guid> newestFirst, int count, Random random)
-    {
-        if (newestFirst.Count <= count) return newestFirst.ToList();
-
-        var chosen = new HashSet<int>(Enumerable.Range(0, Math.Min(NewestSeeds, count)));
-        var rest = Enumerable.Range(chosen.Count, newestFirst.Count - chosen.Count).ToList();
-        while (chosen.Count < count)
-        {
-            var total = rest.Sum(SeedWeight);
-            var roll = random.NextDouble() * total;
-            var at = rest.Count - 1;
-            for (var i = 0; i < rest.Count; i++)
-            {
-                roll -= SeedWeight(rest[i]);
-                if (roll >= 0) continue;
-                at = i;
-                break;
-            }
-
-            chosen.Add(rest[at]);
-            rest.RemoveAt(at);
-        }
-
-        return chosen.Order().Select(i => newestFirst[i]).ToList();
     }
 
     /// <summary>
@@ -295,7 +264,7 @@ public static partial class PlaylistRecommendationScorer
         + SameKeyPenalty * (IsKey(candidate.Features.MusicalKey) ? keyCounts.GetValueOrDefault(candidate.Features.MusicalKey!) : 0)
         + SameArtistPenalty * candidate.MainArtistIds.Distinct().Sum(a => artistCounts.GetValueOrDefault(a));
 
-    private static double SeedWeight(int index) => 1 / (1 + index / SeedRecencyScale);
+    private static bool HasQuota(int[] left, int band) => band >= 0 && band < left.Length && left[band] > 0;
 
     private static bool IsKey(string? key) => MusicalKeys.Distance(key, key) != null;
 

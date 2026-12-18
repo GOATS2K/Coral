@@ -28,6 +28,12 @@ export const Heart = ({ filled, ...p }: P & { filled?: boolean }) =>
   filled
     ? <Fill {...p}><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></Fill>
     : <Stroke {...p}><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></Stroke>
+/** Thumbs up and down: rate a recommended track (Like / Dislike). Filled when chosen. */
+const thumb = 'M7.5 10.5v9.5M7.5 10.5l3.6-6.6a1.9 1.9 0 0 1 3.5 1.3l-.9 4.3h5.1a2 2 0 0 1 2 2.4l-1.3 6.4a2 2 0 0 1-2 1.7H7.5M7.5 10.5H4.8a1 1 0 0 0-1 1V19a1 1 0 0 0 1 1h2.7'
+export const ThumbUp = ({ filled, ...p }: P & { filled?: boolean }) =>
+  <Stroke {...p}><path d={thumb} fill={filled ? 'currentColor' : 'none'} /></Stroke>
+export const ThumbDown = ({ filled, ...p }: P & { filled?: boolean }) =>
+  <Stroke {...p}><g transform="rotate(180 12 12)"><path d={thumb} fill={filled ? 'currentColor' : 'none'} /></g></Stroke>
 export const More = (p: P) => <Fill {...p}><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></Fill>
 export const Search = (p: P) => <Stroke {...p}><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4.2-4.2" /></Stroke>
 export const Home = ({ active, ...p }: P & { active?: boolean }) => (

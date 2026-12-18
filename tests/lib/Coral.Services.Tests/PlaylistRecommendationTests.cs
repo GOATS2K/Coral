@@ -39,11 +39,12 @@ public class PlaylistRecommendationTests(DatabaseFixture fixture) : TransactionT
         new ArtworkMappingHelper(TestDatabase.Context), new FavoritedMappingHelper(TestDatabase.Context));
 
     /// <summary>A fixed vector near a shared base (cosine distance about 0.04 to the base), or far from it.</summary>
-    private static float[] Vector(int seed, bool far = false)
+    /// <remarks>A <paramref name="width"/> of 2 puts it about 0.13 from the base: still within 0.2 of the others.</remarks>
+    private static float[] Vector(int seed, bool far = false, double width = 1)
     {
         var random = new Random(seed);
         return Enumerable.Range(0, 1280)
-            .Select(i => far ? (float)(random.NextDouble() * 2 - 1) : 1f + (float)(random.NextDouble() - 0.5))
+            .Select(i => far ? (float)(random.NextDouble() * 2 - 1) : 1f + (float)((random.NextDouble() - 0.5) * width))
             .ToArray();
     }
 
@@ -86,7 +87,7 @@ public class PlaylistRecommendationTests(DatabaseFixture fixture) : TransactionT
             await _embeddings.InsertEmbeddingAsync(near[i].Id, Vector(i));
         await _embeddings.InsertEmbeddingAsync(db.Fuwarin.Id, Vector(99, far: true));
 
-        var playlists = new UserPlaylistService(db.Context, Library(), new FavoritedMappingHelper(db.Context));
+        var playlists = new UserPlaylistService(db.Context, Library(), new FavoritedMappingHelper(db.Context), new PlaylistRecommender(Library(), _embeddings));
         var playlist = (await playlists.CreatePlaylist(userId,
             new CreatePlaylistRequest("Mix", null, [db.Believe.Id, db.LilSouljah.Id]))).Playlist!;
         await new RecommendationExclusionService(db.Context, new FavoritedMappingHelper(db.Context))
@@ -115,9 +116,9 @@ public class PlaylistRecommendationTests(DatabaseFixture fixture) : TransactionT
     }
 
     [Fact]
-    public async Task GetRecommendations_OlderTracksSeedToo()
+    public async Task GetRecommendations_TheOutlierSeedsEachTime_ItsNeighbourShows()
     {
-        // 24 tracks near each other, and the oldest entry far from them with one track near it alone
+        // 24 tracks near each other, and one entry far from them with one track near it alone
         var db = TestDatabase;
         var userId = db.SignIn();
         var artist = db.Tatora;
@@ -128,25 +129,95 @@ public class PlaylistRecommendationTests(DatabaseFixture fixture) : TransactionT
             await _embeddings.InsertEmbeddingAsync(near[i].Id, Vector(i));
         }
 
-        var oldest = await AddRelease("Far LP", "Far", artist);
+        var outlier = await AddRelease("Far LP", "Far", artist);
         var farVector = Vector(500, far: true);
-        await _embeddings.InsertEmbeddingAsync(oldest.Id, farVector);
-        var onlyNearOldest = await AddRelease("Far LP 2", "Far Friend", artist);
-        await _embeddings.InsertEmbeddingAsync(onlyNearOldest.Id, farVector.Select((v, i) => v + (i % 2 == 0 ? 0.02f : -0.02f)).ToArray());
+        await _embeddings.InsertEmbeddingAsync(outlier.Id, farVector);
+        var onlyNearOutlier = await AddRelease("Far LP 2", "Far Friend", artist);
+        await _embeddings.InsertEmbeddingAsync(onlyNearOutlier.Id, farVector.Select((v, i) => v + (i % 2 == 0 ? 0.02f : -0.02f)).ToArray());
 
-        var playlists = new UserPlaylistService(db.Context, Library(), new FavoritedMappingHelper(db.Context));
-        // Entries added at the same moment are newest first in playlist order, so the last entry is the oldest
+        var playlists = new UserPlaylistService(db.Context, Library(), new FavoritedMappingHelper(db.Context), new PlaylistRecommender(Library(), _embeddings));
         var playlist = (await playlists.CreatePlaylist(userId,
-            new CreatePlaylistRequest("Long", null, near.Take(22).Select(t => t.Id).Append(oldest.Id).ToList()))).Playlist!;
+            new CreatePlaylistRequest("Long", null, near.Take(22).Select(t => t.Id).Append(outlier.Id).ToList()))).Playlist!;
 
         var lists = new List<List<Guid>>();
-        for (var seed = 0; seed < 10; seed++)
+        for (var seed = 0; seed < 5; seed++)
             lists.Add((await playlists.GetRecommendations(userId, playlist.Id, seed))!.Select(t => t.Id).ToList());
 
-        // Over 10 draws the oldest entry seeds at least once, and the draws differ
-        Assert.Contains(lists, list => list.Contains(onlyNearOldest.Id));
-        Assert.True(lists.Select(l => string.Join(",", l)).Distinct().Count() > 1);
-        Assert.All(lists, list => Assert.DoesNotContain(oldest.Id, list));
+        // The outlier is in the edge band, which always gets seeds, so its neighbour is in every list
+        Assert.All(lists, list => Assert.Contains(onlyNearOutlier.Id, list));
+        Assert.All(lists, list => Assert.DoesNotContain(outlier.Id, list));
+    }
+
+    [Fact]
+    public async Task GetRecommendations_NothingFartherThanThePlaylistsFarthestTrack()
+    {
+        // A tight playlist; one library track near it (within 0.2 of its tracks) but farther from its centre than any
+        // of them
+        var db = TestDatabase;
+        var userId = db.SignIn();
+        var artist = db.Tatora;
+        var tracks = new List<Track>();
+        for (var i = 0; i < 12; i++)
+        {
+            tracks.Add(await AddRelease($"Tight LP {i}", $"Tight {i}", artist));
+            await _embeddings.InsertEmbeddingAsync(tracks[i].Id, Vector(i));
+        }
+
+        var wide = await AddRelease("Wide LP", "Wide", artist);
+        await _embeddings.InsertEmbeddingAsync(wide.Id, Vector(77, width: 2));
+        Assert.Contains(wide.Id, (await _embeddings.GetSimilarTracksAsync(tracks[0].Id)).Select(t => t.TrackId));
+
+        var playlists = new UserPlaylistService(db.Context, Library(), new FavoritedMappingHelper(db.Context), new PlaylistRecommender(Library(), _embeddings));
+        var playlist = (await playlists.CreatePlaylist(userId,
+            new CreatePlaylistRequest("Tight", null, tracks.Take(8).Select(t => t.Id).ToList()))).Playlist!;
+
+        var ids = (await playlists.GetRecommendations(userId, playlist.Id, seed: 3))!.Select(t => t.Id).ToList();
+
+        Assert.Equal(tracks.Skip(8).Select(t => t.Id).ToHashSet(), ids.ToHashSet());
+        Assert.DoesNotContain(wide.Id, ids);
+    }
+
+    [Fact]
+    public async Task SearchFromVectorsAsync_SameAsByIdAndCentreDistancesOfNearTracks()
+    {
+        var ids = Enumerable.Range(0, 8).Select(_ => Guid.NewGuid()).ToList();
+        for (var i = 0; i < ids.Count; i++)
+            await _embeddings.InsertEmbeddingAsync(ids[i], Vector(i));
+        var far = Guid.NewGuid();
+        await _embeddings.InsertEmbeddingAsync(far, Vector(50, far: true));
+        var seeds = ids.Take(2).ToDictionary(id => id, id => Vector(ids.IndexOf(id)));
+        var centre = PlaylistSpread.Centre(seeds.Values.ToList());
+
+        var search = await _embeddings.SearchFromVectorsAsync(seeds, centre, limit: 5, maxDistance: 0.2);
+        var byId = await _embeddings.GetSimilarTracksForTracksAsync(seeds.Keys.ToList(), limit: 5, maxDistance: 0.2);
+        var expected = await _embeddings.GetDistancesAsync(centre, ids);
+
+        foreach (var seed in seeds.Keys)
+            Assert.Equal(byId[seed], search.BySeed[seed]);
+        Assert.Equal(ids.ToHashSet(), search.FromCentre.Keys.ToHashSet());   // the far track is near no seed
+        foreach (var id in ids)
+            Assert.Equal(expected[id], search.FromCentre[id], 5);
+    }
+
+    [Fact]
+    public async Task GetDistancesAsync_CosineToThePoint_OnlyTheGivenTracks()
+    {
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        var c = Guid.NewGuid();
+        await _embeddings.InsertEmbeddingAsync(a, Vector(1));
+        await _embeddings.InsertEmbeddingAsync(b, Vector(2, far: true));
+        await _embeddings.InsertEmbeddingAsync(c, Vector(3));
+        var point = Vector(1);
+
+        var distances = await _embeddings.GetDistancesAsync(point, [a, b, Guid.NewGuid()]);
+        var vectors = await _embeddings.GetEmbeddingsAsync([a, b, Guid.NewGuid()]);
+
+        Assert.Equal(new[] { a, b }.ToHashSet(), distances.Keys.ToHashSet());
+        Assert.Equal(0, distances[a], 5);
+        Assert.Equal(PlaylistSpread.CosineDistance(point, Vector(2, far: true)), distances[b], 5);
+        Assert.Equal(new[] { a, b }.ToHashSet(), vectors.Keys.ToHashSet());
+        Assert.Equal(Vector(1), vectors[a]);
     }
 
     [Fact]

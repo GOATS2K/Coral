@@ -121,7 +121,7 @@ public class PlaybackHub : Hub
     {
         var tracks = await _library.GetTracksById(items.Select(i => i.TrackId));
         return items
-            .Select(i => new QueueItemDto(i.ItemId, i.TrackId, i.Auto, i.PlaylistId, tracks.GetValueOrDefault(i.TrackId)))
+            .Select(i => new QueueItemDto(i.ItemId, i.TrackId, i.Auto, i.PlaylistId, tracks.GetValueOrDefault(i.TrackId), i.SeedTrackId))
             .ToList();
     }
 

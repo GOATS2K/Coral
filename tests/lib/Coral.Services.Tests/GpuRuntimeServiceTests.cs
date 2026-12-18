@@ -119,6 +119,27 @@ public sealed class GpuRuntimeServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CancelThenDecline_AsTheWebOfferDoes_QueuesOneScan()
+    {
+        var pins = Pins(("a", Zip(("lib/a.so", "AAAA"))));
+        _http.Stall(pins.For(Platform)!.Archives[0].Url);
+        await using var run = await Started(pins);
+        var library = await AddLibrary(held: true);
+
+        await run.Service.StartDownload();
+        await _http.Stalled.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        // The dialog's Cancel: both requests at once, as close together as the web sends them.
+        await Task.WhenAll(run.Service.CancelDownload(), run.Service.Decline());
+        await WaitFor(run.Service, s => s.State != GpuState.Downloading);
+
+        Assert.Equal(library.Id, (await NextScan()).Library.Id);
+        await Task.Delay(300);
+        Assert.False(_services.GetRequiredService<IScanChannel>().GetReader().TryRead(out var second), $"A second scan: {second}");
+        Assert.False(await IsHeld(library));
+        Assert.True(_offer.Declined);
+    }
+
+    [Fact]
     public async Task FreeSpace_IsCheckedAgainstSpaceBytes()
     {
         var pins = Pins(("a", Zip(("lib/a.so", "AAAA"))), ("b", Zip(("lib/b.so", "BBBBBBBB"))));

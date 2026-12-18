@@ -160,7 +160,9 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
 - When it applies, the folder is added with **`MusicLibrary.ScanHeld = true`** (a database column, migration
   `AddMusicLibraryScanHeld`) and its scan is not queued. The response gets `gpuOffer: { downloadBytes }`. `ScanWorker`
   skips any scan job for a held folder (scheduled scans, the file watcher, Scan all), so nothing starts it early.
-- Releasing means: clear `ScanHeld` and queue a `LibraryAdded` scan. Every start releases all held folders (the
+- Releasing means: clear `ScanHeld` and queue a `LibraryAdded` scan. Only the loop releases (start, Decline, a failed or
+  cancelled download all go through it), and a folder is queued only by the update that flips its flag from true to
+  false, so Cancel then Decline (the web dialog sends both) queues one scan. Every start releases all held folders (the
   service's loop does it first; `Ready` completes after). After a finished download the GPU build is loaded by then;
   after an interrupted one the staging folder is gone and the scan runs on the CPU.
 - Answers:

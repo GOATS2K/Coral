@@ -186,12 +186,8 @@ public sealed class GpuRuntimeService
     /// <summary>True when the files are gone; false when that waits for a restart.</summary>
     public async Task<bool> Remove() => await Send<bool>(new RemoveCommand());
 
-    /// <summary>No to the offer: remembered, and the held scans run now on the CPU.</summary>
-    public async Task Decline()
-    {
-        _offerSettings.Decline();
-        await ReleaseHeldScans();
-    }
+    /// <summary>No to the offer: remembered, and the held scans run now on the CPU. Runs in the loop.</summary>
+    public async Task Decline() => await Send<bool>(new DeclineCommand());
 
     /// <summary>The folders whose scans wait, in the database.</summary>
     public async Task<int> HeldScanCount()
@@ -201,17 +197,23 @@ public sealed class GpuRuntimeService
         return await context.MusicLibraries.CountAsync(l => l.ScanHeld);
     }
 
-    /// <summary>Lets every held folder scan: its flag is cleared and a scan queued.</summary>
-    public async Task ReleaseHeldScans()
+    /// <summary>
+    /// Lets every held folder scan: its flag is cleared and a scan queued. Called from the loop only. A folder is queued
+    /// only by the update that flips its flag from true to false, so it never gets two scans.
+    /// </summary>
+    private async Task ReleaseHeldScans()
     {
         await using var scope = _scopes.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
         var scans = scope.ServiceProvider.GetRequiredService<IScanChannel>();
-        var held = await context.MusicLibraries.Where(l => l.ScanHeld).ToListAsync();
-        foreach (var library in held) library.ScanHeld = false;
-        await context.SaveChangesAsync();
+        var held = await context.MusicLibraries.AsNoTracking().Where(l => l.ScanHeld).ToListAsync();
         foreach (var library in held)
         {
+            var released = await context.MusicLibraries
+                .Where(l => l.Id == library.Id && l.ScanHeld)
+                .ExecuteUpdateAsync(u => u.SetProperty(l => l.ScanHeld, false));
+            if (released == 0) continue;
+            library.ScanHeld = false;
             await scans.GetWriter().WriteAsync(new ScanJob(library, RequestId: Guid.NewGuid(), Trigger: ScanTrigger.LibraryAdded));
             _logger.LogInformation("Scan of {Path} starts", library.LibraryPath);
         }
@@ -252,6 +254,11 @@ public sealed class GpuRuntimeService
                             break;
                         case RemoveCommand remove:
                             remove.Reply.TrySetResult(RemoveFiles());
+                            break;
+                        case DeclineCommand decline:
+                            _offerSettings.Decline();
+                            await ReleaseHeldScans();
+                            decline.Reply.TrySetResult(true);
                             break;
                         case FinishedCommand finished:
                             download?.Dispose();
@@ -492,6 +499,8 @@ public sealed class GpuRuntimeService
     private sealed record CancelCommand : Command<bool>;
 
     private sealed record RemoveCommand : Command<bool>;
+
+    private sealed record DeclineCommand : Command<bool>;
 
     private sealed record FinishedCommand(DownloadResult Result) : Command;
 }

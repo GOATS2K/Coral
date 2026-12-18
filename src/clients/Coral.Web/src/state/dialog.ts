@@ -9,6 +9,13 @@ export type DialogRequest =
 
 export const dialogAtom = atom<DialogRequest | null>(null)
 
+/** Track details (key, BPM and mood), opened from a track's menu. */
+export const trackDetailsAtom = atom<Track | null>(null)
+
+export function openTrackDetails(t: Track) {
+  getDefaultStore().set(trackDetailsAtom, t)
+}
+
 export function openDialog(d: DialogRequest) {
   getDefaultStore().set(dialogAtom, d)
 }

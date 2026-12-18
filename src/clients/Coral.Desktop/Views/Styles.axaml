@@ -749,6 +749,14 @@
     <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
+  <!-- About: version text that can be selected and copied: 15px secondary, tabular. -->
+  <Style Selector="SelectableTextBlock.version">
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    <Setter Property="FontFeatures" Value="+tnum" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="IBeam" />
+  </Style>
   <!-- Appearance: a segmented control; the chosen one is a Text-coloured pill with Ground text. -->
   <Style Selector="Button.appearance">
     <Setter Property="Height" Value="30" />

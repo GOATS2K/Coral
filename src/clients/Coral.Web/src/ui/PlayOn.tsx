@@ -52,6 +52,8 @@ function PlayOnMenu({ anchor, onClose }: { anchor: DOMRect; onClose: (refocus: b
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null)
   // Touch layouts (narrow) use a bottom sheet instead of the anchored panel, as on iOS.
   const [sheet] = useState(() => window.matchMedia('(max-width: 767px)').matches)
+  // The player bar has its own volume slider from 1024 wide. Below that, the menu shows it under the active device.
+  const [barHasVolume] = useState(() => window.matchMedia('(min-width: 1024px)').matches)
 
   const self = devices.find((d) => d.id === me)
   // Online devices only: this device first, then the active one, then the rest by last active, newest first.
@@ -120,7 +122,7 @@ function PlayOnMenu({ anchor, onClose }: { anchor: DOMRect; onClose: (refocus: b
               {transferring === r.id ? <Spinner label={`Connecting to ${r.name}`} /> : r.active ? <I.Check size={18} /> : null}
             </span>
           </button>
-          {r.active && r.volume && (
+          {r.active && r.volume && !barHasVolume && (
             <div className="vol-row">
               <I.Speaker size={16} />
               <Slider value={volume} max={1} onChange={engine.setVolume} label={`Volume on ${r.name}`} valueText={`${Math.round(volume * 100)}%`} />

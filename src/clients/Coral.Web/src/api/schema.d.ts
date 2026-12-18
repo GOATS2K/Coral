@@ -100,6 +100,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/albums/{albumId}/analyse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Analyses the album's tracks again: key, BPM, mood and embedding. A key or BPM from a tag stays. Tracks shorter than 1 minute or longer than 15 are left out. */
+        post: operations["AnalyseAlbum"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/artists/name-suggestions": {
         parameters: {
             query?: never;
@@ -1161,7 +1178,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tracks like the playlist's that aren't in it, those recommended by most of its tracks first. */
+        /** Tracks like the playlist's that aren't in it. Each call draws a new set. Send the same seed for the same set. */
         get: operations["RecommendationsForPlaylist"];
         put?: never;
         post?: never;
@@ -1498,6 +1515,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tracks/{trackId}/analyse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Analyses the track again: its key, BPM, mood and embedding. A key or BPM from a tag stays. */
+        post: operations["AnalyseTrack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/transcodes/{transcodeId}": {
         parameters: {
             query?: never;
@@ -1552,6 +1586,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/Version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The server's version, commit and commit date. Commit and date are null for a build without git. */
+        get: operations["ServerVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1587,6 +1638,10 @@ export interface components {
         };
         /** @enum {string} */
         AlbumType: "Single" | "EP" | "MiniAlbum" | "Album" | "Compilation";
+        AnalysisQueuedDto: {
+            /** Format: int32 */
+            tracks: number;
+        };
         ApiError: {
             error: string;
         };
@@ -1733,6 +1788,8 @@ export interface components {
             displayName: string;
             description: string;
         };
+        /** @enum {string} */
+        BpmSource: "Tag" | "Estimated";
         ChangePasswordRequest: {
             currentPassword: string;
             newPassword: string;
@@ -1926,6 +1983,8 @@ export interface components {
             /** Format: date-time */
             lastScan: string;
         };
+        /** @enum {string} */
+        MusicalKeySource: "Tag" | "Estimated";
         NeverSplitRequest: {
             name: string;
             mergeIds?: string[] | null;
@@ -2240,6 +2299,12 @@ export interface components {
             scheduledTasks: components["schemas"]["ScheduledTaskSettings"];
             auth: components["schemas"]["AuthSettings"];
         };
+        ServerVersionDto: {
+            version: string;
+            commit?: string | null;
+            /** Format: date-time */
+            date?: string | null;
+        };
         SetPlaylistTrackPositionRequest: {
             /** Format: int32 */
             position: number;
@@ -2302,6 +2367,15 @@ export interface components {
             genres: components["schemas"]["GenreDto"][];
             favorited: boolean;
             format: components["schemas"]["AudioFormatDto"];
+            key?: components["schemas"]["TrackKeyDto"];
+            mood?: components["schemas"]["TrackMoodDto"];
+            /** Format: double */
+            bpm?: number | null;
+            bpmSource?: components["schemas"]["BpmSource"];
+            /** Format: float */
+            valence?: number | null;
+            /** Format: float */
+            energy?: number | null;
         };
         SoundAnalysisStatusDto: {
             /** Format: int32 */
@@ -2385,6 +2459,28 @@ export interface components {
             genres: components["schemas"]["GenreDto"][];
             favorited: boolean;
             format: components["schemas"]["AudioFormatDto"];
+            key?: components["schemas"]["TrackKeyDto"];
+            mood?: components["schemas"]["TrackMoodDto"];
+            /** Format: double */
+            bpm?: number | null;
+            bpmSource?: components["schemas"]["BpmSource"];
+            /** Format: float */
+            valence?: number | null;
+            /** Format: float */
+            energy?: number | null;
+        };
+        TrackKeyDto: {
+            camelot: string;
+            name: string;
+            source: components["schemas"]["MusicalKeySource"];
+        };
+        TrackMoodDto: {
+            /** Format: float */
+            aggressive: number;
+            /** Format: float */
+            relaxed: number;
+            /** Format: float */
+            happy: number;
         };
         TranscodeJobDto: {
             /** Format: uuid */
@@ -2591,6 +2687,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlbumRecommendationDto"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    AnalyseAlbum: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                albumId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisQueuedDto"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Not Found */
@@ -4923,7 +5059,9 @@ export interface operations {
     };
     RecommendationsForPlaylist: {
         parameters: {
-            query?: never;
+            query?: {
+                seed?: number;
+            };
             header?: never;
             path: {
                 playlistId: string;
@@ -5592,6 +5730,55 @@ export interface operations {
             };
         };
     };
+    AnalyseTrack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisQueuedDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     GetTranscode: {
         parameters: {
             query?: never;
@@ -5774,6 +5961,35 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ServerVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerVersionDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

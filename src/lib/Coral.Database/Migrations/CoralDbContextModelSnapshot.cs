@@ -15,12 +15,12 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214030127_ExcludedTracks";
+    public override string LastMigrationId => "20261217124421_TrackValenceEnergy";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
-        modelBuilder.HasAnnotation("ProductVersion", "11.0.0");
+        modelBuilder.HasAnnotation("ProductVersion", "11.0.1");
 
         modelBuilder.Entity("Coral.Database.Models.Album", b =>
             {
@@ -729,6 +729,12 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("AudioFileId")
                     .HasColumnType("TEXT");
 
+                b.Property<double?>("Bpm")
+                    .HasColumnType("REAL");
+
+                b.Property<int?>("BpmSource")
+                    .HasColumnType("INTEGER");
+
                 b.Property<string>("Comment")
                     .HasColumnType("TEXT");
 
@@ -743,11 +749,29 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("DurationInSeconds")
                     .HasColumnType("INTEGER");
 
+                b.Property<float?>("Energy")
+                    .HasColumnType("REAL");
+
                 b.Property<Guid?>("GenreId")
                     .HasColumnType("TEXT");
 
                 b.Property<string>("Isrc")
                     .HasColumnType("TEXT");
+
+                b.Property<float?>("MoodAggressive")
+                    .HasColumnType("REAL");
+
+                b.Property<float?>("MoodHappy")
+                    .HasColumnType("REAL");
+
+                b.Property<float?>("MoodRelaxed")
+                    .HasColumnType("REAL");
+
+                b.Property<string>("MusicalKey")
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("MusicalKeySource")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("SearchText")
                     .IsRequired()
@@ -767,6 +791,9 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("TEXT")
                     .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                b.Property<float?>("Valence")
+                    .HasColumnType("REAL");
 
                 b.HasKey("Id");
 

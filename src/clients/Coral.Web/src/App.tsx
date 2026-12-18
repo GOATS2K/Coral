@@ -1,7 +1,10 @@
 import { getDefaultStore, useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useEffect, useState, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router'
+import { useQuery } from '@tanstack/react-query'
 import { api, APIError, get, setUnauthorizedHandler, type User } from './api/client'
+import { clearUserData, keys, loadExcluded, scanFinished, usePlaylists } from './api/queries'
+import { onLibrary } from './lib/libraryHub'
 import { loadAlbums } from './lib/albums'
 import { startHub, stopHub } from './remote/hub'
 import { device, savedDeviceId, saveDeviceId, signedOutKey } from './lib/device'
@@ -15,15 +18,15 @@ import { Playlists } from './pages/Playlists'
 import { Queue } from './pages/Queue'
 import { Search } from './pages/Search'
 import { Account, Appearance, HiddenTracks, ManageArtists, MusicFolders, Sessions, Settings, SoundAnalysis } from './pages/Settings'
-import { currentAtom, isLightAtom, nowPlayingOpenAtom, playlistsAtom, systemDarkAtom, userAtom } from './state/atoms'
+import { currentAtom, isLightAtom, nowPlayingOpenAtom, systemDarkAtom, userAtom } from './state/atoms'
 import { NowPlayingPanel } from './ui/NowPlaying'
 import { PlayerBar } from './ui/Player'
 import { MenuHost } from './ui/MenuHost'
 import { ToastHost } from './ui/Toast'
 import { PlaylistDialogs } from './ui/PlaylistDialogs'
+import { TrackDetailsDialog } from './ui/TrackDetails'
 import { ArtistMergeDialogs } from './ui/ArtistMerge'
 import { setNavigator } from './lib/nav'
-import { loadExcludedTracks } from './lib/recommendations'
 import { usePlayingStyle } from './lib/hooks'
 import { NarrowChrome, Page, Rail, Sidebar } from './ui/Shell'
 
@@ -50,14 +53,15 @@ function Shell() {
   const style = usePlayingStyle()
   const open = useAtomValue(nowPlayingOpenAtom)
   const playing = useAtomValue(currentAtom) !== null
-  const setPlaylists = useSetAtom(playlistsAtom)
   const navigate = useNavigate()
   useEffect(() => setNavigator((to) => void navigate(to)), [navigate])
-  useEffect(() => {
-    void loadAlbums().catch((e: unknown) => console.warn('[app] albums', e))
-    void get(api.GET('/api/playlists')).then((p) => setPlaylists(p ?? []), (e: unknown) => console.warn('[app] playlists', e))
-    void loadExcludedTracks()
-  }, [setPlaylists])
+  // Loaded once after sign-in and kept in the cache: covers by id, the sidebar's playlists, hidden tracks.
+  useQuery({ queryKey: keys.allAlbums, queryFn: loadAlbums })
+  usePlaylists()
+  useQuery({ queryKey: keys.excluded, queryFn: loadExcluded })
+  // A scan finished anywhere (another client, the file watcher): every library page refreshes. After the hub was
+  // down, a scan may have finished unheard: the same refresh, once.
+  useEffect(() => onLibrary({ complete: () => void scanFinished(), reconnected: () => void scanFinished() }), [])
   return (
     <div id="shell" style={style} className={playing ? undefined : 'no-player'}>
       <div className="app">
@@ -97,6 +101,7 @@ function Shell() {
       <ToastHost />
       <MenuHost />
       <PlaylistDialogs />
+      <TrackDetailsDialog />
       <ArtistMergeDialogs />
     </div>
   )
@@ -125,13 +130,13 @@ async function loadSession(): Promise<Session> {
   }
 }
 
-// A 401 anywhere signs the app out.
 /** Server settings pages are admin only: anyone else opening one directly goes back to Settings. */
 function AdminOnly({ children }: { children: ReactNode }) {
   const user = useAtomValue(userAtom)
   return user?.role === 'Admin' ? children : <Navigate to="/settings" replace />
 }
 
+// A 401 anywhere signs the app out.
 setUnauthorizedHandler(() => getDefaultStore().set(userAtom, null))
 
 export default function App() {
@@ -152,6 +157,11 @@ export default function App() {
     })
     return () => { live = false }
   }, [tick, setUser])
+
+  // Signed out (Sign out or a 401): the cache and the user's atoms go, so nothing of this user shows for the next.
+  useEffect(() => {
+    if (user === null) clearUserData()
+  }, [user])
 
   // Play on: connected while signed in.
   useEffect(() => {

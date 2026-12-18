@@ -38,13 +38,18 @@ public interface IUserPlaylistService
     Task<PlaylistResult> RemoveTrack(Guid userId, Guid playlistId, Guid playlistTrackId);
     Task<PlaylistResult> MoveTrack(Guid userId, Guid playlistId, Guid playlistTrackId, int position);
 
-    /// <summary>Tracks like the playlist's that aren't in it, most shared first. Null when the playlist isn't found.</summary>
-    Task<List<SimpleTrackDto>?> GetRecommendations(Guid userId, Guid playlistId);
+    /// <summary>
+    /// Tracks like the playlist's that aren't in it, drawn at random from the best matches. The same
+    /// <paramref name="seed"/> on the same library gives the same list; without one each call draws a new list.
+    /// Null when the playlist isn't found.
+    /// </summary>
+    Task<List<SimpleTrackDto>?> GetRecommendations(Guid userId, Guid playlistId, int? seed = null);
 }
 
 public class UserPlaylistService : IUserPlaylistService
 {
-    private const int RecommendationSeeds = 10;
+    /// <summary>How many playlist tracks seed the embedding search (<see cref="PlaylistRecommendationScorer.ChooseSeeds"/>).</summary>
+    private const int RecommendationSeeds = 20;
     private const int RecommendationLimit = 50;
 
     private readonly CoralDbContext _context;
@@ -259,54 +264,78 @@ public class UserPlaylistService : IUserPlaylistService
         return await Result(userId, playlistId);
     }
 
-    public async Task<List<SimpleTrackDto>?> GetRecommendations(Guid userId, Guid playlistId)
+    public async Task<List<SimpleTrackDto>?> GetRecommendations(Guid userId, Guid playlistId, int? seed = null)
     {
-        var playlist = await GetPlaylist(userId, playlistId);
+        // Only the entries: the page's mosaics, artwork and favourites aren't needed here
+        var playlist = await Owned(userId)
+            .Where(p => p.Id == playlistId)
+            .Select(p => new
+            {
+                // In playlist order: tracks added at the same moment keep it as seeds
+                Entries = p.Tracks.OrderBy(t => t.Position).Select(t => new PlaylistEntry(t.TrackId, t.CreatedAt)).ToList(),
+            })
+            .FirstOrDefaultAsync();
         if (playlist == null)
         {
             return null;
         }
 
-        // Seeded by the last tracks added; a track scores once per seed that recommends it
-        var inPlaylist = playlist.Tracks.Select(t => t.Track.Id).ToHashSet();
-        var songsInPlaylist = playlist.Tracks.Select(t => LibraryService.SongKey(t.Track)).ToHashSet();
-        var seeds = playlist.Tracks
+        var random = new Random(seed ?? Random.Shared.Next());
+        var newestFirst = playlist.Entries
             .OrderByDescending(t => t.AddedAt)
-            .Select(t => t.Track.Id)
+            .Select(t => t.TrackId)
             .Distinct()
-            .Take(RecommendationSeeds)
             .ToList();
+        var seeds = PlaylistRecommendationScorer.ChooseSeeds(newestFirst, RecommendationSeeds, random);
 
-        var candidates = new Dictionary<Guid, Candidate>();
-        foreach (var seed in seeds)
+        // The embedding search finds the candidates: the merged pools, most seeds first, then best rank
+        var poolsBySeed = await _libraryService.GetRecommendationPools(seeds);
+        var merged = new Dictionary<Guid, PoolEntry>();
+        foreach (var pool in seeds.Select(s => poolsBySeed.GetValueOrDefault(s, [])))
         {
-            var recommendations = await _libraryService.GetRecommendationsForTrack(seed);
-            for (var rank = 0; rank < recommendations.Count; rank++)
+            for (var rank = 0; rank < pool.Count; rank++)
             {
-                var track = recommendations[rank];
-                if (inPlaylist.Contains(track.Id) || songsInPlaylist.Contains(LibraryService.SongKey(track)))
-                {
-                    continue;
-                }
-
-                candidates[track.Id] = candidates.TryGetValue(track.Id, out var seen)
-                    ? new Candidate(track, seen.Seeds + 1, Math.Min(seen.BestRank, rank))
-                    : new Candidate(track, 1, rank);
+                var id = pool[rank];
+                merged[id] = merged.TryGetValue(id, out var seen)
+                    ? new PoolEntry(id, seen.Seeds + 1, Math.Min(seen.BestRank, rank))
+                    : new PoolEntry(id, 1, rank);
             }
         }
 
-        var songs = new HashSet<string>();
-        return candidates.Values
+        var inPlaylist = newestFirst.ToHashSet();
+        var tracks = await _libraryService.GetMoodFeatures(inPlaylist.Concat(merged.Keys));
+        var playlistTracks = inPlaylist.Where(tracks.ContainsKey).Select(id => tracks[id]).ToList();
+        var songsInPlaylist = playlistTracks.Select(t => PlaylistRecommendationScorer.SongKey(t.Title)).ToHashSet();
+
+        var candidates = merged.Values
             .OrderByDescending(c => c.Seeds)
             .ThenBy(c => c.BestRank)
-            .Select(c => c.Track)
-            .Where(t => songs.Add(LibraryService.SongKey(t)))
-            .Take(RecommendationLimit)
+            .Where(c => !inPlaylist.Contains(c.TrackId) && tracks.ContainsKey(c.TrackId))
+            .Select(c => tracks[c.TrackId])
+            .Select((t, rank) => new PlaylistCandidate(t.Id, t.AlbumId, t.MainArtistIds,
+                PlaylistRecommendationScorer.SongKey(t.Title), t.Features, rank))
+            .Where(c => !songsInPlaylist.Contains(c.SongKey))
             .ToList();
+        if (candidates.Count == 0)
+        {
+            return [];
+        }
+
+        // Re-ranked by BPM, mood and key, then drawn
+        var scored = PlaylistRecommendationScorer.Score(
+            new PlaylistProfile(playlistTracks.Select(t => t.Features).ToList()),
+            await _libraryService.GetFeatureSpread(),
+            candidates);
+        var picks = PlaylistRecommendationScorer.Pick(scored, RecommendationLimit, random);
+
+        var dtos = await _libraryService.GetTracksById(picks);
+        return picks.Where(dtos.ContainsKey).Select(id => dtos[id]).ToList();
     }
 
-    /// <summary>A recommended track: how many seeds recommended it, and its best place in their lists.</summary>
-    private record Candidate(SimpleTrackDto Track, int Seeds, int BestRank);
+    private record PlaylistEntry(Guid TrackId, DateTime AddedAt);
+
+    /// <summary>A track from the seeds' pools: how many seeds listed it, and its best place in their lists.</summary>
+    private record PoolEntry(Guid TrackId, int Seeds, int BestRank);
 
     private static PlaylistTrack NewEntry(Guid trackId, int position, DateTime now) => new()
     {

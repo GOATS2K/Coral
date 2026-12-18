@@ -29,6 +29,30 @@ public class Track : BaseTable
     public string? Comment { get; set; }
     public string? Isrc { get; set; }
 
+    /// <summary>The key as a Camelot code ("8A" is A minor, "8B" C major). Null when unknown.</summary>
+    public string? MusicalKey { get; set; }
+
+    /// <summary>Where <see cref="MusicalKey"/> came from. A tag always wins over an estimate.</summary>
+    public MusicalKeySource? MusicalKeySource { get; set; }
+
+    /// <summary>Beats per minute, from the file's BPM tag or estimated. Null when unknown.</summary>
+    public double? Bpm { get; set; }
+
+    /// <summary>Where <see cref="Bpm"/> came from. A tag always wins over an estimate.</summary>
+    public BpmSource? BpmSource { get; set; }
+
+    /// <summary>Mood scores from 0 to 1 (MusiCNN's mood heads). Null until the track is analysed with the mood models.</summary>
+    public float? MoodAggressive { get; set; }
+    public float? MoodRelaxed { get; set; }
+    public float? MoodHappy { get; set; }
+
+    /// <summary>
+    /// Valence and energy, each from about 1 to 9 (Essentia's DEAM head; energy is its arousal), stored as the model
+    /// gives them. Null until analysed with the DEAM model or imported. An analysis never replaces a value that is set.
+    /// </summary>
+    public float? Valence { get; set; }
+    public float? Energy { get; set; }
+
     public Guid AudioFileId { get; set; }
     public AudioFile AudioFile { get; set; } = null!;
 

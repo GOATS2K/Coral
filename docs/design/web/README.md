@@ -308,6 +308,13 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - Numbers restart per disc, from each track's own track number. Play order is disc, then track (the server's `sortIndex`).
   - Narrow (<768): the same header, inside the list, scrolling with it. It is never sticky.
 - **Two columns:** the artist page's "Your most played" has two columns of rows with art, column gap 48, the album name as the second line.
+- **Key and BPM columns** (Settings › Key and BPM; both off by default): at 768 and up, each only when its switch is on. They sit between the title and the duration, gap 16, 13/18 secondary, tabular (the wash secondary on a wash).
+  - Key: left aligned, 48 wide for Camelot ("8A"), 80 for Traditional ("A minor"). An estimated key reads "≈ 8A". Hover 500 ms shows the title tooltip's look: "Key 8A" or "Estimated key 8A".
+  - BPM: "174 BPM", rounded, right aligned, 80 wide. A BPM Coral estimated reads "≈ 174 BPM".
+  - No key or no BPM: an empty cell, so the columns stay aligned. No column header.
+  - Screen readers hear the shown values in the row's description, before the menu hint: "Key 8A. 174 BPM. Actions: Shift+F10". An estimated BPM reads "Estimated 174 BPM".
+  - Every track list has them, except the Up next panel. Narrow (<768) rows leave both out.
+  - Mood never shows on rows.
 - **Queue rows:** a drag handle glyph in the secondary colour first, then the 40px art, title and artist.
 
 ### Player bar
@@ -378,6 +385,7 @@ At narrow widths every menu is the iOS-style menu from the ··· (see "Track ro
   - Hide Go to album on that album's own page.
   - With 2+ main artists, Go to artist becomes a submenu of their names. On a compilation track it opens that track's own artist (the chooser when there are several), never Various Artists.
   - Then a group with "Don’t recommend this track" (circle-slash glyph). On a hidden track it reads "Recommend this track again" (sparkle glyph).
+  - **Analyse again** (waveform glyph): admins only, on tracks from 1 to 15 minutes (the ones Coral analyses), online only. On the web it follows Track details in that item's group, on track and Queue rows. Desktop has no Track details, so it opens the recommend group. It shows a toast: "Analysing this track." The new key, BPM and mood show the next time a list loads. A key or BPM from a tag stays.
   - In a playlist, a last group holds "Remove from playlist" (destructive), after the recommend group.
   - Start radio is on library rows only. Queue and Up next rows have no Start radio.
 - **Add to playlist ›:** New playlist, a separator, then the playlists with 24px mosaics, most recently changed first. Mosaics have r4 and 12px quarters.
@@ -385,6 +393,7 @@ At narrow widths every menu is the iOS-style menu from the ··· (see "Track ro
 - **Album (card or page ···):** Play next, Add to queue, Add to playlist ›, Download (desktop), Add to favourites, a separator, then Go to artist (a submenu with 2+ artists).
   - Go to artist lists the album's artists without Various Artists. It is left out for compilations and whenever no artist remains. Each track's own artist stays reachable from the track menu.
   - A focused card gets a 2px ring in the text colour while its menu is open.
+  - For admins, a separator and "Analyse again" (waveform glyph) come last. The toast reads "Analysing 12 tracks." ("Analysing 1 track.", or "No tracks to analyse." when no track is 1 to 15 minutes long).
 - **Artist:** Play next, Add to queue, Download (desktop), Add to favourites, a separator, then Discography. For admins, a separator and "Merge with…" (merge glyph) come last.
 - **Playlist header ···** (248px wide, the menu width): Rename, Add to queue, Download (desktop), a separator, then Delete playlist (destructive).
 - **Download** sits after Add to playlist in the track, album, artist and playlist menus, on desktop when the server is on another machine. Once downloaded it reads "Remove download", with no confirmation. The item is never hidden.
@@ -425,6 +434,12 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
 - **Artist chooser:** clicking the artist line on an album with 2+ album artists opens a centred 400px dialog. Esc, × or a click on the scrim closes it. Focus is trapped inside while it's open.
   - Padding 16 12 12. Header padding 0 4 8 12: the title "Artists" 22/700 and a 32px close circle in the Pill fill with the glyph in the text colour.
   - Rows: 60px, padding 0 12, gap 16, r8 (Row hover fill on hover). A 40px person tile (r4, the Tile fill, an 18px glyph in the secondary colour), the name 17/400 and a chevron in the secondary colour. Separators start 68 from the left, where the name starts, and stop 12 from the right.
+- **Track details:** "Track details" in every track's menu (track rows, Queue rows and the player bar's ···) opens the 420 dialog titled "Track details". A 32px close circle (glass, the × 16px in the text colour, "Close") sits right of the title, and there is no button row. Esc, × or a click on the scrim closes it. Focus starts on ×; its ring shows only when opened from the keyboard.
+  - Head: a 48px cover (r6), the title 15/600 and the artists 13 secondary, gap 12, 16 below.
+  - A list in the Pill fill, r12, 44px rows with hairlines, padding 0 16: "Key" with "8A · A minor" (the chosen notation first) and "BPM" with "174". Values 15px secondary, tabular. Missing: "Unknown".
+  - An estimated key reads "≈ 8A · A minor" and an estimated BPM "≈ 174", with "≈ Estimated by Coral." (13/18 secondary) 8 under the list when either is estimated.
+  - "Mood" (13/600 secondary, 16 above, 8 below), then the same list: Aggressive, Relaxed, Happy, Valence, Energy, each a 120×6 meter (the Track fill, the Accent fill for the score) and the percent, 40 wide. Valence and energy run from 1 to 9; their percent is the place on that scale, (v − 1) / 8, clamped. A row shows only when its value is known. None known: "Not analysed yet." 15/22 secondary.
+  - On desktop the dialog's top is 120, so it fits an 800 tall window. Below 768 it is centred.
 
 ### Card button (Sign in and Sign out)
 
@@ -586,9 +601,15 @@ Sign in and Sign out share one button.
   - Details line: "Playlist · 0 tracks".
   - Buttons: an accent "+ Add music" pill replaces Play and Shuffle. It focuses the sidebar Search field. Every result's menu has Add to playlist. The ··· circle stays, with Rename, then a separator, then Delete playlist. Add to queue is hidden while the playlist is empty.
   - Body: "Or use Add to playlist in any track’s ··· menu." (15px secondary), 16px under the pills.
-- **More like this** (desktop): under the track list, 48 above. Hidden for an empty playlist and offline.
+- **More like this**: under the track list, 48 above. Hidden for an empty playlist and offline. It shows when its list arrives. The playlist never waits for it.
   - Header: "More like this" 22/700, with a 36px glass refresh circle on the right ("New recommendations"). The refresh glyph is 18px. The header row centres its items.
-  - Rows: the playlist's 52px rows (40px art, title, artist, duration), then a 32px glass + circle ("Add <title> to this playlist"). Once added it is an accent circle with ✓ ("<title> added") until refresh. Click plays the track. Right-click opens the track menu.
+  - Rows: the playlist's 52px rows (40px art, title, artist, duration), then a 32px glass + circle ("Add <title> to this playlist"). Once added it is an accent circle with ✓ ("<title> added") until refresh. A click plays the track. Right-click opens the track menu.
+  - Other track rows on the web play on a double-click or a click on the cover.
+  - Keyboard: Enter plays the row. Shift+F10 or the Menu key opens the track menu. Tab reaches the + circle.
+  - Below 768px, rows keep their ··· after the + circle.
+  - Adding puts the track at the end of the list above. The + circle stays where it is on screen. On the web the toast reads "Added to <name>" with Undo. Undo turns ✓ back to +.
+  - Refresh loads a new list. ✓ rows go and the list is back to 10 rows.
+  - A track hidden from recommendations leaves the list at once.
   - The + glyph is 16px. The added circle is the Accent fill with an on-accent ✓ (`#10141A` dark, white light). Hovered rows get the Row hover fill.
   - 10 rows, then the Show more pill (+10, up to 50).
   - Empty: "Coral hasn’t analysed these tracks yet." (15/20 secondary).
@@ -645,6 +666,12 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - The circle is `#FF6B5E` with `#10141A` text 22/600 (light `#7C403C` with white).
 - **Server (admins only):** Music folders (count), Sound analysis ("N at once"), then Manage artists.
 - **App:** Appearance as an inline segmented control (Match system / Light / Dark), then Streaming quality with a value ("Original") and a ⌄ (gap 8) that opens a menu: Original, 320 kbps, 256 kbps, 192 kbps, 128 kbps. There's one quality, since big screens have no Wi-Fi/mobile split. No Equalizer, and no Downloads on web.
+- **Key and BPM:** after App, before About. A card with no icons: "Show key" (switch), "Key notation" with a value and ⌄ (a menu: "Camelot" with "8A", "Traditional" with "A minor"; Camelot by default), "Show BPM" (switch). Both switches are off by default. Kept in this browser. The notation also orders the key in Track details.
+- **About:** after Key and BPM. A card with two 52px rows, "App" and "Server", labels 15/600 with no icons, as the Account page's Username / Role card. The value is 15px secondary, tabular: "0.2.0 · 4e4eeea · 16 Dec 2026" (the version, the short commit and the commit's date, "d MMM yyyy" with an English short month). The text can be selected and copied. There is no copy button.
+  - Desktop shows the server it is connected to. Its host is already in the Account row.
+  - The app and the server can be at different commits. Both show, with no warning.
+  - A build without git shows the version alone ("0.2.0").
+  - The Server row while it loads: empty, and the row keeps its height. It can't be reached: "Offline". An older server with no version answer: "Older version". Any other error: "Unknown".
 - **Sign out:** the card button.
 - **Narrow Appearance:** the segments keep their size. Below 768 the row reads "Appearance › Match system" and opens an Appearance page as on iOS: two light/dark previews, then a "Match system" toggle with the footer "Follows your device’s light and dark setting." No settings text below 13px.
 - **Account page:** an 88px initial circle (the letter 34/600) with the name 22/700 and the role 15px secondary, gap 24. Then a Username / Role card with no icons, labels 15/600, separators full width. Then "Change password": a card with three fields (Current, New, Repeat new) and a right-aligned "Change password" pill, disabled until all three are filled and New matches Repeat.
@@ -696,9 +723,10 @@ Web and desktop alike. The contract is `docs/plans/remote-control-api.md`.
 - **Device menu:** the menu surface, 280px wide, right-aligned to the control, its bottom 8px above the control.
   - Rows: 44px, padding 0 12, r8, gap 12. A 22px kind glyph (browser, computer, phone, tablet) in the secondary colour, and the name 15/20 in the text colour.
   - Order: this device first, then the active device, then the other online devices by `lastActiveAt`, newest first. Web and desktop have no platform output picker, so nothing follows.
-  - Active device: the glyph, name and an 18px ✓ at the right end take the accent text colour. If it supports volume, a volume row sits under it: 32 tall, padding 0 12 4 12 (the speaker glyph lines up with the device glyphs), gap 12, a 16px speaker glyph in the secondary colour, then a 4px slider (r2, the Slider track, the filled part in the text colour). It's the active device's volume (SetVolume). The iPhone has none.
+  - Active device: the glyph, name and an 18px ✓ at the right end take the accent text colour.
+  - Volume row: only where the player bar has no volume slider (web below 1024), so there is always one slider. Desktop never shows it (its window is at least 1024 wide). If the active device supports volume, the row sits under it: 32 tall, padding 0 12 4 12 (the speaker glyph lines up with the device glyphs), gap 12, a 16px speaker glyph in the secondary colour, then a 4px slider (r2, the Slider track, the filled part in the text colour). It's the active device's volume (SetVolume). The iPhone has none.
   - Offline devices and remote-only devices (`canPlay` false) are not listed. There are no greyed or "Offline" rows. A device that goes offline drops out of the open menu.
-  - No other devices online: after "This browser" / "This computer" (checked, with its volume row) comes the menu separator, then "Open Coral on another device to play there." It is 13/18 secondary text, not interactive, padding 8 12 12, so it uses the whole menu width.
+  - No other devices online: after "This browser" / "This computer" (checked, with its volume row below 1024 on web) comes the menu separator, then "Open Coral on another device to play there." It is 13/18 secondary text, not interactive, padding 8 12 12, so it uses the whole menu width.
   - Connecting: clicking a row transfers playback (`Transfer(id, play: isPlaying)`). A ring replaces the ✓ position on the target row for up to 10 s.
   - A failed transfer closes the menu before its banner shows.
 - **Narrow (<768, web):** Play on opens as a bottom sheet, as on iOS. It has the same rows, the volume row under the active device, and a grabber, and it scrolls inside the sheet up to 70% of the height.

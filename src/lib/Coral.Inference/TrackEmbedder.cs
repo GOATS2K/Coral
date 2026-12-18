@@ -19,6 +19,7 @@ internal sealed class TrackEmbedder : IMonoSink
     private const int BlockSamples = 8192;
 
     private readonly IEmbeddingBackend _backend;
+    private readonly IMelSink? _melSink;
     private readonly int _patchHop;
     private readonly MelFrontend _mel = new();
     private readonly float[] _samples = new float[BlockSamples + 2 * FrameSize]; // samples not yet framed
@@ -35,9 +36,11 @@ internal sealed class TrackEmbedder : IMonoSink
     private long _totalSamples;
 
     /// <param name="patchHop">Frames between patch starts: <see cref="EmbeddingModel.PatchHop"/>, or Essentia's 62 in tests.</param>
-    public TrackEmbedder(IEmbeddingBackend backend, int patchHop = PatchHop)
+    /// <param name="melSink">Also receives every mel frame (the mood model reads the same frames).</param>
+    public TrackEmbedder(IEmbeddingBackend backend, int patchHop = PatchHop, IMelSink? melSink = null)
     {
         _backend = backend;
+        _melSink = melSink;
         _patchHop = patchHop;
         Reset();
     }
@@ -105,6 +108,7 @@ internal sealed class TrackEmbedder : IMonoSink
         {
             var slot = _frames % PatchFrames;
             _mel.ComputeFrame(_samples.AsSpan(_cursor, FrameSize), _ring.AsSpan(slot * Bands, Bands));
+            _melSink?.PushFrame(_frames, _ring.AsSpan(slot * Bands, Bands));
             _cursor += FrameHop;
             OnFrame(_frames++);
         }

@@ -1,3 +1,4 @@
+using Coral.Services.Tests.Helpers;
 using Coral.Database.Models;
 using Coral.Dto.Models;
 using Coral.Services.ChannelWrappers;
@@ -35,7 +36,7 @@ public class RecommendationExclusionTests(DatabaseFixture fixture) : Transaction
     private void SimilarToBelieve()
     {
         var db = TestDatabase;
-        _embeddings.GetSimilarTracksAsync(db.Believe.Id, Arg.Any<int>(), Arg.Any<double>()).Returns(
+        _embeddings.SimilarTo(db.Believe.Id,
             new List<(Guid, double)>
             {
                 (db.Believe.Id, 0.0),
@@ -160,6 +161,8 @@ public class RecommendationExclusionTests(DatabaseFixture fixture) : Transaction
 
         var recommendations = await playlists.GetRecommendations(userId, playlist.Playlist!.Id);
 
-        Assert.Equal([db.GimmeASec.Id, db.Zusterliefde.Id], recommendations!.Select(t => t.Id));
+        // GimmeASec and Zusterliefde share an album: the list takes one of them
+        var id = Assert.Single(recommendations!).Id;
+        Assert.Contains(id, new[] { db.GimmeASec.Id, db.Zusterliefde.Id });
     }
 }

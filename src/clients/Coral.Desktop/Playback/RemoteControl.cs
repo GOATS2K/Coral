@@ -170,18 +170,17 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     {
         get
         {
-            var me = Devices.FirstOrDefault(d => d.Id == ThisDevice);
             var rows = new List<DeviceRow>
             {
                 new(ThisDevice, "This computer", PlaybackDeviceKind.Desktop, IsActive: PlayingOn is null && _player.Current is not null && _player.CanPlayHere,
-                    CantPlay: !_player.CanPlayHere, IsConnecting: Connecting == ThisDevice, SupportsVolume: me?.SupportsVolume ?? true),
+                    CantPlay: !_player.CanPlayHere, IsConnecting: Connecting == ThisDevice),
             };
             rows.AddRange(Devices
                 .Where(d => d.Id != ThisDevice && d.CanPlay && d.IsOnline)
                 .OrderBy(d => d.Id == PlayingOn?.Id ? 0 : 1)
                 .ThenByDescending(d => d.LastActiveAt ?? DateTimeOffset.MinValue)
                 .Select(d => new DeviceRow(d.Id, d.Name, d.Kind, IsActive: d.Id == PlayingOn?.Id, CantPlay: false,
-                    IsConnecting: Connecting == d.Id, d.SupportsVolume)));
+                    IsConnecting: Connecting == d.Id)));
             return rows;
         }
     }
@@ -490,10 +489,14 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             case PlaybackCommandKind.PlayTracks:
                 if (Tracks(c) is { Count: > 0 } all)
                 {
-                    var start = c.StartIndex is { } si && si < (c.TrackIds?.Count ?? 0) ? c.TrackIds![si] : all[0].Id;
+                    // StartIndex counts in TrackIds; skip the ids the server didn't find. A track can be there twice.
+                    var known = all.Select(t => t.Id).ToHashSet();
+                    var start = c.StartIndex is { } si && si < (c.TrackIds?.Count ?? 0) && known.Contains(c.TrackIds![si])
+                        ? c.TrackIds.Take(si).Count(known.Contains)
+                        : 0;
                     var playlist = c.Context is { Kind: HubContextKind.Playlist, Id: { } pl } ? pl : (Guid?)null;
                     var items = all.Select(t => new QueueItem(t, null, Playlist: playlist)).ToList();
-                    _player.Play(items, Math.Max(0, all.ToList().FindIndex(t => t.Id == start)), Player.FromHub(c.Context));
+                    _player.Play(items, start, Player.FromHub(c.Context));
                 }
                 break;
             case PlaybackCommandKind.PlayNext:
@@ -508,11 +511,12 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         }
     });
 
-    /// <summary>The command's tracks, as the server filled them in. Missing ones are reported (NotFound).</summary>
+    /// <summary>The command's tracks, as the server filled them in. Missing ones are reported (NotFound).
+    /// The same track can be in TrackIds more than once (a playlist that repeats a song), and then in Tracks too.</summary>
     private IReadOnlyList<SimpleTrackDto> Tracks(PlaybackCommandDto c)
     {
         var ids = c.TrackIds ?? [];
-        var found = (c.Tracks ?? []).ToDictionary(t => t.Id);
+        var found = (c.Tracks ?? []).DistinctBy(t => t.Id).ToDictionary(t => t.Id);
         var tracks = ids.Where(found.ContainsKey).Select(id => found[id]).ToList();
         if (ids.Count > 0 && tracks.Count == 0)
             _ = Send(() => _hub.ReportProblem(new PlaybackProblemDto(ThisDevice, null, PlaybackProblemReason.NotFound, null)));
@@ -748,12 +752,11 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
 
 }
 
-/// <summary>A row of the Play on menu (44px; the active one with ✓ and, if it has one, a volume slider).</summary>
-public sealed record DeviceRow(Guid Id, string Name, PlaybackDeviceKind Kind, bool IsActive, bool CantPlay, bool IsConnecting, bool SupportsVolume)
+/// <summary>A row of the Play on menu (44px; the active one with ✓). The volume is in the player bar.</summary>
+public sealed record DeviceRow(Guid Id, string Name, PlaybackDeviceKind Kind, bool IsActive, bool CantPlay, bool IsConnecting)
 {
     public string Glyph => RemoteControl.Glyph(Kind);
     public bool ShowsCheck => IsActive && !IsConnecting;
-    public bool ShowsVolume => IsActive && SupportsVolume;
     /// <summary>This computer when its audio engine didn't load: .4 with "Can’t play", and not pickable.</summary>
     public bool IsEnabled => !CantPlay;
 }

@@ -1,9 +1,9 @@
 import { useAtomValue } from 'jotai'
 import { useParams } from 'react-router'
 import { api, art, get, type Track } from '../api/client'
-import { rememberAlbums } from '../lib/albums'
+import { keys, loadArtist } from '../api/queries'
 import { artistTracks, newestFirst as newest } from '../lib/tracks'
-import { useCoverStyle, useLoad } from '../lib/hooks'
+import { useCoverStyle, useServer } from '../lib/hooks'
 import { artistMenu, trackMenu } from '../lib/menus'
 import * as engine from '../player/engine'
 import { contextAtom, currentAtom, pausedAtom } from '../state/atoms'
@@ -16,15 +16,12 @@ import { PageState } from '../ui/States'
 
 export function Artist() {
   const { id = '' } = useParams()
-  const artist = useLoad(async () => {
-    const a = await get(api.GET('/api/artists/{artistId}', { params: { path: { artistId: id } } }))
-    rememberAlbums([...a.releases, ...a.featuredIn, ...a.remixerIn, ...a.inCompilation])
-    return a
-  }, [id])
-  const most = useLoad(async () => {
+  // One query with the discography and the album page's "More by": opened from either, the page shows at once.
+  const artist = useServer(keys.artist(id), () => loadArtist(id))
+  const most = useServer(keys.artistMostPlayed(id), async () => {
     const r = await get(api.GET('/api/history/artists/{artistId}/tracks', { params: { path: { artistId: id }, query: { limit: 10 } } }))
     return (r?.data ?? []).map((p) => p.track)
-  }, [id])
+  })
   const a = artist.data?.id === id ? artist.data : undefined
   const releases = newest(a?.releases ?? [])
   const style = useCoverStyle(art(releases.find((r) => r.artworks)?.artworks, 'small'))

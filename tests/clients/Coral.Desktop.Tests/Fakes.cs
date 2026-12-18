@@ -105,6 +105,10 @@ internal static class Make
         api.Playlists(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<PlaylistSummaryDto>>([]));
         api.ExcludedTracks(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<ExcludedTrackDto>>([]));
         api.Devices(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<DeviceDto>>([]));
+        api.ServerVersion(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new ServerVersionDto
+        {
+            Version = "0.2.0", Commit = "39acfc7d2b1e4f0a9c8b7a6d5e4f3a2b1c0d9e8f", Date = new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero),
+        }));
         return api;
     }
 }
@@ -151,9 +155,9 @@ internal static class FakeHubData
         new(revision, items.Select(i => new QueueItemDto(i.Id, i.Track.Id, i.Auto, i.Playlist, i.Track)).ToList());
 
     public static PlaybackStateDto State(long revision, Guid? active, Guid? current, bool playing, int positionMs = 0, long queueRevision = 1,
-        PlaybackContextDto? context = null) =>
+        PlaybackContextDto? context = null, double? volume = 0.7) =>
         new(revision, active, queueRevision, current, null, playing, positionMs, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, false, null,
-            HubRepeatMode.Off, true, 0.7, context);
+            HubRepeatMode.Off, true, volume, context);
 
     public static PlaybackSnapshotDto Snapshot(IReadOnlyList<PlaybackDeviceDto> devices, PlaybackStateDto? state, PlaybackQueueDto? queue = null) =>
         new(devices, state ?? State(0, null, null, false), queue ?? new PlaybackQueueDto(0, []));

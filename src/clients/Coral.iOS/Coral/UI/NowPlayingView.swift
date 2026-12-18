@@ -1098,7 +1098,7 @@ private struct PlayOnMenu: View {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
                         if i > 0 { hairline.frame(height: 1) }
                         deviceRow(row)
-                        if row.active, row.supportsVolume, let v = remote.volume { volumeRow(v, name: row.name) }
+                        if row.active, row.supportsVolume, let v = remote.shownVolume { volumeRow(v, name: row.name) }
                     }
                     if remote.noOtherDevices, remote.connected {
                         hairline.frame(height: 1)
@@ -1162,7 +1162,7 @@ private struct PlayOnMenu: View {
         HStack(spacing: 10) {
             Image(systemName: "speaker.fill").font(.system(size: 10))
             VolumeSlider(value: v, track: light ? Color(UIColor(hex: 0x111821)).opacity(0.126) : Color.white.opacity(0.18), fill: ink) {
-                remote.setVolume($0)
+                remote.changeVolume($0, send: $1)
             }
             Image(systemName: "speaker.wave.2.fill").font(.system(size: 12))
         }
@@ -1177,17 +1177,20 @@ private struct PlayOnMenu: View {
 
 /// The volume slider: a 4pt track, the filled part in ink, a 20pt white knob. Sends changes while dragging (at most
 /// ten a second) and on release. Play on's volume row and the volume panel (VolumePanel.swift) share it.
+/// `value` is the shown volume, and every change goes to `change(value, send)`: RemoteControl holds it (#306's one
+/// hold, shared with the volume buttons) and sends it when `send` is true.
 struct VolumeSlider: View {
     let value: Double
     let track: Color
     let fill: Color
     var label = "Volume"
-    let set: (Double) -> Void
-    @State private var hold = VolumeHold()
+    var focused: AccessibilityFocusState<Bool>.Binding?
+    let change: (Double, Bool) -> Void
     @State private var sent = Date.distantPast
+    @State private var last: Double?
 
     var body: some View {
-        let v = hold.value ?? value
+        let v = value
         GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(track).frame(height: 4)
@@ -1199,28 +1202,31 @@ struct VolumeSlider: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { d in
                 let x = min(1, max(0, d.location.x / max(1, g.size.width)))
-                hold.set(x)
-                if Date().timeIntervalSince(sent) > 0.1 { sent = Date(); set(x) }
+                last = x
+                let send = Date().timeIntervalSince(sent) > 0.1
+                if send { sent = Date() }
+                change(x, send)
             }.onEnded { _ in
-                if let x = hold.value { set(x) }
-                endHold(after: hold.generation)
+                if let x = last { change(x, true) }
+                last = nil
             })
         }
         .frame(height: 22)
         .accessibilityElement()
         .accessibilityLabel(label)
-        .accessibilityValue("\(Int(v * 100)) percent")
+        .accessibilityValue("\(Int((v * 100).rounded())) percent")
         .accessibilityAdjustableAction { dir in
-            let x = min(1, max(0, v + (dir == .increment ? 0.1 : -0.1)))
-            let generation = hold.set(x)
-            set(x)
-            endHold(after: generation)
+            change(min(1, max(0, v + (dir == .increment ? 0.1 : -0.1))), true)
         }
+        .modifier(OptionalAccessibilityFocus(focused: focused))
     }
+}
 
-    /// Only the last change's wait ends the hold: an earlier drag's wait can't end it under the finger.
-    private func endHold(after generation: Int) {
-        Task { try? await Task.sleep(for: VolumeHold.duration); hold.end(generation) }
+/// `.accessibilityFocused` when there is a binding.
+private struct OptionalAccessibilityFocus: ViewModifier {
+    let focused: AccessibilityFocusState<Bool>.Binding?
+    func body(content: Content) -> some View {
+        if let focused { content.accessibilityFocused(focused) } else { content }
     }
 }
 

@@ -68,13 +68,33 @@ final class RemoteControl {
     /// The user's devices, as the hub lists them.
     private(set) var devices: [PlaybackDevice] = []
     /// The other device playing now; nil while this iPhone plays or nothing does.
-    private(set) var playingOn: PlaybackDevice?
+    private(set) var playingOn: PlaybackDevice? {
+        didSet {
+            // Another device or none: a held volume and the volume panel were for the one before.
+            guard playingOn?.id != oldValue?.id else { return }
+            volumeHold.end(volumeHold.generation)
+            volumePanelShown = false
+        }
+    }
     /// The device a transfer is waiting on, for up to 10 s.
     private(set) var connecting: String?
     private(set) var connected = false
     var banner: RemoteBanner?
     /// The volume of the device playing elsewhere (0–1), when it has one.
     var volume: Double? { playingOn?.supportsVolume == true ? state?.volume : nil }
+    /// #306's hold, the one for this iPhone: a volume button press, the volume panel's slider and Play on's row all
+    /// hold here, so they always show the same value.
+    private(set) var volumeHold = VolumeHold()
+    /// The volume to show: the held one while a change from here waits for its report, else the reported one.
+    var shownVolume: Double? { volume.map { volumeHold.value ?? $0 } }
+    /// The volume panel shows (a volume button was pressed).
+    private(set) var volumePanelShown = false
+    @ObservationIgnored var holdDuration = VolumeHold.duration
+    @ObservationIgnored var panelDuration: Duration = .seconds(2)
+    @ObservationIgnored private var panelVersion = 0
+    @ObservationIgnored private var panelPinned = false
+    /// Tests: sees each command in place of the hub.
+    @ObservationIgnored var commandSent: ((HubCommand) -> Void)?
 
     @ObservationIgnored private(set) var thisDevice = ""
     @ObservationIgnored weak var app: AppModel?
@@ -214,7 +234,7 @@ final class RemoteControl {
 
     // MARK: State from the server
 
-    private func devicesChanged(_ list: [PlaybackDevice]) {
+    func devicesChanged(_ list: [PlaybackDevice]) {
         devices = list
         if let target = asked, list.contains(where: { $0.id == target && $0.isActive }) { connecting = nil; asked = nil }
         if let on = playingOn { playingOn = list.first { $0.id == on.id } ?? on }
@@ -228,7 +248,7 @@ final class RemoteControl {
         if player.isRemote { mirrorNow() }
     }
 
-    private func stateChanged(_ s: HubState) {
+    func stateChanged(_ s: HubState) {
         guard s.revision > revision else { return }
         revision = s.revision
         state = s
@@ -284,6 +304,7 @@ final class RemoteControl {
     }
 
     private func send(_ c: HubCommand) {
+        if let commandSent { commandSent(c); return }
         guard let hub else { return }
         Task {
             do { try await hub.invoke("Command", c) } catch { console("playback hub command \(c.kind): \(error)") }
@@ -531,6 +552,53 @@ final class RemoteControl {
     /// The volume row's slider (only shown for a device that has one).
     func setVolume(_ v: Double) {
         send(HubCommand(kind: .SetVolume, volume: min(1, max(0, v))))
+    }
+
+    /// A change from this iPhone (a press, a drag step, a VoiceOver step): holds it until 1 s after the last change,
+    /// and sends it when `send` is true. Returns the change's generation.
+    @discardableResult
+    func changeVolume(_ v: Double, send: Bool = true) -> Int {
+        let x = min(1, max(0, v))
+        let generation = volumeHold.set(x)
+        if send { setVolume(x) }
+        let wait = holdDuration
+        Task { [weak self] in
+            try? await Task.sleep(for: wait)
+            self?.endVolumeHold(generation)
+        }
+        return generation
+    }
+
+    /// The wait after a change is over: the hold ends unless a later change came.
+    func endVolumeHold(_ generation: Int) { volumeHold.end(generation) }
+
+    /// A volume button press: the new volume, and the panel.
+    func pressedVolume(to v: Double) {
+        changeVolume(v)
+        showVolumePanel()
+    }
+
+    /// Shows the volume panel, or keeps it: it goes 2 s after the last call.
+    func showVolumePanel() {
+        volumePanelShown = true
+        panelVersion += 1
+        let version = panelVersion, wait = panelDuration
+        Task { [weak self] in
+            try? await Task.sleep(for: wait)
+            guard let self, version == self.panelVersion, !self.panelPinned else { return }
+            self.volumePanelShown = false
+        }
+    }
+
+    func hideVolumePanel() {
+        panelVersion += 1
+        volumePanelShown = false
+    }
+
+    /// VoiceOver is on the panel's slider: the panel stays. When it leaves, the 2 s start again.
+    func pinVolumePanel(_ on: Bool) {
+        panelPinned = on
+        if !on, volumePanelShown { showVolumePanel() }
     }
 
     private func failed(_ deviceId: String, _ reason: HubTransferFailure) {

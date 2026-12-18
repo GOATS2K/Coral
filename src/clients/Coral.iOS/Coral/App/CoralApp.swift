@@ -7,12 +7,19 @@ struct CoralApp: App {
     @State private var player: Player
     @State private var remote: RemoteControl
     @State private var accent = Accent()
+    @State private var volumeKeys: VolumeKeys
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
         let player = Player()
+        let remote = RemoteControl(player: player)
+        let keys = VolumeKeys(remote: remote, system: AudioSessionVolume())
+        // Playing here: the volume buttons are the iPhone's again before Player claims the session.
+        player.beforeClaim = { await keys.endNow() }
+        player.sessionLent = { keys.watching }
         _player = State(initialValue: player)
-        _remote = State(initialValue: RemoteControl(player: player))
+        _remote = State(initialValue: remote)
+        _volumeKeys = State(initialValue: keys)
     }
 
     var body: some Scene {
@@ -49,6 +56,9 @@ struct CoralApp: App {
             .task(id: app.api.map(ObjectIdentifier.init)) {
                 if let api = app.api { remote.connect(api: api) } else { remote.disconnect() }
             }
+            // The volume buttons: watched while the app is open and another device with a volume plays.
+            .onChange(of: scenePhase, initial: true) { _, phase in volumeKeys.setActive(phase == .active) }
+            .onChange(of: remote.volume != nil) { _, _ in volumeKeys.update() }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .active else { return }
                 remote.foreground()
@@ -108,6 +118,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) { ToastView().padding(.bottom, 146).animation(Theme.ease, value: app.toast) }
         .overlay(alignment: .bottom) { RemoteBannerView().padding(.bottom, 146) }
         .overlay { OfflineInfo() }
+        .overlay(alignment: .top) { VolumePanelOverlay() }
         .modifier(StatusBarScheme(scheme: app.heroStatusBar && !app.nowPlayingOpen && !app.searchOpen ? .dark : nil))
         .animation(Theme.ease, value: app.offline)
         .animation(Theme.ease, value: app.backOnline)

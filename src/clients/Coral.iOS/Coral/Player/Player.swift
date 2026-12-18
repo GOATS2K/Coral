@@ -141,6 +141,10 @@ final class Player {
     @ObservationIgnored var changed: ((_ queue: Bool) -> Void)?
     /// A track couldn't play here; the player skips it on its own.
     @ObservationIgnored var couldNotPlay: ((Track) -> Void)?
+    /// Runs before this iPhone claims the audio session to play (the volume buttons give it back).
+    @ObservationIgnored var beforeClaim: (() async -> Void)?
+    /// True while the volume buttons use the session: halting leaves it on.
+    @ObservationIgnored var sessionLent: (() -> Bool)?
     /// The queue's item ids before shuffling, while shuffled.
     var unshuffledOrder: [UUID]? { shuffle && !unshuffled.isEmpty ? unshuffled : nil }
 
@@ -241,6 +245,7 @@ final class Player {
         paused = true
         mirroring = false
         buffering = false
+        if sessionLent?() == true { return }
         Task.detached { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
     }
 
@@ -549,6 +554,7 @@ final class Player {
         loadArtwork(item)
         Task {
             // Claim the (non-mixable) session up front so iOS treats Coral as the Now Playing app.
+            await beforeClaim?()
             await Task.detached { try? AVAudioSession.sharedInstance().setActive(true) }.value
             guard let url = await streamURL(item.track), gen == generation else { return }
             playing = url

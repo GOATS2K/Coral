@@ -6,7 +6,7 @@ import { keepApart as keepApartRule, splitAgain, suggestAgain, unmerge } from '.
 import { signedOutKey } from '../lib/device'
 import { trackArtists } from '../lib/albums'
 import { recommendAgain } from '../lib/recommendations'
-import { clearUserData, devicesChanged, keys, loadExcluded, queryClient } from '../api/queries'
+import { clearUserData, devicesChanged, foldersChanged, keys, loadExcluded, queryClient } from '../api/queries'
 import { plural } from '../lib/format'
 import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/folders'
 import { useServer } from '../lib/hooks'
@@ -18,7 +18,7 @@ import { openMenuAt } from '../state/menu'
 import { Cover } from '../ui/Cover'
 import { Dialog } from '../ui/Dialog'
 import { bytes, cancelDownload, currentDownload, downloadLine, removeFiles, startDownload, useGpu } from '../lib/gpu'
-import { GpuFilesDialog, GpuOffer } from '../ui/GpuOffer'
+import { GpuFilesDialog } from '../ui/GpuOffer'
 import * as I from '../ui/icons'
 import { Page } from '../ui/Shell'
 
@@ -356,8 +356,6 @@ export function Sessions() {
 
 export function MusicFolders() {
   const { folders, busy, watch } = useMusicFolders()
-  // The add's gpuOffer: Coral asks about the GPU before the scan starts.
-  const [offer, setOffer] = useState<number | null>(null)
   const placeholder = useFolderPlaceholder()
   const [path, setPath] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -367,7 +365,8 @@ export function MusicFolders() {
     if (!path.trim()) return
     try {
       const { data } = await api.POST('/api/music-folders', { body: { path: path.trim() } })
-      if (data?.gpuOffer) setOffer(data.gpuOffer.downloadBytes)
+      // The add's gpuOffer: the scan waits, and the app's offer (HeldScanOffer) asks about the GPU.
+      if (data?.gpuOffer) void foldersChanged()
     } catch (err) {
       return setError(err instanceof APIError ? err.message : 'Coral can’t add that folder.')
     }
@@ -410,7 +409,6 @@ export function MusicFolders() {
           <button className="set-row centred brand" disabled={busy} onClick={() => void scan()}>{busy ? 'Scanning…' : 'Scan all folders now'}</button>
         </Card>
       </div>
-      {offer !== null && <GpuOffer downloadBytes={offer} onClose={() => { setOffer(null); watch() }} />}
     </Page>
   )
 }

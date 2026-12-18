@@ -96,7 +96,7 @@ test('Yes shows the files, downloads with progress, then restarts Coral', async 
   await expect(dialog(page)).toContainText('41% · 352 MB of 839 MB')
   await expect(dialog(page)).toContainText('File 3 of 5')
 
-  server.gpu = gpuStatus('RestartNeeded')
+  server.gpu = gpuStatus('RestartNeeded', { heldScans: 1 })
   await expect(dialog(page).getByRole('heading', { name: 'Restart Coral' })).toBeVisible()
   await expect(dialog(page)).toContainText('The download is done. Restart Coral to start the scan.')
   await dialog(page).getByRole('button', { name: 'Restart' }).click()
@@ -133,4 +133,30 @@ test('Cancel during the download scans on the CPU and doesn’t ask again', asyn
   await dialog(page).getByRole('button', { name: 'Cancel' }).click()
   await expect(dialog(page)).toHaveCount(0)
   expect(server.gpuCalls).toEqual(['download', 'cancel', 'decline'])
+})
+
+test('a page closed with the offer open asks again; the scan still waits', async ({ page, server }) => {
+  server.gpu = gpuStatus('Available')
+  server.gpuOffer = true
+  await addFolder(page)
+  await expect(dialog(page).getByRole('heading', { name: 'Use your GPU?' })).toBeVisible()
+
+  await page.goto('/albums')
+  await expect(dialog(page).getByRole('heading', { name: 'Use your GPU?' })).toBeVisible()
+  await dialog(page).getByRole('button', { name: 'No' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  expect(server.gpuCalls).toEqual(['decline'])
+
+  // After a reload the app reads the status again: nothing waits, so nothing asks.
+  const reads = server.count(/^\/api\/gpu$/)
+  await page.reload()
+  await expect.poll(reads).toBeGreaterThan(0)
+  await expect(dialog(page)).toHaveCount(0)
+})
+
+test('a page closed during the download shows its progress again', async ({ page, server }) => {
+  server.gpu = gpuStatus('Downloading', { heldScans: 1, download: { item: 'cuDNN', index: 5, count: 5, doneBytes: 421_000_000, totalBytes: 842_109_024 } })
+  await page.goto('/')
+  await expect(dialog(page)).toContainText('Downloading: cuDNN')
+  await expect(dialog(page)).toContainText('File 5 of 5')
 })

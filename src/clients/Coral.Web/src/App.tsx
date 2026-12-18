@@ -22,6 +22,7 @@ import { currentAtom, isLightAtom, nowPlayingOpenAtom, systemDarkAtom, userAtom 
 import { NowPlayingPanel } from './ui/NowPlaying'
 import { PlayerBar } from './ui/Player'
 import { MenuHost } from './ui/MenuHost'
+import { HeldScanOffer } from './ui/GpuOffer'
 import { ToastHost } from './ui/Toast'
 import { PlaylistDialogs } from './ui/PlaylistDialogs'
 import { TrackDetailsDialog } from './ui/TrackDetails'
@@ -103,6 +104,7 @@ function Shell() {
       <PlaylistDialogs />
       <TrackDetailsDialog />
       <ArtistMergeDialogs />
+      <HeldScanOffer />
     </div>
   )
 }

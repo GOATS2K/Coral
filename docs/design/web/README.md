@@ -706,6 +706,7 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - Downloading: the 520 dialog titled "GPU", "Downloading: cuBLAS" 15/600, the 8px bar 12 below, then "41% · 352 MB of 839 MB" and "File 3 of 5" 15px secondary, tabular. Cancel only (counts as No).
   - "Restart Coral": "The download is done. Restart Coral to start the scan." Restart alone. While it restarts the button is busy and the text reads "Coral is restarting. The scan starts after that." The dialog closes when Coral answers again. After 60 s without an answer: "Start Coral again to finish." with OK.
   - "Download failed": "Coral scans your library on the CPU." OK.
+  - While a folder's scan still waits (the page was closed or reloaded with the dialog open), the dialog shows again on any page for admins, at the step the server is at.
 - **Hidden from recommendations:** the row (circle-slash glyph, count, chevron) opens a page with the h1 (12 below), then 15/22 secondary "These tracks don’t appear in More like this, radio or playlist suggestions." (24 below), then a card of 64px rows, newest first: 40px cover (r4), title 15/20, "Artist · Album" 13/18 secondary, and a small "Recommend again" pill. A row leaves the list at once and the toast shows.
   - Rows have padding 0 16 and gap 16. The title and the detail are each on one line with "…". Separators span the full width.
   - Empty: the h1, then "To hide a track, open its menu and choose “Don’t recommend this track”." 15/22 secondary. The Settings row shows no count.

@@ -253,7 +253,7 @@ public sealed class GpuRuntimeService
                             cancel.Reply.TrySetResult(true);
                             break;
                         case RemoveCommand remove:
-                            remove.Reply.TrySetResult(RemoveFiles());
+                            remove.Reply.TrySetResult(await RemoveFiles());
                             break;
                         case DeclineCommand decline:
                             _offerSettings.Decline();
@@ -301,17 +301,27 @@ public sealed class GpuRuntimeService
         return GpuStartResult.Started;
     }
 
-    private bool RemoveFiles()
+    /// <summary>
+    /// Removes the files, now or at the next start. Scans held for the restart after a download run now: the files they
+    /// waited for are going.
+    /// </summary>
+    private async Task<bool> RemoveFiles()
     {
+        bool removed;
         if (_loader().GpuChosenAtStart || !_folder.RemoveNow())
         {
             _folder.MarkForRemoval();
             _phase = Phase.RemovePending;
-            return false;
+            removed = false;
+        }
+        else
+        {
+            _phase = Phase.Idle;
+            removed = true;
         }
 
-        _phase = Phase.Idle;
-        return true;
+        await ReleaseHeldScans();
+        return removed;
     }
 
     private async Task Finish(FinishedCommand finished)
@@ -323,13 +333,14 @@ public sealed class GpuRuntimeService
                 _phase = Phase.Idle;
                 _logger.LogInformation("The GPU files are installed. Restart Coral to use them");
                 break;
+            // The scans are released first: once the status says so, they are queued.
             case DownloadResult.Cancelled:
-                _phase = Phase.Idle;
                 await ReleaseHeldScans();
+                _phase = Phase.Idle;
                 break;
             case DownloadResult.Failed failed:
-                _phase = new Phase.FailedPhase(failed.Reason);
                 await ReleaseHeldScans();
+                _phase = new Phase.FailedPhase(failed.Reason);
                 break;
         }
     }

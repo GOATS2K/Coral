@@ -209,6 +209,17 @@ final class RatingsTests: XCTestCase {
         XCTAssertNil(try JSONDecoder().decode(HubItem.self, from: Data(old.utf8)).seedTrackId)
     }
 
+    /// A More like this tap is reported as not auto, so the web and Desktop rate it as MoreLikeThis; an autoplay item
+    /// stays auto (Autoplay there).
+    func testAPickIsReportedAsNotAuto() {
+        let pick = HubItemReport(item(2, auto: true, seed: "t1", picked: true))
+        XCTAssertFalse(pick.auto)
+        XCTAssertEqual(pick.seedTrackId, "t1")
+        let autoplayed = HubItemReport(item(3, auto: true, seed: "t1"))
+        XCTAssertTrue(autoplayed.auto)
+        XCTAssertFalse(HubItemReport(item(4)).auto)
+    }
+
     private func waitFor(_ done: @escaping () -> Bool) async throws {
         for _ in 0..<100 where !done() { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertTrue(done())

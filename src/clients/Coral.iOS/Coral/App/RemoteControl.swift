@@ -435,7 +435,7 @@ final class RemoteControl {
         guard hub.fresh else { return console("playback hub: not reporting, nothing heard for a while") }
         if queueDirty {
             queueDirty = false
-            let items = player.queue.map { HubItemReport(itemId: $0.id.hub, trackId: $0.track.id, auto: $0.auto, playlistId: $0.playlist, seedTrackId: $0.seedTrackId) }
+            let items = player.queue.map(HubItemReport.init)
             do { try await hub.invoke("ReportQueue", items) } catch { console("playback hub ReportQueue: \(error)") }
         }
         let p = player

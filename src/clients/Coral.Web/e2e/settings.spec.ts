@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
-import { expect, real, test } from './mock-api.ts'
+import { expect, real, serverVersion, test } from './mock-api.ts'
 
-// Settings › About: the app's and the server's version, short commit and date.
+// Settings › About: the app's and the server's version, short commit and date, and a newer server release.
 
 const version = readFileSync(new URL('../../../../VERSION', import.meta.url), 'utf8').trim()
 const row = (page: Page, title: 'App' | 'Server') =>
@@ -43,3 +43,23 @@ test('the version text can be selected', async ({ page }) => {
   await page.goto('/settings')
   await expect(row(page, 'Server')).toHaveCSS('user-select', 'text')
 })
+
+const notice = (page: Page) => page.locator('.set-group').filter({ has: page.locator('.set-card.about') }).locator('.set-footer.update')
+const withLatest = (page: Page, latest: string | null) =>
+  page.route((u) => u.pathname === '/api/Version', (r) => r.fulfill({ json: { ...serverVersion, latest } }))
+
+test('a newer release shows under the About card', async ({ page }) => {
+  await withLatest(page, '1.1.0')
+  await page.goto('/settings')
+  await expect(notice(page)).toHaveText('Server update available: 1.1.0')
+  await expect(row(page, 'Server')).toHaveText('0.2.0 · 39acfc7 · 15 Dec 2026')
+})
+
+for (const latest of ['0.2.0', '0.1.9', null]) {
+  test(`no update notice when the newest release is ${latest ?? 'unknown'}`, async ({ page }) => {
+    await withLatest(page, latest)
+    await page.goto('/settings')
+    await expect(row(page, 'Server')).toHaveText('0.2.0 · 39acfc7 · 15 Dec 2026')
+    await expect(notice(page)).toHaveCount(0)
+  })
+}

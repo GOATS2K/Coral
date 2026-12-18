@@ -4476,7 +4476,7 @@
         "tags": [
           "Version"
         ],
-        "summary": "The server's version, commit and commit date. Commit and date are null for a build without git.",
+        "summary": "The server's version, commit and commit date, and the newest Coral release. Commit and date are null for a build without git. Latest is null when unknown or the update check is off.",
         "operationId": "ServerVersion",
         "responses": {
           "200": {
@@ -6889,7 +6889,8 @@
           "jwt",
           "paths",
           "scheduledTasks",
-          "transcoding"
+          "transcoding",
+          "updateCheck"
         ],
         "type": "object",
         "properties": {
@@ -6917,6 +6918,9 @@
           },
           "auth": {
             "$ref": "#/components/schemas/AuthSettings"
+          },
+          "updateCheck": {
+            "$ref": "#/components/schemas/UpdateCheckSettings"
           }
         }
       },
@@ -6936,6 +6940,10 @@
           "date": {
             "type": "string",
             "format": "date-time",
+            "nullable": true
+          },
+          "latest": {
+            "type": "string",
             "nullable": true
           }
         }
@@ -7704,6 +7712,17 @@
           "DeviceOffline"
         ],
         "type": "string"
+      },
+      "UpdateCheckSettings": {
+        "required": [
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
       },
       "UpdatePlaylistRequest": {
         "type": "object",

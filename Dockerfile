@@ -61,5 +61,8 @@ VOLUME ["/config", "/data"]
 ENV ASPNETCORE_URLS=http://+:5000
 ENV DOTNET_RUNNING_IN_CONTAINER=true
 ENV ASPNETCORE_ENVIRONMENT=Production
+# With `docker run --gpus all` the NVIDIA container toolkit mounts the driver's CUDA library (libcuda.so.1). Coral then
+# finds the GPU and offers the GPU files (Settings › Sound analysis › GPU), which it downloads into /data.
+ENV NVIDIA_DRIVER_CAPABILITIES=compute,utility
 EXPOSE 5000
 ENTRYPOINT ["./Coral.Api"]

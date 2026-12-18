@@ -187,6 +187,31 @@ public class GpuRuntimeTests : IDisposable
             ArchiveExtractor.ExtractAsync(Path.Combine("Fixtures", "gpu-fake.tar.xz"), missing, _data, CancellationToken.None));
     }
 
+    /// <summary>
+    /// The real archives, extracted by Coral's own code: every pinned file comes out with its pinned size and sha256.
+    /// Runs only with CORAL_GPU_CACHE set to the folder pin.py downloaded the archives to (about 4 GB).
+    /// </summary>
+    [SkippableFact]
+    public async Task RealArchives_GiveEveryPinnedFile()
+    {
+        var cache = Environment.GetEnvironmentVariable("CORAL_GPU_CACHE");
+        Skip.If(string.IsNullOrEmpty(cache), "Set CORAL_GPU_CACHE to pin.py's cache folder.");
+        foreach (var (platform, pins) in GpuRuntimePins.Load().Platforms)
+        {
+            var target = Path.Combine(_data, platform);
+            Directory.CreateDirectory(target);
+            foreach (var archive in pins.Archives)
+            {
+                var path = Path.Combine(cache!, archive.Url[(archive.Url.LastIndexOf('/') + 1)..]);
+                Assert.Equal(archive.Size, new FileInfo(path).Length);
+                await ArchiveExtractor.ExtractAsync(path, archive, target, CancellationToken.None);
+            }
+
+            Assert.Equal(pins.Archives.Sum(a => a.Files.Count), Directory.GetFiles(target).Length);
+            Assert.Equal(pins.InstalledBytes, Directory.GetFiles(target).Sum(f => new FileInfo(f).Length));
+        }
+    }
+
     /// <summary>One tar.xz archive: Fixtures/gpu-fake.tar.xz (a header, a library and a symlink to it).</summary>
     private static GpuRuntimePins TestPins()
     {

@@ -43,6 +43,17 @@ struct HubItemReport: Codable {
     let trackId: String
     var auto = false
     var playlistId: String?
+    /// The track it was recommended from (More like this, autoplay), so every device can rate it.
+    var seedTrackId: String?
+}
+
+extension HubItemReport {
+    /// A queue item as reported. A More like this tap goes out as not auto, as the web reports its own taps: the other
+    /// apps take the rating source from `auto`, so it stays MoreLikeThis there and Autoplay is only autoplay's.
+    init(_ item: QueueItem) {
+        self.init(itemId: item.id.hub, trackId: item.track.id, auto: item.auto && !item.picked, playlistId: item.playlist,
+                  seedTrackId: item.seedTrackId)
+    }
 }
 
 /// A queue entry with the track, as the server sends it.
@@ -52,6 +63,7 @@ struct HubItem: Codable {
     let auto: Bool
     let playlistId: String?
     let track: Track?
+    var seedTrackId: String? = nil
 }
 
 struct HubQueue: Codable {

@@ -134,7 +134,7 @@ struct RootView: View {
         .onChange(of: app.nowPlayingOpen) { _, open in if !open, !app.path.isEmpty { accent.light(accent.page) } }
         .onAppear { relight() }
         #if DEBUG
-        .task(id: app.api == nil) { await debugAutoplay() }
+        .task(id: app.api == nil) { await debugAutoplay(); await RatingDesign.apply(app: app, player: player) }
         #endif
     }
 

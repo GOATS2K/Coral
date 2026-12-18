@@ -200,6 +200,9 @@ struct QueueNotice: Equatable, Identifiable {
     var undoPlaylist: PlaylistAdd?
     /// Or a track hidden from recommendations: Undo hides the track again, or recommends it again.
     var undoRecommend: RecommendUndo? = nil
+    /// Show the whole line (no 220pt cap): "Can’t save your rating. Try again."
+    var whole = false
+    var wide: Bool { whole || undoRecommend != nil }
 }
 
 struct PlaylistAdd: Equatable {

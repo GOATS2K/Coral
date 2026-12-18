@@ -44,6 +44,10 @@ and rules as the web. Ratings change no ranking yet.
   - The title wraps to two lines (15/20), then ends in "…". With the artist line that is 58 tall, inside the 88 bar
     and beside the 56 cover. At 1440 a 62-character title shows in full beside Like and Dislike.
   - `docs/design/web/README.md` gets a "Desktop:" line for both under "Player bar". The web keeps one line at 300.
+- `Views/MainWindow.axaml`, toast position (the user asked): every toast is centred on the window, so it sits over
+  the player bar's Play, 20 above the bar. It moved out of the content area into the window grid (all three columns,
+  above the Up next panel), so it no longer moves left when the panel opens. `docs/design/web/README.md`'s Toast line
+  changes its "Desktop: centred over the content area" to "centred on the window, over Play", as the web has it.
 - `Views/PlayerBar.axaml`: `RateButtons` (Dislike then Like), 36px `ib dim` buttons with 18px glyphs, touching,
   12 from the title and from the ···. The chosen one has the filled glyph in `Now.AccentText` (`.on`). Tooltips
   "Dislike" / "Like", group named "Rate this track", the chosen one has ItemStatus "Selected".
@@ -114,7 +118,7 @@ All lines are the web's from #199 except "Selected", which the web says with ari
 
 - New: `src/clients/Coral.Desktop/ViewModels/Ratings.cs`, `tests/clients/Coral.Desktop.Tests/TrackRatingViewTests.cs`,
   `tests/clients/Coral.Desktop.Tests/TrackRatingTests.cs`.
-- Changed: `Api/Models.g.cs`, `Api/CoralApi.cs`, `Api/RemoteModels.cs`, `Playback/Player.cs`,
+- Changed: `Views/MainWindow.axaml`, `Api/Models.g.cs`, `Api/CoralApi.cs`, `Api/RemoteModels.cs`, `Playback/Player.cs`,
   `Playback/RemoteControl.cs`, `Theme/Icons.cs`, `Views/Controls/Icon.cs`, `Views/Controls/Converters.cs`,
   `Views/PlayerBar.axaml`, `Views/MenuHost.cs`, `ViewModels/Menus.cs`, `ViewModels/Rows.cs`,
   `ViewModels/NowPlayingViewModel.cs`, `ViewModels/LibraryPages.cs`, `tests/.../Fakes.cs` (stub GET ratings to empty),
@@ -153,6 +157,7 @@ All lines are the web's from #199 except "Selected", which the web says with ari
   - Row menu: Like and Dislike come first in the recommend group (`rate-row-menu`); after Like, the toast "Coral will
     recommend more tracks like <title>" (`rate-row-liked-toast`); reopened, Like is the filled, "Selected" item
     (`rate-row-menu-liked`).
+  - The toast's centre is the Play button's centre (within 1px), with the Up next panel open.
   - Undo: choosing the checked Like again shows "Rating removed" and the rating is null (`rate-row-removed-toast`).
   - Dislike toast (`rate-row-disliked-toast`), the failure toast (`rate-failed-toast`), and the playlist page's row
     menu with `PlaylistRecommendations` (`rate-playlist-menu`).

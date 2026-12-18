@@ -55,6 +55,23 @@ Regenerated once, in full, with no hand edits. It gains every stale type and fie
 
 No change in behaviour. The header comments say these types are skipped by `generate-models.py` (`HAND_WRITTEN`).
 
+### Unknown artist rule kinds (user decision)
+
+An unknown `ArtistNameRuleDto.kind` from a newer server must still read as NeverSplit and must not fail the rule
+list. With the skip approach this stays as today: `ArtistNameRuleDto` stays hand-written with a string `Kind`, and
+`CoralApi` maps anything other than "Merge" and "KeptApart" to `NeverSplit`. The generated `ArtistNameRuleKind` enum
+is skipped, so no `CONVERTERS` entry is needed. If a later task moves `ArtistNameRuleDto` into the generated file, it
+must add a tolerant converter for that enum.
+
+New test in `tests/clients/Coral.Desktop.Tests` (next to `ArtistNamesTests`): `CoralApi.ArtistNames` on a faked
+HTTP answer whose rules list has `"kind":"SomethingNew"` next to a Merge rule. The list loads, the unknown rule reads
+as `NeverSplit`, and the Merge rule reads as `Merge`.
+
+### Older servers
+
+Only three fields matter for older servers: `TakeOverDto.transferId`, `TransferFailedDto.transferId` and
+`ArtistCoCreditDto.artists`. They stay optional, because their hand-written records are kept as they are.
+
 ### Check: CI step
 
 `.github/workflows/dotnet.yml`, build job, after "Check openapi.json is up to date": run
@@ -85,12 +102,14 @@ code builds unchanged.
 
 - `src/clients/Coral.Desktop/Api/generate-models.py`, `Models.g.cs`
 - `src/clients/Coral.Desktop/Api/ArtistNames.cs`, `RemoteModels.cs` (comments only)
+- `tests/clients/Coral.Desktop.Tests`: the unknown rule kind test
 - `.github/workflows/dotnet.yml`, `CLAUDE.md`
 
 ## How I test it
 
 - Run the generator twice. The second run changes nothing.
-- `dotnet build` of Coral.Desktop and Coral.Desktop.Tests, then `dotnet test tests/clients/Coral.Desktop.Tests`.
+- `dotnet build` of Coral.Desktop and Coral.Desktop.Tests, then `dotnet test tests/clients/Coral.Desktop.Tests`,
+  with the new unknown rule kind test.
 - Run the CI step's commands locally: they pass on the committed file, and fail after I add a field to
   `openapi.json` in a scratch copy (passed as the script's argument) or remove a line from `Models.g.cs`.
 - Before/after PNGs of `HiddenTracksViewTests` and `PlaylistMoreLikeThisViewTests` (the stable ones) are equal.

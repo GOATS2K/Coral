@@ -85,12 +85,20 @@ struct VolumePanelOverlay: View {
                     remote.showVolumePanel()
                 }
                 .padding(.top, 8)
-                .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { d in
+                // A finger anywhere on the card keeps it (resting on the knob sends no change). A swipe up closes it.
+                .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in
+                    remote.holdVolumePanel(.touch, true)
+                }.onEnded { d in
+                    remote.holdVolumePanel(.touch, false)
                     if d.translation.height < -20, abs(d.translation.height) > abs(d.translation.width) { remote.hideVolumePanel() }
                 })
                 .transition(.volumePanel(reduceMotion: reduceMotion))
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { cardFrame($0) }
-                .onDisappear { cardFrame(.zero) }
+                .onDisappear {
+                    cardFrame(.zero)
+                    // A touch that never ended (the card went under the finger) must not keep the next panel up.
+                    remote.holdVolumePanel(.touch, false)
+                }
                 .onAppear {
                     // The first press of a run is announced.
                     let percent = Int((min(1, max(0, volume)) * 100).rounded())
@@ -101,7 +109,7 @@ struct VolumePanelOverlay: View {
         .animation(remote.volumePanelShown ? (reduceMotion ? .easeInOut(duration: 0.2) : .easeInOut(duration: 0.25))
                                            : (reduceMotion ? .easeInOut(duration: 0.2) : .easeInOut(duration: 0.3)),
                    value: remote.volumePanelShown)
-        .onChange(of: focused) { _, on in remote.pinVolumePanel(on) }
+        .onChange(of: focused) { _, on in remote.holdVolumePanel(.voiceOver, on) }
     }
 }
 

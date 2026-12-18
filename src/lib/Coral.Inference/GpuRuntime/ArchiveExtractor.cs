@@ -8,12 +8,19 @@ namespace Coral.Inference.GpuRuntime;
 /// <summary>A file that doesn't match the pinned size or sha256.</summary>
 public sealed class GpuChecksumException(string message) : Exception(message);
 
-/// <summary>Takes the pinned files out of a downloaded archive, and only those, each checked by size and sha256.</summary>
+/// <summary>
+/// Takes the pinned files out of a downloaded archive, and only those, each checked by size and sha256. Nothing is
+/// written outside <c>destination</c>: an entry is only ever written under its pinned name, which must be a plain file
+/// name, and only regular files are read (links, devices and folders never are). So an entry named with "..", an
+/// absolute path or a link that points out is never followed, even though the archives are pinned by hash too.
+/// </summary>
 public static class ArchiveExtractor
 {
     public static async Task ExtractAsync(string archivePath, GpuArchive archive, string destination,
         CancellationToken cancellationToken)
     {
+        foreach (var file in archive.Files) Target(destination, file);
+
         var wanted = archive.Files.ToDictionary(f => f.Path, StringComparer.Ordinal);
         var found = new HashSet<string>(StringComparer.Ordinal);
         if (archive.Format == "zip")
@@ -50,9 +57,22 @@ public static class ArchiveExtractor
             throw new GpuChecksumException($"{archive.Title}: the archive has no {string.Join(", ", missing)}.");
     }
 
+    /// <summary>Where a pinned file goes: a plain name directly in <paramref name="destination"/>, else refused.</summary>
+    internal static string Target(string destination, GpuFile file)
+    {
+        var name = file.Name;
+        var plain = name.Length > 0 && name is not ("." or "..") && !Path.IsPathRooted(name) &&
+                    name.IndexOfAny(['/', '\\', ':', '\0']) < 0 && Path.GetFileName(name) == name;
+        var root = Path.GetFullPath(destination);
+        var path = Path.GetFullPath(Path.Combine(root, name));
+        if (!plain || Path.GetDirectoryName(path) != root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+            throw new GpuChecksumException($"{file.Path}: the name \"{name}\" leaves the GPU folder. Nothing was written.");
+        return path;
+    }
+
     private static async Task WriteAsync(Stream data, GpuFile file, string destination, CancellationToken cancellationToken)
     {
-        var path = Path.Combine(destination, file.Name);
+        var path = Target(destination, file);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         long size = 0;
         await using (var output = File.Create(path))

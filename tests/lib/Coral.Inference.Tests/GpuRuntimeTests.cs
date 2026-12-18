@@ -191,6 +191,89 @@ public class GpuRuntimeTests : IDisposable
             ArchiveExtractor.ExtractAsync(Path.Combine("Fixtures", "gpu-fake.tar.xz"), missing, _data, CancellationToken.None));
     }
 
+    // --- nothing leaves the target folder (the archives are pinned by hash too; this holds without that) ---
+
+    [Theory]
+    [InlineData("../outside.so")]
+    [InlineData("..")]
+    [InlineData("/etc/outside.so")]
+    [InlineData("sub/outside.so")]
+    [InlineData("..\\outside.dll")]
+    [InlineData("C:outside.dll")]
+    [InlineData("")]
+    public async Task Extract_RefusesAPinnedNameThatLeavesTheFolder(string name)
+    {
+        var target = Path.Combine(_data, "target");
+        Directory.CreateDirectory(target);
+        var archive = TestPins().For("linux-x64")!.Archives[0];
+        var leaving = archive with { Files = [archive.Files[0] with { Name = name }] };
+
+        var error = await Assert.ThrowsAsync<GpuChecksumException>(() =>
+            ArchiveExtractor.ExtractAsync(Path.Combine("Fixtures", "gpu-fake.tar.xz"), leaving, target, CancellationToken.None));
+        Assert.Contains("leaves the GPU folder", error.Message);
+        Assert.Empty(Directory.GetFileSystemEntries(target));
+        Assert.Equal(["target"], Directory.GetFileSystemEntries(_data).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task Extract_EntriesNamedOutsideTheFolder_LandInsideUnderTheirPinnedName()
+    {
+        // Fixtures/gpu-hostile.tar.xz: "../outside.so", "/abs/outside.so", and links to /etc/passwd and "../../outside.so".
+        var target = Path.Combine(_data, "target");
+        Directory.CreateDirectory(target);
+        var archive = Hostile(
+            new GpuFile("../outside.so", "outside.so", 7, Sha("escape\n")),
+            new GpuFile("/abs/outside.so", "absolute.so", 9, Sha("absolute\n")));
+
+        await ArchiveExtractor.ExtractAsync(Path.Combine("Fixtures", "gpu-hostile.tar.xz"), archive, target, CancellationToken.None);
+
+        Assert.Equal(["absolute.so", "outside.so"], Directory.GetFiles(target).Select(Path.GetFileName).Order());
+        Assert.Equal(["target"], Directory.GetFileSystemEntries(_data).Select(Path.GetFileName));
+    }
+
+    [Theory]
+    [InlineData("lib/link.so")]
+    [InlineData("lib/up.so")]
+    public async Task Extract_NeverFollowsALink(string link)
+    {
+        var target = Path.Combine(_data, "target");
+        Directory.CreateDirectory(target);
+        var archive = Hostile(new GpuFile(link, "link.so", 7, Sha("escape\n")));
+
+        // A link is not a regular file: it is never read or made, so the pinned file is missing.
+        await Assert.ThrowsAsync<GpuChecksumException>(() =>
+            ArchiveExtractor.ExtractAsync(Path.Combine("Fixtures", "gpu-hostile.tar.xz"), archive, target, CancellationToken.None));
+        Assert.Empty(Directory.GetFileSystemEntries(target));
+        Assert.Equal(["target"], Directory.GetFileSystemEntries(_data).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task Extract_ZipEntryNamedOutsideTheFolder_LandsInside()
+    {
+        var target = Path.Combine(_data, "target");
+        Directory.CreateDirectory(target);
+        var zip = Path.Combine(_data, "hostile.zip");
+        using (var archive = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            using var writer = new StreamWriter(archive.CreateEntry("../../outside.dll").Open());
+            writer.Write("escape\n");
+        }
+
+        var pinned = Hostile(new GpuFile("../../outside.dll", "outside.dll", 7, Sha("escape\n"))) with { Format = "zip" };
+        await ArchiveExtractor.ExtractAsync(zip, pinned, target, CancellationToken.None);
+
+        Assert.Equal(["outside.dll"], Directory.GetFiles(target).Select(Path.GetFileName));
+        Assert.Equal(["hostile.zip", "target"], Directory.GetFileSystemEntries(_data).Select(Path.GetFileName).Order());
+        Assert.False(File.Exists(Path.GetFullPath(Path.Combine(target, "../../outside.dll"))));
+    }
+
+    private static GpuArchive Hostile(params GpuFile[] files) =>
+        new("hostile", "Hostile", "Does a thing.", "NVIDIA", "example.test", "https://example.test/gpu-hostile.tar.xz",
+            0, new string('0', 64), "tar.xz", files);
+
+    private static string Sha(string text) =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
+
     /// <summary>
     /// The real archives, extracted by Coral's own code: every pinned file comes out with its pinned size and sha256.
     /// Runs only with CORAL_GPU_CACHE set to the folder pin.py downloaded the archives to (about 4 GB).

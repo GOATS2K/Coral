@@ -105,6 +105,11 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
 - After an archive's sha256 matches, it extracts only the pinned files (zip: `System.IO.Compression`; tar.xz:
   SharpCompress's `XZStream` under .NET's `TarReader`), checks each file's size and sha256, and deletes the archive at
   once to keep disk use low. A read that gets no data for 60 s fails the download.
+- Nothing is written outside the staging folder: a file is only written under its pinned name, which must be a plain
+  file name (no "..", no separators, not rooted), and only regular entries are read, so links are never made or
+  followed. An entry the archive names "../x" or "/x" still lands inside, under its pinned name. This holds without
+  the hash pins. Tests: `Extract_RefusesAPinnedNameThatLeavesTheFolder` (7 names), `Extract_EntriesNamedOutside...`
+  and `Extract_NeverFollowsALink` on `Fixtures/gpu-hostile.tar.xz`, and a zip with "../../outside.dll".
 - When all are done: writes `installed.json` (the pinned file's version and the file list), then renames the staging
   folder to `<data>/gpu-runtime/<onnxruntime version>/` in one step. Any failure or Cancel deletes the staging folder:
   nothing is half installed. A staging folder left by a crash is deleted at start.
@@ -238,7 +243,7 @@ One file, embedded as a resource, per platform (`linux-x64`, `win-x64`):
 ## Files
 
 - New: `src/lib/Coral.Inference/GpuRuntime/{gpu-runtime.json, GpuRuntimePins.cs, NvidiaGpu.cs, GpuRuntimeFolder.cs,
-  OnnxRuntimeLoader.cs, ArchiveExtractor.cs}`; `Coral.Inference.csproj` embeds the json and adds SharpCompress 1.0.0
+  OnnxRuntimeLoader.cs, ArchiveExtractor.cs}`; `Coral.Inference.csproj` embeds the json and adds SharpCompress 0.50.12
   (MIT, for xz).
 - New: `src/lib/Coral.Services/GpuRuntimeService.cs`, `src/server/Coral.Api/GpuRuntimeSetup.cs` (registration, the
   worker, `ConfigGpuOfferSettings`), `src/server/Coral.Api/Controllers/GpuController.cs`
@@ -334,8 +339,12 @@ The UI is built on this branch with fake states (dev builds only): `/settings/so
 
 ## Open questions
 
-1. **tar.xz on Linux.** Done: SharpCompress 1.0.0 (MIT), its `XZStream` only. It reads the 842 MB cuDNN archive in
-   about a minute.
+1. **tar.xz on Linux.** Done: SharpCompress 0.50.12 (MIT), its `XZStream` only. 0.50.12 is the newest listed
+   release: 1.0.0 was pushed to nuget.org on 2026-12-07 and unlisted the same day, and GitHub has no 1.0.0 release.
+   No GitHub advisory covers 0.50.12; the zip-slip fix GHSA-6c8g-7p36-r338 is in 0.48.0 and later (Coral's own
+   extractor also refuses paths that leave the folder). Its xz decoder is slower than 1.0.0's: all ten real archives
+   of both platforms took 7 min 8 s in the box (1.0.0: 2 min 41 s), so a Linux install spends a few minutes
+   unpacking after the download.
 2. **Restart in Docker.** The server can only stop itself; Docker brings it back only with a restart policy. Plan: keep
    the Restart button, document `restart: unless-stopped`, and when the server does not come back within 60 s the
    dialog says "Start Coral again to finish." Alternative: no button, only the text.
@@ -382,4 +391,4 @@ Licences (downloading to the user's own machine; Coral does not host or ship the
   These libraries are in its Attachment A list of redistributable files.
 - cuDNN: the NVIDIA cuDNN Software License Agreement (Supplement to the NVIDIA Software License Agreement), which
   allows use on the user's own systems.
-- SharpCompress (in the build, for xz): MIT.
+- SharpCompress 0.50.12 (in the build, for xz): MIT. Why this version: open question 1.

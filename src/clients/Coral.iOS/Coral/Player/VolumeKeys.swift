@@ -24,15 +24,17 @@ struct VolumeButtonLogic {
 
     private var startedAt: Date?
     private var routeChangedAt: Date?
-    /// Option B: the iPhone volume a press was put back to, until its change comes in.
-    private var reset: (value: Float, at: Date)?
+    /// Option B: an iPhone volume a press was put back to, until its change comes in or `resetWait` runs out.
+    private struct PutBack { let value: Float; var at: Date }
+    /// Held buttons can bring the next press before a put-back's change, so several can wait at once.
+    private var putBacks: [PutBack] = []
 
     static func shouldWatch(remoteVolume: Double?, active: Bool, otherAudio: Bool) -> Bool {
         remoteVolume != nil && active && !otherAudio
     }
 
-    mutating func started(at date: Date) { startedAt = date; routeChangedAt = nil; reset = nil }
-    mutating func ended() { startedAt = nil; routeChangedAt = nil; reset = nil }
+    mutating func started(at date: Date) { startedAt = date; routeChangedAt = nil; putBacks = [] }
+    mutating func ended() { startedAt = nil; routeChangedAt = nil; putBacks = [] }
     mutating func routeChanged(at date: Date) { routeChangedAt = date }
 
     /// A new output (headphones, CarPlay, AirPlay) sets its own volume. Coral's own category switch to .ambient is
@@ -41,15 +43,26 @@ struct VolumeButtonLogic {
         [.newDeviceAvailable, .oldDeviceUnavailable, .override].contains(reason)
     }
     /// Option B: the iPhone's volume was put back to `value` after a press.
-    mutating func putBack(_ value: Float, at date: Date) { reset = (value, date) }
+    mutating func putBack(_ value: Float, at date: Date) {
+        putBacks.removeAll { abs($0.value - value) < 0.001 }
+        putBacks.append(PutBack(value: value, at: date))
+    }
+
+    /// Option B: where to put the iPhone back after a press from `old`. While an earlier put-back is still on its
+    /// way, the iPhone goes back to that one's value (where the run of presses started).
+    mutating func putBackValue(old: Float, at date: Date) -> Float {
+        putBacks.removeAll { date.timeIntervalSince($0.at) >= Self.resetWait }
+        return putBacks.first?.value ?? old
+    }
 
     /// The iPhone's volume went from `from` to `to`. Returns the other device's new volume (one step per press from
     /// `base`, 0…1), or nil when this was no press.
     mutating func outputChanged(from: Float, to: Float, at date: Date, base: Double?) -> Double? {
         guard let startedAt else { return nil }
-        if let r = reset {
-            reset = nil
-            if abs(to - r.value) < 0.001, date.timeIntervalSince(r.at) < Self.resetWait { return nil }
+        putBacks.removeAll { date.timeIntervalSince($0.at) >= Self.resetWait }
+        if let i = putBacks.firstIndex(where: { abs(to - $0.value) < 0.001 }) {
+            putBacks.remove(at: i)
+            return nil
         }
         if date.timeIntervalSince(startedAt) < Self.startQuiet { return nil }
         if let at = routeChangedAt, date.timeIntervalSince(at) < Self.routeQuiet { return nil }
@@ -184,7 +197,8 @@ struct VolumeButtonLogic {
         }
         console("volume buttons: \(old) → \(new), volume \(x)")
         remote.pressedVolume(to: x)
-        if system.putBack(old) { logic.putBack(old, at: now()) }
+        let back = logic.putBackValue(old: old, at: now())
+        if system.putBack(back) { logic.putBack(back, at: now()) }
     }
 
     /// Route changes, calls and other apps' audio, for as long as the app runs.

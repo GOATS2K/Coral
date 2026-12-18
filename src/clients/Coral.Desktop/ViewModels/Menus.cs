@@ -16,6 +16,8 @@ public sealed record MenuEntry(string Label, string? Icon = null, Action? Pick =
     public bool IsSeparator { get; init; }
     public IReadOnlyList<MenuEntry>? Children { get; init; }
     public IReadOnlyList<Uri>? Mosaic { get; init; }
+    /// <summary>The chosen Like or Dislike: the glyph is filled, and screen readers hear "Selected".</summary>
+    public bool Filled { get; init; }
     /// <summary>Sort menus: a checkmark column, ticked on the current order.</summary>
     public bool? Checked { get; init; }
     /// <summary>13px secondary text at the item's right edge (Go to album's album, an artist's role).</summary>
@@ -40,7 +42,8 @@ public abstract record MenuTarget;
 
 /// <param name="QueueId">Set on Queue page rows: the queue menu.</param>
 /// <param name="PlaylistTrackId">Set on Playlist page rows: adds Remove from playlist.</param>
-public sealed record TrackTarget(SimpleTrackDto Track, Guid? QueueId = null, Guid? PlaylistId = null, Guid? PlaylistTrackId = null) : MenuTarget;
+/// <param name="Rate">Set on More like this rows: Like and Dislike join the recommend group.</param>
+public sealed record TrackTarget(SimpleTrackDto Track, Guid? QueueId = null, Guid? PlaylistId = null, Guid? PlaylistTrackId = null, RateContext? Rate = null) : MenuTarget;
 
 public sealed record AlbumTarget(Guid Id, string Name, IReadOnlyList<SimpleArtistDto> Artists, ArtworkDto? Artwork, bool Favorited = false, AlbumType? Type = null) : MenuTarget;
 
@@ -145,6 +148,8 @@ public sealed partial class ShellViewModel
         if (menu[^1] == MenuEntry.Separator) menu.RemoveAt(menu.Count - 1); // neither Go to entry: no stray rule
         // A last group, before Remove from queue / Remove from playlist.
         menu.Add(MenuEntry.Separator);
+        if (target.Rate is { } rate) menu.AddRange(RateEntries(t, rate));
+        menu.Add(new("Track details", Icons.PianoKeys, () => ShowTrackDetails(t)));
         if (CanAnalyse(t)) menu.Add(new("Analyse again", Icons.Waveform, () => _ = AnalyseTrack(t)));
         menu.Add(RecommendEntry(t));
         if (inQueue)
@@ -178,6 +183,7 @@ public sealed partial class ShellViewModel
         menu.Add(MenuEntry.Separator);
         menu.Add(new("Go to album", Icons.GoToAlbum, () => OpenAlbum(t.Album.Id)) { Detail = t.Album.Name });
         menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Track, t.Id, !fav)));
+        menu.Add(new("Track details", Icons.PianoKeys, () => ShowTrackDetails(t)));
         if (t.Artists.Count == 0) return menu;
         menu.Add(MenuEntry.Separator);
         menu.Add(MenuEntry.Header("Artists"));
@@ -365,6 +371,9 @@ public sealed partial class ShellViewModel
         Player.Shuffle = false;
         Play(tracks, 0, new PlaybackContext(PlaybackContextKind.Radio, t.Id, t.Title));
     }
+
+    /// <summary>Track details: key, BPM and mood from the track the list already loaded (no request).</summary>
+    public void ShowTrackDetails(SimpleTrackDto t) => Modal = new TrackDetailsDialog(t, AlbumArt(t.Album.Id), TrackInfo.Notation);
 
     /// <summary>Analyse again: admins, online, and tracks from 1 to 15 minutes (the server analyses only those).</summary>
     private bool CanAnalyse(SimpleTrackDto t) => IsAdmin && !Offline && t.DurationInSeconds is >= 60 and <= 15 * 60;

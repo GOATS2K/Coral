@@ -107,6 +107,14 @@ public static class Icons
     /// <summary>Stroked.</summary>
     public const string Chevron = "M9 6l6 6-6 6";
 
+    /// <summary>Stroked. Like: a thumb up (web I.ThumbUp). Chosen, it is filled too (<see cref="FillAndStroke"/>).</summary>
+    public const string ThumbUp = "M7.5 10.5v9.5M7.5 10.5l3.6-6.6a1.9 1.9 0 0 1 3.5 1.3l-.9 4.3h5.1a2 2 0 0 1 2 2.4l-1.3 6.4a2 2 0 0 1-2 1.7H7.5M7.5 10.5H4.8a1 1 0 0 0-1 1V19a1 1 0 0 0 1 1h2.7";
+    /// <summary>Stroked. Dislike: <see cref="ThumbUp"/> turned 180° about the centre.</summary>
+    public const string ThumbDown = "M16.5 13.5v-9.5M16.5 13.5l-3.6 6.6a1.9 1.9 0 0 1-3.5-1.3l.9-4.3h-5.1a2 2 0 0 1-2-2.4l1.3-6.4a2 2 0 0 1 2-1.7H16.5M16.5 13.5H19.2a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-2.7";
+
+    /// <summary>Glyphs that keep their stroke when <c>Icon.Filled</c> is set (the chosen thumb), as the web draws them.</summary>
+    public static readonly IReadOnlySet<string> FillAndStroke = new HashSet<string> { ThumbUp, ThumbDown };
+
     public static readonly IReadOnlySet<string> Filled = new HashSet<string> { Pause, More, Play, Previous, Next, MiniPlayerFill };
 
     /// <summary>Settings › Sessions: a laptop and a phone.</summary>
@@ -114,6 +122,9 @@ public static class Icons
 
     /// <summary>Settings › Music folders.</summary>
     public const string Folder = "M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z";
+
+    /// <summary>Track details: a keyboard (the web's PianoKeys).</summary>
+    public const string PianoKeys = "M5.5 5h13a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-13a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2z M8 19v-5M12 19v-5M16 19v-5M7 5v9h2V5M15 5v9h2V5";
 
     /// <summary>Settings › Sound analysis: a waveform.</summary>
     public const string Waveform = "M3 12h2M7 8v8M11 5v14M15 9v6M19 7v10M21 12h0";

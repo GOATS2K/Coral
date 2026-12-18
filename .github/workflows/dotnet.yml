@@ -50,6 +50,14 @@ jobs:
           echo "::error::openapi.json is out of date: commit the file dotnet build wrote; don't edit it by hand"
           exit 1
         }
+    - name: Check Coral.Desktop's Models.g.cs is up to date
+      # Api/generate-models.py writes Models.g.cs from the openapi.json the build wrote; the committed file must match it
+      run: |
+        python3 -I src/clients/Coral.Desktop/Api/generate-models.py
+        git diff --exit-code -- src/clients/Coral.Desktop/Api/Models.g.cs || {
+          echo "::error::Models.g.cs is out of date. Run src/clients/Coral.Desktop/Api/generate-models.py and commit the file."
+          exit 1
+        }
     - name: Test
       run: dotnet test --no-build --verbosity normal
 

@@ -234,33 +234,34 @@
             <Panel Name="DragArea" Background="Transparent" />
           </DockPanel>
         </Border>
-
-        <!-- Toast: centred over the content, 20px above the player bar; 8 s with Undo, 4 without, held while hovered or focused. -->
-        <Border Name="ToastPill" Classes="toast" Classes.wide="{Binding Toast.OpensMenu, FallbackValue=False}"
-                Classes.withUndo="{Binding Toast.HasUndo, FallbackValue=False}" Classes.banner="{Binding Toast.HasDetail, FallbackValue=False}"
-                Classes.withPill="{Binding Toast.HasPill, FallbackValue=False}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,20"
-                IsVisible="{Binding Toast, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <!-- A DockPanel, not a horizontal StackPanel, so the text gets a finite width to wrap in. -->
-          <DockPanel>
-            <c:Cover DockPanel.Dock="Left" Width="30" Height="30" Radius="4" Margin="0,0,12,0" Source="{Binding Toast.Cover, FallbackValue={x:Null}}" Edge="{DynamicResource ArtEdge}"
-                     IsVisible="{Binding !Toast.HasIcon, FallbackValue=True}" />
-            <c:Icon DockPanel.Dock="Left" Data="{Binding Toast.Icon, FallbackValue={x:Null}}" Size="20" Margin="0,0,12,0" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center"
-                    IsVisible="{Binding Toast.HasIcon, FallbackValue=False}" />
-            <Button DockPanel.Dock="Right" Classes="plain undo" Content="Undo" Margin="12,0,0,0" Command="{Binding UndoToastCommand}" IsVisible="{Binding Toast.HasUndo, FallbackValue=False}" />
-            <Button Name="BannerPill" DockPanel.Dock="Right" Classes="plain bannerPill" Classes.quiet="{Binding Toast.OpensMenu, FallbackValue=False}" Content="{Binding Toast.Pill, FallbackValue=''}" Margin="12,0,0,0" Command="{Binding ToastPillCommand}" IsVisible="{Binding Toast.HasPill, FallbackValue=False}" />
-            <StackPanel VerticalAlignment="Center" Margin="0,0,4,0">
-              <c:TailFitText Name="ToastLine" Head="{Binding Toast.Text, FallbackValue=''}" Tail="{Binding Toast.Tail, FallbackValue=''}" MaxLines="2"
-                             FontSize="15" FontWeight="SemiBold" />
-              <TextBlock Text="{Binding Toast.Detail, FallbackValue=''}" FontSize="13" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap"
-                         IsVisible="{Binding Toast.HasDetail, FallbackValue=False}" />
-            </StackPanel>
-          </DockPanel>
-        </Border>
       </Panel>
 
       <!-- Now playing panel (360px), opened by Up next. -->
       <v:NowPlayingPanel Grid.Row="0" Grid.Column="2" Width="360" DataContext="{Binding NowPlaying}"
                          IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).NowPlayingOpen}" />
+
+      <!-- Toast: centred on the window, so it sits over the player bar's Play, 20px above the bar (over the Up next
+           panel too when it is open); 8 s with Undo, 4 without, held while hovered or focused. -->
+      <Border Name="ToastPill" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3" Classes="toast" Classes.wide="{Binding Toast.OpensMenu, FallbackValue=False}"
+              Classes.withUndo="{Binding Toast.HasUndo, FallbackValue=False}" Classes.banner="{Binding Toast.HasDetail, FallbackValue=False}"
+              Classes.withPill="{Binding Toast.HasPill, FallbackValue=False}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,20"
+              IsVisible="{Binding Toast, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <!-- A DockPanel, not a horizontal StackPanel, so the text gets a finite width to wrap in. -->
+        <DockPanel>
+          <c:Cover DockPanel.Dock="Left" Width="30" Height="30" Radius="4" Margin="0,0,12,0" Source="{Binding Toast.Cover, FallbackValue={x:Null}}" Edge="{DynamicResource ArtEdge}"
+                   IsVisible="{Binding !Toast.HasIcon, FallbackValue=True}" />
+          <c:Icon DockPanel.Dock="Left" Data="{Binding Toast.Icon, FallbackValue={x:Null}}" Size="20" Margin="0,0,12,0" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center"
+                  IsVisible="{Binding Toast.HasIcon, FallbackValue=False}" />
+          <Button DockPanel.Dock="Right" Classes="plain undo" Content="Undo" Margin="12,0,0,0" Command="{Binding UndoToastCommand}" IsVisible="{Binding Toast.HasUndo, FallbackValue=False}" />
+          <Button Name="BannerPill" DockPanel.Dock="Right" Classes="plain bannerPill" Classes.quiet="{Binding Toast.OpensMenu, FallbackValue=False}" Content="{Binding Toast.Pill, FallbackValue=''}" Margin="12,0,0,0" Command="{Binding ToastPillCommand}" IsVisible="{Binding Toast.HasPill, FallbackValue=False}" />
+          <StackPanel VerticalAlignment="Center" Margin="0,0,4,0">
+            <c:TailFitText Name="ToastLine" Head="{Binding Toast.Text, FallbackValue=''}" Tail="{Binding Toast.Tail, FallbackValue=''}" MaxLines="2"
+                           FontSize="15" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding Toast.Detail, FallbackValue=''}" FontSize="13" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap"
+                       IsVisible="{Binding Toast.HasDetail, FallbackValue=False}" />
+          </StackPanel>
+        </DockPanel>
+      </Border>
 
       <!-- Player bar: 88px, full width, glass with a top hairline. -->
       <!-- Hidden until something has been queued; then the content gives up 88px for good. -->

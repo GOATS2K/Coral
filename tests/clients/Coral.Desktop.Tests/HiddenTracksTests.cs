@@ -44,7 +44,7 @@ public class HiddenTracksTests
         await _shell.LoadExcludedTracks();
 
         var menuA = _shell.TrackMenu(new TrackTarget(a));
-        Assert.Equal(["—", "Don’t recommend this track"], Labels(menuA).TakeLast(2));
+        Assert.Equal(["—", "Track details", "Don’t recommend this track"], Labels(menuA).TakeLast(3));
         Assert.True(menuA[^1].Wide);
         Assert.Equal(Coral.Desktop.Theme.Icons.NoRecommend, menuA[^1].Icon);
         var menuB = _shell.TrackMenu(new TrackTarget(b));

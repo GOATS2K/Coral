@@ -267,6 +267,12 @@ i.split .yr { flex: none; white-space: pre; }
   white-space: nowrap; pointer-events: none; color: var(--text); background: var(--menu-bg); box-shadow: var(--menu-shadow);
   backdrop-filter: blur(30px) saturate(1.6); -webkit-backdrop-filter: blur(30px) saturate(1.6); }
 .player .now a.artist { display: block; font-size: 13px; line-height: 18px; color: var(--secondary); }
+/* Like / Dislike (ui/Rate): two buttons that touch; the chosen one is filled in the accent text colour. */
+.rate { display: flex; flex: none; }
+.rate .ib[aria-pressed='true'] { color: var(--accent-text); }
+/* Below 768px a rated More like this row shows its filled thumb (no toast there). */
+.tr .rated { display: none; color: var(--accent-text); flex: none; }
+@media (max-width: 767px) { .tr .rated { display: flex; } }
 .player .centre { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 520px; flex: 0 1 520px; min-width: 0; }
 .player .controls { display: flex; align-items: center; gap: 24px; }
 .player .pp { width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: flex; align-items: center; justify-content: center; }
@@ -382,6 +388,7 @@ i.split .yr { flex: none; white-space: pre; }
 .npp-title h1 { font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .npp-title a { font-size: 17px; line-height: 24px; color: var(--wash-secondary); }
 .npp-title .ib { margin-right: -8px; }
+.npp-title .rate .ib { margin-right: 0; }
 .npp-seek { margin-top: 24px; }
 .npp-seek .knob { opacity: 1; }
 .npp-seek .times { display: flex; justify-content: space-between; margin-top: 8px; font-size: 13px; color: var(--wash-secondary); }
@@ -451,6 +458,9 @@ i.split .yr { flex: none; white-space: pre; }
 .toast:has(> .undo) { padding-right: 4px; }
 .toast .toast-art { width: 30px; height: 30px; border-radius: 4px; object-fit: cover; flex: none; }
 .toast b { font-size: 15px; font-weight: 600; white-space: nowrap; }
+/* A line too long for the window (a long track title) ends in "…". */
+.toast:not(.banner) { max-width: calc(100% - 24px); }
+.toast:not(.banner) > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .toast .undo { height: 32px; padding: 0 12px; border-radius: 8px; font-size: 15px; font-weight: 600; color: var(--accent-text); }
 dialog.chooser { margin: auto; width: 400px; max-width: calc(100vw - 32px); padding: 0; border: 0; border-radius: 16px; color: var(--text);
   background: var(--dialog-bg); box-shadow: var(--menu-hairline), var(--shadow-4); }

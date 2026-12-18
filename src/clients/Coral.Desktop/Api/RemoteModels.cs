@@ -3,8 +3,10 @@ using System.Text.Json.Serialization;
 
 namespace Coral.Desktop.Api;
 
-// Remote control ("Play on") hub messages, docs/plans/remote-control-api.md draft 4. Written by hand until the backend's
-// PlaybackHubTypesDto reaches openapi.json; names and fields follow Coral.Dto.RemoteControl.
+// Remote control ("Play on") hub messages, docs/plans/remote-control-api.md draft 4. Names and fields follow
+// Coral.Dto.RemoteControl. Written by hand for their defaults and the tolerant HubContextKind reader:
+// generate-models.py skips them (HAND_WRITTEN). The server's PlaybackContextKind and RepeatMode are HubContextKind and
+// HubRepeatMode here.
 
 [JsonConverter(typeof(JsonStringEnumConverter<PlaybackDeviceKind>))]
 public enum PlaybackDeviceKind { Phone, Tablet, Desktop, Web }
@@ -62,9 +64,9 @@ public sealed record PlaybackDeviceDto(
 
 public sealed record PlaybackContextDto(HubContextKind Kind, Guid? Id = null, string? Name = null);
 
-public sealed record QueueItemReportDto(Guid ItemId, Guid TrackId, bool Auto = false, Guid? PlaylistId = null);
+public sealed record QueueItemReportDto(Guid ItemId, Guid TrackId, bool Auto = false, Guid? PlaylistId = null, Guid? SeedTrackId = null);
 
-public sealed record QueueItemDto(Guid ItemId, Guid TrackId, bool Auto, Guid? PlaylistId, SimpleTrackDto? Track);
+public sealed record QueueItemDto(Guid ItemId, Guid TrackId, bool Auto, Guid? PlaylistId, SimpleTrackDto? Track, Guid? SeedTrackId = null);
 
 public sealed record PlaybackQueueDto(long QueueRevision, IReadOnlyList<QueueItemDto> Items);
 

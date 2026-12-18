@@ -80,7 +80,8 @@ Coral watches the buttons only while all of these hold. Otherwise it ends its se
 - Ignored too: any change within 1 s after `AVAudioSession.routeChangeNotification` (a headset, CarPlay or AirPlay
   coming or going sets its own volume), and the first value after the session starts.
 - Each press moves the target by ±1/16 per step, clamped to 0…1, and sends `SetVolume` (the existing
-  `RemoteControl.setVolume`). The base is the held value while a hold runs, else the reported volume.
+  `RemoteControl.setVolume`). The base comes from `RemoteControl`: `volumeHold.value ?? volume`. The press logic
+  keeps no volume of its own.
 
 ### Quick presses and late reports
 
@@ -114,11 +115,15 @@ Under B, an iPhone volume of exactly 0 or 1 when watching starts still loses the
 
 ### Testable core
 
-`VolumeButtonLogic` (a struct, no AVFoundation) with a small interface:
+`VolumeButtonLogic` (a struct, no AVFoundation) only turns iPhone volume changes into steps. It holds no volume and
+knows no reports:
 - `func shouldWatch(remoteVolume: Double?, active: Bool, otherAudio: Bool) -> Bool`
-- `mutating func outputChanged(from: Float, to: Float, at: Date) -> Double?` (the volume to send, or nil)
-- `mutating func routeChanged(at: Date)`, `mutating func reported(_ v: Double?, at: Date)`, `var shown: Double?`
+- `mutating func outputChanged(from: Float, to: Float, at: Date, base: Double) -> Double?` (the volume to send, or
+  nil). `RemoteControl` passes `base` as `volumeHold.value ?? volume`.
+- `mutating func routeChanged(at: Date)` (its clock is only for the 1 s after a route change)
 - `mutating func started(at:)` / `ended()`
+
+What to show and when a report wins is #306's `VolumeHold` in `RemoteControl`, nothing else.
 
 `VolumeKeys` wires it to `AVAudioSession`, `RemoteControl` and the panel. A `SystemVolume` protocol (activate,
 deactivate, observe, reset) lets the tests run without hardware.
@@ -165,16 +170,17 @@ Copy, before → after (VoiceOver and the percent; nothing else new on screen):
 
 ## Tests
 
-`CoralTests/VolumeButtonTests.swift` on `VolumeButtonLogic` with a fake `SystemVolume` and clock:
-- steps: 0.5 + up = 0.5625. Two joined steps = 2/16. A 0.03 change is ignored.
-- limits: 15.5/16 + up = 1. 0.02 + down = 0.
+`CoralTests/VolumeButtonTests.swift` on `VolumeButtonLogic` with a fake `SystemVolume` and clock (steps only, the
+base passed in):
+- steps: base 0.5 + up = 0.5625. Two joined steps = 2/16. A 0.03 change is ignored.
+- limits: base 15.5/16 + up = 1. Base 0.02 + down = 0.
 - who gets it: nil volume, inactive app, other audio → not watching.
-- `VolumeHoldTests` (#306) stay as they are and still pass.
-- quick presses: three ups from 0.5 send 0.5625, 0.625, 0.6875. A late report of 0.5625 does not move the panel back.
-  1 s after the last press, the latest report shows. After that a report of 0.3 wins.
 - route change: a change 0.5 s after a route change is ignored. One at 1.2 s counts.
 - session: starting activates `.ambient` and observes. Ending deactivates and puts back `.playback`. Local play ends
   it first. The reset (option B) after a press is not counted as a press. No slider found → option A.
+
+`VolumeHoldTests` (#306) stay as they are and still pass.
+
 `CoralTests/SharedVolumeHoldTests.swift` checks the reviewer's points: #306's hold is the only one, and presses,
 the panel and Play on's row share it. It drives a `RemoteControl` (with `@testable import`, a fake hub and
 `StateChanged` reports at 0.5, the device with a volume), and ends holds by generation, as `VolumeHoldTests` do, so it
@@ -184,7 +190,9 @@ needs no clock:
 - a late report: a `StateChanged` at 0.5 during the hold leaves all three at 0.5625.
 - across inputs: a press, then a drag on Play on's row to 0.75, then a press: the second press sends 0.8125 (from the
   drag's value). The first press's wait ending does not end the drag's hold, only the last change's does.
-- the end: ending the last generation shows the latest report (0.5) in all three.
+- quick presses: three ups from 0.5 send 0.5625, 0.625, 0.6875 (each from `volumeHold.value`). A late report of
+  0.5625 does not move the panel back.
+- the end: ending the last generation shows the latest report in all three. After that a report of 0.3 wins.
 - one type: the test uses `VolumeHold` itself (`#306`'s type, `VolumeHold.duration` is 1 s). `VolumeSlider` has no
   `@State` hold left, so a slider can't hold a value of its own (checked by the first case with both sliders on
   screen in a hosting controller).

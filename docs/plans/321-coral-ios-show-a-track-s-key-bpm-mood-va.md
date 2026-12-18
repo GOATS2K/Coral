@@ -128,3 +128,9 @@ Not changed: the server, web and Desktop.
   one track, `INITIALKEY=Dbm` on the other) took its place. A throwaway UI test (not committed) opened the album, the
   track menu's Track details ("8A · A minor", "174", "Not analysed yet."), closed it with the X, then opened Track
   details from Now playing's More options ("12A · C# minor", "BPM Unknown"). It passed; the shots are on the task.
+- CI's `ui-smoke` failed in `testTrackRadio` ("no tappable Search button"). Its second `openTrackMenu` tapped Search
+  while Search was already open: the tab button sits under the keyboard there, so "Search" matched only the
+  keyboard's Search key, and on CI the keyboard's one-time swipe typing tip covered that key. `openTrackMenu` now
+  taps Search only when the search field isn't on screen, and `tapButton` closes the swipe typing tip. The new menu
+  item did not cause it. Checked locally on a scratch server: the test passes the second track menu, the Start radio
+  order check and Cancel, then stops at Now playing because that library has no radio (CI's fixture has one).

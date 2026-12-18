@@ -2,14 +2,8 @@ import SwiftUI
 
 // A track's analysis on iOS (task 321): key, BPM, mood, valence and energy, as Coral.Web shows them (#194, #195,
 // #196). A phone shows them only in Track details, from the "Track details" menu item; rows and Now playing show
-// none. Design: the views draw from the values they are given; the setting and the menus are wired after approval.
-
-/// How keys show: Camelot ("8A") or traditional ("A minor"). The same names and default as Coral.Web.
-enum KeyNotation: String, CaseIterable {
-    case camelot, traditional
-    var label: String { self == .camelot ? "Camelot" : "Traditional" }
-    var example: String { self == .camelot ? "8A" : "A minor" }
-}
+// none. There is no notation setting: Track details shows both, Camelot first. Design: the views draw from the values
+// they are given; the menus are wired after approval.
 
 extension Track {
     var keyEstimated: Bool { key?.source == .estimated }
@@ -18,10 +12,10 @@ extension Track {
     /// The BPM, rounded. Nil when unknown.
     var roundedBpm: Int? { bpm.flatMap { $0 > 0 ? Int($0.rounded()) : nil } }
 
-    /// Track details' Key value: both notations, the chosen one first ("≈ 8A · A minor"), or "Unknown".
-    func keyDetail(_ notation: KeyNotation) -> String {
+    /// Track details' Key value: both notations, Camelot first ("≈ 8A · A minor"), or "Unknown".
+    var keyDetail: String {
         guard let key else { return "Unknown" }
-        let text = notation == .camelot ? "\(key.camelot) · \(key.name)" : "\(key.name) · \(key.camelot)"
+        let text = "\(key.camelot) · \(key.name)"
         return keyEstimated ? "≈ \(text)" : text
     }
 
@@ -56,12 +50,11 @@ struct MoodScore: Hashable {
 // MARK: Track details
 
 /// The Track details sheet, from every track menu and Now playing's More options: the track, Key and BPM, then
-/// Mood. Values in both notations, whatever the Key and BPM settings say.
+/// Mood.
 struct TrackDetailsSheet: View {
     @Environment(\.dismiss) private var dismiss
     let track: Track
     let artwork: URL?
-    let notation: KeyNotation
 
     var body: some View {
         VStack(spacing: 0) {
@@ -83,7 +76,7 @@ struct TrackDetailsSheet: View {
                     head
                     let estimated = track.key != nil && track.keyEstimated || track.roundedBpm != nil && track.bpmEstimated
                     SettingsCard(content: {
-                        DetailRow(title: "Key", value: track.keyDetail(notation))
+                        DetailRow(title: "Key", value: track.keyDetail)
                         DetailRow(title: "BPM", value: track.bpmDetail, last: true)
                     }, footer: estimated ? { "≈ Estimated by Coral." } : nil)
                     SettingsSection("Mood") {
@@ -169,54 +162,17 @@ private struct MoodRow: View {
     }
 }
 
-// MARK: Settings › Key notation
-
-/// Settings › Key notation: a checklist with each notation's example. It sets which notation Track details shows
-/// first.
-struct KeyNotationPage: View {
-    @Environment(Accent.self) private var accent
-    @Binding var notation: KeyNotation
-
-    var body: some View {
-        SettingsPage {
-            SettingsCard {
-                ForEach(Array(KeyNotation.allCases.enumerated()), id: \.element) { i, n in
-                    VStack(spacing: 0) {
-                        Button { notation = n } label: {
-                            HStack(spacing: 8) {
-                                Text(n.label).font(.body)
-                                Spacer(minLength: 8)
-                                Text(n.example).font(.body).foregroundStyle(SettingsColor.value)
-                                Image(systemName: "checkmark").font(.callout.weight(.semibold)).foregroundStyle(accent.coral)
-                                    .opacity(n == notation ? 1 : 0).frame(width: 20)
-                            }
-                            .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
-                        }
-                        .buttonStyle(RowStyle())
-                        .accessibilityLabel("\(n.label), \(n.example)")
-                        .accessibilityAddTraits(n == notation ? .isSelected : [])
-                        if i < KeyNotation.allCases.count - 1 { SettingsSeparator(inset: 16) }
-                    }
-                }
-            } footer: { "Track details shows this one first." }
-        }
-        .navigationTitle("Key notation")
-        .plainBack("Settings")
-    }
-}
-
 // MARK: Design
 
 #if DEBUG
 /// The design's cases. The #Previews below use them, and so does the launch argument `-design-track-details <n>`,
 /// which shows case n full screen on the simulator for screenshots.
 enum TrackDetailsDesign {
-    enum Screen { case settings(withRow: Bool), notation, details, nowPlaying(menu: Bool?) }
+    enum Screen { case details, nowPlaying(menu: Bool?) }
     struct Case {
         let title: String
         let screen: Screen
         var track: Track = TrackDetailsDesign.full
-        var notation = KeyNotation.camelot
         var scheme = ColorScheme.dark
     }
 
@@ -240,23 +196,17 @@ enum TrackDetailsDesign {
     static let bare = track("Untitled Sketch")
 
     static let cases: [Case] = [
-        Case(title: "settings-before-dark", screen: .settings(withRow: false)),
-        Case(title: "settings-before-light", screen: .settings(withRow: false), scheme: .light),
-        Case(title: "settings-dark", screen: .settings(withRow: true)),
-        Case(title: "settings-light", screen: .settings(withRow: true), scheme: .light),
-        Case(title: "notation-dark", screen: .notation),
-        Case(title: "notation-light", screen: .notation, scheme: .light),
         Case(title: "details-dark", screen: .details),
         Case(title: "details-light", screen: .details, scheme: .light),
-        Case(title: "details-estimated-traditional-dark", screen: .details, track: estimated, notation: .traditional),
-        Case(title: "details-estimated-traditional-light", screen: .details, track: estimated, notation: .traditional, scheme: .light),
+        Case(title: "details-estimated-dark", screen: .details, track: estimated),
+        Case(title: "details-estimated-light", screen: .details, track: estimated, scheme: .light),
         Case(title: "details-no-bpm-no-mood-dark", screen: .details, track: keyOnly),
         Case(title: "details-nothing-dark", screen: .details, track: bare),
         Case(title: "details-nothing-light", screen: .details, track: bare, scheme: .light),
         Case(title: "moreoptions-before-dark", screen: .nowPlaying(menu: false)),
         Case(title: "moreoptions-dark", screen: .nowPlaying(menu: true)),
         Case(title: "moreoptions-light", screen: .nowPlaying(menu: true), scheme: .light),
-        Case(title: "nowplaying-estimated-dark", screen: .nowPlaying(menu: nil), track: estimated, notation: .traditional),
+        Case(title: "nowplaying-estimated-dark", screen: .nowPlaying(menu: nil), track: estimated),
         Case(title: "nowplaying-no-key-dark", screen: .nowPlaying(menu: nil), track: track("Glasshouse", bpm: 128, bpmSource: .tag)),
         Case(title: "nowplaying-light", screen: .nowPlaying(menu: nil), scheme: .light),
     ]
@@ -279,46 +229,13 @@ enum TrackDetailsDesign {
 
         @ViewBuilder private var content: some View {
             switch c.screen {
-            case .settings(let withRow): SettingsDesign(withRow: withRow, notation: c.notation)
-            case .notation: NotationDesign(notation: c.notation)
             case .details:
                 Theme.ground.ignoresSafeArea()
-                    .sheet(isPresented: .constant(true)) { TrackDetailsSheet(track: c.track, artwork: nil, notation: c.notation) }
+                    .sheet(isPresented: .constant(true)) { TrackDetailsSheet(track: c.track, artwork: nil) }
             case .nowPlaying(let menu):
                 NowPlayingDesign(track: c.track)
                     .overlay { if let menu { MoreOptionsDesign(trackDetails: menu) } }
             }
-        }
-    }
-
-    /// Settings' App card, with Key notation after Playback.
-    struct SettingsDesign: View {
-        let withRow: Bool
-        let notation: KeyNotation
-        var body: some View {
-            NavigationStack {
-                SettingsPage {
-                    SettingsSection("App") {
-                        SettingsCard {
-                            SettingsLink(icon: "circle.lefthalf.filled", title: "Appearance", value: "Dark") { EmptyView() }
-                            SettingsLink(icon: "play", title: "Playback") { EmptyView() }
-                            if withRow {
-                                SettingsLink(icon: "pianokeys", title: "Key notation", value: notation.label) { EmptyView() }
-                            }
-                            SettingsLink(icon: "slider.horizontal.3", title: "Equalizer", value: "Flat") { EmptyView() }
-                            SettingsLink(icon: "arrow.down.to.line", title: "Downloads", value: "2.4 GB", last: true) { EmptyView() }
-                        }
-                    }
-                }
-                .navigationTitle("Settings")
-            }
-        }
-    }
-
-    struct NotationDesign: View {
-        @State var notation: KeyNotation
-        var body: some View {
-            NavigationStack { KeyNotationPage(notation: $notation) }
         }
     }
 
@@ -441,15 +358,11 @@ enum TrackDetailsDesign {
     }
 }
 
-#Preview("Settings") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[2]) }
-#Preview("Settings light") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[3]) }
-#Preview("Key notation") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[4]) }
-#Preview("Key notation light") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[5]) }
-#Preview("Track details") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[6]) }
-#Preview("Track details light") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[7]) }
-#Preview("Estimated, Traditional") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[8]) }
-#Preview("No BPM, no mood") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[10]) }
-#Preview("Not analysed") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[11]) }
-#Preview("More options") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[14]) }
-#Preview("More options light") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[15]) }
+#Preview("Track details") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[0]) }
+#Preview("Track details light") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[1]) }
+#Preview("Estimated") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[2]) }
+#Preview("No BPM, no mood") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[4]) }
+#Preview("Not analysed") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[5]) }
+#Preview("More options") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[8]) }
+#Preview("More options light") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[9]) }
 #endif

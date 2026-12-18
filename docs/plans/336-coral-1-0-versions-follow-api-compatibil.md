@@ -92,19 +92,20 @@ New script `.github/scripts/check-api-version.sh`, run by a new step in the `bui
 
 ### 5. Coral.Web Settings › About (design on this branch)
 
-When `latest` is newer than the server's version, the Server row shows a second line under the version,
-right-aligned, 13/18 in the brand text colour: "1.1.0 is available". The row grows from 52 to 64. Nothing else
-changes: no link, no button, no badge. Shown to every signed-in user. Same at narrow widths.
+When `latest` is newer than the server's version, a separate line shows under the About card:
+"Server update available: 1.1.0". It uses the card footer style (`.set-footer`, 13/18, 8 under the card) in the
+brand text colour. The App and Server rows stay as they are. No link, no button, no badge. Shown to every signed-in
+user. Same at narrow widths.
 
 The design code is on this branch: `AboutGroup` takes `update`, and `?latest=1.1.0` fakes it (to be removed when
-wired). Styles in `index.css` (`.set-card.about .set-row.update`).
+wired). The style is `.set-footer.update` in `index.css`.
 
 Wiring: `serverVersion` keeps the version text and adds `update` when `isNewer(latest, version)`. Loading and errors
 keep today's states with no update line. docs/design/web/README.md's About line gets the update line.
 
 #### Copy (before → after)
 
-- — → "1.1.0 is available" (the version is the newest release)
+- — → "Server update available: 1.1.0" (the newest release; the user chose this text, colon included)
 
 ### 6. Generated files
 
@@ -137,7 +138,7 @@ not changed).
 - `VersionControllerTests`: `latest` comes from `UpdateCheck`.
 - Web unit test (`bun run test`): `isNewer`.
 - e2e: `mock-api.ts` `serverVersion` gains `latest: null`; a new spec sets `latest: '1.1.0'` and expects
-  "1.1.0 is available" in About, and none for the same version. Phone and desktop.
+  "Server update available: 1.1.0" under About, and none for the same version. Phone and desktop.
 - The CI script: run it locally against fake tags in a scratch clone (no change; addition with only a patch bump
   fails; addition with a minor bump passes; removed field with a minor bump fails; no tag passes).
 - `dotnet test`, `bunx eslint .`, `bun run e2e`.

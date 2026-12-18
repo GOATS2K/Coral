@@ -30,6 +30,15 @@ x-coral-service: &coral
   ready: { http: /api/health }
   timeout: 300
 
+# The same coral-lib in the box itself, for .kiruna/scratch-api.sh (the branch's own Coral.Api on a copy of it).
+# Config and data go under /coral-lib: in a box (/.dockerenv) a /config folder makes Coral ignore CORAL_Paths__Data.
+x-coral-lib: &coral-lib
+  data: coral-lib
+  mounts:
+    /music: { from: music, ro: true } # where the library was registered
+    /coral-lib/config: config         # copied for each run
+    /coral-lib/data: data             # copied for each run
+
 areas:
   server:
     paths:
@@ -43,12 +52,14 @@ areas:
       - src/clients/Coral.Web/src/api # API changes need `bun generate-client` here
     image: ghcr.io/goats2k/coral-agent:latest
     setup: .kiruna/setup-server.sh
+    data: *coral-lib
     services:
       coral: *coral
   web:
     paths: src/clients/Coral.Web
     image: ghcr.io/goats2k/coral-agent:latest # has dotnet, so web tasks can run a scratch API and bun generate-client
     setup: .kiruna/setup-web.sh
+    data: *coral-lib
     qa: true # client change: waits as Ready for QA (screenshots) before the PR
     services:
       coral: *coral
@@ -58,6 +69,7 @@ areas:
     launcher: host # runner: goes away after kiruna #198
     needs: [os:macos, xcode]
     setup: .kiruna/setup-ios.sh
+    data: *coral-lib
     qa: true # client change: waits as Ready for QA (screenshots) before the PR
     services:
       coral: *coral # the app and the UI tests in the simulator (src/clients/Coral.iOS/scripts/test-server.sh)
@@ -68,6 +80,7 @@ areas:
       - src/tools/libmpv-build
     image: ghcr.io/goats2k/coral-agent:latest
     setup: .kiruna/setup-desktop.sh
+    data: *coral-lib
     qa: true # client change: waits as Ready for QA (screenshots) before the PR
     services:
       coral: *coral # the headless view tests draw real screens with it (RealServer in Coral.Desktop.Tests)

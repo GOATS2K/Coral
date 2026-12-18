@@ -11,15 +11,8 @@ An ios run is on the Mac (a host run). There kiruna starts the same server in Do
 
 - **Image**: `ghcr.io/goats2k/coral:latest`, main's server built from the repo's `Dockerfile` by
   `.github/workflows/server-image.yml`. The image is public, like `coral-agent`, so `docker pull` works on any
-  machine without a login. kiruna can't build images, so it is main's code, not the task's. To test your own API
-  changes, run your branch's server in the box and use `coral` for real data:
-
-  ```bash
-  ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:5190 CORAL_Paths__Data=$(mktemp -d) dotnet run --project src/server/Coral.Api --no-launch-profile
-  ```
-
-  `--no-launch-profile` because the launch profile binds 5031 (the real server's port) and starts its own
-  `bun run dev` (SpaProxy), after which Vite refuses your dev server. Pick any free port.
+  machine without a login. kiruna can't build images, so it runs main's code. For screenshots and checks of the
+  branch's own API changes, use `.kiruna/scratch-api.sh` (below).
 - **Data**: the machine's `coral-lib` test data (`testData:` in its machine.yml; these areas only run on machines
   that have it). It differs per machine (one machine's was made by hand from real albums; others copy it or build their
   own from samples of their music), but the layout is the same: `music/` (real FLAC) is mounted read-only at
@@ -103,6 +96,37 @@ It starts main's server on a copy of `data/`, analyses every album again, waits 
 in and keeps the old one as `data.bak-<time>`. About 5 minutes for 300 tracks. Tracks shorter than 1 minute or longer
 than 15 are never analysed.
 
+## The branch's API on the test library: `.kiruna/scratch-api.sh`
+
+The server, web, desktop and ios areas also give the box itself `coral-lib` (`data:` in `areas.yml`): `music/`
+read-only at `/music` (where the library was registered), `config/` at `/coral-lib/config` and `data/` at
+`/coral-lib/data`. Config and data go under `/coral-lib`. In a box (`/.dockerenv`), a `/config` folder makes Coral
+ignore `CORAL_Paths__Data`. On the Mac kiruna gives the real folders in `KIRUNA_DATA_MUSIC`, `KIRUNA_DATA_CORAL_LIB_CONFIG`
+and `KIRUNA_DATA_CORAL_LIB_DATA`. Without those or the box paths, `CORAL_LIB=<folder>` (with `music/`, `config/`,
+`data/`) is used, for a run by hand.
+
+Use it for every screenshot or check of the branch's API changes:
+
+```bash
+.kiruna/scratch-api.sh                   # prints Coral: <url>, Token:, PID:, the bun dev and check lines, Stop:
+cd src/clients/Coral.Web && CORAL_API=<url> bun dev
+bun .kiruna/check-coral-service.ts <url>
+src/clients/Coral.iOS/scripts/test-server.sh <url>   # iOS: the app and UI tests on the branch's API
+.kiruna/scratch-api.sh stop <pid>        # stops the server and removes its folder
+```
+
+Each start copies `config.json` and `data/` into a new folder under `/tmp`, so a run may change them. The copy gets a
+new JWT secret and no `DataProtection-Keys`, so sign-ins and kiruna-render cookies from an earlier start are not
+valid. coral.db keeps full paths (music files, artwork), and Coral scans on start, so the script rewrites them for the
+copy. It runs `dotnet run --no-launch-profile -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true` in Development on
+a free port (never 5031), waits on `/api/health` and signs in with `POST /api/auth/local`. The first start builds, so
+it takes a few minutes. Without the test data it stops with "No test library" and exit 2.
+
+The library already has key, BPM, mood and embeddings. For a fresh analysis run, `POST /api/albums/{id}/analyse` on
+the copy and wait until `GET /api/sound-analysis` says `analysing: false`. Analysis runs in the server, so the skipped
+Essentia build does not matter. `tests/Content` stays for unit and e2e tests, CI, and first-run or empty-library
+states.
+
 ## Tests in a box with little memory
 
 A box can have 3 GB of memory. A command that uses more is stopped with exit code 137.
@@ -123,5 +147,4 @@ A box can have 3 GB of memory. A command that uses more is stopped with exit cod
 
 ## Notes from tasks
 
-- kiruna-render's browser keeps cookies between renders. When you compare signed-in states, give each scratch server run a fresh CORAL_Paths__Data folder. If you reuse one, an old cookie can still be valid and make a broken run look signed in.
-- To give a scratch Coral.Api music in the box: make FLAC albums with ffmpeg (lavfi sine plus a color cover as attached_pic, with album/artist/track tags), register the first user with POST /api/auth/register, sign in with POST /api/auth/local, then POST /api/music-folders {"path": "..."} (the route has a dash). The scan takes a few seconds. No embeddings are made, so recommendations are 404.
+- kiruna-render's browser keeps cookies between renders. When you compare signed-in states, start each server with `.kiruna/scratch-api.sh` (a fresh folder each time). If you reuse a data folder, an old cookie can still be valid and make a broken run look signed in.

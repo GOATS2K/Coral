@@ -7,6 +7,7 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Coral.Desktop.Api;
+using Coral.Desktop.Services;
 using Coral.Desktop.ViewModels;
 using Coral.Desktop.Views;
 using NSubstitute;
@@ -97,8 +98,13 @@ public class TrackAnalysisViewTests
             foreach (var s in window.GetVisualDescendants().OfType<ScrollViewer>()) s.ScrollToEnd();
             await Pump(() => false, TimeSpan.FromMilliseconds(300));
             Snap(window, $"settings-off-{theme}");
-            info.ShowKey = info.ShowBpm = true;
+            // The switch rows: a click turns each on.
+            var switches = window.GetVisualDescendants().OfType<ToggleButton>().Where(b => b.Classes.Contains("set")).ToList();
+            Assert.Equal(["Show key", "Show BPM"], switches.Select(b => b.Content as string));
+            Assert.All(switches, b => Assert.False(b.IsChecked));
+            foreach (var b in switches) b.IsChecked = true;
             await Pump(() => false, TimeSpan.FromMilliseconds(200));
+            Assert.True(info.ShowKey && info.ShowBpm);
             Snap(window, $"settings-on-{theme}");
             var notation = window.GetVisualDescendants().OfType<Button>().First(b => b.Name == "NotationButton");
             MenuHost.Show(notation, settings.NotationMenu(), atPointer: false, width: 220);
@@ -110,11 +116,20 @@ public class TrackAnalysisViewTests
             shell.OpenAlbum(AlbumId);
             await Pump(() => shell.CurrentPage is AlbumPageViewModel { IsLoading: false });
             await Pump(() => false, TimeSpan.FromMilliseconds(300));
+            Assert.Equal(["8A", "≈ 3B", "", "11A", ""], KeyCells(window));
+            Assert.Equal(["174 BPM", "≈ 174 BPM", "172 BPM", "", ""], BpmCells(window));
+            Assert.Contains("Key 8A. 174 BPM. Actions: Shift+F10", RowDescriptions(window));
+            Assert.Contains("Actions: Shift+F10", RowDescriptions(window));
             Snap(window, $"album-camelot-{theme}");
             info.Notation = KeyNotation.Traditional;
             await Pump(() => false, TimeSpan.FromMilliseconds(200));
+            // Every row changed at once, and the key column widened.
+            Assert.Equal(["A minor", "≈ Db major", "", "F# minor", ""], KeyCells(window));
+            Assert.All(KeyBlocks(window), k => Assert.Equal(80, k.Bounds.Width));
             Snap(window, $"album-traditional-{theme}");
             info.Notation = KeyNotation.Camelot;
+            await Pump(() => false, TimeSpan.FromMilliseconds(200));
+            Assert.Equal("Estimated key 3B", ToolTip.GetTip(KeyBlocks(window)[1]));
 
             // The key's tooltip after 500 ms of hover.
             var key = window.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "≈ 3B" && t.IsEffectivelyVisible);
@@ -134,6 +149,7 @@ public class TrackAnalysisViewTests
             shell.OpenPlaylist(playlist, "Late night rollers");
             await Pump(() => shell.CurrentPage is PlaylistPageViewModel { IsLoading: false });
             await Pump(() => false, TimeSpan.FromMilliseconds(300));
+            Assert.Equal(["8A", "≈ 3B", "", "11A", ""], KeyCells(window));
             Snap(window, $"playlist-camelot-{theme}");
 
             // Track details: everything, estimated values with no valence or energy, and nothing analysed.
@@ -141,6 +157,10 @@ public class TrackAnalysisViewTests
             {
                 shell.ShowTrackDetails(shot.Track);
                 await Pump(() => false, TimeSpan.FromMilliseconds(400));
+                var texts = window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
+                Assert.Contains("Track details", texts);
+                Assert.Equal(shot.Name == "none", texts.Contains("Not analysed yet."));
+                Assert.Equal(shot.Name == "estimated", texts.Contains("≈ Estimated by Coral."));
                 Snap(window, $"details-{shot.Name}-{theme}");
                 shell.CloseModalCommand.Execute(null);
             }
@@ -150,6 +170,17 @@ public class TrackAnalysisViewTests
             window.Close();
         }
     }
+
+    private static List<TextBlock> KeyBlocks(Window w) => w.GetVisualDescendants().OfType<TrackCells>().Where(c => c.IsEffectivelyVisible)
+        .Select(c => c.GetVisualDescendants().OfType<TextBlock>().First()).ToList();
+
+    private static List<string> KeyCells(Window w) => KeyBlocks(w).Select(t => t.Text ?? "").ToList();
+
+    private static List<string> BpmCells(Window w) => w.GetVisualDescendants().OfType<TrackCells>().Where(c => c.IsEffectivelyVisible)
+        .Select(c => c.GetVisualDescendants().OfType<TextBlock>().Last().Text ?? "").ToList();
+
+    private static List<string?> RowDescriptions(Window w) => w.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("tr"))
+        .Select(Avalonia.Automation.AutomationProperties.GetHelpText).ToList();
 
     private sealed record DetailsShot(SimpleTrackDto Track, string Name);
 

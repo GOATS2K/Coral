@@ -1,0 +1,32 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             x:Class="Coral.Desktop.Views.TrackCells"
+             x:DataType="vm:TrackRowViewModel">
+  <!-- Settings › Key and BPM: the key (48 wide for Camelot, 80 for Traditional, left aligned) and the BPM (80, right
+       aligned), 13/18 secondary, tabular, gap 16, between the title and the duration. A track without one keeps an empty
+       cell, so the columns line up. Every row binds to the shell's one Columns, so a change redraws every row at once. -->
+  <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+    <TextBlock Classes="num t13 pageDim" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Background="Transparent"
+               Width="{Binding $parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.KeyWidth, FallbackValue=48}"
+               IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.ShowKey, FallbackValue=False}"
+               ToolTip.ShowDelay="500">
+      <TextBlock.Text>
+        <MultiBinding Converter="{x:Static c:Converters.KeyText}">
+          <Binding Path="Track" />
+          <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.Notation" />
+        </MultiBinding>
+      </TextBlock.Text>
+      <ToolTip.Tip>
+        <MultiBinding Converter="{x:Static c:Converters.KeyLabel}">
+          <Binding Path="Track" />
+          <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.Notation" />
+        </MultiBinding>
+      </ToolTip.Tip>
+    </TextBlock>
+    <TextBlock Classes="num t13 pageDim" Width="80" TextAlignment="Right" VerticalAlignment="Center"
+               Text="{Binding Track, Converter={x:Static c:Converters.BpmText}}"
+               IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.ShowBpm, FallbackValue=False}" />
+  </StackPanel>
+</UserControl>

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Avalonia.Data.Converters;
+using Coral.Desktop.Api;
 using Coral.Desktop.Services;
 using Coral.Desktop.ViewModels;
 
@@ -44,6 +45,17 @@ public static class Converters
     /// <summary>Offline: true while the item can play (or online). Same values as <see cref="Dim"/>.</summary>
     public static readonly IMultiValueConverter Available = new FuncMultiValueConverter<object?, bool>(values =>
         Dim.Convert(values.ToList(), typeof(double), null, CultureInfo.InvariantCulture) is not 0.4);
+
+    /// <summary>A track row's key cell: values are the track and the notation ("8A", "≈ A minor", or empty).</summary>
+    public static readonly IMultiValueConverter KeyText = new FuncMultiValueConverter<object?, string>(values =>
+        values.ToList() is [SimpleTrackDto t, KeyNotation n] ? MusicalKey.KeyText(t, n) : "");
+
+    /// <summary>The key cell's tooltip: "Key 8A" or "Estimated key 8A"; null (no tooltip) with no key.</summary>
+    public static readonly IMultiValueConverter KeyLabel = new FuncMultiValueConverter<object?, string?>(values =>
+        values.ToList() is [SimpleTrackDto t, KeyNotation n] ? MusicalKey.KeyLabel(t, n) : null);
+
+    /// <summary>A track row's BPM cell: "174 BPM", "≈ 174 BPM", or empty.</summary>
+    public static readonly IValueConverter BpmText = new FuncValueConverter<SimpleTrackDto?, string>(t => t is null ? "" : MusicalKey.BpmText(t));
 
     /// <summary>
     /// A track row's download mark: values are the store's Version and the track id; the parameter is "done"

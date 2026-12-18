@@ -160,3 +160,29 @@ test('a page closed during the download shows its progress again', async ({ page
   await expect(dialog(page)).toContainText('Downloading: cuDNN')
   await expect(dialog(page)).toContainText('File 5 of 5')
 })
+
+test('Esc and a click outside never answer No or stop the download', async ({ page, server }) => {
+  server.gpu = gpuStatus('Available')
+  server.gpuOffer = true
+  await addFolder(page)
+  const heading = (name: string) => dialog(page).getByRole('heading', { name })
+  const dismiss = async () => {
+    await page.keyboard.press('Escape')
+    await page.mouse.click(4, 4)
+  }
+
+  await expect(heading('Use your GPU?')).toBeVisible()
+  await dismiss()
+  await expect(heading('Use your GPU?')).toBeVisible()
+
+  await dialog(page).getByRole('button', { name: 'Yes' }).click()
+  await expect(heading('Files to download')).toBeVisible()
+  await dismiss()
+  await expect(heading('Files to download')).toBeVisible()
+
+  await dialog(page).getByRole('button', { name: 'Download' }).click()
+  await expect(dialog(page)).toContainText('Downloading: cuBLAS')
+  await dismiss()
+  await expect(dialog(page)).toContainText('Downloading: cuBLAS')
+  expect(server.gpuCalls).toEqual(['download'])
+})

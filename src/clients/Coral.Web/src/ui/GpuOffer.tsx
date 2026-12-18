@@ -21,9 +21,13 @@ export function GpuFileList({ files }: { files: GpuFile[] }) {
 }
 
 /** "Files to download", from the offer (after Yes) and from Settings' Download. */
-export function GpuFilesDialog({ files, busy, onCancel, onDownload }: { files: GpuFile[]; busy?: boolean; onCancel: () => void; onDownload: () => void }) {
+export function GpuFilesDialog({ files, busy, onCancel, onDownload, onDismiss }: {
+  files: GpuFile[]; busy?: boolean; onCancel: () => void; onDownload: () => void
+  /** Esc and a click outside; Cancel's action when not given. */
+  onDismiss?: () => void
+}) {
   return (
-    <Dialog className="files" title="Files to download" confirm="Download" busy={busy} onCancel={onCancel} onConfirm={onDownload}>
+    <Dialog className="files" title="Files to download" confirm="Download" busy={busy} onCancel={onCancel} onDismiss={onDismiss} onConfirm={onDownload}>
       <p className="dlg-body">Coral downloads these files from their owners.</p>
       <GpuFileList files={files} />
     </Dialog>
@@ -43,6 +47,9 @@ export function GpuDownloadProgress({ download: d }: { download: GpuDownload }) 
     </div>
   )
 }
+
+/** No, Cancel and Cancel download are answers: only their buttons give them, never Esc or a click outside. */
+const ignore = () => undefined
 
 type Step = 'offer' | 'files' | 'watch' | 'restarting' | 'gone' | 'failed' | 'done'
 
@@ -106,13 +113,13 @@ export function GpuOffer({ downloadBytes, start = 'offer', onClose }: { download
   }
   if (step === 'offer') {
     return (
-      <Dialog title="Use your GPU?" confirm="Yes" cancelLabel="No" busy={busy} onCancel={decline} onConfirm={() => setStep('files')}>
+      <Dialog title="Use your GPU?" confirm="Yes" cancelLabel="No" busy={busy} onCancel={decline} onDismiss={ignore} onConfirm={() => setStep('files')}>
         <p className="dlg-body">Coral can scan your library faster with your GPU. This needs {bytes(downloadBytes)} of space. Coral must restart once.</p>
       </Dialog>
     )
   }
   if (step === 'files') {
-    return <GpuFilesDialog files={s?.files ?? []} busy={busy || !s} onCancel={decline} onDownload={() => void run(startDownload, 'watch')} />
+    return <GpuFilesDialog files={s?.files ?? []} busy={busy || !s} onCancel={decline} onDismiss={ignore} onDownload={() => void run(startDownload, 'watch')} />
   }
   if (step === 'restarting' || (step === 'watch' && s?.state === 'RestartNeeded')) {
     const restarting = step === 'restarting'
@@ -144,7 +151,8 @@ export function GpuOffer({ downloadBytes, start = 'offer', onClose }: { download
   }
   const d = s && currentDownload(s)
   return (
-    <Dialog className="files" title="GPU" single="cancel" onCancel={() => void run(async () => { await cancelDownload(); await declineOffer() }).then(onClose)}>
+    <Dialog className="files" title="GPU" single="cancel" onDismiss={ignore}
+      onCancel={() => void run(async () => { await cancelDownload(); await declineOffer() }).then(onClose)}>
       {d && <GpuDownloadProgress download={d} />}
     </Dialog>
   )

@@ -19,6 +19,9 @@ public sealed record SpreadBands(IReadOnlyList<double> UpperEdges)
     }
 }
 
+/// <summary>Each seed's ranked recommendations, and the distance of each listed track to the playlist's centre.</summary>
+public sealed record PlaylistPools(Dictionary<Guid, List<Guid>> BySeed, Dictionary<Guid, double> FromCentre);
+
 /// <summary>A playlist's centre in embedding space, its tracks' distances to it, and the bands they make.</summary>
 /// <param name="PlaylistDistances">Each track's distance to the centre of the other tracks (leave-one-out).</param>
 public sealed record PlaylistSpreadResult(float[] Centre, IReadOnlyList<double> PlaylistDistances, SpreadBands Bands);
@@ -43,6 +46,37 @@ public static class PlaylistSpread
         if (embeddings.Count < 2) return null;
         var distances = LeaveOneOutDistances(embeddings);
         return new PlaylistSpreadResult(Centre(embeddings), distances, Bands(distances));
+    }
+
+    /// <summary>
+    /// Up to <paramref name="count"/> seeds from <paramref name="tracks"/> (the playlist's tracks with embeddings, in the
+    /// order of <see cref="PlaylistSpreadResult.PlaylistDistances"/>): the same number from each band, drawn at random
+    /// within the band, one band at a time from the edge in. A band with too few tracks leaves its turns to the others.
+    /// All tracks when there are no more than <paramref name="count"/>; a random draw when there is no spread.
+    /// </summary>
+    public static List<Guid> ChooseSeeds(IReadOnlyList<Guid> tracks, PlaylistSpreadResult? spread, int count,
+        Random random)
+    {
+        if (tracks.Count <= count) return tracks.ToList();
+        if (spread == null) return tracks.OrderBy(_ => random.Next()).Take(count).ToList();
+
+        var bands = Enumerable.Range(0, spread.Bands.Count)
+            .Select(band => new Queue<Guid>(tracks
+                .Where((_, i) => spread.Bands.BandOf(spread.PlaylistDistances[i]) == band)
+                .OrderBy(_ => random.Next())))
+            .Reverse()
+            .ToList();
+        var seeds = new List<Guid>(count);
+        while (seeds.Count < count)
+        {
+            foreach (var band in bands.Where(b => b.Count > 0))
+            {
+                if (seeds.Count == count) break;
+                seeds.Add(band.Dequeue());
+            }
+        }
+
+        return seeds;
     }
 
     /// <summary>The mean of the vectors, each scaled to length 1.</summary>

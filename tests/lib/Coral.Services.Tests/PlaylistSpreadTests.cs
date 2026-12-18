@@ -96,6 +96,43 @@ public class PlaylistSpreadTests
     }
 
     [Fact]
+    public void ChooseSeeds_SameNumberFromEachBand_EdgeFirst()
+    {
+        // 40 core tracks and 4 outliers: the outliers make most of the edge band
+        var vectors = Enumerable.Range(0, 40).Select(i => At(i * 0.25)).Concat([At(40), At(45), At(-30), At(-35)]).ToList();
+        var ids = vectors.Select(_ => Guid.NewGuid()).ToList();
+        var spread = PlaylistSpread.From(vectors)!;
+
+        for (var seed = 0; seed < 20; seed++)
+        {
+            var seeds = PlaylistSpread.ChooseSeeds(ids, spread, 10, new Random(seed));
+
+            Assert.Equal(10, seeds.Distinct().Count());
+            var perBand = seeds.Select(id => spread.Bands.BandOf(spread.PlaylistDistances[ids.IndexOf(id)]))
+                .GroupBy(b => b).ToDictionary(g => g.Key, g => g.Count());
+            // 10 over 4 bands: 3, 3, 2, 2 from the edge in
+            Assert.Equal(3, perBand[3]);
+            Assert.Equal(3, perBand[2]);
+            Assert.Equal(2, perBand[1]);
+            Assert.Equal(2, perBand[0]);
+        }
+
+        Assert.Equal(PlaylistSpread.ChooseSeeds(ids, spread, 10, new Random(4)),
+            PlaylistSpread.ChooseSeeds(ids, spread, 10, new Random(4)));
+    }
+
+    [Fact]
+    public void ChooseSeeds_FewTracksOrNoSpread()
+    {
+        var ids = Enumerable.Range(0, 30).Select(_ => Guid.NewGuid()).ToList();
+
+        Assert.Equal(ids.Take(8), PlaylistSpread.ChooseSeeds(ids.Take(8).ToList(), null, 20, new Random(1)));
+        var drawn = PlaylistSpread.ChooseSeeds(ids, null, 20, new Random(1));
+        Assert.Equal(20, drawn.Distinct().Count());
+        Assert.All(drawn, id => Assert.Contains(id, ids));
+    }
+
+    [Fact]
     public void Quotas_SameShareAsThePlaylist_CoreFirstOnRounding()
     {
         var distances = Enumerable.Range(1, 8).Select(i => i / 100.0).ToList();

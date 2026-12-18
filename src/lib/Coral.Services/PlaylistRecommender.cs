@@ -1,29 +1,22 @@
 namespace Coral.Services;
 
 /// <summary>
-/// Recommendations for a list of playlist tracks: every track seeds the embedding search, candidates farther from the
-/// playlist's centre than its farthest track are dropped, then <see cref="PlaylistRecommendationScorer"/> scores them
-/// and draws as many from each distance band as the playlist has there (<see cref="PlaylistSpread"/>). Reads only.
-/// Used by the playlist endpoint and by the measuring tool, so the tool measures what the endpoint does.
+/// Recommendations for a list of playlist tracks: up to <see cref="MaxSeeds"/> tracks from across the playlist's range
+/// seed the embedding search, candidates farther from the playlist's centre than its farthest track are dropped, then
+/// <see cref="PlaylistRecommendationScorer"/> scores them and draws as many from each distance band as the playlist has
+/// there (<see cref="PlaylistSpread"/>). Reads only. Used by the playlist endpoint and by the measuring tool, so the
+/// tool measures what the endpoint does.
 /// </summary>
 public class PlaylistRecommender(ILibraryService libraryService, IEmbeddingService embeddingService)
 {
     /// <summary>
-    /// The most playlist tracks that seed the embedding search. A longer playlist uses this many, drawn at random.
-    /// The search scores every seed in one scan, one column per seed.
+    /// The most playlist tracks that seed the embedding search, as in 317. The search's time grows with the seeds:
+    /// every seed of a 60-track playlist took three times as long on a 28,000-track library, and one scan with all of
+    /// them overran DuckDB's 1 GB cap.
     /// </summary>
-    public const int MaxSeeds = 100;
+    public const int MaxSeeds = 20;
 
     public const int RecommendationLimit = 50;
-
-    /// <summary>
-    /// The neighbours searched over all seeds together: 317's 20 seeds × 400. With more seeds each gets fewer, so a
-    /// long playlist costs about the same as 317's search. Each seed's ranked list keeps at most 100 anyway.
-    /// </summary>
-    public const int SearchBudget = 20 * RecommendationRanker.PoolSize;
-
-    /// <summary>The fewest neighbours a seed's search returns.</summary>
-    public const int MinPoolPerSeed = 50;
 
     /// <summary>A track from the seeds' pools: how many seeds listed it, and its best place in their lists.</summary>
     private sealed record PoolEntry(Guid TrackId, int Seeds, int BestRank);
@@ -36,14 +29,21 @@ public class PlaylistRecommender(ILibraryService libraryService, IEmbeddingServi
     public async Task<List<Guid>> Recommend(IReadOnlyList<Guid> playlistTracks, Random random,
         int limit = RecommendationLimit)
     {
-        // Every track is a seed, the playlist's outliers too, so the candidates cover its whole range
-        var seeds = playlistTracks.Count <= MaxSeeds
-            ? playlistTracks.ToList()
-            : playlistTracks.OrderBy(_ => random.Next()).Take(MaxSeeds).ToList();
+        // The playlist's spread: its centre, its tracks' distances and the bands they make
+        var embeddings = await embeddingService.GetEmbeddingsAsync(playlistTracks.ToList());
+        var embedded = playlistTracks.Where(embeddings.ContainsKey).ToList();
+        var spread = PlaylistSpread.From(embedded.Select(id => embeddings[id]).ToList());
+
+        // Seeds from every band, the edge too, so the candidates cover the playlist's whole range. Without a spread,
+        // any of the playlist's tracks (the search skips those without an embedding)
+        var seeds = PlaylistSpread.ChooseSeeds(spread == null ? playlistTracks : embedded, spread, MaxSeeds, random);
 
         // The embedding search finds the candidates: the merged pools, most seeds first, then best rank
-        var poolSize = Math.Clamp(SearchBudget / Math.Max(1, seeds.Count), MinPoolPerSeed, RecommendationRanker.PoolSize);
-        var poolsBySeed = await libraryService.GetRecommendationPools(seeds, poolSize);
+        // With a spread, the same scan gives each pool track's distance to the playlist's centre
+        var pools = spread == null
+            ? new PlaylistPools(await libraryService.GetRecommendationPools(seeds), [])
+            : await libraryService.GetPlaylistPools(seeds.ToDictionary(id => id, id => embeddings[id]), spread.Centre);
+        var poolsBySeed = pools.BySeed;
         var merged = new Dictionary<Guid, PoolEntry>();
         foreach (var pool in seeds.Select(s => poolsBySeed.GetValueOrDefault(s, [])))
         {
@@ -75,14 +75,11 @@ public class PlaylistRecommender(ILibraryService libraryService, IEmbeddingServi
             return [];
         }
 
-        // The playlist's spread: each candidate's band, and none farther out than the playlist's farthest track
-        var embeddings = await embeddingService.GetEmbeddingsAsync(playlistTracks.ToList());
-        var spread = PlaylistSpread.From(playlistTracks.Where(embeddings.ContainsKey).Select(id => embeddings[id]).ToList());
+        // Each candidate's band, and none farther out than the playlist's farthest track
         List<int>? quotas = null;
         if (spread != null)
         {
-            var distances = await embeddingService.GetDistancesAsync(spread.Centre,
-                candidates.Select(c => c.TrackId).ToList());
+            var distances = pools.FromCentre;
             candidates = candidates
                 .Where(c => distances.ContainsKey(c.TrackId))
                 .Select(c => c with { Band = spread.Bands.BandOf(distances[c.TrackId]) })

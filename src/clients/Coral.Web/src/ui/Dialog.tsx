@@ -5,13 +5,17 @@ import { Close } from './icons'
  * The shared dialog: 420px, r16, title 22/700, body, pill buttons on the right. A native modal <dialog>,
  * so focus is trapped and Esc cancels; Enter confirms through the form. Focus goes to the field, or to Cancel.
  */
-export function Dialog({ title, children, onCancel, onConfirm, confirm, confirmDisabled, destructive, busy, step, onBack, aside, className, onClose }: {
+export function Dialog({ title, children, onCancel, onConfirm, confirm, confirmDisabled, destructive, busy, step, onBack, aside, className, onClose, single, cancelLabel }: {
   title: string; children?: ReactNode; onCancel: () => void; onConfirm?: () => void
   confirm?: string; confirmDisabled?: boolean; destructive?: boolean; busy?: boolean
   /** Wizards: "Step N of 3" above the title, Back in place of Cancel (Esc still cancels), and a note left of the buttons. */
   step?: string; onBack?: () => void; aside?: ReactNode; className?: string
   /** Information dialogs: a close X at the top right and no button row. Esc and a click outside close it too. */
   onClose?: () => void
+  /** One button: the confirm button alone (single="confirm") or Cancel alone (single="cancel"). */
+  single?: 'confirm' | 'cancel'
+  /** The Cancel button's label, for example "No". */
+  cancelLabel?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -35,8 +39,8 @@ export function Dialog({ title, children, onCancel, onConfirm, confirm, confirmD
         {children}
         {!onClose && <div className="dlg-buttons">
           {aside && <span className="dlg-aside">{aside}</span>}
-          <button type="button" className="pill text dlg-cancel" onClick={onBack ?? onCancel}>{onBack ? 'Back' : 'Cancel'}</button>
-          <button type="submit" className={`pill text ${destructive ? 'danger' : 'accent'}`} disabled={confirmDisabled || busy}>{confirm}</button>
+          {single !== 'confirm' && <button type="button" className="pill text dlg-cancel" onClick={onBack ?? onCancel}>{onBack ? 'Back' : (cancelLabel ?? 'Cancel')}</button>}
+          {single !== 'cancel' && <button type="submit" className={`pill text ${destructive ? 'danger' : 'accent'}`} disabled={confirmDisabled || busy}>{confirm}</button>}
         </div>}
       </form>
     </dialog>

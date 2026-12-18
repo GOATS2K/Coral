@@ -17,6 +17,8 @@ import { keyNotationAtom, showBpmAtom, showKeyAtom, streamQualityAtom, systemDar
 import { openMenuAt } from '../state/menu'
 import { Cover } from '../ui/Cover'
 import { Dialog } from '../ui/Dialog'
+import { bytes, designGpuOffer } from '../lib/gpu'
+import { GpuOffer } from '../ui/GpuOffer'
 import * as I from '../ui/icons'
 import { Page } from '../ui/Shell'
 
@@ -354,6 +356,7 @@ export function Sessions() {
 
 export function MusicFolders() {
   const { folders, busy, watch } = useMusicFolders()
+  const [offer, setOffer] = useState(designGpuOffer)
   const placeholder = useFolderPlaceholder()
   const [path, setPath] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -405,6 +408,7 @@ export function MusicFolders() {
           <button className="set-row centred brand" disabled={busy} onClick={() => void scan()}>{busy ? 'Scanning…' : 'Scan all folders now'}</button>
         </Card>
       </div>
+      {offer && <GpuOffer step={offer} onClose={() => setOffer(null)} />}
     </Page>
   )
 }
@@ -555,6 +559,7 @@ export function SoundAnalysis() {
   }, [count, s])
 
   const max = Math.max(1, s?.cpuCores ?? 1)
+  const gpu = designGpuStatus()
   return (
     <Page title="Sound analysis">
       <div className="set-col">
@@ -590,8 +595,98 @@ export function SoundAnalysis() {
             <p className="set-footer">More is faster. It uses more of the server’s processor. The server has {plural(s.cpuCores, 'core')}.</p>
           </>
         )}
+        {gpu.state !== 'none' && <GpuGroup status={gpu} />}
       </div>
     </Page>
+  )
+}
+
+/**
+ * What the server says about the NVIDIA GPU files (planned GET /api/sound-analysis/gpu). "none": no NVIDIA card the
+ * files can use, so the group is hidden. Design only: the states come from designGpuStatus until the API exists.
+ */
+type GpuStatus =
+  | { state: 'none' }
+  | { state: 'driverTooOld'; gpu: string; minDriver: string }
+  | { state: 'available'; gpu: string; downloadBytes: number }
+  | { state: 'downloading'; gpu: string; doneBytes: number; totalBytes: number }
+  | { state: 'restartNeeded'; gpu: string }
+  | { state: 'inUse'; gpu: string }
+  | { state: 'notUsed'; gpu: string }
+  | { state: 'failed'; gpu: string; reason: 'download' | 'checksum' | 'space'; downloadBytes: number }
+  | { state: 'removeRestart'; gpu: string }
+
+/** Design only: ?gpu=<state> in a dev build picks a state with fake data. */
+function designGpuStatus(): GpuStatus {
+  const gpu = 'NVIDIA GeForce RTX 3080'
+  const total = 1_843_000_000
+  const pick = import.meta.env.DEV ? new URLSearchParams(location.search).get('gpu') : null
+  switch (pick) {
+    case 'driverTooOld': return { state: 'driverTooOld', gpu, minDriver: '580' }
+    case 'available': return { state: 'available', gpu, downloadBytes: total }
+    case 'downloading': return { state: 'downloading', gpu, doneBytes: 620_000_000, totalBytes: total }
+    case 'restartNeeded': return { state: 'restartNeeded', gpu }
+    case 'inUse': return { state: 'inUse', gpu }
+    case 'notUsed': return { state: 'notUsed', gpu }
+    case 'failed': return { state: 'failed', gpu, reason: 'download', downloadBytes: total }
+    case 'checksum': return { state: 'failed', gpu, reason: 'checksum', downloadBytes: total }
+    case 'space': return { state: 'failed', gpu, reason: 'space', downloadBytes: total }
+    case 'removeRestart': return { state: 'removeRestart', gpu }
+    default: return { state: 'none' }
+  }
+}
+
+const failedText = {
+  download: 'The download stopped. Try again.',
+  checksum: 'The files were damaged. Try again.',
+  space: 'The server is out of space.',
+} as const
+
+/** Sound analysis › Graphics card: download the NVIDIA files, follow the download, remove them. */
+function GpuGroup({ status }: { status: Exclude<GpuStatus, { state: 'none' }> }) {
+  const [removing, setRemoving] = useState(false)
+  const s = status
+  const pill = (label: string, onClick?: () => void) =>
+    <button className="pill text small" onClick={onClick}>{label}</button>
+  const action =
+    s.state === 'available' ? pill('Download')
+      : s.state === 'failed' ? pill('Try again')
+        : s.state === 'downloading' ? pill('Cancel')
+          : s.state === 'restartNeeded' || s.state === 'inUse' || s.state === 'notUsed'
+            ? <button className="pill text small" aria-haspopup="dialog" onClick={() => setRemoving(true)}>Remove</button>
+            : null
+  const line =
+    s.state === 'driverTooOld' ? `Update the NVIDIA driver to version ${s.minDriver} or newer.`
+      : s.state === 'available' ? `Download ${bytes(s.downloadBytes)} of files to use it.`
+        : s.state === 'downloading' ? `Downloading · ${bytes(s.doneBytes)} of ${bytes(s.totalBytes)}`
+          : s.state === 'restartNeeded' ? 'Restart Coral to use it.'
+            : s.state === 'inUse' ? 'Analysis runs on this card.'
+              : s.state === 'notUsed' ? 'Coral can’t use this card. Analysis runs on the processor.'
+                : s.state === 'failed' ? failedText[s.reason]
+                  : 'Restart Coral to remove the files.'
+  const footer = s.state === 'available' || s.state === 'failed' || s.state === 'downloading'
+    ? 'Analysis is about 2 times faster on the graphics card. The files come from NVIDIA and Microsoft.'
+    : undefined
+  return (
+    <Group title="Graphics card" footer={footer}>
+      <Card className="progress gpu">
+        <div className="line">
+          <b>{s.state === 'inUse' && <span className="check"><I.Check size={20} /></span>}{s.gpu}</b>
+          {action}
+        </div>
+        {s.state === 'downloading' && (
+          <div className="bar" role="progressbar" aria-label="Download" aria-valuemin={0} aria-valuemax={s.totalBytes} aria-valuenow={s.doneBytes}>
+            <span style={{ width: `${(100 * s.doneBytes) / s.totalBytes}%` }} />
+          </div>
+        )}
+        <span className={`sub${s.state === 'failed' ? ' error' : ''}${s.state === 'downloading' ? ' num' : ''}`}>{line}</span>
+      </Card>
+      {removing && (
+        <Dialog title="Remove the files?" confirm="Remove" destructive onCancel={() => setRemoving(false)} onConfirm={() => setRemoving(false)}>
+          <p className="dlg-body">Analysis runs on the processor after Coral restarts.</p>
+        </Dialog>
+      )}
+    </Group>
   )
 }
 

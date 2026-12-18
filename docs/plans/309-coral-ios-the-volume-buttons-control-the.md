@@ -238,8 +238,13 @@ needs no clock:
 - `RemoteControl`: `volumeHold` (#306's `VolumeHold`, moved from `VolumeSlider`), `shownVolume`, `changeVolume(_:send:)`,
   `pressedVolume(to:)`, and the panel's `volumePanelShown` with its 2 s timer. Another device or none ends the hold
   and the panel. `VolumeSlider` takes `change(value, send)` and draws the value it gets.
-- `VolumePanelOverlay` sits over `RootView`, so it shows over Now playing and the Play on menu. It does not show over
-  a full-screen cover (Settings); a press there still changes the volume.
+- `VolumePanelOverlay` lives in its own window (`VolumePanelWindow`, one level above the app's), so it shows over
+  everything: Now playing, the Play on menu, sheets and full-screen covers (Settings). The window covers only the
+  top of the screen, so the status bar stays the app's, and takes touches only on the card. A DEBUG launch argument
+  (`-volume-panel-live`, with `-volume-panel-over-settings`) shows it for shots while a device with a volume plays.
+- The listeners for calls, other apps' audio and route changes stay on for as long as the app runs. While only
+  another app's audio keeps the buttons with iOS, Coral looks again every 2 s (iOS tells an app with no active
+  session nothing when that audio stops).
 - Logging (DEBUG): "volume buttons: watching", "back to iOS", and each change with its result.
 - A real run on the simulator with a pretend "Living room" device (a SignalR client over a WebSocket, outside the
   repo) that plays with a volume: the app mirrors it and logs "volume buttons: watching" with no session error. When

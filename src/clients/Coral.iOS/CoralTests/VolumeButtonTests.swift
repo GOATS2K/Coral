@@ -130,6 +130,21 @@ final class VolumeButtonTests: XCTestCase {
         XCTAssertEqual(other.system.calls, [])
     }
 
+    func testWatchingStartsWhenAnotherAppsAudioStops() async throws {
+        let h = Harness.make()
+        h.system.otherAudio = true
+        h.keys.otherAudioCheck = .milliseconds(20)
+        h.keys.setActive(true)
+        await h.keys.settled()
+        XCTAssertFalse(h.keys.watching)
+        // The other app stops. iOS tells Coral nothing (no session), so Coral looks again by itself.
+        h.system.otherAudio = false
+        for _ in 0..<100 where !h.keys.watching { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(h.keys.watching)
+        await h.keys.settled()
+        XCTAssertEqual(h.system.calls, ["activate", "observe"])
+    }
+
     func testTheDeviceStoppingEndsTheWatch() async {
         let h = Harness.make()
         h.keys.setActive(true)

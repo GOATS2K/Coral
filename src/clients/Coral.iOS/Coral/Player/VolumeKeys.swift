@@ -96,11 +96,16 @@ struct VolumeButtonLogic {
     /// Session work, one after the other, so an end never overtakes a start.
     private var work: Task<Void, Never>?
     private var observers: [NSObjectProtocol] = []
+    /// While another app's audio keeps the buttons with iOS, how often to look again. iOS tells an app without an
+    /// active session nothing when that audio stops.
+    var otherAudioCheck: Duration = .seconds(2)
+    private var waitingForOtherAudio: Task<Void, Never>?
 
     init(remote: RemoteControl, system: SystemVolume, now: @escaping () -> Date = Date.init) {
         self.remote = remote
         self.system = system
         self.now = now
+        listen()
     }
 
     /// The app moved between foreground and not.
@@ -108,8 +113,22 @@ struct VolumeButtonLogic {
 
     /// Starts or ends the watch to match the rules.
     func update() {
-        let want = VolumeButtonLogic.shouldWatch(remoteVolume: remote.volume, active: active, otherAudio: system.otherAudioPlaying)
+        let otherAudio = system.otherAudioPlaying
+        let want = VolumeButtonLogic.shouldWatch(remoteVolume: remote.volume, active: active, otherAudio: otherAudio)
         if want, !watching { start() } else if !want, watching { end() }
+        // Only another app's audio is in the way: look again until it stops.
+        if otherAudio, active, remote.volume != nil { waitForOtherAudio() } else { waitingForOtherAudio?.cancel(); waitingForOtherAudio = nil }
+    }
+
+    private func waitForOtherAudio() {
+        guard waitingForOtherAudio == nil else { return }
+        let wait = otherAudioCheck
+        waitingForOtherAudio = Task { [weak self] in
+            try? await Task.sleep(for: wait)
+            guard !Task.isCancelled, let self else { return }
+            self.waitingForOtherAudio = nil
+            self.update()
+        }
     }
 
     /// Player stopped playing here (`halt`): its session ends in the same chain as the watch's start, so it can't
@@ -134,7 +153,6 @@ struct VolumeButtonLogic {
         console("volume buttons: watching")
         watching = true
         logic.started(at: now())
-        listen()
         chain { [self] in
             await system.activate()
             guard watching else { return }
@@ -146,8 +164,6 @@ struct VolumeButtonLogic {
         console("volume buttons: back to iOS")
         watching = false
         logic.ended()
-        observers.forEach(NotificationCenter.default.removeObserver)
-        observers = []
         chain { [self] in
             system.stopObserving()
             await system.deactivate()
@@ -171,7 +187,7 @@ struct VolumeButtonLogic {
         if system.putBack(old) { logic.putBack(old, at: now()) }
     }
 
-    /// Route changes, calls and other apps' audio, while watching.
+    /// Route changes, calls and other apps' audio, for as long as the app runs.
     private func listen() {
         let nc = NotificationCenter.default
         observers = [

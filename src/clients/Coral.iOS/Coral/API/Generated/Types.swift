@@ -188,7 +188,7 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PUT /api/playlists/{playlistId}/tracks/{playlistTrackId}/position`.
     /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/tracks/{playlistTrackId}/position/put(SetPlaylistTrackPosition)`.
     func setPlaylistTrackPosition(_ input: Operations.SetPlaylistTrackPosition.Input) async throws -> Operations.SetPlaylistTrackPosition.Output
-    /// Tracks like the playlist's that aren't in it, those recommended by most of its tracks first.
+    /// Tracks like the playlist's that aren't in it. Each call draws a new set. Send the same seed for the same set.
     ///
     /// - Remark: HTTP `GET /api/playlists/{playlistId}/recommendations`.
     /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/recommendations/get(RecommendationsForPlaylist)`.
@@ -247,6 +247,11 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/tracks/{trackId}/radio`.
     /// - Remark: Generated from `#/paths//api/tracks/{trackId}/radio/get(RadioForTrack)`.
     func radioForTrack(_ input: Operations.RadioForTrack.Input) async throws -> Operations.RadioForTrack.Output
+    /// The server's version, commit and commit date. Commit and date are null for a build without git.
+    ///
+    /// - Remark: HTTP `GET /api/Version`.
+    /// - Remark: Generated from `#/paths//api/Version/get(ServerVersion)`.
+    func serverVersion(_ input: Operations.ServerVersion.Input) async throws -> Operations.ServerVersion.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -714,16 +719,18 @@ extension APIProtocol {
             body: body
         ))
     }
-    /// Tracks like the playlist's that aren't in it, those recommended by most of its tracks first.
+    /// Tracks like the playlist's that aren't in it. Each call draws a new set. Send the same seed for the same set.
     ///
     /// - Remark: HTTP `GET /api/playlists/{playlistId}/recommendations`.
     /// - Remark: Generated from `#/paths//api/playlists/{playlistId}/recommendations/get(RecommendationsForPlaylist)`.
     internal func recommendationsForPlaylist(
         path: Operations.RecommendationsForPlaylist.Input.Path,
+        query: Operations.RecommendationsForPlaylist.Input.Query = .init(),
         headers: Operations.RecommendationsForPlaylist.Input.Headers = .init()
     ) async throws -> Operations.RecommendationsForPlaylist.Output {
         try await recommendationsForPlaylist(Operations.RecommendationsForPlaylist.Input(
             path: path,
+            query: query,
             headers: headers
         ))
     }
@@ -848,6 +855,13 @@ extension APIProtocol {
             path: path,
             headers: headers
         ))
+    }
+    /// The server's version, commit and commit date. Commit and date are null for a build without git.
+    ///
+    /// - Remark: HTTP `GET /api/Version`.
+    /// - Remark: Generated from `#/paths//api/Version/get(ServerVersion)`.
+    internal func serverVersion(headers: Operations.ServerVersion.Input.Headers = .init()) async throws -> Operations.ServerVersion.Output {
+        try await serverVersion(Operations.ServerVersion.Input(headers: headers))
     }
 }
 

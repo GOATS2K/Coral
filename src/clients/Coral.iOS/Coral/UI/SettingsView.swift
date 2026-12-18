@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Settings: you, Sessions, the Server section for admins (Music folders, Sound
-/// analysis), App (Appearance, Playback, Equalizer) and Sign out. Downloads waits for the sync API.
+/// analysis), App (Appearance, Playback, Equalizer), About (the app's and the server's version) and Sign out. Downloads waits for the sync API.
 struct SettingsSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
@@ -9,6 +9,8 @@ struct SettingsSheet: View {
     @State private var sessions: Int?
     @State private var folders: Int?
     @State private var atOnce: Int32?
+    /// About's Server value; nil while it loads.
+    @State private var serverVersion: String?
     @Environment(\.colorScheme) private var scheme
     @State private var showDownloads = false
 
@@ -64,11 +66,17 @@ struct SettingsSheet: View {
                                      value: app.downloads.items.isEmpty ? nil : byteSize(app.downloads.bytesOnDisk), last: true) { DownloadsPage() }
                     }
                 }
-                // Design: fake values until the wiring lands (the app's build and GET /api/Version).
-                AboutSection(app: "0.2.0 · 10cfaac · 17 Dec 2026", server: "0.2.0 · 4e4eeea · 16 Dec 2026")
+                AboutSection(app: versionText(BuildInfo.main), server: serverVersion)
                 SignOutCard()
             }
             .navigationDestination(isPresented: $showDownloads) { DownloadsPage() }
+            // About's Server row, beside the other loads so a slow answer holds up nothing. A failure never fails
+            // the page: the row says why.
+            .task {
+                guard let api = app.api else { return }
+                do { serverVersion = serverVersionText(.success(try await api.run { try await $0.serverVersion().ok.body.json })) }
+                catch { serverVersion = serverVersionText(.failure(error as? APIError ?? .server(""))) }
+            }
             .onAppear { if app.settingsOpensDownloads { app.settingsOpensDownloads = false; showDownloads = true } }
             .navigationTitle("Settings")
             .toolbar {

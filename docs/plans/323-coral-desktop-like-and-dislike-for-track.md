@@ -120,7 +120,12 @@ All lines are the web's from #199 except "Selected", which the web says with ari
   on the coral server (`RealServer.SignIn()`), never made-up ones. The test picks an album with a cover and a track
   whose first 10 More like this tracks all have covers. It plays that track alone, makes a playlist from its album
   for the playlist page, and deletes the playlist at the end. Without `KIRUNA_SERVICE_CORAL_URL` it returns at once,
-  as `RealServerViewTests` does. Each state has a PNG and an assert:
+  as `RealServerViewTests` does.
+  - Once ratings are wired, the test writes real ratings to the shared server (other tasks, such as iOS #324, read
+    them). So it cleans up in `finally`, even when an assert fails: it lists the ratings for each seed it used (the
+    played track and the test playlist) with GET and DELETEs each one. Then it deletes the playlist, which would also
+    cascade its playlist ratings. It first checks that the seed had no ratings before the run, and leaves any it found.
+  Each state has a PNG and an assert:
   - Where the buttons are: a More like this pick plays, `RateButtons` is visible between the title and the ···,
     named "Rate this track" (`rate-buttons`).
   - Liked: Like is filled, ItemStatus "Selected" (`rate-liked`).

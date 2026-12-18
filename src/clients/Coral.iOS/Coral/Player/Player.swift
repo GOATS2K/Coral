@@ -12,6 +12,10 @@ struct QueueItem: Identifiable, Hashable {
     var auto = false
     /// The user playlist it was played from: plays are logged against it.
     var playlist: String? = nil
+    /// The track it was recommended from (a More like this tap or autoplay): Like and Dislike rate it for that seed.
+    var seedTrackId: String? = nil
+    /// Tapped in More like this (source MoreLikeThis); other auto items are autoplay's.
+    var picked = false
 }
 
 /// The album or playlist page the queue was started from. On that page Play becomes Pause.
@@ -95,6 +99,13 @@ final class Player {
     /// album, duplicates or anything played this session.
     private(set) var recommendations: [Track] = []
     private(set) var recommendationsLoaded = false
+    /// For each recommendation, the queued track it was recommended from (task 324): the seed whose list ranks it
+    /// highest, the newest seed on a tie. Like and Dislike rate a recommendation for it.
+    private(set) var recommendationSeeds: [String: String] = [:]
+    /// A More like this row's rating context. Nil before its seed is known.
+    func rateContext(forRecommendation t: Track) -> RateContext? {
+        recommendationSeeds[t.id].flatMap { $0 == t.id ? nil : .track($0, .moreLikeThis) }
+    }
     /// How many of `recommendations` the lists show; Show more adds 10, up to 90.
     /// A new seed set starts again at 10. Autoplay goes through the whole list either way.
     private(set) var recommendationsShown = 10
@@ -345,7 +356,9 @@ final class Player {
     func playRecommendation(_ track: Track) {
         if send(HubCommand(kind: .PlayInterlude, trackIds: [track.id])) { return }
         playedAt = Date()
-        let item = QueueItem(track: track, artwork: app?.artwork(track.album.id), auto: true)
+        var item = QueueItem(track: track, artwork: app?.artwork(track.album.id), auto: true)
+        item.seedTrackId = recommendationSeeds[track.id] ?? current?.track.id
+        item.picked = true
         guard let i = index else { return play([QueueItem(track: track, artwork: item.artwork)], from: "Recommendations") }
         // Anything autoplay had lined up after the current track gives way to it.
         dropPendingAuto()
@@ -424,7 +437,9 @@ final class Player {
 
     #if DEBUG
     /// Tests: More like this without the server.
-    func setRecommendationsForTesting(_ tracks: [Track]) { recommendations = tracks; recommendationsLoaded = true }
+    func setRecommendationsForTesting(_ tracks: [Track], seeds: [String: String] = [:]) {
+        recommendations = tracks; recommendationSeeds = seeds; recommendationsLoaded = true
+    }
     #endif
 
     // MARK: Queue edits: the playing song stays put; what mpv plays next is rebuilt afterwards.
@@ -802,6 +817,7 @@ final class Player {
             }
             guard !Task.isCancelled, self.seed == key else { return }
             let lists = seeds.compactMap { bySeed[$0.id] }
+            self.recommendationSeeds = Self.bestSeeds(seeds.filter { bySeed[$0.id] != nil }.map(\.id), lists)
             // The shared tracks first, then the rest of every seed's recommendations, ranked the same
             // way (how many seeds have it, then summed rank), without duplicates, up to 90.
             var ranked = Track.shared(lists)
@@ -821,7 +837,9 @@ final class Player {
     private func lineUpAuto() {
         guard !isRemote, autoOn, let i = index, i == queue.count - 1 else { return }
         if let t = recommendations.first(where: { !played.contains($0.id) && $0.id != queue[i].track.id }) {
-            queue.append(QueueItem(track: t, artwork: app?.artwork(t.album.id), auto: true))
+            var item = QueueItem(track: t, artwork: app?.artwork(t.album.id), auto: true)
+            item.seedTrackId = recommendationSeeds[t.id]
+            queue.append(item)
             if !loaded.isEmpty { refreshNext() }
         } else if recommendationsLoaded, seed != queue[i].track.id {
             // Ran out: more like what's playing now.
@@ -833,10 +851,23 @@ final class Player {
                 guard !Task.isCancelled, self.seed == now.id else { return }
                 let fresh = Track.moreLikeThis(recs, for: now).filter { r in !self.played.contains(r.id) && !self.recommendations.contains { $0.id == r.id } }
                 guard !fresh.isEmpty else { return }
+                for r in fresh { self.recommendationSeeds[r.id] = now.id }
                 self.recommendations += fresh
                 self.lineUpAuto()
             }
         }
+    }
+
+    /// Which seed each recommendation came from: the one whose list ranks it highest. `seeds` and `lists` go
+    /// together, newest seed first, so a tie goes to the newest.
+    static func bestSeeds(_ seeds: [String], _ lists: [[Track]]) -> [String: String] {
+        var best: [String: (seed: String, rank: Int)] = [:]
+        for (seed, list) in zip(seeds, lists) {
+            for (rank, t) in list.enumerated() where best[t.id].map({ rank < $0.rank }) ?? true {
+                best[t.id] = (seed, rank)
+            }
+        }
+        return best.mapValues(\.seed)
     }
 
     /// Autoplay was switched off, or repeat on: take back what autoplay lined up.

@@ -34,6 +34,12 @@ struct VolumeButtonLogic {
     mutating func started(at date: Date) { startedAt = date; routeChangedAt = nil; reset = nil }
     mutating func ended() { startedAt = nil; routeChangedAt = nil; reset = nil }
     mutating func routeChanged(at date: Date) { routeChangedAt = date }
+
+    /// A new output (headphones, CarPlay, AirPlay) sets its own volume. Coral's own category switch to .ambient is
+    /// a route change too, and is no reason to ignore presses.
+    static func isNewOutput(_ reason: AVAudioSession.RouteChangeReason) -> Bool {
+        [.newDeviceAvailable, .oldDeviceUnavailable, .override].contains(reason)
+    }
     /// Option B: the iPhone's volume was put back to `value` after a press.
     mutating func putBack(_ value: Float, at date: Date) { reset = (value, date) }
 
@@ -69,6 +75,8 @@ struct VolumeButtonLogic {
     func activate() async
     /// Ends the session and puts back the category Player uses.
     func deactivate() async
+    /// Ends Player's session after it stopped playing here (other apps may go on).
+    func release() async
     /// Calls `changed(old, new)` for each change of the iPhone's volume.
     func observe(_ changed: @escaping @MainActor (Float, Float) -> Void)
     func stopObserving()
@@ -102,6 +110,15 @@ struct VolumeButtonLogic {
     func update() {
         let want = VolumeButtonLogic.shouldWatch(remoteVolume: remote.volume, active: active, otherAudio: system.otherAudioPlaying)
         if want, !watching { start() } else if !want, watching { end() }
+    }
+
+    /// Player stopped playing here (`halt`): its session ends in the same chain as the watch's start, so it can't
+    /// end the .ambient session that starts after it. While watching, the session is the watch's and stays on.
+    func playerStopped() {
+        chain { [self] in
+            guard !watching else { return }
+            await system.release()
+        }
     }
 
     /// Ends the watch; done when the session is off. Player calls it before it claims the session.
@@ -158,8 +175,12 @@ struct VolumeButtonLogic {
     private func listen() {
         let nc = NotificationCenter.default
         observers = [
-            nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { guard let self else { return }; self.logic.routeChanged(at: self.now()) }
+            nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in
+                let reason = (n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
+                MainActor.assumeIsolated {
+                    guard let self, let reason, VolumeButtonLogic.isNewOutput(reason) else { return }
+                    self.logic.routeChanged(at: self.now())
+                }
             },
             // A call or Siri ends the watch. It starts again when the app is active again.
             nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
@@ -210,6 +231,10 @@ struct VolumeButtonLogic {
             try? s.setActive(false)
             try? s.setCategory(.playback, mode: .default)
         }.value
+    }
+
+    func release() async {
+        await Task.detached { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }.value
     }
 
     func observe(_ changed: @escaping @MainActor (Float, Float) -> Void) {

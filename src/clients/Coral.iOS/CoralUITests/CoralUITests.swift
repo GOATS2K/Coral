@@ -192,6 +192,8 @@ final class CoralUITests: XCTestCase {
     func tapWhenReady(_ element: XCUIElement, timeout: TimeInterval = 10, _ what: String) {
         if !element.waitForExistence(timeout: timeout) { shot("missing"); print(app.debugDescription) }
         XCTAssertTrue(element.exists, "no \(what)")
+        print("DIAG \(what): frame \(element.frame) hittable \(element.isHittable) window \(app.windows.firstMatch.frame)")
+        if what.hasPrefix("Remove from playlist") { print("DIAGTREE-START"); print(app.debugDescription); print("DIAGTREE-END") }
         element.tap()
     }
 

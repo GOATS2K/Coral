@@ -321,6 +321,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 
 - 88 tall, padding 0 16, gap 16, the Glass fill and blur, a 1px hairline on its top edge.
 - **Left group** 300 wide, gap 12: 56px art r8, then title 15/20 600 and artist 13/18 secondary, then the 36px ··· button.
+  - Desktop: the left group also takes the free space up to the centre group (300 at a 1024 window, about 444 at 1440), and the title wraps to two lines before it ends in "…".
 - **Centre group** 520 wide, gap 8: the control row with gap 24, then the seek row.
   - Shuffle and repeat: 36px buttons with 18px glyphs, secondary. Previous and next: 36px with 20px filled glyphs in the text colour.
   - Play/pause: a 40px circle in the Accent fill with an 18px on-accent glyph.
@@ -411,7 +412,7 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
 
 ### Toasts and banners
 
-- **Toast:** a 48px glass pill. Web: centred on the window, above the player bar's Play. Desktop: centred over the content area, from the sidebar's right edge to the window's right edge. Its bottom is 108 from the window bottom (20 above the player bar). Use `role="status"`.
+- **Toast:** a 48px glass pill. Web: centred on the window, above the player bar's Play. Desktop: the same, centred on the window over Play, also while the Up next panel is open. Its bottom is 108 from the window bottom (20 above the player bar). Use `role="status"`.
   - The cover at 30px (r4), the text 15/600 on one line, and an action in accent text.
   - Padding 0 4 0 8 with Undo, 0 16 0 8 without. Gap 12. Radius 12.
   - Surface: the floating glass (`rgba(28,33,40,.42)` dark, `rgba(236,241,246,.55)` light, blur 14 saturate 1.8) with its edge and glow: a top highlight, a 1px edge and the level 2 shadow (see "Floating glass" under Narrow).
@@ -421,7 +422,7 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
   - Queue toasts: after Play next or Add to queue, "Playing next" or "Added to queue" with Undo.
   - Add to playlist: "Added to <name>" with the first track's cover and Undo. Undo takes out the entries that add made. The open playlist page shows the change at once.
 - **Banner:** a toast with two lines and a glyph.
-  - Centred as the toast is (web: on the window, desktop: on the content). Its bottom is 108 from the window bottom. Padding 12 12 12 16 with a button, 12 16 without. Gap 12, at most 520 wide (the desktop can't-play banner 560, so its second line stays on one line), r12, the toast's floating glass. It grows past 48px when needed.
+  - Centred as the toast is: on the window, over Play. Its bottom is 108 from the window bottom. Padding 12 12 12 16 with a button, 12 16 without. Gap 12, at most 520 wide (the desktop can't-play banner 560, so its second line stays on one line), r12, the toast's floating glass. It grows past 48px when needed.
   - The glyph is 20px, secondary. First line 15/20 600, second line 13/18 secondary.
   - The button is a 32px pill, padding 0 16, full radius, 13/600, 8 from the text. "Play here" uses the Accent fill. "Play on…" uses the Pill fill.
   - A long title wraps the first line to at most two lines. If it still doesn’t fit, only the title shortens with "…", so the rest of the line always shows (for example "For Your Sampling Pleasure A. B… isn’t downloaded"). Use the full title, including "(feat. …)".
@@ -762,6 +763,7 @@ The user rates a recommended track for the track or playlist it was recommended 
   - 768 and wider: a toast with the cover. "Coral will recommend more tracks like <title>", "Coral will recommend fewer tracks like <title>", or "Rating removed". A toast too long for the window ends in "…".
   - Narrow: no toast. A rated row shows its filled thumb, 16px in the accent text colour, before the duration. Screen readers hear "Liked" or "Disliked". Wider rows show no glyph.
 - **Saving fails:** the old rating comes back and the toast reads "Can’t save your rating. Try again."
+- **Desktop:** the window is at least 1024 wide, so it follows the 768-and-wider rules. The chosen button and menu item are "Selected" for screen readers. Offline the buttons and items grey to .4, and a click shows "You’re offline" / "You can change recommendations when you’re back online." A More like this track's seed is the queued track whose own list ranks it best.
 
 ### Track radio
 

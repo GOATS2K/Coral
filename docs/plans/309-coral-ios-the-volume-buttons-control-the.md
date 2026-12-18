@@ -50,12 +50,16 @@ glyph, its name and a slider. The panel goes away by itself. In every other case
 
 ## The rule for quick presses (from #306)
 
-#306 ("Play on: the volume slider on a controlling device always follows the playing device", branch
-`kiruna/306-play-on-the-volume-slider-on-a-controlli`, plan only) sets the rule: a change on this device holds the
-shown volume for **1 s after the last change**. Reports in that time do not move it. When the hold ends, the latest
-report wins. On iOS it adds `Coral/UI/VolumeHold.swift` (a value with a generation number, so only the last change
-ends the hold). This task uses the same rule and the same type. #307 used 1.5 s; I changed it to #306's 1 s.
-If #306 is not merged when this is built, this task adds `VolumeHold` the way #306's plan describes, and #306 reuses it.
+#306 ("Play on: the volume slider on a controlling device always follows the playing device") is merged on main. It
+added `Coral/UI/VolumeHold.swift` and `CoralTests/VolumeHoldTests.swift`: a change on this device holds the shown
+volume for **1 s after the last change**, reports in that time do not move it, and when the hold ends the latest
+report shows. A generation number makes only the last change end the hold. On main the hold is `@State` in
+`VolumeSlider` (`NowPlayingView.swift`).
+
+This task reuses that hold. It adds no second hold and no new type. The build first rebases on main (this branch's
+`VolumeSlider` label change goes on top of #306's slider). Then the one `VolumeHold` moves from `VolumeSlider`'s
+`@State` into `RemoteControl`, so a button press, the panel's slider and Play on's row share it and always agree.
+#307 used 1.5 s; this task uses #306's 1 s.
 
 ## How it works
 
@@ -79,9 +83,10 @@ Coral watches the buttons only while all of these hold. Otherwise it ends its se
 
 ### Quick presses and late reports
 
-- Each press sets the hold (#306's rule). The panel, Play on's row and the next press read the held value.
+- Each press calls `hold.set` on #306's `VolumeHold`, now kept in `RemoteControl`. The panel, Play on's row and the
+  next press read `hold.value ?? volume`.
 - A report during the hold does not move them. 1 s after the last press the hold ends and the latest report shows.
-- The hold lives in `RemoteControl` (`shownVolume`), so the panel and Play on's row always agree.
+- A drag or VoiceOver step on either slider uses the same hold, as #306 does today.
 
 ### Keeping the buttons working at 0 and 100%
 
@@ -146,13 +151,13 @@ Copy, before → after (VoiceOver and the percent; nothing else new on screen):
 ## Files
 
 - `Coral/UI/VolumePanel.swift` (new): the card and previews (this commit), then the overlay with timing and VoiceOver.
-- `Coral/UI/NowPlayingView.swift`: `VolumeSlider` shared (this commit). Play on's row reads `remote.shownVolume`.
+- `Coral/UI/NowPlayingView.swift`: `VolumeSlider` shared (this commit). After the rebase it takes its hold from
+  `RemoteControl` in place of its own `@State`. Play on's row and the panel pass the same one.
 - `Coral/App/CoralApp.swift`: the DEBUG design launch argument (this commit). Then the panel overlay at the top, and
   start / end with `scenePhase`.
-- `Coral/UI/VolumeHold.swift` (new, or #306's): the 1 s hold.
 - `Coral/Player/VolumeKeys.swift` (new): `VolumeButtonLogic`, `SystemVolume`, `VolumeKeys`.
 - `Coral/Player/Player.swift`: end the watch before claiming the session.
-- `Coral/App/RemoteControl.swift`: the hold, `shownVolume` for the panel and Play on's row.
+- `Coral/App/RemoteControl.swift`: keeps #306's `VolumeHold` (moved from `VolumeSlider`) for presses and both sliders.
 - `CoralTests/VolumeButtonTests.swift` (new).
 - `docs/design/ios/README.md`: a "Volume panel" entry under Play on.
 
@@ -162,6 +167,7 @@ Copy, before → after (VoiceOver and the percent; nothing else new on screen):
 - steps: 0.5 + up = 0.5625. Two joined steps = 2/16. A 0.03 change is ignored.
 - limits: 15.5/16 + up = 1. 0.02 + down = 0.
 - who gets it: nil volume, inactive app, other audio → not watching.
+- `VolumeHoldTests` (#306) stay as they are and still pass.
 - quick presses: three ups from 0.5 send 0.5625, 0.625, 0.6875. A late report of 0.5625 does not move the panel back.
   1 s after the last press, the latest report shows. After that a report of 0.3 wins.
 - route change: a change 0.5 s after a route change is ignored. One at 1.2 s counts.

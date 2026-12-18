@@ -21,11 +21,17 @@ public interface IEmbeddingModelDownloader
     Task EnsureModelExists(CancellationToken cancellationToken = default);
 }
 
+/// <summary>Analyses one track: its embedding, key and mood.</summary>
+public interface ITrackAnalyser
+{
+    Task<TrackAnalysis> RunAnalysis(string filePath, double durationSeconds, CancellationToken cancellationToken = default);
+}
+
 /// <summary>
 /// Track embeddings for recommendations: Coral.Inference's pipeline (ffmpeg decode, Essentia-identical
 /// preprocessing, Discogs-EffNet on ONNX Runtime), with the model downloaded on first use.
 /// </summary>
-public sealed class InferenceService : IEmbeddingModelDownloader, IDisposable
+public sealed class InferenceService : IEmbeddingModelDownloader, ITrackAnalyser, IDisposable
 {
     /// <summary>Coral's build of the model (src/tools/embedding-model), on Coral's CDN (a Cloudflare R2 bucket).</summary>
     private const string ModelUrl =

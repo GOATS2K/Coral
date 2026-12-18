@@ -46,10 +46,13 @@ const codecs = (() => {
   return list.join(',')
 })()
 
-/** A queue entry. Its key is the hub's itemId, so it's a UUID; it remembers the playlist it came from for play logging. */
-export const item = (track: Track, auto = false): QueueItem => {
+/**
+ * A queue entry. Its key is the hub's itemId, so it's a UUID; it remembers the playlist it came from for play logging,
+ * and the track it was recommended from (More like this, autoplay), so it can be rated.
+ */
+export const item = (track: Track, auto = false, seedTrackId: string | null = null): QueueItem => {
   const ctx = store.get(contextAtom)
-  return { key: uuid(), track, auto, playlistId: ctx?.kind === 'playlist' ? ctx.id : null }
+  return { key: uuid(), track, auto, playlistId: ctx?.kind === 'playlist' ? ctx.id : null, seedTrackId }
 }
 
 /**
@@ -140,7 +143,8 @@ export function playTracks(tracks: Track[], start = 0, context: PlaybackContext 
 export function playInterlude(track: Track) {
   if (isRemote()) return sendCommand({ kind: 'PlayInterlude', trackIds: [track.id] })
   claim()
-  store.set(interludeAtom, item(track))
+  // Recommended from the track More like this was loaded for (the one playing when it was clicked).
+  store.set(interludeAtom, item(track, false, store.get(moreLikeThisForAtom) ?? store.get(currentAtom)?.track.id ?? null))
   void load(true)
 }
 
@@ -332,7 +336,7 @@ export function insertInQueue(tracks: Track[], at: number) {
   const queue = store.get(queueAtom)
   if (!queue.length) return playTracks(tracks)
   const index = store.get(indexAtom)
-  const items = tracks.map(item)
+  const items = tracks.map((t) => item(t))
   store.set(queueAtom, [...queue.slice(0, at), ...items, ...queue.slice(at)])
   if (at <= index) store.set(indexAtom, index + items.length)
 }
@@ -357,7 +361,7 @@ export function addToQueue(tracks: Track[], playNext = false): string[] {
   }
   const queue = store.get(queueAtom)
   const index = store.get(indexAtom)
-  const items = tracks.map(item)
+  const items = tracks.map((t) => item(t))
   if (!queue.length) {
     playTracks(tracks)
     return store.get(queueAtom).map((i) => i.key)
@@ -514,7 +518,8 @@ function continueWithAutoplay() {
   recs = recs.filter((t) => !queued.has(t.id)).slice(0, 10)
   if (!recs.length) return stop()
   const queue = store.get(queueAtom)
-  store.set(queueAtom, [...queue, ...recs.map((t) => item(t, true))])
+  const seed = store.get(moreLikeThisForAtom) ?? store.get(currentAtom)?.track.id ?? null
+  store.set(queueAtom, [...queue, ...recs.map((t) => item(t, true, seed))])
   playIndex(queue.length)
 }
 

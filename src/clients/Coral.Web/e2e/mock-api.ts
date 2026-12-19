@@ -67,6 +67,29 @@ const stream: S['StreamDto'] = {
 /** The server's build (Settings › About). */
 export const serverVersion: S['ServerVersionDto'] = { version: '0.2.0', commit: '39acfc7d2b1e4f0a9c8b7a6d5e4f3a2b1c0d9e8f', date: '2026-12-15T12:00:00Z', latest: null }
 const streamDir = join(import.meta.dirname, 'fixtures', 'stream')
+const gaplessDir = join(import.meta.dirname, 'fixtures', 'gapless')
+
+/**
+ * Lossless tracks for the gapless tests (e2e/fixtures/make-gapless.sh): t1, t2 and t3 are one recording cut in 3
+ * (44.1 kHz/16-bit FLAC), hr is 48 kHz/24-bit. They are in no album; tests queue them through the engine.
+ */
+const gaplessFormats = { t1: [101437, 44100, 16], t2: [100003, 44100, 16], t3: [100671, 44100, 16], hr: [110017, 48000, 24] } as const
+export type GaplessName = keyof typeof gaplessFormats
+export const gaplessTracks = Object.fromEntries(Object.entries(gaplessFormats).map(([name, [samples, sampleRate, bitDepth]], i) => [name, {
+  ...albums[0].tracks[0], id: `00000000-0000-4000-8000-00000000f00${i + 1}`, title: `Gapless ${name}`, trackNumber: i + 1,
+  durationInSeconds: samples / sampleRate, format: { codec: 'flac', sampleRate, bitDepth, bitrate: 700_000, channels: 1 },
+} satisfies S['SimpleTrackDto']])) as Record<GaplessName, S['SimpleTrackDto']>
+const gaplessById = new Map(Object.entries(gaplessTracks).map(([name, t]) => [t.id, name]))
+/** An MP3 track (MPEG-TS delivery) for the stream request tests; it plays the AAC fixture. */
+export const mp3Track: S['SimpleTrackDto'] = {
+  ...albums[0].tracks[2], id: '00000000-0000-4000-8000-00000000f0a1', title: 'Lossy mp3', format: { codec: 'mp3', sampleRate: 44100, bitrate: 192000, channels: 2 },
+}
+function streamFor(trackId: string): S['StreamDto'] {
+  const name = gaplessById.get(trackId)
+  return name
+    ? { link: `/e2e-gapless/${name}/playlist.m3u8`, delivery: 'hls:fmp4', container: 'fmp4', codec: 'flac', sourceCodec: 'flac', transcoded: false }
+    : stream
+}
 
 /** One playlist, "Night Drive", with Low Tide 1. Each page gets its own copy, so adds in one test don't leak. */
 export const playlistId = '00000000-0000-4000-8000-0000000000c1'
@@ -118,7 +141,7 @@ const routes: Routes = [
   ['GET', /^\/api\/history\/recommendations\/albums$/, () => ({ json: [] })],
   ['GET', /^\/api\/recommendations\/excluded-tracks$/, () => ({ json: [] })],
   ['GET', /^\/api\/tracks\/([^/]+)\/recommendations$/, () => ({ json: [] })],
-  ['GET', /^\/api\/stream\/tracks\/([^/]+)$/, () => ({ json: stream })],
+  ['GET', /^\/api\/stream\/tracks\/([^/]+)$/, (m) => ({ json: streamFor(m[1]) })],
   ['GET', /^\/api\/Devices$/, () => ({ json: [] })],
   ['GET', /^\/api\/Version$/, () => ({ json: serverVersion })],
   ['POST', /^\/api\/history\/plays$/, () => ({ status: 204 })],
@@ -268,6 +291,11 @@ export class MockServer {
   gpu: S['GpuStatusDto'] = gpuStatus('None')
   /** Adding a music folder answers gpuOffer. */
   gpuOffer = false
+  /**
+   * Gapless fixtures whose playlist is still growing: it shows this many segments and no EXT-X-ENDLIST.
+   * Delete the entry to show all of it, ended.
+   */
+  growing = new Map<GaplessName, number>()
   gpuCalls: string[] = []
   private add(re: RegExp) {
     const h: Hold = { re, count: 0, release: () => {}, held: null, fail: 0, times: 0 }
@@ -326,9 +354,38 @@ async function mock(page: Page, unmocked: string[], server: MockServer) {
   const own = [...userRoutes(server), ...playlistRoutes()]
   await page.route((u) => u.pathname.startsWith('/api/'), (r) => answer(r, unmocked, own, server))
   await page.route((u) => u.pathname.startsWith('/e2e-stream/'), async (r) => {
-    const name = new URL(r.request().url()).pathname.split('/').pop() ?? ''
+    const path = new URL(r.request().url()).pathname
+    const failed = await server.gate('GET', path)
+    if (failed) return r.fulfill({ status: failed })
+    const name = path.split('/').pop() ?? ''
     const type = name.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : 'video/mp4'
     await r.fulfill({ body: await readFile(join(streamDir, name)), contentType: type })
+  })
+  // The gapless fixtures: /e2e-gapless/<track>/<file>, and /e2e-gapless/<track>.flac (the reference).
+  await page.route((u) => u.pathname.startsWith('/e2e-gapless/'), async (r) => {
+    const path = new URL(r.request().url()).pathname
+    const failed = await server.gate('GET', path)
+    if (failed) return r.fulfill({ status: failed })
+    const rel = path.slice('/e2e-gapless/'.length)
+    if (!/^(\w+\/)?[\w.]+$/.test(rel)) return r.fulfill({ status: 404 })
+    const track = rel.split('/')[0] as GaplessName
+    let body: Buffer | string = await readFile(join(gaplessDir, rel))
+    const shown = server.growing.get(track)
+    if (rel.endsWith('.m3u8') && shown !== undefined) {
+      // Still growing: the first `shown` segments, no end tag.
+      const lines = body.toString().split('\n').filter((l) => l !== '#EXT-X-ENDLIST')
+      const out: string[] = []
+      let segments = 0
+      for (let i = 0; i < lines.length; i++) {
+        if (lines[i].startsWith('#EXTINF')) {
+          if (segments++ >= shown) break
+          out.push(lines[i], lines[++i])
+        } else out.push(lines[i])
+      }
+      body = out.join('\n') + '\n'
+    }
+    const type = rel.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : rel.endsWith('.flac') ? 'audio/flac' : 'audio/mp4'
+    await r.fulfill({ body, contentType: type, headers: { 'Cache-Control': 'no-cache, no-store' } })
   })
 }
 

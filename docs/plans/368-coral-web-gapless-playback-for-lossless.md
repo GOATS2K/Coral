@@ -7,10 +7,11 @@ MediaSource and one SourceBuffer carry the whole run of lossless tracks. The nex
 the current track's audio, so the browser plays one continuous stream. Everything `engine.ts` does today keeps working.
 No visible UI changes and no copy changes.
 
-The server also prepares the next 2 tracks while one plays, so upcoming tracks load at once. This applies to every
-track type and quality, lossy tracks and today's hls.js path included. The player tells the server which tracks to
-prepare. Prepared work never delays a track someone is waiting for. A prepared job stays alive while it is still
-coming up, and ends when it is not.
+The server prepares the next 2 tracks while one plays, so upcoming tracks load at once. This applies to every track
+type and quality, lossy tracks and today's hls.js path included. The player asks for their stream links early, with
+the same `GET /api/stream/tracks/{trackId}` parameters it uses for playback. The server then starts the job, or
+returns the job it already has. No server changes: no new endpoint or parameter, and no queue logic, priority or
+`AbandonedStreamSeconds` changes (the user's decision).
 
 ## What I checked
 
@@ -30,7 +31,8 @@ coming up, and ends when it is not.
   `#EXT-X-MAP:URI="init.mp4"` and separate `playlistN.m4s` files (5 s each, no byte ranges). The playlist grows while
   ffmpeg remuxes and ends with `#EXT-X-ENDLIST`. Asking again with the same parameters returns the job it already has
   (`TranscoderService` keys jobs by track, format, output, segment type and bitrate).
-- **The transcoder on main** (`src/lib/Coral.Services/TranscoderService.cs`):
+- **The transcoder on main** (`src/lib/Coral.Services/TranscoderService.cs`). Nothing here changes. These facts
+  are what the player relies on, or what the PR watches for:
   - `TrackDeliveryService.CreateStream` calls `StartJob(request, TranscodePriority.Playback)`. For HLS it returns only
     once the playlist exists.
   - The workers (`MaxConcurrentJobs`) take the playback lane before the background lane. That order only applies to
@@ -83,8 +85,8 @@ track.
 
 ### `stream.ts` (new; moved out of engine.ts)
 
-- `codecs`, `qualityFor(track)` and `streamLink(track, { prepare? })`, moved from engine.ts. The prefetcher and
-  playback build the query in this one place. It returns the whole StreamDto (link, codec, container), so the engine
+- `codecs`, `qualityFor(track)` and `streamLink(track)`, moved from engine.ts. The prefetcher and playback build
+  the query in this one place. It returns the whole StreamDto (link, codec, container), so the engine
   can choose the path.
 - `wantsGapless(track)`: the first guess above.
 
@@ -99,24 +101,23 @@ It follows the same rules as `next(true)`:
 
 The prefetcher and the gapless pipeline both use it, so both agree on what "next" is.
 
-### `prefetch.ts` (new): prepare the next 2 tracks on the server
+### `prefetch.ts` (new): ask for the next 2 stream links early
 
 - It subscribes to `queueAtom`, `indexAtom`, `interludeAtom`, `repeatAtom`, `shuffleAtom` and `streamQualityAtom`.
   `upNext(…, 2)` gives the next 2 entries that will really play, so shuffle, repeat all and queue edits are followed.
-  When the pair of (item key, quality) changes, it asks the server to prepare the entries that are new in the pair.
+  When the pair of (item key, quality) changes, it asks for the stream links of the entries that are new in the pair.
 - **The playing track goes first.** It sends nothing for a newly loaded track until that track's own stream request
   has returned and the element has fired `playing`. When the track was loaded paused (Play on take over paused), it
-  waits only for the stream request. A new `load()` resets this, so the prepare requests of the old track stop.
-- **Same request as playback**: `streamLink(track, { prepare: true })` sends the same `delivery`, `codecs` and
-  `quality` as the later playback request, plus `prepare=true`. The server finds the same `JobKey`, so playback
-  later reuses the job and starts no second one.
-- **Keep-alive**: while an entry stays in the next 2, it sends the same prepare request again every 20 s. The
-  server takes that as a sign of life (below). An entry that leaves the next 2 gets no more requests. Its job then
-  ends through the normal 60 s abandoned-stream sweep, if it is still running.
+  waits only for the stream request. A new `load()` resets this, and it drops the pending early requests of the old
+  pair. These requests use playback priority on the server, like any stream request, so this order is what keeps
+  them behind the track someone is waiting for.
+- **The same request as playback**: it calls the same `streamLink(track)` as playback, so `delivery`, `codecs` and
+  `quality` are the same. The server finds the same `JobKey`, so playback later reuses that job and starts no second
+  one. Each request returns once its playlist exists, and the answer is not used.
 - It keeps no links. When a track is about to load (the engine's `load`, or the gapless pipeline starting the next
-  track), the player asks for the link again without `prepare`. That returns the prepared job, or a new one if the
-  files were cleaned up.
-- **A job that was cleaned up** (server restart, a cancelled job): a 404 on the playlist or a segment makes the
+  track), the player asks for its link again. That returns the prepared job, or a new one if the files were
+  cleaned up or the job was cancelled (for example by the 60 s abandoned-stream sweep).
+- **A link that stopped working** (server restart, a cancelled job): a 404 on the playlist or a segment makes the
   player ask for the link again and carry on.
   - Gapless path: from the same segment number in the new job's playlist. The pipeline waits for the playlist to
     reach that segment. A remux of the same file gives the same segments.
@@ -124,34 +125,8 @@ The prefetcher and the gapless pipeline both use it, so both agree on what "next
   - After 3 failed new links in a row, the track goes to the "can't play, skipping" path, as today.
 - It runs only while this tab is the player (`isLocalPlayer`) and the queue is local. Failures are logged with
   `console.info` and ignored.
-
-### Server: `prepare` on `GET /api/stream/tracks/{trackId}` (smallest change that meets the rules)
-
-Asking for the next links early is most of it. These are the changes it needs on top of that:
-
-- **`StreamController.GetStream`**: a new optional query parameter `prepare` (bool, default false), passed to
-  `TrackDeliveryService.CreateStream`.
-  - With `prepare=true` it calls `StartJob(request, TranscodePriority.Prepare)` and returns the StreamDto at once,
-    without waiting for the playlist. Nobody listens yet, so the request should not sit in the queue.
-  - Without it, nothing changes.
-  - This is an addition to the API: `openapi.json` (from the build), `schema.d.ts` (`bun generate-client`),
-    Desktop's `Models.g.cs` (the generator script, probably no change) and `VERSION` 1.1.0 → 1.2.0.
-- **`TranscodePriority.Prepare`** (between `Playback` and `Background`) and a third channel, so the worker order is
-  playback, then prepare, then background (offline sync). `QueueSnapshot` already orders by the enum.
-- **Promotion**: when a playback request finds its job queued at `Prepare` (or `Background`, as today), the job moves
-  to the playback lane. A running prepared job gets `Priority = Playback`, so it can no longer be pre-empted. Either
-  way the same job is used, so no second job starts.
-- **A track someone is waiting for goes first**, also with `MaxConcurrentJobs` = 1 and several listeners. After a
-  playback job is queued, the state loop checks whether all workers are busy and one of them runs a `Prepare` job.
-  If so, it cancels the prepared job that started last ("Made way for playback"). It also queues a new job for the
-  same key in the prepare lane, so that track is still prepared once a worker is free. The freed worker takes the
-  playback job first. Queued prepared jobs never go ahead of playback, because of the lane order. Running background
-  jobs are not pre-empted (as today; outside this task).
-- **Kept alive while it is still coming up**: `HandleStart` on an existing job sets `LastAccessedAt = now`. The
-  prepare request every 20 s keeps a slow prepared encode from being swept. Playback requests do the same, which is
-  harmless. A job for a track that is no longer coming up gets no more requests and is swept after
-  `AbandonedStreamSeconds`, as today. Finished jobs are never swept.
-- Everything stays in the one state loop that owns the job state. There are no locks.
+- If a test shows a real problem with the server's priority or the 60 s sweep (a prepared job that delays a playing
+  track, or one cancelled before it plays), the PR describes it. Nothing is built for it in this task.
 
 ### `playlist.ts` (new, pure)
 
@@ -247,14 +222,6 @@ current one. It is owned by this module and changed only from its own loop: one 
 - `src/clients/Coral.Web/e2e/mock-api.ts` (lossless tracks, per-track stream links, a growing playlist the test
   controls, request counting for prefetch)
 - `src/clients/Coral.Web/e2e/prefetch.spec.ts` (new)
-- `src/server/Coral.Api/Controllers/StreamController.cs`, `src/lib/Coral.Services/Delivery/TrackDeliveryService.cs`
-  (`prepare`)
-- `src/lib/Coral.Encoders/TranscodingJob.cs` (`TranscodePriority.Prepare`), `src/lib/Coral.Services/TranscoderService.cs`
-  (the prepare lane, promotion, pre-emption, keep-alive)
-- `src/server/Coral.Api/openapi.json` (build output), `src/clients/Coral.Web/src/api/schema.d.ts`,
-  `src/clients/Coral.Desktop/Api/Models.g.cs` (if the script changes it), `VERSION`
-- `tests/lib/Coral.Services.Tests/TranscoderServiceConcurrencyTests.cs`, `TranscoderServiceTests.cs`,
-  and the delivery service tests (`prepare` uses `Prepare` and returns without waiting)
 - `/job/work/real-album/` (not in the repo): the script that measures joins on the coral service
 
 ## How I will test it
@@ -306,35 +273,17 @@ current one. It is owned by this module and changed only from its own loop: one 
 
 ### `prefetch.spec.ts` (mocked API)
 
-- **Order**: no `prepare=true` request goes out before the current track's own stream request has returned and the
-  element has fired `playing`. The mock holds the current track's stream request with the `MockServer` gate and
-  checks that no prepare request arrived meanwhile.
-- **The next 2 when playback starts**: exactly the next 2 tracks get `prepare=true` requests, with the same
-  `delivery`, `codecs` and `quality` as their playback requests later. That covers a FLAC album, an MP3 track
-  (`hls:ts`) and an AAC quality setting.
-- **After shuffle on, Play next, a removal and a move**: the new next 2 are requested. Tracks still in the pair are
-  not requested again, except for the keep-alive. Repeat all at the end of the queue prepares the first tracks.
-- **Keep-alive**: with `page.clock` paused and then run forward 20 s, the pair is asked for again. A track that left
-  the pair is not.
-- **When a prepared track starts loading**, its link is asked for again without `prepare`.
-- **A cleaned-up job**: the mock answers 404 once for a segment (gapless path) and for a playlist (hls.js path). The
-  player asks for a new link and plays on.
-
-### Server tests (xUnit, the gate encoder in `TranscoderServiceConcurrencyTests`)
-
-- `Prepare` returns before the playlist exists, and runs only after the queued playback jobs.
-- **Playing a prepared track starts no second job**: a playback request for a queued prepared job moves that job to
-  the playback lane, and one for a running or finished one returns the same job id. One encoder run in all cases.
-- **A track someone is waiting for goes first**: with `MaxConcurrentJobs` = 1 and a running prepared job, a playback
-  request from another listener pre-empts it and runs at once. The prepared track then runs again after it. Queued
-  prepared jobs from 2 listeners never go ahead of a playback job.
-- **A prepared job slower than `AbandonedStreamSeconds` stays usable**: `AbandonedStreamSeconds` = 1 and a gated
-  encode that runs 3 s. Asking again every 0.5 s keeps it running, and a playback request then gets the same job.
-- **A prepared job for a track no longer coming up still ends**: the same set-up with no further requests is
-  cancelled by the sweep.
-- **A job whose files are gone**: the next request starts a new job (`IsReusable`, already true; one test to pin
-  it).
-- The delivery service: `prepare=true` calls `StartJob` with `Prepare`. The controller passes the flag through.
+- **Order**: no early request for the next tracks goes out before the current track's own stream request has
+  returned and the element has fired `playing`. The mock holds the current track's stream request with the
+  `MockServer` gate and checks that no other stream request arrived meanwhile.
+- **The next 2 when playback starts**: exactly the next 2 tracks' links are asked for, with the same `delivery`,
+  `codecs` and `quality` as their playback requests later. That covers a FLAC album, an MP3 track (`hls:ts`) and an
+  AAC quality setting.
+- **After shuffle on, Play next, a removal and a move**: the new next 2 are asked for. Tracks still in the pair are
+  not asked for again. Repeat all at the end of the queue asks for the first tracks.
+- **Before a prepared track plays**, its link is asked for again.
+- **A link that stopped working**: the mock answers 404 once for a segment (gapless path) and for a playlist (hls.js
+  path). The player asks for a new link and plays on.
 
 ### Existing tests
 
@@ -351,10 +300,10 @@ current one. It is owned by this module and changed only from its own loop: one 
 - A script in `/job/work/real-album/`: it captures the same playback, downloads the tracks' original FLACs from the
   API and decodes them with ffmpeg. It then compares the samples around each join as above. The PR reports the
   numbers.
-- The branch's API (`.kiruna/scratch-api.sh`) with `bun dev` pointed at it: play an album, a shuffled queue and an MP3
-  track. The server log shows each track transcoded or remuxed once, and the next 2 prepared after the current one
-  started. It shows no "Made way for playback" while one person listens on a free worker. `dotnet test` runs the
-  server tests.
+- A server whose log I can read: `.kiruna/scratch-api.sh` (the branch's API, which is main's server, since nothing
+  changes there). Point `bun dev` at it and play an album, a shuffled queue and an MP3
+  track. The server log should show one remux or transcode per track, and the next 2 started after the current one
+  plays. The PR reports any job that started twice, or that was cancelled by the 60 s sweep before it played.
 
 ### Browsers
 
@@ -370,8 +319,3 @@ path.
 2. **ManagedMediaSource on iPhone**: left for its own task (see above).
 3. **The sample-rate or bit-depth change** plays on. Whether it is gapless will come from the test (Chromium sets
    the decoder up again on a new init segment).
-4. **The keep-alive every 20 s** assumes `AbandonedStreamSeconds` is at least about 40 s (the default is 60). The web
-   app cannot read that setting without admin rights. If an admin sets it lower, a slow prepared encode can still be
-   cancelled, and it is started again when the track loads.
-5. **The coral service runs main's server**, which ignores `prepare`. There a prepare request acts as a normal
-   playback request. The server checks use `.kiruna/scratch-api.sh` (the branch's API).

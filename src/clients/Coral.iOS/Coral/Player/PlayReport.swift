@@ -1,0 +1,146 @@
+import Foundation
+import UIKit
+
+/// How long a play was really heard, from mpv's `time-pos` samples. mpv reports many times a second while audio plays
+/// and the position stands still while paused or buffering, so only forward steps of at most `maxStep` are added.
+/// A seek, a load or a loop calls `jumped()`, so its jump adds nothing; a backward step never adds.
+struct ListenedClock {
+    /// The largest step between two samples that counts as playing. A guard against a jump no reset caught.
+    static let maxStep = 5.0
+
+    private(set) var total = 0.0
+    /// The last sample; nil at the start and after a jump.
+    private(set) var last: Double?
+    /// The last sample was a playing step: audio was flowing up to `last`.
+    private(set) var flowing = false
+
+    /// Whole seconds heard (rounded down).
+    var seconds: Int { Int((total + 1e-9).rounded(.down)) }
+
+    mutating func heard(_ t: Double) {
+        if let last {
+            let step = t - last
+            flowing = step > 0 && step <= Self.maxStep
+            if flowing { total += step }
+        } else {
+            flowing = false
+        }
+        last = t
+    }
+
+    /// The user seeked (or audio isn't flowing yet): the next sample is a new starting point.
+    mutating func jumped() {
+        last = nil
+        flowing = false
+    }
+}
+
+/// Where a play is sent: POST api/history/plays with its id, then PUT api/history/plays/{id} with the seconds heard.
+@MainActor
+protocol PlaySink {
+    /// Logs the play. False when the server doesn't have it (offline, an error): its reports are then skipped.
+    func log(id: UUID, item: QueueItem) async -> Bool
+    func update(id: UUID, seconds: Int) async
+}
+
+/// The app's sink: the server this play started on. Each request may finish with the app in the background (a pause
+/// on the lock screen), so it runs as a background task. A failure is logged and goes nowhere else.
+struct APIPlaySink: PlaySink {
+    let api: CoralAPI
+
+    func log(id: UUID, item: QueueItem) async -> Bool {
+        let body = Components.Schemas.LogPlayRequest(id: id.hub, trackId: item.track.id, playlistId: item.playlist)
+        return await Self.inBackground("log play") {
+            do {
+                _ = try await api.run { try await $0.logPlay(body: .json(body)).noContent }
+                return true
+            } catch {
+                PlayLog.add("couldn't log play \(id.hub) of \(item.track.id): \(error.localizedDescription)")
+                return false
+            }
+        }
+    }
+
+    func update(id: UUID, seconds: Int) async {
+        let body = Components.Schemas.UpdatePlayRequest(listenedSeconds: Int32(clamping: seconds))
+        await Self.inBackground("report play") {
+            do {
+                _ = try await api.run { try await $0.updatePlay(path: .init(id: id.hub), body: .json(body)).noContent }
+                console("play \(id.hub): \(seconds) s")
+            } catch {
+                PlayLog.add("couldn't report play \(id.hub) (\(seconds) s): \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private static func inBackground<T>(_ name: String, _ work: () async -> T) async -> T {
+        let app = UIApplication.shared
+        let task = app.beginBackgroundTask(withName: name)
+        defer { if task != .invalid { app.endBackgroundTask(task) } }
+        return await work()
+    }
+}
+
+/// One play on this iPhone: its own id, logged when it starts, and the seconds heard reported at the threshold, on
+/// pause and when it ends. The server decides if it counts. Owned by the Player on the main actor. Requests of one
+/// play run in order, and none waits on playback.
+@MainActor
+final class PlayReport {
+    /// A play counts after this many seconds, however long the track (the server's PlayCounting.MaxSeconds).
+    static let maxSeconds = 240
+
+    /// The seconds a play of a track this long needs to count: half of it (rounded up), at most 4 minutes. The same
+    /// formula as the server's PlayCounting.Threshold, so the report at the threshold is on time.
+    static func threshold(_ durationSeconds: Int) -> Int { min((max(0, durationSeconds) + 1) / 2, maxSeconds) }
+
+    let id = UUID()
+    let threshold: Int
+    private(set) var clock = ListenedClock()
+    private(set) var sent = 0
+    private var counted = false
+    private let sink: PlaySink
+    /// The POST: true once the server has the play. Every PUT waits for it.
+    private let logged: Task<Bool, Never>
+    /// The last request of this play; the next one waits for it.
+    private(set) var last: Task<Void, Never>
+
+    init(_ item: QueueItem, sink: PlaySink) {
+        self.sink = sink
+        threshold = Self.threshold(Int(item.track.durationInSeconds))
+        let id = id
+        let logged = Task { await sink.log(id: id, item: item) }
+        self.logged = logged
+        last = Task { _ = await logged.value }
+    }
+
+    /// A position from mpv while this iPhone plays. Reports once when the play reaches the threshold.
+    func heard(_ t: Double) {
+        clock.heard(t)
+        guard !counted, clock.seconds >= threshold else { return }
+        counted = true
+        report()
+    }
+
+    func jumped() { clock.jumped() }
+
+    /// Repeat one: mpv loops the file itself, so the only sign is the position dropping back to the start right after
+    /// it was flowing near the end. A seek clears `flowing`, so it never looks like a loop.
+    func loopedBack(_ t: Double, duration: Double) -> Bool {
+        guard clock.flowing, let last = clock.last, duration > 0 else { return false }
+        return last >= duration - 2 && t < 2
+    }
+
+    /// Sends the seconds heard so far, when they are more than the last value sent.
+    func report() {
+        let seconds = clock.seconds
+        guard seconds > sent else { return }
+        sent = seconds
+        let (before, logged, sink, id) = (last, logged, sink, id)
+        last = Task {
+            await before.value
+            // The server doesn't know a play whose POST failed.
+            guard await logged.value else { return }
+            await sink.update(id: id, seconds: seconds)
+        }
+    }
+}

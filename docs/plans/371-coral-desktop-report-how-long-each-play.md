@@ -121,9 +121,11 @@ Unit tests in `tests/clients/Coral.Desktop.Tests`, with `FakeEngine`, `Make.Api(
 - PUTs for a play wait for its POST (a POST task that is not done yet holds the PUT).
 - `EndPlayNow` returns within 500 ms when the PUT hangs.
 
-Then a check with real audio: a test like `MpvSmoke` (skipped when libmpv is missing) plays a track from the
-coral service (`RealServer.SignIn()`) for a few seconds with a pause and a seek, and the PUTs it sends match the
-seconds heard. The server's own tests cover the counting.
+Then a check against a real server: `PlayReportLiveTests` (opt-in: `CORAL_LIVE_PLAYS=1` and
+`KIRUNA_SERVICE_CORAL_URL`) plays two tracks of never-played albums through `Player` with the fake engine, skips
+the first before its threshold and hears the second to its threshold. Most played albums then has the second album
+and not the first. The box has no libmpv, so time-pos reports stand in for audio. The coral service runs a server
+older than #369 (no PUT route), so the check runs against a scratch Coral.Api of this branch with `tests/Content`.
 
 Run: `dotnet test tests/clients/Coral.Desktop.Tests`.
 

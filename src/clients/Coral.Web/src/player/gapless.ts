@@ -50,6 +50,8 @@ interface Entry {
   relinks: number
   /** When its playlist (still growing) may be fetched again. */
   refreshAt: number
+  /** Dropped from the run (the queue changed): its appends still queued are skipped. */
+  dropped: boolean
 }
 
 /** Loading ahead stops at this many bytes or seconds past the playhead (Chromium's audio quota is 12 MiB). */
@@ -59,7 +61,7 @@ const aheadSeconds = 120
 const keepBehind = 10
 /** How the run may grow ahead of the current track. */
 const maxAhead = 2
-const refreshMs = 2000
+const refreshMs = 1000
 
 const log = (...a: unknown[]) => console.info('[gapless]', ...a)
 
@@ -147,6 +149,7 @@ export class Gapless {
     if (keep < this.entries.length) {
       const from = this.entries[keep].offset
       log('next changed: dropping', this.entries.slice(keep).map((e) => e.item.track.title), 'from', from)
+      for (const e of this.entries.slice(keep)) e.dropped = true
       this.entries = this.entries.slice(0, keep)
       this.chunks = this.chunks.filter((c) => this.entries.includes(c.entry))
       if (this.lastInit && !this.entries.includes(this.lastInit)) this.lastInit = null
@@ -388,7 +391,7 @@ export class Gapless {
   private async entry(item: QueueItem, stream: Stream, mime: string, offset: number): Promise<Entry> {
     const e: Entry = {
       item, stream, mime, playlistUrl: stream.link, playlist: { initUrl: null, segments: [], ended: false },
-      init: null, offset, appended: new Set(), end: null, relinks: 0, refreshAt: 0,
+      init: null, offset, appended: new Set(), end: null, relinks: 0, refreshAt: 0, dropped: false,
     }
     e.playlist = await this.playlist(e)
     e.refreshAt = Date.now() + refreshMs
@@ -455,7 +458,7 @@ export class Gapless {
   private async add(e: Entry, data: ArrayBuffer) {
     for (;;) {
       try {
-        await this.queue!.append(data, e.offset)
+        await this.queue!.append(data, e.offset, () => !e.dropped)
         return
       } catch (err) {
         if (!(err instanceof DOMException && err.name === 'QuotaExceededError')) throw err

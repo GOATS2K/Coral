@@ -1,6 +1,7 @@
+/// <reference lib="dom" />
 import type { Page } from '@playwright/test'
-import { compare, finishCapture, reference, startCapture, type Comparison } from './capture.ts'
-import { expect, gaplessTracks, real, test, type GaplessName } from './mock-api.ts'
+import { compare, compareAround, find, finishCapture, reference, startCapture, type Comparison } from './capture.ts'
+import { albums, expect, gaplessTracks, real, test, type GaplessName } from './mock-api.ts'
 
 // Gapless playback of lossless tracks (docs/plans/368-coral-web-gapless-playback-for-lossless.md): the fixtures are
 // one recording cut in 3 FLAC tracks (e2e/fixtures/make-gapless.sh). The player's output is recorded sample by
@@ -8,14 +9,12 @@ import { expect, gaplessTracks, real, test, type GaplessName } from './mock-api.
 
 test.skip(real, 'plays the mocked fixtures')
 
-type Engine = typeof import('../src/player/engine.ts')
-type Track = (typeof gaplessTracks)[GaplessName]
 
 /** Calls the engine the app uses (the same module, so the same store and audio element). */
 async function engine(page: Page, f: string, ...args: unknown[]) {
   await page.evaluate(async ([name, a]) => {
     const m = (await import('/src/player/engine.ts')) as unknown as Record<string, (...x: unknown[]) => unknown>
-    m[name as string](...(a as unknown[]))
+    m[name](...(a))
   }, [f, args] as const)
 }
 
@@ -25,7 +24,7 @@ async function openPlayer(page: Page) {
   await engine(page, 'setVolume', 1)
 }
 
-const play = (page: Page, names: GaplessName[]) => engine(page, 'playTracks', names.map((n) => gaplessTracks[n] as Track), 0)
+const play = (page: Page, names: GaplessName[]) => engine(page, 'playTracks', names.map((n) => gaplessTracks[n]), 0)
 
 const state = (page: Page) => page.evaluate(() => (window as unknown as { __coral: { gapless: () => unknown } }).__coral.gapless()) as Promise<{
   entries: { title: string; key: string; offset: number; end: number | null; appended: number[]; segments: number; ended: boolean }[]
@@ -44,12 +43,216 @@ function expectExact(c: Comparison) {
   for (const j of c.joins) expect(j).toMatchObject({ shift: 0 })
 }
 
+/**
+ * Records every change of the current track: its title, the element's time when it changed, and where the new track
+ * starts (the gapless run's offset); and the largest position shown for each title.
+ */
+async function watchTracks(page: Page) {
+  await page.evaluate(async () => {
+    const atoms = await import('/src/state/atoms.ts') as unknown as Record<string, unknown>
+    const w = window as unknown as {
+      __coral: { audio: HTMLAudioElement; store: { get: (a: unknown) => unknown; sub: (a: unknown, f: () => void) => void }; gapless: () => { entries: { offset: number }[] } | null }
+      __tracks: { changes: { title: string; time: number; offset: number | null }[]; maxPosition: Record<string, number> }
+    }
+    const { store, audio } = w.__coral
+    const title = () => (store.get(atoms.currentAtom) as { track: { title: string } } | null)?.track.title ?? ''
+    w.__tracks = { changes: [], maxPosition: {} }
+    store.sub(atoms.currentAtom, () => {
+      w.__tracks.changes.push({ title: title(), time: audio.currentTime, offset: w.__coral.gapless()?.entries[0]?.offset ?? null })
+    })
+    store.sub(atoms.positionAtom, () => {
+      const t = title()
+      w.__tracks.maxPosition[t] = Math.max(w.__tracks.maxPosition[t] ?? 0, store.get(atoms.positionAtom) as number)
+    })
+  })
+}
+const tracksSeen = (page: Page) => page.evaluate(() => (window as unknown as { __tracks: { changes: { title: string; time: number; offset: number | null }[]; maxPosition: Record<string, number> } }).__tracks)
+
+/** Reads a player atom through the app's store. */
+const atom = (page: Page, name: string) => page.evaluate(async (n) => {
+  const atoms = await import('/src/state/atoms.ts') as unknown as Record<string, unknown>
+  return (window as unknown as { __coral: { store: { get: (a: unknown) => unknown } } }).__coral.store.get(atoms[n])
+}, name)
+const currentTitle = (page: Page) => atom(page, 'currentAtom').then((c) => (c as { track: { title: string } } | null)?.track.title)
+
 test('three FLAC tracks play without a gap', async ({ page }) => {
   await openPlayer(page)
   const refs = await Promise.all((['t1', 't2', 't3'] as const).map((n) => reference(page, n)))
+  await watchTracks(page)
   await play(page, ['t1', 't2', 't3'])
   const c = compare(await finishCapture(page), refs)
   report('t1+t2+t3', c)
   expectExact(c)
   expect(c.joins).toHaveLength(2)
+  // The current track changes when the next one is heard (the element reaches its offset), not when it's appended;
+  // the position shown never passes a track's length.
+  const seen = await tracksSeen(page)
+  const changes = seen.changes.filter((x) => x.offset !== null && x.offset > 0)
+  expect(changes.map((x) => x.title)).toEqual(['Gapless t2', 'Gapless t3'])
+  for (const x of changes) {
+    expect(x.time).toBeGreaterThanOrEqual(x.offset!)
+    expect(x.time - x.offset!).toBeLessThan(0.3)
+  }
+  for (const n of ['t1', 't2', 't3'] as const) {
+    expect(seen.maxPosition[`Gapless ${n}`]).toBeLessThanOrEqual(gaplessTracks[n].durationInSeconds)
+  }
 })
+
+test('a seek close to the end, then the transition', async ({ page, server }) => {
+  await openPlayer(page)
+  const refs = await Promise.all((['t1', 't2', 't3'] as const).map((n) => reference(page, n)))
+  // t1's last segment waits until after the seek: the seek lands where nothing has loaded yet.
+  const last = server.hold(/\/e2e-gapless\/t1\/playlist2\.m4s$/)
+  await play(page, ['t1', 't2', 't3'])
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __coral: { audio: HTMLAudioElement } }).__coral.audio.currentTime)).toBeGreaterThan(0)
+  await expect.poll(() => last.requests()).toBe(1)
+  await engine(page, 'seek', gaplessTracks.t1.durationInSeconds - 0.3)
+  last.release()
+  const around = compareAround(await finishCapture(page), refs, 1)
+  console.info('[gapless] seek then t1→t2:', JSON.stringify(around))
+  // The 0.3 s before the join and everything after it, sample for sample.
+  expect(around.before).toBeGreaterThanOrEqual(Math.floor(0.25 * 44100))
+  expect(around.after).toBe(around.expectedAfter)
+})
+
+test('the next track changed after it was appended', async ({ page }) => {
+  await openPlayer(page)
+  const [t1, t3] = await Promise.all([reference(page, 't1'), reference(page, 't3')])
+  await play(page, ['t1', 't2', 't3'])
+  await expect.poll(async () => (await state(page))?.entries.find((e) => e.title === 'Gapless t2')?.appended.length ?? 0).toBeGreaterThan(0)
+  const t2Key = (await state(page))!.entries.find((e) => e.title === 'Gapless t2')!.key
+  // t3 plays next and t2 goes: t1, t3, t3. t2's audio is never heard.
+  await engine(page, 'addToQueue', [gaplessTracks.t3], true)
+  await engine(page, 'removeFromQueue', t2Key)
+  const c = compare(await finishCapture(page), [t1, t3, t3])
+  report('t1+t3+t3 after a queue edit', c)
+  expectExact(c)
+})
+
+test('a playlist that is still growing', async ({ page, server }) => {
+  await openPlayer(page)
+  const refs = await Promise.all((['t1', 't2', 't3'] as const).map((n) => reference(page, n)))
+  server.growing.set('t1', 2)
+  await play(page, ['t1', 't2', 't3'])
+  await expect.poll(async () => (await state(page))?.entries[0]?.appended).toEqual([0, 1])
+  // t1 isn't complete: its playlist hasn't ended, so t2 waits.
+  const s = (await state(page))!
+  expect(s.entries).toHaveLength(1)
+  expect(s.entries[0].ended).toBe(false)
+  server.growing.delete('t1')
+  const c = compare(await finishCapture(page), refs)
+  report('t1 (growing)+t2+t3', c)
+  expectExact(c)
+})
+
+test('a seek past what a growing playlist has made', async ({ page, server }) => {
+  await openPlayer(page)
+  server.growing.set('t1', 1)
+  await play(page, ['t1', 't2'])
+  await expect.poll(async () => (await state(page))?.entries[0]?.appended).toEqual([0])
+  await engine(page, 'seek', 2.15)
+  // Nothing there yet: the player waits.
+  await expect.poll(() => atom(page, 'bufferingAtom')).toBe(true)
+  server.growing.delete('t1')
+  // Then it plays from there, on into t2.
+  await expect.poll(() => currentTitle(page), { timeout: 10_000 }).toBe('Gapless t2')
+  await expect.poll(() => atom(page, 'bufferingAtom')).toBe(false)
+})
+
+test('a failed append (quota) is tried again', async ({ page, server }) => {
+  // The 6th append (t2's first segment) and the first one the test arms later fail with a real QuotaExceededError.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __quota: { n: number; armed: boolean; thrown: number } }
+    w.__quota = { n: 0, armed: false, thrown: 0 }
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    const append = SourceBuffer.prototype.appendBuffer
+    SourceBuffer.prototype.appendBuffer = function (data: BufferSource) {
+      if (++w.__quota.n === 6 || w.__quota.armed) {
+        w.__quota.armed = false
+        w.__quota.thrown++
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+      }
+      append.call(this, data)
+    }
+  })
+  const logs: string[] = []
+  page.on('console', (m) => { if (m.text().startsWith('[gapless]')) logs.push(m.text()) })
+  await openPlayer(page)
+  const refs = await Promise.all((['t1', 't2', 't3'] as const).map((n) => reference(page, n)))
+  // t3 grows, so its last segments are appended late, once there is played audio to remove.
+  server.growing.set('t3', 1)
+  await play(page, ['t1', 't2', 't3'])
+  await expect.poll(() => atom(page, 'positionAtom').then((p) => [currentTitle(page), p]).then(async ([t, p]) => (await t) === 'Gapless t2' && (p as number) > 0.8)).toBe(true)
+  await page.evaluate(() => { (window as unknown as { __quota: { armed: boolean } }).__quota.armed = true })
+  server.growing.delete('t3')
+  const c = compare(await finishCapture(page), refs)
+  report('t1+t2+t3 with 2 quota errors', c)
+  expectExact(c)
+  expect(await page.evaluate(() => (window as unknown as { __quota: { thrown: number } }).__quota.thrown)).toBe(2)
+  expect(logs.filter((l) => l.includes('quota exceeded'))).toHaveLength(2)
+  expect(logs.some((l) => l.includes('removing played audio'))).toBe(true)
+})
+
+test('a change to another sample rate and bit depth plays on', async ({ page }) => {
+  await openPlayer(page)
+  const [t1, t3] = await Promise.all([reference(page, 't1'), reference(page, 't3')])
+  await play(page, ['t1', 'hr', 't3'])
+  const cap = await finishCapture(page)
+  // 48 kHz plays resampled to 44.1 kHz here, so only the 44.1 kHz parts compare sample for sample.
+  const a = find(cap, t1)
+  expect(a).toBeGreaterThanOrEqual(0)
+  const t1Exact = compareAround(cap, [t1], 0)
+  expect(t1Exact.after).toBe(t1.length)
+  const b = find(cap, t3, a + t1.length)
+  expect(b).toBeGreaterThan(a + t1.length)
+  const t3Exact = compareAround(cap, [t3], 0)
+  expect(t3Exact.after).toBe(t3.length)
+  // The hr track's span in the recording against its length at 44.1 kHz: positive is silence added at its joins.
+  const hrAt44 = (gaplessTracks.hr.durationInSeconds) * 44100
+  const extra = b - (a + t1.length) - hrAt44
+  let lead = 0
+  while (cap[a + t1.length + lead] === 0) lead++
+  let tail = 0
+  while (cap[b - 1 - tail] === 0) tail++
+  console.info(`[gapless] t1→hr→t3: hr spans ${b - (a + t1.length)} samples, ${hrAt44.toFixed(1)} expected (${(extra / 44.1).toFixed(2)} ms extra); silence ${lead} after t1, ${tail} before t3`)
+  expect(Math.abs(extra)).toBeLessThan(0.25 * 44100)
+  expect(await currentTitle(page)).toBe('Gapless t3')
+})
+
+test('lossless, then lossy, then lossless', async ({ page }) => {
+  await openPlayer(page)
+  const aac = albums[0].tracks[0]
+  await engine(page, 'playTracks', [gaplessTracks.t1, aac, gaplessTracks.t2], 0)
+  await expect.poll(() => currentTitle(page), { timeout: 10_000 }).toBe(aac.title)
+  // The lossy track plays with hls.js, the lossless ones on the gapless path.
+  expect(await page.evaluate(() => { const c = (window as unknown as { __coral: { hls: () => unknown; gapless: () => unknown } }).__coral; return [!!c.hls(), !!c.gapless()] })).toEqual([true, false])
+  await expect.poll(() => currentTitle(page), { timeout: 15_000 }).toBe('Gapless t2')
+  await expect.poll(() => page.evaluate(() => { const c = (window as unknown as { __coral: { hls: () => unknown; gapless: () => unknown } }).__coral; return [!!c.hls(), !!c.gapless()] })).toEqual([false, true])
+  await expect.poll(() => atom(page, 'positionAtom')).toBeGreaterThan(0.5)
+})
+
+test('repeat one and repeat all stay in one run', async ({ page }) => {
+  await openPlayer(page)
+  await watchTracks(page)
+  await page.evaluate(async () => {
+    const atoms = await import('/src/state/atoms.ts') as unknown as Record<string, unknown>
+    ;(window as unknown as { __coral: { store: { set: (a: unknown, v: unknown) => void } } }).__coral.store.set(atoms.repeatAtom, 'one')
+  })
+  await play(page, ['t1', 't2'])
+  const src = await page.evaluate(() => (window as unknown as { __coral: { audio: HTMLAudioElement } }).__coral.audio.src)
+  // t1 again, appended after itself: the same entry, the same MediaSource.
+  await expect.poll(async () => (await state(page))?.entries.map((e) => e.title).slice(0, 2)).toEqual(['Gapless t1', 'Gapless t1'])
+  await expect.poll(async () => (await tracksSeen(page)).changes.filter((x) => (x.offset ?? 0) > 0).length, { timeout: 10_000 }).toBe(0)
+  await expect.poll(async () => (await state(page))!.entries[0].offset, { timeout: 10_000 }).toBeGreaterThan(2)
+  expect(await currentTitle(page)).toBe('Gapless t1')
+  // Repeat all: t2 next, then t1 again after it.
+  await page.evaluate(async () => {
+    const atoms = await import('/src/state/atoms.ts') as unknown as Record<string, unknown>
+    ;(window as unknown as { __coral: { store: { set: (a: unknown, v: unknown) => void } } }).__coral.store.set(atoms.repeatAtom, 'all')
+  })
+  await expect.poll(() => currentTitle(page), { timeout: 10_000 }).toBe('Gapless t2')
+  await expect.poll(async () => (await state(page))?.entries.map((e) => e.title).slice(0, 2), { timeout: 10_000 }).toEqual(['Gapless t2', 'Gapless t1'])
+  await expect.poll(() => currentTitle(page), { timeout: 10_000 }).toBe('Gapless t1')
+  expect(await page.evaluate(() => (window as unknown as { __coral: { audio: HTMLAudioElement } }).__coral.audio.src)).toBe(src)
+})
+

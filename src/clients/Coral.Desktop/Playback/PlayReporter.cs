@@ -84,8 +84,9 @@ public sealed class PlayReporter(Func<ICoralApi?> api)
     }
 
     /// <summary>
-    /// Quitting: reports the play on the thread pool (the UI thread is blocked here, so no continuation may need
-    /// it) and waits at most <paramref name="wait"/>.
+    /// Quitting: sends the report and waits at most <paramref name="wait"/>. The request starts here at once: a
+    /// Task.Run could wait longer than <paramref name="wait"/> for a pool thread on a busy machine, and then nothing
+    /// was sent. It starts with no synchronization context, so no continuation needs the UI thread blocked here.
     /// </summary>
     public void EndNow(TimeSpan wait)
     {
@@ -94,7 +95,18 @@ public sealed class PlayReporter(Func<ICoralApi?> api)
         var seconds = p.Time.Seconds;
         if (seconds <= p.Sent) return;
         p.Sent = seconds;
-        Task.Run(() => Put(p, seconds)).Wait(wait);
+        var context = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        Task put;
+        try
+        {
+            put = Put(p, seconds);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+        }
+        put.Wait(wait);
     }
 
     private static async Task<bool> Log(ICoralApi api, QueueItem item, Guid id)

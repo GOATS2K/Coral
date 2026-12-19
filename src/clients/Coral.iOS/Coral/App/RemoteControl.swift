@@ -91,6 +91,8 @@ final class RemoteControl {
     private(set) var volumePanelShown = false
     @ObservationIgnored var holdDuration = VolumeHold.duration
     @ObservationIgnored var panelDuration: Duration = .seconds(2)
+    /// Waits for the hold and the panel (real time in the app, a fake in the tests).
+    @ObservationIgnored var volumeTimer: VolumeTimer = VolumeTimers.real
     @ObservationIgnored private var panelVersion = 0
     /// What keeps the volume panel up: a finger on it, VoiceOver on its slider.
     enum PanelHold: Hashable { case touch, voiceOver }
@@ -563,11 +565,7 @@ final class RemoteControl {
         let x = min(1, max(0, v))
         let generation = volumeHold.set(x)
         if send { setVolume(x) }
-        let wait = holdDuration
-        Task { [weak self] in
-            try? await Task.sleep(for: wait)
-            self?.endVolumeHold(generation)
-        }
+        volumeTimer(holdDuration) { [weak self] in self?.endVolumeHold(generation) }
         return generation
     }
 
@@ -584,9 +582,8 @@ final class RemoteControl {
     func showVolumePanel() {
         volumePanelShown = true
         panelVersion += 1
-        let version = panelVersion, wait = panelDuration
-        Task { [weak self] in
-            try? await Task.sleep(for: wait)
+        let version = panelVersion
+        volumeTimer(panelDuration) { [weak self] in
             guard let self, version == self.panelVersion, self.panelHolds.isEmpty else { return }
             self.volumePanelShown = false
         }

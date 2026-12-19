@@ -247,6 +247,9 @@ needs no clock:
   another app's audio keeps the buttons with iOS, Coral looks again every 2 s (iOS tells an app with no active
   session nothing when that audio stops).
 - Logging (DEBUG): "volume buttons: watching", "back to iOS", and each change with its result.
+- The three waits (the 1 s hold, the panel's 2 s, the 2 s other-audio check) go through a `VolumeTimer`
+  (`RemoteControl.volumeTimer`, `VolumeKeys(timer:)`). The app waits in real time; the tests pass a `FakeTimer` that
+  keeps each wait until the test fires it, so no test sleeps or polls.
 - A real run on the simulator with a pretend "Living room" device (a SignalR client over a WebSocket, outside the
   repo) that plays with a volume: the app mirrors it and logs "volume buttons: watching" with no session error. When
   the device leaves, "back to iOS". The simulator has no buttons, so presses are only in the unit tests and the

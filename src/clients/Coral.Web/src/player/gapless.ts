@@ -54,11 +54,14 @@ interface Entry {
   dropped: boolean
 }
 
-/** Loading ahead stops at this many bytes or seconds past the playhead (Chromium's audio quota is 12 MiB). */
-const aheadBytes = 8 * 1024 * 1024
-const aheadSeconds = 120
-/** Audio this far behind the playhead is removed. */
-const keepBehind = 10
+/**
+ * Loading ahead stops at `aheadBytes` or `aheadSeconds` past the playhead (Chromium's audio quota is about 12 MiB),
+ * but never below `minAheadSeconds`: after running dry, Chromium waits for more than a second of audio before it plays
+ * again. Audio more than `keepBehind` seconds behind the playhead is removed. The tests make them small.
+ */
+export const limits = { aheadBytes: 8 * 1024 * 1024, aheadSeconds: 120, minAheadSeconds: 10, keepBehind: 10 }
+const full = (a: { bytes: number; seconds: number }) =>
+  a.seconds >= limits.minAheadSeconds && (a.bytes >= limits.aheadBytes || a.seconds >= limits.aheadSeconds)
 /** How the run may grow ahead of the current track. */
 const maxAhead = 2
 const refreshMs = 1000
@@ -78,7 +81,6 @@ export class Gapless {
   private chunks: Chunk[] = []
   private lastInit: Entry | null = null
   private mime = ''
-  private ended = false
   private dead = false
   private pumping = false
   private dirty = false
@@ -110,7 +112,8 @@ export class Gapless {
     void this.queue.duration(item.track.durationInSeconds + 1).catch(() => {})
     if (at > 0) this.audio.currentTime = at
     for (const e of ['timeupdate', 'seeking', 'playing', 'pause', 'ratechange'] as const) {
-      const f = e === 'timeupdate' ? () => this.onTime() : () => {
+      // timeupdate too: as the playhead moves, the budget frees up and played audio can go.
+      const f = () => {
         if (e === 'playing') this.started = true
         this.onTime()
         this.wake()
@@ -161,7 +164,6 @@ export class Gapless {
       if (this.lastInit && !this.entries.includes(this.lastInit)) this.lastInit = null
       void this.queue?.remove(from, Infinity).catch((e) => log('remove failed', e))
     }
-    if (this.ended && want.length >= this.entries.length) this.ended = false
     this.wake()
   }
 
@@ -174,7 +176,7 @@ export class Gapless {
         appended: [...e.appended].sort((x, y) => x - y), segments: e.playlist.segments.length, ended: e.playlist.ended,
       })),
       buffered: b ? Array.from({ length: b.length }, (_, i) => [b.start(i), b.end(i)]) : [],
-      ended: this.ended,
+      ended: this.ms.readyState === 'ended',
       readyState: this.ms.readyState,
     }
   }
@@ -252,7 +254,7 @@ export class Gapless {
       if (missing >= 0) {
         // The current track fills its own holes (after a seek) within its own budget; the next ones within the run's.
         const a = i === 0 ? this.ahead(t, e) : ahead
-        if (missing !== first && (a.bytes >= aheadBytes || a.seconds >= aheadSeconds)) return false
+        if (missing !== first && full(a)) return false
         await this.appendSegment(e, missing)
         return true
       }
@@ -261,7 +263,7 @@ export class Gapless {
     }
     // Every loaded track is complete: the next one joins, or the stream ends.
     if (!this.started) return false
-    if (this.entries.length - 1 >= maxAhead || ahead.bytes >= aheadBytes || ahead.seconds >= aheadSeconds) return false
+    if (this.entries.length - 1 >= maxAhead || full(ahead)) return false
     const last = this.entries[this.entries.length - 1]
     const next = this.hooks.upcoming(this.entries.length)[this.entries.length - 1]
     if (next) {
@@ -278,8 +280,9 @@ export class Gapless {
       }
       if (entry) return true
     }
-    if (!this.ended) {
-      this.ended = true
+    // From the MediaSource's own state: an append or a removal (played audio) after the end opens it again, and then
+    // it must end again, or the element never fires `ended`.
+    if (this.ms.readyState === 'open') {
       log('end of the run after', last.item.track.title)
       await this.queue!.end()
     }
@@ -315,7 +318,7 @@ export class Gapless {
   }
 
   /** Removes audio more than keepBehind seconds behind the playhead. True when it removed something. */
-  private async removePlayed(t: number, behind = keepBehind) {
+  private async removePlayed(t: number, behind = limits.keepBehind) {
     const b = this.queue?.buffered
     const until = t - behind
     if (!b || !b.length || until <= 0 || b.start(0) >= until - 0.5) return false

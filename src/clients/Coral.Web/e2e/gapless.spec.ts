@@ -275,3 +275,23 @@ test('Play on: taking over part-way into a lossless track', async ({ page }) => 
   expect(around.after).toBe(around.expectedAfter)
 })
 
+test('a small buffer budget: loads as it plays, removes played audio, and ends', async ({ page }) => {
+  await openPlayer(page)
+  // 2 s ahead (one or two segments), and played audio goes after 1 s. A removal after endOfStream() opens the stream again,
+  // and it must end again.
+  await page.evaluate(async () => {
+    const m = await import('/src/player/gapless.ts') as unknown as { limits: { aheadBytes: number; minAheadSeconds: number; keepBehind: number } }
+    m.limits.aheadBytes = 40_000
+    m.limits.minAheadSeconds = 2
+    m.limits.keepBehind = 1
+  })
+  const logs: string[] = []
+  page.on('console', (m) => { if (m.text().startsWith('[gapless]')) logs.push(m.text()) })
+  const refs = await Promise.all((['t1', 't2', 't3'] as const).map((n) => reference(page, n)))
+  await play(page, ['t1', 't2', 't3'])
+  const c = compare(await finishCapture(page), refs)
+  report('t1+t2+t3 with a small budget', c)
+  expectExact(c)
+  await expect.poll(() => atom(page, 'pausedAtom')).toBe(true)
+  expect(logs.some((l) => l.includes('removing played audio'))).toBe(true)
+})

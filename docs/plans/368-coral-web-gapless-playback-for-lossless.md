@@ -153,7 +153,8 @@ The prefetcher and the gapless pipeline both use it, so both agree on what "next
 
 State: a list of loaded entries `{ item, stream, playlist, offset, end, complete, nextSegment }`, starting with the
 current one. It is owned by this module and changed only from its own loop: one async loader, woken by events
-(`timeupdate`, `seeking`, playlist refresh, `setNext`), so two loads never run at once.
+(`timeupdate`, `seeking`, `playing`, `pause`, playlist refresh, `setNext`), so two loads never run at once.
+`timeupdate` must wake it: as the playhead moves, the budget frees up and played audio can go.
 
 - **Start**: `start(item, stream, at)` makes a new MediaSource on the engine's element (as `detach()` does today
   for hls.js), adds a SourceBuffer for the stream's codec and appends the init segment. It then appends from the
@@ -168,7 +169,9 @@ current one. It is owned by this module and changed only from its own loop: one 
   end of what was appended, never the sum of `EXTINF`s. Then it appends the next track's init segment and segments
   at that offset. When that track is complete, the same happens for the one after it, within the budget below.
 - **Budget for the quota** (fix 4): it stops loading ahead when the buffered audio ahead of the playhead passes
-  about 8 MB of appended bytes or 120 s, whichever comes first. Before each append it removes audio more than 10 s
+  about 8 MB of appended bytes or 120 s, whichever comes first, but it always keeps at least 10 s ahead. Below that,
+  Chromium can run dry: in a test with about 1 s ahead it stopped at the end of the buffer and did not start
+  again after one more segment. Before each append it removes audio more than 10 s
   behind the playhead, through the queue. 8 MB stays under Chromium's audio SourceBuffer limit: measured in the box's
   Chromium 160, appends failed with `QuotaExceededError` after 11.77 MiB of FLAC. That limit is about 110 s of
   CD-quality stereo FLAC, but only about 25 s of 24-bit/96 kHz, so the byte limit is the one that matters.
@@ -193,7 +196,8 @@ current one. It is owned by this module and changed only from its own loop: one 
   fetching the playlist until it is (buffering shows from the element's `waiting` event, as today). Seeking inside
   the current track keeps an already appended next track.
 - **End of the run**: when the last entry is complete and `upNext` is empty or not gapless, it calls
-  `endOfStream()`. The element fires `ended`, and the engine's existing `ended` handler runs `next(true)`: stop,
+  `endOfStream()`. It decides from the MediaSource's own `readyState`, every time: in Chromium a removal of played
+  audio (or an append) after `endOfStream()` opens the stream again (checked in a test), and then it must end again. The element fires `ended`, and the engine's existing `ended` handler runs `next(true)`: stop,
   autoplay, or the lossy track.
 - `destroy()`: abort the queue, stop fetches (an `AbortController` per pipeline), end and revoke the MediaSource.
 
@@ -277,6 +281,8 @@ current one. It is owned by this module and changed only from its own loop: one 
    three. The AAC track uses hls.js (`__coral.hls()` is set while it plays).
 8. **Repeat one** on a FLAC track plays it again without reloading, and repeat all wraps to the first track.
 9. **Play on: taking over part-way in** (1.5 s into t1, playing): the rest of t1 and all of t2 match exactly.
+10. **A small budget** (`limits` in gapless.ts set to 40 KB and 2 s ahead, 1 s behind): it loads as it plays,
+    removes played audio, ends after removals, and matches exactly.
 
 ### `prefetch.spec.ts` (mocked API)
 

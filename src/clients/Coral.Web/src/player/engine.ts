@@ -621,6 +621,8 @@ audio.addEventListener('play', () => store.set(pausedAtom, false))
 audio.addEventListener('playing', () => onStarted?.())
 // The current track's request has returned and it plays: the next tracks' early requests can go.
 audio.addEventListener('playing', () => { if (linkedToken === loadToken && localPlayer) prefetch.ready() })
+// The stream plays: a new link (after a 404) worked, so only new links in a row count.
+audio.addEventListener('playing', () => { if (linkedToken === loadToken) relinks = 0 })
 audio.addEventListener('pause', () => store.set(pausedAtom, true))
 audio.addEventListener('waiting', () => store.set(bufferingAtom, true))
 audio.addEventListener('timeupdate', () => {

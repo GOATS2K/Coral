@@ -492,26 +492,30 @@ export class Gapless {
   private async appendSegment(e: Entry, index: number) {
     const seg = e.playlist.segments[index]
     let data: ArrayBuffer
+    let init: ArrayBuffer | null = null
     try {
       data = await this.fetchBytes(seg.url)
+      // Another track's init segment went last (a seek back after the next track was appended): this track's first.
+      if (this.lastInit !== e) init = await this.init(e)
     } catch (err) {
       if (!(err instanceof HttpError) || (err.status !== 404 && err.status !== 410)) throw err
       await this.relink(e)
       return
     }
     if (this.dead || !this.entries.includes(e)) return
-    // Another track's init segment went last (a seek back after the next track was appended): this track's first.
-    if (this.lastInit !== e) {
+    if (init) {
       if (e.mime !== this.mime) {
         log('changing type to', e.mime)
         await this.queue!.changeType(e.mime)
         this.mime = e.mime
       }
-      await this.add(e, await this.init(e))
+      await this.add(e, init)
       this.lastInit = e
     }
     await this.add(e, data)
     if (!this.entries.includes(e)) return
+    // The link works: only new links in a row count.
+    e.relinks = 0
     e.appended.add(index)
     this.chunks.push({ entry: e, index, start: e.offset + seg.start, end: e.offset + seg.start + seg.duration, bytes: data.byteLength })
   }

@@ -12,7 +12,12 @@ import { upNext } from './upNext'
  */
 
 const store = getDefaultStore()
-let isReady = false
+/**
+ * The entry whose own request has returned and that plays: early requests go only while it is still the current one.
+ * A jump or a track change sets the queue's atoms before load() calls hold(), so a flag alone would let the new next
+ * tracks go before the new current track's request.
+ */
+let readyFor: string | null = null
 let enabled: () => boolean = () => false
 /** The pair asked for last (track and quality). */
 let asked = new Set<string>()
@@ -24,18 +29,18 @@ export function setupPrefetch(isPlayer: () => boolean) {
 
 /** A new track is loading: its own request goes first. */
 export function hold() {
-  isReady = false
+  readyFor = null
 }
 
 /** The current track's request has returned and it plays: ask for the next 2. */
 export function ready() {
-  isReady = true
+  readyFor = store.get(currentAtom)?.key ?? null
   run()
 }
 
 function run() {
-  if (!isReady || !enabled()) return
   const current = store.get(currentAtom)
+  if (!readyFor || current?.key !== readyFor || !enabled()) return
   const pair = upNext(store.get(queueAtom), store.get(indexAtom), store.get(interludeAtom), store.get(repeatAtom), 2)
   const now = new Set<string>()
   for (const item of pair) {

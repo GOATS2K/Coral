@@ -295,3 +295,41 @@ test('a small buffer budget: loads as it plays, removes played audio, and ends',
   await expect.poll(() => atom(page, 'pausedAtom')).toBe(true)
   expect(logs.some((l) => l.includes('removing played audio'))).toBe(true)
 })
+
+test('a failed fetch is tried again, and after 3 tries the track can’t play', async ({ page, server }) => {
+  await openPlayer(page)
+  const refs = await Promise.all((['t1', 't2'] as const).map((n) => reference(page, n)))
+  // A server error, then the segment comes 500 ms later (inside the 1 s already buffered): the output is still exact.
+  server.fail(/^\/e2e-gapless\/t1\/playlist1\.m4s$/, 500, 1)
+  await play(page, ['t1', 't2'])
+  const c = compare(await finishCapture(page), refs)
+  report('t1+t2 after a failed fetch', c)
+  expectExact(c)
+  // 4 in a row (the first try and 3 more): the current track can't play.
+  server.fail(/^\/e2e-gapless\/t1\/playlist0\.m4s$/, 500, 4)
+  await play(page, ['t1', 't2'])
+  await expect.poll(() => atom(page, 'cantPlayAtom'), { timeout: 10_000 }).toBe(true)
+})
+
+test('a next track that fails leaves the playing one alone', async ({ page, server }) => {
+  await openPlayer(page)
+  await watchTracks(page)
+  await page.evaluate(async () => {
+    const atoms = await import('/src/state/atoms.ts') as unknown as Record<string, unknown>
+    const w = window as unknown as { __coral: { store: { get: (a: unknown) => unknown; sub: (a: unknown, f: () => void) => void } }; __cantPlay: string[] }
+    w.__cantPlay = []
+    w.__coral.store.sub(atoms.cantPlayAtom, () => {
+      const c = w.__coral.store.get(atoms.currentAtom) as { track: { title: string } } | null
+      if (w.__coral.store.get(atoms.cantPlayAtom)) w.__cantPlay.push(c?.track.title ?? '')
+    })
+  })
+  // t2's second segment fails 4 times: t2 can't join t1's run. t1 plays to its end, then t2 loads on its own.
+  server.fail(/^\/e2e-gapless\/t2\/playlist1\.m4s$/, 500, 4)
+  await play(page, ['t1', 't2'])
+  await expect.poll(() => currentTitle(page), { timeout: 15_000 }).toBe('Gapless t2')
+  await expect.poll(() => atom(page, 'positionAtom'), { timeout: 10_000 }).toBeGreaterThan(1.5)
+  expect(await page.evaluate(() => (window as unknown as { __cantPlay: string[] }).__cantPlay)).toEqual([])
+  const seen = await tracksSeen(page)
+  expect(seen.maxPosition['Gapless t1']).toBeGreaterThan(gaplessTracks.t1.durationInSeconds - 0.3)
+})
+

@@ -65,6 +65,8 @@ const full = (a: { bytes: number; seconds: number }) =>
 /** How the run may grow ahead of the current track. */
 const maxAhead = 2
 const refreshMs = 1000
+/** Tries again after a failed fetch (500 ms, then doubling). */
+const retries = 3
 
 const log = (...a: unknown[]) => console.info('[gapless]', ...a)
 
@@ -90,8 +92,8 @@ export class Gapless {
   private quotaWait = false
   /** The current track has played: only then does the next one join (the playing track's request goes first). */
   private started = false
-  /** Failed fetches in a row (network), for the backoff. */
-  private failures = 0
+  /** Entries (by key) that failed to join the run: the run ends before them, and they load when they play. */
+  private readonly refused = new Set<string>()
   private readonly listeners: [string, () => void][] = []
 
   constructor(private readonly audio: HTMLAudioElement, private readonly hooks: GaplessHooks) {}
@@ -242,6 +244,41 @@ export class Gapless {
     const ahead = this.ahead(t)
     for (let i = 0; i < this.entries.length; i++) {
       const e = this.entries[i]
+      if (i === 0) {
+        const r = await this.stepEntry(e, 0, t, ahead)
+        if (r !== null) return r
+        continue
+      }
+      // A later track that fails doesn't stop the one playing: the run ends before it, and it loads when it plays.
+      try {
+        const r = await this.stepEntry(e, i, t, ahead)
+        if (r !== null) return r
+      } catch (err) {
+        if (this.dead || (err instanceof DOMException && err.name === 'AbortError')) throw err
+        // The queue may have changed while it loaded: drop the entry that failed, wherever it is now.
+        const at = this.entries.indexOf(e)
+        if (at > 0) this.refuse(at, err)
+        return true
+      }
+    }
+    return this.joinNext(ahead)
+  }
+
+  /** Drops entries[i] and the ones after it from the run; entries[i] won't join again. */
+  private refuse(i: number, reason: unknown) {
+    const e = this.entries[i]
+    console.warn('[gapless]', e.item.track.title, 'can’t join the run; it loads when it plays', reason)
+    this.refused.add(e.item.key)
+    for (const x of this.entries.slice(i)) x.dropped = true
+    this.entries = this.entries.slice(0, i)
+    this.chunks = this.chunks.filter((c) => this.entries.includes(c.entry))
+    if (this.lastInit && !this.entries.includes(this.lastInit)) this.lastInit = null
+    void this.queue?.remove(e.offset, Infinity).catch((err) => log('remove failed', err))
+  }
+
+  /** One entry's work: true or false as in step(); null when the entry is complete. */
+  private async stepEntry(e: Entry, i: number, t: number, ahead: { bytes: number; seconds: number }): Promise<boolean | null> {
+    {
       // From the playhead in the current track; from the start in the ones after it.
       const from = i === 0 ? Math.max(0, t - e.offset) : 0
       const first = segmentAt(e.playlist, from)
@@ -261,13 +298,19 @@ export class Gapless {
       if (!e.playlist.ended) return this.refresh(e)
       if (e.end === null) e.end = this.endOf(e)
     }
-    // Every loaded track is complete: the next one joins, or the stream ends.
+    return null
+  }
+
+  /** Every loaded track is complete: the next one joins, or the stream ends. */
+  private async joinNext(ahead: { bytes: number; seconds: number }): Promise<boolean> {
     if (!this.started) return false
     if (this.entries.length - 1 >= maxAhead || full(ahead)) return false
     const last = this.entries[this.entries.length - 1]
     const next = this.hooks.upcoming(this.entries.length)[this.entries.length - 1]
-    if (next) {
+    if (next && !this.refused.has(next.key)) {
       const entry = await this.prepare(next, last.end ?? this.endOf(last))
+      // Not a gapless stream, or no link: it plays on its own when the run has ended. Don't ask again.
+      if (!entry) this.refused.add(next.key)
       if (this.dead) return false
       // The queue may have changed while the link loaded.
       const still = this.hooks.upcoming(this.entries.length)[this.entries.length - 1]
@@ -351,19 +394,21 @@ export class Gapless {
 
   // MARK: fetching
 
+  /**
+   * Fetches a file. A dropped connection or a server error is tried again after 500 ms, 1 s and 2 s; then it fails
+   * (the track can't play). 404 and 410 fail at once: the caller asks for a new link.
+   */
   private async fetchBytes(url: string) {
-    for (;;) {
+    for (let attempt = 0; ; attempt++) {
       try {
         const r = await fetch(url, { signal: this.abort.signal, cache: 'no-store' })
         if (!r.ok) throw new HttpError(r.status, url)
-        const data = await r.arrayBuffer()
-        this.failures = 0
-        return data
+        return await r.arrayBuffer()
       } catch (e) {
-        if (this.dead || e instanceof HttpError) throw e
-        // Offline or a dropped connection: try again, waiting longer each time (as hls.js's startLoad does).
-        this.failures++
-        const ms = Math.min(5000, 500 * 2 ** (this.failures - 1))
+        if (this.dead) throw new DOMException('The player moved on.', 'AbortError')
+        if (e instanceof HttpError && (e.status === 404 || e.status === 410)) throw e
+        if (attempt >= retries) throw e
+        const ms = 500 * 2 ** attempt
         log('fetch failed, trying again in', ms, 'ms', e)
         await new Promise((r) => window.setTimeout(r, ms))
         if (this.dead) throw new DOMException('The player moved on.', 'AbortError')

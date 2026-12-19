@@ -95,7 +95,16 @@ Console lines only. Nothing on screen changes.
 - `src/clients/Coral.Web/src/pages/Settings.tsx`: `await engine.endPlay()` before logout.
 - `src/clients/Coral.Web/e2e/mock-api.ts`: the PUT route, and `server.plays` records each POST and PUT.
 - `src/clients/Coral.Web/e2e/plays.spec.ts` (new).
-- `tests/clients/Coral.Web.Tests/listened.test.ts` and `plays.test.ts` (new).
+- `tests/clients/Coral.Web.Tests/plays.test.ts` (new, with the `ListenedTime` tests).
+
+Two fixes for CI failures on this branch's PR (both from merged work; the user asked to fix them here):
+- `src/clients/Coral.Web/e2e/gapless.spec.ts`: "a next track that fails leaves the playing one alone" polled the
+  position, which goes back to 0 when the queue ends, so on a busy machine it missed t2 past 1.5 s. It now checks the
+  largest position t2 reached.
+- `src/clients/Coral.Desktop/Playback/PlayReporter.cs` (#371): `EndNow` sent the quit report with `Task.Run(...)
+  .Wait(wait)`. On a busy CI runner the other thread didn't reach the request within the wait, so nothing was sent
+  and `PlayReportTests.QuittingWaitsAtMostTheGivenTime` failed. The request now starts on the calling thread (with no
+  synchronization context) before the wait. No lock.
 
 ## How I will test it
 Unit tests (`bun run test`), with steps of 0.25 s fed to `ListenedTime` and `plays.ts` with fake requests:

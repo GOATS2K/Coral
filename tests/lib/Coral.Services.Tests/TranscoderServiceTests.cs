@@ -54,11 +54,10 @@ public class TranscoderServiceTests : IDisposable
         {
             Transcoding = new TranscodingSettings
             {
-                MaxConcurrentJobs = workers,
                 AbandonedStreamSeconds = abandonedStreamSeconds,
             }
         };
-        var service = new TranscoderService(factory ?? new EncoderFactory(), NullLogger<TranscoderService>.Instance, Options.Create(config));
+        var service = new TranscoderService(factory ?? new EncoderFactory(), NullLogger<TranscoderService>.Instance, Options.Create(config), workers);
         _services.Add(service);
         return service;
     }

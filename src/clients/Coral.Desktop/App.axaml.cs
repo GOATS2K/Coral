@@ -55,6 +55,8 @@ public partial class App : Application
                 async album => shell.Api is { } api ? (await api.Album(album)).ArtistLine() : null);
             desktop.ShutdownRequested += (_, _) =>
             {
+                // The play heard here, if the server answers fast. A play past its threshold was reported already.
+                player.EndPlayNow(TimeSpan.FromMilliseconds(500));
                 media?.Dispose();
                 _engine?.Dispose();
             };

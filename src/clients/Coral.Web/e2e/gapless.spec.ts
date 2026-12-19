@@ -323,11 +323,13 @@ test('a next track that fails leaves the playing one alone', async ({ page, serv
       if (w.__coral.store.get(atoms.cantPlayAtom)) w.__cantPlay.push(c?.track.title ?? '')
     })
   })
-  // t2's second segment fails 4 times: t2 can't join t1's run. t1 plays to its end, then t2 loads on its own.
+  // t2's second segment fails 4 times. t1 plays to its end, and t2 still plays.
   server.fail(/^\/e2e-gapless\/t2\/playlist1\.m4s$/, 500, 4)
   await play(page, ['t1', 't2'])
   await expect.poll(() => currentTitle(page), { timeout: 15_000 }).toBe('Gapless t2')
-  await expect.poll(() => atom(page, 'positionAtom'), { timeout: 10_000 }).toBeGreaterThan(1.5)
+  // The largest position t2 showed: at the end of the queue the player stops and the position goes back to 0, so
+  // a poll of the position itself can miss the short time it is past 1.5 s.
+  await expect.poll(async () => (await tracksSeen(page)).maxPosition['Gapless t2'] ?? 0, { timeout: 10_000 }).toBeGreaterThan(1.5)
   expect(await page.evaluate(() => (window as unknown as { __cantPlay: string[] }).__cantPlay)).toEqual([])
   const seen = await tracksSeen(page)
   expect(seen.maxPosition['Gapless t1']).toBeGreaterThan(gaplessTracks.t1.durationInSeconds - 0.3)

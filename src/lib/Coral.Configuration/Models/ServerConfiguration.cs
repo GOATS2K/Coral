@@ -49,7 +49,7 @@ public class InferenceSettings
     public int MaxConcurrentInstances { get; set; } = DefaultConcurrentInstances(Environment.ProcessorCount);
 
     /// <summary>
-    /// Half the logical processors, at least 1 (as <see cref="TranscodingSettings.MaxConcurrentJobs"/>). Measured on a
+    /// Half the logical processors, at least 1. Measured on a
     /// 10-core, 20-thread CPU: 10 at once analysed a track every 321 ms, 91 % of the best rate (292 ms at 14; 20 at
     /// once was no faster), against 601 ms at 4; the other half is left for playback, transcoding and ffmpeg.
     /// </summary>
@@ -91,9 +91,10 @@ public class TranscodingSettings
     /// How many transcodes (stream encodes and download conversions) run at once.
     /// One transcode keeps about one core busy (measured 1.0–1.25 with FFmpeg's FLAC, ALAC and AAC encoders).
     /// Playback is served first; downloads use the workers playback leaves free.
-    /// Default: half the CPU cores, at least 1.
+    /// Default: one per CPU thread. A lower value has no effect: the transcoder never runs fewer than that at once,
+    /// so a listener doesn't wait for someone else's transcode while the CPU has threads free.
     /// </summary>
-    public int MaxConcurrentJobs { get; set; } = Math.Max(1, Environment.ProcessorCount / 2);
+    public int MaxConcurrentJobs { get; set; } = Environment.ProcessorCount;
 
     /// <summary>
     /// A stream encode still running after its listener has fetched nothing for this long is stopped.

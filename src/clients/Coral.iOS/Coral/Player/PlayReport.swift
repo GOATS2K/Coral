@@ -53,6 +53,7 @@ struct APIPlaySink: PlaySink {
         return await Self.inBackground("log play") {
             do {
                 _ = try await api.run { try await $0.logPlay(body: .json(body)).noContent }
+                console("play \(id.hub): started \(item.track.title)")
                 return true
             } catch {
                 PlayLog.add("couldn't log play \(id.hub) of \(item.track.id): \(error.localizedDescription)")

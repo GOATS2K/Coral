@@ -514,6 +514,7 @@ const gaplessHooks = {
   same: (a: QueueItem, b: QueueItem) => streamKey(a.key, a.track) === streamKey(b.key, b.track),
   onAdvance: advance,
   onFail: () => cantPlay(),
+  current: () => store.get(currentAtom),
 }
 
 let advancing = false
@@ -539,9 +540,23 @@ function advance(item: QueueItem) {
   prefetch.ready()
 }
 
+/**
+ * A queue edit sets the queue and the index one after the other: between them the next track looks different.
+ * The run checks once, after the edit is done.
+ */
+let syncQueued = false
+function syncSoon() {
+  if (syncQueued) return
+  syncQueued = true
+  queueMicrotask(() => {
+    syncQueued = false
+    gapless?.sync()
+  })
+}
+
 // A queue edit, shuffle, repeat or quality change: the gapless run drops tracks that no longer come next.
 for (const a of [queueAtom, indexAtom, interludeAtom, repeatAtom, streamQualityAtom]) {
-  store.sub(a, () => { if (!advancing) gapless?.sync() })
+  store.sub(a, () => { if (!advancing) syncSoon() })
 }
 
 /** "Can’t play this track · skipping", then the next track 2 seconds later (iOS behaviour). */

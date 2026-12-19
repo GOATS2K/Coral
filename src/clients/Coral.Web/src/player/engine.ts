@@ -11,13 +11,18 @@ import { isRemote, sendCommand } from '../state/remote'
 import { contextDto } from '../remote/context'
 import { uuid } from '../lib/uuid'
 import { mediaSessionState, setupMediaSession, sync as syncMediaSession, updatePosition } from './mediaSession'
+import { Gapless } from './gapless'
+import * as prefetch from './prefetch'
+import { gaplessMime, mse, streamKey, streamLink, wantsGapless, type Stream } from './stream'
+import { upNext } from './upNext'
 
 /**
  * The one audio element and everything that drives it. Components read the player atoms and call these functions.
  *
- * Streams come from GET /api/stream/tracks/{id} (the agreed delivery API): HLS in fMP4, or MPEG-TS for MP3 sources
- * (Chrome's MSE rejects MP3 in fMP4), with `codecs` naming what this browser decodes. hls.js plays it where Media
- * Source Extensions exist; elsewhere (iOS Safari) the browser's own HLS does.
+ * Streams come from GET /api/stream/tracks/{id} (the agreed delivery API, see stream.ts): HLS in fMP4, or MPEG-TS
+ * for MP3 sources (Chrome's MSE rejects MP3 in fMP4). Lossless tracks play gapless (gapless.ts): a run of them shares
+ * one MediaSource. Other tracks play with hls.js where Media Source Extensions exist; elsewhere (older iOS Safari) the
+ * browser's own HLS does. prefetch.ts asks for the next 2 tracks' streams early.
  */
 
 // Vite's dev server: a hot update runs this module again with a second audio element, and the old one keeps playing.
@@ -28,23 +33,22 @@ const store = getDefaultStore()
 const audio = new Audio()
 audio.preload = 'auto'
 let hls: Hls | null = null
+let gapless: Gapless | null = null
 let loadToken = 0
+/** The load whose stream request has returned (the early requests for the next tracks wait for it). */
+let linkedToken = -1
+/** New links in a row for the current track after its stream was gone (404). */
+let relinks = 0
 let logged: string | null = null
 
-const mse = Hls.isSupported()
 const nativeHls = audio.canPlayType('application/vnd.apple.mpegurl') !== ''
 
-/** What this browser decodes inside fMP4 (or TS for MP3). */
-const codecs = (() => {
-  const MS = 'MediaSource' in window ? window.MediaSource : undefined
-  const ok = (t: string) => (MS ? MS.isTypeSupported(t) : audio.canPlayType(t) !== '')
-  const list = ['aac']
-  if (ok('audio/mp4; codecs="flac"') || ok('audio/mp4; codecs="fLaC"')) list.push('flac')
-  if (ok('audio/mp4; codecs="opus"')) list.push('opus')
-  if (ok('audio/mp4; codecs="alac"')) list.push('alac')
-  list.push('mp3')
-  return list.join(',')
-})()
+/** The heard track's position: relative to the track on the gapless path, the element's time otherwise. */
+const position = () => (gapless ? gapless.position() : audio.currentTime)
+function seekTo(seconds: number) {
+  if (gapless) gapless.seek(seconds)
+  else audio.currentTime = seconds
+}
 
 /**
  * A queue entry. Its key is the hub's itemId, so it's a UUID; it remembers the playlist it came from for play logging,
@@ -197,7 +201,7 @@ export function next(auto = false) {
     if (index + 1 < queue.length) return playIndex(index + 1)
   }
   if (auto && store.get(repeatAtom) === 'one') {
-    audio.currentTime = 0
+    seekTo(0)
     return void audio.play().catch(onPlayError)
   }
   if (index + 1 < queue.length) return playIndex(index + 1)
@@ -220,7 +224,7 @@ function resetPlayed() { played = 0; lastTime = null }
 export function previous() {
   if (isRemote()) return sendCommand({ kind: 'Previous' })
   if (played >= 3 || store.get(indexAtom) <= 0) {
-    audio.currentTime = 0
+    seekTo(0)
     resetPlayed()
     return
   }
@@ -232,7 +236,7 @@ export function seek(seconds: number) {
     store.set(positionAtom, seconds)
     return sendCommand({ kind: 'Seek', positionMs: Math.round(seconds * 1000) })
   }
-  audio.currentTime = seconds
+  seekTo(seconds)
   store.set(positionAtom, seconds)
   updatePosition()
 }
@@ -393,6 +397,7 @@ function stop() {
   // Cancels a load still waiting for its stream link: it would attach and play here after a Stop or release
   // (and, failing, skip the real player's track 2 s later).
   loadToken++
+  prefetch.hold()
   audio.pause()
   detach()
   store.set(pausedAtom, true)
@@ -401,36 +406,22 @@ function stop() {
 // MARK: loading
 
 function detach() {
+  gapless?.destroy()
+  gapless = null
   hls?.destroy()
   hls = null
   audio.removeAttribute('src')
   audio.load()
 }
 
-const lossless = new Set(['flac', 'alac', 'pcm', 'wav', 'aiff'])
-
-/** Settings › Streaming quality: AAC at that bitrate for lossless sources; lossy sources are never re-encoded. */
-function qualityFor(track: Track) {
-  const q = store.get(streamQualityAtom)
-  return q !== 'original' && lossless.has(track.format.codec?.toLowerCase() ?? '') ? `aac:${q}` : undefined
-}
-
-async function streamLink(track: Track) {
-  const mp3 = track.format.codec?.toLowerCase() === 'mp3'
-  const res = await get(api.GET('/api/stream/tracks/{trackId}', {
-    params: { path: { trackId: track.id }, query: { delivery: mp3 && mse ? 'hls:ts' : 'hls:fmp4', codecs, quality: qualityFor(track) } },
-  }))
-  // The server builds links from the host it was reached on; keep them on this origin (the /api proxy).
-  const u = new URL(res.link, location.href)
-  return u.pathname + u.search
-}
-
-/** Loads the current entry; `at` starts it part-way in (seconds), for Play on and Play here. */
-async function load(autoplay: boolean, at = 0) {
+/** Loads the current entry; `at` starts it part-way in (seconds), for Play on and Play here. `relink`: the same track again, its stream was gone. */
+async function load(autoplay: boolean, at = 0, relink = false) {
   const current = store.get(currentAtom)
   const token = ++loadToken
+  prefetch.hold()
   detach()
   resetPlayed()
+  if (!relink) relinks = 0
   store.set(positionAtom, at)
   store.set(durationAtom, current?.track.durationInSeconds ?? 0)
   store.set(playerErrorAtom, null)
@@ -438,10 +429,10 @@ async function load(autoplay: boolean, at = 0) {
   if (!current) return stop()
   store.set(bufferingAtom, true)
   updatePosition()
-  void loadMoreLikeThis(current.track)
-  let src: string
+  if (!relink) void loadMoreLikeThis(current.track)
+  let stream: Stream
   try {
-    src = await streamLink(current.track)
+    stream = await streamLink(current.track)
   } catch (e) {
     if (token !== loadToken) return
     store.set(bufferingAtom, false)
@@ -452,23 +443,25 @@ async function load(autoplay: boolean, at = 0) {
     return
   }
   if (token !== loadToken) return
+  linkedToken = token
+  const src = stream.link
   console.info('[player] loading', current.track.title, src)
-  if (mse) {
-    // The server's playlists are EVENT playlists that grow while it remuxes or encodes. hls.js treats them as live
-    // and would start at the live edge and chase it; Coral wants on-demand playback from the start.
-    hls = new Hls({
-      enableWorker: true, lowLatencyMode: false, maxBufferLength: 60, startPosition: at,
-      liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 1e9,
-    })
-    hls.on(Hls.Events.ERROR, (_e, data) => {
-      if (!data.fatal) return
-      console.warn('[player] hls fatal error', data.type, data.details)
-      if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls?.startLoad()
-      else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls?.recoverMediaError()
-      else cantPlay()
-    })
-    hls.loadSource(src)
-    hls.attachMedia(audio)
+  if (mse && wantsGapless(current.track) && gaplessMime(stream)) {
+    const g = new Gapless(audio, gaplessHooks)
+    gapless = g
+    try {
+      await g.start(current, stream, at)
+    } catch (e) {
+      if (token !== loadToken) return
+      console.warn('[player] gapless start failed, using hls.js', e)
+      g.destroy()
+      gapless = null
+      audio.removeAttribute('src')
+      startHls(src, at)
+    }
+    if (token !== loadToken) return
+  } else if (mse) {
+    startHls(src, at)
   } else if (nativeHls) {
     audio.src = src
     if (at) audio.addEventListener('loadedmetadata', () => { audio.currentTime = at }, { once: true })
@@ -478,6 +471,77 @@ async function load(autoplay: boolean, at = 0) {
   }
   audio.volume = store.get(volumeAtom)
   if (autoplay) void audio.play().catch(onPlayError)
+  // Loaded paused: the next tracks' early requests can go now; playing, they go on `playing`.
+  else prefetch.ready()
+}
+
+function startHls(src: string, at: number) {
+  // The server's playlists are EVENT playlists that grow while it remuxes or encodes. hls.js treats them as live
+  // and would start at the live edge and chase it; Coral wants on-demand playback from the start.
+  const h = new Hls({
+    enableWorker: true, lowLatencyMode: false, maxBufferLength: 60, startPosition: at,
+    liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 1e9,
+  })
+  hls = h
+  h.on(Hls.Events.ERROR, (_e, data) => {
+    if (!data.fatal || hls !== h) return
+    console.warn('[player] hls fatal error', data.type, data.details)
+    // The job behind the link is gone (a server restart, a cancelled job): ask for the link again.
+    if (data.type === Hls.ErrorTypes.NETWORK_ERROR && data.response?.code === 404) relink()
+    else if (data.type === Hls.ErrorTypes.NETWORK_ERROR) h.startLoad()
+    else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) h.recoverMediaError()
+    else cantPlay()
+  })
+  h.loadSource(src)
+  h.attachMedia(audio)
+}
+
+/** Loads the current track again from where it is, with a new link; after 3 in a row it can't play. */
+function relink() {
+  if (++relinks > 3) return cantPlay()
+  console.info('[player] stream gone, asking for a new link')
+  void load(!audio.paused || store.get(bufferingAtom), position(), true)
+}
+
+/** The gapless pipeline's view of the queue and its way back to the engine. */
+const gaplessHooks = {
+  upcoming(count: number) {
+    const items = upNext(store.get(queueAtom), store.get(indexAtom), store.get(interludeAtom), store.get(repeatAtom), count)
+    const i = items.findIndex((x) => !wantsGapless(x.track))
+    return i < 0 ? items : items.slice(0, i)
+  },
+  link: (item: QueueItem) => streamLink(item.track),
+  same: (a: QueueItem, b: QueueItem) => streamKey(a.key, a.track) === streamKey(b.key, b.track),
+  onAdvance: advance,
+  onFail: () => cantPlay(),
+}
+
+let advancing = false
+/** The gapless path: the next track is heard now. The same state changes as next(true) and load(), without loading. */
+function advance(item: QueueItem) {
+  advancing = true
+  try {
+    if (store.get(interludeAtom)) store.set(interludeAtom, null)
+    const i = store.get(queueAtom).findIndex((x) => x.key === item.key)
+    if (i >= 0) store.set(indexAtom, i)
+  } finally {
+    advancing = false
+  }
+  logged = null
+  resetPlayed()
+  relinks = 0
+  store.set(positionAtom, position())
+  store.set(durationAtom, item.track.durationInSeconds)
+  store.set(cantPlayAtom, false)
+  updatePosition()
+  syncMediaSession()
+  void loadMoreLikeThis(item.track)
+  prefetch.ready()
+}
+
+// A queue edit, shuffle, repeat or quality change: the gapless run drops tracks that no longer come next.
+for (const a of [queueAtom, indexAtom, interludeAtom, repeatAtom, streamQualityAtom]) {
+  store.sub(a, () => { if (!advancing) gapless?.sync() })
 }
 
 /** "Can’t play this track · skipping", then the next track 2 seconds later (iOS behaviour). */
@@ -540,17 +604,19 @@ audio.addEventListener('playing', () => {
 })
 audio.addEventListener('play', () => store.set(pausedAtom, false))
 audio.addEventListener('playing', () => onStarted?.())
+// The current track's request has returned and it plays: the next tracks' early requests can go.
+audio.addEventListener('playing', () => { if (linkedToken === loadToken && localPlayer) prefetch.ready() })
 audio.addEventListener('pause', () => store.set(pausedAtom, true))
 audio.addEventListener('waiting', () => store.set(bufferingAtom, true))
 audio.addEventListener('timeupdate', () => {
-  const t = audio.currentTime
+  const t = position()
   // Only small forward steps count as playing: the first report after a change, seeks and stale reports don't.
   if (lastTime !== null && t > lastTime && t - lastTime < 1.5) played += t - lastTime
   lastTime = t
   store.set(positionAtom, t)
   const cur = store.get(currentAtom)
   // A play counts after 30 s or half the track, whichever comes first.
-  if (cur && audio.currentTime >= Math.min(30, cur.track.durationInSeconds / 2)) logPlay(cur.track)
+  if (cur && t >= Math.min(30, cur.track.durationInSeconds / 2)) logPlay(cur.track)
 })
 // The length comes from the track: a growing playlist reports only what's been made so far.
 audio.addEventListener('ended', () => {
@@ -560,6 +626,8 @@ audio.addEventListener('ended', () => {
 audio.addEventListener('error', () => {
   if (!audio.getAttribute('src') && !hls) return
   console.warn('[player] media error', audio.error)
+  // Native HLS: a network error can be a job the server no longer has.
+  if (!hls && !gapless && audio.error?.code === MediaError.MEDIA_ERR_NETWORK) return relink()
   cantPlay()
 })
 audio.volume = store.get(volumeAtom)
@@ -567,12 +635,13 @@ audio.volume = store.get(volumeAtom)
 // MARK: media keys and the OS media controls
 
 for (const e of ['play', 'pause', 'playing', 'seeked', 'ratechange', 'loadedmetadata']) audio.addEventListener(e, updatePosition)
+prefetch.setupPrefetch(() => localPlayer && !isRemote())
 setupMediaSession({
   play, pause, next: () => next(), previous, seek,
   isLocalPlayer: () => localPlayer,
-  position: () => audio.currentTime,
+  position,
   rate: () => audio.playbackRate,
 })
 
 // Development: lets automated checks read the element's state.
-if (import.meta.env.DEV) Object.assign(window, { __coral: { audio, hls: () => hls, mediaSession: mediaSessionState } })
+if (import.meta.env.DEV) Object.assign(window, { __coral: { audio, store, hls: () => hls, gapless: () => gapless?.state() ?? null, mediaSession: mediaSessionState } })

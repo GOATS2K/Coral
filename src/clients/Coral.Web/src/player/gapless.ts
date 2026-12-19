@@ -1,0 +1,473 @@
+import type { QueueItem } from '../state/atoms'
+import { parsePlaylist, segmentAt, type MediaPlaylist } from './playlist'
+import { SourceQueue } from './sourceQueue'
+import { gaplessMime, type Stream } from './stream'
+
+/**
+ * Gapless playback for a run of lossless tracks: one MediaSource and one SourceBuffer on the engine's audio element.
+ * Each track's fMP4 segments are appended with that track's timestampOffset, and the next track goes at the real end
+ * of the current one's buffered audio once the current one is complete, so the browser plays one continuous stream.
+ *
+ * The state (the loaded entries) is owned by this class and changed only by its one loader (pump), which events wake.
+ * Positions reported to the engine are relative to the track that is heard.
+ */
+
+export interface GaplessHooks {
+  /** The entries after the current one that may join the run (stops at the first one that can't). */
+  upcoming(count: number): QueueItem[]
+  /** A stream link (the same request as playback). */
+  link(item: QueueItem): Promise<Stream>
+  /** The same entry at the same quality. */
+  same(a: QueueItem, b: QueueItem): boolean
+  /** The next track is heard now. */
+  onAdvance(item: QueueItem): void
+  /** The current track can't be played. */
+  onFail(reason: unknown): void
+}
+
+interface Chunk {
+  entry: Entry
+  index: number
+  /** Where its audio sits on the element's timeline (from the playlist; for budget and clean-up only). */
+  start: number
+  end: number
+  bytes: number
+}
+
+interface Entry {
+  item: QueueItem
+  stream: Stream
+  mime: string
+  playlistUrl: string
+  playlist: MediaPlaylist
+  init: ArrayBuffer | null
+  /** timestampOffset: where the track starts on the element's timeline. */
+  offset: number
+  appended: Set<number>
+  /** The end of the buffered range that holds its last segment, once complete. */
+  end: number | null
+  /** New links in a row after a 404 (a job cleaned up on the server). */
+  relinks: number
+  /** When its playlist (still growing) may be fetched again. */
+  refreshAt: number
+}
+
+/** Loading ahead stops at this many bytes or seconds past the playhead (Chromium's audio quota is 12 MiB). */
+const aheadBytes = 8 * 1024 * 1024
+const aheadSeconds = 120
+/** Audio this far behind the playhead is removed. */
+const keepBehind = 10
+/** How the run may grow ahead of the current track. */
+const maxAhead = 2
+const refreshMs = 2000
+
+const log = (...a: unknown[]) => console.info('[gapless]', ...a)
+
+class HttpError extends Error {
+  constructor(readonly status: number, url: string) { super(`HTTP ${status} for ${url}`) }
+}
+
+export class Gapless {
+  private readonly ms = new MediaSource()
+  private readonly url = URL.createObjectURL(this.ms)
+  private queue: SourceQueue | null = null
+  private readonly abort = new AbortController()
+  private entries: Entry[] = []
+  private chunks: Chunk[] = []
+  private lastInit: Entry | null = null
+  private mime = ''
+  private ended = false
+  private dead = false
+  private pumping = false
+  private dirty = false
+  private wakeTimer = 0
+  private advanceTimer = 0
+  /** Set while a quota error waits for the playhead to move on. */
+  private quotaWait = false
+  /** Failed fetches in a row (network), for the backoff. */
+  private failures = 0
+  private readonly listeners: [string, () => void][] = []
+
+  constructor(private readonly audio: HTMLAudioElement, private readonly hooks: GaplessHooks) {}
+
+  /** Plays `item` from `at` seconds on a new MediaSource. */
+  async start(item: QueueItem, stream: Stream, at: number) {
+    const mime = gaplessMime(stream)
+    if (!mime) throw new Error(`not a gapless stream: ${stream.codec} in ${stream.container}`)
+    this.audio.src = this.url
+    await new Promise<void>((resolve) => this.ms.addEventListener('sourceopen', () => resolve(), { once: true }))
+    if (this.dead) return
+    const sb = this.ms.addSourceBuffer(mime)
+    this.mime = mime
+    this.queue = new SourceQueue(this.ms, sb)
+    const entry = await this.entry(item, stream, mime, 0)
+    if (this.dead) return
+    this.entries = [entry]
+    void this.queue.duration(item.track.durationInSeconds + 1).catch(() => {})
+    if (at > 0) this.audio.currentTime = at
+    for (const e of ['timeupdate', 'seeking', 'playing', 'pause', 'ratechange'] as const) {
+      const f = e === 'timeupdate' ? () => this.onTime() : () => { this.onTime(); this.wake() }
+      this.audio.addEventListener(e, f)
+      this.listeners.push([e, f])
+    }
+    this.wake()
+  }
+
+  destroy() {
+    if (this.dead) return
+    this.dead = true
+    this.abort.abort()
+    this.queue?.close()
+    window.clearTimeout(this.wakeTimer)
+    window.clearTimeout(this.advanceTimer)
+    for (const [e, f] of this.listeners) this.audio.removeEventListener(e, f)
+    URL.revokeObjectURL(this.url)
+  }
+
+  /** The heard track's position, clamped to its length. */
+  position() {
+    const cur = this.entries[0]
+    if (!cur) return 0
+    return Math.max(0, Math.min(this.audio.currentTime - cur.offset, cur.item.track.durationInSeconds))
+  }
+
+  seek(seconds: number) {
+    const cur = this.entries[0]
+    if (!cur) return
+    this.audio.currentTime = cur.offset + Math.max(0, Math.min(seconds, cur.item.track.durationInSeconds))
+    this.wake()
+  }
+
+  /** The queue, repeat or quality changed: drop loaded tracks that no longer come next. */
+  sync() {
+    if (this.dead || !this.entries.length) return
+    const want = this.hooks.upcoming(this.entries.length - 1)
+    let keep = 1
+    while (keep < this.entries.length && want[keep - 1] && this.hooks.same(want[keep - 1], this.entries[keep].item)) keep++
+    if (keep < this.entries.length) {
+      const from = this.entries[keep].offset
+      log('next changed: dropping', this.entries.slice(keep).map((e) => e.item.track.title), 'from', from)
+      this.entries = this.entries.slice(0, keep)
+      this.chunks = this.chunks.filter((c) => this.entries.includes(c.entry))
+      if (this.lastInit && !this.entries.includes(this.lastInit)) this.lastInit = null
+      void this.queue?.remove(from, Infinity).catch((e) => log('remove failed', e))
+    }
+    if (this.ended && want.length >= this.entries.length) this.ended = false
+    this.wake()
+  }
+
+  /** For the tests (window.__coral.gapless()). */
+  state() {
+    const b = this.queue?.buffered
+    return {
+      entries: this.entries.map((e) => ({
+        title: e.item.track.title, key: e.item.key, offset: e.offset, end: e.end,
+        appended: [...e.appended].sort((x, y) => x - y), segments: e.playlist.segments.length, ended: e.playlist.ended,
+      })),
+      buffered: b ? Array.from({ length: b.length }, (_, i) => [b.start(i), b.end(i)]) : [],
+      ended: this.ended,
+      readyState: this.ms.readyState,
+    }
+  }
+
+  // MARK: hearing the next track
+
+  private onTime() {
+    if (this.dead) return
+    const next = this.entries[1]
+    window.clearTimeout(this.advanceTimer)
+    if (!next) return
+    const t = this.audio.currentTime
+    if (t >= next.offset) {
+      this.entries.shift()
+      log('now playing', next.item.track.title, 'at', t.toFixed(3))
+      this.hooks.onAdvance(next.item)
+      this.onTime()
+      this.wake()
+      return
+    }
+    if (!this.audio.paused && this.audio.playbackRate > 0) {
+      this.advanceTimer = window.setTimeout(() => this.onTime(), ((next.offset - t) / this.audio.playbackRate) * 1000 + 5)
+    }
+  }
+
+  // MARK: the loader
+
+  private wake() {
+    if (this.dead) return
+    if (this.pumping) { this.dirty = true; return }
+    this.pumping = true
+    void this.pump()
+  }
+
+  /** Runs steps until there's nothing to do; a step that waits sets a timer or waits for an event. */
+  private async pump() {
+    try {
+      while (!this.dead) {
+        this.dirty = false
+        const worked = await this.step()
+        if (!worked && !this.dirty) break
+      }
+    } catch (e) {
+      if (!this.dead && !(e instanceof DOMException && e.name === 'AbortError')) {
+        console.warn('[gapless] failed', e)
+        this.hooks.onFail(e)
+      }
+    } finally {
+      this.pumping = false
+    }
+  }
+
+  private later(ms: number) {
+    window.clearTimeout(this.wakeTimer)
+    this.wakeTimer = window.setTimeout(() => this.wake(), ms)
+  }
+
+  /** One unit of work. True: look again at once. False: wait for an event or a timer. */
+  private async step(): Promise<boolean> {
+    if (this.quotaWait) return false
+    const t = this.audio.currentTime
+    if (await this.removePlayed(t)) return true
+    const ahead = this.ahead(t)
+    for (let i = 0; i < this.entries.length; i++) {
+      const e = this.entries[i]
+      // From the playhead in the current track; from the start in the ones after it.
+      const from = i === 0 ? Math.max(0, t - e.offset) : 0
+      const first = segmentAt(e.playlist, from)
+      if (first === null) {
+        // A growing playlist that doesn't reach the playhead (or has no segments) yet.
+        return this.refresh(e)
+      }
+      let missing = -1
+      for (let s = first; s < e.playlist.segments.length; s++) if (!e.appended.has(s)) { missing = s; break }
+      if (missing >= 0) {
+        // The current track fills its own holes (after a seek) within its own budget; the next ones within the run's.
+        const a = i === 0 ? this.ahead(t, e) : ahead
+        if (missing !== first && (a.bytes >= aheadBytes || a.seconds >= aheadSeconds)) return false
+        await this.appendSegment(e, missing)
+        return true
+      }
+      if (!e.playlist.ended) return this.refresh(e)
+      if (e.end === null) e.end = this.endOf(e)
+    }
+    // Every loaded track is complete: the next one joins, or the stream ends.
+    if (this.entries.length - 1 >= maxAhead || ahead.bytes >= aheadBytes || ahead.seconds >= aheadSeconds) return false
+    const last = this.entries[this.entries.length - 1]
+    const next = this.hooks.upcoming(this.entries.length)[this.entries.length - 1]
+    if (next) {
+      const entry = await this.prepare(next, last.end ?? this.endOf(last))
+      if (this.dead) return false
+      // The queue may have changed while the link loaded.
+      const still = this.hooks.upcoming(this.entries.length)[this.entries.length - 1]
+      if (entry && still && this.hooks.same(still, next) && this.entries[this.entries.length - 1] === last) {
+        this.entries.push(entry)
+        log('next', next.track.title, 'at', entry.offset)
+        void this.queue!.duration(entry.offset + next.track.durationInSeconds + 1).catch(() => {})
+        this.onTime()
+        return true
+      }
+      if (entry) return true
+    }
+    if (!this.ended) {
+      this.ended = true
+      log('end of the run after', last.item.track.title)
+      await this.queue!.end()
+    }
+    return false
+  }
+
+  /** The buffered end of a complete track: the end of the range that holds its last segment. */
+  private endOf(e: Entry) {
+    const b = this.queue?.buffered
+    const segs = e.playlist.segments
+    const last = segs[segs.length - 1]
+    const x = e.offset + (last ? last.start + last.duration / 2 : 0)
+    if (b) {
+      for (let i = 0; i < b.length; i++) if (b.start(i) <= x && x <= b.end(i)) return b.end(i)
+      if (b.length) return b.end(b.length - 1)
+    }
+    return e.offset + (last ? last.start + last.duration : 0)
+  }
+
+  /** What's buffered past the playhead: bytes (of one entry, or all) and seconds of the range that holds it. */
+  private ahead(t: number, only?: Entry) {
+    let bytes = 0
+    let seconds = 0
+    for (const c of this.chunks) {
+      if (c.end <= t || (only && c.entry !== only)) continue
+      bytes += c.bytes
+      if (only) seconds += c.end - Math.max(c.start, t)
+    }
+    if (only) return { bytes, seconds }
+    const b = this.queue?.buffered
+    if (b) for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.1 && b.end(i) > t) seconds = b.end(i) - t
+    return { bytes, seconds }
+  }
+
+  /** Removes audio more than keepBehind seconds behind the playhead. True when it removed something. */
+  private async removePlayed(t: number, behind = keepBehind) {
+    const b = this.queue?.buffered
+    const until = t - behind
+    if (!b || !b.length || until <= 0 || b.start(0) >= until - 0.5) return false
+    log('removing played audio until', until.toFixed(3))
+    await this.queue!.remove(0, until)
+    this.forget(until)
+    return true
+  }
+
+  private forget(until: number) {
+    this.chunks = this.chunks.filter((c) => {
+      if (c.end > until) return true
+      c.entry.appended.delete(c.index)
+      return false
+    })
+  }
+
+  private async refresh(e: Entry) {
+    const wait = e.refreshAt - Date.now()
+    if (wait > 0) {
+      this.later(wait)
+      return false
+    }
+    e.refreshAt = Date.now() + refreshMs
+    const p = await this.playlist(e)
+    if (this.dead) return false
+    e.playlist = p
+    return true
+  }
+
+  // MARK: fetching
+
+  private async fetchBytes(url: string) {
+    for (;;) {
+      try {
+        const r = await fetch(url, { signal: this.abort.signal, cache: 'no-store' })
+        if (!r.ok) throw new HttpError(r.status, url)
+        const data = await r.arrayBuffer()
+        this.failures = 0
+        return data
+      } catch (e) {
+        if (this.dead || e instanceof HttpError) throw e
+        // Offline or a dropped connection: try again, waiting longer each time (as hls.js's startLoad does).
+        this.failures++
+        const ms = Math.min(5000, 500 * 2 ** (this.failures - 1))
+        log('fetch failed, trying again in', ms, 'ms', e)
+        await new Promise((r) => window.setTimeout(r, ms))
+        if (this.dead) throw new DOMException('The player moved on.', 'AbortError')
+      }
+    }
+  }
+
+  private async fetchText(url: string) {
+    return new TextDecoder().decode(await this.fetchBytes(url))
+  }
+
+  /** Fetches an entry's playlist; a job the server no longer has (404) gets a new link. */
+  private async playlist(e: Entry): Promise<MediaPlaylist> {
+    try {
+      return parsePlaylist(await this.fetchText(e.playlistUrl), new URL(e.playlistUrl, location.href).toString())
+    } catch (err) {
+      if (!(err instanceof HttpError) || (err.status !== 404 && err.status !== 410)) throw err
+      await this.relink(e)
+      return e.playlist
+    }
+  }
+
+  /** The job behind an entry's link is gone (a server restart, a cancelled job): ask for the link again. */
+  private async relink(e: Entry) {
+    if (++e.relinks > 3) throw new Error(`no stream for ${e.item.track.title} after 3 new links`)
+    log('stream gone, asking for a new link for', e.item.track.title)
+    const s = await this.hooks.link(e.item)
+    e.stream = s
+    e.playlistUrl = s.link
+    e.init = null
+    e.playlist = parsePlaylist(await this.fetchText(s.link), new URL(s.link, location.href).toString())
+  }
+
+  /** A new entry: its link (asked for again), playlist and init segment. */
+  private async entry(item: QueueItem, stream: Stream, mime: string, offset: number): Promise<Entry> {
+    const e: Entry = {
+      item, stream, mime, playlistUrl: stream.link, playlist: { initUrl: null, segments: [], ended: false },
+      init: null, offset, appended: new Set(), end: null, relinks: 0, refreshAt: 0,
+    }
+    e.playlist = await this.playlist(e)
+    e.refreshAt = Date.now() + refreshMs
+    return e
+  }
+
+  /** The next track: null when it can't join the run (lossy, another codec this browser can't switch to, no link). */
+  private async prepare(item: QueueItem, offset: number): Promise<Entry | null> {
+    let stream: Stream
+    try {
+      stream = await this.hooks.link(item)
+    } catch (e) {
+      log('no link for the next track; it loads when it plays', e)
+      return null
+    }
+    const mime = gaplessMime(stream)
+    if (!mime || (mime !== this.mime && !('changeType' in SourceBuffer.prototype))) return null
+    try {
+      return await this.entry(item, stream, mime, offset)
+    } catch (e) {
+      if (this.dead) throw e
+      log('the next track’s playlist failed; it loads when it plays', e)
+      return null
+    }
+  }
+
+  private async init(e: Entry) {
+    if (e.init) return e.init
+    const url = e.playlist.initUrl
+    if (!url) throw new Error(`no init segment for ${e.item.track.title}`)
+    e.init = await this.fetchBytes(url)
+    return e.init
+  }
+
+  /** Fetches and appends one segment; never skips it (a quota error removes played audio and tries again). */
+  private async appendSegment(e: Entry, index: number) {
+    const seg = e.playlist.segments[index]
+    let data: ArrayBuffer
+    try {
+      data = await this.fetchBytes(seg.url)
+    } catch (err) {
+      if (!(err instanceof HttpError) || (err.status !== 404 && err.status !== 410)) throw err
+      await this.relink(e)
+      return
+    }
+    if (this.dead || !this.entries.includes(e)) return
+    // Another track's init segment went last (a seek back after the next track was appended): this track's first.
+    if (this.lastInit !== e) {
+      if (e.mime !== this.mime) {
+        log('changing type to', e.mime)
+        await this.queue!.changeType(e.mime)
+        this.mime = e.mime
+      }
+      await this.add(e, await this.init(e))
+      this.lastInit = e
+    }
+    await this.add(e, data)
+    if (!this.entries.includes(e)) return
+    e.appended.add(index)
+    this.chunks.push({ entry: e, index, start: e.offset + seg.start, end: e.offset + seg.start + seg.duration, bytes: data.byteLength })
+  }
+
+  /** One append; on QuotaExceededError, removes played audio and appends the same data again. */
+  private async add(e: Entry, data: ArrayBuffer) {
+    for (;;) {
+      try {
+        await this.queue!.append(data, e.offset)
+        return
+      } catch (err) {
+        if (!(err instanceof DOMException && err.name === 'QuotaExceededError')) throw err
+        const t = this.audio.currentTime
+        log('quota exceeded at', t.toFixed(3), '· removing played audio and trying again')
+        if (await this.removePlayed(t, 2)) continue
+        // Nothing behind the playhead to remove: wait until playback frees some.
+        this.quotaWait = true
+        await new Promise<void>((r) => this.audio.addEventListener('timeupdate', () => r(), { once: true }))
+        this.quotaWait = false
+        if (this.dead) throw new DOMException('The player moved on.', 'AbortError')
+      }
+    }
+  }
+}

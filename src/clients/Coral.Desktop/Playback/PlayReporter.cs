@@ -84,9 +84,9 @@ public sealed class PlayReporter(Func<ICoralApi?> api)
     }
 
     /// <summary>
-    /// Quitting: sends the report and waits at most <paramref name="wait"/>. The request starts here at once: a
-    /// Task.Run could wait longer than <paramref name="wait"/> for a pool thread on a busy machine, and then nothing
-    /// was sent. It starts with no synchronization context, so no continuation needs the UI thread blocked here.
+    /// Quitting: sends the report and waits at most <paramref name="wait"/>. The request starts here at once: run on
+    /// another thread, it may not reach the request within <paramref name="wait"/> on a busy machine, and then nothing
+    /// is sent. It starts with no synchronization context, so no continuation needs the UI thread blocked here.
     /// </summary>
     public void EndNow(TimeSpan wait)
     {

@@ -74,6 +74,23 @@ public class KeyEstimatorTests
         Assert.Null(estimator.Complete());
     }
 
+    [Fact]
+    public void LoudestBinAboveThePeakRange_StillSetsTheFloor()
+    {
+        // A 7 kHz tone 100 dB over the chord: the peak search stops at 5 kHz, but the frame's loudest bin is still
+        // the tone, so the chord falls under the floor (60 dB under that bin) and there is no key.
+        var chord = Chord([9, 0, 4], seconds: 5);
+        var withTone = chord.Select((s, i) => s * 1e-5f + (float)Math.Sin(2 * Math.PI * 7000 * i / SampleRate)).ToArray();
+        var estimator = new KeyEstimator();
+        estimator.PushMono(withTone);
+
+        Assert.Null(estimator.Complete());
+
+        estimator.Reset();
+        estimator.PushMono(chord.Select(s => s * 1e-5f).ToArray());
+        Assert.NotNull(estimator.Complete());
+    }
+
     /// <summary>The notes of a chord around middle C, each with three harmonics, plus a bass note on the root.</summary>
     private static float[] Chord(int[] pitchClasses, double seconds)
     {

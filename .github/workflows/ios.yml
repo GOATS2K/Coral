@@ -79,9 +79,9 @@ jobs:
       - name: Build the API
         run: dotnet build src/server/Coral.Api -p:SkipSwaggerGen=true -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true
 
-      # The models the server downloads on first start: the embedding model and the mood models (it checks each
-      # file's SHA-256 itself). The key is those SHA-256s, so an edit elsewhere in InferenceService.cs keeps the
-      # cache: a cold start downloads from essentia.upf.edu, which can be slow or unreachable from the runner.
+      # The models the server downloads on first start: the embedding model, the mood models and DEAM (it checks
+      # each file's SHA-256 itself). The key is those SHA-256s, so an edit elsewhere in InferenceService.cs keeps the
+      # cache: a cold start downloads every model again from Coral's CDN.
       - name: Model cache key
         id: models
         run: echo "key=models-$(grep -oE '"[0-9a-f]{64}"' src/lib/Coral.Services/InferenceService.cs | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"

@@ -389,3 +389,25 @@ test('a queue edit before the playing track keeps the appended next one', async 
   expect(t2Links()).toBe(links)
 })
 
+test('new links that work don’t add up', async ({ page, server }) => {
+  await openPlayer(page)
+  await page.evaluate(async () => {
+    const atoms = await import('/src/state/atoms.ts') as unknown as Record<string, unknown>
+    const w = window as unknown as { __coral: { store: { get: (a: unknown) => unknown; sub: (a: unknown, f: () => void) => void } }; __cantPlay: number }
+    w.__cantPlay = 0
+    w.__coral.store.sub(atoms.cantPlayAtom, () => { if (w.__coral.store.get(atoms.cantPlayAtom)) w.__cantPlay++ })
+  })
+  const refs = await Promise.all((['t1', 't2'] as const).map((n) => reference(page, n)))
+  // 4 separate 404s on t1 (a segment, the init segment, then two more segments), each fixed by a new link.
+  for (const f of ['playlist0.m4s', 'init.mp4', 'playlist1.m4s', 'playlist2.m4s']) {
+    server.fail(new RegExp(`^/e2e-gapless/t1/${f.replace('.', '\\.')}$`), 404, 1)
+  }
+  const t1Links = server.count(new RegExp(`^/api/stream/tracks/${gaplessTracks.t1.id}$`))
+  await play(page, ['t1', 't2'])
+  const c = compare(await finishCapture(page), refs)
+  report('t1+t2 after 4 new links', c)
+  expectExact(c)
+  expect(t1Links()).toBe(5)
+  expect(await page.evaluate(() => (window as unknown as { __cantPlay: number }).__cantPlay)).toBe(0)
+})
+

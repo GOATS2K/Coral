@@ -124,7 +124,9 @@ The prefetcher and the gapless pipeline both use it, so both agree on what "next
   - Gapless path: from the same segment number in the new job's playlist. The pipeline waits for the playlist to
     reach that segment. A remux of the same file gives the same segments.
   - hls.js and native HLS: `load(playing, position)`.
-  - After 3 failed new links in a row, the track goes to the "can't play, skipping" path, as today.
+  - After 3 failed new links in a row, the track goes to the "can't play, skipping" path, as today. A new link that
+    works resets the count: on the gapless path when a segment appends, on hls.js and native HLS on `playing`. A 404 on
+    a track's init segment gets a new link too.
 - It runs only while this tab is the player (`isLocalPlayer`) and the queue is local. Failures are logged with
   `console.info` and ignored.
 - If a test shows a real problem with the server's priority or the 60 s sweep (a prepared job that delays a playing
@@ -299,6 +301,8 @@ current one. It is owned by this module and changed only from its own loop: one 
     seek to the track's start): the whole track plays again, then the next one, sample for sample.
 13. **Queue edits before the playing track** (remove, insert and a move across it): the appended next track stays
     (no drop, no new link), and the join is exact.
+14. **New links that work don't add up**: 4 separate 404s on one track (a segment, the init segment and two more
+    segments), each fixed by a new link: no "can't play", and the output is exact.
 
 ### `prefetch.spec.ts` (mocked API)
 
